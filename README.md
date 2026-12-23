@@ -122,6 +122,12 @@ The same thing works with no code at all: drop a `films/my-film.json` next to th
 
 Voices and music can be real: `npm run voice my-film` records the dialogue with ElevenLabs and re-times the film and the lip sync to the recordings, and `music: { file }` plays a track from `films/music/`.
 
+**Or leave cartoons behind entirely.** `first-light` is a 24-second flight at sunrise over procedural mountains, a lake with
+real reflections, a physical sky and 70,000 trees — no assets, every pixel computed from the frame number
+(`src/compositions/first-light.js`).
+
+<p align="center"><img src="docs/media/first-light.jpg" width="100%" alt="First Light: a procedural mountain lake at sunrise" /></p>
+
 **Not everything has to look like a cartoon.** One word — `"look"` — repaints a film: swirling brush strokes,
 a woodblock print, abstract geometry, gold leaf, or a pond in three lights.
 
