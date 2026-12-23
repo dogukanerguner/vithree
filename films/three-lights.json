@@ -1,0 +1,33 @@
+{
+  "$schema": "../docs/screenplay.schema.json",
+  "look": "water-lilies",
+  "music": "gentle",
+  "cast": {
+    "nym": { "kind": "blob", "color": "#7fae7a", "accent": "#e79ab5", "at": [-1.2, 0.2], "voice": { "pitch": 560, "rate": 12 } },
+    "plume": { "kind": "bird", "color": "#f1dadf", "accent": "#f2a65e", "at": [1.2, 0], "voice": { "pitch": 700, "rate": 14 } }
+  },
+  "scenes": [
+    { "set": { "preset": "water-lilies", "light": "morning" },
+      "script": [
+        { "shot": "wide", "title": "THREE LIGHTS", "sub": "one pond, painted three times", "for": 3 },
+        { "shot": "two", "nym": ["say", "Good morning, pond."] },
+        { "shot": "close:plume", "plume": ["say", "It is pink today."] }
+      ] },
+    { "set": { "preset": "water-lilies", "light": "noon" }, "via": "fade",
+      "cast": { "nym": { "at": [0.6, 0.3] }, "plume": { "at": [-1.4, 0] } },
+      "script": [
+        { "shot": { "type": "wide", "orbit": 14 }, "nym": "hop", "plume": ["look", [0, -10]], "for": 1.6 },
+        { "shot": "over:nym,plume", "plume": ["say", "Same pond?"] },
+        { "shot": "over:plume,nym", "nym": ["say", "Same pond. New light."] }
+      ] },
+    { "set": { "preset": "water-lilies", "light": "sunset" }, "via": "fade",
+      "cast": { "nym": { "at": [-0.9, 0.1] }, "plume": { "at": [0.9, 0.1] } },
+      "script": [
+        { "shot": "low", "nym": ["look", [3, -10]], "plume": ["look", [3, -10]], "for": 2 },
+        { "shot": "two", "nym": ["look", "plume"], "plume": ["look", "nym"], "for": 0.5 },
+        { "plume": ["say", "I liked all three."] },
+        { "nym": ["sit"], "plume": ["sit"], "for": 1 },
+        { "shot": { "type": "wide", "push": 0.12 }, "title": "GOODNIGHT, POND", "nym": ["sleep", { "for": 2.6 }], "plume": ["sleep", { "for": 2.6 }] }
+      ] }
+  ]
+}

@@ -15,10 +15,11 @@
 import interBlack from '@fontsource/inter/files/inter-latin-900-normal.woff?url';
 import interBold from '@fontsource/inter/files/inter-latin-700-normal.woff?url';
 import * as THREE from 'three';
-import { defineComposition, Stage, loadFont, createOverlay, Subtitles, textLetters, textPlane, speech, recorded, loadAudio, spring, clamp, lerp, smoothstep, Easing, hash1 } from 'vithree';
+import { defineComposition, Stage, restyle, loadFont, createOverlay, Subtitles, textLetters, textPlane, speech, recorded, loadAudio, spring, clamp, lerp, smoothstep, Easing, hash1 } from 'vithree';
 import { createCharacter } from './character.js';
 import { createProp, PROP_KINDS } from './props.js';
 import { createSet } from './sets.js';
+import { LOOKS, LOOK_NAMES } from './looks.js';
 import { createBand, autoScore } from './sound.js';
 
 // Kayıtlı sesler ve müzik dosyaları: films/voices/<film>/ ve films/music/ altından otomatik bulunur.
@@ -386,6 +387,11 @@ const poseYaw = (C, n, t) => poseOf(C, n, t).rotY;
 export function film(spec) {
   const [width, height] = spec.size ?? [1920, 1080], fps = spec.fps ?? 30;
   const defs = spec.scenes ?? [{ set: spec.set, script: spec.script }];
+  // Görsel dil: açıkça verilir ya da ilk setin adından anlaşılır ("set": "great-wave" tek başına yeter).
+  const firstSet = defs[0].set ?? spec.set, firstName = typeof firstSet === 'string' ? firstSet : firstSet?.preset;
+  const lookName = spec.look ?? (LOOKS[firstName] ? firstName : null);
+  if (lookName && !LOOKS[lookName]) throw new Error(`Screenplay: unknown look "${lookName}" (known: ${LOOK_NAMES.join(', ')})`);
+  const look = lookName ? LOOKS[lookName] : null;
   // spec.voices: false → sentetik ses; 'başka-film' → o filmin kayıtlarını kullan (ör. dikey sürüm).
   const bank = spec.voices === false ? null : voiceBank(typeof spec.voices === 'string' ? spec.voices : spec.id);
   const parts = [];
@@ -397,7 +403,7 @@ export function film(spec) {
       cast[n] = o === false ? { ...spec.cast[n], hidden: true, heldBy: null } : { ...spec.cast[n], ...o };
     }
     const C = compileScript({ cast, voiceBank: bank, script: sc.script, sceneLabel: defs.length > 1 ? ` (scene ${i + 1})` : '', start: clock, lead: sc.lead ?? (i ? 0.25 : spec.lead), tail: i === defs.length - 1 ? spec.tail ?? 1.2 : sc.tail ?? 0.3 });
-    C.set = sc.set ?? spec.set ?? 'meadow';
+    C.set = sc.set ?? spec.set ?? look?.set ?? 'meadow';
     C.via = i ? sc.via ?? 'fade' : null;
     parts.push(C);
     clock = C.end;
@@ -451,6 +457,7 @@ export function film(spec) {
     async setup({ renderer }) {
       await loadFont('Inter', interBlack, { weight: '900' });
       await loadFont('Inter', interBold, { weight: '700' });
+      for (const [family, url, desc] of look?.fonts ?? []) await loadFont(family, url, desc);
       const aspect = width / height;
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -463,6 +470,7 @@ export function film(spec) {
         for (const n of C.names) {
           const c = C.actors[n];
           chars[n] = c.isProp ? createProp({ ...c.spec, aspect }) : createCharacter({ ...c.spec, aspect });
+          if (set.style) restyle(chars[n].root, set.style, aspect); // oyuncular setin çizim diline bürünür
           heights[n] = chars[n].height;
           set.scene.add(chars[n].root);
         }
@@ -498,13 +506,16 @@ export function film(spec) {
 
       const overlay = createOverlay(aspect);
       stage.overlay = overlay;
+      stage.paint = look?.paint ?? null;
+      if (look?.fx?.tone === 'neutral') renderer.toneMapping = THREE.NeutralToneMapping; // düz renkli diller: palet olduğu gibi kalsın
+      const TS = { font: '900 240px Inter', color: '#ffffff', ink: '#2b1b3a', spacing: 0.03, intensity: 0.98, ...look?.title }, SS = { font: '700 80px Inter', color: '#ffffff', ink: '#2b1b3a', ...look?.sub };
       const hud = { depthTest: false, hud: true }, narrow = Math.min(1, aspect / 1.2);
       for (const T of parts.flatMap((C) => C.titles)) {
         const f0 = T.t * fps, f1 = (T.t + T.dur) * fps;
         const size = Math.min(0.3, (aspect * 1.7) / Math.max(4, T.text.length));
-        const ink = overlay.add(textLetters(T.text, { font: '900 240px Inter', size, letterSpacing: 0.03, color: '#2b1b3a', ...hud }), null);
+        const ink = overlay.add(textLetters(T.text, { font: TS.font, size, letterSpacing: TS.spacing, color: TS.ink, ...hud }), null);
         ink.position.set(size * 0.045, 0.6 - size * 0.06, -1);
-        const main = overlay.add(textLetters(T.text, { font: '900 240px Inter', size, letterSpacing: 0.03, intensity: 0.98, ...hud }), ({ frame }) => {
+        const main = overlay.add(textLetters(T.text, { font: TS.font, size, letterSpacing: TS.spacing, color: TS.color, intensity: TS.intensity, ...hud }), ({ frame }) => {
           const out = 1 - smoothstep(f1 - fps * 0.4, f1, frame);
           main.visible = ink.visible = frame >= f0 - 1 && frame <= f1;
           for (const m of main.children) {
@@ -518,8 +529,8 @@ export function film(spec) {
         });
         main.position.y = 0.6;
         if (T.sub) {
-          const subInk = overlay.add(textPlane(T.sub, { font: '700 80px Inter', size: 0.085 * narrow, color: '#2b1b3a', ...hud }), null);
-          const sub = overlay.add(textPlane(T.sub, { font: '700 80px Inter', size: 0.085 * narrow, color: '#ffffff', ...hud }), ({ frame }) => {
+          const subInk = overlay.add(textPlane(T.sub, { font: SS.font, size: 0.085 * narrow, color: SS.ink, ...hud }), null);
+          const sub = overlay.add(textPlane(T.sub, { font: SS.font, size: 0.085 * narrow, color: SS.color, ...hud }), ({ frame }) => {
             sub.material.opacity = smoothstep(f0 + fps * 0.5, f0 + fps * 0.9, frame) * (1 - smoothstep(f1 - fps * 0.4, f1, frame));
             subInk.material.opacity = sub.material.opacity * 0.9;
           });
@@ -529,15 +540,16 @@ export function film(spec) {
       }
       if (spec.subtitles !== false) {
         const lines = parts.flatMap((C) => C.subtitles).map((s) => ({ from: Math.round(s.t0 * fps), to: Math.round(s.t1 * fps), text: s.text, speaker: s.speaker, color: s.color }));
-        const subs = new Subtitles(lines, { aspect, height: 0.3 * narrow, y: aspect < 1 ? -0.62 : -0.76 });
+        const subs = new Subtitles(lines, { aspect, height: 0.3 * narrow, y: aspect < 1 ? -0.62 : -0.76, style: look?.subtitle });
         overlay.add(subs, (ctx) => subs.update(ctx));
       }
 
       return {
         render(ctx) {
-          stage.fx.aberration = 0.0004;
-          stage.fx.vignette = 0.4;
-          stage.fx.grain = 0.004;
+          stage.fx.aberration = look?.fx?.aberration ?? 0.0004;
+          stage.fx.vignette = look?.fx?.vignette ?? 0.4;
+          stage.fx.grain = look?.fx?.grain ?? 0.004;
+          stage.fx.bloom = look?.fx?.bloom ?? 0.16;
           stage.fx.fade = Math.min(1, ctx.frame / (fps * 0.4)) * clamp((durationInFrames - 2 - ctx.frame) / (fps * 0.7));
           stage.render(ctx);
         },

@@ -1,0 +1,19 @@
+{
+  "$schema": "../docs/screenplay.schema.json",
+  "look": "composition",
+  "music": "upbeat",
+  "cast": {
+    "dot": { "kind": "blob", "color": "#d4462e", "accent": "#1d1b1a", "at": [-2.2, 0.2], "voice": { "pitch": 620, "rate": 14 } },
+    "line": { "kind": "robot", "color": "#2660a4", "accent": "#e8a13c", "limbColor": "#1d1b1a", "eye": "#f4efe6", "at": [0.2, 0], "voice": { "pitch": 300, "rate": 10 } },
+    "tri": { "kind": "critter", "color": "#e8a13c", "accent": "#3f7d3a", "ears": "cat", "at": [2.4, 0.3], "voice": { "pitch": 520, "rate": 13 } }
+  },
+  "script": [
+    { "shot": "wide", "title": "SHAPES THAT SING", "sub": "a composition for three voices", "for": 3 },
+    { "shot": "medium:line", "line": ["say", "Listen. The red one is a trumpet."] },
+    { "shot": "close:dot", "dot": ["say", "I am LOUD."], "sfx": "pop" },
+    { "shot": "over:line,tri", "tri": ["say", "And I am a very sharp note."] },
+    { "shot": "wide", "line": ["emote", "♪"], "dot": "hop", "tri": "spin", "for": 1.4 },
+    { "shot": { "type": "wide", "orbit": 22, "push": 0.1 }, "dot": ["dance", { "for": 4.2 }], "line": ["dance", { "for": 4.2 }], "tri": ["dance", { "for": 4.2 }] },
+    { "shot": "low", "title": "FINE", "dot": "cheer", "line": "bow", "tri": "cheer", "for": 2.6 }
+  ]
+}

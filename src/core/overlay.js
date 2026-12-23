@@ -19,7 +19,7 @@ export function createOverlay(aspect) {
  * Yazı canvas'a çizilir; satır değişince yeniden boyanır.
  */
 export class Subtitles extends THREE.Mesh {
-  constructor(lines, { aspect = 16 / 9, y = -0.76, font = '700 62px Inter', height = 0.3 } = {}) {
+  constructor(lines, { aspect = 16 / 9, y = -0.76, font = '700 62px Inter', height = 0.3, style = {} } = {}) {
     const canvas = document.createElement('canvas');
     canvas.width = 1600;
     canvas.height = 200;
@@ -29,7 +29,7 @@ export class Subtitles extends THREE.Mesh {
       new THREE.PlaneGeometry(height * 8, height),
       new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }),
     );
-    Object.assign(this, { lines, canvas, tex, font, current: null });
+    Object.assign(this, { lines, canvas, tex, font: style.font ?? font, style, current: null });
     this.position.set(0, y, 0);
     this.renderOrder = 2000;
   }
@@ -42,12 +42,14 @@ export class Subtitles extends THREE.Mesh {
     g.textBaseline = 'middle';
     const label = line.speaker ? `${line.speaker}:  ` : '';
     const w = g.measureText(label + line.text).width + 90;
-    g.fillStyle = 'rgba(10, 8, 28, 0.78)';
-    g.beginPath(); g.roundRect(W / 2 - w / 2, H / 2 - 58, w, 116, 58); g.fill();
+    const st = this.style;
+    g.fillStyle = st.bg ?? 'rgba(10, 8, 28, 0.78)';
+    g.beginPath(); g.roundRect(W / 2 - w / 2, H / 2 - 58, w, 116, st.radius ?? 58); g.fill();
+    if (st.border) { g.lineWidth = st.borderWidth ?? 4; g.strokeStyle = st.border; g.stroke(); }
     g.textAlign = 'left';
     let x = W / 2 - (w - 90) / 2;
-    if (label) { g.fillStyle = line.color ?? '#5fd4ff'; g.fillText(label, x, H / 2 + 3); x += g.measureText(label).width; }
-    g.fillStyle = '#ffffff';
+    if (label) { g.fillStyle = st.label ?? line.color ?? '#5fd4ff'; g.fillText(label, x, H / 2 + 3); x += g.measureText(label).width; }
+    g.fillStyle = st.text ?? '#ffffff';
     g.fillText(line.text, x, H / 2 + 3);
   }
   update({ frame }) {

@@ -1,0 +1,20 @@
+{
+  "$schema": "../docs/screenplay.schema.json",
+  "look": "great-wave",
+  "music": "playful",
+  "cast": {
+    "sora": { "kind": "kid", "color": "#1b4470", "limbColor": "#2b2b2b", "accent": "#b5442c", "skin": "#f0d3b0", "hair": "bun", "hairColor": "#2b2b2b", "at": [-1.2, 0.2], "voice": { "pitch": 500, "rate": 12 } },
+    "tsuru": { "kind": "bird", "color": "#f6efe0", "accent": "#b5442c", "at": [1.4, 0], "voice": { "pitch": 660, "rate": 14 } }
+  },
+  "script": [
+    { "shot": "wide", "title": "THE BIG WAVE", "sub": "a woodblock afternoon", "sora": ["look", [-6, -10]], "tsuru": ["look", [-6, -10]], "for": 3 },
+    { "shot": "two", "sora": ["look", "tsuru"], "tsuru": ["look", "sora"], "for": 0.5 },
+    { "sora": ["say", "It gets bigger every day."] },
+    { "shot": "close:tsuru", "tsuru": ["say", "Or we get smaller."] },
+    { "shot": { "type": "low", "orbit": 16 }, "sora": ["point", [-6, -10]], "sfx": "whoosh", "for": 1.8 },
+    { "shot": "wide", "shake": 1.4, "sfx": "impact", "sora": "surprise", "tsuru": "jump", "for": 1.2 },
+    { "shot": "two", "tsuru": ["say", "Still dry!"] },
+    { "sora": ["say", "Again tomorrow?"] },
+    { "shot": "wide", "title": "THE END", "sora": "bow", "tsuru": "bow", "for": 2.6 }
+  ]
+}

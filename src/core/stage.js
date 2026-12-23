@@ -85,6 +85,75 @@ const FinishShader = {
   `,
 };
 
+// Boya katmanı: sahneyi fırça darbelerine böler, kâğıt/tuval dokusu ekler. Yazılar bu katmandan sonra çizilir.
+const PaintShader = {
+  uniforms: {
+    tDiffuse: { value: null },
+    uRes: { value: new THREE.Vector2(1920, 1080) },
+    uStroke: { value: 0 }, uSize: { value: 14 }, uStretch: { value: 2.5 }, uSwirl: { value: 0 }, uAngle: { value: 0 },
+    uEdge: { value: 0.25 }, uVary: { value: 0.1 }, uDetail: { value: 1 }, uSeed: { value: 0 },
+    uPaper: { value: 0 }, uWeave: { value: 0 }, uPosterize: { value: 0 },
+  },
+  vertexShader: QUAD_VERT,
+  fragmentShader: /* glsl */ `
+    uniform sampler2D tDiffuse;
+    uniform vec2 uRes;
+    uniform float uStroke, uSize, uStretch, uSwirl, uAngle, uEdge, uVary, uDetail, uSeed, uPaper, uWeave, uPosterize;
+    varying vec2 vUv;
+    vec2 hash2(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
+    float hash1(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+    float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(hash1(i), hash1(i + vec2(1.0, 0.0)), f.x), mix(hash1(i + vec2(0.0, 1.0)), hash1(i + vec2(1.0, 1.0)), f.x), f.y); }
+    float fbm(vec2 p) { return 0.5 * vnoise(p) + 0.3 * vnoise(p * 2.03 + 7.1) + 0.2 * vnoise(p * 4.1 + 3.7); }
+    float lum(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+    void main() {
+      vec3 src = texture2D(tDiffuse, vUv).rgb, col = src;
+      vec2 px = vUv * uRes * (1080.0 / uRes.y); // 1080p eşdeğeri piksel: her çözünürlükte aynı darbe boyu
+      if (uStroke > 0.0) {
+        vec2 q = px / uSize, cell = floor(q);
+        float best = 1e9, second = 1e9; vec2 bestSeed = q; float bestId = 0.0;
+        for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+          vec2 c = cell + vec2(float(i), float(j));
+          vec2 h = hash2(c + uSeed * 17.0);
+          vec2 seed = c + 0.5 + (h - 0.5) * 0.9;
+          float ang = uAngle + uSwirl * 6.2832 * fbm(seed * uSize / 260.0) + (h.x - 0.5) * 0.5;
+          vec2 d = q - seed; float cs = cos(ang), sn = sin(ang);
+          d = vec2(cs * d.x + sn * d.y, -sn * d.x + cs * d.y); d.x /= uStretch;
+          float dist = dot(d, d);
+          if (dist < best) { second = best; best = dist; bestSeed = seed; bestId = h.y; } else if (dist < second) second = dist;
+        }
+        vec3 dab = texture2D(tDiffuse, bestSeed * uSize / (uRes * (1080.0 / uRes.y))).rgb;
+        // Ayrıntıyı koru: darbe rengi kaynaktan çok saparsa (göz, ağız, kenar) kaynağa dön.
+        float keep = smoothstep(0.03, 0.14, abs(lum(dab) - lum(src)) + 0.5 * length(dab - src)) * uDetail;
+        vec3 p = mix(dab, src, keep);
+        p *= 1.0 + (bestId - 0.5) * 2.0 * uVary;                                   // darbeden darbeye ton farkı
+        p *= 1.0 - uEdge * (1.0 - smoothstep(0.0, 0.22, sqrt(second) - sqrt(best))) * (1.0 - keep * 0.6); // darbe arası oluk
+        col = mix(src, p, uStroke);
+      }
+      if (uPosterize > 0.0) { vec3 g = pow(max(col, 0.0), vec3(0.4545)); g = floor(g * uPosterize + 0.5) / uPosterize; col = pow(g, vec3(2.2)); }
+      if (uPaper > 0.0) {
+        float fib = fbm(px * vec2(0.02, 0.35)) * 0.5 + fbm(px * vec2(0.3, 0.03)) * 0.5, grain = fbm(px * 0.9);
+        col *= 1.0 + uPaper * ((fib - 0.5) * 0.22 + (grain - 0.5) * 0.16);
+      }
+      if (uWeave > 0.0) { float w = sin(px.x * 1.9) * sin(px.y * 1.9); col *= 1.0 + uWeave * 0.09 * w * (0.6 + 0.4 * vnoise(px * 0.05)); }
+      gl_FragColor = vec4(max(col, 0.0), 1.0);
+    }
+  `,
+};
+
+class OverlayPass extends Pass {
+  constructor(stage) { super(); this.stage = stage; this.needsSwap = false; }
+  render(renderer, writeBuffer, readBuffer) {
+    const o = this.stage.overlay;
+    if (!o) return;
+    const auto = renderer.autoClear;
+    renderer.autoClear = false;
+    renderer.setRenderTarget(this.renderToScreen ? null : readBuffer);
+    renderer.render(o.scene, o.camera);
+    renderer.autoClear = auto;
+  }
+}
+
 class StagePass extends Pass {
   constructor(stage) {
     super();
@@ -134,6 +203,15 @@ export class Stage {
     this.composer.addPass(new StagePass(this));
     this.bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), this.fx.bloom, bloom.radius ?? 0.6, bloom.threshold ?? 0.9);
     this.composer.addPass(this.bloomPass);
+    // Boya katmanı kapalıyken hat eskisiyle aynıdır; açıkken yazılar boyadan sonra, temiz çizilir.
+    this.paintPass = new ShaderPass(PaintShader);
+    this.paintPass.uniforms.uRes.value.set(width, height);
+    this.paintPass.enabled = false;
+    this.composer.addPass(this.paintPass);
+    this.overlayPass = new OverlayPass(this);
+    this.overlayPass.enabled = false;
+    this.composer.addPass(this.overlayPass);
+    this.paint = null; // { stroke, size, stretch, swirl, angle, edge, vary, detail, boil, paper, weave, posterize }
     this.finishPass = new ShaderPass(FinishShader);
     this.finishPass.uniforms.uRes.value.set(width, height);
     this.composer.addPass(this.finishPass);
@@ -196,7 +274,7 @@ export class Stage {
     u.uSeed.value = b ? b.from * 0.37 : 0;
     renderer.setRenderTarget(target);
     this.mixQuad.render(renderer);
-    if (this.overlay) {
+    if (this.overlay && !this.paint) {
       // Üst katman (altyazı, başlık): geçişlerden etkilenmez, bloom ve rötuştan geçer.
       const auto = renderer.autoClear;
       renderer.autoClear = false;
@@ -219,6 +297,14 @@ export class Stage {
     f.uFade.value = fx.fade;
     f.uFrame.value = ctx.frame;
     this.bloomPass.strength = fx.bloom;
+    this.paintPass.enabled = this.overlayPass.enabled = !!this.paint;
+    if (this.paint) {
+      const P = this.paint, u = this.paintPass.uniforms;
+      u.uStroke.value = P.stroke ?? 0; u.uSize.value = P.size ?? 14; u.uStretch.value = P.stretch ?? 2.5;
+      u.uSwirl.value = P.swirl ?? 0; u.uAngle.value = P.angle ?? 0; u.uEdge.value = P.edge ?? 0.25; u.uVary.value = P.vary ?? 0.1;
+      u.uDetail.value = P.detail ?? 1; u.uPaper.value = P.paper ?? 0; u.uWeave.value = P.weave ?? 0; u.uPosterize.value = P.posterize ?? 0;
+      u.uSeed.value = P.boil ? Math.floor(ctx.frame / P.boil) % 64 : 0; // darbeler birkaç karede bir yer değiştirir: el boyaması titreşimi
+    }
     this.composer.render();
   }
 }

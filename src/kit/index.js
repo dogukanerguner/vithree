@@ -3,6 +3,7 @@ export * from './character.js';
 export * from './sets.js';
 export * from './sound.js';
 export * from './film.js';
+export * from './looks.js';
 export * from './props.js';
 export * from './products.js';
 export * from './promo.js';

@@ -96,6 +96,27 @@ For manual control pass an object: `{ type: 'full', on: ['pip'], az: 25, elev: 1
 
 Sets: `'meadow'`, `'night'`, `'studio'`. Each preset is already dressed with trees, rocks and flowers.
 
+## Looks
+
+A film does not have to look like a cartoon. `look` switches the whole art direction — set, line, brushwork, type:
+
+| `look` | What you get | Example |
+| --- | --- | --- |
+| `starry-night` | a swirling night sky, a lit village and cypresses, thick flowing brush strokes | `films/starry-night.json` |
+| `great-wave` | a woodblock print: flat colour, ink outlines, paper grain, rows of waves, a mountain and a red sun | `films/great-wave.json` |
+| `composition` | abstract geometry on cream: circles, triangles, lines and checkerboards that drift and pulse | `films/composition.json` |
+| `gold-leaf` | gold on darkness: a mosaic floor, a tree of spirals, falling gold leaf, gilded outlines | `films/golden-tree.json` |
+| `water-lilies` | no outlines, short dabs of paint: a pond, lily pads, an arched bridge and willows | `films/three-lights.json` |
+
+```json
+{ "look": "great-wave", "cast": { … }, "script": [ … ] }
+```
+
+The characters are redrawn in the look's line and shading, and titles and subtitles change typeface. Pick cast colours
+from the look's palette and it all sits together. Each look is also a set name, so scenes can mix them, and
+`water-lilies` takes a time of day: `"set": { "preset": "water-lilies", "light": "morning" | "noon" | "sunset" }`.
+Looks pay off with sky in frame: use `low` and `wide` shots.
+
 ## Props
 
 Props join the cast with `kind: 'ball' | 'gift' | 'balloon'`. They can `walk` (a ball rolls), `jump`, `spin`, `show` and `hide` like anyone else, and actors can handle them:

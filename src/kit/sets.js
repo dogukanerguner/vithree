@@ -1,7 +1,8 @@
 // Hazır dekorlar. createSet('meadow' | 'night' | 'studio' | { preset, ...ayar }) → { scene, update(time) }
 // Oyun alanı orijin çevresidir (yarıçap ~4); süsler bu alanın dışına ve arkasına dizilir.
 import * as THREE from 'three';
-import { toon, outline, skyDome, mulberry32 } from 'vithree';
+import { toon, outline, restyle, skyDome, mulberry32 } from 'vithree';
+import { paintedSky, BUILDERS } from './painted.js';
 
 const PRESETS = {
   meadow: {
@@ -20,14 +21,57 @@ const PRESETS = {
     trees: [], props: 0, clouds: 0, hills: null,
     backdrop: '#ffd9a0', // sonsuz fon: zemin uzakta bu renge erir, ufuk çizgisi kalmaz
   },
+  // ── Ressam setleri: her biri kendi gökyüzü, dekoru ve çizim diliyle gelir (style → oyunculara da uygulanır).
+  'starry-night': {
+    sky: { kind: 'swirl', colors: ['#0f1a38', '#2c4787', '#4a6db5', '#c3d0ec', '#f7d154', '#e8944a'], sun: [0.52, 0.34] },
+    ground: ['#27457a', '#1d3563', '#33568f'], hemi: ['#9fb2d9', '#1a2a5e', 1.6], sun: ['#c3d0ec', 2.2, [6, 10, 5]], rim: ['#f7d154', 0.9],
+    trees: [], props: 0, clouds: 0, hills: null, build: 'starry',
+    style: { steps: 4, floor: 0.36, outline: { color: '#0b1330', thickness: 0.0055 } },
+  },
+  'great-wave': {
+    sky: { kind: 'bokashi', colors: ['#f2e8d5', '#1b4470', '#8a9bb0', '#fbf5e8', '#000000', '#000000'] },
+    ground: ['#e6d7b4', '#d9c79e', '#efe2c4'], hemi: ['#fff7e6', '#d9cba8', 1.9], sun: ['#fff3dc', 1.5, [4, 10, 8]], rim: ['#ffffff', 0.15],
+    trees: [], props: 0, clouds: 0, hills: null, build: 'wave',
+    style: { steps: 2, floor: 0.8, outline: { color: '#2b2b2b', thickness: 0.0065 } },
+  },
+  composition: {
+    skyTop: [1, 1, 1], skyBottom: [1, 1, 1], glow: [0, 0, 0], stars: 0, backdrop: '#f4efe6',
+    ground: ['#f4efe6', '#f4efe6', '#f4efe6'], hemi: ['#ffffff', '#e9dfcc', 1.7], sun: ['#ffffff', 1.9, [4, 10, 8]], rim: ['#ffffff', 0.2],
+    trees: [], props: 0, clouds: 0, hills: null, build: 'composition',
+    style: { steps: 3, floor: 0.62, outline: { color: '#1d1b1a', thickness: 0.0055 } },
+  },
+  'gold-leaf': {
+    sky: { kind: 'gold', colors: ['#14100a', '#241b10', '#e8cf6a', '#c9a227', '#000000', '#000000'] }, fog: ['#1c1710', 20, 55],
+    ground: ['#1c1710', '#211a11', '#17120b'], hemi: ['#ffe6a8', '#2a1c08', 1.3], sun: ['#ffd98a', 2.4, [3, 9, 8]], rim: ['#e8cf6a', 1.0],
+    trees: [], props: 0, clouds: 0, hills: null, build: 'gold',
+    style: { steps: 3, floor: 0.4, outline: { color: '#c9a227', thickness: 0.0042 } },
+  },
+  'water-lilies': {
+    ground: ['#9cc48a', '#86b47c', '#b5d39a'], rim: ['#ffffff', 0.35],
+    trees: [], props: 0, clouds: 0, hills: null, build: 'lilies', light: 'morning',
+    // Aynı gölet, günün üç ayrı ışığında.
+    lights: {
+      morning: { sky: { kind: 'haze', colors: ['#c9b8d8', '#f6d8c3', '#f6ede6', '#f0dfa8', '#a8c8e8', '#fff1d0'], sun: [-0.35, 0.16] }, water: ['#a8b8d8', '#d9c3d6', '#f3d9c8'], hemi: ['#fbe9dc', '#8fa98a', 1.7], sun: ['#ffe3c4', 2.0, [-6, 7, 6]], fog: ['#ecd9d6', 26, 75] },
+      noon: { sky: { kind: 'haze', colors: ['#6b9fd8', '#a8c8e8', '#e3eef2', '#f0dfa8', '#ffffff', '#fff8d8'], sun: [0.2, 0.55] }, water: ['#6f9fcf', '#a8c8e8', '#d9e8c9'], hemi: ['#eaf4ff', '#7fae7a', 1.45], sun: ['#fff6dc', 1.7, [3, 11, 6]], fog: ['#cfe0ea', 30, 85] },
+      sunset: { sky: { kind: 'haze', colors: ['#6b5a8f', '#e08a7a', '#f2a65e', '#c96a8d', '#f6c38a', '#ffd9a0'], sun: [0.3, 0.07] }, water: ['#7a5f96', '#d9798a', '#f2a65e'], hemi: ['#ffd2b0', '#6a5a7a', 1.5], sun: ['#ffb070', 2.4, [7, 5, 3]], fog: ['#d99a8a', 24, 70] },
+    },
+    style: { steps: 5, floor: 0.58, outline: false },
+  },
 };
+export const SET_NAMES = Object.keys(PRESETS);
 
 export function createSet(spec = 'meadow', { aspect = 16 / 9, seed = 11 } = {}) {
   const o = typeof spec === 'string' ? { preset: spec } : spec;
-  const P = { ...(PRESETS[o.preset ?? 'meadow'] ?? PRESETS.meadow), ...o };
+  const base = PRESETS[o.preset ?? 'meadow'];
+  if (!base) throw new Error(`Unknown set "${o.preset}" (known: ${SET_NAMES.join(', ')})`);
+  const light = o.light ?? base.light;
+  if (base.lights && !base.lights[light]) throw new Error(`Set "${o.preset}": unknown light "${light}" (known: ${Object.keys(base.lights).join(', ')})`);
+  const P = { ...base, ...base.lights?.[light], ...o };
   const rand = mulberry32(P.seed ?? seed);
   const scene = new THREE.Scene();
-  scene.add(skyDome({ top: P.skyTop, bottom: P.skyBottom, glow: P.glow, glowPow: 5, stars: P.stars }));
+  const sky = P.sky ? paintedSky(P.sky) : skyDome({ top: P.skyTop, bottom: P.skyBottom, glow: P.glow, glowPow: 5, stars: P.stars });
+  scene.add(sky);
+  if (P.fog) scene.fog = new THREE.Fog(P.fog[0], P.fog[1], P.fog[2]);
   if (P.backdrop) {
     const c = new THREE.Color(P.backdrop);
     scene.fog = new THREE.Fog(c, 10, 34);
@@ -126,7 +170,10 @@ export function createSet(spec = 'meadow', { aspect = 16 / 9, seed = 11 } = {}) 
       h.userData.noOutline = true;
     }
   }
-  outline(decor, { aspect });
+  const built = P.build ? BUILDERS[P.build]({ scene, decor, part, sphere, cyl, rand, P }) : null;
+  const style = P.style ?? null;
+  if (style?.steps) restyle(scene, { steps: style.steps, floor: style.floor });
+  if (style?.outline !== false) outline(decor, { aspect, ...style?.outline });
 
   const clouds = [];
   for (let i = 0; i < (P.clouds ?? 0); i++) {
@@ -153,9 +200,11 @@ export function createSet(spec = 'meadow', { aspect = 16 / 9, seed = 11 } = {}) 
   }
 
   return {
-    scene, sun, place,
+    scene, sun, place, style,
     /** Zamana bağlı dekor hareketi (bulutlar, ateş böcekleri). Saf: yalnızca time'a bakar. */
     update(time) {
+      if (P.sky) sky.material.uniforms.uTime.value = time;
+      built?.(time);
       for (const g of clouds) g.position.x = ((g.userData.x + time * g.userData.speed + 45) % 90) - 45;
       if (flies) {
         const a = flies.geometry.attributes.position;

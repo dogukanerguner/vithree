@@ -1,0 +1,21 @@
+{
+  "$schema": "../docs/screenplay.schema.json",
+  "look": "gold-leaf",
+  "music": "gentle",
+  "cast": {
+    "adele": { "kind": "kid", "color": "#c9a227", "limbColor": "#3a2a0c", "accent": "#8a2f1f", "skin": "#f3d6b6", "hair": "long", "hairColor": "#7a3b1e", "hat": "crown", "at": [1.4, 0.2], "voice": { "pitch": 470, "rate": 11 } },
+    "mau": { "kind": "critter", "color": "#1f6f5c", "accent": "#e8cf6a", "headColor": "#2a8a72", "ears": "cat", "eye": "#e8cf6a", "at": [3.4, 0.4], "voice": { "pitch": 380, "rate": 10 } }
+  },
+  "script": [
+    { "shot": "wide", "title": "THE GOLDEN TREE", "sub": "every spiral is a wish", "adele": ["look", [-4, -7]], "mau": ["look", [-4, -7]], "for": 3.2 },
+    { "shot": "two", "adele": ["look", "mau"], "mau": ["look", "adele"], "for": 0.5 },
+    { "mau": ["say", "Did you count them all?"] },
+    { "adele": ["look"], "for": 0.3 },
+    { "shot": "close:adele", "adele": ["say", "Ten spirals. Ten wishes."] },
+    { "shot": "two", "adele": ["walk", { "to": [-0.6, -0.4] }], "mau": ["walk", { "to": [1.2, 0.2], "then": "adele" }] },
+    { "shot": { "type": "low", "orbit": 14 }, "adele": ["point", [-4, -7]], "sfx": "sparkle", "for": 1.8 },
+    { "shot": "medium:mau", "mau": ["say", "I wish for one more."] },
+    { "adele": ["look"], "mau": ["look"], "for": 0.4 },
+    { "shot": { "type": "wide", "orbit": -18, "push": 0.1 }, "title": "THE END", "adele": "cheer", "mau": "spin", "sfx": "sparkle", "for": 3 }
+  ]
+}

@@ -30,7 +30,12 @@
           "enum": [
             "meadow",
             "night",
-            "studio"
+            "studio",
+            "starry-night",
+            "great-wave",
+            "composition",
+            "gold-leaf",
+            "water-lilies"
           ]
         },
         {
@@ -40,7 +45,12 @@
               "enum": [
                 "meadow",
                 "night",
-                "studio"
+                "studio",
+                "starry-night",
+                "great-wave",
+                "composition",
+                "gold-leaf",
+                "water-lilies"
               ]
             },
             "props": {
@@ -69,6 +79,14 @@
                   "at"
                 ]
               }
+            },
+            "light": {
+              "enum": [
+                "morning",
+                "noon",
+                "sunset"
+              ],
+              "description": "Time of day for the water-lilies set."
             }
           }
         }
@@ -143,7 +161,12 @@
                 "enum": [
                   "meadow",
                   "night",
-                  "studio"
+                  "studio",
+                  "starry-night",
+                  "great-wave",
+                  "composition",
+                  "gold-leaf",
+                  "water-lilies"
                 ]
               },
               {
@@ -153,7 +176,12 @@
                     "enum": [
                       "meadow",
                       "night",
-                      "studio"
+                      "studio",
+                      "starry-night",
+                      "great-wave",
+                      "composition",
+                      "gold-leaf",
+                      "water-lilies"
                     ]
                   },
                   "props": {
@@ -182,6 +210,14 @@
                         "at"
                       ]
                     }
+                  },
+                  "light": {
+                    "enum": [
+                      "morning",
+                      "noon",
+                      "sunset"
+                    ],
+                    "description": "Time of day for the water-lilies set."
                   }
                 }
               }
@@ -215,6 +251,16 @@
           }
         }
       }
+    },
+    "look": {
+      "enum": [
+        "starry-night",
+        "great-wave",
+        "composition",
+        "gold-leaf",
+        "water-lilies"
+      ],
+      "description": "A painter-inspired art direction: brushwork or paper texture, typography and finish. Picks the set of the same name unless `set` says otherwise."
     }
   },
   "$defs": {
@@ -345,7 +391,10 @@
         },
         "shake": {
           "description": "Shake the camera at the start of the step: true, or a strength (1 is the default).",
-          "type": ["boolean", "number"]
+          "type": [
+            "boolean",
+            "number"
+          ]
         },
         "note": {
           "type": "string",
@@ -395,11 +444,38 @@
             "none"
           ]
         },
-        "skin": { "type": "string", "description": "Skin colour of a kid (same as headColor)." },
-        "hair": { "enum": ["short", "bob", "long", "spiky", "bun", "pigtails", "none"], "description": "Hair for ball-headed kinds; kids have 'short' by default." },
-        "hairColor": { "type": "string" },
-        "hat": { "enum": ["cap", "party", "beanie", "crown", "top"], "description": "A hat for any kind; replaces the antenna, sprout or tuft." },
-        "hatColor": { "type": "string" },
+        "skin": {
+          "type": "string",
+          "description": "Skin colour of a kid (same as headColor)."
+        },
+        "hair": {
+          "enum": [
+            "short",
+            "bob",
+            "long",
+            "spiky",
+            "bun",
+            "pigtails",
+            "none"
+          ],
+          "description": "Hair for ball-headed kinds; kids have 'short' by default."
+        },
+        "hairColor": {
+          "type": "string"
+        },
+        "hat": {
+          "enum": [
+            "cap",
+            "party",
+            "beanie",
+            "crown",
+            "top"
+          ],
+          "description": "A hat for any kind; replaces the antenna, sprout or tuft."
+        },
+        "hatColor": {
+          "type": "string"
+        },
         "scale": {
           "type": "number"
         },

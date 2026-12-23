@@ -122,6 +122,11 @@ The same thing works with no code at all: drop a `films/my-film.json` next to th
 
 Voices and music can be real: `npm run voice my-film` records the dialogue with ElevenLabs and re-times the film and the lip sync to the recordings, and `music: { file }` plays a track from `films/music/`.
 
+**Not everything has to look like a cartoon.** One word — `"look"` — repaints a film: swirling brush strokes,
+a woodblock print, abstract geometry, gold leaf, or a pond in three lights.
+
+<p align="center"><img src="docs/media/looks.jpg" width="100%" alt="Five looks: starry night, great wave, composition, gold leaf, water lilies" /></p>
+
 Five kinds of characters — robot, critter, blob, kid and bird — with hair, hats and colours to tell them apart,
 and a camera that knows over-the-shoulder shots, orbits, push-ins and a shake for hard landings (`films/new-friend.json`).
 
@@ -290,7 +295,7 @@ npm test                     # seek-accuracy and determinism checks in headless 
 
 ## Status and limits
 
-vithree is young (v0.10). What is true today:
+vithree is young (v0.11). What is true today:
 
 - Only the WebGL canvas is captured. There is no HTML/CSS layer; text is a canvas texture or real 3D geometry.
 - It is used from this repo (clone and add compositions). It is not published to npm yet.

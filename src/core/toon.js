@@ -14,17 +14,18 @@ export function smoothNormals(geometry, tolerance = 1e-4) {
 
 const ramps = new Map();
 /** n basamaklı gölge rampası (MeshToonMaterial.gradientMap). */
-export function toonRamp(steps = 3) {
-  if (ramps.has(steps)) return ramps.get(steps);
+export function toonRamp(steps = 3, floor = 0.42) {
+  const key = `${steps}|${floor}`;
+  if (ramps.has(key)) return ramps.get(key);
   const data = new Uint8Array(steps * 4);
   for (let i = 0; i < steps; i++) {
-    const v = Math.round(255 * (0.42 + 0.58 * (i / (steps - 1))));
+    const v = Math.round(255 * (floor + (1 - floor) * (i / Math.max(1, steps - 1))));
     data.set([v, v, v, 255], i * 4);
   }
   const tex = new THREE.DataTexture(data, steps, 1, THREE.RGBAFormat);
   tex.minFilter = tex.magFilter = THREE.NearestFilter;
   tex.needsUpdate = true;
-  ramps.set(steps, tex);
+  ramps.set(key, tex);
   return tex;
 }
 
@@ -79,5 +80,24 @@ export function outline(root, { thickness = 0.0045, color = 0x1a1433, aspect = 1
     hull.frustumCulled = false;
     mesh.add(hull);
   }
+  return root;
+}
+
+/**
+ * Hazır bir nesneyi başka bir çizim diline çevirir: gölge basamakları ve kontur.
+ * style: { steps, floor, outline: false | { color, thickness } }. Kontur kabukları yeniden kurulur.
+ */
+export function restyle(root, { steps, floor, outline: line } = {}, aspect = 16 / 9) {
+  const hulls = [];
+  root.traverse((o) => {
+    if (o.userData.isOutline) hulls.push(o);
+    else if (o.isMesh && o.material?.isMeshToonMaterial && (steps || floor != null)) {
+      o.material.gradientMap = toonRamp(steps ?? 3, floor ?? 0.42);
+      o.material.needsUpdate = true;
+    }
+  });
+  if (line === undefined) return root;
+  for (const h of hulls) h.parent.remove(h);
+  if (line) outline(root, { ...line, aspect });
   return root;
 }
