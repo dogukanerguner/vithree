@@ -1,0 +1,26 @@
+{
+  "name": "vithree",
+  "version": "0.1.0",
+  "description": "Code-driven, frame-accurate 3D video and cartoons with three.js.",
+  "keywords": ["three.js", "video", "animation", "cartoon", "webgl", "motion-graphics", "ffmpeg", "programmatic-video", "render"],
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "vithree": "cli/vithree.js"
+  },
+  "scripts": {
+    "dev": "vite",
+    "render": "node cli/vithree.js render",
+    "still": "node cli/vithree.js still",
+    "test": "node tests/run.js"
+  },
+  "dependencies": {
+    "@fontsource/inter": "^5.0.0",
+    "@fontsource/jetbrains-mono": "^5.0.0",
+    "opentype.js": "1.3.4",
+    "puppeteer-core": "^26.3.0",
+    "three": "^0.188.0",
+    "vite": "^8.4.5",
+    "ws": "^8.23.4"
+  }
+}

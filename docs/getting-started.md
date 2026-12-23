@@ -1,0 +1,113 @@
+# Getting started
+
+## Install
+
+```bash
+git clone https://github.com/dogukanerguner/vithree && cd vithree
+npm install
+```
+
+You also need `ffmpeg` on your PATH and Chrome or Chromium installed. If Chrome is not in a standard location, set `CHROME_PATH`.
+
+## The studio
+
+```bash
+npm run dev
+```
+
+Open the printed URL. Pick a composition, scrub the timeline, press space to play with audio.
+`←` / `→` step one frame; hold shift to step one beat. Preview resolution is selectable — the picture is the same at every scale, only sharper.
+
+The studio and the renderer call the same `render(frame)` function, so what you scrub is what you get.
+
+## Your first composition
+
+Create `src/compositions/my-film.js`:
+
+```js
+import * as THREE from 'three';
+import { defineComposition, track, Easing } from 'vithree';
+
+export default defineComposition({
+  id: 'my-film',
+  width: 1920, height: 1080, fps: 30,
+  durationInFrames: 150,
+
+  setup({ renderer, width, height }) {
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#101428');
+    const camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 100);
+    camera.position.set(0, 1, 7);
+
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.6, 48, 32), new THREE.MeshStandardMaterial({ color: '#ff7eb6' }));
+    scene.add(ball, new THREE.HemisphereLight('#ffffff', '#223', 2));
+
+    const y = track([[0, 3], [40, 0, Easing.inQuad], [70, 1.4, Easing.outQuad], [100, 0, Easing.inQuad]]);
+
+    return {
+      render({ frame }) {
+        ball.position.y = y(frame);
+        renderer.render(scene, camera);
+      },
+    };
+  },
+});
+```
+
+Register it in `src/compositions/index.js`:
+
+```js
+import myFilm from './my-film.js';
+export const compositions = { /* … */ [myFilm.id]: myFilm };
+```
+
+## Render
+
+```bash
+npm run render my-film                       # out/my-film.mp4
+npm run render my-film -- --scale 0.5        # quick half-resolution draft
+npm run render my-film -- --frames 40-100    # only part of it (no audio)
+npm run still  my-film -- --frame 70         # one PNG
+```
+
+## Rules for `render`
+
+`render(ctx)` must depend only on `ctx`. In practice:
+
+| Do | Don't |
+| --- | --- |
+| Derive everything from `ctx.frame` / `ctx.time` | Read `Date.now()` or `performance.now()` |
+| Use `mulberry32(seed)` or `hash1(n)` | Call `Math.random()` in `render` |
+| Write motion as closed-form functions (`track`, `spring`, `sin`) | Accumulate (`x += v * dt`) across frames |
+| For trails, sample your path function at earlier frames | Keep a history buffer |
+| Seek `AnimationMixer` with `loadActor().seek()` | Call `mixer.update(delta)` |
+
+Setup may be async and may use randomness freely as long as it is seeded — it runs once per browser tab, and every tab must build the same world.
+
+## The context object
+
+```js
+render({ frame, time, fps, width, height, durationInFrames, bpm, beat, bar, audio })
+```
+
+- `beat` / `bar` are available when the composition declares `bpm`.
+- `audio` is available when the composition declares `audio(ctx)`: `{ level, low, mid, high, bands }`, where `bands` is 32 log-spaced FFT magnitudes for this frame.
+
+## Adding sound
+
+```js
+defineComposition({
+  bpm: 120,
+  audio(ctx, { duration, bpm }) {
+    // ctx is an OfflineAudioContext. Build any WebAudio graph and schedule it.
+    const osc = ctx.createOscillator();
+    osc.connect(ctx.destination);
+    osc.start(0); osc.stop(1);
+  },
+  …
+});
+```
+
+The rendered buffer is peak-normalised, muxed into the mp4 and played back in the studio.
+
+Next: the **[cartoon guide](cartoon-guide.md)**.

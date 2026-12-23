@@ -1,0 +1,62 @@
+import * as THREE from 'three';
+import { renderAudio } from './audio.js';
+
+/**
+ * Bir kompozisyon tanımlar.
+ * {
+ *   id, width, height, fps, durationInFrames, bpm?,
+ *   audio?(offlineCtx, info)        → WebAudio grafiğini kurar (isteğe bağlı)
+ *   setup({ renderer, width, height, fps, audio, ... }) → { render(ctx) }
+ * }
+ * render(ctx) saf olmalı: aynı ctx.frame her zaman aynı pikselleri üretir.
+ */
+export function defineComposition(comp) {
+  for (const k of ['id', 'width', 'height', 'fps', 'durationInFrames', 'setup'])
+    if (comp[k] == null) throw new Error(`vithree: kompozisyonda "${k}" eksik`);
+  return comp;
+}
+
+/** Kompozisyonu bir canvas'a bağlar; hem stüdyo hem de render CLI'si bunu kullanır. */
+export async function mount(comp, { canvas, scale = 1 } = {}) {
+  const even = (n) => Math.max(2, Math.round(n / 2) * 2);
+  const width = even(comp.width * scale);
+  const height = even(comp.height * scale);
+
+  const renderer = new THREE.WebGLRenderer({
+    canvas,
+    antialias: false, // kenar yumuşatma MSAA render hedeflerinde yapılır
+    alpha: false,
+    powerPreference: 'high-performance',
+    preserveDrawingBuffer: true,
+  });
+  renderer.setPixelRatio(1);
+  renderer.setSize(width, height, false);
+
+  const audio = comp.audio ? await renderAudio(comp) : null;
+  const base = { width, height, fps: comp.fps, durationInFrames: comp.durationInFrames, bpm: comp.bpm ?? null };
+  const api = await comp.setup({ ...base, renderer, audio });
+
+  const makeCtx = (frame) => {
+    const time = frame / comp.fps;
+    const beat = comp.bpm ? (time * comp.bpm) / 60 : 0;
+    return { ...base, frame, time, beat, bar: beat / 4, audio: audio ? audio.at(frame) : null };
+  };
+
+  const gl = renderer.getContext();
+  return {
+    comp, renderer, audio, width, height,
+    renderFrame(frame) {
+      api.render(makeCtx(frame));
+    },
+    /** Son çizilen karenin ham RGBA pikselleri (alttan üste; ffmpeg tarafında vflip). */
+    readPixels(out) {
+      renderer.setRenderTarget(null);
+      gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, out);
+      return out;
+    },
+    dispose() {
+      api.dispose?.();
+      renderer.dispose();
+    },
+  };
+}
