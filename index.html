@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>vithree — write three.js, get a film</title>
+<meta name="description" content="Open-source, code-driven 3D video. Cartoons, ads and motion graphics rendered from three.js to mp4 — with characters, lip-synced voices and music. Write a JSON screenplay, get a film." />
+<meta property="og:title" content="vithree — write three.js, get a film" />
+<meta property="og:description" content="Cartoons, ads and motion graphics rendered from code. A JSON screenplay in, an mp4 out. MIT licensed." />
+<meta property="og:image" content="https://dogukanerguner.github.io/vithree/media/social.png" />
+<meta property="og:url" content="https://dogukanerguner.github.io/vithree/" />
+<meta property="og:type" content="website" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:image" content="https://dogukanerguner.github.io/vithree/media/social.png" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b0b10'/%3E%3Cpath d='M24 18v28l24-14z' fill='%23ff5d3b'/%3E%3C/svg%3E" />
+<style>
+  :root {
+    --bg: #0b0b10; --panel: #14141c; --line: #26263a; --ink: #f4f2ee; --dim: #a09eac;
+    --hot: #ff5d3b; --sun: #ffc247; --mint: #5ee6c4;
+    --mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace;
+    --sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.6 var(--sans); -webkit-font-smoothing: antialiased; }
+  a { color: inherit; }
+  .wrap { max-width: 1160px; margin: 0 auto; padding: 0 24px; }
+
+  nav { position: absolute; inset: 0 0 auto 0; z-index: 5; }
+  nav .wrap { display: flex; align-items: center; justify-content: space-between; height: 72px; }
+  .logo { font-weight: 800; letter-spacing: -0.03em; font-size: 22px; text-decoration: none; }
+  .logo i { color: var(--hot); font-style: normal; }
+  nav .links { display: flex; gap: 26px; font-size: 15px; }
+  nav .links a { text-decoration: none; color: #dcdae4; }
+  nav .links a:hover { color: #fff; }
+
+  header { position: relative; min-height: 92vh; display: flex; align-items: flex-end; overflow: hidden; }
+  header video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  header::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(11,11,16,.55) 0%, rgba(11,11,16,.15) 35%, rgba(11,11,16,.92) 86%, var(--bg) 100%); }
+  header .wrap { position: relative; z-index: 2; padding-bottom: 72px; width: 100%; }
+  h1 { font-size: clamp(46px, 8.4vw, 118px); line-height: .94; letter-spacing: -0.05em; margin: 0 0 22px; font-weight: 800; }
+  h1 em { font-style: normal; color: var(--hot); }
+  .lede { font-size: clamp(18px, 2.1vw, 23px); max-width: 720px; color: #e4e2ea; margin: 0 0 30px; }
+  .cta { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  .btn { display: inline-flex; gap: 10px; align-items: center; padding: 14px 22px; border-radius: 999px; font-weight: 650; text-decoration: none; font-size: 16px; border: 1px solid transparent; }
+  .btn.hot { background: var(--hot); color: #160703; }
+  .btn.hot:hover { background: #ff7556; }
+  .btn.ghost { border-color: #ffffff38; background: #ffffff10; backdrop-filter: blur(8px); }
+  .btn.ghost:hover { background: #ffffff22; }
+  .facts { margin-top: 26px; display: flex; flex-wrap: wrap; gap: 8px 22px; color: var(--dim); font-size: 14.5px; }
+  .facts b { color: var(--ink); font-weight: 600; }
+
+  section { padding: 96px 0; }
+  h2 { font-size: clamp(32px, 4.6vw, 58px); letter-spacing: -0.04em; line-height: 1.02; margin: 0 0 18px; font-weight: 800; }
+  .kicker { font: 600 13px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--hot); margin-bottom: 18px; }
+  .sub { color: var(--dim); max-width: 700px; margin: 0 0 44px; font-size: 19px; }
+
+  .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); gap: 28px; align-items: stretch; }
+  pre { margin: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 24px; overflow: auto; font: 13.5px/1.62 var(--mono); color: #d9d7e6; }
+  pre .k { color: var(--sun); } pre .s { color: var(--mint); } pre .c { color: #6f6d80; } pre .a { color: #ff9d86; }
+  .player { position: relative; border-radius: 18px; overflow: hidden; border: 1px solid var(--line); background: #000; }
+  .player video { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .arrow { text-align: center; color: var(--dim); font: 13px var(--mono); margin-top: 14px; }
+
+  .grid { display: grid; gap: 18px; grid-template-columns: repeat(12, 1fr); }
+  .card { position: relative; border-radius: 16px; overflow: hidden; background: var(--panel); border: 1px solid var(--line); cursor: pointer; padding: 0; color: inherit; font: inherit; text-align: left; }
+  .card.wide { grid-column: span 6; aspect-ratio: 16 / 9; }
+  .card.tall { grid-column: span 3; aspect-ratio: 9 / 16; }
+  .card.port { grid-column: span 3; aspect-ratio: 4 / 5; align-self: center; }
+  .card video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .card .tag { position: absolute; left: 0; right: 0; bottom: 0; padding: 40px 16px 14px; background: linear-gradient(180deg, transparent, rgba(0,0,0,.82)); pointer-events: none; transition: opacity .2s; }
+  .card .tag b { display: block; font-size: 16px; }
+  .card .tag span { font-size: 13px; color: #c9c7d4; }
+  .card .play { position: absolute; top: 14px; right: 14px; width: 40px; height: 40px; border-radius: 50%; background: rgba(0,0,0,.55); backdrop-filter: blur(6px); display: grid; place-items: center; pointer-events: none; transition: opacity .2s; }
+  .card .play svg { width: 14px; height: 14px; fill: #fff; margin-left: 2px; }
+  .card.on .tag, .card.on .play { opacity: 0; }
+  .card:focus-visible { outline: 2px solid var(--hot); outline-offset: 3px; }
+
+  .why { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  .why div { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 26px; }
+  .why h3 { margin: 0 0 8px; font-size: 20px; letter-spacing: -0.02em; }
+  .why p { margin: 0; color: var(--dim); font-size: 15.5px; }
+  .why .n { font: 600 12px var(--mono); color: var(--hot); letter-spacing: .12em; margin-bottom: 14px; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 15.5px; }
+  th, td { text-align: left; padding: 14px 16px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font: 600 12.5px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--dim); }
+  td:first-child { color: var(--dim); }
+  th.me, td.me { background: #ff5d3b12; color: var(--ink); }
+  .tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); }
+  .note { color: var(--dim); font-size: 14px; margin-top: 14px; }
+
+  .start { background: linear-gradient(140deg, #ff5d3b, #ff9a3b 60%, #ffc247); color: #1a0903; border-radius: 28px; padding: 56px; }
+  .start h2 { color: #1a0903; }
+  .start pre { background: #1a0903; border-color: #1a0903; color: #ffe9d6; margin: 26px 0; }
+  .start .btn { background: #1a0903; color: #fff; }
+  .start p { max-width: 640px; margin: 0; font-size: 18px; }
+
+  footer { padding: 48px 0 72px; color: var(--dim); font-size: 14.5px; }
+  footer a { color: #d9d7e6; }
+
+  @media (max-width: 900px) {
+    .split { grid-template-columns: 1fr; }
+    .why { grid-template-columns: 1fr; }
+    .card.wide { grid-column: span 12; }
+    .card.tall, .card.port { grid-column: span 6; }
+    nav .links a:not(.keep) { display: none; }
+    .start { padding: 32px 22px; }
+    section { padding: 64px 0; }
+  }
+</style>
+</head>
+<body>
+
+<nav><div class="wrap">
+  <a class="logo" href="#top">vi<i>three</i></a>
+  <div class="links">
+    <a href="#gallery">Gallery</a>
+    <a href="#why">Why</a>
+    <a href="#compare">Compare</a>
+    <a href="https://github.com/dogukanerguner/vithree#documentation">Docs</a>
+    <a class="keep" href="https://github.com/dogukanerguner/vithree">GitHub ★</a>
+  </div>
+</div></nav>
+
+<header id="top">
+  <video src="media/hero.mp4" poster="media/hero.jpg" autoplay muted loop playsinline></video>
+  <div class="wrap">
+    <h1>Write three.js.<br /><em>Get a film.</em></h1>
+    <p class="lede">Open-source, code-driven 3D video. Cartoons with talking characters, product ads, reels and motion graphics — rendered frame by frame from WebGL to mp4, with sound.</p>
+    <div class="cta">
+      <a class="btn hot" href="https://github.com/dogukanerguner/vithree">Star on GitHub</a>
+      <a class="btn ghost" href="#gallery">Watch what it makes</a>
+    </div>
+    <div class="facts">
+      <span><b>MIT</b> licensed</span>
+      <span><b>1080p60</b>, 40 s film in ~45 s</span>
+      <span><b>JSON</b> in, <b>mp4</b> out</span>
+      <span>Every video on this page is <b>in the repo as code</b></span>
+    </div>
+  </div>
+</header>
+
+<section>
+  <div class="wrap">
+    <div class="kicker">A film is a screenplay</div>
+    <h2>This file is the whole cartoon.</h2>
+    <p class="sub">Name a cast, write the steps. vithree builds the characters, the set, the camera work, lip-synced voices, subtitles, sound effects and the score. Plain data — so a person or a language model can write it.</p>
+    <div class="split">
+<pre><span class="c">// films/catch.json</span>
+{
+  <span class="k">"set"</span>: <span class="s">"studio"</span>,
+  <span class="k">"cast"</span>: {
+    <span class="k">"mango"</span>: { <span class="k">"kind"</span>: <span class="s">"critter"</span>, <span class="k">"ears"</span>: <span class="s">"cat"</span> },
+    <span class="k">"plum"</span>:  { <span class="k">"kind"</span>: <span class="s">"blob"</span>, <span class="k">"ears"</span>: <span class="s">"bear"</span> },
+    <span class="k">"ball"</span>:  { <span class="k">"kind"</span>: <span class="s">"ball"</span>, <span class="k">"heldBy"</span>: <span class="s">"mango"</span> }
+  },
+  <span class="k">"script"</span>: [
+    { <span class="k">"shot"</span>: <span class="s">"wide"</span>, <span class="k">"title"</span>: <span class="s">"CATCH!"</span> },
+    { <span class="k">"mango"</span>: [<span class="a">"say"</span>, <span class="s">"Ready?"</span>] },
+    { <span class="k">"plum"</span>: <span class="a">"nod"</span> },
+    { <span class="k">"mango"</span>: [<span class="a">"throw"</span>, { <span class="k">"prop"</span>: <span class="s">"ball"</span>, <span class="k">"to"</span>: <span class="s">"plum"</span> }] },
+    { <span class="k">"plum"</span>: [<span class="a">"say"</span>, <span class="s">"Got it!"</span>], <span class="k">"mango"</span>: <span class="a">"cheer"</span> },
+    { <span class="k">"shot"</span>: <span class="s">"close:mango"</span>, <span class="k">"mango"</span>: [<span class="a">"say"</span>, <span class="s">"Higher!"</span>] },
+    { <span class="k">"plum"</span>: [<span class="a">"say"</span>, <span class="s">"I need a nap."</span>] },
+    { <span class="k">"plum"</span>: <span class="a">"sleep"</span>, <span class="k">"mango"</span>: [<span class="a">"point"</span>, <span class="s">"plum"</span>] },
+    { <span class="k">"mango"</span>: [<span class="a">"hug"</span>, <span class="s">"plum"</span>] }
+  ]
+}
+
+<span class="c">$ npm run render catch   → out/catch.mp4</span></pre>
+      <div class="player"><video src="media/catch.mp4" poster="media/catch.jpg" controls playsinline preload="none"></video></div>
+    </div>
+    <div class="arrow">abridged — the full file is 28 lines · press play, sound on</div>
+  </div>
+</section>
+
+<section id="gallery" style="padding-top: 24px">
+  <div class="wrap">
+    <div class="kicker">Gallery</div>
+    <h2>Everything here was rendered from code.</h2>
+    <p class="sub">No timeline editor, no 3D models, no keyframing by hand. Click a tile to play it with sound. The brands are made up.</p>
+    <div class="grid" id="grid"></div>
+  </div>
+</section>
+
+<section id="why">
+  <div class="wrap">
+    <div class="kicker">Why vithree</div>
+    <h2>Video as code, with a third dimension.</h2>
+    <p class="sub">Remotion and Hyperframes proved that video can be code. vithree takes the same idea to real-time 3D — and adds the layer that turns a description into a film.</p>
+    <div class="why">
+      <div><div class="n">01</div><h3>A cartoon studio in a JSON file</h3><p>Characters that walk, talk, throw, hug and sulk. 29 actions, 7 shot types, sets, props, lip sync and subtitles. You direct; the kit animates.</p></div>
+      <div><div class="n">02</div><h3>Made for AI agents</h3><p>A screenplay is plain data with a JSON schema and precise error messages. Ask your coding agent for a cartoon; it writes one file and checks its own stills.</p></div>
+      <div><div class="n">03</div><h3>Ads in every format</h3><p>Six templates for product launches, reels, app promos, sales, testimonials and events. One file renders 16:9, 1:1, 4:5 and 9:16, cut on the beat.</p></div>
+      <div><div class="n">04</div><h3>Everything three.js can draw</h3><p>Shaders, PBR, instancing, 320,000-particle systems, glTF actors, post-processing. If it runs in WebGL, it can be a frame.</p></div>
+      <div><div class="n">05</div><h3>Deterministic by design</h3><p>A composition is a pure function from a frame number to pixels. Seek anywhere, render in parallel tabs, get the same film every time.</p></div>
+      <div><div class="n">06</div><h3>Sound is part of the frame</h3><p>Synthesize a score in code, or bring recorded voices and music. Audio is analysed per frame, so visuals can dance to it.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="compare" style="padding-top: 24px">
+  <div class="wrap">
+    <div class="kicker">Compare</div>
+    <h2>Pick the right tool.</h2>
+    <p class="sub">These are good projects and vithree owes them the idea. The difference is what the frame is made of.</p>
+    <div class="tablewrap"><table>
+      <tr><th></th><th class="me">vithree</th><th>Remotion</th><th>Hyperframes</th></tr>
+      <tr><td>The frame is</td><td class="me">a three.js / WebGL scene</td><td>a React component (DOM)</td><td>an HTML page</td></tr>
+      <tr><td>3D</td><td class="me">native — it is the whole point</td><td>through a React Three Fiber integration</td><td>whatever the page embeds</td></tr>
+      <tr><td>HTML / CSS layout</td><td class="me">no — canvas only</td><td>yes</td><td>yes</td></tr>
+      <tr><td>Built-in characters, lip sync, screenplay</td><td class="me">yes</td><td>no</td><td>no</td></tr>
+      <tr><td>Maturity and ecosystem</td><td class="me">new, one maintainer</td><td>years of production use, cloud rendering</td><td>backed by a company</td></tr>
+      <tr><td>Licence</td><td class="me">MIT</td><td>source-available; company licence above a team size</td><td>open source</td></tr>
+    </table></div>
+    <p class="note">Written December 2026 from each project's public documentation; check them for the current state. If your video is mostly text, layout and data, use one of the others. If it is a world with a camera in it, try this.</p>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="start">
+      <h2>Your first film in two minutes.</h2>
+      <p>Node 20+, ffmpeg and Chrome. No account, no API key, no assets.</p>
+<pre>git clone https://github.com/dogukanerguner/vithree && cd vithree
+npm install
+npm run new my-film -- --json      <span style="opacity:.55"># a screenplay to edit</span>
+npm run render my-film             <span style="opacity:.55"># → out/my-film.mp4</span></pre>
+      <div class="cta">
+        <a class="btn" href="https://github.com/dogukanerguner/vithree">Open the repo</a>
+        <a class="btn" href="https://github.com/dogukanerguner/vithree/blob/main/docs/screenplay.md">Screenplay reference</a>
+        <a class="btn" href="https://github.com/dogukanerguner/vithree/blob/main/AGENTS.md">Guide for AI agents</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer><div class="wrap">
+  vithree is MIT licensed and built on <a href="https://threejs.org">three.js</a>. Music in the examples was made with Suno and voices with ElevenLabs; those files are not covered by the MIT licence.
+  · <a href="https://github.com/dogukanerguner/vithree/discussions">Discussions</a>
+  · <a href="https://github.com/dogukanerguner/vithree/blob/main/ROADMAP.md">Roadmap</a>
+</div></footer>
+
+<script>
+  // Galeri: kutucuğa tıklanınca sesli oynatılır, diğerleri durur.
+  const items = [
+    ['little-bot', 'wide', 'Little Bot', 'A 40-second short · ~1,000 lines of code, no assets'],
+    ['the-gift', 'wide', 'The Gift', 'Two locations, props, recorded voices'],
+    ['first-hello', 'wide', 'First Hello', 'Compiled from a 20-line screenplay'],
+    ['showreel', 'wide', 'Showreel', 'Shaders, 320k particles, music synthesized in code'],
+    ['reel', 'tall', 'Reel', 'Template: reel'],
+    ['app-promo', 'tall', 'App promo', 'Template: app-promo'],
+    ['event', 'tall', 'Event teaser', 'Template: event'],
+    ['first-hello-vertical', 'tall', 'First Hello 9:16', 'Same screenplay, re-framed'],
+    ['product-launch', 'wide', 'Product launch', 'Template: product-launch · also renders reel + square'],
+    ['sale', 'tall', 'Sale', 'Template: sale'],
+    ['testimonial', 'port', 'Testimonial', 'Template: testimonial · 4:5'],
+  ];
+  const grid = document.getElementById('grid');
+  for (const [id, shape, title, sub] of items) {
+    const b = document.createElement('button');
+    b.className = 'card ' + shape;
+    b.setAttribute('aria-label', 'Play ' + title);
+    b.innerHTML = `<video src="media/${id}.mp4" poster="media/${id}.jpg" preload="none" playsinline loop></video>
+      <div class="play"><svg viewBox="0 0 10 12"><path d="M0 0l10 6-10 6z"/></svg></div>
+      <div class="tag"><b>${title}</b><span>${sub}</span></div>`;
+    b.addEventListener('click', () => {
+      const v = b.querySelector('video');
+      const playing = b.classList.contains('on');
+      document.querySelectorAll('.card.on').forEach((c) => { c.classList.remove('on'); c.querySelector('video').pause(); });
+      if (!playing) { b.classList.add('on'); v.play(); }
+    });
+    grid.appendChild(b);
+  }
+</script>
+</body>
+</html>
