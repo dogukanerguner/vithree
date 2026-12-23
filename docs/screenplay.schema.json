@@ -415,6 +415,7 @@
             "blob",
             "kid",
             "bird",
+            "model",
             "ball",
             "gift",
             "balloon"
@@ -536,6 +537,28 @@
               "type": "number"
             }
           }
+        },
+        "model": {
+          "enum": [
+            "robot",
+            "fox"
+          ],
+          "description": "kind: model \u2014 a bundled rigged glTF character."
+        },
+        "url": {
+          "type": "string",
+          "description": "kind: model \u2014 your own glTF/GLB in public/."
+        },
+        "clips": {
+          "type": "object",
+          "description": "kind: model \u2014 which animation clip plays for idle, walk, run and each action, e.g. { \"idle\": \"Idle\", \"walk\": \"Walking\", \"wave\": \"Wave\" }.",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "height": {
+          "type": "number",
+          "description": "kind: model \u2014 height in scene units."
         }
       }
     }

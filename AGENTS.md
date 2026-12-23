@@ -53,7 +53,7 @@ Screenplay mistakes are reported with the step they are in, e.g.
 - In an object shot, `zoom` above 1 pulls the camera back, below 1 pushes in.
 - Titles sit at the top centre. Use a `wide` shot under a title so it does not cover a face; a held balloon floats above head height.
 - `high` looks down and hides the sky; prefer `wide` when the sky matters (night scenes).
-- Character kinds: `robot`, `critter`, `blob`, `kid`, `bird`. Tell kids apart with `hair`, `hairColor`, `skin`, `hat` and shirt `color`.
+- Character kinds: `robot`, `critter`, `blob`, `kid`, `bird`, and `model` for rigged glTF characters (`"model": "robot"` or `"fox"`). Tell kids apart with `hair`, `hairColor`, `skin`, `hat` and shirt `color`.
 - `"look"` changes the whole art direction: `starry-night`, `great-wave`, `composition`, `gold-leaf`, `water-lilies` (see docs/screenplay.md → Looks). Choose cast colours to match it.
 - Only use actions, shots, kinds and sets that the reference lists. There is nothing hidden.
 - Characters speak in a synthesized voice by default, so a film works with no API key and no assets.

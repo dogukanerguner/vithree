@@ -1,0 +1,23 @@
+{
+  "$schema": "../docs/screenplay.schema.json",
+  "set": "meadow",
+  "music": "playful",
+  "cast": {
+    "rex": { "kind": "model", "model": "robot", "at": [-3.5, 0.2], "label": "REX", "labelColor": "#ffd23f", "voice": { "pitch": 260, "rate": 10 } },
+    "fox": { "kind": "model", "model": "fox", "at": [5.5, -0.4], "hidden": true },
+    "mia": { "kind": "kid", "color": "#ff7a59", "limbColor": "#3b5bdb", "hair": "pigtails", "at": [1.2, 0.3], "voice": { "pitch": 520, "rate": 13 } }
+  },
+  "script": [
+    { "shot": "wide:rex,mia", "title": "RIGGED", "sub": "glTF characters in a screenplay", "for": 2.4 },
+    { "shot": "two:rex,mia", "rex": ["walk", { "to": [-0.9, 0.2], "then": "mia" }] },
+    { "rex": "wave", "mia": ["look", "rex"] },
+    { "shot": "medium:rex", "rex": ["say", "Hello. I have a skeleton."] },
+    { "shot": "close:mia", "mia": ["say", "Can you dance?"] },
+    { "shot": "full:rex", "rex": ["dance", { "for": 3.2 }] },
+    { "shot": "wide", "fox": "show", "for": 0.1 },
+    { "fox": ["run", { "to": [-5.5, -1.2] }], "mia": "surprise", "rex": ["look", "fox"] },
+    { "shot": "two:rex,mia", "rex": ["mood", "wow"], "mia": ["say", "Was that a fox?"] },
+    { "shot": "medium:rex", "rex": "nod", "for": 1.2 },
+    { "shot": "wide:rex,mia", "title": "THE END", "rex": "cheer", "mia": "cheer", "for": 2.8 }
+  ]
+}

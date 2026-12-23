@@ -96,6 +96,23 @@ For manual control pass an object: `{ type: 'full', on: ['pip'], az: 25, elev: 1
 
 Sets: `'meadow'`, `'night'`, `'studio'`. Each preset is already dressed with trees, rocks and flowers.
 
+## Rigged characters
+
+`kind: 'model'` puts a skinned glTF character in the cast. It walks, runs and acts with its own animation clips,
+blended from the frame number; steps are tied to the distance covered, so feet do not slide.
+
+```json
+"cast": {
+  "rex": { "kind": "model", "model": "robot" },
+  "fox": { "kind": "model", "model": "fox" }
+}
+```
+
+Bundled: `robot` (idle, walk, run, wave, jump, cheer, dance, nod, shake, point, sit, and faces for `mood`) and `fox`
+(idle, walk, run). For your own model give `url` (a file in `public/`), `height`, and `clips` — which clip plays for
+`idle`, `walk`, `run` and each action: `"clips": { "idle": "Idle", "walk": "Walk", "wave": "Greeting" }`.
+Actions without a clip fall back to moving the whole body. Example: `films/robot-and-fox.json`.
+
 ## Looks
 
 A film does not have to look like a cartoon. `look` switches the whole art direction — set, line, brushwork, type:

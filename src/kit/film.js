@@ -18,6 +18,7 @@ import * as THREE from 'three';
 import { defineComposition, Stage, restyle, loadFont, createOverlay, Subtitles, textLetters, textPlane, speech, recorded, loadAudio, spring, clamp, lerp, smoothstep, Easing, hash1 } from 'vithree';
 import { createCharacter } from './character.js';
 import { createProp, PROP_KINDS } from './props.js';
+import { createModelActor } from './modelactor.js';
 import { createSet } from './sets.js';
 import { LOOKS, LOOK_NAMES } from './looks.js';
 import { createBand, autoScore } from './sound.js';
@@ -105,8 +106,8 @@ export function compileScript(spec) {
       } else if (type === 'walk' || type === 'run') {
         const to = arg.to, d = Math.hypot(to[0] - a.pos[0], to[1] - a.pos[1]);
         const len = arg.for ?? Math.max(0.4, d / (WALK_SPEED * (type === 'run' ? 2 : 1)));
-        a.moves.push({ t0: t, t1: t + len, from: [...a.pos], to: [...to], dist: d });
-        a.faces.push({ t, kind: 'angle', value: Math.atan2(to[0] - a.pos[0], to[1] - a.pos[1]), body: 1, walk: true });
+        a.moves.push({ t0: t, t1: t + len, from: [...a.pos], to: [...to], dist: d, run: type === 'run' });
+        a.faces.push({ t, kind: 'angle', value: Math.atan2(to[0] - a.pos[0], to[1] - a.pos[1]), body: 1, walk: a.spec.kind !== 'model' }); // iskeletli model gittiği yöne tam döner: ayak kaymasın
         // Yürüyüş bitince oyuncu kameraya (ya da `then` hedefine) döner: yüz hep okunur kalsın.
         a.faces.push({ t: t + len - 0.2, ...faceEvent(arg.then) });
         const n2 = Math.max(1, Math.round((d * STRIDE) / Math.PI));
@@ -174,15 +175,15 @@ function faceEvent(v) {
 
 /** Oyuncunun zemindeki konumu ve yürüyüş durumu. */
 function locate(a, t) {
-  let x = a.start[0], z = a.start[1], phase = 0, amount = 0;
+  let x = a.start[0], z = a.start[1], phase = 0, amount = 0, run = false;
   for (const m of a.moves) {
     if (t < m.t0) break;
     const u = clamp((t - m.t0) / (m.t1 - m.t0)), e = u * u * (3 - 2 * u) * 0.5 + u * 0.5; // hafif yumuşatılmış doğrusal
     x = lerp(m.from[0], m.to[0], e); z = lerp(m.from[1], m.to[1], e);
     phase += m.dist * e * STRIDE;
-    if (u < 1) amount = smoothstep(0, 0.12, u) * (1 - smoothstep(0.9, 1, u));
+    if (u < 1) { amount = smoothstep(0, 0.12, u) * (1 - smoothstep(0.9, 1, u)); run = !!m.run; }
   }
-  return { x, z, phase, amount };
+  return { x, z, phase, amount, run };
 }
 
 function poseOf(C, n, t, bpm) {
@@ -214,7 +215,7 @@ function poseOf(C, n, t, bpm) {
 
   const p = {
     x: L.x, z: L.z, y: 0, rotY: yaw, headYaw: head, visible: !!visible,
-    walk: { phase: L.phase, amount: L.amount },
+    walk: { phase: L.phase, amount: L.amount, run: L.run },
     squash: 1 + 0.014 * Math.sin(t * 2.3 + a.seed) + mouth * 0.02,
     headPitch: -mouth * 0.05, headTilt: 0.03 * Math.sin(t * 0.9 + a.seed * 3),
     topper: 0.12 * Math.sin(t * 2.1 + a.seed) - L.amount * 0.25 * Math.sin(L.phase * 2),
@@ -234,6 +235,7 @@ function poseOf(C, n, t, bpm) {
     if (t < act.t0 || t >= act.t1) continue;
     const u = (t - act.t0) / (act.t1 - act.t0), env = smoothstep(0, 0.15, u) * (1 - smoothstep(0.85, 1, u));
     const arg = act.arg;
+    p.act = { type: act.type, u, env, t0: act.t0 };
     switch (act.type) {
       case 'jump': case 'hop': {
         const h = (typeof arg === 'number' ? arg : arg?.height) ?? (act.type === 'hop' ? 0.35 : 1.0);
@@ -469,7 +471,7 @@ export function film(spec) {
         const chars = {}, heights = {};
         for (const n of C.names) {
           const c = C.actors[n];
-          chars[n] = c.isProp ? createProp({ ...c.spec, aspect }) : createCharacter({ ...c.spec, aspect });
+          chars[n] = c.isProp ? createProp({ ...c.spec, aspect }) : c.spec.kind === 'model' ? await createModelActor(c.spec) : createCharacter({ ...c.spec, aspect });
           if (set.style) restyle(chars[n].root, set.style, aspect); // oyuncular setin çizim diline bürünür
           heights[n] = chars[n].height;
           set.scene.add(chars[n].root);
