@@ -4,7 +4,9 @@ Thanks for wanting to help. vithree is early, so the most valuable contributions
 
 1. **Compositions** — short films, promos, loops. They double as documentation and as regression tests.
 2. **Building blocks** — character rigs, materials, transitions, instruments, camera helpers.
-3. **Platform reports** — rendering is verified on macOS (Apple Silicon). Results from Linux and Windows are very welcome.
+3. **Platform reports** — rendering is verified on macOS (Apple Silicon) and in Linux CI with software GL. Results from Windows and from Linux machines with a GPU are very welcome.
+
+Not sure where to start? The [good first issues](https://github.com/dogukanerguner/vithree/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) are small and visual: a prop, a set, an action, a template.
 
 ## Setup
 

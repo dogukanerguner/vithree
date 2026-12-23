@@ -17,6 +17,7 @@
   <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-ff5d3b" /></a>
   <a href="https://github.com/dogukanerguner/vithree/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/dogukanerguner/vithree?color=ffc247" /></a>
   <a href="https://github.com/dogukanerguner/vithree/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/dogukanerguner/vithree?style=flat&color=5ee6c4" /></a>
+  <a href="https://github.com/dogukanerguner/vithree/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/dogukanerguner/vithree/actions/workflows/ci.yml/badge.svg" /></a>
   <img alt="Built on three.js" src="https://img.shields.io/badge/built%20on-three.js-111" />
 </p>
 
@@ -282,7 +283,7 @@ vithree is young (v0.9). What is true today:
 - Plain JavaScript; TypeScript types are not written yet.
 - Pixel-exact reproducibility holds on the same machine and GPU driver.
 - Effects that accumulate state (`AfterimagePass`, physics simulations) do not survive seeking. Use closed-form functions of `frame` instead.
-- Rendering is verified on macOS (Apple Silicon). Linux and Windows paths exist in the CLI but are untested.
+- Rendering is verified on macOS (Apple Silicon) and, with software GL, in Linux CI (`VITHREE_GL=software` for machines without a GPU; it works, at several seconds per frame). Windows is untested: [reports welcome](https://github.com/dogukanerguner/vithree/issues/5).
 - Source comments are currently in Turkish.
 
 See the [roadmap](ROADMAP.md) for what comes next.
