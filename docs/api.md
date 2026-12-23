@@ -78,6 +78,27 @@ Scene sequencer and post pipeline (HDR targets → transition mix → bloom → 
 `loadAudio(ctx, url)` decodes an audio file for use inside `audio(ctx)` (which may be async). `recorded(text, { at, duration, env, lead, file })` is the recorded counterpart of `speech()`.
 `renderAudio(composition)`, `encodeWav(buffer)` and `BAND_COUNT` are exported for tooling. A composition may set `peak` (default 0.89) for the normalisation target.
 
+## Video clips
+
+`loadClip(url, { fps = 30, loop = true })` loads a video as a texture that is driven by frame number, so a film can play
+inside another film and still render deterministically. It returns `{ texture, duration, frames, aspect, seek(time) }`.
+
+Seeking a video is asynchronous, so return a `prepare(ctx)` next to `render(ctx)` from `setup`. The renderer awaits it
+before drawing each frame:
+
+```js
+const clip = await loadClip('/promo/catch.mp4');
+screen.material.map = clip.texture;
+return {
+  async prepare(ctx) { await clip.seek(ctx.time); },
+  render(ctx) { renderer.render(scene, camera); },
+};
+```
+
+Encode clips with keyframes only (`ffmpeg -g 1`) so every seek is exact, and put them under `public/`. Compositions that
+use clips render in a single tab, because browsers stop decoding video in background tabs. `src/compositions/promo-tr.js`
+is a full example; `scripts/promo-clips.sh` builds its clips from the renders in `out/`.
+
 ## GLSL
 
 `SNOISE` (3D simplex noise) and `PALETTE` (cosine palette) are GLSL strings to interpolate into your shaders.

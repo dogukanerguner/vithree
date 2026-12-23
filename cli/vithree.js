@@ -314,9 +314,12 @@ async function main() {
     }
 
     const t0 = Date.now();
-    const concurrency = Math.max(1, parseInt(opt.concurrency ?? 4, 10));
+    let concurrency = Math.max(1, parseInt(opt.concurrency ?? 4, 10));
     process.stdout.write(`▸ ${concurrency} tabs warming up (shader compilation + audio synthesis)…`);
-    const workers = await Promise.all(Array.from({ length: concurrency }, openPage));
+    // Video klibi kullanan kompozisyonlar (loadClip) yalnızca öndeki sekmede kare çözebilir: tek sekmeyle render edilir.
+    const workers = [await openPage()];
+    if (workers[0].info.serial) concurrency = 1;
+    else workers.push(...await Promise.all(Array.from({ length: concurrency - 1 }, openPage)));
     const tReady = Date.now();
     const info = workers[0].info;
     const [first, last] = opt.frames ? String(opt.frames).split('-').map(Number) : [0, info.durationInFrames - 1];

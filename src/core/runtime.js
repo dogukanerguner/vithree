@@ -6,7 +6,8 @@ import { renderAudio } from './audio.js';
  * {
  *   id, width, height, fps, durationInFrames, bpm?,
  *   audio?(offlineCtx, info)        → WebAudio grafiğini kurar (isteğe bağlı)
- *   setup({ renderer, width, height, fps, audio, ... }) → { render(ctx) }
+ *   setup({ renderer, width, height, fps, audio, ... }) → { render(ctx), prepare?(ctx) }
+ *   prepare(ctx) eşzamansız olabilir: çizimden önce beklenir (video kareleri gibi).
  * }
  * render(ctx) saf olmalı: aynı ctx.frame her zaman aynı pikselleri üretir.
  */
@@ -45,6 +46,8 @@ export async function mount(comp, { canvas, scale = 1 } = {}) {
   const gl = renderer.getContext();
   return {
     comp, renderer, audio, width, height,
+    hasPrepare: !!api.prepare,
+    async prepareFrame(frame) { if (api.prepare) await api.prepare(makeCtx(frame)); },
     renderFrame(frame) {
       api.render(makeCtx(frame));
     },

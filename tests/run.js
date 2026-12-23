@@ -79,9 +79,9 @@ else check('film: iki ayrı kurulum aynı kareyi verir', film, true);
 // Belirlenimcilik: aynı kare iki kez (arada başka kare çizilerek) aynı pikselleri vermeli.
 const same = await page.evaluate(async () => {
   await window.__vithree.ready;
-  const a = window.__vithree.still(40);
-  window.__vithree.still(7);
-  return a === window.__vithree.still(40);
+  const a = await window.__vithree.still(40);
+  await window.__vithree.still(7);
+  return a === (await window.__vithree.still(40));
 });
 check('render: aynı kare → aynı pikseller', same, true);
 

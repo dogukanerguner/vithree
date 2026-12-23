@@ -56,7 +56,7 @@ let playing = false, actx = null, source = null, startedAt = 0, startFrame = 0;
 
 function show(f) {
   frame = Math.max(0, Math.min(last, Math.round(f)));
-  inst.renderFrame(frame);
+  if (inst.hasPrepare) inst.prepareFrame(frame).then(() => inst.renderFrame(frame)); else inst.renderFrame(frame);
   $('seek').value = frame;
   const t = frame / comp.fps;
   if (steps.length) markStep(t);

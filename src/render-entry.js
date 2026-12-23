@@ -31,10 +31,11 @@ window.__vithree = {
     inst = await mount(comp, { canvas, scale: parseFloat(q.get('scale') ?? '1') });
     const gl = inst.renderer.getContext();
     const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+    await inst.prepareFrame(0);
     inst.renderFrame(0); // shader'ları ısıt
     return {
       id: comp.id, width: inst.width, height: inst.height, fps: comp.fps,
-      durationInFrames: comp.durationInFrames, hasAudio: !!inst.audio,
+      durationInFrames: comp.durationInFrames, hasAudio: !!inst.audio, serial: !!globalThis.__vithreeSerial,
       gpu: dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : 'bilinmiyor',
     };
   })(),
@@ -44,6 +45,7 @@ window.__vithree = {
     await connect();
     const ms = { draw: 0, read: 0, send: 0, frames: 0 };
     for (let f = first + offset; f <= last; f += step) {
+      await inst.prepareFrame(f);
       const t0 = performance.now();
       inst.renderFrame(f);
       const t1 = performance.now();
@@ -61,7 +63,8 @@ window.__vithree = {
     await send('audio', encodeWav(inst.audio.buffer));
   },
 
-  still(frame) {
+  async still(frame) {
+    await inst.prepareFrame(frame);
     inst.renderFrame(frame);
     return canvas.toDataURL('image/png');
   },
