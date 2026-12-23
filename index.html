@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="tr">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>vithree stüdyo</title>
+    <title>vithree studio</title>
     <link rel="icon" href="data:," />
     <style>
       :root { color-scheme: dark; --bg: #07080f; --panel: #0e101c; --line: #1d2136; --ink: #e8ebff; --dim: #7f88b8; --accent: #5fd4ff; }
@@ -30,13 +30,13 @@
     <header>
       <b>VI<span>THREE</span></b>
       <select id="comp" title="Kompozisyon"></select>
-      <select id="scale" title="Önizleme çözünürlüğü">
-        <option value="0.5">½ çözünürlük</option>
-        <option value="1">Tam çözünürlük</option>
-        <option value="0.25">¼ çözünürlük</option>
+      <select id="scale" title="Preview resolution">
+        <option value="0.5">½ resolution</option>
+        <option value="1">Full resolution</option>
+        <option value="0.25">¼ resolution</option>
       </select>
       <span class="meta" id="meta"></span>
-      <span class="meta" style="margin-left: 0"><kbd>boşluk</kbd> oynat · <kbd>←</kbd><kbd>→</kbd> kare · <kbd>⇧</kbd> ile 1 vuruş</span>
+      <span class="meta" style="margin-left: 0"><kbd>space</kbd> play · <kbd>←</kbd><kbd>→</kbd> frame · with <kbd>⇧</kbd> one beat</span>
     </header>
     <main><canvas id="c"></canvas></main>
     <footer>
@@ -44,7 +44,7 @@
       <input id="seek" type="range" min="0" value="0" step="1" />
       <span id="time"></span>
     </footer>
-    <div id="status">yükleniyor…</div>
+    <div id="status">loading…</div>
     <script type="module" src="/src/studio/main.js"></script>
   </body>
 </html>

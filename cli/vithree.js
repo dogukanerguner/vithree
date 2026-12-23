@@ -39,7 +39,7 @@ function findChrome() {
     'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
   ].filter(Boolean);
   const found = candidates.find((p) => existsSync(p));
-  if (!found) throw new Error('Chrome bulunamadı. CHROME_PATH ortam değişkenini ayarlayın.');
+  if (!found) throw new Error('Chrome not found. Set the CHROME_PATH environment variable.');
   return found;
 }
 
@@ -260,8 +260,8 @@ async function main() {
 
   const openPage = async () => {
     const page = await browser.newPage();
-    page.on('pageerror', (e) => console.error('\n[sayfa hatası]', e.message));
-    page.on('console', (m) => ['error', 'warn'].includes(m.type()) && console.error(`\n[tarayıcı ${m.type()}]`, m.text()));
+    page.on('pageerror', (e) => console.error('\n[page error]', e.message));
+    page.on('console', (m) => ['error', 'warn'].includes(m.type()) && console.error(`\n[browser ${m.type()}]`, m.text()));
     await page.goto(url, { waitUntil: 'load' });
     const info = await page.evaluate(() => window.__vithree.ready);
     return { page, info };
@@ -284,7 +284,7 @@ async function main() {
 
     const t0 = Date.now();
     const concurrency = Math.max(1, parseInt(opt.concurrency ?? 4, 10));
-    process.stdout.write(`▸ ${concurrency} sekme hazırlanıyor (shader derleme + ses sentezi)…`);
+    process.stdout.write(`▸ ${concurrency} tabs warming up (shader compilation + audio synthesis)…`);
     const workers = await Promise.all(Array.from({ length: concurrency }, openPage));
     const tReady = Date.now();
     const info = workers[0].info;
@@ -292,7 +292,7 @@ async function main() {
     const total = last - first + 1;
     const out = resolve(root, opt.out ?? `out/${compId}.mp4`);
     mkdirSync(dirname(out), { recursive: true });
-    console.log(` tamam\n▸ ${info.id}: ${info.width}×${info.height} @ ${info.fps}fps, ${total} kare · GPU: ${info.gpu}`);
+    console.log(` done\n▸ ${info.id}: ${info.width}×${info.height} @ ${info.fps}fps, ${total} frames · GPU: ${info.gpu}`);
 
     const withAudio = info.hasAudio && !opt.frames && opt.audio !== 'false';
     if (withAudio) await workers[0].page.evaluate(() => window.__vithree.sendAudio());
@@ -311,14 +311,14 @@ async function main() {
       ],
       { stdio: ['pipe', 'inherit', 'inherit'] },
     );
-    const ffDone = new Promise((res, rej) => ff.on('close', (c) => (c === 0 ? res() : rej(new Error(`ffmpeg çıkış kodu ${c}`)))));
+    const ffDone = new Promise((res, rej) => ff.on('close', (c) => (c === 0 ? res() : rej(new Error(`ffmpeg exited with code ${c}`)))));
 
     sink = new OrderedSink(ff.stdin, first, concurrency * 3);
     sink.onProgress = (n) => {
       if (n % 10 && n !== total) return;
       const el = (Date.now() - t0) / 1000;
       const bar = '█'.repeat(Math.round((n / total) * 30)).padEnd(30, '░');
-      process.stdout.write(`\r  ${bar} ${n}/${total} kare · ${(n / el).toFixed(1)} kare/sn `);
+      process.stdout.write(`\r  ${bar} ${n}/${total} frames · ${(n / el).toFixed(1)} fps `);
     };
 
     // Bitiş, evaluate dönüşünden değil WebSocket'ten beklenir (arka plan sekmelerinde dönüş gecikebiliyor).
@@ -334,11 +334,11 @@ async function main() {
     const tFrames = Date.now();
     ff.stdin.end();
     await ffDone;
-    if (opt.debug) console.log(`\n  hazırlık: ${((tReady - t0) / 1000).toFixed(1)} sn · sekmeler: ${((tWorkers - tReady) / 1000).toFixed(1)} sn · kareler: ${((tFrames - t0) / 1000).toFixed(1)} sn · ffmpeg kapanış: ${((Date.now() - tFrames) / 1000).toFixed(1)} sn`);
+    if (opt.debug) console.log(`\n  setup: ${((tReady - t0) / 1000).toFixed(1)} s · tabs: ${((tWorkers - tReady) / 1000).toFixed(1)} s · frames: ${((tFrames - t0) / 1000).toFixed(1)} s · ffmpeg close: ${((Date.now() - tFrames) / 1000).toFixed(1)} s`);
     const sum = stats.reduce((a, s) => ({ draw: a.draw + s.draw, read: a.read + s.read, send: a.send + s.send, frames: a.frames + s.frames }));
     const per = (v) => (v / sum.frames).toFixed(1);
-    console.log(`\n✔ ${out}  (${((Date.now() - t0) / 1000).toFixed(1)} sn)`);
-    console.log(`  kare başına ort.: çizim ${per(sum.draw)} ms · GPU bekleme+okuma ${per(sum.read)} ms · aktarım+kodlama ${per(sum.send)} ms`);
+    console.log(`\n✔ ${out}  (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
+    console.log(`  per frame avg: draw ${per(sum.draw)} ms · GPU wait+readback ${per(sum.read)} ms · transfer+encode ${per(sum.send)} ms`);
   } finally {
     await browser.close().catch(() => {});
     await server.close().catch(() => {});

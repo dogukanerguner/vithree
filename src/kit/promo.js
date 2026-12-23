@@ -136,7 +136,7 @@ export function promo(spec) {
       band.buses.sfx.gain.value = spec.sfxLevel ?? 0.4;
       if (music?.file) {
         const url = MUSIC_FILES[`../../films/music/${music.file}`];
-        if (!url) throw new Error(`films/music/${music.file} bulunamadı`);
+        if (!url) throw new Error(`films/music/${music.file} not found`);
         const src = ctx.createBufferSource(), g = ctx.createGain(), level = music.level ?? 0.8;
         src.buffer = await loadAudio(ctx, url);
         src.loop = true;

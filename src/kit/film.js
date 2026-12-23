@@ -375,7 +375,7 @@ export function film(spec) {
       if (music?.file) {
         // Dosyadan müzik: film boyunca çalar (kısaysa döner), sonda söner, replik sırasında kısılır.
         const url = MUSIC_FILES[`../../films/music/${music.file}`];
-        if (!url) throw new Error(`films/music/${music.file} bulunamadı`);
+        if (!url) throw new Error(`films/music/${music.file} not found`);
         const src = ctx.createBufferSource(), g = ctx.createGain(), level = music.level ?? 0.5;
         src.buffer = await loadAudio(ctx, url);
         src.loop = true;

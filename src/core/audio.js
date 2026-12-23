@@ -158,6 +158,6 @@ export function encodeWav(buffer) {
 /** Bir ses dosyasını (mp3, wav, m4a…) AudioBuffer olarak yükler. audio(ctx) içinde kullanılır. */
 export async function loadAudio(ctx, url) {
   const res = await fetch(url);
-  if (!res.ok) throw new Error(`Ses dosyası yüklenemedi: ${url} (${res.status})`);
+  if (!res.ok) throw new Error(`Could not load audio file: ${url} (${res.status})`);
   return ctx.decodeAudioData(await res.arrayBuffer());
 }

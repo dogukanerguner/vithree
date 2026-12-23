@@ -97,7 +97,7 @@ export function textLetters(str, opts = {}) {
 /** opentype taslağından gerçek 3B (extrude) yazı: her harf, kendi merkezinde dönebilen ayrı bir mesh. */
 export function text3d(fontHandle, str, material, { size = 1, depth = 0.25, bevel = 0.02, curveSegments = 8, letterSpacing = 0 } = {}) {
   const font = fontHandle.outline;
-  if (!font) throw new Error('text3d: fontun taslak verisi yok (woff/ttf/otf kullanın)');
+  if (!font) throw new Error('text3d: the font has no outline data (use woff/ttf/otf)');
   const ccw = font.outlinesFormat !== 'truetype';
   const group = new THREE.Group();
   const scale = size / font.unitsPerEm;

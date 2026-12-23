@@ -35,7 +35,6 @@ ffmpeg -y -i out/<id>.mp4 -vf "fps=1,scale=480:-1,tile=5x8" -frames:v 1 out/<id>
 ```
 
 The render prints the frame count; the length is only known after the screenplay is compiled, because lines of dialogue set the timing.
-CLI progress messages are in Turkish for now (`kare` = frame, `sekme` = tab).
 
 Screenplay mistakes are reported with the step they are in, e.g.
 `Screenplay, step 4: unknown action "fly" for pip (known: say, walk, run, …)`. Fix and re-run.

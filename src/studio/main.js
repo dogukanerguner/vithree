@@ -18,7 +18,7 @@ const comp = compositions[compId];
 const inst = await mount(comp, { canvas: $('c'), scale });
 const last = comp.durationInFrames - 1;
 $('seek').max = last;
-$('meta').textContent = `${comp.width}×${comp.height} · ${comp.fps} fps · ${(comp.durationInFrames / comp.fps).toFixed(1)} sn${comp.bpm ? ` · ${comp.bpm} BPM` : ''}`;
+$('meta').textContent = `${comp.width}×${comp.height} · ${comp.fps} fps · ${(comp.durationInFrames / comp.fps).toFixed(1)} s${comp.bpm ? ` · ${comp.bpm} BPM` : ''}`;
 $('status').remove();
 
 let frame = Math.min(last, parseInt(q.get('frame') ?? '0', 10));
@@ -29,7 +29,7 @@ function show(f) {
   inst.renderFrame(frame);
   $('seek').value = frame;
   const t = frame / comp.fps;
-  $('time').textContent = `${t.toFixed(2).padStart(5, '0')} sn · kare ${String(frame).padStart(4, '0')} / ${last}`;
+  $('time').textContent = `${t.toFixed(2).padStart(5, '0')} s · frame ${String(frame).padStart(4, '0')} / ${last}`;
 }
 
 function stop() {

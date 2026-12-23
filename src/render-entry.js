@@ -27,7 +27,7 @@ async function connect() {
 
 window.__vithree = {
   ready: (async () => {
-    if (!comp) throw new Error(`Kompozisyon bulunamadı: ${q.get('comp')} (mevcut: ${Object.keys(compositions).join(', ')})`);
+    if (!comp) throw new Error(`No such composition: ${q.get('comp')} (available: ${Object.keys(compositions).join(', ')})`);
     inst = await mount(comp, { canvas, scale: parseFloat(q.get('scale') ?? '1') });
     const gl = inst.renderer.getContext();
     const dbg = gl.getExtension('WEBGL_debug_renderer_info');
