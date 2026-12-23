@@ -1,0 +1,27 @@
+{
+  "$schema": "../docs/screenplay.schema.json",
+  "set": "meadow",
+  "music": "playful",
+  "cast": {
+    "mia": { "kind": "kid", "color": "#ff7a59", "limbColor": "#3b5bdb", "accent": "#ffffff", "hair": "pigtails", "at": [-2.4, 0], "voice": { "pitch": 520, "rate": 13 } },
+    "leo": { "kind": "kid", "color": "#2ec4b6", "limbColor": "#5a4632", "accent": "#e63946", "skin": "#c68e5f", "hair": "spiky", "hairColor": "#1d1d1f", "hat": "cap", "hatColor": "#e63946", "at": [-0.8, 0], "voice": { "pitch": 400, "rate": 11 } },
+    "kiwi": { "kind": "bird", "color": "#ffd23f", "accent": "#ff8a3d", "at": [2.6, 0], "hidden": true, "voice": { "pitch": 760, "rate": 16 } }
+  },
+  "script": [
+    { "shot": "wide:mia,leo", "title": "A NEW FRIEND", "sub": "kids, a bird and a very loud landing", "for": 2.6 },
+    { "shot": "two:mia,leo", "mia": ["look", "leo"], "leo": ["look", "mia"], "for": 0.5 },
+    { "shot": "over:leo,mia", "mia": ["say", "Did you hear that?"] },
+    { "shot": "over:mia,leo", "leo": ["say", "Hear what?"] },
+    { "shot": "wide", "kiwi": "show", "for": 0.1 },
+    { "kiwi": ["jump", 2.4], "sfx": "whoosh", "for": 0.9 },
+    { "shake": 1.6, "sfx": "impact", "mia": "surprise", "leo": "surprise", "for": 1.0 },
+    { "shot": "close:kiwi", "kiwi": ["say", "Ta-da! Nailed it."] },
+    { "shot": "two:mia,leo", "mia": ["look", "kiwi"], "leo": ["emote", "?"], "for": 1.1 },
+    { "shot": "over:kiwi,mia", "mia": ["say", "Are you okay?"] },
+    { "shot": { "type": "close", "on": ["kiwi"], "push": 0.18 }, "kiwi": ["say", "Never better. I'm Kiwi!"] },
+    { "shot": "wide", "mia": ["walk", { "to": [1.1, 0.4], "then": "kiwi" }], "leo": ["walk", { "to": [-0.5, -0.1], "then": "kiwi" }] },
+    { "leo": ["say", "Want to play with us?"] },
+    { "kiwi": "spin", "sfx": "sparkle", "for": 1.0 },
+    { "shot": { "type": "wide", "orbit": 26 }, "title": "THE END", "mia": "cheer", "leo": "cheer", "kiwi": "jump", "for": 2.8 }
+  ]
+}

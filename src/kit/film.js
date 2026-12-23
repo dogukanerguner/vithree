@@ -329,7 +329,7 @@ function aimCamera(cam, shot, C, heights, t, aspect) {
   if (shot.frame === 'over' && P.length >= 2) {
     // Kamera A'nın arkasında, biraz yanında ve baş hizasının üstünde; B'nin yüzüne bakar. A'nın omzu ön planda kalır.
     const [a, b] = P, dx = a.x - b.x, dz = a.z - b.z, len = Math.hypot(dx, dz) || 1, ux = dx / len, uz = dz / len;
-    const side = (shot.side === 'left' ? -1 : 1) * (uz >= 0 ? 1 : -1), back = a.h * 1.5 * (shot.zoom ?? 1) * (1 - (shot.push ?? 0.045) * u);
+    const side = (shot.side === 'left' ? -1 : 1) * (uz >= 0 ? 1 : -1), back = a.h * 0.8 * (shot.zoom ?? 1) * (1 - (shot.push ?? 0.045) * u);
     const off = a.h * 1.2 * clamp(aspect / 1.78, 0.35, 1); // dar kadrajda öndeki oyuncu kadrajdan çıkmasın
     cam.fov = shot.fov;
     cam.position.set(a.x + ux * back - uz * side * off, a.h * 1.06, a.z + uz * back + ux * side * off);
@@ -472,7 +472,6 @@ export function film(spec) {
           for (const n of C.names) chars[n].apply(poseOf(C, n, t, bpm));
           extra?.update?.(t);
         };
-        const people = C.names.filter((n) => !C.actors[n].isProp && !C.actors[n].spec.hidden);
         C.shots.forEach((s, k) => {
           // Çekim başında yerde duran (elde olmayan, görünür) eşyalar adsız grup çekimlerinde kadraja dahildir.
           const last = (list, key) => list.filter((e) => e[key] <= s.t + 1e-6).at(-1);
@@ -481,6 +480,13 @@ export function film(spec) {
             if (!a.isProp) return false;
             const vis = last(a.vis.map(([t, v]) => ({ t, v })), 't'), att = last(a.attach, 't');
             return (vis ? vis.v : 1) > 0 && !(att && att.to);
+          });
+          // Çekim başında görünen ya da çekim sırasında sahneye giren oyuncular kadraja girer.
+          const people = C.names.filter((n) => {
+            const a = C.actors[n];
+            if (a.isProp) return false;
+            const v0 = last(a.vis.map(([t, v]) => ({ t, v })), 't');
+            return (v0 ? v0.v : 1) > 0 || a.vis.some(([t, v]) => v > 0 && t > s.t && t < s.t1);
           });
           const shot = { ...parseShot(s.spec, people.length ? [...people, ...loose] : C.names), t: s.t, t1: s.t1 };
           const camera = new THREE.PerspectiveCamera(shot.fov, aspect, 0.1, 1000);

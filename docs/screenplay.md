@@ -20,10 +20,11 @@ film({
 ```js
 cast: {
   pip: {
-    kind: 'critter',            // 'robot' | 'critter' | 'blob'
+    kind: 'critter',            // 'robot' | 'critter' | 'blob' | 'kid' | 'bird'
     color: '#ff9ec2',           // body
     accent: '#ff6b8a',          // feet, details
     ears: 'bunny',              // critter/blob: 'bunny' | 'bear' | 'cat' | 'none'
+    hat: 'cap',                 // any kind: 'cap' | 'party' | 'beanie' | 'crown' | 'top' (hatColor)
     scale: 1,
     at: [-3, 0],                // [x, z] on the ground; the camera looks from +z
     facing: 0,                  // radians; 0 faces the camera
@@ -33,6 +34,10 @@ cast: {
   },
 }
 ```
+
+A `kid` wears `color` as a shirt, `limbColor` as trousers and `accent` as shoes, and takes `skin`, `hair`
+(`'short'`, `'bob'`, `'long'`, `'spiky'`, `'bun'`, `'pigtails'`, `'none'`) and `hairColor`. A `bird` has wings for arms
+and a beak that opens when it speaks. `films/new-friend.json` uses both.
 
 ## Script
 

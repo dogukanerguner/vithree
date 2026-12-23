@@ -364,6 +364,8 @@
             "robot",
             "critter",
             "blob",
+            "kid",
+            "bird",
             "ball",
             "gift",
             "balloon"
@@ -393,6 +395,11 @@
             "none"
           ]
         },
+        "skin": { "type": "string", "description": "Skin colour of a kid (same as headColor)." },
+        "hair": { "enum": ["short", "bob", "long", "spiky", "bun", "pigtails", "none"], "description": "Hair for ball-headed kinds; kids have 'short' by default." },
+        "hairColor": { "type": "string" },
+        "hat": { "enum": ["cap", "party", "beanie", "crown", "top"], "description": "A hat for any kind; replaces the antenna, sprout or tuft." },
+        "hatColor": { "type": "string" },
         "scale": {
           "type": "number"
         },

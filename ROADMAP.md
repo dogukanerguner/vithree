@@ -7,7 +7,7 @@ vithree is built in three layers. Each one is usable alone, and each higher laye
 
 | Layer | You write | Status |
 | --- | --- | --- |
-| **Screenplay** — `film()` | a cast and a list of steps | working: 3 character kinds, 3 props, 3 sets, 29 actions, 8 shot types, multi-location films, JSON screenplays with a schema, auto score, vertical re-framing |
+| **Screenplay** — `film()` | a cast and a list of steps | working: 5 character kinds (with hair and hats), 3 props, 3 sets, 29 actions, 8 shot types, multi-location films, JSON screenplays with a schema, auto score, vertical re-framing |
 | **Promo** — `promo()` | a brand, a product and copy | working: 6 templates, 6 product kinds (incl. your own image or model), logos, 4 formats from one file, scenes cut on the beat of real music |
 | **Toolkit** — `vithree`, `vithree/kit` | characters, keyframes, shots, sound | working: toon shading, outlines, tracks, speech + lip sync, subtitles, glTF actors, instruments |
 | **Engine** — runtime + renderer | any three.js scene as a function of the frame | working: parallel deterministic rendering to mp4, audio synthesis and analysis, studio |
@@ -27,7 +27,7 @@ vithree is built in three layers. Each one is usable alone, and each higher laye
 - Brand kits (colours, fonts, logo) shared across videos; a JSON schema for promos.
 
 **Characters**
-- More kinds (humanoid, quadruped, bird), accessories, and a parametric face rig with visemes.
+- More kinds (adult, quadruped), more accessories (glasses, scarves, backpacks), and a parametric face rig with visemes.
 - glTF characters as cast members: map `walk` / `wave` / `say` onto a model's own clips.
 - Inverse kinematics for feet and hands; secondary motion (ears, tails, antennae) as closed-form springs.
 

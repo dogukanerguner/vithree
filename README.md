@@ -122,6 +122,11 @@ The same thing works with no code at all: drop a `films/my-film.json` next to th
 
 Voices and music can be real: `npm run voice my-film` records the dialogue with ElevenLabs and re-times the film and the lip sync to the recordings, and `music: { file }` plays a track from `films/music/`.
 
+Five kinds of characters — robot, critter, blob, kid and bird — with hair, hats and colours to tell them apart,
+and a camera that knows over-the-shoulder shots, orbits, push-ins and a shake for hard landings (`films/new-friend.json`).
+
+<p align="center"><img src="docs/media/new-friend-stills.jpg" width="100%" alt="Stills from A New Friend: two kids and a bird" /></p>
+
 Films can span several locations and use props that characters pick up and hand over — see
 `src/compositions/the-gift` (meadow by day → night, a gift and a balloon).
 
@@ -285,7 +290,7 @@ npm test                     # seek-accuracy and determinism checks in headless 
 
 ## Status and limits
 
-vithree is young (v0.9). What is true today:
+vithree is young (v0.10). What is true today:
 
 - Only the WebGL canvas is captured. There is no HTML/CSS layer; text is a canvas texture or real 3D geometry.
 - It is used from this repo (clone and add compositions). It is not published to npm yet.

@@ -55,7 +55,7 @@ function drawSkinFace(g, W, H, e) {
       }
     }
   }
-  mouth(g, W / 2 + lx * 0.6, 222, e, 1.15);
+  if (!e.beak) mouth(g, W / 2 + lx * 0.6, 222, e, 1.15); // gagalı türlerde ağzı gaga oynatır
 }
 
 function mouth(g, x, y, e, k) {
@@ -71,16 +71,21 @@ function mouth(g, x, y, e, k) {
 const KINDS = {
   robot: { head: 'box', face: 'screen', ears: 'bolts', topper: 'antenna', bodyR: 0.4, bodyH: 0.3, headY: 1.22, shoulder: 0.5 },
   critter: { head: 'ball', face: 'skin', ears: 'bunny', topper: null, bodyR: 0.37, bodyH: 0.26, headY: 1.16, shoulder: 0.45, headR: 0.58 },
-  blob: { head: 'ball', face: 'skin', ears: 'none', topper: 'sprout', bodyR: 0.3, bodyH: 0.08, headY: 0.88, shoulder: 0.4, headR: 0.62 },
+  blob: { head: 'ball', face: 'skin', ears: 'none', topper: 'sprout', bodyR: 0.3, bodyH: 0.08, headY: 0.88, shoulder: 0.4, headR: 0.62, legLen: 0.1, armLen: 0.16, belly: false },
+  // Çocuk: ten rengi kafa, saç, tişört (color) ve pantolon (limbColor).
+  kid: { head: 'ball', face: 'skin', ears: 'human', topper: null, bodyR: 0.29, bodyH: 0.3, headY: 1.24, shoulder: 0.37, headR: 0.5, legLen: 0.32, armLen: 0.34, belly: false, skin: '#f3c7a1', sleeves: true, hair: 'short' },
+  // Kuş: gaga konuşurken açılır, kollar kanattır.
+  bird: { head: 'ball', face: 'skin', ears: 'none', topper: 'tuft', bodyR: 0.36, bodyH: 0.12, headY: 0.97, shoulder: 0.41, headR: 0.5, legLen: 0.14, armLen: 0.2, belly: true, wings: true, beak: true },
 };
+export const CHARACTER_KINDS = Object.keys(KINDS);
 
-export function createCharacter({ kind = 'robot', color = '#2ec4b6', accent = '#ff8a3d', headColor, limbColor = '#3a3470', eye = '#7ff4ff', ears, scale = 1, aspect = 16 / 9 } = {}) {
+export function createCharacter({ kind = 'robot', color = '#2ec4b6', accent = '#ff8a3d', headColor, skin, limbColor = '#3a3470', eye = '#7ff4ff', ears, hair, hairColor = '#5a3825', hat, hatColor, scale = 1, aspect = 16 / 9 } = {}) {
   const K = KINDS[kind] ?? KINDS.robot;
   const root = new THREE.Group();
   const rig = new THREE.Group();
   root.add(rig);
   root.scale.setScalar(scale);
-  const mBody = toon(color), mHead = toon(headColor ?? (K.head === 'box' ? '#f6f2ea' : color)), mAccent = toon(accent), mLimb = toon(limbColor), mWhite = toon('#f6f2ea');
+  const mBody = toon(color), mHead = toon(headColor ?? skin ?? K.skin ?? (K.head === 'box' ? '#f6f2ea' : color)), mAccent = toon(accent), mLimb = toon(limbColor), mWhite = toon('#f6f2ea');
   const mesh = (geo, mat, x = 0, y = 0, z = 0, parent = rig) => {
     const m = new THREE.Mesh(geo, mat);
     m.position.set(x, y, z);
@@ -89,10 +94,11 @@ export function createCharacter({ kind = 'robot', color = '#2ec4b6', accent = '#
     return m;
   };
 
-  const legLen = kind === 'blob' ? 0.1 : 0.18, hip = 0.32 + legLen;
+  const legLen = K.legLen ?? 0.18, hip = 0.32 + legLen;
   const bodyY = hip + K.bodyR * 0.7 + K.bodyH / 2;
   mesh(new THREE.CapsuleGeometry(K.bodyR, K.bodyH, 8, 24), mBody, 0, bodyY);
-  if (kind !== 'blob') mesh(new THREE.SphereGeometry(0.2, 24, 16), mWhite, 0, bodyY + 0.02, K.bodyR * 0.68).scale.set(1, 1, 0.55);
+  if (K.belly ?? true) mesh(new THREE.SphereGeometry(0.2, 24, 16), mWhite, 0, bodyY + 0.02, K.bodyR * 0.68).scale.set(1, 1, 0.55);
+  if (K.wings) mesh(new THREE.ConeGeometry(0.13, 0.36, 12), mBody, 0, bodyY - 0.08, -K.bodyR - 0.08).rotation.x = -1.15; // kuyruk
 
   const head = new THREE.Group();
   head.position.set(0, K.headY, 0);
@@ -124,18 +130,51 @@ export function createCharacter({ kind = 'robot', color = '#2ec4b6', accent = '#
   }
   face.userData.noOutline = true;
 
+  // Gaga: üst parça sabit, alt parça konuşurken açılır.
+  let beakLow = null;
+  if (K.beak) {
+    const r = K.headR, bz = r * 0.9, by = 0.46 - r * 0.2;
+    const up = mesh(new THREE.ConeGeometry(0.13, 0.3, 14), mAccent, 0, by + 0.02, bz + 0.1, head); up.rotation.x = Math.PI / 2; up.scale.set(1.15, 1, 0.6);
+    beakLow = new THREE.Group(); beakLow.position.set(0, by - 0.03, bz - 0.02); head.add(beakLow);
+    const lo = mesh(new THREE.ConeGeometry(0.11, 0.24, 14), mAccent, 0, 0, 0.1, beakLow); lo.rotation.x = Math.PI / 2; lo.scale.set(1.1, 1, 0.45);
+  }
+
+  // Saç: kafatasını saran küre parçaları; alın açıkta kalsın diye arkaya yatırılır.
+  const hairKind = hair ?? K.hair ?? 'none';
+  if (hairKind !== 'none' && K.head === 'ball') {
+    const r = K.headR, mHair = toon(hairColor), hg = new THREE.Group();
+    hg.position.set(0, 0.46, 0); hg.scale.set(1.08, 0.94, 0.96); head.add(hg);
+    const cap = (theta, tilt) => { const m = mesh(new THREE.SphereGeometry(r * 1.05, 36, 22, 0, Math.PI * 2, 0, theta), mHair, 0, 0, 0, hg); m.rotation.x = tilt; return m; };
+    if (hairKind === 'bob' || hairKind === 'long') cap(Math.PI * (hairKind === 'long' ? 0.8 : 0.66), -0.78); else cap(Math.PI * 0.5, -0.42);
+    if (hairKind === 'spiky') for (let i = 0; i < 7; i++) { const a = (i / 7) * Math.PI * 2, c = mesh(new THREE.ConeGeometry(0.11, 0.3, 8), mHair, Math.sin(a) * r * 0.5, r * 0.92, Math.cos(a) * r * 0.5 - 0.08, hg); c.rotation.set(Math.cos(a) * 0.5 - 0.2, 0, -Math.sin(a) * 0.5); }
+    if (hairKind === 'bun') mesh(new THREE.SphereGeometry(r * 0.36, 20, 14), mHair, 0, r * 1.12, -r * 0.3, hg);
+    if (hairKind === 'pigtails') for (const sd of [-1, 1]) mesh(new THREE.SphereGeometry(r * 0.3, 20, 14), mHair, sd * r * 1.08, r * 0.1, -r * 0.15, hg).scale.set(0.85, 1.25, 0.85);
+  }
+
   const earKind = ears ?? K.ears;
   for (const s of [-1, 1]) {
     if (earKind === 'bolts') mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.14, 24), mAccent, s * 0.64, 0.5, 0, head).rotation.z = Math.PI / 2;
     if (earKind === 'bunny') { const e = mesh(new THREE.CapsuleGeometry(0.1, 0.46, 6, 14), mHead, s * 0.26, headTop + 0.22, -0.05, head); e.rotation.z = -s * 0.16; e.userData.ear = s; }
     if (earKind === 'bear') mesh(new THREE.SphereGeometry(0.19, 20, 14), mHead, s * 0.44, headTop - 0.08, -0.04, head);
+    if (earKind === 'human') mesh(new THREE.SphereGeometry(0.1, 16, 12), mHead, s * K.headR * 1.04, 0.42, 0, head).scale.set(0.55, 1, 0.8);
     if (earKind === 'cat') { const e = mesh(new THREE.SphereGeometry(0.2, 16, 12), mHead, s * 0.36, headTop - 0.02, -0.04, head); e.scale.set(0.75, 1.25, 0.5); e.rotation.z = -s * 0.35; }
   }
   const topper = new THREE.Group();
   topper.position.set(0, headTop, 0);
   head.add(topper);
   let bulbMat = null;
-  if (K.topper === 'antenna') {
+  // Şapka: her türe takılabilir; takılıysa türün kendi tepe süsü çizilmez.
+  if (hat) {
+    const mHat = toon(hatColor ?? accent), w = K.head === 'box' ? 0.5 : K.headR * 0.86, hg = new THREE.Group();
+    hg.position.set(0, headTop - (K.head === 'box' ? 0.03 : K.headR * 0.22), 0); head.add(hg);
+    if (hat === 'party') { mesh(new THREE.ConeGeometry(w * 0.5, 0.6, 20), mHat, 0, 0.3, 0, hg); mesh(new THREE.SphereGeometry(0.07, 14, 10), mWhite, 0, 0.62, 0, hg); }
+    if (hat === 'cap') { mesh(new THREE.SphereGeometry(w, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.5), mHat, 0, -0.02, 0, hg).scale.set(1.08, 0.8, 1); mesh(new THREE.CylinderGeometry(w * 0.72, w * 0.72, 0.04, 24), mHat, 0, 0, w * 0.75, hg).scale.set(1, 1, 0.9); }
+    if (hat === 'beanie') { mesh(new THREE.SphereGeometry(w * 1.06, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.52), mHat, 0, -0.05, 0, hg); mesh(new THREE.SphereGeometry(0.1, 14, 10), mWhite, 0, w * 1.04, 0, hg); }
+    if (hat === 'crown') { mesh(new THREE.CylinderGeometry(w * 0.62, w * 0.58, 0.16, 24, 1, true), toon(hatColor ?? '#ffd23f'), 0, 0.08, 0, hg); for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; mesh(new THREE.ConeGeometry(0.07, 0.18, 8), toon(hatColor ?? '#ffd23f'), Math.sin(a) * w * 0.6, 0.24, Math.cos(a) * w * 0.6, hg); } }
+    if (hat === 'top') { mesh(new THREE.CylinderGeometry(w * 0.55, w * 0.55, 0.46, 24), mHat, 0, 0.26, 0, hg); mesh(new THREE.CylinderGeometry(w * 0.9, w * 0.9, 0.04, 28), mHat, 0, 0.04, 0, hg); }
+  } else if (K.topper === 'tuft') {
+    for (const sd of [-1, 0, 1]) { const f = mesh(new THREE.CapsuleGeometry(0.035, 0.16, 4, 8), mBody, sd * 0.07, 0.06, 0, topper); f.rotation.z = -sd * 0.45; }
+  } else if (K.topper === 'antenna') {
     mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.32, 8), mLimb, 0, 0.16, 0, topper);
     bulbMat = toon(accent, { emissive: accent, emissiveIntensity: 1.2 });
     mesh(new THREE.SphereGeometry(0.1, 20, 14), bulbMat, 0, 0.38, 0, topper);
@@ -148,12 +187,14 @@ export function createCharacter({ kind = 'robot', color = '#2ec4b6', accent = '#
     const pivot = new THREE.Group();
     pivot.position.set(x, y, 0);
     rig.add(pivot);
-    mesh(new THREE.CapsuleGeometry(r, len, 6, 14), mat, 0, -len / 2 - r * 0.4, 0, pivot);
+    pivot.userData.limb = mesh(new THREE.CapsuleGeometry(r, len, 6, 14), mat, 0, -len / 2 - r * 0.4, 0, pivot);
     return pivot;
   };
-  const armLen = kind === 'blob' ? 0.16 : 0.3, shoulderY = bodyY + K.bodyH / 2 + K.bodyR * 0.3;
-  const armL = limb(K.shoulder, shoulderY, armLen, 0.085, mLimb), armR = limb(-K.shoulder, shoulderY, armLen, 0.085, mLimb);
-  for (const a of [armL, armR]) mesh(new THREE.SphereGeometry(0.135, 20, 14), K.head === 'box' ? mWhite : mHead, 0, -armLen - 0.17, 0, a);
+  const armLen = K.armLen ?? 0.3, shoulderY = bodyY + K.bodyH / 2 + K.bodyR * 0.3;
+  const mArm = K.sleeves || K.wings ? mBody : mLimb;
+  const armL = limb(K.shoulder, shoulderY, armLen, 0.085, mArm), armR = limb(-K.shoulder, shoulderY, armLen, 0.085, mArm);
+  if (K.wings) for (const a of [armL, armR]) a.userData.limb.scale.set(0.7, 1.25, 2.6); // kanat: yassı ve geniş
+  else for (const a of [armL, armR]) mesh(new THREE.SphereGeometry(0.135, 20, 14), K.head === 'box' ? mWhite : mHead, 0, -armLen - 0.17, 0, a);
   const legL = limb(0.19, hip, legLen, 0.1, mLimb), legR = limb(-0.19, hip, legLen, 0.1, mLimb);
   for (const l of [legL, legR]) mesh(new RoundedBoxGeometry(0.27, 0.17, 0.4, 4, 0.08), mAccent, 0, -legLen - 0.235, 0.07, l);
 
@@ -197,7 +238,8 @@ export function createCharacter({ kind = 'robot', color = '#2ec4b6', accent = '#
       legR.rotation.x = -Math.sin(ph) * 0.75 * w - 1.45 * sit;
       topper.rotation.z = p.topper ?? 0;
       if (bulbMat) bulbMat.emissiveIntensity = p.bulb ?? 1.2;
-      draw(p.face ?? {});
+      draw(K.beak ? { ...p.face, beak: true } : p.face ?? {});
+      if (beakLow) beakLow.rotation.x = (p.face?.mouth ?? 0) * 0.55;
       tex.needsUpdate = true;
 
       const em = p.emote;

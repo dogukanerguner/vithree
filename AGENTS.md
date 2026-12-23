@@ -52,6 +52,7 @@ Screenplay mistakes are reported with the step they are in, e.g.
 - In an object shot, `zoom` above 1 pulls the camera back, below 1 pushes in.
 - Titles sit at the top centre. Use a `wide` shot under a title so it does not cover a face; a held balloon floats above head height.
 - `high` looks down and hides the sky; prefer `wide` when the sky matters (night scenes).
+- Character kinds: `robot`, `critter`, `blob`, `kid`, `bird`. Tell kids apart with `hair`, `hairColor`, `skin`, `hat` and shirt `color`.
 - Only use actions, shots, kinds and sets that the reference lists. There is nothing hidden.
 - Characters speak in a synthesized voice by default, so a film works with no API key and no assets.
 
