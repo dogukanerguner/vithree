@@ -250,7 +250,9 @@ async function main() {
     protocolTimeout: 0, // uzun render'larda evaluate çağrısı dakikalarca sürer
     args: [
       '--enable-gpu', '--ignore-gpu-blocklist', '--enable-webgl',
-      ...(process.platform === 'darwin' ? ['--use-angle=metal'] : ['--use-angle=default']),
+      // GPU'suz makinelerde (CI, sunucu) yazılımsal GL: VITHREE_GL=software
+      ...(process.env.VITHREE_GL === 'software' ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']
+        : process.platform === 'darwin' ? ['--use-angle=metal'] : ['--use-angle=default']),
       '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
       '--autoplay-policy=no-user-gesture-required', '--hide-scrollbars', '--mute-audio',
     ],

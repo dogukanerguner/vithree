@@ -12,7 +12,11 @@ if (!chrome) throw new Error('Chrome bulunamadı. CHROME_PATH ayarlayın.');
 
 const server = await createServer({ root, logLevel: 'error', server: { port: 0, host: '127.0.0.1', hmr: false, watch: null } });
 await server.listen();
-const browser = await puppeteer.launch({ executablePath: chrome, headless: true });
+const browser = await puppeteer.launch({
+  executablePath: chrome, headless: true,
+  // GPU'suz makinelerde (CI) yazılımsal GL
+  args: process.env.VITHREE_GL === 'software' ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] : [],
+});
 const page = await browser.newPage();
 await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/render.html?comp=hello&scale=0.25`);
 

@@ -13,8 +13,8 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - run: npm ci
       - run: npm test
-        env: { CHROME_PATH: /usr/bin/google-chrome }
+        env: { CHROME_PATH: /usr/bin/google-chrome, VITHREE_GL: software }
       - run: npm run render catch -- --scale 0.5 --out out/catch-ci.mp4
-        env: { CHROME_PATH: /usr/bin/google-chrome }
+        env: { CHROME_PATH: /usr/bin/google-chrome, VITHREE_GL: software }
       - uses: actions/upload-artifact@v4
         with: { name: catch-linux, path: out/catch-ci.mp4 }
