@@ -69,6 +69,11 @@ The script is plain data, so it can be written by hand, generated, or produced b
 Changing `size: [1080, 1920]` re-frames every shot for vertical video. When the screenplay is not enough,
 drop down a level: everything it uses (`createCharacter`, `createSet`, `createBand`, `Stage`) is public.
 
+Films can span several locations and use props that characters pick up and hand over — see
+`src/compositions/the-gift` (meadow by day → night, a gift and a balloon).
+
+<p align="center"><img src="docs/media/the-gift-stills.jpg" width="100%" alt="Stills from The Gift" /></p>
+
 → **[Screenplay reference](docs/screenplay.md)**
 
 ## The one rule

@@ -59,7 +59,7 @@ or exactly `for` seconds if you set it. Everything inside one step starts at the
 | --- | --- | --- |
 | `say` | text | synthesized voice, lip sync and a subtitle; the step waits for the line to finish |
 | `walk`, `run` | `{ to: [x, z], for?, then? }` | footsteps included; afterwards the actor turns to the camera, or to `then` |
-| `look` | actor name, `[x, z]`, an angle, or nothing (the camera) | body turns a little, the head does the rest, so faces stay readable |
+| `look` | actor or prop name, `[x, z]`, an angle, or nothing (the camera) | body turns a little, the head does the rest, so faces stay readable |
 | `mood` | `'normal'`, `'happy'`, `'sad'`, `'wow'`, `'angry'` | stays until changed |
 | `jump`, `hop` | height (optional) | anticipation, squash and stretch, landing |
 | `wave`, `nod`, `shake`, `bow`, `spin` | — | |
@@ -82,6 +82,38 @@ or exactly `for` seconds if you set it. Everything inside one step starts at the
 Every shot has a slow push-in, follows its subjects, and adapts its distance to the aspect ratio.
 For manual control pass an object: `{ type: 'full', on: ['pip'], az: 25, elev: 12, fov: 40, zoom: 0.9 }`.
 
+## Props
+
+Props join the cast with `kind: 'ball' | 'gift' | 'balloon'`. They can `walk` (a ball rolls), `jump`, `spin`, `show` and `hide` like anyone else, and actors can handle them:
+
+| Action | Argument | |
+| --- | --- | --- |
+| `hold` | prop name | the prop glides into the actor's hands and follows them (a balloon floats at their side) |
+| `give` | `{ prop, to }` | reach out; the prop passes to the other actor |
+| `drop` | prop name | put it on the ground in front |
+
+`heldBy: 'pip'` in the prop's cast entry starts it in someone's hands.
+
+## Several locations
+
+Replace `set` and `script` with `scenes`. The cast is shared; each scene has its own set and can say where everyone starts.
+
+```js
+film({
+  cast: { pip: { kind: 'critter' }, bolt: { kind: 'robot' }, gift: { kind: 'gift' } },
+  scenes: [
+    { set: 'meadow',
+      cast: { pip: { at: [-4.5, 0] }, gift: { at: [0.6, 0.3] }, bolt: false },   // false: not in this scene
+      script: [ … ] },
+    { set: 'night', via: 'fade',                                                  // transition into the scene
+      cast: { bolt: { at: [1.2, 0], mood: 'sad' }, pip: { at: [-6, 0] }, gift: { heldBy: 'pip' } },
+      script: [ … ] },
+  ],
+})
+```
+
+`src/compositions/the-gift` is a complete two-location film with props.
+
 ## Extending a film
 
 ```js
@@ -93,8 +125,8 @@ film({
     scene.add(balloon);
     return { update(t) { balloon.position.y = 2 + Math.sin(t) * 0.2; } };
   },
-  // add your own sounds; `screenplay.marks` holds the time of every step with `mark: 'name'`
-  audio(band, screenplay) { band.sfx.impact(screenplay.marks.boom); },
+  // add your own sounds; `marks` holds the time of every step with `mark: 'name'`
+  audio(band, { marks }) { band.sfx.impact(marks.boom); },
 });
 ```
 

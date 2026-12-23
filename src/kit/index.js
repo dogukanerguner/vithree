@@ -3,3 +3,4 @@ export * from './character.js';
 export * from './sets.js';
 export * from './sound.js';
 export * from './film.js';
+export * from './props.js';

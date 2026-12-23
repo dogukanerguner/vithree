@@ -46,6 +46,7 @@ kareler arası durum yok. Karşılığında: istediğin kareye atlarsın, karele
 
 ## Bu repoda neler var
 
+- **`the-gift`** — iki mekânlı, eşyalı senaryo filmi (hediye elden ele geçer, gündüzden geceye).
 - **`first-hello`** — tamamı senaryo olarak yazılmış 30 saniyelik film (yatay ve dikey).
 - **`little-bot`** — 40 saniyelik çizgi film: iki karakter, bir gezegen, dokuz kamera çekimi, dudak senkronlu
   replikler, altyazı, müzik ve ses efektleri. Hazır medya dosyası yok.

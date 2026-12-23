@@ -38,6 +38,9 @@ check('screenplay: replik önceki adım bitince başlar', sp.lineStartsAfterWalk
 check('screenplay: altyazı konuşmacı etiketiyle üretilir', sp.subtitle, ['B', 'Hi!']);
 check('screenplay: adım en uzun eylem kadar sürer', [sp.lastStep, sp.waveLongerThanJump, sp.durationMatches], [0.85, true, true]);
 check('screenplay: adım sesleri yürüyüşten üretilir', sp.steps, 2);
+check('screenplay: sahneler art arda dizilir', sp.scenes, [2, 0, 1.3, true, 'fade']);
+check('screenplay: ikinci sahnenin replikleri kendi zamanında', sp.lineInSecondScene, true);
+check('screenplay: eşya elde başlar, sonra bırakılır', sp.props, [true, ['a', null]]);
 
 // Aynı film, baştan kurulduğunda da aynı kareyi vermeli (senaryo → poz saf olmalı).
 const film = await page.evaluate(async () => {

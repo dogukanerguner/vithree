@@ -1,5 +1,5 @@
 // Senaryo derleyicisi sınaması (tarayıcıda çalışır).
-import { compileScript } from 'vithree/kit';
+import { compileScript, film } from 'vithree/kit';
 
 export function run() {
   const C = compileScript({
@@ -12,6 +12,15 @@ export function run() {
       { a: 'jump', b: 'wave' },
     ],
   });
+  const two = film({
+    id: 't', music: false, lead: 0,
+    cast: { a: { kind: 'critter' }, g: { kind: 'gift' } },
+    scenes: [
+      { set: 'studio', script: [{ a: ['hold', 'g'], for: 1 }] },
+      { set: 'night', cast: { g: { heldBy: 'a' } }, script: [{ a: ['say', 'Hi'] }, { a: ['drop', 'g'] }] },
+    ],
+  }).screenplay;
+  const s2 = two.scenes[1];
   const say = C.actors.b.lines[0];
   return {
     shots: C.shots.map((s) => [s.spec, +s.t.toFixed(3), +s.t1.toFixed(3)]),
@@ -21,6 +30,9 @@ export function run() {
     lastStep: +(C.actors.a.acts[0].t1 - C.actors.a.acts[0].t0).toFixed(2),
     waveLongerThanJump: C.actors.b.acts[0].t1 > C.actors.a.acts[0].t1,
     durationMatches: Math.abs(C.duration - (C.actors.b.acts[0].t1 + 1)) < 1e-9,
+    scenes: [two.scenes.length, two.scenes[0].start, +two.scenes[0].end.toFixed(2), s2.start === two.scenes[0].end, s2.via],
+    lineInSecondScene: s2.actors.a.lines[0].start > s2.start,
+    props: [s2.actors.g.isProp, s2.actors.g.attach.map((e) => e.to)],
     steps: C.sfx.filter((s) => s.type === 'step').length,
   };
 }
