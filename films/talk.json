@@ -1,0 +1,36 @@
+{
+  "$schema": "../docs/screenplay.schema.json",
+  "music": "gentle",
+  "cast": {
+    "pip": { "kind": "critter", "color": "#ff9ec2", "accent": "#ff6b8a", "at": [-1.6, 0] },
+    "bolt": { "kind": "robot", "at": [1.6, 0] },
+    "mia": { "kind": "kid", "color": "#ff7a59", "limbColor": "#3b5bdb", "hair": "pigtails", "voice": { "pitch": 520, "rate": 13 } },
+    "kiwi": { "kind": "bird", "color": "#ffd23f", "accent": "#ff8a3d", "voice": { "pitch": 760, "rate": 16 } },
+    "moss": { "kind": "blob", "color": "#7bd389", "accent": "#3fa873", "limbColor": "#3fa873", "voice": { "pitch": 600, "rate": 14 } }
+  },
+  "scenes": [
+    {
+      "set": "meadow",
+      "cast": { "mia": false, "kiwi": false, "moss": false },
+      "script": [
+        { "shot": "wide", "title": "TALK", "sub": "who looks at whom", "for": 2 },
+        { "shot": "two", "pip": ["say", "Hi Bolt! Nice day."] },
+        { "bolt": ["say", "Hello Pip. It is."] },
+        { "shot": "over:pip,bolt", "bolt": ["say", "Want to hear a joke?"] },
+        { "shot": "over:bolt,pip", "pip": ["say", "Yes please!"] },
+        { "shot": { "type": "medium", "on": ["pip"], "orbit": 70, "push": 0.2 }, "pip": ["say", { "text": "Bolt tells the worst jokes, you know.", "to": "camera" }] }
+      ]
+    },
+    {
+      "set": "studio",
+      "cast": { "pip": false, "bolt": false, "mia": { "at": [0, 0] }, "kiwi": { "at": [-2.2, 0.3], "hidden": true }, "moss": { "at": [2.2, -0.2], "hidden": true } },
+      "script": [
+        { "shot": { "type": "full", "on": ["mia"], "orbit": 80, "push": 0.15 }, "mia": ["say", "This is my studio. Come and see."] },
+        { "shot": "wide", "kiwi": "show", "moss": "show", "for": 0.4 },
+        { "kiwi": ["say", "Is it time for the show?"] },
+        { "moss": ["say", "I brought snacks!"] },
+        { "shot": "close:mia", "mia": ["say", "Soon. Sit down, you two."] }
+      ]
+    }
+  ]
+}

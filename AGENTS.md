@@ -47,6 +47,7 @@ Screenplay mistakes are reported with the step they are in, e.g.
 - Change the `shot` when the subject changes: `wide` to establish, `two` or `over:<listener>,<speaker>` for dialogue, `close:<actor>` for a reaction.
 - For a landing or a crash, add `"shake": true` and `"sfx": "impact"` to the step.
 - Keep lines short (under ~8 words). Let actions carry the story: `look`, `mood`, `emote`, `surprise`, `cheer`.
+- Gaze is automatic: speakers look at who they talk to (the previous or next speaker, or the nearest character), and listeners look at the speaker. You do not need `look` in a conversation. For a line to the audience, write `["say", { "text": "…", "to": "camera" }]`. The speaker then follows the camera through moves and cuts. A `look` in the same step as a `say` wins.
 - Open with a title card (`title`, `sub`, `for`) and close on a `wide` shot.
 - Sets: `meadow`, `night`, `studio`. They come fully dressed (trees, rocks, flowers); extra `props` are rarely needed.
 - Group shots (`wide`, `two`, `full`) frame the characters and any prop lying on the ground. To choose exactly who is in frame, name them: `two:bolt,balloon`.

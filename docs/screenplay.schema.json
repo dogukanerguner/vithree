@@ -268,11 +268,15 @@
         "boolean",
         "number"
       ]
+    },
+    "gaze": {
+      "description": "Automatic gaze (default true): a speaker turns to whoever they are talking to, listeners turn to the speaker, and a line with nobody to talk to is said to the camera, following it as it moves. false keeps only explicit look, point and hug.",
+      "type": "boolean"
     }
   },
   "$defs": {
     "action": {
-      "description": "An action: \"name\" or [\"name\", argument].",
+      "description": "An action: \"name\" or [\"name\", argument]. say takes the line as text, or { \"text\": …, \"to\": actor | \"camera\" } to choose who it is said to.",
       "oneOf": [
         {
           "enum": [
@@ -345,7 +349,24 @@
                 "pause"
               ]
             },
-            {}
+            {
+              "description": "The action's argument. For say: the line, or { text, to }.",
+              "anyOf": [
+                {
+                  "type": [
+                    "string",
+                    "number",
+                    "array"
+                  ]
+                },
+                {
+                  "$ref": "#/$defs/line"
+                },
+                {
+                  "type": "object"
+                }
+              ]
+            }
           ]
         }
       ]
@@ -568,6 +589,23 @@
           "description": "kind: model \u2014 height in scene units."
         }
       }
+    },
+    "line": {
+      "type": "object",
+      "required": [
+        "text"
+      ],
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "The line."
+        },
+        "to": {
+          "type": "string",
+          "description": "Who the line is said to: a cast member, or \"camera\" to talk straight into the lens (the speaker follows the camera as it moves). Without it the listener is the previous or next speaker, else the nearest character, else the camera."
+        }
+      },
+      "additionalProperties": false
     }
   }
 }

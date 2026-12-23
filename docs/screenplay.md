@@ -63,9 +63,9 @@ or exactly `for` seconds if you set it. Everything inside one step starts at the
 
 | Action | Argument | Notes |
 | --- | --- | --- |
-| `say` | text | synthesized voice, lip sync and a subtitle; the step waits for the line to finish |
+| `say` | text, or `{ text, to }` | synthesized voice, lip sync and a subtitle; the step waits for the line to finish. `to` is who the line is said to: a cast member or `'camera'` (see [Who looks at whom](#who-looks-at-whom)) |
 | `walk`, `run` | `{ to: [x, z], for?, then? }` | footsteps included; afterwards the actor turns to the camera, or to `then` |
-| `look` | actor or prop name, `[x, z]`, an angle, or nothing (the camera) | body turns a little, the head does the rest, so faces stay readable |
+| `look` | actor or prop name, `[x, z]`, an angle, or nothing (the camera) | body turns a little, the head does the rest, so faces stay readable. Looking at the camera follows it if it moves. Holds for its step and wins over the automatic gaze |
 | `mood` | `'normal'`, `'happy'`, `'sad'`, `'wow'`, `'angry'` | stays until changed |
 | `jump`, `hop` | height (optional) | anticipation, squash and stretch, landing |
 | `wave`, `nod`, `shake`, `bow`, `spin` | — | |
@@ -77,6 +77,32 @@ or exactly `for` seconds if you set it. Everything inside one step starts at the
 | `sleep` | `{ for: seconds }` | eyes closed, a "z" bubble |
 | `emote` | `'!'`, `'?'`, `'♥'`, `'♪'` … | a bubble above the head |
 | `show`, `hide` | — | |
+
+### Who looks at whom
+
+Gaze is automatic, so you rarely need `look` in dialogue:
+
+- **A speaker looks at whoever they are talking to.** That is the character named in `to`, otherwise the previous
+  speaker (they are answering), otherwise the next one (they are asking), otherwise the nearest character on stage.
+- **Listeners look at the speaker.** Hidden and sleeping characters do not.
+- **With nobody to talk to, the speaker talks to the camera**: alone on stage, or with `"to": "camera"`. They look into the
+  lens on every frame, including while the camera orbits, dollies or cuts to a new angle.
+
+```json
+{ "pip": ["say", "Hi Bolt!"] },
+{ "bolt": ["say", "Hello Pip."] },
+{ "shot": { "type": "medium", "on": ["pip"], "orbit": 60 }, "pip": ["say", { "text": "He always says that.", "to": "camera" }] }
+```
+
+Eyes and head turn first. The body joins in only for the part of the turn the head cannot make (about 35°), and
+while walking the body keeps to its path. Characters facing each other also cheat a little toward the camera so
+their faces stay readable. Turns take half a second with easing. Between two lines that come close together, the
+gaze holds rather than returning to the front. Taller and shorter characters tilt their heads to meet each other's
+eyes. A rigged model turns its head bone, or its whole body if it has no head bone.
+
+`look`, `point` and `hug` always win: they hold for the step they are in, or until the end of the next step if their
+own step takes no time. For a character who should keep looking at something else while talking, put the `look` in
+the same step as the `say`. `"gaze": false` at the top level turns the automatic gaze off. Example: `films/talk.json`.
 
 ### Shots
 
