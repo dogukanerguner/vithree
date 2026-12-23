@@ -145,6 +145,16 @@ Edit a line and run `voice` again: only the changed line is recorded. Choose voi
 bolt: { kind: 'robot', voice: { eleven: 'Brian' } }     // an ElevenLabs voice name or id
 ```
 
+**Without an API key.** Any voice tool with a website works, one recording per character:
+
+```bash
+npm run voice my-film -- --script            # prints, per character, the text to read: lines joined by 1.5 s pauses
+# generate each block, save it as <character>.mp3 in one folder, then:
+npm run voice my-film -- --provider import --from ~/Downloads/my-film-voices
+```
+
+The recording is cut into lines at its longest pauses. The example films were voiced this way with ElevenLabs.
+
 `--provider say` uses the macOS system voice instead — offline, useful for testing the pipeline.
 `voices: false` on the film goes back to the synthesized voice; `voices: 'other-film'` shares another film's recordings.
 
