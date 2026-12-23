@@ -9,6 +9,7 @@ an ad or a social video, this repo lets you deliver an mp4 by writing **one JSON
 | --- | --- | --- |
 | A cartoon: characters who walk, talk and react | `films/<id>.json` — a screenplay | [docs/screenplay.md](docs/screenplay.md), [schema](docs/screenplay.schema.json), example `films/catch.json` |
 | An ad, reel, app promo, sale post, testimonial, event teaser | `films/<id>.json` — a promo | [docs/promo.md](docs/promo.md), [schema](docs/promo.schema.json), examples in `templates/` |
+| Realistic scenes: landscapes, rigged glTF characters | `src/compositions/<id>.js` | [docs/models.md](docs/models.md), examples `first-light.js`, `fox-run.js`, `littlest-tokyo.js` |
 | Anything else three.js can draw | `src/compositions/<id>.js` | [docs/getting-started.md](docs/getting-started.md), [docs/api.md](docs/api.md) |
 
 Start from a working file instead of a blank one:

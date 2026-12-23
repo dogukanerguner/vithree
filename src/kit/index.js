@@ -7,3 +7,4 @@ export * from './looks.js';
 export * from './props.js';
 export * from './products.js';
 export * from './promo.js';
+export * from './landscape.js';
