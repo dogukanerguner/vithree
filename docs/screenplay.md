@@ -74,7 +74,7 @@ or exactly `for` seconds if you set it. Everything inside one step starts at the
 
 ### Shots
 
-`'type'` or `'type:actor,actor'`. Without names, group shots frame every character — props are not counted, so name a prop to keep it in frame (`'wide:bolt,balloon'`).
+`'type'` or `'type:actor,actor'`. Without names, group shots frame every character and every prop that is lying on the ground when the shot starts; a prop in someone's hands follows its holder.
 
 | Shot | Framing |
 | --- | --- |

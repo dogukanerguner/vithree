@@ -430,7 +430,15 @@ export function film(spec) {
         };
         const people = C.names.filter((n) => !C.actors[n].isProp && !C.actors[n].spec.hidden);
         C.shots.forEach((s, k) => {
-          const shot = { ...parseShot(s.spec, people.length ? people : C.names), t: s.t, t1: s.t1 };
+          // Çekim başında yerde duran (elde olmayan, görünür) eşyalar adsız grup çekimlerinde kadraja dahildir.
+          const last = (list, key) => list.filter((e) => e[key] <= s.t + 1e-6).at(-1);
+          const loose = C.names.filter((n) => {
+            const a = C.actors[n];
+            if (!a.isProp) return false;
+            const vis = last(a.vis.map(([t, v]) => ({ t, v })), 't'), att = last(a.attach, 't');
+            return (vis ? vis.v : 1) > 0 && !(att && att.to);
+          });
+          const shot = { ...parseShot(s.spec, people.length ? [...people, ...loose] : C.names), t: s.t, t1: s.t1 };
           const camera = new THREE.PerspectiveCamera(shot.fov, aspect, 0.1, 1000);
           const via = k === 0 ? C.via : s.via;
           stage.add({ scene: set.scene, camera, update: (ctx) => { const t = ctx.globalFrame / fps; apply(t); aimCamera(camera, shot, C, heights, t, aspect); } },

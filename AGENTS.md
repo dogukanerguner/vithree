@@ -47,7 +47,7 @@ Screenplay mistakes are reported with the step they are in, e.g.
 - Keep lines short (under ~8 words). Let actions carry the story: `look`, `mood`, `emote`, `surprise`, `cheer`.
 - Open with a title card (`title`, `sub`, `for`) and close on a `wide` shot.
 - Sets: `meadow`, `night`, `studio`. They come fully dressed (trees, rocks, flowers); extra `props` are rarely needed.
-- Group shots frame the **characters**. To keep a prop (ball, gift, balloon) in frame, name it: `wide:bolt,balloon`.
+- Group shots (`wide`, `two`, `full`) frame the characters and any prop lying on the ground. To choose exactly who is in frame, name them: `two:bolt,balloon`.
 - In an object shot, `zoom` above 1 pulls the camera back, below 1 pushes in.
 - Titles sit at the top centre. Use a `wide` shot under a title so it does not cover a face; a held balloon floats above head height.
 - `high` looks down and hides the sky; prefer `wide` when the sky matters (night scenes).
