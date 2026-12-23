@@ -181,7 +181,7 @@ function poseOf(C, n, t, bpm) {
         p.emote = { char: typeof arg === 'string' ? arg : arg?.char ?? '!', k: spring({ frame: (t - act.t0) * 60, fps: 60, stiffness: 260, damping: 13 }) * (1 - smoothstep(0.82, 1, u)) };
         break;
       case 'sad': p.lean += env * 0.22; p.headPitch += env * 0.32; p.armL = p.armR = 0.05; p.squash *= 1 - 0.05 * env; p.face.mood = 'sad'; p.face.lookY = env; break;
-      case 'bow': p.lean += 0.75 * bump(u); p.headPitch += 0.3 * bump(u); break;
+      case 'bow': p.lean += 0.32 * bump(u); p.headPitch += 0.5 * bump(u); p.armL = p.armR = 0.05; break;
       case 'dance': {
         const b = (t * (bpm ?? 112)) / 60, s = Math.sin(b * Math.PI);
         p.rotY *= 1 - env; p.headYaw *= 1 - env;
@@ -199,8 +199,8 @@ function poseOf(C, n, t, bpm) {
 const SHOTS = {
   wide: { frame: 'all', pad: 2.0, fill: 1.75, fov: 34, elev: 9 },
   high: { frame: 'all', pad: 2.4, fill: 2.0, fov: 34, elev: 34 },
-  two: { frame: 'group', pad: 1.1, fill: 1.5, fov: 30, elev: 5 },
-  full: { frame: 'group', pad: 1.3, fill: 1.55, fov: 30, elev: 5 },
+  two: { frame: 'group', pad: 1.1, fill: 1.7, fov: 30, elev: 5 },
+  full: { frame: 'group', pad: 1.3, fill: 1.75, fov: 30, elev: 5 },
   medium: { frame: 'one', from: 0.12, to: 1.14, fov: 28, elev: 3, follow: 0.35 },
   close: { frame: 'one', from: 0.36, to: 1.16, fov: 26, elev: 1, follow: 0.45 },
   low: { frame: 'group', pad: 1.0, fill: 1.45, fov: 38, elev: -14 },

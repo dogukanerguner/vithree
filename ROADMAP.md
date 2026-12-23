@@ -7,7 +7,7 @@ vithree is built in three layers. Each one is usable alone, and each higher laye
 
 | Layer | You write | Status |
 | --- | --- | --- |
-| **Screenplay** — `film()` | a cast and a list of steps | working: 3 character kinds, 3 sets, 17 actions, 7 shot types, auto score, vertical re-framing |
+| **Screenplay** — `film()` | a cast and a list of steps | working: 3 character kinds, 3 sets, 19 actions, 7 shot types, auto score, vertical re-framing |
 | **Toolkit** — `vithree`, `vithree/kit` | characters, keyframes, shots, sound | working: toon shading, outlines, tracks, speech + lip sync, subtitles, glTF actors, instruments |
 | **Engine** — runtime + renderer | any three.js scene as a function of the frame | working: parallel deterministic rendering to mp4, audio synthesis and analysis, studio |
 
