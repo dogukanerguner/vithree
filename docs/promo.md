@@ -18,9 +18,11 @@ npm run render my-ad
 | `reel` | an Instagram/TikTok text reel: hook → points → follow | `kicker`, `hook: [lines]`, `points: [{ title, body }]`, `cta` |
 | `app-promo` | an app: phone with screens → features → download | `headline`, `tagline`, `features: [{ kicker, title, body, screen }]`, `cta`, `product.screens` |
 | `sale` | a discount announcement | `discount`, `headline`, `kicker`, `lines`, `cta` |
+| `testimonial` | customer quotes → call to action | `kicker`, `headline: [lines]`, `quotes: [{ quote, author, role, stars }]`, `cta` |
+| `event` | an event invite: poster → date and place → line-up → tickets | `headline`, `tagline`, `date`, `place`, `lineup: [names]`, `cta` |
 
 `cta` is `{ title, button, handle }`. Each template is a complete, renderable example in `templates/`:
-`npm run render product-launch`, `reel`, `app-promo`, `sale`.
+`npm run render product-launch`, `reel`, `app-promo`, `sale`, `testimonial`, `event`.
 
 ## Formats
 
@@ -55,6 +57,7 @@ This registers `my-ad`, `my-ad-reel` and `my-ad-square`, all with identical timi
 }
 ```
 
+`"logo": "my-logo.svg"` (a file in `films/assets/`) sits in the top-left corner after the opening scene.
 `bg` is a top-to-bottom gradient, `accent` colours kickers and the button, `shapes` the floating decorations
 (`"shapes": false` on the promo removes them, a number sets how many).
 
@@ -66,6 +69,7 @@ This registers `my-ad`, `my-ad-reel` and `my-ad-square`, all with identical timi
 | `bottle` | `label`, `sub`, `color` (body), `accent` (cap) |
 | `box` | `label`, `sub`, `color`, `accent` |
 | `phone` | `screens: [{ title, value, note, heading, chart: [0..1], items: [[name, amount]], accent, accent2 }]` |
+| `image` | `image`: a file in `films/assets/` (PNG, JPG, SVG, WebP) shown as a rounded card: a poster, a product photo, a cover |
 | `model` | `url` of your own glTF/GLB (put it in `public/`); it is scaled to fit |
 
 Leave `product` out for a text-only video.
@@ -94,6 +98,7 @@ Skip the template and write the scenes yourself:
   { "type": "stat", "value": "2×", "label": "faster" },
   { "type": "text", "kicker": "New", "lines": ["Line one", "Line two"] },
   { "type": "feature", "kicker": "01", "title": "…", "body": "…" },
+  { "type": "quote", "quote": "…", "author": "…", "role": "…", "stars": 5 },
   { "type": "cta", "title": "…", "button": "…", "handle": "…" }
 ]
 ```

@@ -1,0 +1,47 @@
+{
+  "template": "event",
+  "formats": [
+    "reel",
+    "wide"
+  ],
+  "brand": {
+    "name": "Nightfall",
+    "colors": {
+      "bg": [
+        "#150d3d",
+        "#5a1f7a"
+      ],
+      "accent": "#ffb86b",
+      "glow": "#ff6b5e",
+      "shapes": [
+        "#ffb86b",
+        "#ff6b5e",
+        "#8a7bff"
+      ],
+      "buttonText": "#1a1247"
+    }
+  },
+  "product": {
+    "image": "nightfall-poster.svg"
+  },
+  "headline": "NIGHTFALL",
+  "tagline": "One night. Open air. Under the stars.",
+  "date": "JUL 17",
+  "place": "Harbour Park \u00b7 doors 7 pm",
+  "lineup": [
+    "The Lanterns",
+    "Mira Sol",
+    "DJ Ondo"
+  ],
+  "cta": {
+    "title": "Tickets on sale now",
+    "button": "Get tickets",
+    "handle": "nightfall.example"
+  },
+  "music": {
+    "file": "pocket-glow.mp3",
+    "bpm": 120.01,
+    "offset": 8.009,
+    "level": 0.8
+  }
+}

@@ -1,0 +1,57 @@
+{
+  "template": "testimonial",
+  "format": "portrait",
+  "brand": {
+    "name": "Kettle & Co",
+    "colors": {
+      "bg": [
+        "#0f3d3a",
+        "#1f6f63"
+      ],
+      "accent": "#ffd27a",
+      "glow": "#7fe0c8",
+      "shapes": [
+        "#ffd27a",
+        "#7fe0c8",
+        "#f4f1ea"
+      ],
+      "buttonText": "#0f3d3a"
+    }
+  },
+  "product": {
+    "kind": "box",
+    "label": "KETTLE",
+    "sub": "Loose leaf tea",
+    "color": "#f2e8d5",
+    "accent": "#c2553a",
+    "ink": "#2a2320"
+  },
+  "kicker": "Loved by 12,000 tea drinkers",
+  "headline": [
+    "People",
+    "are talking"
+  ],
+  "quotes": [
+    {
+      "quote": "The first tea that made me give up coffee.",
+      "author": "Maya R.",
+      "role": "Verified buyer"
+    },
+    {
+      "quote": "Smells like a garden. Tastes even better.",
+      "author": "Jonas K.",
+      "role": "Subscriber since 2025"
+    }
+  ],
+  "cta": {
+    "title": "Try your first box",
+    "button": "Start brewing",
+    "handle": "kettle.example"
+  },
+  "music": {
+    "file": "meadow-hello.mp3",
+    "bpm": 110.69,
+    "offset": 0.157,
+    "level": 0.7
+  }
+}

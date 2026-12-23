@@ -105,9 +105,9 @@ npm run render my-ad
 }
 ```
 
-<p align="center"><img src="docs/media/promo-stills.jpg" width="100%" alt="Templates: product launch (wide and reel), app promo, text reel, sale" /></p>
+<p align="center"><img src="docs/media/promo-stills.jpg" width="100%" alt="Templates: product launch (wide and reel), app promo, event, testimonial, sale" /></p>
 
-Templates: `product-launch`, `reel`, `app-promo`, `sale`. Products: can, bottle, box, phone with app screens, or your own glTF model.
+Templates: `product-launch`, `reel`, `app-promo`, `sale`, `testimonial`, `event`. Products: can, bottle, box, phone with app screens, your own image (poster, product photo) or glTF model. Add a logo with `brand.logo`.
 The brands in the examples are made up. → **[Ads and social videos](docs/promo.md)**
 
 ## The one rule
@@ -214,7 +214,7 @@ On an Apple M5, the 40-second 1080p60 short (2,400 frames) renders in about 45 s
 ## CLI
 
 ```bash
-vithree new    <name> [--template product-launch|reel|app-promo|sale] [--format reel]
+vithree new    <name> [--template <name>] [--format reel]
 vithree new    <name> [--json | --blank]
 vithree tempo  <audio file>                 # BPM and first beat, for cutting promos on the beat
 vithree voice  <film> [--provider elevenlabs | say] [--force]

@@ -52,7 +52,7 @@ check('promo: bloklar vuruşa oturur ve art arda dizilir', [pr.onBeat, pr.contig
 check('promo: aynı içerik her formatta aynı sürede', [pr.sizes, pr.sameTiming], [[[1920, 1080], [1080, 1920]], true]);
 check('promo: bilinmeyen şablon açık hata verir', pr.err, 'Unknown template "nope"');
 const ids = await page.evaluate(async () => Object.keys((await import('/src/compositions/index.js')).compositions));
-check('promo: şablonlar ve format türevleri kayıtlı', ['product-launch', 'product-launch-reel', 'product-launch-square', 'reel', 'app-promo', 'sale'].every((i) => ids.includes(i)), true);
+check('promo: şablonlar ve format türevleri kayıtlı', ['product-launch', 'product-launch-reel', 'product-launch-square', 'reel', 'app-promo', 'sale', 'testimonial', 'event', 'event-wide'].every((i) => ids.includes(i)), true);
 
 // Aynı film, baştan kurulduğunda da aynı kareyi vermeli (senaryo → poz saf olmalı).
 const film = await page.evaluate(async () => {

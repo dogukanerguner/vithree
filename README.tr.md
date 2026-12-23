@@ -49,7 +49,7 @@ npm run new reklamim -- --template product-launch
 npm run render reklamim
 ```
 
-Şablonlar: `product-launch`, `reel`, `app-promo`, `sale`. Ürünler: kutu, şişe, paket, uygulama ekranlı telefon ya da kendi glTF modelin.
+Şablonlar: `product-launch`, `reel`, `app-promo`, `sale`, `testimonial`, `event`. Ürünler: kutu, şişe, paket, uygulama ekranlı telefon, kendi görselin (afiş, ürün fotoğrafı) ya da glTF modelin. Logo için `brand.logo`.
 Ayrıntı: [docs/promo.md](docs/promo.md).
 
 ## Tek kural

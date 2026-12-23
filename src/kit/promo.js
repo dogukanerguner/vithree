@@ -17,8 +17,11 @@ import { createProduct } from './products.js';
 import { createBand, autoScore } from './sound.js';
 
 const MUSIC_FILES = import.meta.glob('../../films/music/*.{mp3,wav,m4a,ogg}', { eager: true, query: '?url', import: 'default' });
+// Görseller (logo, afiş, ürün fotoğrafı): films/assets/ altına konur ve dosya adıyla anılır.
+const ASSETS = import.meta.glob('../../films/assets/*', { eager: true, query: '?url', import: 'default' });
+const asset = (name) => { const u = /^(https?:|\/|data:)/.test(name) ? name : ASSETS[`../../films/assets/${name}`]; if (!u) throw new Error(`films/assets/${name} not found`); return u; };
 export const FORMATS = { wide: [1920, 1080], square: [1080, 1080], portrait: [1080, 1350], reel: [1080, 1920], story: [1080, 1920] };
-const DUR = { hero: 3.2, feature: 2.8, text: 2.4, stat: 2.8, cta: 3.4 };
+const DUR = { quote: 3.6, hero: 3.2, feature: 2.8, text: 2.4, stat: 2.8, cta: 3.4 };
 const io = (u) => Easing.inOutCubic(clamp(u));
 
 /** Şablonlar: içerik → blok listesi. */
@@ -40,6 +43,19 @@ export const TEMPLATES = {
     { type: 'hero', title: s.headline ?? s.brand?.name, tagline: s.tagline, screen: 0 },
     ...(s.features ?? []).map((f, i) => ({ type: 'feature', kicker: f.kicker ?? 'FEATURE', screen: f.screen ?? i + 1, ...f })),
     { type: 'cta', ...s.cta, screen: 0 },
+  ],
+  // Müşteri yorumları: alıntılar → çağrı.
+  testimonial: (s) => [
+    ...(s.headline ? [{ type: 'text', kicker: s.kicker, lines: [].concat(s.headline) }] : []),
+    ...(s.quotes ?? []).map((q) => ({ type: 'quote', stars: 5, ...q })),
+    { type: 'cta', ...s.cta },
+  ],
+  // Etkinlik daveti: afiş → tarih/yer → çağrı.
+  event: (s) => [
+    { type: 'hero', title: s.headline, tagline: s.tagline },
+    { type: 'stat', value: s.date, label: s.place },
+    ...(s.lineup ? [{ type: 'feature', kicker: s.lineupTitle ?? 'Line-up', title: [].concat(s.lineup) }] : []),
+    { type: 'cta', ...s.cta },
   ],
   // İndirim duyurusu: büyük rakam → ayrıntı → çağrı.
   sale: (s) => [
@@ -185,7 +201,7 @@ export function promo(spec) {
         shapes.add(m);
       }
 
-      const product = has ? await createProduct({ ...spec.product, label: spec.product.label ?? spec.brand?.name, accent: spec.product.accent ?? C.accent }) : null;
+      const product = has ? await createProduct({ ...spec.product, url: spec.product.image ? asset(spec.product.image) : spec.product.url, kind: spec.product.kind ?? (spec.product.image ? 'image' : 'can'), label: spec.product.label ?? spec.brand?.name, accent: spec.product.accent ?? C.accent }) : null;
       const pivot = new THREE.Group();
       if (product) { pivot.add(product.root); scene.add(pivot); }
 
@@ -197,6 +213,15 @@ export function promo(spec) {
         obj.position.set(slot.x, y, 0);
         overlay.add(obj, null);
         items.push({ b, obj, kind, delay, y, s: obj.scale.x });
+        // Yazının ekrandaki kutusu: süs şekilleri buradan uzak durur (bkz. clearOf).
+        const w = (obj.userData.width ?? 0.5) * obj.scale.x, x0 = slot.align === 'left' ? slot.x : slot.x - w / 2;
+        (b.rects ??= []).push([x0, x0 + w, y - 0.05, y + 0.14]);
+      };
+      // Bir ekran noktasının (yarıçapı r) bloğun yazılarından uzaklığı → 0 (üstünde) … 1 (uzakta).
+      const clearOf = (b, x, y, r) => {
+        let d = 9;
+        for (const [x0, x1, y0, y1] of b.rects ?? []) d = Math.min(d, Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(y0 - y, 0, y - y1)) - r);
+        return smoothstep(-0.02, 0.14, d);
       };
       const F9 = (px) => `900 ${px}px Inter`, F7 = (px) => `700 ${px}px Inter`;
       blocks.forEach((b) => {
@@ -204,7 +229,7 @@ export function promo(spec) {
         b.layout = Lb;
         if (b.type === 'hero') {
           if (b.title) put(b, textLetters(b.title, { font: F9(220), size: Lb.title.size, color: C.text, align: 'center', letterSpacing: -0.01, ...hud }), Lb.title, Lb.title.y, 0.1, 'letters');
-          wrapText(b.tagline, Math.max(16, Math.round(aspect * 26))).forEach((ln, i) => put(b, textPlane(ln, { font: F7(90), size: Lb.tagline.size, color: C.text, align: 'center', ...hud }), Lb.tagline, Lb.tagline.y - i * Lb.tagline.size * 1.35, 0.55 + i * 0.1, 'plane'));
+          wrapText(b.tagline, Math.max(22, Math.round(aspect * 26))).forEach((ln, i) => put(b, textPlane(ln, { font: F7(90), size: Lb.tagline.size, color: C.text, align: 'center', ...hud }), Lb.tagline, Lb.tagline.y - i * Lb.tagline.size * 1.35, 0.55 + i * 0.1, 'plane'));
           return;
         }
         // Akış: öğeler sırayla alt alta dizilir; sütun sonunda ortalanır ya da üstten başlatılır.
@@ -212,13 +237,21 @@ export function promo(spec) {
         const add = (obj, size, kind, gap = 0.36) => els.push({ obj, size, kind, gap });
         const sT = b.type === 'text' ? 0.22 : (b.type === 'cta' ? 0.15 : 0.145) * Math.max(0.8, narrow), sB = 0.064 * Math.max(0.9, narrow);
         const chars = (size, k) => Math.max(7, Math.floor(col.maxW / (size * k)));
+        const statSize = Math.min(0.46, (col.maxW / Math.max(2, String(b.value ?? '').length)) * 1.55);
         if (b.kicker) add(textPlane(String(b.kicker).toUpperCase(), { font: F9(90), size: 0.056 * K, color: C.accent, align: col.align, letterSpacing: 0.12, ...hud }), 0.056 * K, 'plane', 0.7);
         if (b.type === 'stat') {
-          add(textLetters(String(b.value ?? ''), { font: F9(260), size: 0.46, color: C.accent, align: col.align, letterSpacing: -0.03, ...hud }), 0.46, 'letters', 0.16);
+          add(textLetters(String(b.value ?? ''), { font: F9(260), size: statSize, color: C.accent, align: col.align, letterSpacing: -0.03, ...hud }), statSize, 'letters', 0.2);
           if (b.label) add(textPlane(String(b.label).toUpperCase(), { font: F9(110), size: 0.075, color: C.text, align: col.align, letterSpacing: 0.04, ...hud }), 0.075, 'plane');
         }
         // Dizi olarak verilen satırlar bölünmez (yalnızca genişliğe sığdırılır); düz metin sarılır.
-        const titleLines = b.type === 'text' ? [].concat(b.lines ?? []) : b.title ? wrapText(b.title, chars(sT, 0.58)) : [];
+        if (b.type === 'quote') {
+          if (b.stars) add(textPlane('★'.repeat(b.stars), { font: F9(120), size: 0.085 * K, color: C.accent, align: col.align, letterSpacing: 0.08, ...hud }), 0.085 * K, 'plane', 0.6);
+          const sQ = 0.105 * Math.max(0.82, narrow), ql = wrapText(`“${b.quote}”`, chars(sQ, 0.54)).slice(0, 5);
+          ql.forEach((ln, i) => add(textLetters(ln, { font: F9(200), size: sQ, color: C.text, align: col.align, letterSpacing: -0.01, ...hud }), sQ, 'letters', i === ql.length - 1 ? 0.6 : 0.2));
+          if (b.author) add(textPlane(b.author, { font: F9(100), size: 0.06 * K, color: C.accent, align: col.align, ...hud }), 0.06 * K, 'plane', 0.3);
+          if (b.role) add(textPlane(b.role, { font: F7(90), size: 0.046 * K, color: C.text, align: col.align, ...hud }), 0.046 * K, 'plane');
+        }
+        const titleLines = b.type === 'text' ? [].concat(b.lines ?? []) : Array.isArray(b.title) ? b.title : b.title ? wrapText(b.title, chars(sT, 0.58)) : [];
         titleLines.forEach((ln, i) => add(textLetters(ln, { font: F9(220), size: sT, color: b.type === 'text' && i % 2 ? C.accent : C.text, align: col.align, letterSpacing: -0.01, ...hud }), sT, 'letters', i === titleLines.length - 1 ? 0.5 : 0.12));
         wrapText(b.body, chars(sB, 0.5)).slice(0, 4).forEach((ln) => add(textPlane(ln, { font: F7(90), size: sB, color: C.text, align: col.align, ...hud }), sB, 'plane', 0.45));
         if (b.button) { if (els.length) els.at(-1).gap += 0.5; add(buttonMesh(b.button, 0.078 * K, C.accent, C.buttonText ?? C.bg[1], col.align), 0.078 * 1.9 * K, 'button', 0.5); }
@@ -231,6 +264,17 @@ export function promo(spec) {
           y -= e.size * (1 + e.gap);
         });
       });
+
+      // Logo: ilk sahneden sonra köşede küçük, son sahnede büyük.
+      let logo = null;
+      if (spec.brand?.logo) {
+        const tex = await new THREE.TextureLoader().loadAsync(asset(spec.brand.logo));
+        tex.colorSpace = THREE.SRGBColorSpace;
+        const ar = tex.image.width / tex.image.height;
+        logo = new THREE.Mesh(new THREE.PlaneGeometry(ar, 1), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
+        logo.renderOrder = 1001;
+        overlay.add(logo, null);
+      }
 
       const stage = new Stage({ renderer, width, height, bloom: { strength: 0.07, radius: 0.5, threshold: 1.1 } });
       const poseAt = (i) => blocks[Math.max(0, i)].layout.product;
@@ -258,12 +302,17 @@ export function promo(spec) {
           bgMat.uniforms.uAmt.value = 0.16 * Math.min(1, size * 2.2);
         } else bgMat.uniforms.uAmt.value = 0.08;
 
-        const drift = (i + k) * 0.5;
+        const drift = (i + k) * 0.5, F = 1 / Math.tan((camera.fov * Math.PI) / 360);
+        camera.updateMatrixWorld();
         for (const m of shapes.children) {
           const u = m.userData;
           m.position.set(u.x + Math.sin(time * u.sp + u.ph + drift) * 0.3, u.y + Math.cos(time * u.sp * 0.8 + u.ph + drift * 1.3) * 0.3, u.z);
           m.rotation.set(time * u.sp * 0.7 + u.ph, time * u.sp * 0.5 + drift, u.ph);
-          m.scale.setScalar(u.s * (0.6 + 0.4 * spring({ frame: frame - 4 - u.ph * 3, fps, stiffness: 80, damping: 12 })));
+          // Yazının arkasına denk gelen şekil küçülür: açık renkli şekil üstünde yazı okunmaz.
+          const pr = m.position.clone().project(camera), sr = (u.s * 0.55 * F) / (camera.position.z - u.z);
+          const px = pr.x * aspect, py = pr.y;
+          const clear = lerp(i ? clearOf(blocks[i - 1], px, py, sr) : 1, clearOf(b, px, py, sr), i ? io(clamp(local / 0.45)) : 1);
+          m.scale.setScalar(Math.max(1e-4, u.s * clear * (0.6 + 0.4 * spring({ frame: frame - 4 - u.ph * 3, fps, stiffness: 80, damping: 12 }))));
         }
 
         for (const it of items) {
@@ -286,6 +335,13 @@ export function promo(spec) {
             it.obj.position.y = it.y - (1 - s) * 0.07 + (1 - out) * 0.05;
             if (it.kind === 'button') it.obj.scale.setScalar(it.s * (0.7 + 0.3 * s) * (1 + 0.035 * beatPulse((time * bpm) / 60, 5)));
           }
+        }
+        if (logo) {
+          const h = 0.11, m = 0.07, show = spring({ frame: (time - blocks[0].t1) * fps, fps, stiffness: 140, damping: 16 });
+          logo.visible = time >= blocks[0].t1;
+          logo.scale.setScalar(h * (0.6 + 0.4 * show));
+          logo.material.opacity = clamp(show * 1.5);
+          logo.position.set(-aspect + m + (h * logo.geometry.parameters.width) / 2, 1 - m - h / 2, 0);
         }
         // Blok başlarında kısa bir pozlama vuruşu.
         stage.fx.flash = i ? 0.05 * Math.exp(-local * 9) : 0;

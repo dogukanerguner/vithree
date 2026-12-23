@@ -20,7 +20,8 @@
         "#ffe9b8"
       ],
       "buttonText": "#d9480f"
-    }
+    },
+    "logo": "fizz-logo.svg"
   },
   "product": {
     "kind": "can",

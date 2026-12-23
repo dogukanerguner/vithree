@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-export const PRODUCT_KINDS = ['can', 'bottle', 'box', 'phone', 'model'];
+export const PRODUCT_KINDS = ['can', 'bottle', 'box', 'phone', 'image', 'model'];
 
 function canvasTex(w, h, draw) {
   const c = document.createElement('canvas');
@@ -116,6 +116,15 @@ export async function createProduct({ kind = 'can', color = '#ff7a1a', accent = 
     const screen = mesh(new THREE.PlaneGeometry(0.455, 0.96), new THREE.MeshBasicMaterial({ map: texs[0], transparent: true, toneMapped: false }), 0, 0, 0.0262);
     setScreen = (i) => { screen.material.map = texs[Math.max(0, Math.min(texs.length - 1, i))]; };
     mesh(new RoundedBoxGeometry(0.16, 0.16, 0.02, 4, 0.04), new THREE.MeshPhysicalMaterial({ color: '#0c0d11', metalness: 0.9, roughness: 0.2 }), -0.12, 0.34, -0.03);
+  } else if (kind === 'image') {
+    // Bir görsel (afiş, ürün fotoğrafı, kapak): köşeleri yuvarlatılmış, hafif kalınlığı olan bir kart.
+    sway = true;
+    const img = await new THREE.ImageLoader().loadAsync(url);
+    const ar = img.width / img.height, h = ar > 1 ? 1 / ar : 1, w = h * ar;
+    const map = canvasTex(Math.round(1024 * Math.min(1, ar)), Math.round(1024 * Math.min(1, 1 / ar)), (g, W, H) => { g.beginPath(); g.roundRect(0, 0, W, H, Math.min(W, H) * 0.045); g.clip(); g.drawImage(img, 0, 0, W, H); });
+    mesh(new RoundedBoxGeometry(w, h, 0.03, 4, 0.014), new THREE.MeshPhysicalMaterial({ color: '#f4f1ea', roughness: 0.5 }));
+    mesh(new THREE.PlaneGeometry(w * 0.985, h * 0.985), new THREE.MeshPhysicalMaterial({ map, transparent: true, roughness: 0.35, clearcoat: 0.5 }), 0, 0, 0.0156);
+    root.scale.setScalar(1 / Math.max(h, w * 0.8));
   } else if (kind === 'model') {
     // Kendi ürününüz: bir glTF/GLB dosyası. Kutusu ölçülüp 1 birim yüksekliğe getirilir.
     const gltf = await new GLTFLoader().loadAsync(url);

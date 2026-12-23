@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1100" viewBox="0 0 800 1100">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1a1247"/><stop offset="0.6" stop-color="#7a2a8f"/><stop offset="1" stop-color="#ff6b5e"/></linearGradient>
+  </defs>
+  <rect width="800" height="1100" fill="url(#sky)"/>
+  <circle cx="400" cy="560" r="210" fill="#ffd37a"/>
+  <g fill="#ffffff" opacity="0.85"><circle cx="110" cy="130" r="4"/><circle cx="640" cy="90" r="5"/><circle cx="700" cy="300" r="3"/><circle cx="210" cy="260" r="3"/><circle cx="560" cy="210" r="4"/><circle cx="90" cy="400" r="3"/></g>
+  <path d="M0 760 L120 640 L230 730 L360 560 L470 700 L600 600 L800 770 L800 1100 L0 1100 Z" fill="#2a1458"/>
+  <path d="M0 860 L160 760 L300 850 L460 740 L620 840 L800 760 L800 1100 L0 1100 Z" fill="#160b38"/>
+  <text x="400" y="1010" text-anchor="middle" font-family="Inter, Arial Black, Helvetica, sans-serif" font-weight="900" font-size="96" fill="#ffe9c2" letter-spacing="6">NIGHTFALL</text>
+  <text x="400" y="1060" text-anchor="middle" font-family="Inter, Helvetica, sans-serif" font-weight="700" font-size="30" fill="#ffb69a" letter-spacing="10">OPEN AIR · 2027</text>
+</svg>
