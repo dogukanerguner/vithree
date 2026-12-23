@@ -34,3 +34,9 @@ terrainHeight(x, z);                                     // stand anything on th
 
 `src/compositions/first-light.js` flies a camera through it; `src/compositions/fox-run.js` puts a rigged animal in it
 and follows it with three cameras.
+
+## More procedural scenes
+
+`src/compositions/after-dark.js` builds a night city without assets: one `InstancedMesh` for every building, windows
+drawn in the fragment shader from world position, a `Reflector` with a custom wet-asphalt shader, and traffic whose
+position depends only on time. It is a good starting point for anything instanced.

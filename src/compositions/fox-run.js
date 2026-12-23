@@ -56,8 +56,24 @@ export default defineComposition({
       if (side.x > 0) side.negate();
       F.y = Math.max(terrainHeight(F.x, F.z), 0.12); A.y = Math.max(terrainHeight(A.x, A.z), 0.12);
     };
+    // Temas gölgesi: alçak güneşte gerçek gölge çok soluk kalır; tilki zemine otursun diye altına yumuşak bir leke.
+    const shade = (g, alpha) => { const n = g.attributes.position.count, c = new Float32Array(n * 4); for (let i = 0; i < n; i++) c.set([0.02, 0.015, 0.015, alpha(i)], i * 4); g.setAttribute('color', new THREE.BufferAttribute(c, 4)); return g; };
+    const blobMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, fog: false });
+    const blob = new THREE.Group();                                                           // çekirdek + sönen halka (karışım doğrusal ışıkta: alfa yüksek tutulur)
+    blob.add(new THREE.Mesh(shade(new THREE.CircleGeometry(0.5, 40), (i) => (i === 0 ? 0.96 : 0.86)), blobMat),
+      new THREE.Mesh(shade(new THREE.RingGeometry(0.5, 1, 40, 1), (i) => (i < 41 ? 0.86 : 0)), blobMat));
+    blob.children.forEach((m) => { m.renderOrder = 2; });
+    blob.scale.set(0.62, 1.25, 1);
+    scene.add(blob);
+    const up = new THREE.Vector3(), zAxis = new THREE.Vector3(0, 0, 1), qa = new THREE.Quaternion(), qb = new THREE.Quaternion();
+
     const pose = (t, u) => {
       place(t);
+      const e = 0.4, hx = terrainHeight(F.x + e, F.z) - terrainHeight(F.x - e, F.z), hz = terrainHeight(F.x, F.z + e) - terrainHeight(F.x, F.z - e);
+      up.set(-hx, 2 * e, -hz).normalize();
+      blob.position.copy(F).addScaledVector(up, 0.06);
+      qa.setFromUnitVectors(zAxis, up); qb.setFromAxisAngle(zAxis, -Math.atan2(tan.x, tan.z));   // zemine yatır, gövde boyunca uzat
+      blob.quaternion.copy(qa).multiply(qb);
       fox.root.position.copy(F);
       fox.root.rotation.set(0, Math.atan2(tan.x, tan.z), 0);
       fox.root.rotateX(-Math.atan2(A.y - F.y, F.distanceTo(A)) * 0.6);                        // eğime uy

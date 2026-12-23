@@ -128,6 +128,11 @@ real reflections, a physical sky and 70,000 trees — no assets, every pixel com
 
 <p align="center"><img src="docs/media/first-light.jpg" width="100%" alt="First Light: a procedural mountain lake at sunrise" /></p>
 
+**Or a city.** `after-dark` is 5,264 buildings in one draw call, with windows generated in the shader, a wet street
+that really reflects, 900 cars and a camera that dives into the avenue. Still no assets.
+
+<p align="center"><img src="docs/media/after-dark.jpg" width="100%" alt="After Dark: a procedural city at night" /></p>
+
 **Bring your own models.** `loadModel()` plays glTF skeletal and keyframe animation from the frame number, so rigged
 characters and animated scenes render deterministically like everything else: a fox running along the lakeshore
 (`fox-run`), an animated diorama (`littlest-tokyo`). In a screenplay, `"kind": "model"` casts a rigged character
@@ -308,7 +313,7 @@ npm test                     # seek-accuracy and determinism checks in headless 
 
 ## Status and limits
 
-vithree is young (v0.13). What is true today:
+vithree is young (v0.14). What is true today:
 
 - Only the WebGL canvas is captured. There is no HTML/CSS layer; text is a canvas texture or real 3D geometry.
 - It is used from this repo (clone and add compositions). It is not published to npm yet.
