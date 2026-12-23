@@ -6,13 +6,28 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/dogukanerguner/vithree/releases/latest"><img src="docs/media/little-bot.gif" width="49%" alt="Little Bot — a cartoon short rendered from code" /></a>
-  <a href="https://github.com/dogukanerguner/vithree/releases/latest"><img src="docs/media/showreel.gif" width="49%" alt="vithree showreel" /></a>
+  <a href="https://dogukanerguner.github.io/vithree/"><b>Website and gallery (with sound)</b></a> ·
+  <a href="docs/getting-started.md">Getting started</a> ·
+  <a href="AGENTS.md">For AI agents</a> ·
+  <a href="https://github.com/dogukanerguner/vithree/discussions">Discussions</a> ·
+  <a href="README.tr.md">Türkçe</a>
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-ff5d3b" /></a>
+  <a href="https://github.com/dogukanerguner/vithree/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/dogukanerguner/vithree?color=ffc247" /></a>
+  <a href="https://github.com/dogukanerguner/vithree/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/dogukanerguner/vithree?style=flat&color=5ee6c4" /></a>
+  <img alt="Built on three.js" src="https://img.shields.io/badge/built%20on-three.js-111" />
+</p>
+
+<p align="center">
+  <a href="https://dogukanerguner.github.io/vithree/"><img src="docs/media/little-bot.gif" width="49%" alt="Little Bot — a cartoon short rendered from code" /></a>
+  <a href="https://dogukanerguner.github.io/vithree/"><img src="docs/media/showreel.gif" width="49%" alt="vithree showreel" /></a>
 </p>
 
 <p align="center">
   <sub>Both clips are in this repo as code. No video files, no audio files, no 3D models — every pixel and every sample is generated.<br/>
-  <a href="https://github.com/dogukanerguner/vithree/releases/latest">▶ Watch them in full quality, with sound</a> · <a href="README.tr.md">Türkçe</a></sub>
+  <a href="https://dogukanerguner.github.io/vithree/">▶ Watch everything in the gallery, with sound</a></sub>
 </p>
 
 ---
@@ -29,6 +44,29 @@ npm run render little-bot      # → out/little-bot.mp4  (1920×1080, 60 fps, wi
 ```
 
 Requirements: Node 20+, `ffmpeg` on your PATH, and Chrome or Chromium installed (set `CHROME_PATH` if it lives somewhere unusual).
+
+| | vithree | Remotion | Hyperframes |
+| --- | --- | --- | --- |
+| The frame is | a three.js / WebGL scene | a React component (DOM) | an HTML page |
+| 3D | native | through a React Three Fiber integration | whatever the page embeds |
+| HTML / CSS layout | no — canvas only | yes | yes |
+| Built-in characters, lip sync, screenplay | yes | no | no |
+| Maturity | new, one maintainer | years of production use, cloud rendering | backed by a company |
+| Licence | MIT | source-available; company licence above a team size | open source |
+
+<sub>Written December 2026 from each project's public documentation; check them for the current state. If your video is mostly text, layout and data, use one of the others. If it is a world with a camera in it, try this.</sub>
+
+## Ask your AI agent for a cartoon
+
+A screenplay is plain data with a [JSON schema](docs/screenplay.schema.json) and error messages that name the step that is wrong,
+so a coding agent can write one, render stills, look at them and fix its own framing. [AGENTS.md](AGENTS.md) tells it how.
+
+> *"Make me a short cartoon: a robot finds a lonely balloon at night and makes a friend."*
+
+<p align="center"><img src="docs/media/moonlight-stills.jpg" width="100%" alt="Stills from Moonlight, a film written by an AI agent" /></p>
+
+That prompt, given to Claude Code with nothing but this repo, produced [`films/moonlight.json`](films/moonlight.json): a 28-second film,
+rendered after four rounds of the agent checking its own stills. The file is committed as the agent left it.
 
 ## A film is a screenplay
 
@@ -237,7 +275,7 @@ npm test                     # seek-accuracy and determinism checks in headless 
 
 ## Status and limits
 
-vithree is young (v0.1). What is true today:
+vithree is young (v0.9). What is true today:
 
 - Only the WebGL canvas is captured. There is no HTML/CSS layer; text is a canvas texture or real 3D geometry.
 - It is used from this repo (clone and add compositions). It is not published to npm yet.
@@ -248,6 +286,12 @@ vithree is young (v0.1). What is true today:
 - Source comments are currently in Turkish.
 
 See the [roadmap](ROADMAP.md) for what comes next.
+
+## Community
+
+- **Show what you made** in [Discussions → Show and tell](https://github.com/dogukanerguner/vithree/discussions/categories/show-and-tell). Good films get added to the gallery.
+- **Looking for a first contribution?** See the [good first issues](https://github.com/dogukanerguner/vithree/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) — new characters, props, sets and templates are small, self-contained pieces.
+- If vithree is useful to you, a star helps other people find it.
 
 ## License
 

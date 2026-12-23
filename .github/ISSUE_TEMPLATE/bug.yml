@@ -1,0 +1,14 @@
+name: Rendering problem or bug
+description: Something renders wrong, crashes, or behaves differently from the docs
+labels: [bug]
+body:
+  - type: textarea
+    attributes: { label: What happened, description: "What you ran, what you expected, what you got. A still (`npm run still <id> -- --frame N`) helps a lot." }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: Screenplay or composition, description: The smallest JSON or code that shows it, render: json }
+  - type: input
+    attributes: { label: Environment, description: "OS, GPU, Chrome version, Node version", placeholder: "macOS 15, M3, Chrome 131, Node 22" }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: Debug output, description: "`npm run render <id> -- --debug --frames 0-59`", render: text }

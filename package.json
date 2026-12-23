@@ -1,6 +1,6 @@
 {
   "name": "vithree",
-  "version": "0.1.0",
+  "version": "0.9.0",
   "description": "Code-driven, frame-accurate 3D video and cartoons with three.js.",
   "keywords": ["three.js", "video", "animation", "cartoon", "webgl", "motion-graphics", "ffmpeg", "programmatic-video", "render"],
   "type": "module",

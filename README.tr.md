@@ -1,7 +1,7 @@
 # vithree
 
 **three.js yaz, film al.** Kod tabanlı, kare-hassas 3D video: çizgi film, hareketli grafik, tanıtım videosu —
-doğrudan WebGL'den sesli mp4'e. [English README](README.md)
+doğrudan WebGL'den sesli mp4'e. [English README](README.md) · [Site ve galeri (sesli)](https://dogukanerguner.github.io/vithree/) · [Yapay zekâ ajanları için kılavuz](AGENTS.md)
 
 Remotion ve Hyperframes gibi araçlar videonun kod olabileceğini gösterdi. vithree bu fikri gerçek zamanlı 3D'ye
 taşır: kompozisyonun bir three.js sahnesidir; three.js'in çizebildiği her şey (shader, PBR, instancing,

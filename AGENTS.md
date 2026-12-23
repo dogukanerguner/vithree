@@ -1,0 +1,66 @@
+# vithree for AI agents
+
+This file is for coding agents (Claude Code, Cursor, Codex, Copilot, …). If a person asks you for a cartoon,
+an ad or a social video, this repo lets you deliver an mp4 by writing **one JSON file**.
+
+## Pick the smallest tool that fits
+
+| The person wants | You write | Reference |
+| --- | --- | --- |
+| A cartoon: characters who walk, talk and react | `films/<id>.json` — a screenplay | [docs/screenplay.md](docs/screenplay.md), [schema](docs/screenplay.schema.json), example `films/catch.json` |
+| An ad, reel, app promo, sale post, testimonial, event teaser | `films/<id>.json` — a promo | [docs/promo.md](docs/promo.md), examples in `templates/` |
+| Anything else three.js can draw | `src/compositions/<id>.js` | [docs/getting-started.md](docs/getting-started.md), [docs/api.md](docs/api.md) |
+
+Start from a working file instead of a blank one:
+
+```bash
+npm run new <id> -- --json                       # screenplay
+npm run new <id> -- --template product-launch    # promo (also: reel, app-promo, sale, testimonial, event)
+```
+
+## Check your work — you can see it
+
+Do not hand over a film you have not looked at. Stills are fast and you can open them as images:
+
+```bash
+npm run still <id> -- --frame 30,90,180,300 --out "out/<id>-%d.png"   # frame 0 is black: films fade in
+npm run render <id> -- --scale 0.5               # quick half-size draft
+npm run render <id>                              # final mp4 in out/<id>.mp4
+```
+
+To see the whole film at once, make a contact sheet from a draft render (one frame per second):
+
+```bash
+ffmpeg -y -i out/<id>.mp4 -vf "fps=1,scale=480:-1,tile=5x8" -frames:v 1 out/<id>-sheet.png
+```
+
+The render prints the frame count; the length is only known after the screenplay is compiled, because lines of dialogue set the timing.
+CLI progress messages are in Turkish for now (`kare` = frame, `sekme` = tab).
+
+Screenplay mistakes are reported with the step they are in, e.g.
+`Screenplay, step 4: unknown action "fly" for pip (known: say, walk, run, …)`. Fix and re-run.
+
+## Writing a good screenplay
+
+- Positions are `[x, z]` on the ground. The camera looks from `+z`; keep actors within about `x ∈ [-6, 6]`, `z ∈ [-2, 2]`.
+- One idea per step. A step lasts as long as its longest action; use `for` to hold a beat and `gap` to pause after it.
+- Change the `shot` when the subject changes: `wide` to establish, `two` for dialogue, `close:<actor>` for a reaction.
+- Keep lines short (under ~8 words). Let actions carry the story: `look`, `mood`, `emote`, `surprise`, `cheer`.
+- Open with a title card (`title`, `sub`, `for`) and close on a `wide` shot.
+- Sets: `meadow`, `night`, `studio`. They come fully dressed (trees, rocks, flowers); extra `props` are rarely needed.
+- Group shots frame the **characters**. To keep a prop (ball, gift, balloon) in frame, name it: `wide:bolt,balloon`.
+- In an object shot, `zoom` above 1 pulls the camera back, below 1 pushes in.
+- Titles sit at the top centre. Use a `wide` shot under a title so it does not cover a face; a held balloon floats above head height.
+- `high` looks down and hides the sky; prefer `wide` when the sky matters (night scenes).
+- Only use actions, shots, kinds and sets that the reference lists. There is nothing hidden.
+- Characters speak in a synthesized voice by default, so a film works with no API key and no assets.
+
+## Rules for code compositions
+
+- `render(ctx)` must be a pure function of `ctx.frame`: no clocks, no `Math.random()`, no state between frames.
+- Run `npm test` after touching `src/core` or `src/kit`.
+- Source comments in this repo are in Turkish; documentation and on-screen text are in English.
+
+## Requirements
+
+Node 20+, `ffmpeg` on the PATH, Chrome or Chromium (`CHROME_PATH` if it is somewhere unusual).

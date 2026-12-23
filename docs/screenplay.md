@@ -74,7 +74,7 @@ or exactly `for` seconds if you set it. Everything inside one step starts at the
 
 ### Shots
 
-`'type'` or `'type:actor,actor'`. Without names, group shots frame the whole cast.
+`'type'` or `'type:actor,actor'`. Without names, group shots frame every character — props are not counted, so name a prop to keep it in frame (`'wide:bolt,balloon'`).
 
 | Shot | Framing |
 | --- | --- |
@@ -85,6 +85,9 @@ or exactly `for` seconds if you set it. Everything inside one step starts at the
 
 Every shot has a slow push-in, follows its subjects, and adapts its distance to the aspect ratio.
 For manual control pass an object: `{ type: 'full', on: ['pip'], az: 25, elev: 12, fov: 40, zoom: 0.9 }`.
+`zoom` scales the camera distance: above 1 pulls back, below 1 pushes in. `high` looks down, so the sky leaves the frame.
+
+Sets: `'meadow'`, `'night'`, `'studio'`. Each preset is already dressed with trees, rocks and flowers.
 
 ## Props
 

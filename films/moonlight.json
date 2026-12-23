@@ -1,0 +1,35 @@
+{
+  "$schema": "../docs/screenplay.schema.json",
+  "set": {
+    "preset": "night",
+    "props": [
+      { "type": "tree", "at": [-4.6, -2.6], "scale": 1.4 },
+      { "type": "tree", "at": [5.2, -2.8], "scale": 1.1 },
+      { "type": "rock", "at": [3.9, -1.6] }
+    ]
+  },
+  "music": "gentle",
+  "cast": {
+    "bolt": { "kind": "robot", "color": "#8fb8ff", "accent": "#ffd23f", "at": [-5.5, 0.2], "mood": "sad", "voice": { "pitch": 300, "rate": 11, "wave": "square" } },
+    "balloon": { "kind": "balloon", "color": "#ff5d73", "accent": "#ffd23f", "at": [2.2, 0] }
+  },
+  "script": [
+    { "shot": "wide:bolt,balloon", "title": "MOONLIGHT", "sub": "a robot, a balloon, a quiet night", "for": 2.6 },
+    { "bolt": ["walk", { "to": [-2.2, 0.2] }] },
+    { "shot": "close:bolt", "bolt": ["say", "Such a quiet night."] },
+    { "bolt": "sad", "gap": 0.2 },
+    { "shot": "wide:bolt,balloon", "balloon": "hop", "bolt": "surprise", "sfx": "sparkle" },
+    { "shot": "two:bolt,balloon", "bolt": ["look", "balloon"], "for": 0.5 },
+    { "bolt": ["say", "Oh! A balloon?"] },
+    { "bolt": ["walk", { "to": [0.9, 0], "then": "balloon" }] },
+    { "shot": "close:bolt", "bolt": ["say", "Are you alone too?"] },
+    { "shot": "two:bolt,balloon", "balloon": "spin", "bolt": ["emote", "?"], "for": 1.2 },
+    { "bolt": ["mood", "happy"], "balloon": "hop", "for": 1.0 },
+    { "shot": "close:bolt", "bolt": ["say", "Let's be friends!"] },
+    { "shot": "two:bolt,balloon", "bolt": ["hold", "balloon"], "sfx": "sparkle", "for": 1.2 },
+    { "bolt": "cheer", "gap": 0.2 },
+    { "bolt": ["emote", "♥"], "for": 1.2 },
+    { "shot": "wide", "bolt": ["walk", { "to": [0, 0.3] }] },
+    { "shot": { "type": "wide", "on": ["bolt", "balloon"], "zoom": 1.5 }, "title": "THE END", "bolt": "wave", "for": 2.6 }
+  ]
+}

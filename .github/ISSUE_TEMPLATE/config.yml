@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Show what you made
+    url: https://github.com/dogukanerguner/vithree/discussions/categories/show-and-tell
+    about: Share a film or an ad rendered with vithree
+  - name: Question
+    url: https://github.com/dogukanerguner/vithree/discussions/categories/q-a
+    about: Ask how to do something
