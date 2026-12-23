@@ -129,6 +129,25 @@ export default defineComposition({
   },
 });
 `;
+  if (opt.json) {
+    // Kod yazmadan film: films/<ad>.json
+    const jf = resolve(root, 'films', `${name}.json`);
+    if (await access(jf).then(() => true, () => false)) { console.error(`✖ ${jf} already exists`); process.exit(1); }
+    await mkdir(resolve(root, 'films'), { recursive: true });
+    await writeFile(jf, JSON.stringify({
+      $schema: '../docs/screenplay.schema.json', set: 'meadow', music: 'playful',
+      cast: { mia: { kind: 'critter', color: '#ff9ec2', at: [-4, 0] }, rob: { kind: 'robot', color: '#2ec4b6', at: [1.4, 0] } },
+      script: [
+        { shot: 'wide', title, for: 2.4 },
+        { shot: 'full:mia', mia: ['walk', { to: [-0.5, 0], then: 'rob' }] },
+        { shot: 'two', mia: ['say', 'Hello there!'], rob: ['look', 'mia'] },
+        { shot: 'close:rob', rob: ['say', 'Hello! Nice to meet you.'] },
+        { shot: 'wide', mia: 'cheer', rob: 'wave' },
+      ],
+    }, null, 2) + '\n');
+    console.log(`✔ films/${name}.json\n\n  npm run dev                 preview in the studio\n  npm run render ${name}\n`);
+    return;
+  }
   await mkdir(dir, { recursive: true });
   await writeFile(file, opt.blank ? blank : screenplay);
   console.log(`✔ src/compositions/${name}/index.js\n\n  npm run dev                 preview in the studio\n  npm run render ${name}\n`);
@@ -139,7 +158,7 @@ async function main() {
   const [cmd, compId = 'showreel'] = pos;
   if (cmd === 'new') return scaffold(pos[1], opt);
   if (!['render', 'still'].includes(cmd)) {
-    console.log('Usage:\n  vithree new <name> [--blank]      create a film from a screenplay template (or a blank composition)\n  vithree render <composition> [--out f.mp4] [--scale 1] [--concurrency 4] [--frames a-b] [--crf 19]\n  vithree still <composition> --frame N [--out f.png] [--scale 1]');
+    console.log('Usage:\n  vithree new <name> [--json|--blank]  create a film: screenplay in JS (default), in JSON, or a blank composition\n  vithree render <composition> [--out f.mp4] [--scale 1] [--concurrency 4] [--frames a-b] [--crf 19]\n  vithree still <composition> --frame N [--out f.png] [--scale 1]');
     process.exit(cmd ? 1 : 0);
   }
   const scale = parseFloat(opt.scale ?? 1);

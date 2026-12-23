@@ -18,6 +18,7 @@ const PRESETS = {
     skyTop: [0.95, 0.62, 0.3], skyBottom: [1.0, 0.8, 0.5], glow: [0, 0, 0], stars: 0,
     ground: ['#ffc56e', '#ffc56e', '#ffc56e'], hemi: ['#ffffff', '#ffb070', 1.6], sun: ['#ffffff', 2.3, [4, 10, 8]], rim: ['#ffd9a8', 0.4],
     trees: [], props: 0, clouds: 0, hills: null,
+    backdrop: '#ffd9a0', // sonsuz fon: zemin uzakta bu renge erir, ufuk çizgisi kalmaz
   },
 };
 
@@ -27,6 +28,12 @@ export function createSet(spec = 'meadow', { aspect = 16 / 9, seed = 11 } = {}) 
   const rand = mulberry32(P.seed ?? seed);
   const scene = new THREE.Scene();
   scene.add(skyDome({ top: P.skyTop, bottom: P.skyBottom, glow: P.glow, glowPow: 5, stars: P.stars }));
+  if (P.backdrop) {
+    const c = new THREE.Color(P.backdrop);
+    scene.fog = new THREE.Fog(c, 10, 34);
+    scene.children[0].material.uniforms.uTop.value.set(c.r, c.g, c.b);
+    scene.children[0].material.uniforms.uBottom.value.set(c.r, c.g, c.b);
+  }
   scene.add(new THREE.HemisphereLight(P.hemi[0], P.hemi[1], P.hemi[2]));
   const sun = new THREE.DirectionalLight(P.sun[0], P.sun[1]);
   sun.position.set(...P.sun[2]);

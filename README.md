@@ -69,6 +69,10 @@ The script is plain data, so it can be written by hand, generated, or produced b
 Changing `size: [1080, 1920]` re-frames every shot for vertical video. When the screenplay is not enough,
 drop down a level: everything it uses (`createCharacter`, `createSet`, `createBand`, `Stage`) is public.
 
+The same thing works with no code at all: drop a `films/my-film.json` next to the examples (`npm run new my-film -- --json`).
+
+<p align="center"><img src="docs/media/catch-stills.jpg" width="100%" alt="Stills from Catch!, a film defined by a JSON file" /></p>
+
 Films can span several locations and use props that characters pick up and hand over — see
 `src/compositions/the-gift` (meadow by day → night, a gift and a balloon).
 
@@ -180,7 +184,7 @@ On an Apple M5, the 40-second 1080p60 short (2,400 frames) renders in about 45 s
 ## CLI
 
 ```bash
-vithree new    <name> [--blank]
+vithree new    <name> [--json | --blank]
 vithree render <composition> [--out out/x.mp4] [--scale 0.5] [--concurrency 4]
                              [--frames 600-900] [--crf 19] [--preset medium] [--debug]
 vithree still  <composition> --frame 120 [--out frame.png]

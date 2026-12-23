@@ -1,0 +1,446 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "vithree screenplay",
+  "type": "object",
+  "required": [
+    "cast"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "id": {
+      "type": "string"
+    },
+    "size": {
+      "type": "array",
+      "items": {
+        "type": "integer"
+      },
+      "minItems": 2,
+      "maxItems": 2,
+      "description": "[width, height]. [1080, 1920] for vertical."
+    },
+    "fps": {
+      "type": "integer"
+    },
+    "set": {
+      "oneOf": [
+        {
+          "enum": [
+            "meadow",
+            "night",
+            "studio"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "preset": {
+              "enum": [
+                "meadow",
+                "night",
+                "studio"
+              ]
+            },
+            "props": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "enum": [
+                      "tree",
+                      "rock",
+                      "mushroom",
+                      "flower",
+                      "bush"
+                    ]
+                  },
+                  "at": {
+                    "type": "array"
+                  },
+                  "scale": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "type",
+                  "at"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "music": {
+      "oneOf": [
+        {
+          "enum": [
+            "playful",
+            "gentle",
+            "upbeat",
+            false
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "style": {
+              "enum": [
+                "playful",
+                "gentle",
+                "upbeat"
+              ]
+            },
+            "bpm": {
+              "type": "number"
+            },
+            "level": {
+              "type": "number"
+            }
+          }
+        }
+      ]
+    },
+    "subtitles": {
+      "type": "boolean"
+    },
+    "cast": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/member"
+      }
+    },
+    "script": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/step"
+      }
+    },
+    "scenes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "script"
+        ],
+        "properties": {
+          "set": {
+            "oneOf": [
+              {
+                "enum": [
+                  "meadow",
+                  "night",
+                  "studio"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "preset": {
+                    "enum": [
+                      "meadow",
+                      "night",
+                      "studio"
+                    ]
+                  },
+                  "props": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "tree",
+                            "rock",
+                            "mushroom",
+                            "flower",
+                            "bush"
+                          ]
+                        },
+                        "at": {
+                          "type": "array"
+                        },
+                        "scale": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "at"
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "via": {
+            "enum": [
+              "fade",
+              "zoom",
+              "glitch"
+            ]
+          },
+          "cast": {
+            "type": "object",
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "const": false
+                },
+                {
+                  "$ref": "#/$defs/member"
+                }
+              ]
+            }
+          },
+          "script": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/step"
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "action": {
+      "description": "An action: \"name\" or [\"name\", argument].",
+      "oneOf": [
+        {
+          "enum": [
+            "say",
+            "walk",
+            "run",
+            "look",
+            "mood",
+            "jump",
+            "hop",
+            "wave",
+            "nod",
+            "shake",
+            "bow",
+            "spin",
+            "cheer",
+            "surprise",
+            "sad",
+            "dance",
+            "emote",
+            "show",
+            "hide",
+            "hold",
+            "give",
+            "drop",
+            "throw",
+            "sit",
+            "stand",
+            "point",
+            "hug",
+            "sleep",
+            "pause"
+          ]
+        },
+        {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 2,
+          "prefixItems": [
+            {
+              "enum": [
+                "say",
+                "walk",
+                "run",
+                "look",
+                "mood",
+                "jump",
+                "hop",
+                "wave",
+                "nod",
+                "shake",
+                "bow",
+                "spin",
+                "cheer",
+                "surprise",
+                "sad",
+                "dance",
+                "emote",
+                "show",
+                "hide",
+                "hold",
+                "give",
+                "drop",
+                "throw",
+                "sit",
+                "stand",
+                "point",
+                "hug",
+                "sleep",
+                "pause"
+              ]
+            },
+            {}
+          ]
+        }
+      ]
+    },
+    "step": {
+      "type": "object",
+      "properties": {
+        "shot": {
+          "description": "Camera set-up: \"type\" or \"type:actor,actor\". Types: wide, high, two, full, medium, close, low.",
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^(wide|high|two|full|medium|close|low)(:[A-Za-z0-9_,-]+)?$"
+            },
+            {
+              "type": "object"
+            }
+          ]
+        },
+        "via": {
+          "enum": [
+            "fade",
+            "zoom",
+            "glitch"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "sub": {
+          "type": "string"
+        },
+        "for": {
+          "type": "number",
+          "description": "Force the step length, in seconds."
+        },
+        "gap": {
+          "type": "number"
+        },
+        "sfx": {
+          "enum": [
+            "sparkle",
+            "pop",
+            "impact",
+            "whoosh"
+          ]
+        },
+        "mark": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string",
+          "description": "Ignored; a comment for humans."
+        }
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/action"
+      }
+    },
+    "member": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "robot",
+            "critter",
+            "blob",
+            "ball",
+            "gift",
+            "balloon"
+          ]
+        },
+        "color": {
+          "type": "string"
+        },
+        "accent": {
+          "type": "string"
+        },
+        "headColor": {
+          "type": "string"
+        },
+        "limbColor": {
+          "type": "string"
+        },
+        "eye": {
+          "type": "string"
+        },
+        "ears": {
+          "enum": [
+            "bunny",
+            "bear",
+            "cat",
+            "bolts",
+            "none"
+          ]
+        },
+        "scale": {
+          "type": "number"
+        },
+        "at": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "[x, z] on the ground. The camera looks from +z; x is screen-right."
+        },
+        "facing": {
+          "type": "number"
+        },
+        "mood": {
+          "enum": [
+            "normal",
+            "happy",
+            "sad",
+            "wow",
+            "angry"
+          ]
+        },
+        "hidden": {
+          "type": "boolean"
+        },
+        "heldBy": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "type": "string"
+        },
+        "labelColor": {
+          "type": "string"
+        },
+        "voice": {
+          "type": "object",
+          "properties": {
+            "pitch": {
+              "type": "number"
+            },
+            "rate": {
+              "type": "number"
+            },
+            "wave": {
+              "enum": [
+                "triangle",
+                "square",
+                "sine",
+                "sawtooth"
+              ]
+            },
+            "gain": {
+              "type": "number"
+            }
+          }
+        }
+      }
+    }
+  }
+}

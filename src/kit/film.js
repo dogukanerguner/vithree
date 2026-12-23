@@ -23,7 +23,9 @@ import { createBand, autoScore } from './sound.js';
 
 const WALK_SPEED = 1.7; // birim/sn
 const STRIDE = 3.4; // radyan/birim
-const DUR = { jump: 0.85, hop: 0.45, wave: 1.4, nod: 0.9, shake: 1.0, spin: 0.9, cheer: 1.5, emote: 1.3, surprise: 1.0, dance: 2.4, sad: 1.6, bow: 1.2, look: 0, mood: 0, face: 0, hide: 0, show: 0, pause: 0.5 };
+const STEP_KEYS = new Set(['shot', 'via', 'title', 'sub', 'for', 'gap', 'sfx', 'mark', 'note']);
+const ACTIONS = new Set(['say', 'walk', 'run', 'look', 'mood', 'jump', 'hop', 'wave', 'nod', 'shake', 'bow', 'spin', 'cheer', 'surprise', 'sad', 'dance', 'emote', 'show', 'hide', 'hold', 'give', 'drop', 'throw', 'sit', 'stand', 'point', 'hug', 'sleep', 'pause']);
+const DUR = { point: 1.3, hug: 1.9, sleep: 2.6, catch: 0.5, jump: 0.85, hop: 0.45, wave: 1.4, nod: 0.9, shake: 1.0, spin: 0.9, cheer: 1.5, emote: 1.3, surprise: 1.0, dance: 2.4, sad: 1.6, bow: 1.2, look: 0, mood: 0, face: 0, hide: 0, show: 0, pause: 0.5 };
 const INSTANT = new Set(['look', 'mood', 'face', 'hide', 'show']);
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const bump = (u) => Math.sin(Math.PI * clamp(u)); // 0→1→0
@@ -35,7 +37,7 @@ export function compileScript(spec) {
   const A = {};
   names.forEach((n, i) => {
     const c = spec.cast[n];
-    A[n] = { name: n, spec: c, seed: i * 1.7 + 0.3, start: c.at ?? [i * 1.5 - (names.length - 1) * 0.75, 0], moves: [], faces: [], moods: [[0, c.mood ?? 'normal']], acts: [], lines: [], vis: [[0, c.hidden ? 0 : 1]], pos: null, isProp: PROP_KINDS.includes(c.kind), attach: [], holds: [] };
+    A[n] = { name: n, spec: c, seed: i * 1.7 + 0.3, start: c.at ?? [i * 1.5 - (names.length - 1) * 0.75, 0], moves: [], faces: [], moods: [[0, c.mood ?? 'normal']], acts: [], lines: [], vis: [[0, c.hidden ? 0 : 1]], pos: null, isProp: PROP_KINDS.includes(c.kind), attach: [], holds: [], sits: [] };
     A[n].pos = [...A[n].start];
     if (c.facing != null) A[n].faces.push({ t: 0, kind: 'angle', value: c.facing, body: 1 });
   });
@@ -48,8 +50,11 @@ export function compileScript(spec) {
     if (h && A[h]) { A[n].attach.push({ t: -1, to: h }); A[h].holds.push([-1, n]); }
   }
 
-  for (const step of spec.script) {
+  const fail = (i, msg) => { throw new Error(`Screenplay${spec.sceneLabel ?? ''}, step ${i + 1}: ${msg}`); };
+  for (const [si, step] of spec.script.entries()) {
     let dur = 0;
+    for (const k of Object.keys(step)) if (!STEP_KEYS.has(k) && !A[k]) fail(si, `"${k}" is neither a step option nor a cast member (cast: ${names.join(', ')})`);
+    if (step.shot && typeof step.shot === 'string' && !SHOTS[step.shot.split(':')[0]]) fail(si, `unknown shot "${step.shot}" (known: ${Object.keys(SHOTS).join(', ')})`);
     if (step.mark) marks[step.mark] = t;
     if (step.shot) shots.push({ t, spec: step.shot, via: step.via ?? null });
     if (step.title) { titles.push({ t, text: step.title, sub: step.sub ?? null, dur: step.for ?? 2.6 }); dur = Math.max(dur, step.for ?? 2.6); sfx.push({ t: t + 0.15, type: 'sparkle' }); }
@@ -59,6 +64,10 @@ export function compileScript(spec) {
       if (!(n in step)) continue;
       const a = A[n], raw = step[n];
       const [type, arg] = Array.isArray(raw) ? raw : [raw, undefined];
+      if (!ACTIONS.has(type)) fail(si, `unknown action "${type}" for ${n} (known: ${[...ACTIONS].join(', ')})`);
+      for (const ref of [type === 'hold' || type === 'drop' ? arg : null, arg?.prop, arg?.to && !Array.isArray(arg.to) ? arg.to : null, type === 'hug' ? arg : null]) if (ref != null && !A[ref]) fail(si, `"${ref}" is not in the cast`);
+      if ((type === 'walk' || type === 'run') && !Array.isArray(arg?.to)) fail(si, `${type} needs { to: [x, z] }`);
+      if (type === 'say' && typeof arg !== 'string') fail(si, 'say needs the line as text');
       if (type === 'say') {
         const v = a.spec.voice ?? {};
         const line = speech(arg, { at: t + 0.08, pitch: v.pitch ?? (a.spec.kind === 'robot' ? 250 : 460), rate: v.rate ?? 12, wave: v.wave ?? (a.spec.kind === 'robot' ? 'square' : 'triangle'), gain: v.gain ?? (a.spec.kind === 'robot' ? 0.13 : 0.22) });
@@ -81,9 +90,19 @@ export function compileScript(spec) {
       else if (type === 'hide' || type === 'show') a.vis.push([t, type === 'show' ? 1 : 0]);
       else if (type === 'hold' && A[arg]) { A[arg].attach.push({ t, to: n }); a.holds.push([t, arg]); sfx.push({ t, type: 'pop' }); dur = Math.max(dur, 0.5); }
       else if (type === 'drop' && A[arg]) {
-        const yaw = lastAngle(a), at = [a.pos[0] + Math.sin(yaw) * 0.8, a.pos[1] + Math.cos(yaw) * 0.8];
+        // Yana ve biraz öne bırakılır: kamerayla oyuncunun arasına girmesin.
+        const yaw = lastAngle(a), side = a.pos[0] > 0 ? -1 : 1, at = [a.pos[0] + Math.sin(yaw) * 0.35 + Math.cos(yaw) * 0.85 * side, a.pos[1] + Math.cos(yaw) * 0.35 - Math.sin(yaw) * 0.85 * side];
         A[arg].attach.push({ t, to: null, at }); A[arg].pos = at; a.holds.push([t, null]); sfx.push({ t: t + 0.3, type: 'thud' }); dur = Math.max(dur, 0.6);
-      } else if (type === 'give' && A[arg?.prop] && A[arg?.to]) {
+      } else if (type === 'throw') {
+        // Kurulma (0,3 sn) → eşya yay çizerek uçar (0,7 sn) → karşıdaki yakalar.
+        a.acts.push({ t0: t, t1: t + 0.8, type: 'throw' });
+        A[arg.prop].attach.push({ t: t + 0.3, to: arg.to, flight: 0.7, arc: arg.arc ?? 1.3 });
+        a.holds.push([t + 0.3, null]); A[arg.to].holds.push([t + 0.85, arg.prop]);
+        A[arg.to].acts.push({ t0: t + 0.6, t1: t + 1.1, type: 'catch' });
+        sfx.push({ t: t + 0.3, type: 'whoosh', len: 0.6 }, { t: t + 1.0, type: 'pop' });
+        dur = Math.max(dur, 1.3);
+      } else if (type === 'sit' || type === 'stand') { a.sits.push([t, type === 'sit' ? 1 : 0]); dur = Math.max(dur, 0.5); }
+      else if (type === 'give' && A[arg?.prop] && A[arg?.to]) {
         // Uzat (0,5 sn) → eşya karşıdakinin eline geçer.
         a.acts.push({ t0: t, t1: t + 1.0, type: 'give' });
         A[arg.prop].attach.push({ t: t + 0.5, to: arg.to }); a.holds.push([t + 0.5, null]); A[arg.to].holds.push([t + 0.5, arg.prop]);
@@ -92,6 +111,8 @@ export function compileScript(spec) {
       }
       else {
         const len = (typeof arg === 'object' && arg?.for) || DUR[type] || 1;
+        if (type === 'point' && arg != null) a.faces.push({ t, ...faceEvent(arg) });
+        if (type === 'hug') { a.faces.push({ t, ...faceEvent(arg) }); A[arg].faces.push({ t, ...faceEvent(n) }); A[arg].acts.push({ t0: t, t1: t + len, type: 'hug' }); sfx.push({ t: t + 0.3, type: 'sparkle' }); }
         a.acts.push({ t0: t, t1: t + len, type, arg });
         if (type === 'jump') sfx.push({ t: t + len * 0.2, type: 'boing' }, { t: t + len * 0.84, type: 'thud' });
         if (type === 'hop') sfx.push({ t: t + 0.05, type: 'boing', hi: 1 });
@@ -172,6 +193,9 @@ function poseOf(C, n, t, bpm) {
     face: { mood, mouth, blink: bl < 0.13 ? bump(bl / 0.13) : 0, lookX: clamp(head * 1.2, -1, 1), lookY: 0 },
     emote: null, time: t,
   };
+  let sit = 0;
+  for (const [st, v] of a.sits) if (t >= st) sit = lerp(sit, v, io((t - st) / 0.45));
+  if (sit > 0) { p.sit = sit; p.y -= (a.spec.kind === 'blob' ? 0.16 : 0.3) * sit; p.walk.amount *= 1 - sit; }
   let holding = null;
   for (const [ht, h] of a.holds) if (t >= ht) holding = h;
   if (holding && C.actors[holding].spec.kind === 'balloon') p.armL = 1.75; // balon yanda, kol havada
@@ -209,6 +233,12 @@ function poseOf(C, n, t, bpm) {
         p.emote = { char: typeof arg === 'string' ? arg : arg?.char ?? '!', k: spring({ frame: (t - act.t0) * 60, fps: 60, stiffness: 260, damping: 13 }) * (1 - smoothstep(0.82, 1, u)) };
         break;
       case 'sad': p.lean += env * 0.22; p.headPitch += env * 0.32; p.armL = p.armR = 0.05; p.squash *= 1 - 0.05 * env; p.face.mood = 'sad'; p.face.lookY = env; break;
+      case 'throw': { const w = clamp(u / 0.375), r = clamp((u - 0.375) / 0.3); p.swingL = p.swingR = -1.15 + 1.5 * bump(w * 0.5) - 1.6 * bump(r); p.armL = p.armR = 0.3; p.lean += -0.12 * bump(w * 0.5) + 0.2 * bump(r); break; }
+      case 'catch': p.swingL = p.swingR = -1.15 * io(u * 2); p.armL = p.armR = 0.3; p.squash *= 1 - 0.06 * bump(u); break;
+      case 'point': p.swingR = -1.5 * env; p.armR = 0.12 + 0.15 * env; p.lean += 0.06 * env; break;
+      case 'hug': p.swingL = p.swingR = -1.05 * env; p.armL = p.armR = 0.12 + 0.55 * env; p.lean += 0.14 * env; p.headTilt += 0.18 * env; p.face.mood = 'happy'; break;
+      case 'sleep': p.face.blink = Math.max(p.face.blink, env); p.headTilt += 0.22 * env; p.headPitch += 0.12 * env; p.squash *= 1 + 0.03 * Math.sin(t * 2) * env;
+        p.emote = { char: 'z', k: env * (0.8 + 0.2 * Math.sin(t * 3)) }; break;
       case 'give': p.swingL = p.swingR = -1.15 - 0.35 * bump(u); p.armL = p.armR = 0.3; p.lean += 0.12 * bump(u); break;
       case 'bow': p.lean += 0.32 * bump(u); p.headPitch += 0.5 * bump(u); p.armL = p.armR = 0.05; break;
       case 'dance': {
@@ -228,15 +258,16 @@ function poseOf(C, n, t, bpm) {
     if (e.to) {
       const h = poseOf(C, e.to, t, bpm), hs = C.actors[e.to].spec, sc = hs.scale ?? 1, reach = (hs.kind === 'blob' ? 0.6 : 0.68) * sc;
       tx = h.x + Math.sin(h.rotY) * reach; tz = h.z + Math.cos(h.rotY) * reach;
-      ty = h.y + (hs.kind === 'blob' ? 0.5 : 0.78) * sc;
+      ty = h.y + (hs.kind === 'blob' ? 0.42 : a.spec.kind === 'ball' ? 0.66 : 0.78) * sc;
       if (a.spec.kind === 'balloon') { // sol elin ucunda, yüzü kapatmadan
         tx = h.x + Math.cos(h.rotY) * 0.98 * sc; tz = h.z - Math.sin(h.rotY) * 0.98 * sc; ty = h.y + 1.42 * sc;
       }
       if (!h.visible) p.visible = false;
     } else { tx = e.at[0]; ty = 0; tz = e.at[1]; }
-    const k = io((t - e.t) / 0.35);
-    p.x = lerp(p.x, tx, k); p.y = lerp(p.y, ty, k); p.z = lerp(p.z, tz, k);
-    if (e.to) p.walk = { phase: 0, amount: 0 };
+    const k = e.flight ? clamp((t - e.t) / e.flight) : io((t - e.t) / 0.35);
+    p.x = lerp(p.x, tx, k); p.y = lerp(p.y, ty, k) + (e.arc ?? 0) * 4 * k * (1 - k); p.z = lerp(p.z, tz, k);
+    if (e.flight && k < 1) p.walk = { phase: k * 9, amount: 0 };
+    else if (e.to) p.walk = { phase: 0, amount: 0 };
   }
   return p;
 }
@@ -307,7 +338,7 @@ export function film(spec) {
       const o = sc.cast?.[n];
       cast[n] = o === false ? { ...spec.cast[n], hidden: true, heldBy: null } : { ...spec.cast[n], ...o };
     }
-    const C = compileScript({ cast, script: sc.script, start: clock, lead: sc.lead ?? (i ? 0.25 : spec.lead), tail: i === defs.length - 1 ? spec.tail ?? 1.2 : sc.tail ?? 0.3 });
+    const C = compileScript({ cast, script: sc.script, sceneLabel: defs.length > 1 ? ` (scene ${i + 1})` : '', start: clock, lead: sc.lead ?? (i ? 0.25 : spec.lead), tail: i === defs.length - 1 ? spec.tail ?? 1.2 : sc.tail ?? 0.3 });
     C.set = sc.set ?? spec.set ?? 'meadow';
     C.via = i ? sc.via ?? 'fade' : null;
     parts.push(C);
@@ -385,7 +416,7 @@ export function film(spec) {
         const f0 = T.t * fps, f1 = (T.t + T.dur) * fps;
         const size = Math.min(0.3, (aspect * 1.7) / Math.max(4, T.text.length));
         const ink = overlay.add(textLetters(T.text, { font: '900 240px Inter', size, letterSpacing: 0.03, color: '#2b1b3a', ...hud }), null);
-        ink.position.set(size * 0.045, 0.52 - size * 0.06, -1);
+        ink.position.set(size * 0.045, 0.6 - size * 0.06, -1);
         const main = overlay.add(textLetters(T.text, { font: '900 240px Inter', size, letterSpacing: 0.03, intensity: 0.98, ...hud }), ({ frame }) => {
           const out = 1 - smoothstep(f1 - fps * 0.4, f1, frame);
           main.visible = ink.visible = frame >= f0 - 1 && frame <= f1;
@@ -398,14 +429,14 @@ export function film(spec) {
             if (k) { k.position.y = m.position.y; k.scale.copy(m.scale); k.material.opacity = m.material.opacity * 0.85; }
           }
         });
-        main.position.y = 0.52;
+        main.position.y = 0.6;
         if (T.sub) {
           const subInk = overlay.add(textPlane(T.sub, { font: '700 80px Inter', size: 0.085 * narrow, color: '#2b1b3a', ...hud }), null);
           const sub = overlay.add(textPlane(T.sub, { font: '700 80px Inter', size: 0.085 * narrow, color: '#ffffff', ...hud }), ({ frame }) => {
             sub.material.opacity = smoothstep(f0 + fps * 0.5, f0 + fps * 0.9, frame) * (1 - smoothstep(f1 - fps * 0.4, f1, frame));
             subInk.material.opacity = sub.material.opacity * 0.9;
           });
-          sub.position.y = 0.52 - size * 0.8;
+          sub.position.y = 0.6 - size * 0.8;
           subInk.position.set(0.006, sub.position.y - 0.007, -1);
         }
       }

@@ -21,6 +21,9 @@ export function run() {
     ],
   }).screenplay;
   const s2 = two.scenes[1];
+  const err = (script) => { try { compileScript({ cast: { a: { kind: 'critter' } }, script }); return null; } catch (e) { return e.message; } };
+  const errors = [err([{ a: 'wave' }, { a: 'fly' }]), err([{ bob: 'wave' }]), err([{ shot: 'drone' }]), err([{ a: ['hold', 'hat'] }])].map((m) => m?.slice(0, 38));
+  const thrown = compileScript({ lead: 0, cast: { a: { kind: 'critter' }, b: { kind: 'blob' }, ball: { kind: 'ball', heldBy: 'a' } }, script: [{ a: ['throw', { prop: 'ball', to: 'b' }] }, { b: 'sit' }] });
   const say = C.actors.b.lines[0];
   return {
     shots: C.shots.map((s) => [s.spec, +s.t.toFixed(3), +s.t1.toFixed(3)]),
@@ -33,6 +36,10 @@ export function run() {
     scenes: [two.scenes.length, two.scenes[0].start, +two.scenes[0].end.toFixed(2), s2.start === two.scenes[0].end, s2.via],
     lineInSecondScene: s2.actors.a.lines[0].start > s2.start,
     props: [s2.actors.g.isProp, s2.actors.g.attach.map((e) => e.to)],
+    errors,
+    throwPath: thrown.actors.ball.attach.map((e) => [e.to, e.flight ?? 0]),
+    catcherHolds: thrown.actors.b.holds.map((h) => h[1]),
+    sits: thrown.actors.b.sits.map((x) => x[1]),
     steps: C.sfx.filter((s) => s.type === 'step').length,
   };
 }

@@ -38,6 +38,10 @@ check('screenplay: replik önceki adım bitince başlar', sp.lineStartsAfterWalk
 check('screenplay: altyazı konuşmacı etiketiyle üretilir', sp.subtitle, ['B', 'Hi!']);
 check('screenplay: adım en uzun eylem kadar sürer', [sp.lastStep, sp.waveLongerThanJump, sp.durationMatches], [0.85, true, true]);
 check('screenplay: adım sesleri yürüyüşten üretilir', sp.steps, 2);
+check('screenplay: hatalar adım numarasıyla bildirilir', sp.errors, ['Screenplay, step 2: unknown action "fl', 'Screenplay, step 1: "bob" is neither a', 'Screenplay, step 1: unknown shot "dron', 'Screenplay, step 1: "hat" is not in th']);
+check('screenplay: fırlatılan eşya uçar ve yakalanır', [sp.throwPath, sp.catcherHolds, sp.sits], [[['a', 0], ['b', 0.7]], ['ball'], [1]]);
+const jsonFilm = await page.evaluate(async () => { const { compositions } = await import('/src/compositions/index.js'); return compositions.catch?.durationInFrames > 100; });
+check('json: films/ klasöründeki senaryo kompozisyona dönüşür', jsonFilm, true);
 check('screenplay: sahneler art arda dizilir', sp.scenes, [2, 0, 1.3, true, 'fade']);
 check('screenplay: ikinci sahnenin replikleri kendi zamanında', sp.lineInSecondScene, true);
 check('screenplay: eşya elde başlar, sonra bırakılır', sp.props, [true, ['a', null]]);

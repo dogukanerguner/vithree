@@ -1,0 +1,29 @@
+{
+  "$schema": "../docs/screenplay.schema.json",
+  "set": "studio",
+  "music": { "style": "upbeat", "bpm": 118, "level": 0.6 },
+  "cast": {
+    "mango": { "kind": "critter", "color": "#ffb347", "accent": "#ff7a45", "limbColor": "#e8913a", "ears": "cat", "at": [-1.9, 0] },
+    "plum": { "kind": "blob", "color": "#b79cff", "accent": "#8a6cf0", "limbColor": "#8a6cf0", "ears": "bear", "at": [1.9, 0], "voice": { "pitch": 600, "rate": 14 } },
+    "ball": { "kind": "ball", "color": "#ff5d73", "accent": "#ffd23f", "heldBy": "mango" }
+  },
+  "script": [
+    { "shot": "wide", "title": "CATCH!", "sub": "a film written as a JSON file", "for": 2.4 },
+    { "shot": "two", "mango": ["look", "plum"], "plum": ["look", "mango"], "for": 0.5 },
+    { "mango": ["say", "Ready?"] },
+    { "plum": "nod", "for": 0.8 },
+    { "mango": ["throw", { "prop": "ball", "to": "plum" }] },
+    { "plum": ["say", "Got it!"], "mango": "cheer" },
+    { "plum": ["throw", { "prop": "ball", "to": "mango", "arc": 2.2 }] },
+    { "shot": "close:mango", "mango": ["say", "Higher!"] },
+    { "shot": "wide", "mango": ["throw", { "prop": "ball", "to": "plum", "arc": 3 }] },
+    { "plum": ["drop", "ball"], "for": 0.7 },
+    { "shot": "medium:plum", "plum": "sit", "for": 0.8 },
+    { "plum": ["say", "I need a nap."] },
+    { "plum": "sleep", "mango": ["point", "plum"] },
+    { "shot": "two", "mango": ["walk", { "to": [0.9, 0], "then": "plum" }] },
+    { "plum": "stand", "for": 0.6 },
+    { "mango": ["hug", "plum"] },
+    { "shot": "wide", "title": "THE END", "mango": "wave", "plum": "wave", "for": 2.6 }
+  ]
+}

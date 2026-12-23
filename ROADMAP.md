@@ -7,18 +7,18 @@ vithree is built in three layers. Each one is usable alone, and each higher laye
 
 | Layer | You write | Status |
 | --- | --- | --- |
-| **Screenplay** — `film()` | a cast and a list of steps | working: 3 character kinds, 3 props, 3 sets, 22 actions, 7 shot types, multi-location films, auto score, vertical re-framing |
+| **Screenplay** — `film()` | a cast and a list of steps | working: 3 character kinds, 3 props, 3 sets, 29 actions, 7 shot types, multi-location films, JSON screenplays with a schema, auto score, vertical re-framing |
 | **Toolkit** — `vithree`, `vithree/kit` | characters, keyframes, shots, sound | working: toon shading, outlines, tracks, speech + lip sync, subtitles, glTF actors, instruments |
 | **Engine** — runtime + renderer | any three.js scene as a function of the frame | working: parallel deterministic rendering to mp4, audio synthesis and analysis, studio |
 
 ## Next
 
 **Screenplay**
-- More actions: sit, point, hug, fall, sleep, throw and catch; emotions that blend instead of switch.
+- More actions: fall, eat, carry on the head, push and pull; emotions that blend instead of switch.
 - More props and set pieces (door, vehicle, food); interiors; weather and time of day.
 - Narration and title-card-only scenes; per-scene music mood.
 - Camera language: over-the-shoulder, tracking, whip pan, rack focus (depth of field), shake on impacts.
-- Scripts as JSON/YAML files, so non-programmers and language models can author films directly.
+- A `vithree write "<idea>"` command that asks a language model for a screenplay and validates it against the schema.
 
 **Characters**
 - More kinds (humanoid, quadruped, bird), accessories, and a parametric face rig with visemes.

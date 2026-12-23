@@ -192,8 +192,9 @@ export function createCharacter({ kind = 'robot', color = '#2ec4b6', accent = '#
       head.rotation.set(p.headPitch ?? 0, p.headYaw ?? 0, p.headTilt ?? 0);
       armL.rotation.set((p.swingL ?? 0) - Math.sin(ph) * 0.7 * w, 0, p.armL ?? 0.12);
       armR.rotation.set((p.swingR ?? 0) + Math.sin(ph) * 0.7 * w, 0, -(p.armR ?? 0.12));
-      legL.rotation.x = Math.sin(ph) * 0.75 * w;
-      legR.rotation.x = -Math.sin(ph) * 0.75 * w;
+      const sit = p.sit ?? 0; // otururken bacaklar öne uzanır
+      legL.rotation.x = Math.sin(ph) * 0.75 * w - 1.45 * sit;
+      legR.rotation.x = -Math.sin(ph) * 0.75 * w - 1.45 * sit;
       topper.rotation.z = p.topper ?? 0;
       if (bulbMat) bulbMat.emissiveIntensity = p.bulb ?? 1.2;
       draw(p.face ?? {});
@@ -209,7 +210,7 @@ export function createCharacter({ kind = 'robot', color = '#2ec4b6', accent = '#
           eg.beginPath(); eg.arc(80, 74, 62, 0, 7); eg.fill(); eg.stroke();
           eg.beginPath(); eg.moveTo(58, 128); eg.lineTo(70, 156); eg.lineTo(92, 132); eg.fill(); eg.stroke();
           eg.fillStyle = '#ffffff'; eg.fillRect(60, 118, 32, 12);
-          eg.fillStyle = em.char === '♥' ? '#ff4d7a' : em.char === '♪' ? '#7b5cff' : em.char === '!' ? '#ff6b35' : INK;
+          eg.fillStyle = em.char === '♥' ? '#ff4d7a' : em.char === 'z' ? '#5b8cff' : em.char === '♪' ? '#7b5cff' : em.char === '!' ? '#ff6b35' : INK;
           eg.font = '900 84px Inter, system-ui, sans-serif'; eg.textAlign = 'center'; eg.textBaseline = 'middle';
           eg.fillText(em.char, 80, 78);
           etex.needsUpdate = true;

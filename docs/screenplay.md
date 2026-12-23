@@ -65,6 +65,10 @@ or exactly `for` seconds if you set it. Everything inside one step starts at the
 | `wave`, `nod`, `shake`, `bow`, `spin` | — | |
 | `cheer`, `surprise`, `sad` | — | compound reactions with their own sound |
 | `dance` | `{ for: seconds }` | on the beat of the music |
+| `sit`, `stand` | — | sitting lasts until `stand` |
+| `point` | target (optional) | turns toward it and points |
+| `hug` | actor name | both actors turn and hug |
+| `sleep` | `{ for: seconds }` | eyes closed, a "z" bubble |
 | `emote` | `'!'`, `'?'`, `'♥'`, `'♪'` … | a bubble above the head |
 | `show`, `hide` | — | |
 
@@ -90,7 +94,8 @@ Props join the cast with `kind: 'ball' | 'gift' | 'balloon'`. They can `walk` (a
 | --- | --- | --- |
 | `hold` | prop name | the prop glides into the actor's hands and follows them (a balloon floats at their side) |
 | `give` | `{ prop, to }` | reach out; the prop passes to the other actor |
-| `drop` | prop name | put it on the ground in front |
+| `drop` | prop name | put it on the ground beside them |
+| `throw` | `{ prop, to, arc? }` | wind up, the prop flies in an arc, the other actor catches it |
 
 `heldBy: 'pip'` in the prop's cast entry starts it in someone's hands.
 
@@ -113,6 +118,23 @@ film({
 ```
 
 `src/compositions/the-gift` is a complete two-location film with props.
+
+## Screenplays as JSON
+
+A screenplay is plain data, so it does not have to live in a JavaScript file. Every `films/*.json` is picked up as a film; the file name is its id.
+
+```bash
+npm run new my-film -- --json     # creates films/my-film.json
+npm run render my-film
+```
+
+`docs/screenplay.schema.json` describes the format — point your editor at it with `"$schema"` for completion,
+or hand it to a language model together with this page and ask for a film. `films/catch.json` is a complete example.
+Mistakes are reported with the step they are in:
+
+```
+Screenplay, step 4: unknown action "fly" for pip (known: say, walk, run, …)
+```
 
 ## Extending a film
 
