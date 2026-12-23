@@ -1,4 +1,5 @@
 {
+  "$schema": "../docs/promo.schema.json",
   "template": "reel",
   "format": "reel",
   "brand": {

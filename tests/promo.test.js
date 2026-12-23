@@ -6,7 +6,7 @@ export function run() {
   const wide = promo(base), reel = promo({ ...base, format: 'reel' });
   const b = wide.promo.blocks;
   let err = null;
-  try { promo({ ...base, template: 'nope' }); } catch (e) { err = e.message.slice(0, 23); }
+  try { promo({ ...base, template: 'nope' }); } catch (e) { err = e.message.slice(0, 30); }
   return {
     types: b.map((x) => x.type),
     onBeat: b.every((x) => Math.abs((x.t1 - x.t0) / 0.5 - Math.round((x.t1 - x.t0) / 0.5)) < 1e-9),

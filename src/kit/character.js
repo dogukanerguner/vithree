@@ -75,7 +75,7 @@ const KINDS = {
   // Çocuk: ten rengi kafa, saç, tişört (color) ve pantolon (limbColor).
   kid: { head: 'ball', face: 'skin', ears: 'human', topper: null, bodyR: 0.29, bodyH: 0.3, headY: 1.24, shoulder: 0.37, headR: 0.5, legLen: 0.32, armLen: 0.34, belly: false, skin: '#f3c7a1', sleeves: true, hair: 'short' },
   // Kuş: gaga konuşurken açılır, kollar kanattır.
-  bird: { head: 'ball', face: 'skin', ears: 'none', topper: 'tuft', bodyR: 0.36, bodyH: 0.12, headY: 0.97, shoulder: 0.41, headR: 0.5, legLen: 0.14, armLen: 0.2, belly: true, wings: true, beak: true },
+  bird: { head: 'ball', face: 'skin', ears: 'none', topper: 'tuft', bodyR: 0.36, bodyH: 0.12, headY: 0.97, shoulder: 0.36, headR: 0.5, legLen: 0.14, armLen: 0.2, belly: true, wings: true, beak: true },
 };
 export const CHARACTER_KINDS = Object.keys(KINDS);
 
@@ -193,7 +193,7 @@ export function createCharacter({ kind = 'robot', color = '#2ec4b6', accent = '#
   const armLen = K.armLen ?? 0.3, shoulderY = bodyY + K.bodyH / 2 + K.bodyR * 0.3;
   const mArm = K.sleeves || K.wings ? mBody : mLimb;
   const armL = limb(K.shoulder, shoulderY, armLen, 0.085, mArm), armR = limb(-K.shoulder, shoulderY, armLen, 0.085, mArm);
-  if (K.wings) for (const a of [armL, armR]) a.userData.limb.scale.set(0.7, 1.25, 2.6); // kanat: yassı ve geniş
+  if (K.wings) for (const a of [armL, armR]) a.userData.limb.scale.set(0.85, 1.35, 2.9); // kanat: yassı ve geniş
   else for (const a of [armL, armR]) mesh(new THREE.SphereGeometry(0.135, 20, 14), K.head === 'box' ? mWhite : mHead, 0, -armLen - 0.17, 0, a);
   const legL = limb(0.19, hip, legLen, 0.1, mLimb), legR = limb(-0.19, hip, legLen, 0.1, mLimb);
   for (const l of [legL, legR]) mesh(new RoundedBoxGeometry(0.27, 0.17, 0.4, 4, 0.08), mAccent, 0, -legLen - 0.235, 0.07, l);

@@ -24,7 +24,7 @@ vithree is built in three layers. Each one is usable alone, and each higher laye
 **Promo**
 - More templates: before/after, countdown, carousel, logo sting.
 - Video clips as textures; cut-out product photos with soft shadows.
-- Brand kits (colours, fonts, logo) shared across videos; a JSON schema for promos.
+- Brand kits (colours, fonts, logo) shared across videos.
 
 **Characters**
 - More kinds (adult, quadruped), more accessories (glasses, scarves, backpacks), and a parametric face rig with visemes.

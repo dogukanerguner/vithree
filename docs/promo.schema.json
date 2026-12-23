@@ -1,0 +1,433 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "vithree promo",
+  "description": "An ad or social video for promo(). Put it in films/<id>.json. Either pick a template and fill its content fields, or write scenes yourself.",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "template": {
+      "enum": [
+        "product-launch",
+        "reel",
+        "app-promo",
+        "sale",
+        "testimonial",
+        "event"
+      ]
+    },
+    "format": {
+      "enum": [
+        "wide",
+        "square",
+        "portrait",
+        "reel",
+        "story"
+      ],
+      "description": "wide 1920x1080, square 1080x1080, portrait 1080x1350, reel/story 1080x1920"
+    },
+    "formats": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "wide",
+          "square",
+          "portrait",
+          "reel",
+          "story"
+        ]
+      },
+      "description": "Render several formats from one file: <id>, <id>-reel, <id>-square\u2026"
+    },
+    "fps": {
+      "type": "number"
+    },
+    "brand": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "logo": {
+          "type": "string",
+          "description": "A file in films/assets/"
+        },
+        "colors": {
+          "type": "object",
+          "properties": {
+            "bg": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "A CSS colour, e.g. #ff6a13"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "description": "A CSS colour, e.g. #ff6a13"
+                  },
+                  "minItems": 2,
+                  "maxItems": 2
+                }
+              ],
+              "description": "Background, or a top-to-bottom gradient"
+            },
+            "accent": {
+              "type": "string",
+              "description": "A CSS colour, e.g. #ff6a13"
+            },
+            "text": {
+              "type": "string",
+              "description": "A CSS colour, e.g. #ff6a13"
+            },
+            "glow": {
+              "type": "string",
+              "description": "A CSS colour, e.g. #ff6a13"
+            },
+            "buttonText": {
+              "type": "string",
+              "description": "A CSS colour, e.g. #ff6a13"
+            },
+            "shapes": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "description": "A CSS colour, e.g. #ff6a13"
+              }
+            }
+          }
+        }
+      }
+    },
+    "product": {
+      "type": "object",
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "can",
+            "bottle",
+            "box",
+            "phone",
+            "image",
+            "model"
+          ]
+        },
+        "label": {
+          "type": "string"
+        },
+        "sub": {
+          "type": "string"
+        },
+        "color": {
+          "type": "string",
+          "description": "A CSS colour, e.g. #ff6a13"
+        },
+        "accent": {
+          "type": "string",
+          "description": "A CSS colour, e.g. #ff6a13"
+        },
+        "image": {
+          "type": "string",
+          "description": "A file in films/assets/ (kind: image)"
+        },
+        "url": {
+          "type": "string",
+          "description": "A glTF/GLB in public/ (kind: model)"
+        },
+        "screens": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              },
+              "note": {
+                "type": "string"
+              },
+              "heading": {
+                "type": "string"
+              },
+              "chart": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                }
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "minItems": 2,
+                  "maxItems": 2
+                }
+              },
+              "accent": {
+                "type": "string",
+                "description": "A CSS colour, e.g. #ff6a13"
+              },
+              "accent2": {
+                "type": "string",
+                "description": "A CSS colour, e.g. #ff6a13"
+              }
+            }
+          }
+        }
+      }
+    },
+    "music": {
+      "oneOf": [
+        {
+          "enum": [
+            "upbeat",
+            "playful",
+            "gentle",
+            false
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "file": {
+              "type": "string",
+              "description": "A file in films/music/"
+            },
+            "bpm": {
+              "type": "number"
+            },
+            "offset": {
+              "type": "number"
+            },
+            "level": {
+              "type": "number"
+            },
+            "style": {
+              "type": "string"
+            }
+          }
+        }
+      ],
+      "description": "Run `npm run tempo <file>` to get bpm and offset."
+    },
+    "shapes": {
+      "oneOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "integer"
+        }
+      ],
+      "description": "Floating decorations: false removes them, a number sets how many."
+    },
+    "headline": {
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      ]
+    },
+    "tagline": {
+      "type": "string"
+    },
+    "kicker": {
+      "type": "string"
+    },
+    "discount": {
+      "type": "string"
+    },
+    "date": {
+      "type": "string"
+    },
+    "place": {
+      "type": "string"
+    },
+    "hook": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "lines": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "lineup": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "features": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kicker": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "screen": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    "points": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "quotes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "quote": {
+            "type": "string"
+          },
+          "author": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "stars": {
+            "type": "number"
+          }
+        }
+      }
+    },
+    "cta": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "button": {
+          "type": "string"
+        },
+        "handle": {
+          "type": "string"
+        }
+      }
+    },
+    "scenes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "enum": [
+              "hero",
+              "feature",
+              "text",
+              "stat",
+              "quote",
+              "cta"
+            ]
+          },
+          "for": {
+            "type": "number",
+            "description": "Length in seconds; rounded to whole beats."
+          },
+          "kicker": {
+            "type": "string"
+          },
+          "title": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          },
+          "tagline": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "value": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "quote": {
+            "type": "string"
+          },
+          "author": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "stars": {
+            "type": "number"
+          },
+          "button": {
+            "type": "string"
+          },
+          "handle": {
+            "type": "string"
+          },
+          "screen": {
+            "type": "integer",
+            "description": "Index into product.screens (phone)."
+          }
+        }
+      },
+      "description": "Your own structure instead of a template."
+    }
+  }
+}

@@ -10,6 +10,13 @@ npm run dev                                         # edit the text and colours,
 npm run render my-ad
 ```
 
+`docs/promo.schema.json` describes the format: the templates point at it with `"$schema"`, so editors complete and check the fields,
+and a language model can be handed the schema with this page. Mistakes name what is wrong:
+
+```
+Promo, scene 2: unknown type "hook" (known: hero, feature, text, stat, quote, cta)
+```
+
 ## Templates
 
 | Template | For | Content fields |

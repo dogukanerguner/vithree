@@ -111,9 +111,12 @@ const wrapText = (text, max) => {
 };
 
 export function promo(spec) {
+  if (spec.format && !FORMATS[spec.format] && !spec.size) throw new Error(`Promo: unknown format "${spec.format}" (known: ${Object.keys(FORMATS).join(', ')})`);
   const [width, height] = spec.size ?? FORMATS[spec.format ?? 'wide'] ?? FORMATS.wide, fps = spec.fps ?? 30, aspect = width / height;
   const make = spec.scenes ? () => spec.scenes : TEMPLATES[spec.template ?? 'product-launch'];
-  if (!make) throw new Error(`Unknown template "${spec.template}" (known: ${Object.keys(TEMPLATES).join(', ')})`);
+  if (!make) throw new Error(`Promo: unknown template "${spec.template}" (known: ${Object.keys(TEMPLATES).join(', ')})`);
+  const SCENE_TYPES = ['hero', 'feature', 'text', 'stat', 'quote', 'cta'];
+  (spec.scenes ?? []).forEach((sc, i) => { if (!SCENE_TYPES.includes(sc.type)) throw new Error(`Promo, scene ${i + 1}: unknown type "${sc.type}" (known: ${SCENE_TYPES.join(', ')})`); });
   const music = spec.music === false ? null : typeof spec.music === 'string' ? { style: spec.music } : spec.music ?? { style: 'upbeat' };
   const bpm = music?.bpm ?? 118, beat = 60 / bpm;
   // Blok süreleri vuruşa yuvarlanır: kesmeler müziğe oturur.

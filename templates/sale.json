@@ -1,4 +1,5 @@
 {
+  "$schema": "../docs/promo.schema.json",
   "template": "sale",
   "format": "square",
   "brand": {
