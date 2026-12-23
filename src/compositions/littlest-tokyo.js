@@ -55,16 +55,22 @@ export default defineComposition({
     const overlay = createOverlay(aspect);
     stage.overlay = overlay;
     const hud = { depthTest: false, hud: true };
-    const credit = overlay.add(textPlane('Model: Littlest Tokyo by Glen Fox · CC BY 4.0', { font: '700 80px Inter', size: 0.042, color: '#22313a', align: 'left', ...hud }));
-    credit.position.set(-aspect + 0.08, -0.93, 0);
-    const title = overlay.add(textPlane('glTF, FRAME BY FRAME', { font: '900 200px Inter', size: 0.1, letterSpacing: 0.22, color: '#16242b', ...hud }));
-    title.position.y = 0.74;
+    // Alt bant: yazılar modelin üstüne binmesin diye aşağıdan yukarı sönen koyu bir geçiş.
+    const bandGeo = new THREE.PlaneGeometry(aspect * 2, 0.9, 1, 2);   // üç sıra köşe: üst, orta, alt
+    const C = [0.01, 0.03, 0.04];                                     // karışım doğrusal ışıkta yapılır: göze koyu görünmesi için alfa yüksek
+    bandGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array([...C, 0, ...C, 0, ...C, 0.8, ...C, 0.8, ...C, 0.97, ...C, 0.97]), 4));
+    const band = overlay.add(new THREE.Mesh(bandGeo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, side: THREE.DoubleSide })));
+    band.position.y = -0.55; band.renderOrder = 1;
+    const title = overlay.add(textPlane('glTF, FRAME BY FRAME', { font: '900 200px Inter', size: 0.085, letterSpacing: 0.18, color: '#ffffff', align: 'left', ...hud }));
+    title.position.set(-aspect + 0.09, -0.78, 0);
+    const credit = overlay.add(textPlane('Model: Littlest Tokyo by Glen Fox · CC BY 4.0', { font: '700 80px Inter', size: 0.04, color: '#ffffff', align: 'left', ...hud }));
+    credit.position.set(-aspect + 0.09, -0.91, 0);
 
     return {
       render(ctx) {
         const f = ctx.frame;
-        title.material.opacity = smoothstep(20, 45, f) * (1 - smoothstep(120, 150, f));
-        credit.material.opacity = 0.8;
+        title.material.opacity = smoothstep(20, 45, f) * (1 - smoothstep(150, 180, f));
+        credit.material.opacity = 0.85;
         stage.fx.aberration = 0.0005; stage.fx.vignette = 0.35; stage.fx.grain = 0.008; stage.fx.bloom = 0.05;
         stage.fx.fade = Math.min(1, f / 20) * clamp((FPS * SECONDS - 2 - f) / 24);
         stage.render(ctx);

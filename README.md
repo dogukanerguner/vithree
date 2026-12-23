@@ -130,9 +130,10 @@ real reflections, a physical sky and 70,000 trees — no assets, every pixel com
 
 **Bring your own models.** `loadModel()` plays glTF skeletal and keyframe animation from the frame number, so rigged
 characters and animated scenes render deterministically like everything else: a fox running along the lakeshore
-(`fox-run`), an animated diorama (`littlest-tokyo`). `createLandscape()` gives any composition the terrain, sky and water.
+(`fox-run`), an animated diorama (`littlest-tokyo`). In a screenplay, `"kind": "model"` casts a rigged character
+next to the cartoon ones — it walks, runs, waves and dances with its own clips (`films/robot-and-fox.json`). `createLandscape()` gives any composition the terrain, sky and water.
 
-<p align="center"><img src="docs/media/models.jpg" width="100%" alt="A rigged fox running through the procedural landscape, and the Littlest Tokyo glTF diorama" /></p>
+<p align="center"><img src="docs/media/models.jpg" width="100%" alt="A rigged fox running through the procedural landscape, the Littlest Tokyo glTF diorama, and a rigged robot in a screenplay" /></p>
 
 **Not everything has to look like a cartoon.** One word — `"look"` — repaints a film: swirling brush strokes,
 a woodblock print, abstract geometry, gold leaf, or a pond in three lights.
@@ -307,7 +308,7 @@ npm test                     # seek-accuracy and determinism checks in headless 
 
 ## Status and limits
 
-vithree is young (v0.12). What is true today:
+vithree is young (v0.13). What is true today:
 
 - Only the WebGL canvas is captured. There is no HTML/CSS layer; text is a canvas texture or real 3D geometry.
 - It is used from this repo (clone and add compositions). It is not published to npm yet.

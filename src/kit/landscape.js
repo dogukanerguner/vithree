@@ -41,7 +41,7 @@ function noiseTextures(size, freq, strength) {
     const dx = (at(i + 1, j) - at(i - 1, j)) * strength, dy = (at(i, j + 1) - at(i, j - 1)) * strength, l = Math.hypot(dx, dy, 1);
     nrm.set([Math.round(255 * (0.5 - 0.5 * dx / l)), Math.round(255 * (0.5 - 0.5 * dy / l)), Math.round(255 * (0.5 + 0.5 / l)), 255], k);
   }
-  const mk = (data, srgb) => { const t = new THREE.DataTexture(data, size, size, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; };
+  const mk = (data, srgb) => { const t = new THREE.DataTexture(data, size, size, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; };
   return { tone: mk(tone, true), normal: mk(nrm, false) };
 }
 
@@ -94,13 +94,48 @@ export function createLandscape({ renderer, aspect = 16 / 9 }) {
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     const detail = noiseTextures(256, 8, 5);
     detail.tone.repeat.set(90, 90); detail.normal.repeat.set(90, 90);
-    const terrain = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, map: detail.tone, normalMap: detail.normal, normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.94, metalness: 0, envMapIntensity: 0.5 }));
+    // Doku üç eksenden yansıtılır (triplanar): dik yamaçlarda uzayıp çizgileşmez.
+    const terrainMat = new THREE.MeshStandardMaterial({ vertexColors: true, map: detail.tone, roughness: 0.94, metalness: 0, envMapIntensity: 0.5 });
+    terrainMat.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vTriP; varying vec3 vTriN;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTriP = (modelMatrix * vec4(transformed, 1.0)).xyz; vTriN = normalize(mat3(modelMatrix) * normal);');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <map_pars_fragment>', `#include <map_pars_fragment>
+          varying vec3 vTriP; varying vec3 vTriN;
+          // Üç eksenli örnekleme; her ölçek döndürülmüş ikinci bir örnekle karışır: döşeme tekrarı görünmez.
+          float triS(vec2 a, vec2 b, vec2 c, vec3 w) { return texture2D(map, a).r * w.x + texture2D(map, b).r * w.y + texture2D(map, c).r * w.z; }
+          float triN(vec3 p, float s, vec3 w) {
+            const mat2 R = mat2(0.8, -0.6, 0.6, 0.8); float s2 = s * 0.577;
+            float v = 0.5 * triS(p.zy * s, p.xz * s, p.xy * s, w) + 0.5 * triS(R * p.zy * s2 + 0.37, R * p.xz * s2 + 0.61, R * p.xy * s2 + 0.19, w);
+            return clamp((v - 0.342) / 0.658 * 1.5 - 0.13, 0.0, 1.0);
+          }
+          float bumpH(vec3 p, vec3 w, float steep) { return triN(p, 0.12, w) * 0.5 + triN(p, 0.017, w) * 1.6 * steep; }   // kabartma yüksekliği (dünya birimi)`)
+        .replace('#include <map_fragment>', `
+          vec3 tw = pow(abs(normalize(vTriN)), vec3(5.0)); tw /= tw.x + tw.y + tw.z;
+          float nF = triN(vTriP, 0.9, tw), nA = triN(vTriP, 0.12, tw), nB = triN(vTriP, 0.017, tw), nC = triN(vTriP, 0.0035, tw);   // dört ölçek: çakıl, kaya, yama, bölge
+          float steep = 1.0 - smoothstep(0.38, 0.72, abs(vTriN.y));
+          float near = 1.0 - smoothstep(18.0, 60.0, length(vViewPosition));                       // çakıl ölçeği uzakta söner: kıpırtı yapmaz
+          float strata = (texture2D(map, vec2(vTriP.y * 0.2 + nB * 0.7, nC)).r - 0.342) / 0.658;  // kayada yatay katman izleri
+          diffuseColor.rgb *= 1.45 * mix(1.0, mix(0.62, 1.3, nF), near) * mix(0.55, 1.35, nA) * mix(0.7, 1.25, nB) * mix(0.8, 1.15, nC) * mix(1.0, 0.6 + 0.8 * strata, steep);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.33))) * vec3(1.05, 1.0, 0.94), steep * 0.45);  // dik yüzler kayaya döner`)
+        // Kabartma: yükseklik komşu piksellerin dünya konumunda yeniden örneklenir (blok türev benek yapar).
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+          { vec3 wx = dFdx(vTriP), wy = dFdy(vTriP); float h0 = bumpH(vTriP, tw, steep), hx = bumpH(vTriP + wx, tw, steep) - h0, hy = bumpH(vTriP + wy, tw, steep) - h0;
+            vec3 dpx = dFdx(-vViewPosition), dpy = dFdy(-vViewPosition), r1 = cross(dpy, normal), r2 = cross(normal, dpx); float det = dot(dpx, r1);
+            normal = normalize(abs(det) * normal - sign(det) * (hx * r1 + hy * r2) * 1.4); }`);
+    };
+    const terrain = new THREE.Mesh(geo, terrainMat);
     terrain.receiveShadow = terrain.castShadow = true;
     scene.add(terrain);
 
     // ── Orman: eğime ve yüksekliğe göre serpilmiş iğne yapraklılar ──
-    const cone = (r, h, y) => { const g = new THREE.ConeGeometry(r, h, 7); g.translate(0, y, 0); return g; };
-    const treeGeo = mergeGeometries([cone(1.0, 2.2, 1.6), cone(0.78, 2.0, 2.7), cone(0.52, 1.8, 3.7), new THREE.CylinderGeometry(0.12, 0.16, 1, 5).translate(0, 0.5, 0)]);
+    const tint = (g, lo, hi) => { const p = g.attributes.position, c = new Float32Array(p.count * 3); g.computeBoundingBox(); const { min, max } = g.boundingBox;
+      for (let i = 0; i < p.count; i++) { const k = (p.getY(i) - min.y) / (max.y - min.y), r = Math.hypot(p.getX(i), p.getZ(i)), v = lo + (hi - lo) * k * (0.55 + 0.45 * Math.min(1, r * 2.2)); c.set([v, v, v], i * 3); }
+      g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g; };
+    const tier = (r, h, y, turn) => { const g = new THREE.ConeGeometry(r, h, 9, 3); const p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) { const a = Math.atan2(p.getZ(i), p.getX(i)), k = 1 + 0.16 * Math.sin(a * 4.5 + turn * 3.1) * (0.5 - p.getY(i) / h); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); }  // düzensiz etek
+      g.rotateY(turn); g.translate(0, y, 0); return tint(g.toNonIndexed(), 0.42, 1.25); };
+    const treeGeo = mergeGeometries([tier(1.05, 1.7, 1.25, 0), tier(0.9, 1.6, 1.95, 1), tier(0.74, 1.5, 2.65, 2), tier(0.56, 1.4, 3.3, 3), tier(0.36, 1.3, 3.95, 4), tint(new THREE.CylinderGeometry(0.1, 0.15, 1, 6).translate(0, 0.5, 0).toNonIndexed(), 0.5, 0.6)]);
+    treeGeo.computeVertexNormals();
     const rand = mulberry32(7), spots = [];
     for (let i = 0; i < 700000 && spots.length < 70000; i++) {
       const x = (rand() - 0.5) * SIZE * 0.94, z = (rand() - 0.5) * SIZE * 0.94, y = terrainHeight(x, z);
@@ -110,7 +145,7 @@ export function createLandscape({ renderer, aspect = 16 / 9 }) {
       if (slope > 0.75) continue;
       spots.push([x, y, z, 0.32 + rand() * 0.5, rand() * 6.28, rand()]);
     }
-    const trees = new THREE.InstancedMesh(treeGeo, new THREE.MeshStandardMaterial({ roughness: 0.95, envMapIntensity: 0.35 }), spots.length), o = new THREE.Object3D();
+    const trees = new THREE.InstancedMesh(treeGeo, new THREE.MeshStandardMaterial({ roughness: 0.95, envMapIntensity: 0.35, vertexColors: true }), spots.length), o = new THREE.Object3D();
     spots.forEach(([x, y, z, s, a, k], i) => {
       o.position.set(x, y - 0.15, z); o.rotation.set(0, a, 0); o.scale.set(s, s * (1 + k * 0.5), s); o.updateMatrix();
       trees.setMatrixAt(i, o.matrix);

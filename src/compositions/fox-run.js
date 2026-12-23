@@ -41,6 +41,7 @@ export default defineComposition({
     Object.assign(land.sun.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60 });   // gölgeyi tilkinin çevresine topla
     land.sun.shadow.camera.updateProjectionMatrix();
     land.sun.shadow.normalBias = 0.15;
+    land.terrain.castShadow = false;   // alçak güneşte arazi kendine gölge düşürünce benek yapar; burada yalnızca gölge alır
 
     const fox = await loadModel('/models/Fox.glb', { height: 1.25 });
     scene.add(fox.root);
