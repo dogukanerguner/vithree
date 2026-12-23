@@ -119,6 +119,37 @@ film({
 
 `src/compositions/the-gift` is a complete two-location film with props.
 
+## Real voices and music
+
+**Music from a file.** Put a track in `films/music/` and name it:
+
+```js
+music: { file: 'meadow-hello.mp3', level: 0.5, offset: 0, duck: 0.4 }
+```
+
+It plays for the length of the film (looping if it is shorter), fades out at the end, and is turned down to `duck` under dialogue.
+
+**Recorded dialogue.** By default characters speak in a synthesized "animalese". To give them real voices:
+
+```bash
+echo "ELEVENLABS_API_KEY=…" > .env          # .env is git-ignored
+npm run voice my-film                        # records every line into films/voices/my-film/
+npm run render my-film
+```
+
+Each line is recorded once, measured, and stored with its length and a 60 Hz loudness envelope.
+The film then takes the timing of every step from the recordings and drives the mouths from the envelope.
+Edit a line and run `voice` again: only the changed line is recorded. Choose voices in the cast:
+
+```js
+bolt: { kind: 'robot', voice: { eleven: 'Brian' } }     // an ElevenLabs voice name or id
+```
+
+`--provider say` uses the macOS system voice instead — offline, useful for testing the pipeline.
+`voices: false` on the film goes back to the synthesized voice; `voices: 'other-film'` shares another film's recordings.
+
+Mix levels: `sfxLevel` (default 0.5), `music.level`, `voice.level` per actor, and `peak` (default 0.7, about −3 dB) for the whole film.
+
 ## Screenplays as JSON
 
 A screenplay is plain data, so it does not have to live in a JavaScript file. Every `films/*.json` is picked up as a film; the file name is its id.

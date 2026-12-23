@@ -73,7 +73,8 @@ Scene sequencer and post pipeline (HDR targets → transition mix → bloom → 
 ## Audio
 
 `ctx.audio` in `render`: `{ level, low, mid, high, bands }` (`bands`: `Float32Array(32)`, normalised per band, fast attack / slow release).
-`renderAudio(composition)`, `encodeWav(buffer)` and `BAND_COUNT` are exported for tooling.
+`loadAudio(ctx, url)` decodes an audio file for use inside `audio(ctx)` (which may be async). `recorded(text, { at, duration, env, lead, file })` is the recorded counterpart of `speech()`.
+`renderAudio(composition)`, `encodeWav(buffer)` and `BAND_COUNT` are exported for tooling. A composition may set `peak` (default 0.89) for the normalisation target.
 
 ## GLSL
 

@@ -26,8 +26,8 @@ vithree is built in three layers. Each one is usable alone, and each higher laye
 - Inverse kinematics for feet and hands; secondary motion (ears, tails, antennae) as closed-form springs.
 
 **Sound**
-- Real speech: plug in recorded lines or a TTS provider, with phoneme-driven lip sync.
-- External audio files and stems; a larger instrument and sound-effect library; score that follows scene mood.
+- Phoneme-driven lip sync for recorded lines (today: loudness envelope); more TTS providers.
+- Stems and per-scene music; a larger instrument and sound-effect library; score that follows scene mood.
 
 **Engine**
 - npm package and `npm create vithree`; TypeScript types.

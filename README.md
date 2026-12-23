@@ -73,6 +73,8 @@ The same thing works with no code at all: drop a `films/my-film.json` next to th
 
 <p align="center"><img src="docs/media/catch-stills.jpg" width="100%" alt="Stills from Catch!, a film defined by a JSON file" /></p>
 
+Voices and music can be real: `npm run voice my-film` records the dialogue with ElevenLabs and re-times the film and the lip sync to the recordings, and `music: { file }` plays a track from `films/music/`.
+
 Films can span several locations and use props that characters pick up and hand over — see
 `src/compositions/the-gift` (meadow by day → night, a gift and a balloon).
 
@@ -185,6 +187,7 @@ On an Apple M5, the 40-second 1080p60 short (2,400 frames) renders in about 45 s
 
 ```bash
 vithree new    <name> [--json | --blank]
+vithree voice  <film> [--provider elevenlabs | say] [--force]
 vithree render <composition> [--out out/x.mp4] [--scale 0.5] [--concurrency 4]
                              [--frames 600-900] [--crf 19] [--preset medium] [--debug]
 vithree still  <composition> --frame 120 [--out frame.png]

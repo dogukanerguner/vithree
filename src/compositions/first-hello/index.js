@@ -5,7 +5,7 @@ import { film } from 'vithree/kit';
 export const spec = {
   id: 'first-hello',
   set: 'meadow',
-  music: { style: 'playful', bpm: 112 },
+  music: { file: 'meadow-hello.mp3', level: 0.5 },
   cast: {
     pip: { kind: 'critter', color: '#ff9ec2', accent: '#ff6b8a', limbColor: '#e0709a', at: [-5.2, 0.2] },
     bolt: { kind: 'robot', color: '#2ec4b6', accent: '#ff8a3d', at: [1.5, 0], facing: 0.5 },
@@ -34,4 +34,4 @@ export const spec = {
 
 export default film(spec);
 // Aynı senaryo, dikey ekran için: tek satır.
-export const vertical = film({ ...spec, id: 'first-hello-vertical', size: [1080, 1920] });
+export const vertical = film({ ...spec, id: 'first-hello-vertical', size: [1080, 1920], voices: 'first-hello' });

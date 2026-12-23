@@ -64,3 +64,27 @@ export function speech(text, { at = 0, pitch = 320, rate = 13, wave = 'triangle'
     },
   };
 }
+
+/**
+ * Kayıtlı replik: speech() ile aynı arayüz, ama ses bir dosyadan gelir.
+ * env: kaydın 60 Hz ağız açıklığı zarfı (vithree voice komutu üretir), lead: kaydın başındaki sessizlik (sn).
+ */
+export function recorded(text, { at = 0, duration, env, lead = 0, file, gain = 1 }) {
+  return {
+    text, start: at, end: at + duration, file,
+    mouth(time) {
+      const x = (time - at) * 60;
+      if (x < 0 || x >= env.length - 1) return 0;
+      const i = Math.floor(x), v = env[i] + (env[i + 1] - env[i]) * (x - i);
+      return Math.min(1, v * 1.25);
+    },
+    render(ctx, dest, buffer) {
+      if (!buffer) return;
+      const src = ctx.createBufferSource(), g = ctx.createGain();
+      src.buffer = buffer;
+      g.gain.value = gain;
+      src.connect(g).connect(dest);
+      src.start(at, lead, duration + 0.15);
+    },
+  };
+}

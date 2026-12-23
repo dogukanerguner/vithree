@@ -13,6 +13,7 @@
     "render": "node cli/vithree.js render",
     "still": "node cli/vithree.js still",
     "new": "node cli/vithree.js new",
+    "voice": "node cli/vithree.js voice",
     "test": "node tests/run.js"
   },
   "dependencies": {

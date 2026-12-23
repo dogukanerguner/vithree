@@ -157,8 +157,36 @@ async function main() {
   const { pos, opt } = parseArgs(process.argv.slice(2));
   const [cmd, compId = 'showreel'] = pos;
   if (cmd === 'new') return scaffold(pos[1], opt);
+  if (cmd === 'voice') {
+    if (!pos[1]) { console.error('Usage: vithree voice <film> [--provider elevenlabs|say] [--force]'); process.exit(1); }
+    const { voice } = await import('./voice.js');
+    // Senaryoyu tarayıcıda derleyip replikleri okur (filmler tarayıcı modülleridir).
+    const readScreenplay = async (id) => {
+      const server = await createServer({ root, logLevel: 'error', server: { port: 0, host: '127.0.0.1', hmr: false, watch: null } });
+      await server.listen();
+      const browser = await puppeteer.launch({ executablePath: findChrome(), headless: true });
+      try {
+        const page = await browser.newPage();
+        await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/render.html?comp=hello&scale=0.1`);
+        return await page.evaluate(async (id) => {
+          const { compositions } = await import('/src/compositions/index.js');
+          const sp = compositions[id]?.screenplay;
+          if (!sp) return null;
+          const out = new Map();
+          for (const C of sp.scenes) for (const n of C.names) {
+            const a = C.actors[n];
+            if (!out.has(n)) out.set(n, { name: n, kind: a.spec.kind, voice: a.spec.voice ?? null, lines: [] });
+            for (const l of a.lines) if (!out.get(n).lines.includes(l.text)) out.get(n).lines.push(l.text);
+          }
+          return [...out.values()];
+        }, id);
+      } finally { await browser.close(); await server.close(); }
+    };
+    try { await voice({ root, id: pos[1], opt, readScreenplay }); } catch (e) { console.error(`✖ ${e.message}`); process.exit(1); }
+    process.exit(0);
+  }
   if (!['render', 'still'].includes(cmd)) {
-    console.log('Usage:\n  vithree new <name> [--json|--blank]  create a film: screenplay in JS (default), in JSON, or a blank composition\n  vithree render <composition> [--out f.mp4] [--scale 1] [--concurrency 4] [--frames a-b] [--crf 19]\n  vithree still <composition> --frame N [--out f.png] [--scale 1]');
+    console.log('Usage:\n  vithree voice <film> [--provider elevenlabs|say] [--force]  record the dialogue with a TTS voice\n  vithree new <name> [--json|--blank]  create a film: screenplay in JS (default), in JSON, or a blank composition\n  vithree render <composition> [--out f.mp4] [--scale 1] [--concurrency 4] [--frames a-b] [--crf 19]\n  vithree still <composition> --frame N [--out f.png] [--scale 1]');
     process.exit(cmd ? 1 : 0);
   }
   const scale = parseFloat(opt.scale ?? 1);

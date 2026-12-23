@@ -15,11 +15,23 @@
 import interBlack from '@fontsource/inter/files/inter-latin-900-normal.woff?url';
 import interBold from '@fontsource/inter/files/inter-latin-700-normal.woff?url';
 import * as THREE from 'three';
-import { defineComposition, Stage, loadFont, createOverlay, Subtitles, textLetters, textPlane, speech, spring, clamp, lerp, smoothstep, Easing, hash1 } from 'vithree';
+import { defineComposition, Stage, loadFont, createOverlay, Subtitles, textLetters, textPlane, speech, recorded, loadAudio, spring, clamp, lerp, smoothstep, Easing, hash1 } from 'vithree';
 import { createCharacter } from './character.js';
 import { createProp, PROP_KINDS } from './props.js';
 import { createSet } from './sets.js';
 import { createBand, autoScore } from './sound.js';
+
+// Kayıtlı sesler ve müzik dosyaları: films/voices/<film>/ ve films/music/ altından otomatik bulunur.
+const VOICE_BANKS = import.meta.glob('../../films/voices/*/manifest.json', { eager: true, import: 'default' });
+const VOICE_FILES = import.meta.glob('../../films/voices/*/*.mp3', { eager: true, query: '?url', import: 'default' });
+const MUSIC_FILES = import.meta.glob('../../films/music/*.{mp3,wav,m4a,ogg}', { eager: true, query: '?url', import: 'default' });
+const voiceBank = (id) => {
+  const m = VOICE_BANKS[`../../films/voices/${id}/manifest.json`];
+  if (!m) return null;
+  const bank = {};
+  for (const [key, v] of Object.entries(m.lines)) { const url = VOICE_FILES[`../../films/voices/${id}/${v.file}`]; if (url) bank[key] = { ...v, url }; }
+  return bank;
+};
 
 const WALK_SPEED = 1.7; // birim/sn
 const STRIDE = 3.4; // radyan/birim
@@ -69,8 +81,8 @@ export function compileScript(spec) {
       if ((type === 'walk' || type === 'run') && !Array.isArray(arg?.to)) fail(si, `${type} needs { to: [x, z] }`);
       if (type === 'say' && typeof arg !== 'string') fail(si, 'say needs the line as text');
       if (type === 'say') {
-        const v = a.spec.voice ?? {};
-        const line = speech(arg, { at: t + 0.08, pitch: v.pitch ?? (a.spec.kind === 'robot' ? 250 : 460), rate: v.rate ?? 12, wave: v.wave ?? (a.spec.kind === 'robot' ? 'square' : 'triangle'), gain: v.gain ?? (a.spec.kind === 'robot' ? 0.13 : 0.22) });
+        const v = a.spec.voice ?? {}, rec = spec.voiceBank?.[`${n}|${arg}`];
+        const line = rec ? recorded(arg, { at: t + 0.1, duration: rec.duration, env: rec.env, lead: rec.lead, file: rec.url, gain: v.level ?? 1 }) : speech(arg, { at: t + 0.08, pitch: v.pitch ?? (a.spec.kind === 'robot' ? 250 : 460), rate: v.rate ?? 12, wave: v.wave ?? (a.spec.kind === 'robot' ? 'square' : 'triangle'), gain: v.gain ?? (a.spec.kind === 'robot' ? 0.13 : 0.22) });
         a.lines.push(line);
         subtitles.push({ t0: t, t1: line.end + 0.45, text: arg, speaker: a.spec.label ?? n.toUpperCase(), color: a.spec.labelColor ?? a.spec.color ?? '#5fd4ff' });
         dur = Math.max(dur, line.end - t + 0.3);
@@ -330,6 +342,8 @@ const poseYaw = (C, n, t) => poseOf(C, n, t).rotY;
 export function film(spec) {
   const [width, height] = spec.size ?? [1920, 1080], fps = spec.fps ?? 30;
   const defs = spec.scenes ?? [{ set: spec.set, script: spec.script }];
+  // spec.voices: false → sentetik ses; 'başka-film' → o filmin kayıtlarını kullan (ör. dikey sürüm).
+  const bank = spec.voices === false ? null : voiceBank(typeof spec.voices === 'string' ? spec.voices : spec.id);
   const parts = [];
   let clock = 0;
   defs.forEach((sc, i) => {
@@ -338,7 +352,7 @@ export function film(spec) {
       const o = sc.cast?.[n];
       cast[n] = o === false ? { ...spec.cast[n], hidden: true, heldBy: null } : { ...spec.cast[n], ...o };
     }
-    const C = compileScript({ cast, script: sc.script, sceneLabel: defs.length > 1 ? ` (scene ${i + 1})` : '', start: clock, lead: sc.lead ?? (i ? 0.25 : spec.lead), tail: i === defs.length - 1 ? spec.tail ?? 1.2 : sc.tail ?? 0.3 });
+    const C = compileScript({ cast, voiceBank: bank, script: sc.script, sceneLabel: defs.length > 1 ? ` (scene ${i + 1})` : '', start: clock, lead: sc.lead ?? (i ? 0.25 : spec.lead), tail: i === defs.length - 1 ? spec.tail ?? 1.2 : sc.tail ?? 0.3 });
     C.set = sc.set ?? spec.set ?? 'meadow';
     C.via = i ? sc.via ?? 'fade' : null;
     parts.push(C);
@@ -352,14 +366,29 @@ export function film(spec) {
 
   return defineComposition({
     id: spec.id, width, height, fps, bpm, durationInFrames,
+    peak: spec.peak ?? 0.7, // -3 dB: konuşma ağırlıklı içerik için baş payı
     screenplay: { scenes: parts, marks, duration },
 
-    audio(ctx) {
+    async audio(ctx) {
       const band = createBand(ctx);
-      if (music) autoScore(band, { style: music.style ?? 'playful', bpm, duration, level: music.level ?? 0.75 });
-      const said = [];
+      band.buses.sfx.gain.value = spec.sfxLevel ?? 0.5;
+      if (music?.file) {
+        // Dosyadan müzik: film boyunca çalar (kısaysa döner), sonda söner, replik sırasında kısılır.
+        const url = MUSIC_FILES[`../../films/music/${music.file}`];
+        if (!url) throw new Error(`films/music/${music.file} bulunamadı`);
+        const src = ctx.createBufferSource(), g = ctx.createGain(), level = music.level ?? 0.5;
+        src.buffer = await loadAudio(ctx, url);
+        src.loop = true;
+        g.gain.setValueAtTime(0, 0); g.gain.linearRampToValueAtTime(level, 0.4);
+        g.gain.setValueAtTime(level, Math.max(0.5, duration - 1.6)); g.gain.linearRampToValueAtTime(0, duration - 0.05);
+        src.connect(g).connect(band.buses.musicLevel);
+        src.start(0, music.offset ?? 0);
+      } else if (music) autoScore(band, { style: music.style ?? 'playful', bpm, duration, level: music.level ?? 0.55 });
+      const said = [], buffers = new Map();
+      const files = [...new Set(parts.flatMap((C) => C.names.flatMap((n) => C.actors[n].lines.map((l) => l.file).filter(Boolean))))];
+      await Promise.all(files.map(async (u) => buffers.set(u, await loadAudio(ctx, u))));
       for (const C of parts) {
-        for (const n of C.names) for (const l of C.actors[n].lines) { l.render(ctx, band.buses.voice); said.push([l.start, l.end]); }
+        for (const n of C.names) for (const l of C.actors[n].lines) { l.render(ctx, band.buses.voice, buffers.get(l.file)); said.push([l.start, l.end]); }
         for (const s of C.sfx) {
           if (s.type === 'step') band.sfx.step(s.t, 0.8);
           else if (s.type === 'boing') band.sfx.boing(s.t, s.hi ? 420 : 260, s.hi ? 760 : 640, s.hi ? 0.2 : 0.34);
@@ -371,7 +400,7 @@ export function film(spec) {
           else if (s.type === 'impact') band.sfx.impact(s.t, 0.8);
         }
       }
-      band.duckMusic(said.sort((a, b) => a[0] - b[0]), 0.45);
+      band.duckMusic(said.sort((a, b) => a[0] - b[0]), music?.duck ?? 0.4);
       spec.audio?.(band, { scenes: parts, marks, duration });
     },
 

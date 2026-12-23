@@ -10,7 +10,7 @@ export async function renderAudio(comp) {
   const ctx = new OfflineAudioContext(2, Math.ceil(duration * SAMPLE_RATE), SAMPLE_RATE);
   await comp.audio(ctx, { duration, bpm: comp.bpm, fps: comp.fps });
   const buffer = await ctx.startRendering();
-  normalize(buffer, 0.89);
+  normalize(buffer, comp.peak ?? 0.89);
   return { buffer, ...analyze(buffer, comp.fps, comp.durationInFrames) };
 }
 
@@ -153,4 +153,11 @@ export function encodeWav(buffer) {
       o += 2;
     }
   return out.buffer;
+}
+
+/** Bir ses dosyasını (mp3, wav, m4a…) AudioBuffer olarak yükler. audio(ctx) içinde kullanılır. */
+export async function loadAudio(ctx, url) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Ses dosyası yüklenemedi: ${url} (${res.status})`);
+  return ctx.decodeAudioData(await res.arrayBuffer());
 }

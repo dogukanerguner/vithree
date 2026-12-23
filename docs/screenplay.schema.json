@@ -87,6 +87,16 @@
         {
           "type": "object",
           "properties": {
+            "file": {
+              "type": "string",
+              "description": "A file in films/music/. Loops if shorter than the film, fades out at the end."
+            },
+            "offset": {
+              "type": "number"
+            },
+            "duck": {
+              "type": "number"
+            },
             "style": {
               "enum": [
                 "playful",

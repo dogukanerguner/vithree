@@ -3,7 +3,7 @@ import { film } from 'vithree/kit';
 
 export default film({
   id: 'the-gift',
-  music: { style: 'gentle', bpm: 96 },
+  music: { file: 'meadow-hello.mp3', level: 0.42, offset: 12 },
   cast: {
     pip: { kind: 'critter', color: '#ff9ec2', accent: '#ff6b8a', limbColor: '#e0709a' },
     bolt: { kind: 'robot', color: '#2ec4b6', accent: '#ff8a3d' },
