@@ -72,8 +72,17 @@ Leave `product` out for a text-only video.
 
 ## Music
 
-`"music": "upbeat"` (generated), `{ "file": "track.mp3", "level": 0.8, "offset": 0 }` for a file in `films/music/`,
-or `false`. `bpm` sets the cutting rhythm: every scene lasts a whole number of beats.
+Use a real track and cut on its beat:
+
+```bash
+npm run tempo films/music/fizz-pop.mp3
+# 119.66 BPM · first beat at 0.299 s
+#   "music": { "file": "fizz-pop.mp3", "bpm": 119.66, "offset": 0.299 }
+```
+
+Paste the printed line into the promo. Every scene lasts a whole number of beats of that tempo, and `offset` is where
+in the track the video starts — add whole bars to it (4 × 60 / bpm seconds each) to skip an intro.
+`"music": "upbeat"` uses a generated placeholder instead, and `false` is silence.
 
 ## Your own structure
 

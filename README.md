@@ -216,6 +216,7 @@ On an Apple M5, the 40-second 1080p60 short (2,400 frames) renders in about 45 s
 ```bash
 vithree new    <name> [--template product-launch|reel|app-promo|sale] [--format reel]
 vithree new    <name> [--json | --blank]
+vithree tempo  <audio file>                 # BPM and first beat, for cutting promos on the beat
 vithree voice  <film> [--provider elevenlabs | say] [--force]
 vithree render <composition> [--out out/x.mp4] [--scale 0.5] [--concurrency 4]
                              [--frames 600-900] [--crf 19] [--preset medium] [--debug]

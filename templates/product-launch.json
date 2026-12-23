@@ -49,5 +49,11 @@
     "title": "Taste the sun",
     "button": "Shop now",
     "handle": "fizz.example  \u00b7  @drinkfizz"
+  },
+  "music": {
+    "file": "fizz-pop.mp3",
+    "bpm": 119.66,
+    "offset": 4.311,
+    "level": 0.8
   }
 }

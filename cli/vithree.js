@@ -171,6 +171,13 @@ async function main() {
   const { pos, opt } = parseArgs(process.argv.slice(2));
   const [cmd, compId = 'showreel'] = pos;
   if (cmd === 'new') return scaffold(pos[1], opt);
+  if (cmd === 'tempo') {
+    if (!pos[1]) { console.error('Usage: vithree tempo <audio file>'); process.exit(1); }
+    const { tempo } = await import('./tempo.js');
+    const r = tempo(resolve(process.cwd(), pos[1]));
+    console.log(`${r.bpm} BPM · first beat at ${r.offset} s · ${r.duration} s analysed\n  "music": { "file": "${pos[1].split('/').pop()}", "bpm": ${Math.round(r.bpm * 100) / 100}, "offset": ${r.offset} }`);
+    process.exit(0);
+  }
   if (cmd === 'voice') {
     if (!pos[1]) { console.error('Usage: vithree voice <film> [--provider elevenlabs|say] [--force]'); process.exit(1); }
     const { voice } = await import('./voice.js');
@@ -200,7 +207,7 @@ async function main() {
     process.exit(0);
   }
   if (!['render', 'still'].includes(cmd)) {
-    console.log('Usage:\n  vithree voice <film> [--provider elevenlabs|say] [--force]  record the dialogue with a TTS voice\n  vithree new <name> [--template product-launch|reel|app-promo|sale] [--format wide|square|portrait|reel]\n  vithree new <name> [--json|--blank]  create a film: screenplay in JS (default), in JSON, or a blank composition\n  vithree render <composition> [--out f.mp4] [--scale 1] [--concurrency 4] [--frames a-b] [--crf 19]\n  vithree still <composition> --frame N [--out f.png] [--scale 1]');
+    console.log('Usage:\n  vithree tempo <audio file>   measure BPM and the first beat of a track\n  vithree voice <film> [--provider elevenlabs|say] [--force]  record the dialogue with a TTS voice\n  vithree new <name> [--template product-launch|reel|app-promo|sale] [--format wide|square|portrait|reel]\n  vithree new <name> [--json|--blank]  create a film: screenplay in JS (default), in JSON, or a blank composition\n  vithree render <composition> [--out f.mp4] [--scale 1] [--concurrency 4] [--frames a-b] [--crf 19]\n  vithree still <composition> --frame N [--out f.png] [--scale 1]');
     process.exit(cmd ? 1 : 0);
   }
   const scale = parseFloat(opt.scale ?? 1);

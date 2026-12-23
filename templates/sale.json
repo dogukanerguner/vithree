@@ -37,5 +37,11 @@
     "title": "Ends Sunday",
     "button": "Shop the sale",
     "handle": "luma.example"
+  },
+  "music": {
+    "file": "fizz-pop.mp3",
+    "bpm": 119.66,
+    "offset": 20.36,
+    "level": 0.8
   }
 }

@@ -1,20 +1,124 @@
 {
   "template": "app-promo",
   "format": "reel",
-  "brand": { "name": "Pocket", "colors": { "bg": ["#0b1437", "#12307a"], "accent": "#3fe0b0", "glow": "#3f8cff", "shapes": ["#3fe0b0", "#3f8cff", "#ffffff"], "buttonText": "#0b1437" } },
+  "brand": {
+    "name": "Pocket",
+    "colors": {
+      "bg": [
+        "#0b1437",
+        "#12307a"
+      ],
+      "accent": "#3fe0b0",
+      "glow": "#3f8cff",
+      "shapes": [
+        "#3fe0b0",
+        "#3f8cff",
+        "#ffffff"
+      ],
+      "buttonText": "#0b1437"
+    }
+  },
   "product": {
     "kind": "phone",
     "screens": [
-      { "title": "This month", "value": "$1,284", "note": "12% under budget", "heading": "Spending", "chart": [0.5, 0.72, 0.4, 0.9, 0.62, 0.35, 0.8], "items": [["Groceries", "$312"], ["Transport", "$96"]] },
-      { "title": "Goal: Japan trip", "value": "68%", "note": "$2,040 of $3,000", "heading": "Auto-save", "items": [["Round-ups", "+$41"], ["Weekly transfer", "+$50"], ["Cashback", "+$12"]], "accent": "#ff7eb6", "accent2": "#ffb14d" },
-      { "title": "Subscriptions", "value": "7 active", "note": "2 you never use", "heading": "Review", "items": [["Stream+", "$12.99"], ["Cloud 200GB", "$2.99"], ["Gym", "$39.00"], ["News", "$8.00"]], "accent": "#7b5cff", "accent2": "#3f8cff" }
+      {
+        "title": "This month",
+        "value": "$1,284",
+        "note": "12% under budget",
+        "heading": "Spending",
+        "chart": [
+          0.5,
+          0.72,
+          0.4,
+          0.9,
+          0.62,
+          0.35,
+          0.8
+        ],
+        "items": [
+          [
+            "Groceries",
+            "$312"
+          ],
+          [
+            "Transport",
+            "$96"
+          ]
+        ]
+      },
+      {
+        "title": "Goal: Japan trip",
+        "value": "68%",
+        "note": "$2,040 of $3,000",
+        "heading": "Auto-save",
+        "items": [
+          [
+            "Round-ups",
+            "+$41"
+          ],
+          [
+            "Weekly transfer",
+            "+$50"
+          ],
+          [
+            "Cashback",
+            "+$12"
+          ]
+        ],
+        "accent": "#ff7eb6",
+        "accent2": "#ffb14d"
+      },
+      {
+        "title": "Subscriptions",
+        "value": "7 active",
+        "note": "2 you never use",
+        "heading": "Review",
+        "items": [
+          [
+            "Stream+",
+            "$12.99"
+          ],
+          [
+            "Cloud 200GB",
+            "$2.99"
+          ],
+          [
+            "Gym",
+            "$39.00"
+          ],
+          [
+            "News",
+            "$8.00"
+          ]
+        ],
+        "accent": "#7b5cff",
+        "accent2": "#3f8cff"
+      }
     ]
   },
   "headline": "POCKET",
   "tagline": "Your money, finally simple.",
   "features": [
-    { "kicker": "Goals", "title": "Save without thinking", "body": "Round-ups and rules move money while you live." },
-    { "kicker": "Clarity", "title": "Find the leaks", "body": "See every subscription. Cancel in one tap." }
+    {
+      "kicker": "Goals",
+      "title": "Save without thinking",
+      "body": "Round-ups and rules move money while you live."
+    },
+    {
+      "kicker": "Clarity",
+      "title": "Find the leaks",
+      "body": "See every subscription. Cancel in one tap."
+    }
   ],
-  "cta": { "title": "Free to start", "button": "Get the app", "handle": "pocket.example" }
+  "cta": {
+    "title": "Free to start",
+    "button": "Get the app",
+    "handle": "pocket.example"
+  },
+  "music": {
+    "file": "pocket-glow.mp3",
+    "bpm": 120.01,
+    "offset": 8.009,
+    "level": 0.8
+  }
 }
