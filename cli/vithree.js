@@ -178,6 +178,37 @@ async function main() {
     console.log(`${r.bpm} BPM · first beat at ${r.offset} s · ${r.duration} s analysed\n  "music": { "file": "${pos[1].split('/').pop()}", "bpm": ${Math.round(r.bpm * 100) / 100}, "offset": ${r.offset} }`);
     process.exit(0);
   }
+  if (cmd === 'info') {
+    if (!pos[1]) { console.error('Usage: vithree info <composition>'); process.exit(1); }
+    // Kompozisyonu tarayıcıda derleyip süresini ve (senaryoysa) adım adım zaman çizelgesini yazar.
+    const server = await createServer({ root, logLevel: 'error', server: { port: 0, host: '127.0.0.1', hmr: false, watch: null } });
+    await server.listen();
+    const browser = await puppeteer.launch({ executablePath: findChrome(), headless: true });
+    let info;
+    try {
+      const page = await browser.newPage();
+      await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/render.html?comp=hello&scale=0.1`);
+      info = await page.evaluate(async (id) => {
+        const { compositions } = await import('/src/compositions/index.js');
+        const c = compositions[id];
+        if (!c) return { missing: Object.keys(compositions) };
+        return { id: c.id, width: c.width, height: c.height, fps: c.fps, frames: c.durationInFrames, bpm: c.bpm ?? null, steps: c.screenplay?.steps ?? null, scenes: c.screenplay?.scenes.length ?? 0 };
+      }, pos[1]);
+    } finally { await browser.close(); await server.close(); }
+    if (info.missing) { console.error(`✖ No such composition: ${pos[1]} (available: ${info.missing.join(', ')})`); process.exit(1); }
+    if (opt.json) { console.log(JSON.stringify(info, null, 2)); process.exit(0); }
+    console.log(`${info.id}: ${info.width}×${info.height} @ ${info.fps} fps · ${info.frames} frames · ${(info.frames / info.fps).toFixed(2)} s${info.bpm ? ` · ${info.bpm} BPM` : ''}`);
+    if (info.steps) {
+      console.log(`\n  step   time      frames       shot                what`);
+      for (const st of info.steps) {
+        const f0 = Math.round(st.t * info.fps), f1 = Math.round(st.t1 * info.fps) - 1;
+        const tag = info.scenes > 1 ? `${st.scene}.${st.index}` : String(st.index);
+        console.log(`  ${tag.padEnd(5)}  ${st.t.toFixed(2).padStart(6)} s  ${`${f0}–${f1}`.padEnd(11)}  ${(st.shot ?? '').padEnd(18)}  ${st.label}`);
+      }
+      console.log(`\n  A good still per step is the middle of its frame range.`);
+    }
+    process.exit(0);
+  }
   if (cmd === 'voice') {
     if (!pos[1]) { console.error('Usage: vithree voice <film> [--provider elevenlabs|say] [--force]'); process.exit(1); }
     const { voice } = await import('./voice.js');
@@ -207,7 +238,7 @@ async function main() {
     process.exit(0);
   }
   if (!['render', 'still'].includes(cmd)) {
-    console.log('Usage:\n  vithree tempo <audio file>   measure BPM and the first beat of a track\n  vithree voice <film> [--provider elevenlabs|say] [--force]  record the dialogue with a TTS voice\n  vithree new <name> [--template product-launch|reel|app-promo|sale|testimonial|event] [--format wide|square|portrait|reel]\n  vithree new <name> [--json|--blank]  create a film: screenplay in JS (default), in JSON, or a blank composition\n  vithree render <composition> [--out f.mp4] [--scale 1] [--concurrency 4] [--frames a-b] [--crf 19]\n  vithree still <composition> --frame N [--out f.png] [--scale 1]');
+    console.log('Usage:\n  vithree info <composition> [--json]   length and, for screenplays, the step-by-step timeline\n  vithree tempo <audio file>   measure BPM and the first beat of a track\n  vithree voice <film> [--provider elevenlabs|say] [--force]  record the dialogue with a TTS voice\n  vithree new <name> [--template product-launch|reel|app-promo|sale|testimonial|event] [--format wide|square|portrait|reel]\n  vithree new <name> [--json|--blank]  create a film: screenplay in JS (default), in JSON, or a blank composition\n  vithree render <composition> [--out f.mp4] [--scale 1] [--concurrency 4] [--frames a-b] [--crf 19]\n  vithree still <composition> --frame N [--out f.png] [--scale 1]');
     process.exit(cmd ? 1 : 0);
   }
   const scale = parseFloat(opt.scale ?? 1);

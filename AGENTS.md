@@ -23,6 +23,7 @@ npm run new <id> -- --template product-launch    # promo (also: reel, app-promo,
 Do not hand over a film you have not looked at. Stills are fast and you can open them as images:
 
 ```bash
+npm run info <id>                                # length, and every step with its time and frame range
 npm run still <id> -- --frame 30,90,180,300 --out "out/<id>-%d.png"   # frame 0 is black: films fade in
 npm run render <id> -- --scale 0.5               # quick half-size draft
 npm run render <id>                              # final mp4 in out/<id>.mp4
@@ -34,7 +35,6 @@ To see the whole film at once, make a contact sheet from a draft render (one fra
 ffmpeg -y -i out/<id>.mp4 -vf "fps=1,scale=480:-1,tile=5x8" -frames:v 1 out/<id>-sheet.png
 ```
 
-The render prints the frame count; the length is only known after the screenplay is compiled, because lines of dialogue set the timing.
 
 Screenplay mistakes are reported with the step they are in, e.g.
 `Screenplay, step 4: unknown action "fly" for pip (known: say, walk, run, …)`. Fix and re-run.

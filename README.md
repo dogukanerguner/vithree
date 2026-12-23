@@ -108,6 +108,10 @@ npm run new my-film        # scaffolds src/compositions/my-film from this templa
 npm run render my-film
 ```
 
+In the studio (`npm run dev`) every step of the screenplay is a block on the timeline: click one to jump to it.
+
+<p align="center"><img src="docs/media/studio.jpg" width="86%" alt="The studio with the screenplay's steps on the timeline" /></p>
+
 The script is plain data, so it can be written by hand, generated, or produced by a language model.
 Changing `size: [1080, 1920]` re-frames every shot for vertical video. When the screenplay is not enough,
 drop down a level: everything it uses (`createCharacter`, `createSet`, `createBand`, `Stage`) is public.
@@ -259,6 +263,7 @@ On an Apple M5, the 40-second 1080p60 short (2,400 frames) renders in about 45 s
 ```bash
 vithree new    <name> [--template <name>] [--format reel]
 vithree new    <name> [--json | --blank]
+vithree info   <composition> [--json]       # length and, for screenplays, each step's time and frames
 vithree tempo  <audio file>                 # BPM and first beat, for cutting promos on the beat
 vithree voice  <film> [--provider elevenlabs | say | import --from <dir>] [--script] [--force]
 vithree render <composition> [--out out/x.mp4] [--scale 0.5] [--concurrency 4]

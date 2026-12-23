@@ -21,6 +21,36 @@ $('seek').max = last;
 $('meta').textContent = `${comp.width}×${comp.height} · ${comp.fps} fps · ${(comp.durationInFrames / comp.fps).toFixed(1)} s${comp.bpm ? ` · ${comp.bpm} BPM` : ''}`;
 $('status').remove();
 
+// Senaryo filmlerinde adım şeridi: her adım süresi kadar yer kaplar, tıklanınca o adıma gidilir.
+const steps = comp.screenplay?.steps ?? [];
+const stepEls = steps.map((st) => {
+  const el = document.createElement('i');
+  el.style.setProperty('--w', Math.max(0.05, st.t1 - st.t));
+  el.textContent = st.index;
+  el.title = `${st.index}. ${st.shot ? `[${st.shot}] ` : ''}${st.label}`;
+  if (st.shot) el.className = 'cut';
+  el.onclick = () => { stop(); show(Math.round(st.t * comp.fps) + 1); };
+  $('steps').appendChild(el);
+  return el;
+});
+if (steps.length) {
+  // Şerit, kaydırma çubuğuyla aynı zaman ölçeğinde dursun: baştaki ve sondaki boşluklar da yer tutar.
+  const pad = (w, first) => { const e = document.createElement('s'); e.style.setProperty('--w', Math.max(0, w)); first ? $('steps').prepend(e) : $('steps').appendChild(e); };
+  pad(steps[0].t, true);
+  pad(comp.durationInFrames / comp.fps - steps.at(-1).t1, false);
+  $('steps').classList.add('on'); $('stepLabel').classList.add('on');
+}
+let stepNow = -1;
+function markStep(t) {
+  const k = steps.findLastIndex((st) => st.t <= t + 1e-6);
+  if (k === stepNow) return;
+  stepEls[stepNow]?.classList.remove('now');
+  stepEls[k]?.classList.add('now');
+  stepNow = k;
+  const st = steps[k];
+  $('stepLabel').innerHTML = st ? `<b>step ${steps.some((x) => x.scene > 1) ? `${st.scene}.` : ''}${st.index}</b>${st.shot ? ` · ${st.shot}` : ''} · ${st.label.replace(/</g, '&lt;')}` : '';
+}
+
 let frame = Math.min(last, parseInt(q.get('frame') ?? '0', 10));
 let playing = false, actx = null, source = null, startedAt = 0, startFrame = 0;
 
@@ -29,6 +59,7 @@ function show(f) {
   inst.renderFrame(frame);
   $('seek').value = frame;
   const t = frame / comp.fps;
+  if (steps.length) markStep(t);
   $('time').textContent = `${t.toFixed(2).padStart(5, '0')} s · frame ${String(frame).padStart(4, '0')} / ${last}`;
 }
 

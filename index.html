@@ -19,9 +19,19 @@
       main { min-height: 0; display: grid; place-items: center; padding: 20px; }
       canvas { max-width: 100%; max-height: 100%; border-radius: 6px; box-shadow: 0 20px 80px #000a, 0 0 0 1px var(--line); background: #000; }
       footer { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 14px; padding: 12px 16px; border-top: 1px solid var(--line); background: var(--panel); }
-      #play { width: 44px; height: 34px; font-size: 14px; }
-      #seek { width: 100%; accent-color: var(--accent); }
-      #time { color: var(--dim); min-width: 210px; text-align: right; font-variant-numeric: tabular-nums; }
+      #steps { grid-column: 2; grid-row: 2; display: none; gap: 2px; height: 22px; padding: 0 8px; }
+      #steps s { flex: var(--w) 0 0; }
+      #steps.on { display: flex; }
+      #steps i { flex: var(--w) 0 0; min-width: 2px; background: #1c2036; border-radius: 3px; cursor: pointer; position: relative; overflow: hidden; font: 10px/22px ui-monospace, Menlo, monospace; color: var(--dim); padding-left: 5px; white-space: nowrap; font-style: normal; }
+      #steps i.cut { box-shadow: inset 2px 0 0 var(--accent); }
+      #steps i:hover { background: #262b47; color: var(--ink); }
+      #steps i.now { background: var(--accent); color: #0b0d17; }
+      #stepLabel { grid-column: 1 / -1; grid-row: 1; display: none; color: var(--dim); font-size: 12px; min-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      #stepLabel.on { display: block; }
+      #stepLabel b { color: var(--ink); font-weight: 600; }
+      #play { width: 44px; height: 34px; font-size: 14px; grid-row: 3; grid-column: 1; }
+      #seek { width: 100%; accent-color: var(--accent); grid-row: 3; grid-column: 2; }
+      #time { grid-row: 3; grid-column: 3; color: var(--dim); min-width: 210px; text-align: right; font-variant-numeric: tabular-nums; }
       #status { position: fixed; inset: 0; display: grid; place-items: center; background: var(--bg); color: var(--dim); }
       kbd { border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; color: var(--dim); }
     </style>
@@ -29,7 +39,7 @@
   <body>
     <header>
       <b>VI<span>THREE</span></b>
-      <select id="comp" title="Kompozisyon"></select>
+      <select id="comp" title="Composition"></select>
       <select id="scale" title="Preview resolution">
         <option value="0.5">½ resolution</option>
         <option value="1">Full resolution</option>
@@ -40,6 +50,8 @@
     </header>
     <main><canvas id="c"></canvas></main>
     <footer>
+      <div id="stepLabel"></div>
+      <div id="steps"></div>
       <button id="play">▶</button>
       <input id="seek" type="range" min="0" value="0" step="1" />
       <span id="time"></span>

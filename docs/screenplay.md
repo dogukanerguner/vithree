@@ -197,6 +197,7 @@ film({
 ```
 
 `compileScript(spec)` returns the timeline without rendering anything — useful for tooling and tests.
+`npm run info my-film` prints it: every step with its start time, frame range, shot and a one-line summary (`--json` for tools).
 
 ## Without `film()`
 

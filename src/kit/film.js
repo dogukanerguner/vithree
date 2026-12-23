@@ -44,6 +44,19 @@ const bump = (u) => Math.sin(Math.PI * clamp(u)); // 0→1→0
 const io = (u) => Easing.inOutCubic(clamp(u));
 
 /** Senaryoyu zaman çizelgesine çevirir. Saf veri işler; three.js gerektirmez. */
+/** Bir adımın tek satırlık özeti: zaman çizelgesi ve `vithree info` için. */
+function describeStep(step, A) {
+  const out = [];
+  if (step.title) out.push(`title "${step.title}"`);
+  for (const [k, v] of Object.entries(step)) {
+    if (!A[k]) continue;
+    const [name, arg] = Array.isArray(v) ? v : [v];
+    const detail = typeof arg === 'string' ? (name === 'say' ? ` "${arg}"` : ` ${arg}`) : arg?.to ? ` → ${Array.isArray(arg.to) ? `[${arg.to.join(', ')}]` : arg.to}` : '';
+    out.push(`${k} ${name}${detail}`);
+  }
+  return out.join(' · ') || (step.shot ? 'cut' : 'pause');
+}
+
 export function compileScript(spec) {
   const names = Object.keys(spec.cast);
   const A = {};
@@ -53,7 +66,7 @@ export function compileScript(spec) {
     A[n].pos = [...A[n].start];
     if (c.facing != null) A[n].faces.push({ t: 0, kind: 'angle', value: c.facing, body: 1 });
   });
-  const shots = [], titles = [], subtitles = [], sfx = [], marks = {};
+  const shots = [], titles = [], subtitles = [], sfx = [], marks = {}, steps = [];
   const start = spec.start ?? 0;
   let t = start + (spec.lead ?? 0.3);
   // Eşya en baştan bir oyuncunun elinde olabilir: cast: { gift: { kind: 'gift', heldBy: 'pip' } }
@@ -68,6 +81,7 @@ export function compileScript(spec) {
     for (const k of Object.keys(step)) if (!STEP_KEYS.has(k) && !A[k]) fail(si, `"${k}" is neither a step option nor a cast member (cast: ${names.join(', ')})`);
     if (step.shot && typeof step.shot === 'string' && !SHOTS[step.shot.split(':')[0]]) fail(si, `unknown shot "${step.shot}" (known: ${Object.keys(SHOTS).join(', ')})`);
     if (step.mark) marks[step.mark] = t;
+    steps.push({ index: si + 1, t, label: describeStep(step, A), shot: step.shot ? (typeof step.shot === 'string' ? step.shot : step.shot.type ?? 'full') : null });
     if (step.shot) shots.push({ t, spec: step.shot, via: step.via ?? null });
     if (step.title) { titles.push({ t, text: step.title, sub: step.sub ?? null, dur: step.for ?? 2.6 }); dur = Math.max(dur, step.for ?? 2.6); sfx.push({ t: t + 0.15, type: 'sparkle' }); }
     if (step.sfx) sfx.push({ t, type: step.sfx });
@@ -142,7 +156,8 @@ export function compileScript(spec) {
   shots[0].t = start;
   const end = t + (spec.tail ?? 1.2), duration = end - start;
   shots.forEach((s, i) => { s.t1 = shots[i + 1]?.t ?? end; });
-  return { actors: A, names, shots, titles, subtitles, sfx, marks, start, end, duration };
+  steps.forEach((s, i) => { s.t1 = steps[i + 1]?.t ?? end; });
+  return { actors: A, names, shots, titles, subtitles, sfx, marks, steps, start, end, duration };
 }
 
 const lastAngle = (a) => { let y = 0; for (const e of a.faces) if (e.kind === 'angle') y = e.value; return y; };
@@ -367,7 +382,7 @@ export function film(spec) {
   return defineComposition({
     id: spec.id, width, height, fps, bpm, durationInFrames,
     peak: spec.peak ?? 0.7, // -3 dB: konuşma ağırlıklı içerik için baş payı
-    screenplay: { scenes: parts, marks, duration },
+    screenplay: { scenes: parts, marks, duration, steps: parts.flatMap((C, i) => C.steps.map((st) => ({ ...st, scene: i + 1 }))) },
 
     async audio(ctx) {
       const band = createBand(ctx);
