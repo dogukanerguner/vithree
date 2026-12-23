@@ -46,6 +46,14 @@ check('screenplay: sahneler art arda dizilir', sp.scenes, [2, 0, 1.3, true, 'fad
 check('screenplay: ikinci sahnenin replikleri kendi zamanında', sp.lineInSecondScene, true);
 check('screenplay: eşya elde başlar, sonra bırakılır', sp.props, [true, ['a', null]]);
 
+const pr = await page.evaluate(async () => (await import('/tests/promo.test.js')).run());
+check('promo: şablon blokları üretir', pr.types, ['hero', 'feature', 'feature', 'cta']);
+check('promo: bloklar vuruşa oturur ve art arda dizilir', [pr.onBeat, pr.contiguous], [true, true]);
+check('promo: aynı içerik her formatta aynı sürede', [pr.sizes, pr.sameTiming], [[[1920, 1080], [1080, 1920]], true]);
+check('promo: bilinmeyen şablon açık hata verir', pr.err, 'Unknown template "nope"');
+const ids = await page.evaluate(async () => Object.keys((await import('/src/compositions/index.js')).compositions));
+check('promo: şablonlar ve format türevleri kayıtlı', ['product-launch', 'product-launch-reel', 'product-launch-square', 'reel', 'app-promo', 'sale'].every((i) => ids.includes(i)), true);
+
 // Aynı film, baştan kurulduğunda da aynı kareyi vermeli (senaryo → poz saf olmalı).
 const film = await page.evaluate(async () => {
   const { compositions } = await import('/src/compositions/index.js');

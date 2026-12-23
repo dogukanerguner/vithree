@@ -1,0 +1,13 @@
+{
+  "template": "reel",
+  "format": "reel",
+  "brand": { "name": "Daybreak", "colors": { "bg": ["#2a1b6b", "#7b2ff7"], "accent": "#ffd23f", "glow": "#ff7eb6", "shapes": ["#ff7eb6", "#ffd23f", "#5fd4ff"] } },
+  "kicker": "Save this",
+  "hook": ["3 habits", "for better", "mornings"],
+  "points": [
+    { "title": "Light first", "body": "Open the curtains before you open your phone." },
+    { "title": "Water, then coffee", "body": "One full glass. Your brain is mostly water." },
+    { "title": "Move for 5", "body": "Five minutes counts. Stretch, walk, dance." }
+  ],
+  "cta": { "title": "Follow for more", "button": "@daybreak.club", "handle": "new tips every morning" }
+}

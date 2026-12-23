@@ -1,0 +1,53 @@
+{
+  "template": "product-launch",
+  "formats": [
+    "wide",
+    "reel",
+    "square"
+  ],
+  "brand": {
+    "name": "FIZZ",
+    "colors": {
+      "bg": [
+        "#ff6a13",
+        "#ff9d0a"
+      ],
+      "accent": "#fff1c9",
+      "glow": "#ffe08a",
+      "shapes": [
+        "#ffd23f",
+        "#ff4d2e",
+        "#ffe9b8"
+      ],
+      "buttonText": "#d9480f"
+    }
+  },
+  "product": {
+    "kind": "can",
+    "label": "FIZZ",
+    "sub": "Sparkling mango",
+    "color": "#ff5a1f",
+    "accent": "#ffd23f"
+  },
+  "headline": "MANGO FIZZ",
+  "tagline": "Sparkling. Real fruit. Zero sugar.",
+  "features": [
+    {
+      "title": "Real mango",
+      "body": "Pressed fruit, never flavouring."
+    },
+    {
+      "title": "Zero sugar",
+      "body": "All of the sparkle. None of the crash."
+    },
+    {
+      "title": "Ice cold",
+      "body": "Best served straight from the fridge."
+    }
+  ],
+  "cta": {
+    "title": "Taste the sun",
+    "button": "Shop now",
+    "handle": "fizz.example  \u00b7  @drinkfizz"
+  }
+}

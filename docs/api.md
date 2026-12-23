@@ -92,3 +92,12 @@ Scene sequencer and post pipeline (HDR targets → transition mix → bloom → 
 | `autoScore(band, { style, bpm, duration, level })` | generated background music |
 
 Character pose: `{ x, y, z, rotY, squash, lean, tilt, headYaw, headPitch, headTilt, armL, armR, swingL, swingR, walk: { phase, amount }, topper, bulb, visible, face: { mood, blink, lookX, lookY, mouth }, emote: { char, k } }`.
+
+### Promo
+
+| | |
+| --- | --- |
+| `promo(spec)` | brand + product + template → composition. See [ads and social videos](promo.md) |
+| `TEMPLATES` | `{ name: (spec) => blocks }`; add your own |
+| `FORMATS` | `wide`, `square`, `portrait`, `reel`, `story` → `[width, height]` |
+| `createProduct({ kind, color, accent, label, sub, screens, url })` | async → `{ root, setScreen?(i) }`, 1 unit tall; kinds `can`, `bottle`, `box`, `phone`, `model` |

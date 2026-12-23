@@ -39,6 +39,19 @@ export default film({
 `npm run new filmim` şablondan yeni film açar. `size: [1080, 1920]` aynı senaryoyu dikey videoya çevirir.
 Ayrıntı: [senaryo başvurusu](docs/screenplay.md), [yol haritası](ROADMAP.md).
 
+## Reklam ve sosyal medya videoları
+
+Ürün reklamı, Instagram reel, uygulama tanıtımı ve indirim duyurusu şablonlardan çıkar: markayı, ürünü ve metni doldurursun;
+yerleşim 16:9, 1:1, 4:5 ve 9:16 için kendini yeniden kurar.
+
+```bash
+npm run new reklamim -- --template product-launch
+npm run render reklamim
+```
+
+Şablonlar: `product-launch`, `reel`, `app-promo`, `sale`. Ürünler: kutu, şişe, paket, uygulama ekranlı telefon ya da kendi glTF modelin.
+Ayrıntı: [docs/promo.md](docs/promo.md).
+
 ## Tek kural
 
 **Kompozisyon, kare numarasından piksellere giden saf bir fonksiyondur.** Saat okumak, `Math.random()`,

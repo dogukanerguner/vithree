@@ -1,0 +1,307 @@
+// Reklam ve sosyal medya videoları. Bir promo; marka, ürün ve şablondan oluşur:
+//
+//   promo({ id: 'fizz', template: 'product-launch', format: 'wide',
+//           brand: { name: 'FIZZ', colors: { bg: ['#ff7a1a', '#ffc21a'], accent: '#ffffff' } },
+//           product: { kind: 'can', label: 'FIZZ' },
+//           headline: 'MANGO FIZZ', tagline: 'Sparkling. Real fruit. Zero sugar.',
+//           features: [{ title: 'Real mango', body: 'Pressed, not flavoured.' }], cta: { title: 'Try it today', button: 'Shop now' } })
+//
+// Şablon, içerikten bir "blok" listesi üretir (hero, feature, text, stat, cta). `scenes` ile bloklar elle de yazılabilir.
+// Aynı içerik her formatta (wide 16:9, square 1:1, portrait 4:5, reel/story 9:16) yeniden yerleşir.
+import interBlack from '@fontsource/inter/files/inter-latin-900-normal.woff?url';
+import interBold from '@fontsource/inter/files/inter-latin-700-normal.woff?url';
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { defineComposition, Stage, loadFont, createOverlay, textLetters, textPlane, loadAudio, spring, clamp, lerp, smoothstep, Easing, mulberry32, beatPulse } from 'vithree';
+import { createProduct } from './products.js';
+import { createBand, autoScore } from './sound.js';
+
+const MUSIC_FILES = import.meta.glob('../../films/music/*.{mp3,wav,m4a,ogg}', { eager: true, query: '?url', import: 'default' });
+export const FORMATS = { wide: [1920, 1080], square: [1080, 1080], portrait: [1080, 1350], reel: [1080, 1920], story: [1080, 1920] };
+const DUR = { hero: 3.2, feature: 2.8, text: 2.4, stat: 2.8, cta: 3.4 };
+const io = (u) => Easing.inOutCubic(clamp(u));
+
+/** Şablonlar: içerik → blok listesi. */
+export const TEMPLATES = {
+  // Ürün reklamı: açılış → özellikler → fiyat/çağrı.
+  'product-launch': (s) => [
+    { type: 'hero', title: s.headline ?? s.brand?.name, tagline: s.tagline },
+    ...(s.features ?? []).map((f, i) => ({ type: 'feature', kicker: String(i + 1).padStart(2, '0'), ...f })),
+    { type: 'cta', ...s.cta },
+  ],
+  // Instagram reel: kanca cümlesi → maddeler → takip çağrısı. Ürün gerekmez.
+  reel: (s) => [
+    { type: 'text', kicker: s.kicker, lines: [].concat(s.hook ?? s.headline) },
+    ...(s.points ?? []).map((p, i) => ({ type: 'feature', kicker: `${i + 1} / ${s.points.length}`, ...p })),
+    { type: 'cta', ...s.cta },
+  ],
+  // Uygulama tanıtımı: telefon + ekranlar.
+  'app-promo': (s) => [
+    { type: 'hero', title: s.headline ?? s.brand?.name, tagline: s.tagline, screen: 0 },
+    ...(s.features ?? []).map((f, i) => ({ type: 'feature', kicker: f.kicker ?? 'FEATURE', screen: f.screen ?? i + 1, ...f })),
+    { type: 'cta', ...s.cta, screen: 0 },
+  ],
+  // İndirim duyurusu: büyük rakam → ayrıntı → çağrı.
+  sale: (s) => [
+    { type: 'stat', value: s.discount, label: s.headline },
+    ...(s.lines ? [{ type: 'text', kicker: s.kicker, lines: s.lines }] : []),
+    { type: 'cta', ...s.cta },
+  ],
+};
+
+/**
+ * Blok yerleşimi. Ürün: ekrandaki yeri (sx, sy: yarım ekran yüksekliği birim; size: ekran yüksekliğinin kesri).
+ * Yazı sütunu (col): öğeler yukarıdan aşağı akar; 'center' sütunu y çevresinde ortalar, 'top' y'den başlatır.
+ */
+function layout(type, a, has) {
+  const tall = a < 0.9, side = a > 1.25 && has;
+  if (type === 'hero') return { product: { sx: 0, sy: tall ? -0.02 : -0.08, size: tall ? 0.4 : a > 1.25 ? 0.56 : 0.48 },
+    title: { x: 0, y: tall ? 0.6 : 0.62, size: 0.25, align: 'center', maxW: a * 1.76 }, tagline: { x: 0, y: tall ? -0.6 : -0.78, size: tall ? 0.062 : 0.072, align: 'center', maxW: a * 1.7 } };
+  if (type === 'text' || !has) return { product: { sx: 0, sy: 0, size: 0 }, col: { x: 0, align: 'center', maxW: a * 1.7, mode: 'center', y: 0 } };
+  if (side) return { product: { sx: -0.5 * a, sy: 0, size: 0.6 }, col: { x: 0.02 * a, align: 'left', maxW: a * 0.9, mode: 'center', y: 0, scale: 1.4 } };
+  if (type === 'stat') return { product: { sx: 0, sy: -0.46, size: 0.36 }, col: { x: 0, align: 'center', maxW: a * 1.7, mode: 'center', y: 0.42 } };
+  const size = tall ? 0.36 : 0.38, sy = tall ? 0.4 : 0.42;
+  return { product: { sx: 0, sy, size }, col: { x: 0, align: 'center', maxW: a * 1.7, mode: 'top', y: sy - size - 0.05 } };
+}
+
+function buttonMesh(text, size, bg, ink, align) {
+  const c = document.createElement('canvas'), g = c.getContext('2d'), px = 120;
+  g.font = `900 ${px}px Inter, system-ui, sans-serif`;
+  const tw = g.measureText(text).width, W = Math.ceil(tw + px * 1.5), H = Math.ceil(px * 1.9);
+  c.width = W; c.height = H;
+  g.fillStyle = bg; g.beginPath(); g.roundRect(0, 0, W, H, H / 2); g.fill();
+  g.font = `900 ${px}px Inter, system-ui, sans-serif`; g.fillStyle = ink; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(text, W / 2, H / 2 + px * 0.04);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const k = (size * 1.9) / H, geo = new THREE.PlaneGeometry(W * k, H * k);
+  geo.translate(align === 'left' ? (W * k) / 2 : 0, 0, 0);
+  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
+  m.userData.width = W * k;
+  m.renderOrder = 1000;
+  return m;
+}
+
+const wrapText = (text, max) => {
+  const out = [];
+  for (const para of [].concat(text ?? [])) {
+    let line = '';
+    for (const w of String(para).split(' ')) {
+      if (line && (line + ' ' + w).length > max) { out.push(line); line = w; } else line = line ? `${line} ${w}` : w;
+    }
+    if (line) out.push(line);
+  }
+  return out;
+};
+
+export function promo(spec) {
+  const [width, height] = spec.size ?? FORMATS[spec.format ?? 'wide'] ?? FORMATS.wide, fps = spec.fps ?? 30, aspect = width / height;
+  const make = spec.scenes ? () => spec.scenes : TEMPLATES[spec.template ?? 'product-launch'];
+  if (!make) throw new Error(`Unknown template "${spec.template}" (known: ${Object.keys(TEMPLATES).join(', ')})`);
+  const music = spec.music === false ? null : typeof spec.music === 'string' ? { style: spec.music } : spec.music ?? { style: 'upbeat' };
+  const bpm = music?.bpm ?? 118, beat = 60 / bpm;
+  // Blok süreleri vuruşa yuvarlanır: kesmeler müziğe oturur.
+  let t = 0;
+  const blocks = make(spec).filter(Boolean).map((b) => {
+    const dur = Math.max(2, Math.round((b.for ?? DUR[b.type] ?? 2.6) / beat)) * beat, blk = { ...b, t0: t, t1: t + dur };
+    t += dur;
+    return blk;
+  });
+  const duration = t + 0.4, durationInFrames = Math.ceil(duration * fps);
+  const C = { bg: ['#1b1140', '#3b1d8f'], accent: '#ffd23f', text: '#ffffff', shapes: null, ...(spec.brand?.colors ?? {}) };
+  if (typeof C.bg === 'string') C.bg = [C.bg, C.bg];
+  const has = !!spec.product;
+
+  return defineComposition({
+    id: spec.id, width, height, fps, bpm, durationInFrames, peak: spec.peak ?? 0.75, promo: { blocks, duration },
+
+    async audio(ctx) {
+      const band = createBand(ctx);
+      band.buses.sfx.gain.value = spec.sfxLevel ?? 0.4;
+      if (music?.file) {
+        const url = MUSIC_FILES[`../../films/music/${music.file}`];
+        if (!url) throw new Error(`films/music/${music.file} bulunamadı`);
+        const src = ctx.createBufferSource(), g = ctx.createGain(), level = music.level ?? 0.8;
+        src.buffer = await loadAudio(ctx, url);
+        src.loop = true;
+        g.gain.setValueAtTime(0, 0); g.gain.linearRampToValueAtTime(level, 0.25);
+        g.gain.setValueAtTime(level, Math.max(0.3, duration - 1.2)); g.gain.linearRampToValueAtTime(0, duration - 0.05);
+        src.connect(g).connect(band.buses.musicLevel);
+        src.start(0, music.offset ?? 0);
+      } else if (music) autoScore(band, { style: music.style ?? 'upbeat', bpm, duration, level: music.level ?? 0.8 });
+      for (const [i, b] of blocks.entries()) {
+        if (i) band.sfx.whoosh(b.t0 - 0.22, b.t0 + 0.08, 0.22, 500, 6000);
+        band.sfx.pop(b.t0 + 0.12, 620 + (i % 3) * 90, 0.7);
+        if (b.type === 'cta' || b.type === 'stat') band.sfx.sparkle(b.t0 + 0.3, 6, 0.5);
+      }
+    },
+
+    async setup({ renderer }) {
+      await loadFont('Inter', interBlack, { weight: '900' });
+      await loadFont('Inter', interBold, { weight: '700' });
+      const rand = mulberry32(spec.seed ?? 21);
+      const scene = new THREE.Scene();
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.03).texture;
+      scene.environmentIntensity = 0.55;
+      const FOV = 30, DIST = 10, HALF = DIST * Math.tan(THREE.MathUtils.degToRad(FOV / 2));
+      const camera = new THREE.PerspectiveCamera(FOV, aspect, 0.1, 200);
+      const key = new THREE.DirectionalLight('#ffffff', 1.5);
+      key.position.set(4, 6, 8);
+      const rim = new THREE.DirectionalLight(C.accent, 0.7);
+      rim.position.set(-6, 2, -4);
+      scene.add(key, rim, new THREE.AmbientLight('#ffffff', 0.15));
+
+      // Fon: marka renklerinde yumuşak degrade + ürünün arkasında ışık.
+      const bgMat = new THREE.ShaderMaterial({
+        depthWrite: false, depthTest: false,
+        uniforms: { uA: { value: new THREE.Color(C.bg[0]) }, uB: { value: new THREE.Color(C.bg[1]) }, uGlow: { value: new THREE.Color(C.glow ?? '#ffffff') }, uPos: { value: new THREE.Vector2(0.5, 0.5) }, uAmt: { value: 0.3 }, uTime: { value: 0 }, uAspect: { value: aspect } },
+        vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy * 2.0, 1.0, 1.0); }',
+        fragmentShader: /* glsl */ `
+          varying vec2 vUv; uniform vec3 uA, uB, uGlow; uniform vec2 uPos; uniform float uAmt, uTime, uAspect;
+          void main(){
+            float k = vUv.y + 0.07 * sin(vUv.x * 3.0 + uTime * 0.35) + 0.05 * sin(vUv.x * 7.0 - uTime * 0.22);
+            vec3 col = mix(uB, uA, smoothstep(0.0, 1.0, k));
+            vec2 d = (vUv - uPos) * vec2(uAspect, 1.0);
+            col += uGlow * uAmt * exp(-dot(d, d) * 5.0);
+            gl_FragColor = vec4(col, 1.0);
+          }`,
+      });
+      const bg = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), bgMat);
+      bg.frustumCulled = false;
+      bg.renderOrder = -1000;
+      scene.add(bg);
+
+      // Süzülen şekiller: kenarlarda, ürünün arkasında.
+      const shapes = new THREE.Group();
+      scene.add(shapes);
+      const palette = (C.shapes ?? [C.accent, '#ffffff', C.bg[0]]).map((c) => new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.25, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.15 }));
+      const geos = [new THREE.SphereGeometry(0.5, 40, 28), new THREE.TorusGeometry(0.42, 0.17, 20, 56), new THREE.IcosahedronGeometry(0.52, 0), new THREE.CapsuleGeometry(0.26, 0.5, 8, 24), new THREE.TorusKnotGeometry(0.34, 0.12, 90, 14)];
+      const N = spec.shapes === false ? 0 : typeof spec.shapes === 'number' ? spec.shapes : has ? 8 : 11;
+      for (let i = 0; i < N; i++) {
+        const m = new THREE.Mesh(geos[i % geos.length], palette[i % palette.length]);
+        const ang = (i / N) * Math.PI * 2 + rand() * 0.5, r = 0.88 + rand() * 0.36; // kenarlarda: yazıların ve ürünün arkasına girmesinler
+        m.userData = { x: Math.cos(ang) * r * aspect * HALF * 1.05, y: Math.sin(ang) * r * HALF * 1.05, z: -1.5 - rand() * 5, ph: rand() * 6.28, sp: 0.3 + rand() * 0.5, s: 0.3 + rand() * 0.55 };
+        shapes.add(m);
+      }
+
+      const product = has ? await createProduct({ ...spec.product, label: spec.product.label ?? spec.brand?.name, accent: spec.product.accent ?? C.accent }) : null;
+      const pivot = new THREE.Group();
+      if (product) { pivot.add(product.root); scene.add(pivot); }
+
+      // Yazılar: her blok kendi öğelerini kurar; görünürlük ve hareket zamandan hesaplanır.
+      const overlay = createOverlay(aspect), hud = { depthTest: false, hud: true }, items = [];
+      const fit = (obj, maxW) => { const w = obj.userData.width ?? 1; if (w > maxW) obj.scale.setScalar(maxW / w); return obj; };
+      const put = (b, obj, slot, y, delay, kind) => {
+        fit(obj, slot.maxW);
+        obj.position.set(slot.x, y, 0);
+        overlay.add(obj, null);
+        items.push({ b, obj, kind, delay, y, s: obj.scale.x });
+      };
+      const F9 = (px) => `900 ${px}px Inter`, F7 = (px) => `700 ${px}px Inter`;
+      blocks.forEach((b) => {
+        const Lb = layout(b.type, aspect, has);
+        b.layout = Lb;
+        if (b.type === 'hero') {
+          if (b.title) put(b, textLetters(b.title, { font: F9(220), size: Lb.title.size, color: C.text, align: 'center', letterSpacing: -0.01, ...hud }), Lb.title, Lb.title.y, 0.1, 'letters');
+          wrapText(b.tagline, Math.max(16, Math.round(aspect * 26))).forEach((ln, i) => put(b, textPlane(ln, { font: F7(90), size: Lb.tagline.size, color: C.text, align: 'center', ...hud }), Lb.tagline, Lb.tagline.y - i * Lb.tagline.size * 1.35, 0.55 + i * 0.1, 'plane'));
+          return;
+        }
+        // Akış: öğeler sırayla alt alta dizilir; sütun sonunda ortalanır ya da üstten başlatılır.
+        const col = Lb.col, narrow = Math.min(1, col.maxW / 1.5) * (col.scale ?? 1), els = [], K = col.scale ?? 1;
+        const add = (obj, size, kind, gap = 0.36) => els.push({ obj, size, kind, gap });
+        const sT = b.type === 'text' ? 0.22 : (b.type === 'cta' ? 0.15 : 0.145) * Math.max(0.8, narrow), sB = 0.064 * Math.max(0.9, narrow);
+        const chars = (size, k) => Math.max(7, Math.floor(col.maxW / (size * k)));
+        if (b.kicker) add(textPlane(String(b.kicker).toUpperCase(), { font: F9(90), size: 0.056 * K, color: C.accent, align: col.align, letterSpacing: 0.12, ...hud }), 0.056 * K, 'plane', 0.7);
+        if (b.type === 'stat') {
+          add(textLetters(String(b.value ?? ''), { font: F9(260), size: 0.46, color: C.accent, align: col.align, letterSpacing: -0.03, ...hud }), 0.46, 'letters', 0.16);
+          if (b.label) add(textPlane(String(b.label).toUpperCase(), { font: F9(110), size: 0.075, color: C.text, align: col.align, letterSpacing: 0.04, ...hud }), 0.075, 'plane');
+        }
+        // Dizi olarak verilen satırlar bölünmez (yalnızca genişliğe sığdırılır); düz metin sarılır.
+        const titleLines = b.type === 'text' ? [].concat(b.lines ?? []) : b.title ? wrapText(b.title, chars(sT, 0.58)) : [];
+        titleLines.forEach((ln, i) => add(textLetters(ln, { font: F9(220), size: sT, color: b.type === 'text' && i % 2 ? C.accent : C.text, align: col.align, letterSpacing: -0.01, ...hud }), sT, 'letters', i === titleLines.length - 1 ? 0.5 : 0.12));
+        wrapText(b.body, chars(sB, 0.5)).slice(0, 4).forEach((ln) => add(textPlane(ln, { font: F7(90), size: sB, color: C.text, align: col.align, ...hud }), sB, 'plane', 0.45));
+        if (b.button) { if (els.length) els.at(-1).gap += 0.5; add(buttonMesh(b.button, 0.078 * K, C.accent, C.buttonText ?? C.bg[1], col.align), 0.078 * 1.9 * K, 'button', 0.5); }
+        if (b.handle) add(textPlane(b.handle, { font: F7(90), size: 0.05 * K, color: C.text, align: col.align, ...hud }), 0.05 * K, 'plane');
+        const total = els.reduce((h, e) => h + e.size * (1 + e.gap), 0) - (els.at(-1)?.size ?? 0) * (els.at(-1)?.gap ?? 0);
+        let y = col.mode === 'top' ? col.y : col.y + total / 2;
+        els.forEach((e, i) => {
+          const base = e.kind === 'button' ? y - e.size / 2 : y - e.size * 0.86;
+          put(b, e.obj, col, base, 0.06 + i * 0.11, e.kind);
+          y -= e.size * (1 + e.gap);
+        });
+      });
+
+      const stage = new Stage({ renderer, width, height, bloom: { strength: 0.07, radius: 0.5, threshold: 1.1 } });
+      const poseAt = (i) => blocks[Math.max(0, i)].layout.product;
+      const update = ({ frame }) => {
+        const time = frame / fps;
+        let i = blocks.findIndex((b) => time < b.t1);
+        if (i < 0) i = blocks.length - 1;
+        const b = blocks[i], local = time - b.t0, k = i ? io(local / 0.7) : 1;
+        const A = poseAt(i - 1), B = poseAt(i);
+        const enter = spring({ frame: frame - 2, fps, stiffness: 90, damping: 13 });
+
+        camera.position.set(0, 0, DIST - 0.35 * clamp(local / (b.t1 - b.t0)) + 0.12 * beatPulse((time * bpm) / 60, 7));
+        camera.lookAt(0, 0, 0);
+        bgMat.uniforms.uTime.value = time;
+        if (product) {
+          const sx = lerp(A.sx, B.sx, k), sy = lerp(A.sy, B.sy, k), size = lerp(A.size, B.size, k) * (i ? 1 : enter);
+          pivot.position.set(sx * HALF, sy * HALF + 0.05 * Math.sin(time * 1.6), 0);
+          pivot.scale.setScalar(Math.max(1e-4, size * 2 * HALF));
+          pivot.visible = size > 0.002;
+          // Sürekli dönüş + her blok geçişinde bir tur: geçiş, ürünün hareketiyle bağlanır.
+          const turn = (i + (i ? k : enter)) * Math.PI * 2;
+          pivot.rotation.set(0.1 + 0.04 * Math.sin(time * 0.9), product.sway ? 0.42 * Math.sin(time * 0.9) + turn : time * 0.55 + turn, product.sway ? 0.05 * Math.sin(time * 0.7) : -0.12);
+          product.setScreen?.(k > 0.5 ? b.screen ?? 0 : blocks[Math.max(0, i - 1)].screen ?? 0);
+          bgMat.uniforms.uPos.value.set(0.5 + (sx / aspect) * 0.5, 0.5 + sy * 0.5);
+          bgMat.uniforms.uAmt.value = 0.16 * Math.min(1, size * 2.2);
+        } else bgMat.uniforms.uAmt.value = 0.08;
+
+        const drift = (i + k) * 0.5;
+        for (const m of shapes.children) {
+          const u = m.userData;
+          m.position.set(u.x + Math.sin(time * u.sp + u.ph + drift) * 0.3, u.y + Math.cos(time * u.sp * 0.8 + u.ph + drift * 1.3) * 0.3, u.z);
+          m.rotation.set(time * u.sp * 0.7 + u.ph, time * u.sp * 0.5 + drift, u.ph);
+          m.scale.setScalar(u.s * (0.6 + 0.4 * spring({ frame: frame - 4 - u.ph * 3, fps, stiffness: 80, damping: 12 })));
+        }
+
+        for (const it of items) {
+          const l = time - it.b.t0 - it.delay, left = it.b.t1 - time, last = it.b === blocks.at(-1);
+          const on = time >= it.b.t0 && time < it.b.t1 + (last ? 9 : 0);
+          it.obj.visible = on && l > -0.02;
+          if (!it.obj.visible) continue;
+          const out = last ? 1 : smoothstep(0, 0.28, left);
+          if (it.kind === 'letters') {
+            for (const m of it.obj.children) {
+              const s = spring({ frame: (l - m.userData.i * 0.028) * fps, fps, stiffness: 190, damping: 13 });
+              m.position.y = (1 - s) * -0.16;
+              m.scale.setScalar(0.55 + 0.45 * s);
+              m.material.opacity = clamp(s * 1.6) * out;
+            }
+            it.obj.position.y = it.y + (1 - out) * 0.06;
+          } else {
+            const s = spring({ frame: l * fps, fps, stiffness: 150, damping: 15 });
+            it.obj.material.opacity = clamp(s * 1.4) * out;
+            it.obj.position.y = it.y - (1 - s) * 0.07 + (1 - out) * 0.05;
+            if (it.kind === 'button') it.obj.scale.setScalar(it.s * (0.7 + 0.3 * s) * (1 + 0.035 * beatPulse((time * bpm) / 60, 5)));
+          }
+        }
+        // Blok başlarında kısa bir pozlama vuruşu.
+        stage.fx.flash = i ? 0.05 * Math.exp(-local * 9) : 0;
+      };
+      stage.add({ scene, camera, update }, { from: 0, duration: durationInFrames });
+      stage.overlay = overlay;
+
+      return {
+        render(ctx) {
+          stage.fx.aberration = 0.0005;
+          stage.fx.vignette = 0.35;
+          stage.fx.grain = 0.004;
+          stage.fx.fade = Math.min(1, ctx.frame / (fps * 0.25)) * clamp((durationInFrames - 1 - ctx.frame) / (fps * 0.35));
+          stage.render(ctx);
+        },
+      };
+    },
+  });
+}

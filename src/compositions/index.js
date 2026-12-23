@@ -9,10 +9,17 @@ for (const mod of Object.values(modules)) {
   }
 }
 
-// films/ klasöründeki her JSON dosyası bir senaryodur: kod yazmadan film.
-import { film } from 'vithree/kit';
-const screenplays = import.meta.glob('../../films/*.json', { eager: true, import: 'default' });
-for (const [path, spec] of Object.entries(screenplays)) {
+// films/ ve templates/ klasörlerindeki her JSON dosyası bir videodur: kod yazmadan.
+// "template" alanı olanlar reklam/sosyal medya videosu (promo), diğerleri senaryo filmi (film).
+import { film, promo } from 'vithree/kit';
+const specs = { ...import.meta.glob('../../templates/*.json', { eager: true, import: 'default' }), ...import.meta.glob('../../films/*.json', { eager: true, import: 'default' }) };
+for (const [path, spec] of Object.entries(specs)) {
   const id = spec.id ?? path.split('/').pop().replace(/\.json$/, '');
-  try { compositions[id] = film({ ...spec, id }); } catch (e) { console.error(`films/${id}.json: ${e.message}`); }
+  try {
+    if (spec.template || spec.scenes?.[0]?.type) {
+      // "formats": ["wide", "reel", "square"] → tek dosyadan her format: ad, ad-reel, ad-square
+      const formats = spec.formats ?? [spec.format ?? 'wide'];
+      formats.forEach((format, i) => { const fid = i ? `${id}-${format}` : id; compositions[fid] = promo({ ...spec, id: fid, format }); });
+    } else compositions[id] = film({ ...spec, id });
+  } catch (e) { console.error(`${path.split('/').slice(-2).join('/')}: ${e.message}`); }
 }

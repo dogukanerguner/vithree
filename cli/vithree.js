@@ -129,6 +129,20 @@ export default defineComposition({
   },
 });
 `;
+  if (opt.template) {
+    // Şablondan reklam / sosyal medya videosu: templates/<şablon>.json → films/<ad>.json
+    const { readFile, readdir } = await import('node:fs/promises');
+    const list = (await readdir(resolve(root, 'templates'))).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5));
+    if (!list.includes(String(opt.template))) { console.error(`✖ Unknown template "${opt.template}". Available: ${list.join(', ')}`); process.exit(1); }
+    const jf = resolve(root, 'films', `${name}.json`);
+    if (await access(jf).then(() => true, () => false)) { console.error(`✖ ${jf} already exists`); process.exit(1); }
+    await mkdir(resolve(root, 'films'), { recursive: true });
+    const spec = JSON.parse(await readFile(resolve(root, 'templates', `${opt.template}.json`), 'utf8'));
+    if (typeof opt.format === 'string') { delete spec.formats; spec.format = opt.format; }
+    await writeFile(jf, JSON.stringify(spec, null, 2) + '\n');
+    console.log(`✔ films/${name}.json  (template: ${opt.template})\n\n  Edit the brand, product and text, then:\n  npm run dev                 preview in the studio\n  npm run render ${name}\n`);
+    return;
+  }
   if (opt.json) {
     // Kod yazmadan film: films/<ad>.json
     const jf = resolve(root, 'films', `${name}.json`);
@@ -186,7 +200,7 @@ async function main() {
     process.exit(0);
   }
   if (!['render', 'still'].includes(cmd)) {
-    console.log('Usage:\n  vithree voice <film> [--provider elevenlabs|say] [--force]  record the dialogue with a TTS voice\n  vithree new <name> [--json|--blank]  create a film: screenplay in JS (default), in JSON, or a blank composition\n  vithree render <composition> [--out f.mp4] [--scale 1] [--concurrency 4] [--frames a-b] [--crf 19]\n  vithree still <composition> --frame N [--out f.png] [--scale 1]');
+    console.log('Usage:\n  vithree voice <film> [--provider elevenlabs|say] [--force]  record the dialogue with a TTS voice\n  vithree new <name> [--template product-launch|reel|app-promo|sale] [--format wide|square|portrait|reel]\n  vithree new <name> [--json|--blank]  create a film: screenplay in JS (default), in JSON, or a blank composition\n  vithree render <composition> [--out f.mp4] [--scale 1] [--concurrency 4] [--frames a-b] [--crf 19]\n  vithree still <composition> --frame N [--out f.png] [--scale 1]');
     process.exit(cmd ? 1 : 0);
   }
   const scale = parseFloat(opt.scale ?? 1);

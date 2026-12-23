@@ -1,0 +1,41 @@
+{
+  "template": "sale",
+  "format": "square",
+  "brand": {
+    "name": "LUMA",
+    "colors": {
+      "bg": [
+        "#ff8fb0",
+        "#e0447e"
+      ],
+      "accent": "#fff1a8",
+      "text": "#ffffff",
+      "glow": "#ffd0e0",
+      "shapes": [
+        "#ffd23f",
+        "#ff5d8f",
+        "#ffe9f0"
+      ],
+      "buttonText": "#c2185b"
+    }
+  },
+  "product": {
+    "kind": "bottle",
+    "label": "LUMA",
+    "sub": "glow serum",
+    "color": "#fff3f7",
+    "accent": "#f6c453"
+  },
+  "discount": "-40%",
+  "headline": "Summer glow sale",
+  "kicker": "This week only",
+  "lines": [
+    "Everything",
+    "that glows"
+  ],
+  "cta": {
+    "title": "Ends Sunday",
+    "button": "Shop the sale",
+    "handle": "luma.example"
+  }
+}

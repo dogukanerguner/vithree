@@ -1,0 +1,97 @@
+# Ads and social videos
+
+`promo(spec)` from `vithree/kit` builds product ads, reels, app promos and sale announcements:
+a 3D product on a brand-coloured backdrop, kinetic type, cuts on the beat. Like films, a promo is plain data,
+so it can live in a JSON file.
+
+```bash
+npm run new my-ad -- --template product-launch      # copies the template to films/my-ad.json
+npm run dev                                         # edit the text and colours, watch it update
+npm run render my-ad
+```
+
+## Templates
+
+| Template | For | Content fields |
+| --- | --- | --- |
+| `product-launch` | a product ad: reveal → features → call to action | `headline`, `tagline`, `features: [{ title, body }]`, `cta` |
+| `reel` | an Instagram/TikTok text reel: hook → points → follow | `kicker`, `hook: [lines]`, `points: [{ title, body }]`, `cta` |
+| `app-promo` | an app: phone with screens → features → download | `headline`, `tagline`, `features: [{ kicker, title, body, screen }]`, `cta`, `product.screens` |
+| `sale` | a discount announcement | `discount`, `headline`, `kicker`, `lines`, `cta` |
+
+`cta` is `{ title, button, handle }`. Each template is a complete, renderable example in `templates/`:
+`npm run render product-launch`, `reel`, `app-promo`, `sale`.
+
+## Formats
+
+| `format` | Size | Use |
+| --- | --- | --- |
+| `wide` | 1920×1080 | YouTube, web |
+| `square` | 1080×1080 | feed posts |
+| `portrait` | 1080×1350 | feed posts (4:5) |
+| `reel`, `story` | 1080×1920 | Reels, Stories, TikTok, Shorts |
+
+The layout re-flows for every format: side by side when wide, stacked when tall. To get several at once:
+
+```json
+{ "template": "product-launch", "formats": ["wide", "reel", "square"] }
+```
+
+This registers `my-ad`, `my-ad-reel` and `my-ad-square`, all with identical timing.
+
+## Brand
+
+```json
+"brand": {
+  "name": "FIZZ",
+  "colors": {
+    "bg": ["#ff6a13", "#ff9d0a"],
+    "accent": "#fff1c9",
+    "text": "#ffffff",
+    "glow": "#ffe08a",
+    "shapes": ["#ffd23f", "#ff4d2e", "#ffe9b8"],
+    "buttonText": "#d9480f"
+  }
+}
+```
+
+`bg` is a top-to-bottom gradient, `accent` colours kickers and the button, `shapes` the floating decorations
+(`"shapes": false` on the promo removes them, a number sets how many).
+
+## Product
+
+| `kind` | Options |
+| --- | --- |
+| `can` | `label`, `sub`, `color`, `accent` |
+| `bottle` | `label`, `sub`, `color` (body), `accent` (cap) |
+| `box` | `label`, `sub`, `color`, `accent` |
+| `phone` | `screens: [{ title, value, note, heading, chart: [0..1], items: [[name, amount]], accent, accent2 }]` |
+| `model` | `url` of your own glTF/GLB (put it in `public/`); it is scaled to fit |
+
+Leave `product` out for a text-only video.
+
+## Music
+
+`"music": "upbeat"` (generated), `{ "file": "track.mp3", "level": 0.8, "offset": 0 }` for a file in `films/music/`,
+or `false`. `bpm` sets the cutting rhythm: every scene lasts a whole number of beats.
+
+## Your own structure
+
+Skip the template and write the scenes yourself:
+
+```json
+"scenes": [
+  { "type": "hero", "title": "HELLO", "tagline": "…", "for": 3 },
+  { "type": "stat", "value": "2×", "label": "faster" },
+  { "type": "text", "kicker": "New", "lines": ["Line one", "Line two"] },
+  { "type": "feature", "kicker": "01", "title": "…", "body": "…" },
+  { "type": "cta", "title": "…", "button": "…", "handle": "…" }
+]
+```
+
+In JavaScript, `promo()` returns a composition like any other, and `TEMPLATES` is an object you can add to:
+
+```js
+import { promo, TEMPLATES } from 'vithree/kit';
+TEMPLATES['my-format'] = (spec) => [{ type: 'hero', title: spec.headline }, { type: 'cta', ...spec.cta }];
+```

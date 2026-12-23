@@ -8,6 +8,7 @@ vithree is built in three layers. Each one is usable alone, and each higher laye
 | Layer | You write | Status |
 | --- | --- | --- |
 | **Screenplay** — `film()` | a cast and a list of steps | working: 3 character kinds, 3 props, 3 sets, 29 actions, 7 shot types, multi-location films, JSON screenplays with a schema, auto score, vertical re-framing |
+| **Promo** — `promo()` | a brand, a product and copy | working: 4 templates, 5 product kinds, 4 formats from one file, beat-cut scenes |
 | **Toolkit** — `vithree`, `vithree/kit` | characters, keyframes, shots, sound | working: toon shading, outlines, tracks, speech + lip sync, subtitles, glTF actors, instruments |
 | **Engine** — runtime + renderer | any three.js scene as a function of the frame | working: parallel deterministic rendering to mp4, audio synthesis and analysis, studio |
 
@@ -19,6 +20,11 @@ vithree is built in three layers. Each one is usable alone, and each higher laye
 - Narration and title-card-only scenes; per-scene music mood.
 - Camera language: over-the-shoulder, tracking, whip pan, rack focus (depth of field), shake on impacts.
 - A `vithree write "<idea>"` command that asks a language model for a screenplay and validates it against the schema.
+
+**Promo**
+- More templates: testimonial, before/after, countdown, carousel, logo sting, event invite.
+- Product images and logos (PNG/SVG) as first-class content; video clips as textures.
+- Brand kits (colours, fonts, logo) shared across videos; a JSON schema for promos.
 
 **Characters**
 - More kinds (humanoid, quadruped, bird), accessories, and a parametric face rig with visemes.

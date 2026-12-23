@@ -82,6 +82,34 @@ Films can span several locations and use props that characters pick up and hand 
 
 → **[Screenplay reference](docs/screenplay.md)**
 
+## Ads and social videos
+
+Product ads, Instagram reels, app promos and sale posts come from templates. Fill in a brand, a product and the copy;
+the layout re-flows for 16:9, 1:1, 4:5 and 9:16.
+
+```bash
+npm run new my-ad -- --template product-launch
+npm run render my-ad
+```
+
+```json
+{
+  "template": "product-launch",
+  "formats": ["wide", "reel", "square"],
+  "brand": { "name": "FIZZ", "colors": { "bg": ["#ff6a13", "#ff9d0a"], "accent": "#fff1c9" } },
+  "product": { "kind": "can", "label": "FIZZ", "sub": "Sparkling mango" },
+  "headline": "MANGO FIZZ",
+  "tagline": "Sparkling. Real fruit. Zero sugar.",
+  "features": [{ "title": "Real mango", "body": "Pressed fruit, never flavouring." }],
+  "cta": { "title": "Taste the sun", "button": "Shop now", "handle": "@drinkfizz" }
+}
+```
+
+<p align="center"><img src="docs/media/promo-stills.jpg" width="100%" alt="Templates: product launch (wide and reel), app promo, text reel, sale" /></p>
+
+Templates: `product-launch`, `reel`, `app-promo`, `sale`. Products: can, bottle, box, phone with app screens, or your own glTF model.
+The brands in the examples are made up. → **[Ads and social videos](docs/promo.md)**
+
 ## The one rule
 
 **A composition is a pure function from a frame number to pixels.** No clocks, no `Math.random()`, no state carried
@@ -186,6 +214,7 @@ On an Apple M5, the 40-second 1080p60 short (2,400 frames) renders in about 45 s
 ## CLI
 
 ```bash
+vithree new    <name> [--template product-launch|reel|app-promo|sale] [--format reel]
 vithree new    <name> [--json | --blank]
 vithree voice  <film> [--provider elevenlabs | say] [--force]
 vithree render <composition> [--out out/x.mp4] [--scale 0.5] [--concurrency 4]
@@ -199,6 +228,7 @@ npm test                     # seek-accuracy and determinism checks in headless 
 
 - [Getting started](docs/getting-started.md) — your first composition, the studio, rendering
 - [Screenplay reference](docs/screenplay.md) — `film()`: cast, actions, shots, sets, music
+- [Ads and social videos](docs/promo.md) — `promo()`: templates, formats, brand, products
 - [Cartoon guide](docs/cartoon-guide.md) — building characters, shots, dialogue and music by hand
 - [Roadmap](ROADMAP.md) — where this is going
 - [API reference](docs/api.md) — everything exported from `vithree`
