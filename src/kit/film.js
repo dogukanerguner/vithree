@@ -14,6 +14,9 @@
 // Senaryo düz veridir (JSON olabilir); derleyici ondan saf "zaman → poz" fonksiyonları üretir.
 import interBlack from '@fontsource/inter/files/inter-latin-900-normal.woff?url';
 import interBold from '@fontsource/inter/files/inter-latin-700-normal.woff?url';
+// latin-ext covers Turkish and other European letters (İ, ş, ğ, ı, ő, ł…); without it they fall back to a serif font.
+import interBlackExt from '@fontsource/inter/files/inter-latin-ext-900-normal.woff?url';
+import interBoldExt from '@fontsource/inter/files/inter-latin-ext-700-normal.woff?url';
 import * as THREE from 'three';
 import { defineComposition, Stage, loadFont, createOverlay, Subtitles, textLetters, textPlane, speech, recorded, loadAudio, spring, clamp, lerp, smoothstep, Easing, hash1 } from 'vithree';
 import { createCharacter } from './character.js';
@@ -451,6 +454,8 @@ export function film(spec) {
     async setup({ renderer }) {
       await loadFont('Inter', interBlack, { weight: '900' });
       await loadFont('Inter', interBold, { weight: '700' });
+      await loadFont('Inter', interBlackExt, { weight: '900', unicodeRange: 'U+0100-02AF, U+0304, U+0308, U+0329, U+1E00-1E9F, U+1EF2-1EFF, U+20A0-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF' });
+      await loadFont('Inter', interBoldExt, { weight: '700', unicodeRange: 'U+0100-02AF, U+0304, U+0308, U+0329, U+1E00-1E9F, U+1EF2-1EFF, U+20A0-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF' });
       const aspect = width / height;
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFShadowMap;
