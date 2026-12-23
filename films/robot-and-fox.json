@@ -2,6 +2,7 @@
   "$schema": "../docs/screenplay.schema.json",
   "set": "meadow",
   "music": "playful",
+  "dof": true,
   "cast": {
     "rex": { "kind": "model", "model": "robot", "at": [-3.5, 0.2], "label": "REX", "labelColor": "#ffd23f", "voice": { "pitch": 260, "rate": 10 } },
     "fox": { "kind": "model", "model": "fox", "at": [5.5, -0.4], "hidden": true },

@@ -50,6 +50,8 @@ export default defineComposition({
       camera.position.set(Math.sin(ang) * dist, h, Math.cos(ang) * dist);
       target.set(0, 2.2 + 1.2 * e, 0);
       camera.lookAt(target);
+      const fd = camera.position.distanceTo(target);
+      stage.fx.dof = { focus: Math.max(2, fd - 2.6), range: fd * 0.8, max: 10 };   // dar netlik alanı: minyatür fotoğrafı etkisi
     } }, { from: 0, duration: FPS * SECONDS });
 
     const overlay = createOverlay(aspect);

@@ -40,7 +40,9 @@ Scene sequencer and post pipeline (HDR targets → transition mix → bloom → 
 
 - `stage.add(scene, { from, duration, transition })` — `scene` is `{ scene, camera, update(ctx) }`; `transition` is `{ type: 'fade' | 'glitch' | 'zoom', frames }`, centred on `from`.
 - `stage.overlay = { scene, camera, update?(ctx) }` — drawn on top of the mix.
-- `stage.fx` — `{ bloom, aberration, vignette, grain, flash, fade }`, set per frame.
+- `stage.fx` — `{ bloom, aberration, vignette, grain, flash, fade, dof }`, set per frame.
+- `stage.fx.dof = { focus, range, max }` — depth of field for perspective cameras: `focus` is the sharp distance in scene units,
+  `range` the distance over which blur grows to `max` pixels (at 1080p). `null` turns it off. Titles and subtitles stay sharp.
 - `stage.render(ctx)`.
 
 `update(ctx)` gets the composition context with `frame` local to the scene, plus `globalFrame`, `duration`, `progress`, `localBeat`.

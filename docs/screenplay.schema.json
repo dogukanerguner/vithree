@@ -261,6 +261,13 @@
         "water-lilies"
       ],
       "description": "A painter-inspired art direction: brushwork or paper texture, typography and finish. Picks the set of the same name unless `set` says otherwise."
+    },
+    "dof": {
+      "description": "Depth of field: in close, medium and over-the-shoulder shots the background goes soft. true, or a number to scale the blur (1 = default).",
+      "type": [
+        "boolean",
+        "number"
+      ]
     }
   },
   "$defs": {

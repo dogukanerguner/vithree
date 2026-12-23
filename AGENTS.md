@@ -55,6 +55,7 @@ Screenplay mistakes are reported with the step they are in, e.g.
 - `high` looks down and hides the sky; prefer `wide` when the sky matters (night scenes).
 - Character kinds: `robot`, `critter`, `blob`, `kid`, `bird`, and `model` for rigged glTF characters (`"model": "robot"` or `"fox"`). Tell kids apart with `hair`, `hairColor`, `skin`, `hat` and shirt `color`.
 - `"look"` changes the whole art direction: `starry-night`, `great-wave`, `composition`, `gold-leaf`, `water-lilies` (see docs/screenplay.md → Looks). Choose cast colours to match it.
+- `"dof": true` softens the background in `close`, `medium` and `over` shots.
 - Only use actions, shots, kinds and sets that the reference lists. There is nothing hidden.
 - Characters speak in a synthesized voice by default, so a film works with no API key and no assets.
 

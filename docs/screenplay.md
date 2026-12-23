@@ -96,6 +96,11 @@ For manual control pass an object: `{ type: 'full', on: ['pip'], az: 25, elev: 1
 
 Sets: `'meadow'`, `'night'`, `'studio'`. Each preset is already dressed with trees, rocks and flowers.
 
+## Depth of field
+
+`"dof": true` at the top level keeps the focus on the actor in `close`, `medium` and `over` shots and lets the
+background go soft; wide and group shots stay sharp. A number scales the blur (`"dof": 1.5`).
+
 ## Rigged characters
 
 `kind: 'model'` puts a skinned glTF character in the cast. It walks, runs and acts with its own animation clips,

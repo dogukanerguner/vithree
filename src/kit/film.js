@@ -323,6 +323,7 @@ function parseShot(s, names) {
   return { ...base, type, on: who ? who.split(',') : base.frame === 'all' ? names : base.frame === 'one' ? names.slice(0, 1) : names };
 }
 
+const _v = new THREE.Vector3();
 function aimCamera(cam, shot, C, heights, t, aspect) {
   const u = clamp((t - shot.t) / Math.max(0.01, shot.t1 - shot.t)), tan = Math.tan(THREE.MathUtils.degToRad(shot.fov) / 2);
   const P = shot.on.filter((n) => C.actors[n]).map((n) => ({ ...locate(C.actors[n], t), h: heights[n] }));
@@ -337,6 +338,7 @@ function aimCamera(cam, shot, C, heights, t, aspect) {
     cam.fov = shot.fov;
     cam.position.set(a.x + ux * back - uz * side * off, a.h * 1.06, a.z + uz * back + ux * side * off);
     cam.lookAt(b.x, b.h * 0.62, b.z);
+    cam.userData.focus = cam.position.distanceTo(_v.set(b.x, b.h * 0.62, b.z)); cam.userData.tight = true;
     shakeCamera(cam, C, t);
     cam.updateProjectionMatrix();
     return;
@@ -360,6 +362,7 @@ function aimCamera(cam, shot, C, heights, t, aspect) {
   cam.fov = shot.fov;
   cam.position.set(cx + Math.sin(az) * Math.cos(el) * dist, Math.max(0.15, cy + Math.sin(el) * dist), cz + Math.cos(az) * Math.cos(el) * dist);
   cam.lookAt(cx, cy, cz);
+  cam.userData.focus = dist; cam.userData.tight = shot.frame === 'one';
   shakeCamera(cam, C, t);
   cam.updateProjectionMatrix();
 }
@@ -501,7 +504,10 @@ export function film(spec) {
           const shot = { ...parseShot(s.spec, people.length ? [...people, ...loose] : C.names), t: s.t, t1: s.t1 };
           const camera = new THREE.PerspectiveCamera(shot.fov, aspect, 0.1, 1000);
           const via = k === 0 ? C.via : s.via;
-          stage.add({ scene: set.scene, camera, update: (ctx) => { const t = ctx.globalFrame / fps; apply(t); aimCamera(camera, shot, C, heights, t, aspect); } },
+          stage.add({ scene: set.scene, camera, update: (ctx) => { const t = ctx.globalFrame / fps; apply(t); aimCamera(camera, shot, C, heights, t, aspect);
+            // "dof": yakın ve omuz üstü çekimlerde odak oyuncuda kalır, arka plan yumuşar; geniş çekimler net kalır.
+            const k = spec.dof === true ? 1 : +spec.dof || 0, fd = camera.userData.focus;
+            stage.fx.dof = k && camera.userData.tight ? { focus: fd, range: fd * 1.5, max: 9 * k } : null; } },
             { from: Math.round(s.t * fps), duration: Math.round((s.t1 - s.t) * fps), transition: via ? { type: via, frames: Math.round(fps * 0.7) } : null });
         });
       }

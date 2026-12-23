@@ -88,6 +88,9 @@ export default defineComposition({
         aim(camera, k, t);
         camera.position.y = Math.max(camera.position.y, terrainHeight(camera.position.x, camera.position.z) + 0.5, 0.45);
         camera.lookAt(look);
+        // Odak tilkide: yakın çekimlerde arka plan yumuşar, vinç yükselirken netlik bütün vadiye yayılır.
+        const fd = camera.position.distanceTo(F);
+        stage.fx.dof = { focus: fd, range: fd * 1.6, max: to === SECONDS ? 9 * (1 - smoothstep(0, 0.5, k)) : 10 };
       } }, { from: Math.round(from * FPS), duration: Math.round((to - from) * FPS) });
     };
     // 1 · Gölün üstünden yan takip
