@@ -1,0 +1,112 @@
+# Screenplay reference
+
+`film(spec)` from `vithree/kit` turns a description into a composition.
+
+```js
+film({
+  id: 'my-film',
+  size: [1920, 1080],      // [1080, 1920] for vertical; shots re-frame themselves
+  fps: 30,
+  set: 'meadow',           // or { preset: 'night', props: [{ type: 'tree', at: [3, -2], scale: 1.4 }] }
+  music: 'playful',        // 'playful' | 'gentle' | 'upbeat' | false | { style, bpm, level }
+  subtitles: true,
+  cast: { … },
+  script: [ … ],
+})
+```
+
+## Cast
+
+```js
+cast: {
+  pip: {
+    kind: 'critter',            // 'robot' | 'critter' | 'blob'
+    color: '#ff9ec2',           // body
+    accent: '#ff6b8a',          // feet, details
+    ears: 'bunny',              // critter/blob: 'bunny' | 'bear' | 'cat' | 'none'
+    scale: 1,
+    at: [-3, 0],                // [x, z] on the ground; the camera looks from +z
+    facing: 0,                  // radians; 0 faces the camera
+    hidden: false,              // start off-stage; reveal with 'show'
+    voice: { pitch: 460, rate: 12, wave: 'triangle' },
+    label: 'PIP', labelColor: '#ff9ec2',   // subtitle speaker tag
+  },
+}
+```
+
+## Script
+
+The script is a list of **steps**, played one after another. A step lasts as long as its longest action,
+or exactly `for` seconds if you set it. Everything inside one step starts at the same moment.
+
+```js
+{ shot: 'close:pip', pip: ['say', 'Hello!'], bolt: ['look', 'pip'] }
+```
+
+| Step key | Meaning |
+| --- | --- |
+| `<actor>: action` | an action, as `'name'` or `['name', argument]` |
+| `shot` | cut to a new camera set-up at the start of the step |
+| `via` | transition into that shot: `'fade'`, `'zoom'`, `'glitch'` |
+| `title`, `sub` | a title card over the picture for the length of the step |
+| `for` | force the step's length, in seconds |
+| `gap` | extra pause after the step |
+| `sfx` | `'sparkle'`, `'pop'`, `'impact'`, `'whoosh'` at the start of the step |
+
+### Actions
+
+| Action | Argument | Notes |
+| --- | --- | --- |
+| `say` | text | synthesized voice, lip sync and a subtitle; the step waits for the line to finish |
+| `walk`, `run` | `{ to: [x, z], for?, then? }` | footsteps included; afterwards the actor turns to the camera, or to `then` |
+| `look` | actor name, `[x, z]`, an angle, or nothing (the camera) | body turns a little, the head does the rest, so faces stay readable |
+| `mood` | `'normal'`, `'happy'`, `'sad'`, `'wow'`, `'angry'` | stays until changed |
+| `jump`, `hop` | height (optional) | anticipation, squash and stretch, landing |
+| `wave`, `nod`, `shake`, `bow`, `spin` | — | |
+| `cheer`, `surprise`, `sad` | — | compound reactions with their own sound |
+| `dance` | `{ for: seconds }` | on the beat of the music |
+| `emote` | `'!'`, `'?'`, `'♥'`, `'♪'` … | a bubble above the head |
+| `show`, `hide` | — | |
+
+### Shots
+
+`'type'` or `'type:actor,actor'`. Without names, group shots frame the whole cast.
+
+| Shot | Framing |
+| --- | --- |
+| `wide`, `high` | everyone, with room around them |
+| `two`, `full` | the named actors, head to toe |
+| `medium`, `close` | one actor; the camera drifts toward the side they are facing |
+| `low` | hero angle from below |
+
+Every shot has a slow push-in, follows its subjects, and adapts its distance to the aspect ratio.
+For manual control pass an object: `{ type: 'full', on: ['pip'], az: 25, elev: 12, fov: 40, zoom: 0.9 }`.
+
+## Extending a film
+
+```js
+film({
+  …,
+  // add your own three.js objects; update(t) must be a pure function of time
+  setup({ scene, chars, set }) {
+    const balloon = makeBalloon();
+    scene.add(balloon);
+    return { update(t) { balloon.position.y = 2 + Math.sin(t) * 0.2; } };
+  },
+  // add your own sounds; `screenplay.marks` holds the time of every step with `mark: 'name'`
+  audio(band, screenplay) { band.sfx.impact(screenplay.marks.boom); },
+});
+```
+
+`compileScript(spec)` returns the timeline without rendering anything — useful for tooling and tests.
+
+## Without `film()`
+
+The building blocks are exported on their own:
+
+```js
+import { createCharacter, createSet, createBand, autoScore } from 'vithree/kit';
+
+const pip = createCharacter({ kind: 'critter', color: '#ff9ec2' });
+pip.apply({ x: 1, rotY: 0.3, squash: 1.1, armL: 2.4, face: { mood: 'happy', mouth: 0.6 }, emote: { char: '♥', k: 1 } });
+```

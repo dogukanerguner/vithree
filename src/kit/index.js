@@ -1,0 +1,5 @@
+// vithree/kit — hazır karakterler, dekorlar, ses ve senaryodan film derleyicisi.
+export * from './character.js';
+export * from './sets.js';
+export * from './sound.js';
+export * from './film.js';

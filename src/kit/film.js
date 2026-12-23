@@ -1,0 +1,357 @@
+// Senaryodan filme. Bir film; oyuncu kadrosu, dekor ve adım adım yazılmış bir senaryodur:
+//
+//   export default film({
+//     id: 'hello-film', set: 'meadow',
+//     cast: { pip: { kind: 'critter', color: '#ff8fb3', at: [-3, 0] }, bolt: { kind: 'robot', at: [1.2, 0] } },
+//     script: [
+//       { shot: 'wide', title: 'HELLO', for: 2 },
+//       { pip: ['walk', { to: [-0.4, 0] }] },
+//       { shot: 'close:bolt', bolt: ['say', 'Oh! Hi there.'], pip: ['look', 'bolt'] },
+//     ],
+//   });
+//
+// Her adım, içindeki en uzun eylem kadar sürer (ya da `for` saniye). Aynı adımdaki eylemler birlikte başlar.
+// Senaryo düz veridir (JSON olabilir); derleyici ondan saf "zaman → poz" fonksiyonları üretir.
+import interBlack from '@fontsource/inter/files/inter-latin-900-normal.woff?url';
+import interBold from '@fontsource/inter/files/inter-latin-700-normal.woff?url';
+import * as THREE from 'three';
+import { defineComposition, Stage, loadFont, createOverlay, Subtitles, textLetters, textPlane, speech, spring, clamp, lerp, smoothstep, Easing, hash1 } from 'vithree';
+import { createCharacter } from './character.js';
+import { createSet } from './sets.js';
+import { createBand, autoScore } from './sound.js';
+
+const WALK_SPEED = 1.7; // birim/sn
+const STRIDE = 3.4; // radyan/birim
+const DUR = { jump: 0.85, hop: 0.45, wave: 1.4, nod: 0.9, shake: 1.0, spin: 0.9, cheer: 1.5, emote: 1.3, surprise: 1.0, dance: 2.4, sad: 1.6, bow: 1.2, look: 0, mood: 0, face: 0, hide: 0, show: 0, pause: 0.5 };
+const INSTANT = new Set(['look', 'mood', 'face', 'hide', 'show']);
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const bump = (u) => Math.sin(Math.PI * clamp(u)); // 0→1→0
+const io = (u) => Easing.inOutCubic(clamp(u));
+
+/** Senaryoyu zaman çizelgesine çevirir. Saf veri işler; three.js gerektirmez. */
+export function compileScript(spec) {
+  const names = Object.keys(spec.cast);
+  const A = {};
+  names.forEach((n, i) => {
+    const c = spec.cast[n];
+    A[n] = { name: n, spec: c, seed: i * 1.7 + 0.3, start: c.at ?? [i * 1.5 - (names.length - 1) * 0.75, 0], moves: [], faces: [], moods: [[0, c.mood ?? 'normal']], acts: [], lines: [], vis: [[0, c.hidden ? 0 : 1]], pos: null };
+    A[n].pos = [...A[n].start];
+    if (c.facing != null) A[n].faces.push({ t: 0, kind: 'angle', value: c.facing, body: 1 });
+  });
+  const shots = [], titles = [], subtitles = [], sfx = [], marks = {};
+  let t = spec.lead ?? 0.3;
+
+  for (const step of spec.script) {
+    let dur = 0;
+    if (step.mark) marks[step.mark] = t;
+    if (step.shot) shots.push({ t, spec: step.shot, via: step.via ?? null });
+    if (step.title) { titles.push({ t, text: step.title, sub: step.sub ?? null, dur: step.for ?? 2.6 }); dur = Math.max(dur, step.for ?? 2.6); sfx.push({ t: t + 0.15, type: 'sparkle' }); }
+    if (step.sfx) sfx.push({ t, type: step.sfx });
+
+    for (const n of names) {
+      if (!(n in step)) continue;
+      const a = A[n], raw = step[n];
+      const [type, arg] = Array.isArray(raw) ? raw : [raw, undefined];
+      if (type === 'say') {
+        const v = a.spec.voice ?? {};
+        const line = speech(arg, { at: t + 0.08, pitch: v.pitch ?? (a.spec.kind === 'robot' ? 250 : 460), rate: v.rate ?? 12, wave: v.wave ?? (a.spec.kind === 'robot' ? 'square' : 'triangle'), gain: v.gain ?? (a.spec.kind === 'robot' ? 0.13 : 0.22) });
+        a.lines.push(line);
+        subtitles.push({ t0: t, t1: line.end + 0.45, text: arg, speaker: a.spec.label ?? n.toUpperCase(), color: a.spec.labelColor ?? a.spec.color ?? '#5fd4ff' });
+        dur = Math.max(dur, line.end - t + 0.3);
+      } else if (type === 'walk' || type === 'run') {
+        const to = arg.to, d = Math.hypot(to[0] - a.pos[0], to[1] - a.pos[1]);
+        const len = arg.for ?? Math.max(0.4, d / (WALK_SPEED * (type === 'run' ? 2 : 1)));
+        a.moves.push({ t0: t, t1: t + len, from: [...a.pos], to: [...to], dist: d });
+        a.faces.push({ t, kind: 'angle', value: Math.atan2(to[0] - a.pos[0], to[1] - a.pos[1]), body: 1 });
+        // Yürüyüş bitince oyuncu kameraya (ya da `then` hedefine) döner: yüz hep okunur kalsın.
+        a.faces.push({ t: t + len - 0.2, ...faceEvent(arg.then) });
+        const n2 = Math.max(1, Math.round((d * STRIDE) / Math.PI));
+        for (let k = 0; k < n2; k++) sfx.push({ t: t + ((k + 0.5) / n2) * len, type: 'step' });
+        a.pos = [...to];
+        dur = Math.max(dur, len);
+      } else if (type === 'look') a.faces.push({ t, ...faceEvent(arg) });
+      else if (type === 'mood') a.moods.push([t, arg]);
+      else if (type === 'hide' || type === 'show') a.vis.push([t, type === 'show' ? 1 : 0]);
+      else {
+        const len = (typeof arg === 'object' && arg?.for) || DUR[type] || 1;
+        a.acts.push({ t0: t, t1: t + len, type, arg });
+        if (type === 'jump') sfx.push({ t: t + len * 0.2, type: 'boing' }, { t: t + len * 0.84, type: 'thud' });
+        if (type === 'hop') sfx.push({ t: t + 0.05, type: 'boing', hi: 1 });
+        if (type === 'emote' || type === 'surprise') sfx.push({ t: t + 0.04, type: 'pop' });
+        if (type === 'spin') sfx.push({ t, type: 'whoosh', len });
+        if (type === 'cheer') sfx.push({ t: t + 0.1, type: 'sparkle' });
+        if (type === 'sad') sfx.push({ t: t + 0.1, type: 'slide', len: Math.min(len, 1.1) });
+        dur = Math.max(dur, len);
+      }
+    }
+    if (step.for != null) dur = step.for;
+    t += dur + (step.gap ?? 0);
+  }
+  if (!shots.length || shots[0].t > 0) shots.unshift({ t: 0, spec: 'wide', via: null });
+  shots[0].t = 0;
+  const duration = t + (spec.tail ?? 1.2);
+  shots.forEach((s, i) => { s.t1 = shots[i + 1]?.t ?? duration; });
+  return { actors: A, names, shots, titles, subtitles, sfx, marks, duration };
+}
+
+function faceEvent(v) {
+  if (typeof v === 'number') return { kind: 'angle', value: v, body: 1 };
+  if (Array.isArray(v)) return { kind: 'point', value: v, body: 0.32 };
+  if (v === 'camera' || v == null) return { kind: 'angle', value: 0, body: 1 };
+  // Sahne kuralı: oyuncu muhatabına tam dönmez, kameraya "çalar" (gövde %32, gerisi baş).
+  return { kind: 'actor', value: v, body: 0.32 };
+}
+
+/** Oyuncunun zemindeki konumu ve yürüyüş durumu. */
+function locate(a, t) {
+  let x = a.start[0], z = a.start[1], phase = 0, amount = 0;
+  for (const m of a.moves) {
+    if (t < m.t0) break;
+    const u = clamp((t - m.t0) / (m.t1 - m.t0)), e = u * u * (3 - 2 * u) * 0.5 + u * 0.5; // hafif yumuşatılmış doğrusal
+    x = lerp(m.from[0], m.to[0], e); z = lerp(m.from[1], m.to[1], e);
+    phase += m.dist * e * STRIDE;
+    if (u < 1) amount = smoothstep(0, 0.12, u) * (1 - smoothstep(0.9, 1, u));
+  }
+  return { x, z, phase, amount };
+}
+
+function poseOf(C, n, t, bpm) {
+  const a = C.actors[n], L = locate(a, t);
+  // Yön: olayları sırayla katla; her olay 0,4 sn'de hedefe döner.
+  let yaw = 0, head = 0;
+  for (const e of a.faces) {
+    if (t < e.t) break;
+    let target = e.value;
+    if (e.kind !== 'angle') {
+      const p = e.kind === 'actor' ? locate(C.actors[e.value], t) : { x: e.value[0], z: e.value[1] };
+      target = Math.atan2(p.x - L.x, p.z - L.z);
+    }
+    const k = io((t - e.t) / 0.4), d = wrap(target - yaw);
+    yaw += d * e.body * k;
+    head = e.body < 1 ? clamp(wrap(target - yaw), -0.45, 0.45) * k : head * (1 - k);
+  }
+  let mood = 'normal';
+  for (const [mt, m] of a.moods) if (t >= mt) mood = m;
+  let visible = 1;
+  for (const [vt, v] of a.vis) if (t >= vt) visible = v;
+  let mouth = 0;
+  for (const l of a.lines) mouth = Math.max(mouth, l.mouth(t));
+  const bl = (t + a.seed * 1.37) % 3.4;
+
+  const p = {
+    x: L.x, z: L.z, y: 0, rotY: yaw, headYaw: head, visible: !!visible,
+    walk: { phase: L.phase, amount: L.amount },
+    squash: 1 + 0.014 * Math.sin(t * 2.3 + a.seed) + mouth * 0.02,
+    headPitch: -mouth * 0.05, headTilt: 0.03 * Math.sin(t * 0.9 + a.seed * 3),
+    topper: 0.12 * Math.sin(t * 2.1 + a.seed) - L.amount * 0.25 * Math.sin(L.phase * 2),
+    armL: 0.12, armR: 0.12, swingL: 0, swingR: 0, tilt: 0, lean: L.amount * 0.08,
+    face: { mood, mouth, blink: bl < 0.13 ? bump(bl / 0.13) : 0, lookX: clamp(head * 1.2, -1, 1), lookY: 0 },
+    emote: null,
+  };
+
+  for (const act of a.acts) {
+    if (t < act.t0 || t >= act.t1) continue;
+    const u = (t - act.t0) / (act.t1 - act.t0), env = smoothstep(0, 0.15, u) * (1 - smoothstep(0.85, 1, u));
+    const arg = act.arg;
+    switch (act.type) {
+      case 'jump': case 'hop': {
+        const h = (typeof arg === 'number' ? arg : arg?.height) ?? (act.type === 'hop' ? 0.35 : 1.0);
+        const a0 = act.type === 'hop' ? 0.1 : 0.2, v = clamp((u - a0) / (0.84 - a0));
+        if (u < a0) p.squash *= 1 - 0.22 * bump(u / a0 * 0.5 + 0.0) ;
+        else if (u < 0.84) { p.y = h * 4 * v * (1 - v); p.squash *= 1 + 0.14 * (1 - Math.abs(v * 2 - 1)); p.armL = p.armR = 0.12 + 2.2 * bump(v); }
+        else p.squash *= 1 - 0.2 * bump((u - 0.84) / 0.16);
+        break;
+      }
+      case 'wave': p.rotY *= 1 - env * 0.6; p.armL = 0.12 + env * (2.45 + 0.4 * Math.sin(u * Math.PI * 7)); p.headTilt += env * 0.12; break;
+      case 'nod': p.headPitch += env * 0.3 * Math.sin(u * Math.PI * 4); break;
+      case 'shake': p.headYaw += env * 0.5 * Math.sin(u * Math.PI * 5); break;
+      case 'spin': p.rotY += Math.PI * 2 * io(u); p.y += 0.25 * bump(u); p.armL = p.armR = 0.12 + 1.3 * env; break;
+      case 'cheer': {
+        const hop = Math.abs(Math.sin(u * Math.PI * 3));
+        p.rotY *= 1 - env * 0.7; p.y += 0.3 * hop * env; p.squash *= 1 + 0.08 * hop * env; p.armL = p.armR = 0.12 + env * (2.6 + 0.2 * Math.sin(u * 30));
+        p.face.mood = 'happy';
+        break;
+      }
+      case 'surprise':
+        p.y += 0.28 * bump(Math.min(1, u * 3)); p.squash *= 1 + 0.16 * bump(Math.min(1, u * 2.2));
+        p.armL = p.armR = 0.12 + 1.1 * env; p.face.mood = 'wow';
+        p.emote = { char: '!', k: spring({ frame: (t - act.t0) * 60, fps: 60, stiffness: 260, damping: 13 }) * (1 - smoothstep(0.8, 1, u)) };
+        break;
+      case 'emote':
+        p.emote = { char: typeof arg === 'string' ? arg : arg?.char ?? '!', k: spring({ frame: (t - act.t0) * 60, fps: 60, stiffness: 260, damping: 13 }) * (1 - smoothstep(0.82, 1, u)) };
+        break;
+      case 'sad': p.lean += env * 0.22; p.headPitch += env * 0.32; p.armL = p.armR = 0.05; p.squash *= 1 - 0.05 * env; p.face.mood = 'sad'; p.face.lookY = env; break;
+      case 'bow': p.lean += 0.75 * bump(u); p.headPitch += 0.3 * bump(u); break;
+      case 'dance': {
+        const b = (t * (bpm ?? 112)) / 60, s = Math.sin(b * Math.PI);
+        p.rotY *= 1 - env; p.headYaw *= 1 - env;
+        p.y += 0.16 * Math.abs(s) * env; p.tilt += 0.16 * s * env; p.rotY += 0.3 * Math.sin(b * Math.PI * 0.5) * env;
+        p.armL = 0.12 + env * (1.5 + 1.0 * s); p.armR = 0.12 + env * (1.5 - 1.0 * s);
+        p.squash *= 1 + 0.07 * Math.abs(s) * env; p.headTilt += -0.14 * s * env; p.face.mood = 'happy';
+        break;
+      }
+    }
+  }
+  return p;
+}
+
+// ── Kamera ──
+const SHOTS = {
+  wide: { frame: 'all', pad: 2.0, fill: 1.75, fov: 34, elev: 9 },
+  high: { frame: 'all', pad: 2.4, fill: 2.0, fov: 34, elev: 34 },
+  two: { frame: 'group', pad: 1.1, fill: 1.5, fov: 30, elev: 5 },
+  full: { frame: 'group', pad: 1.3, fill: 1.55, fov: 30, elev: 5 },
+  medium: { frame: 'one', from: 0.12, to: 1.14, fov: 28, elev: 3, follow: 0.35 },
+  close: { frame: 'one', from: 0.36, to: 1.16, fov: 26, elev: 1, follow: 0.45 },
+  low: { frame: 'group', pad: 1.0, fill: 1.45, fov: 38, elev: -14 },
+};
+
+function parseShot(s, names) {
+  if (typeof s === 'object') return { ...SHOTS[s.type ?? 'full'], ...s, on: s.on ? [].concat(s.on) : names };
+  const [type, who] = s.split(':');
+  const base = SHOTS[type] ?? SHOTS.wide;
+  return { ...base, type, on: who ? who.split(',') : base.frame === 'all' ? names : base.frame === 'one' ? names.slice(0, 1) : names };
+}
+
+function aimCamera(cam, shot, C, heights, t, aspect) {
+  const u = clamp((t - shot.t) / Math.max(0.01, shot.t1 - shot.t)), tan = Math.tan(THREE.MathUtils.degToRad(shot.fov) / 2);
+  const P = shot.on.filter((n) => C.actors[n]).map((n) => ({ ...locate(C.actors[n], t), h: heights[n] }));
+  let cx = 0, cz = 0, hMax = 0;
+  for (const p of P) { cx += p.x / P.length; cz += p.z / P.length; hMax = Math.max(hMax, p.h); }
+  // Yön açısı çekim başında sabitlenir: konuşan oyuncunun yüzüne doğru hafifçe döner.
+  let az = shot.az != null ? THREE.MathUtils.degToRad(shot.az) : 0;
+  if (shot.az == null && shot.frame === 'one') az = clamp(poseYaw(C, shot.on[0], shot.t + 0.5), -1, 1) * shot.follow;
+  az += (u - 0.5) * 0.05;
+  const el = THREE.MathUtils.degToRad(shot.elev);
+  let cy, dist;
+  if (shot.frame === 'one') {
+    cy = hMax * (shot.from + shot.to) / 2;
+    const H = hMax * (shot.to - shot.from) * 1.3;
+    dist = Math.max(H / 2 / tan, (hMax * 0.95) / 2 / (tan * aspect));
+  } else {
+    let w = 0;
+    for (const p of P) w = Math.max(w, Math.abs((p.x - cx) * Math.cos(az) - (p.z - cz) * Math.sin(az)));
+    cy = hMax * (shot.elev < 0 ? 0.62 : 0.56);
+    dist = Math.max((hMax * shot.fill) / 2 / tan, (w * 2 + shot.pad * 2 * Math.min(1, aspect)) / 2 / (tan * aspect));
+  }
+  dist *= (shot.zoom ?? 1) * (1 - 0.045 * u); // her çekimde belli belirsiz bir yaklaşma
+  cam.fov = shot.fov;
+  cam.position.set(cx + Math.sin(az) * Math.cos(el) * dist, Math.max(0.15, cy + Math.sin(el) * dist), cz + Math.cos(az) * Math.cos(el) * dist);
+  cam.lookAt(cx, cy, cz);
+  cam.updateProjectionMatrix();
+}
+const poseYaw = (C, n, t) => poseOf(C, n, t).rotY;
+
+/**
+ * Senaryodan bir kompozisyon üretir.
+ * spec: { id, size: [w, h], fps, set, cast, script, music: 'playful' | 'gentle' | 'upbeat' | false | { style, bpm, level },
+ *         subtitles: true, lead, tail }
+ */
+export function film(spec) {
+  const [width, height] = spec.size ?? [1920, 1080], fps = spec.fps ?? 30;
+  const C = compileScript(spec);
+  const music = spec.music === false ? null : typeof spec.music === 'string' ? { style: spec.music } : spec.music ?? { style: 'playful' };
+  const bpm = music?.bpm ?? 112;
+  const durationInFrames = Math.ceil(C.duration * fps);
+
+  return defineComposition({
+    id: spec.id, width, height, fps, bpm, durationInFrames,
+    screenplay: C,
+
+    audio(ctx) {
+      const band = createBand(ctx);
+      if (music) autoScore(band, { style: music.style ?? 'playful', bpm, duration: C.duration, level: music.level ?? 0.75 });
+      const said = [];
+      for (const n of C.names) for (const l of C.actors[n].lines) { l.render(ctx, band.buses.voice); said.push([l.start, l.end]); }
+      band.duckMusic(said.sort((a, b) => a[0] - b[0]), 0.45);
+      for (const s of C.sfx) {
+        if (s.type === 'step') band.sfx.step(s.t, 0.8);
+        else if (s.type === 'boing') band.sfx.boing(s.t, s.hi ? 420 : 260, s.hi ? 760 : 640, s.hi ? 0.2 : 0.34);
+        else if (s.type === 'thud') band.sfx.thud(s.t);
+        else if (s.type === 'pop') band.sfx.pop(s.t);
+        else if (s.type === 'whoosh') band.sfx.whoosh(s.t, s.t + (s.len ?? 0.6), 0.25);
+        else if (s.type === 'sparkle') band.sfx.sparkle(s.t, 8, 0.6);
+        else if (s.type === 'slide') band.sfx.slide(s.t, s.t + (s.len ?? 1), 520, 260, 0.1);
+        else if (s.type === 'impact') band.sfx.impact(s.t, 0.8);
+      }
+      spec.audio?.(band, C);
+    },
+
+    async setup({ renderer }) {
+      await loadFont('Inter', interBlack, { weight: '900' });
+      await loadFont('Inter', interBold, { weight: '700' });
+      const aspect = width / height;
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFShadowMap;
+
+      const set = createSet(spec.set ?? 'meadow', { aspect });
+      const chars = {}, heights = {};
+      for (const n of C.names) {
+        chars[n] = createCharacter({ ...C.actors[n].spec, aspect });
+        heights[n] = chars[n].height;
+        set.scene.add(chars[n].root);
+      }
+      const extra = await spec.setup?.({ scene: set.scene, set, chars, renderer, screenplay: C });
+      const apply = (t) => {
+        set.update(t);
+        for (const n of C.names) chars[n].apply(poseOf(C, n, t, bpm));
+        extra?.update?.(t);
+      };
+
+      const stage = new Stage({ renderer, width, height, bloom: { strength: 0.16, radius: 0.5, threshold: 1.0 } });
+      for (const s of C.shots) {
+        const shot = { ...parseShot(s.spec, C.names), t: s.t, t1: s.t1 };
+        const camera = new THREE.PerspectiveCamera(shot.fov, aspect, 0.1, 1000);
+        stage.add({ scene: set.scene, camera, update: (ctx) => { const t = ctx.globalFrame / fps; apply(t); aimCamera(camera, shot, C, heights, t, aspect); } },
+          { from: Math.round(s.t * fps), duration: Math.round((s.t1 - s.t) * fps), transition: s.via ? { type: s.via, frames: Math.round(fps * 0.6) } : null });
+      }
+
+      const overlay = createOverlay(aspect);
+      stage.overlay = overlay;
+      const hud = { depthTest: false, hud: true }, narrow = Math.min(1, aspect / 1.2);
+      for (const T of C.titles) {
+        const f0 = T.t * fps, f1 = (T.t + T.dur) * fps;
+        const size = Math.min(0.3, (aspect * 1.7) / Math.max(4, T.text.length)) ;
+        const ink = overlay.add(textLetters(T.text, { font: '900 240px Inter', size, letterSpacing: 0.03, color: '#2b1b3a', ...hud }), null);
+        ink.position.set(size * 0.045, 0.52 - size * 0.06, -1);
+        const main = overlay.add(textLetters(T.text, { font: '900 240px Inter', size, letterSpacing: 0.03, intensity: 0.98, ...hud }), ({ frame }) => {
+          const out = 1 - smoothstep(f1 - fps * 0.4, f1, frame);
+          main.visible = frame >= f0 - 1 && frame <= f1;
+          for (const m of main.children) {
+            const s = spring({ frame: frame - f0 - m.userData.i * (fps / 20), fps, stiffness: 170, damping: 12 });
+            m.position.y = (1 - s) * -0.2;
+            m.scale.setScalar(0.6 + 0.4 * s);
+            m.material.opacity = clamp(s * 1.5) * out;
+            const k = ink.children[m.userData.i];
+            if (k) { k.position.y = m.position.y; k.scale.copy(m.scale); k.material.opacity = m.material.opacity * 0.85; }
+          }
+          ink.visible = main.visible;
+        });
+        main.position.y = 0.52;
+        if (T.sub) {
+          const subInk = overlay.add(textPlane(T.sub, { font: '700 80px Inter', size: 0.085 * narrow, color: '#2b1b3a', ...hud }), null);
+          const sub = overlay.add(textPlane(T.sub, { font: '700 80px Inter', size: 0.085 * narrow, color: '#ffffff', ...hud }), ({ frame }) => {
+            sub.material.opacity = smoothstep(f0 + fps * 0.5, f0 + fps * 0.9, frame) * (1 - smoothstep(f1 - fps * 0.4, f1, frame));
+            subInk.material.opacity = sub.material.opacity * 0.9;
+          });
+          sub.position.y = 0.52 - size * 0.8;
+          subInk.position.set(0.006, sub.position.y - 0.007, -1);
+        }
+      }
+      if (spec.subtitles !== false) {
+        const subs = new Subtitles(C.subtitles.map((s) => ({ from: Math.round(s.t0 * fps), to: Math.round(s.t1 * fps), text: s.text, speaker: s.speaker, color: s.color })), { aspect, height: 0.3 * narrow, y: aspect < 1 ? -0.62 : -0.76 });
+        overlay.add(subs, (ctx) => subs.update(ctx));
+      }
+
+      return {
+        render(ctx) {
+          stage.fx.aberration = 0.0004;
+          stage.fx.vignette = 0.4;
+          stage.fx.grain = 0.004;
+          stage.fx.fade = Math.min(1, ctx.frame / (fps * 0.4)) * clamp((durationInFrames - 2 - ctx.frame) / (fps * 0.7));
+          stage.render(ctx);
+        },
+      };
+    },
+  });
+}

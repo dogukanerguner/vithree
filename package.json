@@ -12,6 +12,7 @@
     "dev": "vite",
     "render": "node cli/vithree.js render",
     "still": "node cli/vithree.js still",
+    "new": "node cli/vithree.js new",
     "test": "node tests/run.js"
   },
   "dependencies": {

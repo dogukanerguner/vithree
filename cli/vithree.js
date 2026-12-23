@@ -73,11 +73,73 @@ class OrderedSink {
   }
 }
 
+// vithree new <ad>: senaryo şablonundan yeni bir film (ya da --blank ile boş bir kompozisyon) oluşturur.
+async function scaffold(name, opt) {
+  const { mkdir, writeFile, access } = await import('node:fs/promises');
+  if (!name || !/^[a-z0-9][a-z0-9-]*$/.test(name)) { console.error('Usage: vithree new <name>   (lowercase letters, digits and dashes)'); process.exit(1); }
+  const dir = resolve(root, 'src/compositions', name), file = resolve(dir, 'index.js');
+  if (await access(file).then(() => true, () => false)) { console.error(`✖ ${file} already exists`); process.exit(1); }
+  const title = name.replace(/-/g, ' ').toUpperCase();
+  const screenplay = `// ${name} — a film written as a screenplay. Edit the cast and the script, then:
+//   npm run dev               preview
+//   npm run render ${name}
+import { film } from 'vithree/kit';
+
+export default film({
+  id: '${name}',
+  set: 'meadow',                 // 'meadow' | 'night' | 'studio'
+  music: 'playful',              // 'playful' | 'gentle' | 'upbeat' | false
+  cast: {
+    mia: { kind: 'critter', color: '#ff9ec2', at: [-4, 0] },
+    rob: { kind: 'robot', color: '#2ec4b6', at: [1.4, 0] },
+  },
+  // Each step lasts as long as its longest action (or \`for\` seconds). Actions in one step start together.
+  script: [
+    { shot: 'wide', title: '${title}', for: 2.4 },
+    { shot: 'full:mia', mia: ['walk', { to: [-0.5, 0] }] },
+    { shot: 'two', mia: ['look', 'rob'], rob: ['look', 'mia'], for: 0.5 },
+    { mia: ['say', 'Hello there!'] },
+    { shot: 'close:rob', rob: ['say', 'Hello! Nice to meet you.'] },
+    { shot: 'wide', mia: 'cheer', rob: 'wave' },
+  ],
+});
+`;
+  const blank = `import * as THREE from 'three';
+import { defineComposition, interpolate, spring, Easing } from 'vithree';
+
+export default defineComposition({
+  id: '${name}', width: 1920, height: 1080, fps: 30, durationInFrames: 150,
+
+  setup({ renderer, width, height, fps }) {
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#101428');
+    const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 100);
+    camera.position.z = 6;
+    const cube = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.MeshNormalMaterial());
+    scene.add(cube);
+
+    return {
+      // Pure function of the frame: no clocks, no Math.random(), no state between frames.
+      render({ frame }) {
+        cube.scale.setScalar(spring({ frame, fps, stiffness: 120, damping: 9 }));
+        cube.rotation.y = interpolate(frame, [0, 150], [0, Math.PI * 2], { easing: Easing.inOutCubic });
+        renderer.render(scene, camera);
+      },
+    };
+  },
+});
+`;
+  await mkdir(dir, { recursive: true });
+  await writeFile(file, opt.blank ? blank : screenplay);
+  console.log(`✔ src/compositions/${name}/index.js\n\n  npm run dev                 preview in the studio\n  npm run render ${name}\n`);
+}
+
 async function main() {
   const { pos, opt } = parseArgs(process.argv.slice(2));
   const [cmd, compId = 'showreel'] = pos;
+  if (cmd === 'new') return scaffold(pos[1], opt);
   if (!['render', 'still'].includes(cmd)) {
-    console.log('Kullanım:\n  vithree render <kompozisyon> [--out f.mp4] [--scale 1] [--concurrency 4] [--frames a-b] [--crf 19]\n  vithree still <kompozisyon> --frame N [--out f.png] [--scale 1]');
+    console.log('Usage:\n  vithree new <name> [--blank]      create a film from a screenplay template (or a blank composition)\n  vithree render <composition> [--out f.mp4] [--scale 1] [--concurrency 4] [--frames a-b] [--crf 19]\n  vithree still <composition> --frame N [--out f.png] [--scale 1]');
     process.exit(cmd ? 1 : 0);
   }
   const scale = parseFloat(opt.scale ?? 1);

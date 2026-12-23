@@ -30,6 +30,47 @@ npm run render little-bot      # → out/little-bot.mp4  (1920×1080, 60 fps, wi
 
 Requirements: Node 20+, `ffmpeg` on your PATH, and Chrome or Chromium installed (set `CHROME_PATH` if it lives somewhere unusual).
 
+## A film is a screenplay
+
+The fastest way in: describe a cast and a script. The kit builds the characters, the set, the camera work,
+the lip-synced voices, subtitles, sound effects and a score — and you get an mp4.
+
+```js
+import { film } from 'vithree/kit';
+
+export default film({
+  id: 'first-hello',
+  set: 'meadow',
+  music: 'playful',
+  cast: {
+    pip:  { kind: 'critter', color: '#ff9ec2', at: [-5.2, 0.2] },
+    bolt: { kind: 'robot',   color: '#2ec4b6', at: [1.5, 0] },
+  },
+  script: [
+    { shot: 'wide', title: 'FIRST HELLO', for: 2.6 },
+    { shot: 'full:pip', pip: ['walk', { to: [-0.6, 0.2] }] },
+    { shot: 'two', pip: ['say', 'Um... hello?'] },
+    { shot: 'close:bolt', bolt: 'surprise' },
+    { bolt: ['say', 'Oh! A visitor!'] },
+    { shot: 'wide', pip: 'cheer', bolt: 'jump' },
+  ],
+});
+```
+
+<p align="center"><img src="docs/media/first-hello.gif" width="62%" alt="First Hello — a film compiled from a screenplay" /></p>
+<p align="center"><img src="docs/media/first-hello-stills.jpg" width="100%" alt="The same screenplay in 16:9 and 9:16" /></p>
+
+```bash
+npm run new my-film        # scaffolds src/compositions/my-film from this template
+npm run render my-film
+```
+
+The script is plain data, so it can be written by hand, generated, or produced by a language model.
+Changing `size: [1080, 1920]` re-frames every shot for vertical video. When the screenplay is not enough,
+drop down a level: everything it uses (`createCharacter`, `createSet`, `createBand`, `Stage`) is public.
+
+→ **[Screenplay reference](docs/screenplay.md)**
+
 ## The one rule
 
 **A composition is a pure function from a frame number to pixels.** No clocks, no `Math.random()`, no state carried
@@ -64,11 +105,11 @@ export default defineComposition({
 });
 ```
 
-Register it in `src/compositions/index.js` and it shows up in the studio and the CLI.
+Save it as `src/compositions/hello.js` — every composition in that folder is picked up by the studio and the CLI.
 
-## Make a cartoon
+## Make a cartoon by hand
 
-`src/compositions/little-bot` is a 40-second animated short: two characters, a world, nine camera shots,
+For full control, write the film as code. `src/compositions/little-bot` is a 40-second animated short: two characters, a world, nine camera shots,
 dialogue with lip sync, subtitles, a score and sound effects — about 1,000 lines, no assets.
 
 <p align="center"><img src="docs/media/little-bot-stills.jpg" width="100%" alt="Stills from Little Bot" /></p>
@@ -134,6 +175,7 @@ On an Apple M5, the 40-second 1080p60 short (2,400 frames) renders in about 45 s
 ## CLI
 
 ```bash
+vithree new    <name> [--blank]
 vithree render <composition> [--out out/x.mp4] [--scale 0.5] [--concurrency 4]
                              [--frames 600-900] [--crf 19] [--preset medium] [--debug]
 vithree still  <composition> --frame 120 [--out frame.png]
@@ -144,7 +186,9 @@ npm test                     # seek-accuracy and determinism checks in headless 
 ## Documentation
 
 - [Getting started](docs/getting-started.md) — your first composition, the studio, rendering
-- [Cartoon guide](docs/cartoon-guide.md) — characters, shots, dialogue, music
+- [Screenplay reference](docs/screenplay.md) — `film()`: cast, actions, shots, sets, music
+- [Cartoon guide](docs/cartoon-guide.md) — building characters, shots, dialogue and music by hand
+- [Roadmap](ROADMAP.md) — where this is going
 - [API reference](docs/api.md) — everything exported from `vithree`
 - [Contributing](CONTRIBUTING.md)
 
@@ -160,8 +204,7 @@ vithree is young (v0.1). What is true today:
 - Rendering is verified on macOS (Apple Silicon). Linux and Windows paths exist in the CLI but are untested.
 - Source comments are currently in Turkish.
 
-Roadmap: npm package and `npm create vithree`, TypeScript types, a character rig library, WebGPU/TSL,
-external audio files, alpha output (ProRes 4444), cloud rendering.
+See the [roadmap](ROADMAP.md) for what comes next.
 
 ## License
 

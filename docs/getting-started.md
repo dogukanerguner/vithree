@@ -54,12 +54,8 @@ export default defineComposition({
 });
 ```
 
-Register it in `src/compositions/index.js`:
-
-```js
-import myFilm from './my-film.js';
-export const compositions = { /* … */ [myFilm.id]: myFilm };
-```
+Every `name.js` or `name/index.js` in `src/compositions` is registered automatically.
+`npm run new my-film` creates a screenplay-based film; add `-- --blank` for an empty composition like the one above.
 
 ## Render
 

@@ -78,3 +78,16 @@ Scene sequencer and post pipeline (HDR targets → transition mix → bloom → 
 ## GLSL
 
 `SNOISE` (3D simplex noise) and `PALETTE` (cosine palette) are GLSL strings to interpolate into your shaders.
+
+## Kit (`vithree/kit`)
+
+| | |
+| --- | --- |
+| `film(spec)` | screenplay → composition. See the [screenplay reference](screenplay.md) |
+| `compileScript(spec)` | screenplay → timeline `{ actors, shots, titles, subtitles, sfx, marks, duration }` |
+| `createCharacter({ kind, color, accent, headColor, limbColor, eye, ears, scale, aspect })` | → `{ root, height, apply(pose) }` |
+| `createSet(preset or options, { aspect, seed })` | → `{ scene, sun, place(type, x, z, scale), update(time) }`; presets `meadow`, `night`, `studio` |
+| `createBand(audioCtx, { seed, reverb })` | instruments (`marimba`, `bell`, `pizz`, `bass`, `pad`, `lead`, `kick`, `hat`, `clap`, `snare`), `sfx.*`, `buses`, `duckMusic(ranges)` |
+| `autoScore(band, { style, bpm, duration, level })` | generated background music |
+
+Character pose: `{ x, y, z, rotY, squash, lean, tilt, headYaw, headPitch, headTilt, armL, armR, swingL, swingR, walk: { phase, amount }, topper, bulb, visible, face: { mood, blink, lookX, lookY, mouth }, emote: { char, k } }`.

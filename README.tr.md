@@ -15,6 +15,30 @@ npm run render little-bot      # → out/little-bot.mp4 (1920×1080, 60 fps, ses
 
 Gereksinimler: Node 20+, PATH'te `ffmpeg`, kurulu Chrome/Chromium (`CHROME_PATH` ile gösterilebilir).
 
+## Film = senaryo
+
+En hızlı yol: kadroyu ve senaryoyu yaz. Kit; karakterleri, dekoru, kamerayı, dudak senkronlu sesleri,
+altyazıları, ses efektlerini ve müziği üretir.
+
+```js
+import { film } from 'vithree/kit';
+
+export default film({
+  id: 'ilk-merhaba', set: 'meadow', music: 'playful',
+  cast: { pip: { kind: 'critter', at: [-5, 0] }, bolt: { kind: 'robot', at: [1.5, 0] } },
+  script: [
+    { shot: 'wide', title: 'İLK MERHABA', for: 2.6 },
+    { shot: 'full:pip', pip: ['walk', { to: [-0.6, 0] }] },
+    { shot: 'two', pip: ['say', 'Şey... merhaba?'] },
+    { shot: 'close:bolt', bolt: 'surprise' },
+    { shot: 'wide', pip: 'cheer', bolt: 'jump' },
+  ],
+});
+```
+
+`npm run new filmim` şablondan yeni film açar. `size: [1080, 1920]` aynı senaryoyu dikey videoya çevirir.
+Ayrıntı: [senaryo başvurusu](docs/screenplay.md), [yol haritası](ROADMAP.md).
+
 ## Tek kural
 
 **Kompozisyon, kare numarasından piksellere giden saf bir fonksiyondur.** Saat okumak, `Math.random()`,
@@ -22,6 +46,7 @@ kareler arası durum yok. Karşılığında: istediğin kareye atlarsın, karele
 
 ## Bu repoda neler var
 
+- **`first-hello`** — tamamı senaryo olarak yazılmış 30 saniyelik film (yatay ve dikey).
 - **`little-bot`** — 40 saniyelik çizgi film: iki karakter, bir gezegen, dokuz kamera çekimi, dudak senkronlu
   replikler, altyazı, müzik ve ses efektleri. Hazır medya dosyası yok.
 - **`showreel`** — 32 saniyelik hareketli grafik gösterisi: müziğin FFT'siyle hareket eden şehir, krom 3B yazı, 320.000 parçacık.

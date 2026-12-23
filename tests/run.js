@@ -31,6 +31,30 @@ check('actor: döngü + geçiş ortası harmanı', actor.f75, [1.25, 1, 0]);
 check('actor: döngüsüz klip son pozda kalır', actor.f120, [0, 4, 0]);
 check('actor: geriye atlama aynı pozu verir', actor.f15again, actor.f15);
 
+const sp = await page.evaluate(async () => (await import('/tests/screenplay.test.js')).run());
+check('screenplay: çekimler adım sürelerinden türetilir', sp.shots.slice(0, 1), [['wide', 0, 3]]);
+check('screenplay: yürüyüş kendi süresince sürer', sp.move, [[2, 3, [1.7, 0]]]);
+check('screenplay: replik önceki adım bitince başlar', sp.lineStartsAfterWalk, true);
+check('screenplay: altyazı konuşmacı etiketiyle üretilir', sp.subtitle, ['B', 'Hi!']);
+check('screenplay: adım en uzun eylem kadar sürer', [sp.lastStep, sp.waveLongerThanJump, sp.durationMatches], [0.85, true, true]);
+check('screenplay: adım sesleri yürüyüşten üretilir', sp.steps, 2);
+
+// Aynı film, baştan kurulduğunda da aynı kareyi vermeli (senaryo → poz saf olmalı).
+const film = await page.evaluate(async () => {
+  const { compositions } = await import('/src/compositions/index.js');
+  const { mount } = await import('/src/core/index.js');
+  const shot = async () => {
+    const canvas = document.createElement('canvas');
+    const inst = await mount(compositions['first-hello'], { canvas, scale: 0.2 });
+    inst.renderFrame(300); inst.renderFrame(12); inst.renderFrame(300);
+    const url = canvas.toDataURL();
+    inst.dispose?.();
+    return url;
+  };
+  return (await shot()) === (await shot());
+});
+check('film: iki ayrı kurulum aynı kareyi verir', film, true);
+
 // Belirlenimcilik: aynı kare iki kez (arada başka kare çizilerek) aynı pikselleri vermeli.
 const same = await page.evaluate(async () => {
   await window.__vithree.ready;
