@@ -301,11 +301,11 @@
       "type": "object",
       "properties": {
         "shot": {
-          "description": "Camera set-up: \"type\" or \"type:actor,actor\". Types: wide, high, two, full, medium, close, low.",
+          "description": "Camera set-up: \"type\" or \"type:actor,actor\". Types: wide, high, two, full, medium, close, low, over (over:a,b looks past a's shoulder at b). Object form adds az, elev, fov, zoom, orbit, push, side.",
           "oneOf": [
             {
               "type": "string",
-              "pattern": "^(wide|high|two|full|medium|close|low)(:[A-Za-z0-9_,-]+)?$"
+              "pattern": "^(wide|high|two|full|medium|close|low|over)(:[A-Za-z0-9_,-]+)?$"
             },
             {
               "type": "object"
@@ -342,6 +342,10 @@
         },
         "mark": {
           "type": "string"
+        },
+        "shake": {
+          "description": "Shake the camera at the start of the step: true, or a strength (1 is the default).",
+          "type": ["boolean", "number"]
         },
         "note": {
           "type": "string",

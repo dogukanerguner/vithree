@@ -35,7 +35,7 @@ const voiceBank = (id) => {
 
 const WALK_SPEED = 1.7; // birim/sn
 const STRIDE = 3.4; // radyan/birim
-const STEP_KEYS = new Set(['shot', 'via', 'title', 'sub', 'for', 'gap', 'sfx', 'mark', 'note']);
+const STEP_KEYS = new Set(['shot', 'via', 'title', 'sub', 'for', 'gap', 'sfx', 'mark', 'note', 'shake']);
 const ACTIONS = new Set(['say', 'walk', 'run', 'look', 'mood', 'jump', 'hop', 'wave', 'nod', 'shake', 'bow', 'spin', 'cheer', 'surprise', 'sad', 'dance', 'emote', 'show', 'hide', 'hold', 'give', 'drop', 'throw', 'sit', 'stand', 'point', 'hug', 'sleep', 'pause']);
 const DUR = { point: 1.3, hug: 1.9, sleep: 2.6, catch: 0.5, jump: 0.85, hop: 0.45, wave: 1.4, nod: 0.9, shake: 1.0, spin: 0.9, cheer: 1.5, emote: 1.3, surprise: 1.0, dance: 2.4, sad: 1.6, bow: 1.2, look: 0, mood: 0, face: 0, hide: 0, show: 0, pause: 0.5 };
 const INSTANT = new Set(['look', 'mood', 'face', 'hide', 'show']);
@@ -66,7 +66,7 @@ export function compileScript(spec) {
     A[n].pos = [...A[n].start];
     if (c.facing != null) A[n].faces.push({ t: 0, kind: 'angle', value: c.facing, body: 1 });
   });
-  const shots = [], titles = [], subtitles = [], sfx = [], marks = {}, steps = [];
+  const shots = [], titles = [], subtitles = [], sfx = [], marks = {}, steps = [], shakes = [];
   const start = spec.start ?? 0;
   let t = start + (spec.lead ?? 0.3);
   // Eşya en baştan bir oyuncunun elinde olabilir: cast: { gift: { kind: 'gift', heldBy: 'pip' } }
@@ -81,6 +81,7 @@ export function compileScript(spec) {
     for (const k of Object.keys(step)) if (!STEP_KEYS.has(k) && !A[k]) fail(si, `"${k}" is neither a step option nor a cast member (cast: ${names.join(', ')})`);
     if (step.shot && typeof step.shot === 'string' && !SHOTS[step.shot.split(':')[0]]) fail(si, `unknown shot "${step.shot}" (known: ${Object.keys(SHOTS).join(', ')})`);
     if (step.mark) marks[step.mark] = t;
+    if (step.shake) shakes.push({ t, amp: step.shake === true ? 1 : +step.shake });
     steps.push({ index: si + 1, t, label: describeStep(step, A), shot: step.shot ? (typeof step.shot === 'string' ? step.shot : step.shot.type ?? 'full') : null });
     if (step.shot) shots.push({ t, spec: step.shot, via: step.via ?? null });
     if (step.title) { titles.push({ t, text: step.title, sub: step.sub ?? null, dur: step.for ?? 2.6 }); dur = Math.max(dur, step.for ?? 2.6); sfx.push({ t: t + 0.15, type: 'sparkle' }); }
@@ -157,7 +158,7 @@ export function compileScript(spec) {
   const end = t + (spec.tail ?? 1.2), duration = end - start;
   shots.forEach((s, i) => { s.t1 = shots[i + 1]?.t ?? end; });
   steps.forEach((s, i) => { s.t1 = steps[i + 1]?.t ?? end; });
-  return { actors: A, names, shots, titles, subtitles, sfx, marks, steps, start, end, duration };
+  return { actors: A, names, shots, titles, subtitles, sfx, marks, steps, shakes, start, end, duration };
 }
 
 const lastAngle = (a) => { let y = 0; for (const e of a.faces) if (e.kind === 'angle') y = e.value; return y; };
@@ -308,6 +309,8 @@ const SHOTS = {
   medium: { frame: 'one', from: 0.12, to: 1.14, fov: 28, elev: 3, follow: 0.35 },
   close: { frame: 'one', from: 0.36, to: 1.16, fov: 26, elev: 1, follow: 0.45 },
   low: { frame: 'group', pad: 1.0, fill: 1.45, fov: 38, elev: -14 },
+  // Omuz üstü: ilk oyuncunun arkasından ikinciye bakar.
+  over: { frame: 'over', fov: 30, elev: 0 },
 };
 
 function parseShot(s, names) {
@@ -323,9 +326,21 @@ function aimCamera(cam, shot, C, heights, t, aspect) {
   let cx = 0, cz = 0, hMax = 0;
   for (const p of P) { cx += p.x / P.length; cz += p.z / P.length; hMax = Math.max(hMax, p.h); }
   // Yön açısı çekim başında sabitlenir: konuşan oyuncunun yüzüne doğru hafifçe döner.
+  if (shot.frame === 'over' && P.length >= 2) {
+    // Kamera A'nın arkasında, biraz yanında ve baş hizasının üstünde; B'nin yüzüne bakar. A'nın omzu ön planda kalır.
+    const [a, b] = P, dx = a.x - b.x, dz = a.z - b.z, len = Math.hypot(dx, dz) || 1, ux = dx / len, uz = dz / len;
+    const side = (shot.side === 'left' ? -1 : 1) * (uz >= 0 ? 1 : -1), back = a.h * 1.5 * (shot.zoom ?? 1) * (1 - (shot.push ?? 0.045) * u);
+    const off = a.h * 1.2 * clamp(aspect / 1.78, 0.35, 1); // dar kadrajda öndeki oyuncu kadrajdan çıkmasın
+    cam.fov = shot.fov;
+    cam.position.set(a.x + ux * back - uz * side * off, a.h * 1.06, a.z + uz * back + ux * side * off);
+    cam.lookAt(b.x, b.h * 0.62, b.z);
+    shakeCamera(cam, C, t);
+    cam.updateProjectionMatrix();
+    return;
+  }
   let az = shot.az != null ? THREE.MathUtils.degToRad(shot.az) : 0;
   if (shot.az == null && shot.frame === 'one') az = clamp(poseYaw(C, shot.on[0], shot.t + 0.5), -1, 1) * shot.follow;
-  az += (u - 0.5) * 0.05;
+  az += (u - 0.5) * (shot.orbit != null ? THREE.MathUtils.degToRad(shot.orbit) : 0.05);
   const el = THREE.MathUtils.degToRad(shot.elev);
   let cy, dist;
   if (shot.frame === 'one') {
@@ -338,11 +353,25 @@ function aimCamera(cam, shot, C, heights, t, aspect) {
     cy = hMax * (shot.elev < 0 ? 0.62 : 0.56);
     dist = Math.max((hMax * shot.fill) / 2 / tan, (w * 2 + shot.pad * 2 * Math.min(1, aspect)) / 2 / (tan * aspect));
   }
-  dist *= (shot.zoom ?? 1) * (1 - 0.045 * u); // her çekimde belli belirsiz bir yaklaşma
+  dist *= (shot.zoom ?? 1) * (1 - (shot.push ?? 0.045) * u); // her çekimde belli belirsiz bir yaklaşma (push ile ayarlanır)
   cam.fov = shot.fov;
   cam.position.set(cx + Math.sin(az) * Math.cos(el) * dist, Math.max(0.15, cy + Math.sin(el) * dist), cz + Math.cos(az) * Math.cos(el) * dist);
   cam.lookAt(cx, cy, cz);
+  shakeCamera(cam, C, t);
   cam.updateProjectionMatrix();
+}
+
+/** Sarsıntı: `shake` adımlarından sonra sönümlenen, zamanın kapalı biçimli fonksiyonu (durum tutmaz). */
+function shakeCamera(cam, C, t) {
+  let x = 0, y = 0, r = 0;
+  for (const sh of C.shakes ?? []) {
+    const d = t - sh.t;
+    if (d < 0 || d > 0.9) continue;
+    const k = sh.amp * Math.exp(-d * 6.5);
+    x += Math.sin(d * 71 + sh.t * 3.1) * 0.09 * k; y += Math.sin(d * 89 + sh.t * 1.7) * 0.11 * k; r += Math.sin(d * 63 + sh.t) * 0.012 * k;
+  }
+  if (!x && !y) return;
+  cam.position.x += x; cam.position.y += y; cam.rotation.z += r;
 }
 const poseYaw = (C, n, t) => poseOf(C, n, t).rotY;
 

@@ -43,7 +43,8 @@ Screenplay mistakes are reported with the step they are in, e.g.
 
 - Positions are `[x, z]` on the ground. The camera looks from `+z`; keep actors within about `x ∈ [-6, 6]`, `z ∈ [-2, 2]`.
 - One idea per step. A step lasts as long as its longest action; use `for` to hold a beat and `gap` to pause after it.
-- Change the `shot` when the subject changes: `wide` to establish, `two` for dialogue, `close:<actor>` for a reaction.
+- Change the `shot` when the subject changes: `wide` to establish, `two` or `over:<listener>,<speaker>` for dialogue, `close:<actor>` for a reaction.
+- For a landing or a crash, add `"shake": true` and `"sfx": "impact"` to the step.
 - Keep lines short (under ~8 words). Let actions carry the story: `look`, `mood`, `emote`, `surprise`, `cheer`.
 - Open with a title card (`title`, `sub`, `for`) and close on a `wide` shot.
 - Sets: `meadow`, `night`, `studio`. They come fully dressed (trees, rocks, flowers); extra `props` are rarely needed.

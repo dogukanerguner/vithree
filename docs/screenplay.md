@@ -52,6 +52,7 @@ or exactly `for` seconds if you set it. Everything inside one step starts at the
 | `for` | force the step's length, in seconds |
 | `gap` | extra pause after the step |
 | `sfx` | `'sparkle'`, `'pop'`, `'impact'`, `'whoosh'` at the start of the step |
+| `shake` | shake the camera at the start of the step: `true` or a strength (`0.5` gentle, `2` violent) — pair it with `sfx: 'impact'` |
 
 ### Actions
 
@@ -82,10 +83,11 @@ or exactly `for` seconds if you set it. Everything inside one step starts at the
 | `two`, `full` | the named actors, head to toe |
 | `medium`, `close` | one actor; the camera drifts toward the side they are facing |
 | `low` | hero angle from below |
+| `over:a,b` | over the shoulder: the camera stands behind `a` and looks at `b` — the classic dialogue shot |
 
 Every shot has a slow push-in, follows its subjects, and adapts its distance to the aspect ratio.
 For manual control pass an object: `{ type: 'full', on: ['pip'], az: 25, elev: 12, fov: 40, zoom: 0.9 }`.
-`zoom` scales the camera distance: above 1 pulls back, below 1 pushes in. `high` looks down, so the sky leaves the frame.
+`zoom` scales the camera distance: above 1 pulls back, below 1 pushes in. `push` sets how far the camera moves in during the shot (default `0.045`; `0.2` is a noticeable dolly, `0` is locked off), `orbit` swings it around the subject by that many degrees, and `side: 'left'` flips an `over` shot to the other shoulder. `high` looks down, so the sky leaves the frame.
 
 Sets: `'meadow'`, `'night'`, `'studio'`. Each preset is already dressed with trees, rocks and flowers.
 
