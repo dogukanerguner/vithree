@@ -22,6 +22,10 @@
 </p>
 
 <p align="center">
+  <a href="https://dogukanerguner.github.io/vithree/"><img src="docs/media/catch-with-json.gif" width="100%" alt="A JSON screenplay on the left, the cartoon it renders on the right" /></a>
+</p>
+
+<p align="center">
   <a href="https://dogukanerguner.github.io/vithree/"><img src="docs/media/little-bot.gif" width="49%" alt="Little Bot — a cartoon short rendered from code" /></a>
   <a href="https://dogukanerguner.github.io/vithree/"><img src="docs/media/showreel.gif" width="49%" alt="vithree showreel" /></a>
 </p>
