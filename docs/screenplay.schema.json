@@ -536,6 +536,13 @@
           }
         }
       ]
+    },
+    "typeface": {
+      "description": "Title and text typeface: one of inter, bebas, anton, archivo, dm-serif, abril, righteous, fredoka, baloo, grotesk, syne, unbounded, bungee, pacifico, lilita, rubik, oswald, caveat, pixel, slab, playfair, fraunces, cinzel, cormorant, zen, or any word or number as a seed. A design picks one when absent.",
+      "type": [
+        "string",
+        "number"
+      ]
     }
   },
   "$defs": {

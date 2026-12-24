@@ -106,6 +106,13 @@
             "number",
             "object"
           ]
+        },
+        "typeface": {
+          "description": "Typeface name (inter, bebas, anton, archivo, dm-serif, abril, righteous, fredoka, baloo, grotesk, syne, unbounded, bungee, pacifico, lilita, rubik, oswald, caveat, pixel, slab, playfair, fraunces, cinzel, cormorant, zen) or a seed.",
+          "type": [
+            "string",
+            "number"
+          ]
         }
       }
     },
@@ -436,6 +443,41 @@
         }
       },
       "description": "Your own structure instead of a template."
+    },
+    "design": {
+      "description": "One seed for the ad's whole look: palette, background pattern, typeface, and the family and finish of the floating shapes. Any word or number. brand.colors, brand.pattern, brand.typeface and shapeStyle win over it.",
+      "type": [
+        "string",
+        "number",
+        "boolean"
+      ]
+    },
+    "shapeStyle": {
+      "type": "object",
+      "properties": {
+        "family": {
+          "enum": [
+            "mixed",
+            "balls",
+            "rings",
+            "gems",
+            "soft",
+            "blocks",
+            "sharp",
+            "loops",
+            "toys"
+          ]
+        },
+        "finish": {
+          "enum": [
+            "glossy",
+            "matte",
+            "metal",
+            "candy"
+          ]
+        }
+      },
+      "description": "The floating shapes behind the product."
     }
   }
 }

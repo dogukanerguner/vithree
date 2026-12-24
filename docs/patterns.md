@@ -132,7 +132,26 @@ All 87 patterns from [Hero Patterns](https://heropatterns.com) by Steve Schoger,
 
 A plain number indexes all of them.
 
+## Typefaces
+
+Twenty-five title and text pairings from open fonts (SIL OFL, via Fontsource), with Latin Extended glyphs so
+Turkish and other European text renders in the same face: `inter` `bebas` `anton` `archivo` `dm-serif` `abril`
+`righteous` `fredoka` `baloo` `grotesk` `syne` `unbounded` `bungee` `pacifico` `lilita` `rubik` `oswald` `caveat`
+`pixel` `slab` `playfair` `fraunces` `cinzel` `cormorant` `zen`.
+
+A design picks one. To choose: `"typeface": "bebas"` in a screenplay, `"brand": { "typeface": "abril" }` in an ad.
+Any other word or number is a seed.
+
 ## In ads
+
+```json
+{ "template": "product-launch", "design": "neon", "brand": { "name": "FIZZ" }, "product": { "kind": "can" }, "headline": "MANGO FIZZ" }
+```
+
+`"design"` on a promo picks the palette, a background pattern, the typeface, and the family (`mixed` `balls`
+`rings` `gems` `soft` `blocks` `sharp` `loops` `toys`) and finish (`glossy` `matte` `metal` `candy`) of the
+floating shapes. `brand.colors`, `brand.pattern`, `brand.typeface` and `shapeStyle` win over it.
+
 
 ```json
 "brand": { "name": "LUMA", "colors": { "bg": ["#ff8fb0", "#e0447e"], "accent": "#fff1a8" },

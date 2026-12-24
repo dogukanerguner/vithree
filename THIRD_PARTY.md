@@ -14,7 +14,7 @@ vithree is MIT licensed. It builds on the following open work, installed from np
 | [dictionary-of-colour-combinations](https://github.com/mattdesl/dictionary-of-colour-combinations) | Matt DesLauriers, from Sanzo Wada's book | MIT | palettes |
 | [riso-colors](https://github.com/mattdesl/riso-colors) | Matt DesLauriers | MIT | palettes |
 | Simplex noise GLSL | Ian McEwan, Ashima Arts | MIT | shaders |
-| Inter, JetBrains Mono, Fraunces, Cinzel, Cormorant Garamond, Playfair Display, Zen Antique | their authors, via Fontsource | SIL OFL 1.1 | type |
+| Inter, JetBrains Mono, Fraunces, Cinzel, Cormorant Garamond, Playfair Display, Zen Antique, Bebas Neue, Anton, Archivo Black, DM Serif Display, DM Sans, Abril Fatface, Righteous, Fredoka, Baloo 2, Space Grotesk, Syne, Unbounded, Bungee, Pacifico, Lilita One, Rubik, Oswald, Caveat, Press Start 2P, Alfa Slab One | their authors, via Fontsource | SIL OFL 1.1 | type |
 
 Hero Patterns is licensed CC BY 4.0: if you publish a video that uses a `hero:` pattern, credit
 "Hero Patterns by Steve Schoger" somewhere reasonable (a description or credits line is enough).

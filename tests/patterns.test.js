@@ -1,5 +1,5 @@
 // Desen, palet ve tasarım sınaması (tarayıcıda çalışır).
-import { createPattern, patternsReady, palette, design, film, variant, createCharacter, createSet, worldPreset, MAKER_NAMES, HERO_NAMES, GEO_NAMES, ICON_NAMES, PALETTE_COUNT } from 'vithree/kit';
+import { createPattern, patternsReady, palette, design, film, variant, createCharacter, createSet, worldPreset, typeface, loadTypeface, promo, promoDesign, TYPEFACE_NAMES, MAKER_NAMES, HERO_NAMES, GEO_NAMES, ICON_NAMES, PALETTE_COUNT } from 'vithree/kit';
 
 const sum = (canvas) => { const d = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data; let h = 0; for (let i = 0; i < d.length; i += 97) h = (Math.imul(h, 31) + d[i]) >>> 0; return h; };
 
@@ -19,7 +19,12 @@ export async function run() {
   const room = createSet({ preset: 'studio', wall: 3, floor: 'checker', furnish: 9 }), bare = createSet({ preset: 'studio', wall: 3, floor: 'checker' }), world = createSet({ preset: 'world', seed: 4 });
   ch.apply({}); plain.apply({});
   const two = film({ id: 't2', music: false, design: 'a', cast: { a: { kind: 'kid' } }, scenes: [{ design: 'a', script: [{ a: 'wave' }] }, { design: 'b', script: [{ a: 'wave' }] }] }).screenplay.scenes;
+  const tf = typeface('bebas'), fonts = await loadTypeface(typeface('abril')).then((l) => l.length, (e) => e.message);
+  const allFaces = await Promise.all(TYPEFACE_NAMES.map((n) => loadTypeface(typeface(n)).then(() => true, () => n)));
+  const pd = promoDesign('neon'), ad = promo({ id: 'pd', template: 'product-launch', design: 'neon', brand: { name: 'X' }, product: { kind: 'can' }, headline: 'HI', features: [{ title: 'A' }], cta: { title: 'Go' } });
   return {
+    type: [tf.title(100), typeface(5).id === typeface(5).id, new Set(Array.from({ length: 40 }, (_, i) => typeface(i).id)).size > 12, fonts >= 2, allFaces.every((x) => x === true) || allFaces.filter((x) => x !== true)],
+    promoDesign: [JSON.stringify(pd) === JSON.stringify(promoDesign('neon')), pd.colors.bg.length, !!pd.shapes.family, ad.durationInFrames > 0],
     variety: [JSON.stringify(va) === JSON.stringify(vb), JSON.stringify(va) !== JSON.stringify(vc), ch.height > 0.5 && ch.height !== plain.height, tri(ch.root) > 10],
     worlds: [JSON.stringify(w1.world) === JSON.stringify(w2.world), worlds.size > 20, tri(world.scene) > 40, tri(room.scene) > tri(bare.scene) + 10],
     identity: [two[0].actors.a.spec.seed === two[1].actors.a.spec.seed, two[0].actors.a.spec.color !== two[1].actors.a.spec.color || two[0].set.preset !== two[1].set.preset],

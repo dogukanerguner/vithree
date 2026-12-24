@@ -12,10 +12,13 @@ import interBlack from '@fontsource/inter/files/inter-latin-900-normal.woff?url'
 import interBold from '@fontsource/inter/files/inter-latin-700-normal.woff?url';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { defineComposition, Stage, loadFont, createOverlay, textLetters, textPlane, loadAudio, spring, clamp, lerp, smoothstep, Easing, mulberry32, beatPulse } from 'vithree';
 import { createProduct } from './products.js';
 import { createBand, autoScore } from './sound.js';
 import { createPattern, patternsReady } from './patterns.js';
+import { palette as getPalette, mix, contrast, luma } from './palettes.js';
+import { typeface, loadTypeface } from './typefaces.js';
 
 const MUSIC_FILES = import.meta.glob('../../films/music/*.{mp3,wav,m4a,ogg}', { eager: true, query: '?url', import: 'default' });
 // Görseller (logo, afiş, ürün fotoğrafı): films/assets/ altına konur ve dosya adıyla anılır.
@@ -81,13 +84,13 @@ function layout(type, a, has) {
   return { product: { sx: 0, sy, size }, col: { x: 0, align: 'center', maxW: a * 1.7, mode: 'top', y: sy - size - 0.05 } };
 }
 
-function buttonMesh(text, size, bg, ink, align) {
+function buttonMesh(text, size, bg, ink, align, face = 'Inter', weight = 900) {
   const c = document.createElement('canvas'), g = c.getContext('2d'), px = 120;
-  g.font = `900 ${px}px Inter, system-ui, sans-serif`;
+  g.font = `${weight} ${px}px "${face}", Inter, system-ui, sans-serif`;
   const tw = g.measureText(text).width, W = Math.ceil(tw + px * 1.5), H = Math.ceil(px * 1.9);
   c.width = W; c.height = H;
   g.fillStyle = bg; g.beginPath(); g.roundRect(0, 0, W, H, H / 2); g.fill();
-  g.font = `900 ${px}px Inter, system-ui, sans-serif`; g.fillStyle = ink; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = `${weight} ${px}px "${face}", Inter, system-ui, sans-serif`; g.fillStyle = ink; g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillText(text, W / 2, H / 2 + px * 0.04);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -111,6 +114,22 @@ const wrapText = (text, max) => {
   return out;
 };
 
+/** Reklam için tek tohumdan görünüm: renkler, fon deseni, şekil ailesi ve yüzeyi. */
+export function promoDesign(seed) {
+  const n = typeof seed === 'number' ? seed : [...String(seed)].reduce((h, ch) => Math.imul(h ^ ch.codePointAt(0), 16777619), 2166136261) >>> 0, R = mulberry32(n * 48271 + 11), pick = (l) => l[Math.floor(R() * l.length)];
+  let P = null;
+  for (let k = 0; k < 6; k++) { const q = getPalette(Math.floor(R() * 1e6)); if (q.colors.length >= 3 && (!P || q.colors.reduce((a, c) => a + contrast(c, q.background), 0) / q.colors.length > P.colors.reduce((a, c) => a + contrast(c, P.background), 0) / P.colors.length)) P = q; }
+  // Fon: paletin en doygun koyu/orta rengi; yazı ona göre açık ya da koyu seçilir.
+  const all = [P.background, ...P.colors], base = pick(all.filter((c) => luma(c) < 0.5).concat(all).slice(0, 3)), text = contrast('#ffffff', base) >= contrast('#17131f', base) * 0.8 ? '#ffffff' : '#17131f';
+  const rest = all.filter((c) => c !== base), best = [...rest].sort((a, b) => contrast(b, base) - contrast(a, base))[0], accent = best && contrast(best, base) >= 2.4 ? best : text;
+  return {
+    seed: n, palette: P,
+    colors: { bg: [mix(base, '#ffffff', 0.1), mix(base, '#000000', 0.22)], accent, text, glow: mix(base, '#ffffff', 0.6), shapes: rest.slice(0, 4), buttonText: contrast(accent, text) > 2.2 ? text : luma(accent) > 0.5 ? '#17131f' : '#ffffff' },
+    pattern: R() < 0.8 ? { use: Math.floor(R() * 1e6), color: text, amount: 0.07 + R() * 0.09, tiles: pick([3, 4, 5, 6]) } : null,
+    shapes: { family: pick(['mixed', 'balls', 'rings', 'gems', 'soft', 'blocks', 'sharp', 'loops', 'toys']), finish: pick(['glossy', 'glossy', 'matte', 'metal', 'candy']) },
+  };
+}
+
 export function promo(spec) {
   if (spec.format && !FORMATS[spec.format] && !spec.size) throw new Error(`Promo: unknown format "${spec.format}" (known: ${Object.keys(FORMATS).join(', ')})`);
   const [width, height] = spec.size ?? FORMATS[spec.format ?? 'wide'] ?? FORMATS.wide, fps = spec.fps ?? 30, aspect = width / height;
@@ -128,7 +147,12 @@ export function promo(spec) {
     return blk;
   });
   const duration = t + 0.4, durationInFrames = Math.ceil(duration * fps);
-  const C = { bg: ['#1b1140', '#3b1d8f'], accent: '#ffd23f', text: '#ffffff', shapes: null, ...(spec.brand?.colors ?? {}) };
+  // "design": tek tohumdan marka görünümü: palet, fon deseni, yazı karakteri, süs şekillerinin ailesi ve yüzeyi.
+  // brand.colors, brand.pattern, brand.typeface ve shapeStyle ile elle yazılan her şey tasarımı ezer.
+  const PD = spec.design != null && spec.design !== false ? promoDesign(spec.design) : null;
+  const C = { bg: ['#1b1140', '#3b1d8f'], accent: '#ffd23f', text: '#ffffff', shapes: null, ...PD?.colors, ...(spec.brand?.colors ?? {}) };
+  const brandPattern = spec.brand?.pattern ?? PD?.pattern, shapeStyle = { ...PD?.shapes, ...spec.shapeStyle };
+  const face = spec.brand?.typeface != null || PD ? typeface(spec.brand?.typeface ?? PD.seed) : null;
   if (typeof C.bg === 'string') C.bg = [C.bg, C.bg];
   const has = !!spec.product;
 
@@ -159,6 +183,7 @@ export function promo(spec) {
     async setup({ renderer }) {
       await loadFont('Inter', interBlack, { weight: '900' });
       await loadFont('Inter', interBold, { weight: '700' });
+      if (face) await loadTypeface(face);
       const rand = mulberry32(spec.seed ?? 21);
       const scene = new THREE.Scene();
       const pmrem = new THREE.PMREMGenerator(renderer);
@@ -174,8 +199,8 @@ export function promo(spec) {
 
       // Fon deseni: brand.pattern → degradenin üstüne tek renk baskı (maske olarak çizilir, yavaşça kayar).
       let bgPat = null;
-      if (spec.brand?.pattern != null && spec.brand.pattern !== false) {
-        const p = typeof spec.brand.pattern === 'object' ? spec.brand.pattern : { use: spec.brand.pattern };
+      if (brandPattern != null && brandPattern !== false) {
+        const p = typeof brandPattern === 'object' ? brandPattern : { use: brandPattern };
         const pat = createPattern({ ...p, colors: ['#000000', '#ffffff'], contrast: undefined, palette: undefined });
         bgPat = { texture: pat.texture, aspect: pat.aspect, color: p.color ?? C.accent, amount: p.amount ?? 0.16, tiles: p.tiles ?? 4 };
       }
@@ -203,8 +228,13 @@ export function promo(spec) {
       // Süzülen şekiller: kenarlarda, ürünün arkasında.
       const shapes = new THREE.Group();
       scene.add(shapes);
-      const palette = (C.shapes ?? [C.accent, '#ffffff', C.bg[0]]).map((c) => new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.25, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.15 }));
-      const geos = [new THREE.SphereGeometry(0.5, 40, 28), new THREE.TorusGeometry(0.42, 0.17, 20, 56), new THREE.IcosahedronGeometry(0.52, 0), new THREE.CapsuleGeometry(0.26, 0.5, 8, 24), new THREE.TorusKnotGeometry(0.34, 0.12, 90, 14)];
+      const FINISH = { glossy: { roughness: 0.25, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.15 }, matte: { roughness: 0.9, metalness: 0 }, metal: { roughness: 0.28, metalness: 0.9 }, candy: { roughness: 0.1, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.05, transmission: 0.35, thickness: 0.6 } };
+      const palette = (C.shapes ?? [C.accent, '#ffffff', C.bg[0]]).map((c) => new THREE.MeshPhysicalMaterial({ color: c, ...(FINISH[shapeStyle.finish] ?? FINISH.glossy) }));
+      const GEO = { ball: () => new THREE.SphereGeometry(0.5, 40, 28), ring: () => new THREE.TorusGeometry(0.42, 0.17, 20, 56), gem: () => new THREE.IcosahedronGeometry(0.52, 0), pill: () => new THREE.CapsuleGeometry(0.26, 0.5, 8, 24), knot: () => new THREE.TorusKnotGeometry(0.34, 0.12, 90, 14),
+        cube: () => new RoundedBoxGeometry(0.8, 0.8, 0.8, 4, 0.14), cone: () => new THREE.ConeGeometry(0.46, 0.9, 32), octa: () => new THREE.OctahedronGeometry(0.56, 0), disc: () => new THREE.CylinderGeometry(0.5, 0.5, 0.16, 40), thin: () => new THREE.TorusGeometry(0.46, 0.05, 12, 64), star: () => new THREE.DodecahedronGeometry(0.5, 0), bar: () => new RoundedBoxGeometry(0.22, 1.0, 0.22, 3, 0.1) };
+      const FAMILY = { mixed: ['ball', 'ring', 'gem', 'pill', 'knot'], balls: ['ball'], rings: ['ring', 'thin', 'ring'], gems: ['gem', 'octa', 'star'], soft: ['ball', 'pill', 'disc'], blocks: ['cube', 'bar', 'disc'], sharp: ['cone', 'octa', 'bar'], loops: ['thin', 'knot', 'ring'], toys: ['cube', 'ball', 'cone', 'ring'] };
+      if (shapeStyle.family && !FAMILY[shapeStyle.family]) throw new Error(`Promo: unknown shape family "${shapeStyle.family}" (known: ${Object.keys(FAMILY).join(', ')})`);
+      const geos = (FAMILY[shapeStyle.family] ?? FAMILY.mixed).map((k) => GEO[k]());
       const N = spec.shapes === false ? 0 : typeof spec.shapes === 'number' ? spec.shapes : has ? 8 : 11;
       for (let i = 0; i < N; i++) {
         const m = new THREE.Mesh(geos[i % geos.length], palette[i % palette.length]);
@@ -236,7 +266,7 @@ export function promo(spec) {
         for (const [x0, x1, y0, y1] of b.rects ?? []) d = Math.min(d, Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(y0 - y, 0, y - y1)) - r);
         return smoothstep(-0.02, 0.14, d);
       };
-      const F9 = (px) => `900 ${px}px Inter`, F7 = (px) => `700 ${px}px Inter`;
+      const F9 = face ? face.title : (px) => `900 ${px}px Inter`, F7 = face ? face.text : (px) => `700 ${px}px Inter`;
       blocks.forEach((b) => {
         const Lb = layout(b.type, aspect, has);
         b.layout = Lb;
@@ -267,7 +297,7 @@ export function promo(spec) {
         const titleLines = b.type === 'text' ? [].concat(b.lines ?? []) : Array.isArray(b.title) ? b.title : b.title ? wrapText(b.title, chars(sT, 0.58)) : [];
         titleLines.forEach((ln, i) => add(textLetters(ln, { font: F9(220), size: sT, color: b.type === 'text' && i % 2 ? C.accent : C.text, align: col.align, letterSpacing: -0.01, ...hud }), sT, 'letters', i === titleLines.length - 1 ? 0.5 : 0.12));
         wrapText(b.body, chars(sB, 0.5)).slice(0, 4).forEach((ln) => add(textPlane(ln, { font: F7(90), size: sB, color: C.text, align: col.align, ...hud }), sB, 'plane', 0.45));
-        if (b.button) { if (els.length) els.at(-1).gap += 0.5; add(buttonMesh(b.button, 0.078 * K, C.accent, C.buttonText ?? C.bg[1], col.align), 0.078 * 1.9 * K, 'button', 0.5); }
+        if (b.button) { if (els.length) els.at(-1).gap += 0.5; add(buttonMesh(b.button, 0.078 * K, C.accent, C.buttonText ?? C.bg[1], col.align, face?.display.family, face?.display.weight), 0.078 * 1.9 * K, 'button', 0.5); }
         if (b.handle) add(textPlane(b.handle, { font: F7(90), size: 0.05 * K, color: C.text, align: col.align, ...hud }), 0.05 * K, 'plane');
         const total = els.reduce((h, e) => h + e.size * (1 + e.gap), 0) - (els.at(-1)?.size ?? 0) * (els.at(-1)?.gap ?? 0);
         let y = col.mode === 'top' ? col.y : col.y + total / 2;

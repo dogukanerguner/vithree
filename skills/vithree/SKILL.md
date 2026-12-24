@@ -62,6 +62,9 @@ Read `AGENTS.md` in the checkout before writing: it is the short, current guide.
 - Lines under about eight words. Speakers and listeners look at each other automatically.
 - Only use actions, shots, kinds and sets that the reference lists. Errors name the step: fix and re-run.
 
+For an ad, the same idea: `"design": "<word>"` picks palette, background pattern, typeface and floating-shape
+style. Keep `brand.colors` instead when the brand has fixed colours.
+
 ## 4. Check your work, then render
 
 Never hand over a film you have not looked at.

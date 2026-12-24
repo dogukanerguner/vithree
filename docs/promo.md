@@ -121,3 +121,9 @@ TEMPLATES['my-format'] = (spec) => [{ type: 'hero', title: spec.headline }, { ty
 
 `brand.pattern` prints a seamless pattern over the background gradient: `"pattern": "hero:topography"`,
 `"pattern": { "use": "memphis", "amount": 0.3 }`. Families and names: [Patterns, palettes and designs](patterns.md).
+
+## Designs and typefaces
+
+`"design": "<any word or number>"` gives an ad its own palette, background pattern, typeface and floating-shape
+style, so two ads from the same template do not look alike. `brand.typeface` and `shapeStyle: { family, finish }`
+set those parts by hand. → [Designs](patterns.md#in-ads)

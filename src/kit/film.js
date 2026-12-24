@@ -24,6 +24,7 @@ import { LOOKS, LOOK_NAMES } from './looks.js';
 import { createBand, autoScore } from './sound.js';
 import { design, patternsReady } from './patterns.js';
 import { mix } from './palettes.js';
+import { typeface, loadTypeface } from './typefaces.js';
 
 // Kayıtlı sesler ve müzik dosyaları: films/voices/<film>/ ve films/music/ altından otomatik bulunur.
 const VOICE_BANKS = import.meta.glob('../../films/voices/*/manifest.json', { eager: true, import: 'default' });
@@ -566,7 +567,7 @@ export function film(spec) {
     return { furnish: D.seed, palette: [D.backdrop, ...D.palette.colors], backdrop: D.backdrop, floor: D.floor, wall: D.wall, hemi: ['#ffffff', mix(D.backdrop, '#ffffff', 0.4), 1.6], rim: [mix(D.backdrop, '#ffffff', 0.6), 0.4], ...o };
   };
   // Tasarımın yazı karakteri: görsel dillerin yazı tiplerinden biri (ya da Inter).
-  const typo = D && !look ? [null, LOOKS['starry-night'], LOOKS['gold-leaf'], LOOKS['water-lilies'], LOOKS['great-wave']][D.seed % 5] : null;
+  const typo = spec.typeface != null || (D && !look) ? typeface(spec.typeface ?? D.seed) : null; // "typeface": ad ya da tohum
   const parts = [];
   let clock = 0;
   defs.forEach((sc, i) => {
@@ -630,7 +631,8 @@ export function film(spec) {
     async setup({ renderer }) {
       await loadFont('Inter', interBlack, { weight: '900' });
       await loadFont('Inter', interBold, { weight: '700' });
-      for (const [family, url, desc] of (look ?? typo)?.fonts ?? []) await loadFont(family, url, desc);
+      for (const [family, url, desc] of look?.fonts ?? []) await loadFont(family, url, desc);
+      if (typo) await loadTypeface(typo);
       const aspect = width / height;
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -689,7 +691,7 @@ export function film(spec) {
       if (look?.fx?.tone === 'neutral' || (D && !look)) renderer.toneMapping = THREE.NeutralToneMapping; // düz renkli diller: palet olduğu gibi kalsın
       // Tasarımda başlık paletten renk ve tohumdan yazı tipi alır.
       const DT = D && D.place !== 'world' ? { color: D.palette.dark ? '#ffffff' : D.ink, ink: D.palette.dark ? D.ink : D.cast[0].color } : null;
-      const TS = { font: '900 240px Inter', color: '#ffffff', ink: '#2b1b3a', spacing: 0.03, intensity: 0.98, ...(typo && { font: typo.title.font, spacing: typo.title.spacing ?? 0.03 }), ...DT, ...look?.title }, SS = { font: '700 80px Inter', color: '#ffffff', ink: '#2b1b3a', ...(typo && { font: typo.sub.font }), ...DT, ...look?.sub };
+      const TS = { font: '900 240px Inter', color: '#ffffff', ink: '#2b1b3a', spacing: 0.03, intensity: 0.98, ...DT, ...look?.title, ...(typo && { font: typo.title(240), spacing: typo.spacing }) }, SS = { font: '700 80px Inter', color: '#ffffff', ink: '#2b1b3a', ...DT, ...look?.sub, ...(typo && { font: typo.text(80) }) };
       const hud = { depthTest: false, hud: true }, narrow = Math.min(1, aspect / 1.2);
       for (const T of parts.flatMap((C) => C.titles)) {
         const f0 = T.t * fps, f1 = (T.t + T.dur) * fps;
@@ -721,7 +723,7 @@ export function film(spec) {
       }
       if (spec.subtitles !== false) {
         const lines = parts.flatMap((C) => C.subtitles).map((s) => ({ from: Math.round(s.t0 * fps), to: Math.round(s.t1 * fps), text: s.text, speaker: s.speaker, color: s.color }));
-        const subs = new Subtitles(lines, { aspect, height: 0.3 * narrow, y: aspect < 1 ? -0.62 : -0.76, style: look?.subtitle });
+        const subs = new Subtitles(lines, { aspect, height: 0.3 * narrow, y: aspect < 1 ? -0.62 : -0.76, style: typo ? { ...look?.subtitle, font: typo.text(60) } : look?.subtitle });
         overlay.add(subs, (ctx) => subs.update(ctx));
       }
 

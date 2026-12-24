@@ -226,6 +226,9 @@ and Sanzo Wada's colour combinations.
 
 <p align="center"><img src="docs/media/patterns-make.jpg" width="100%" alt="The built-in pattern generators" /></p>
 
+Ads take a design too (palette, background pattern, floating-shape style), and both films and ads choose from
+25 open typefaces.
+
 → **[Designs: patterns, palettes, characters and places](docs/patterns.md)**
 
 ## The one rule
@@ -357,7 +360,7 @@ npm test                     # seek-accuracy and determinism checks in headless 
 
 ## Status and limits
 
-vithree is young (v0.17). What is true today:
+vithree is young (v0.18). What is true today:
 
 - Only the WebGL canvas is captured. There is no HTML/CSS layer; text is a canvas texture or real 3D geometry.
 - It is used from this repo (clone and add compositions). It is not published to npm yet.
