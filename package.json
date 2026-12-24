@@ -1,6 +1,6 @@
 {
   "name": "vithree",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "description": "Code-driven, frame-accurate 3D video and cartoons with three.js.",
   "keywords": [
     "three.js",
@@ -36,8 +36,15 @@
     "@fontsource/jetbrains-mono": "^5.0.0",
     "@fontsource/playfair-display": "^5.3.1",
     "@fontsource/zen-antique": "^5.3.2",
+    "@phosphor-icons/core": "^2.1.1",
+    "chromotome": "^1.21.4",
+    "dictionary-of-colour-combinations": "^1.0.2",
+    "geopattern": "^1.2.3",
+    "hero-patterns": "^2.1.0",
+    "nice-color-palettes": "^4.0.0",
     "opentype.js": "1.3.4",
     "puppeteer-core": "^26.3.0",
+    "riso-colors": "^1.0.1",
     "three": "^0.188.0",
     "vite": "^8.4.5",
     "ws": "^8.23.4"

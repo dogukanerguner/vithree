@@ -124,3 +124,8 @@ Character pose: `{ x, y, z, rotY, squash, lean, tilt, headYaw, headPitch, headTi
 | `TEMPLATES` | `{ name: (spec) => blocks }`; add your own |
 | `FORMATS` | `wide`, `square`, `portrait`, `reel`, `story` → `[width, height]` |
 | `createProduct({ kind, color, accent, label, sub, screens, url })` | async → `{ root, setScreen?(i) }`, 1 unit tall; kinds `can`, `bottle`, `box`, `phone`, `model` |
+
+### Patterns and palettes
+
+`createPattern(spec)`, `patternsReady()`, `palette(spec)`, `design(seed, { cast })`, and the name lists
+`MAKER_NAMES`, `HERO_NAMES`, `GEO_NAMES`, `ICON_NAMES`, `PALETTE_NAMES`. See [patterns.md](patterns.md).

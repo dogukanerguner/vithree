@@ -10,6 +10,7 @@ an ad or a social video, this repo lets you deliver an mp4 by writing **one JSON
 | A cartoon: characters who walk, talk and react | `films/<id>.json` — a screenplay | [docs/screenplay.md](docs/screenplay.md), [schema](docs/screenplay.schema.json), example `films/catch.json` |
 | An ad, reel, app promo, sale post, testimonial, event teaser | `films/<id>.json` — a promo | [docs/promo.md](docs/promo.md), [schema](docs/promo.schema.json), examples in `templates/` |
 | Realistic scenes: landscapes, rigged glTF characters | `src/compositions/<id>.js` | [docs/models.md](docs/models.md), examples `first-light.js`, `fox-run.js`, `littlest-tokyo.js`, `after-dark.js` |
+| A different art direction for a film | add `"design": "<word>"` to its JSON | [docs/patterns.md](docs/patterns.md), example `films/five-worlds.json` |
 | Anything else three.js can draw | `src/compositions/<id>.js` | [docs/getting-started.md](docs/getting-started.md), [docs/api.md](docs/api.md) |
 
 Start from a working file instead of a blank one:
@@ -56,6 +57,8 @@ Screenplay mistakes are reported with the step they are in, e.g.
 - `high` looks down and hides the sky; prefer `wide` when the sky matters (night scenes).
 - Character kinds: `robot`, `critter`, `blob`, `kid`, `bird`, and `model` for rigged glTF characters (`"model": "robot"` or `"fox"`). Tell kids apart with `hair`, `hairColor`, `skin`, `hat` and shirt `color`.
 - `"look"` changes the whole art direction: `starry-night`, `great-wave`, `composition`, `gold-leaf`, `water-lilies` (see docs/screenplay.md → Looks). Choose cast colours to match it.
+- `"design": "<any word or number>"` gives the film its own palette, patterned room (wall and floor), title typeface and cast outfits. Use a different one for every film so they do not all look alike; a scene can carry its own. Leave `color` off cast members to let the design dress them. Needs the `studio` set (the default when `design` is present).
+- Patterns go on anything: `"set": { "preset": "studio", "wall": "hero:topography", "floor": "checker" }`, cast and props `"pattern": "stripes"`, ads `"brand": { "pattern": "memphis" }`. Names and families are in docs/patterns.md. Look at a still before choosing a busy wall: characters must stand out from it.
 - `"dof": true` softens the background in `close`, `medium` and `over` shots.
 - Only use actions, shots, kinds and sets that the reference lists. There is nothing hidden.
 - Characters speak in a synthesized voice by default, so a film works with no API key and no assets.

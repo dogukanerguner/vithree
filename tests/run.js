@@ -68,6 +68,15 @@ check('promo: bilinmeyen şablon açık hata verir', pr.err, 'Promo: unknown tem
 const ids = await page.evaluate(async () => Object.keys((await import('/src/compositions/index.js')).compositions));
 check('promo: şablonlar ve format türevleri kayıtlı', ['product-launch', 'product-launch-reel', 'product-launch-square', 'reel', 'app-promo', 'sale', 'testimonial', 'event', 'event-wide'].every((i) => ids.includes(i)), true);
 
+const pt = await page.evaluate(async () => (await import('/tests/patterns.test.js')).run());
+check('desen: aileler dolu (41 üreteç, 87 hero, 16 geo, ikonlar, paletler)', pt.counts, [41, 87, 16, true, true]);
+check('desen: her üreteç çizer; aynı tohum aynı pikseller, başka tohum başka desen', [pt.drawn, pt.same, pt.seedChanges], [true, true, true]);
+check('desen: SVG ve ikon aileleri çizilir; sayı tohumu kararlı ve çeşitli', [pt.svgDrawn, pt.seedPick], [true, [true, true]]);
+check('palet: ad, dizin ve renk dizisi çözülür', pt.palettes, ['chromotome:saami', true, 'wada:120', '#111111', true]);
+check('design: tohum kararlı, tohumlar ayrışır, kadro sayısı kadar kıyafet', pt.design, [true, true, 5]);
+check('design: film stüdyoyu odaya çevirir; elle verilen renk korunur', pt.filmDesign, ['studio', true, true, true, '#123456', true]);
+check('desen: bilinmeyen adlar açık hata verir', pt.errors, ['Unknown pattern "nope" (', 'Unknown pattern "hero:no', 'Unknown palette "nope" (', 'Unknown icon "not-an-ico']);
+
 // Aynı film, baştan kurulduğunda da aynı kareyi vermeli (senaryo → poz saf olmalı).
 const film = await page.evaluate(async () => {
   const { compositions } = await import('/src/compositions/index.js');

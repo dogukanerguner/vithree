@@ -165,6 +165,13 @@ from the look's palette and it all sits together. Each look is also a set name, 
 `water-lilies` takes a time of day: `"set": { "preset": "water-lilies", "light": "morning" | "noon" | "sunset" }`.
 Looks pay off with sky in frame: use `low` and `wide` shots.
 
+## Designs and patterns
+
+`design: 'fiesta'` (any word or number) gives a film its own palette, a patterned room, a title typeface and an
+outfit for each cast member; a scene can carry its own. Walls, floors, clothes and props also take patterns one
+by one: `set: { preset: 'studio', wall: 'hero:topography', floor: 'checker' }`, `pip: { kind: 'critter', pattern: 'stripes' }`.
+→ [Patterns, palettes and designs](patterns.md)
+
 ## Props
 
 Props join the cast with `kind: 'ball' | 'gift' | 'balloon'`. They can `walk` (a ball rolls), `jump`, `spin`, `show` and `hide` like anyone else, and actors can handle them:

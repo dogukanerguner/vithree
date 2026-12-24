@@ -188,6 +188,28 @@ npm run render my-ad
 Templates: `product-launch`, `reel`, `app-promo`, `sale`, `testimonial`, `event`. Products: can, bottle, box, phone with app screens, your own image (poster, product photo) or glTF model. Add a logo with `brand.logo`.
 The brands in the examples are made up. → **[Ads and social videos](docs/promo.md)**
 
+## A different look every time
+
+Films should not all look alike. One field picks a whole art direction: palette, patterned wall and floor, title
+typeface, and a colour and fabric for every character.
+
+```json
+{ "design": "fiesta", "cast": { "mia": { "kind": "kid" }, "bolt": { "kind": "robot" } }, "script": [ … ] }
+```
+
+<p align="center"><img src="docs/media/designs.jpg" width="100%" alt="Sixteen films that differ only in their design seed" /></p>
+
+Any word or number is a design, and each scene can have its own. Underneath is a pattern library you can also use
+piece by piece on walls, floors, clothes, props and ad backgrounds: 41 seeded generators (kilim, seigaiha, truchet,
+terrazzo, tartan, leopard…), the 87 [Hero Patterns](https://heropatterns.com), [GeoPattern](https://github.com/btmills/geopattern),
+motif tilings from 1,500 [Phosphor](https://phosphoricons.com) icons, and more than 1,500 palettes from
+[chromotome](https://github.com/kgolid/chromotome), [nice-color-palettes](https://github.com/Jam3/nice-color-palettes)
+and Sanzo Wada's colour combinations.
+
+<p align="center"><img src="docs/media/patterns-make.jpg" width="100%" alt="The built-in pattern generators" /></p>
+
+→ **[Patterns, palettes and designs](docs/patterns.md)**
+
 ## The one rule
 
 **A composition is a pure function from a frame number to pixels.** No clocks, no `Math.random()`, no state carried
@@ -309,6 +331,7 @@ npm test                     # seek-accuracy and determinism checks in headless 
 - [Getting started](docs/getting-started.md) — your first composition, the studio, rendering
 - [Screenplay reference](docs/screenplay.md) — `film()`: cast, actions, shots, sets, music
 - [Ads and social videos](docs/promo.md) — `promo()`: templates, formats, brand, products
+- [Patterns, palettes and designs](docs/patterns.md) — `"design"`, pattern families, palettes
 - [Cartoon guide](docs/cartoon-guide.md) — building characters, shots, dialogue and music by hand
 - [Roadmap](ROADMAP.md) — where this is going
 - [API reference](docs/api.md) — everything exported from `vithree`
@@ -316,7 +339,7 @@ npm test                     # seek-accuracy and determinism checks in headless 
 
 ## Status and limits
 
-vithree is young (v0.15). What is true today:
+vithree is young (v0.16). What is true today:
 
 - Only the WebGL canvas is captured. There is no HTML/CSS layer; text is a canvas texture or real 3D geometry.
 - It is used from this repo (clone and add compositions). It is not published to npm yet.
@@ -336,5 +359,6 @@ See the [roadmap](ROADMAP.md) for what comes next.
 
 ## License
 
-MIT. Simplex noise GLSL by Ian McEwan / Ashima Arts (MIT). Fonts: Inter and JetBrains Mono (SIL OFL).
+MIT. Patterns, palettes, icons and fonts come from open work by others; see [THIRD_PARTY.md](THIRD_PARTY.md).
+Videos that use a `hero:` pattern should credit Hero Patterns by Steve Schoger (CC BY 4.0).
 Built on [three.js](https://threejs.org).

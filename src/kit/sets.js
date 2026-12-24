@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { toon, outline, restyle, skyDome, mulberry32 } from 'vithree';
 import { paintedSky, BUILDERS } from './painted.js';
+import { createPattern } from './patterns.js';
+import { mix } from './palettes.js';
 
 const PRESETS = {
   meadow: {
@@ -112,6 +114,37 @@ export function createSet(spec = 'meadow', { aspect = 16 / 9, seed = 11 } = {}) 
   far.position.y = -0.02;
   far.userData.noOutline = true;
   scene.add(ground, far);
+
+  // Desenli zemin ve arka duvar: "floor" ve "wall" herhangi bir desen belirtimidir (bkz. patterns.js).
+  if (P.floor) {
+    const pat = createPattern(P.floor, { seed: P.seed ?? seed, scale: 3 });
+    ground.material = toon('#ffffff', { map: pat.cover(60, 60, pat.spec.scale), steps: 4 });
+    far.material = toon(pat.colors.bg);
+    if (P.backdrop) scene.fog.color.set(P.wall ? pat.colors.bg : P.backdrop);
+  }
+  if (P.wall) {
+    // Oda: arka duvar ve iki yan duvar; çapraz çekimlerde de fon kesilmez.
+    const pat = createPattern(P.wall, { seed: (P.seed ?? seed) + 1, scale: 4 }), z = P.wallZ ?? -7.5, half = P.wallX ?? 20, H = 40, depth = 70;
+    const ink = toon(mix(pat.colors.bg, pat.palette.ink, 0.55), { fog: false });
+    const side = (w, x, zz, ry) => {
+      const wall = new THREE.Mesh(new THREE.PlaneGeometry(w, H), toon('#ffffff', { map: pat.cover(w, H, pat.spec.scale), steps: 2, fog: false }));
+      wall.position.set(x, H / 2, zz);
+      wall.rotation.y = ry;
+      wall.receiveShadow = true;
+      // Süpürgelik: duvarla zeminin birleştiği çizgiyi toplar.
+      const skirt = new THREE.Mesh(new THREE.BoxGeometry(w, 0.32, 0.12), ink);
+      skirt.position.set(0, -H / 2 + 0.16, 0.06);
+      wall.add(skirt);
+      wall.userData.noOutline = skirt.userData.noOutline = true;
+      scene.add(wall);
+    };
+    side(half * 2, 0, z, 0);
+    side(depth, -half, z + depth / 2, Math.PI / 2);
+    side(depth, half, z + depth / 2, -Math.PI / 2);
+    scene.fog = null; // oda: sonsuz fon yok
+    sky.material.uniforms.uTop?.value.set(...new THREE.Color(pat.colors.bg).toArray());
+    sky.material.uniforms.uBottom?.value.set(...new THREE.Color(pat.colors.bg).toArray());
+  }
 
   const decor = new THREE.Group();
   scene.add(decor);

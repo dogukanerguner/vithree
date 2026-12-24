@@ -7,6 +7,7 @@
 - [Screenplay JSON schema](docs/screenplay.schema.json)
 - [Ads and social videos](docs/promo.md): templates, formats, brand, products
 - [Promo JSON schema](docs/promo.schema.json)
+- [Patterns, palettes and designs](docs/patterns.md): `"design"` seeds, pattern families, palettes
 - [API reference](docs/api.md): everything exported from `vithree` and `vithree/kit`
 - [Getting started](docs/getting-started.md)
 - Examples: `films/catch.json`, `films/moonlight.json`, `templates/*.json`, `src/compositions/`

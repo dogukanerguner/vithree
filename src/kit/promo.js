@@ -15,6 +15,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { defineComposition, Stage, loadFont, createOverlay, textLetters, textPlane, loadAudio, spring, clamp, lerp, smoothstep, Easing, mulberry32, beatPulse } from 'vithree';
 import { createProduct } from './products.js';
 import { createBand, autoScore } from './sound.js';
+import { createPattern, patternsReady } from './patterns.js';
 
 const MUSIC_FILES = import.meta.glob('../../films/music/*.{mp3,wav,m4a,ogg}', { eager: true, query: '?url', import: 'default' });
 // Görseller (logo, afiş, ürün fotoğrafı): films/assets/ altına konur ve dosya adıyla anılır.
@@ -171,16 +172,24 @@ export function promo(spec) {
       rim.position.set(-6, 2, -4);
       scene.add(key, rim, new THREE.AmbientLight('#ffffff', 0.15));
 
+      // Fon deseni: brand.pattern → degradenin üstüne tek renk baskı (maske olarak çizilir, yavaşça kayar).
+      let bgPat = null;
+      if (spec.brand?.pattern != null && spec.brand.pattern !== false) {
+        const p = typeof spec.brand.pattern === 'object' ? spec.brand.pattern : { use: spec.brand.pattern };
+        const pat = createPattern({ ...p, colors: ['#000000', '#ffffff'], contrast: undefined, palette: undefined });
+        bgPat = { texture: pat.texture, aspect: pat.aspect, color: p.color ?? C.accent, amount: p.amount ?? 0.16, tiles: p.tiles ?? 4 };
+      }
       // Fon: marka renklerinde yumuşak degrade + ürünün arkasında ışık.
       const bgMat = new THREE.ShaderMaterial({
         depthWrite: false, depthTest: false,
-        uniforms: { uA: { value: new THREE.Color(C.bg[0]) }, uB: { value: new THREE.Color(C.bg[1]) }, uGlow: { value: new THREE.Color(C.glow ?? '#ffffff') }, uPos: { value: new THREE.Vector2(0.5, 0.5) }, uAmt: { value: 0.3 }, uTime: { value: 0 }, uAspect: { value: aspect } },
+        uniforms: { uPat: { value: bgPat?.texture ?? null }, uPatColor: { value: new THREE.Color(bgPat?.color ?? '#ffffff') }, uPatAmt: { value: bgPat?.amount ?? 0 }, uPatScale: { value: new THREE.Vector2(bgPat?.tiles ?? 1, (bgPat?.tiles ?? 1) * (bgPat?.aspect ?? 1) / aspect) }, uA: { value: new THREE.Color(C.bg[0]) }, uB: { value: new THREE.Color(C.bg[1]) }, uGlow: { value: new THREE.Color(C.glow ?? '#ffffff') }, uPos: { value: new THREE.Vector2(0.5, 0.5) }, uAmt: { value: 0.3 }, uTime: { value: 0 }, uAspect: { value: aspect } },
         vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy * 2.0, 1.0, 1.0); }',
         fragmentShader: /* glsl */ `
-          varying vec2 vUv; uniform vec3 uA, uB, uGlow; uniform vec2 uPos; uniform float uAmt, uTime, uAspect;
+          varying vec2 vUv; uniform vec3 uA, uB, uGlow, uPatColor; uniform vec2 uPos, uPatScale; uniform float uAmt, uTime, uAspect, uPatAmt; uniform sampler2D uPat;
           void main(){
             float k = vUv.y + 0.07 * sin(vUv.x * 3.0 + uTime * 0.35) + 0.05 * sin(vUv.x * 7.0 - uTime * 0.22);
             vec3 col = mix(uB, uA, smoothstep(0.0, 1.0, k));
+            if (uPatAmt > 0.0) col = mix(col, uPatColor, uPatAmt * texture2D(uPat, (vUv - 0.5) * uPatScale + vec2(uTime * 0.012, uTime * 0.007)).r);
             vec2 d = (vUv - uPos) * vec2(uAspect, 1.0);
             col += uGlow * uAmt * exp(-dot(d, d) * 5.0);
             gl_FragColor = vec4(col, 1.0);
@@ -204,6 +213,7 @@ export function promo(spec) {
         shapes.add(m);
       }
 
+      await patternsReady();
       const product = has ? await createProduct({ ...spec.product, url: spec.product.image ? asset(spec.product.image) : spec.product.url, kind: spec.product.kind ?? (spec.product.image ? 'image' : 'can'), label: spec.product.label ?? spec.brand?.name, accent: spec.product.accent ?? C.accent }) : null;
       const pivot = new THREE.Group();
       if (product) { pivot.add(product.root); scene.add(pivot); }

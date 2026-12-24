@@ -1,0 +1,38 @@
+{
+  "$schema": "../docs/screenplay.schema.json",
+  "music": "playful",
+  "voices": false,
+  "cast": {
+    "mia": { "kind": "kid", "hair": "pigtails", "at": [-1.3, 0], "voice": { "pitch": 520, "rate": 13 } },
+    "bolt": { "kind": "robot", "at": [1.3, 0], "voice": { "pitch": 300, "rate": 11 } },
+    "ball": { "kind": "ball", "at": [0, 1.1], "pattern": "stripes" }
+  },
+  "scenes": [
+    { "design": "fiesta",
+      "script": [
+        { "shot": "wide", "title": "FIVE WORLDS", "sub": "one script, five designs", "for": 2.2 },
+        { "shot": "two:mia,bolt", "mia": ["say", "Same room every time?"] },
+        { "bolt": ["say", "Not any more. Watch."], "gap": 0.2 }
+      ] },
+    { "design": "midnight", "via": "zoom",
+      "script": [
+        { "shot": "wide", "mia": "surprise", "sfx": "pop", "for": 0.9 },
+        { "shot": "close:mia", "mia": ["say", "New walls. New shirt!"] }
+      ] },
+    { "design": 1001, "via": "zoom",
+      "script": [
+        { "shot": "wide", "bolt": "spin", "sfx": "pop", "for": 1.0 },
+        { "shot": "close:bolt", "bolt": ["say", "One word did that."] }
+      ] },
+    { "design": "candy", "via": "zoom",
+      "script": [
+        { "shot": "wide", "mia": ["jump", 1.2], "sfx": "pop", "for": 1.0 },
+        { "shot": "over:bolt,mia", "mia": ["say", "How many are there?"] }
+      ] },
+    { "design": 42, "via": "zoom",
+      "script": [
+        { "shot": "over:mia,bolt", "bolt": ["say", "As many as there are words."], "sfx": "pop" },
+        { "shot": "wide", "title": "\"design\": \"anything\"", "mia": "cheer", "bolt": "cheer", "for": 2.4 }
+      ] }
+  ]
+}

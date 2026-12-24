@@ -22,6 +22,8 @@ import { createModelActor } from './modelactor.js';
 import { createSet } from './sets.js';
 import { LOOKS, LOOK_NAMES } from './looks.js';
 import { createBand, autoScore } from './sound.js';
+import { design, patternsReady } from './patterns.js';
+import { mix } from './palettes.js';
 
 // Kayıtlı sesler ve müzik dosyaları: films/voices/<film>/ ve films/music/ altından otomatik bulunur.
 const VOICE_BANKS = import.meta.glob('../../films/voices/*/manifest.json', { eager: true, import: 'default' });
@@ -546,16 +548,32 @@ export function film(spec) {
   const look = lookName ? LOOKS[lookName] : null;
   // spec.voices: false → sentetik ses; 'başka-film' → o filmin kayıtlarını kullan (ör. dikey sürüm).
   const bank = spec.voices === false ? null : voiceBank(typeof spec.voices === 'string' ? spec.voices : spec.id);
+  // "design": tek tohumdan palet, desenli duvar ve zemin, kadro renkleri ve kumaşları. Elle yazılan her alan tasarımı ezer.
+  const people = Object.keys(spec.cast).filter((n) => !PROP_KINDS.includes(spec.cast[n].kind) && spec.cast[n].kind !== 'model');
+  const designOf = (seed) => (seed != null && seed !== false ? design(seed, { cast: Math.max(1, people.length) }) : null);
+  const D = designOf(defs[0].design ?? spec.design); // başlık, yazı tipi ve ton ilk sahnenin tasarımından gelir
+  const dressed = (n, D) => {
+    const base = spec.cast[n], d = D?.cast[people.indexOf(n)];
+    if (!d) return base;
+    return { color: d.color, accent: d.accent, ...(base.color || !d.pattern ? {} : { pattern: d.pattern }), ...base };
+  };
+  const dressSet = (set, D) => {
+    const o = typeof set === 'string' ? { preset: set } : set;
+    if (!D || (o.preset ?? 'meadow') !== 'studio') return set;
+    return { backdrop: D.backdrop, floor: D.floor, wall: D.wall, hemi: ['#ffffff', mix(D.backdrop, '#ffffff', 0.4), 1.6], rim: [mix(D.backdrop, '#ffffff', 0.6), 0.4], ...o };
+  };
+  // Tasarımın yazı karakteri: görsel dillerin yazı tiplerinden biri (ya da Inter).
+  const typo = D && !look ? [null, LOOKS['starry-night'], LOOKS['gold-leaf'], LOOKS['water-lilies'], LOOKS['great-wave']][D.seed % 5] : null;
   const parts = [];
   let clock = 0;
   defs.forEach((sc, i) => {
-    const cast = {};
+    const cast = {}, Ds = designOf(sc.design ?? spec.design); // her sahne kendi tasarımını taşıyabilir
     for (const n of Object.keys(spec.cast)) {
       const o = sc.cast?.[n];
-      cast[n] = o === false ? { ...spec.cast[n], hidden: true, heldBy: null } : { ...spec.cast[n], ...o };
+      cast[n] = o === false ? { ...dressed(n, Ds), hidden: true, heldBy: null } : { ...dressed(n, Ds), ...o };
     }
     const C = compileScript({ cast, voiceBank: bank, gaze: spec.gaze, script: sc.script, sceneLabel: defs.length > 1 ? ` (scene ${i + 1})` : '', start: clock, lead: sc.lead ?? (i ? 0.25 : spec.lead), tail: i === defs.length - 1 ? spec.tail ?? 1.2 : sc.tail ?? 0.3 });
-    C.set = sc.set ?? spec.set ?? look?.set ?? 'meadow';
+    C.set = dressSet(sc.set ?? spec.set ?? look?.set ?? (Ds ? 'studio' : 'meadow'), Ds);
     C.via = i ? sc.via ?? 'fade' : null;
     parts.push(C);
     clock = C.end;
@@ -609,7 +627,7 @@ export function film(spec) {
     async setup({ renderer }) {
       await loadFont('Inter', interBlack, { weight: '900' });
       await loadFont('Inter', interBold, { weight: '700' });
-      for (const [family, url, desc] of look?.fonts ?? []) await loadFont(family, url, desc);
+      for (const [family, url, desc] of (look ?? typo)?.fonts ?? []) await loadFont(family, url, desc);
       const aspect = width / height;
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -661,11 +679,14 @@ export function film(spec) {
         });
       }
 
+      await patternsReady(); // SVG ve ikon desenleri çizilmeden ilk kare alınmaz
       const overlay = createOverlay(aspect);
       stage.overlay = overlay;
       stage.paint = look?.paint ?? null;
-      if (look?.fx?.tone === 'neutral') renderer.toneMapping = THREE.NeutralToneMapping; // düz renkli diller: palet olduğu gibi kalsın
-      const TS = { font: '900 240px Inter', color: '#ffffff', ink: '#2b1b3a', spacing: 0.03, intensity: 0.98, ...look?.title }, SS = { font: '700 80px Inter', color: '#ffffff', ink: '#2b1b3a', ...look?.sub };
+      if (look?.fx?.tone === 'neutral' || (D && !look)) renderer.toneMapping = THREE.NeutralToneMapping; // düz renkli diller: palet olduğu gibi kalsın
+      // Tasarımda başlık paletten renk ve tohumdan yazı tipi alır.
+      const DT = D ? { color: D.palette.dark ? '#ffffff' : D.ink, ink: D.palette.dark ? D.ink : D.cast[0].color } : null;
+      const TS = { font: '900 240px Inter', color: '#ffffff', ink: '#2b1b3a', spacing: 0.03, intensity: 0.98, ...(typo && { font: typo.title.font, spacing: typo.title.spacing ?? 0.03 }), ...DT, ...look?.title }, SS = { font: '700 80px Inter', color: '#ffffff', ink: '#2b1b3a', ...(typo && { font: typo.sub.font }), ...DT, ...look?.sub };
       const hud = { depthTest: false, hud: true }, narrow = Math.min(1, aspect / 1.2);
       for (const T of parts.flatMap((C) => C.titles)) {
         const f0 = T.t * fps, f1 = (T.t + T.dur) * fps;

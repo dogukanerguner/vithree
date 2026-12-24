@@ -28,6 +28,7 @@ vithree is built in three layers. Each one is usable alone, and each higher laye
 
 **Characters**
 - More looks (chiaroscuro, cubist planes, ink wash) and looks for promos.
+- Designs beyond the studio room: patterned outdoor sets, furniture and set pieces drawn from the design; more title typefaces.
 - More kinds (adult, quadruped), more accessories (glasses, scarves, backpacks), and a parametric face rig with visemes.
 - glTF characters as cast members: map `walk` / `wave` / `say` onto a model's own clips.
 - Inverse kinematics for feet and hands; secondary motion (ears, tails, antennae) as closed-form springs.

@@ -3,6 +3,7 @@
 // Bütün türler aynı poz arayüzünü paylaşır; bu yüzden her eylem (yürü, zıpla, el salla…) hepsinde çalışır.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { createPattern } from './patterns.js';
 import { toon, outline } from 'vithree';
 
 const INK = '#2b1b3a';
@@ -79,13 +80,20 @@ const KINDS = {
 };
 export const CHARACTER_KINDS = Object.keys(KINDS);
 
-export function createCharacter({ kind = 'robot', color = '#2ec4b6', accent = '#ff8a3d', headColor, skin, limbColor = '#3a3470', eye = '#7ff4ff', ears, hair, hairColor = '#5a3825', hat, hatColor, scale = 1, aspect = 16 / 9 } = {}) {
+export function createCharacter({ kind = 'robot', color = '#2ec4b6', accent = '#ff8a3d', headColor, skin, limbColor = '#3a3470', eye = '#7ff4ff', ears, hair, hairColor = '#5a3825', hat, hatColor, pattern, scale = 1, aspect = 16 / 9 } = {}) {
   const K = KINDS[kind] ?? KINDS.robot;
   const root = new THREE.Group();
   const rig = new THREE.Group();
   root.add(rig);
   root.scale.setScalar(scale);
   const mBody = toon(color), mHead = toon(headColor ?? skin ?? K.skin ?? (K.head === 'box' ? '#f6f2ea' : color)), mAccent = toon(accent), mLimb = toon(limbColor), mWhite = toon('#f6f2ea');
+  if (pattern != null && pattern !== false) {
+    // Kumaş: gövde (ve kollu türlerde kollar) desenle kaplanır. Renk verilmezse gövde rengi ve vurgu rengi kullanılır.
+    const p = typeof pattern === 'object' && !Array.isArray(pattern) ? pattern : { use: pattern };
+    const pat = createPattern({ colors: p.palette == null ? [color, accent] : undefined, ...p });
+    mBody.map = pat.use(Math.max(1, Math.round(1.9 / (p.scale ?? 0.6))), (1.3 / (p.scale ?? 0.6)) * pat.aspect);
+    mBody.color.set('#ffffff');
+  }
   const mesh = (geo, mat, x = 0, y = 0, z = 0, parent = rig) => {
     const m = new THREE.Mesh(geo, mat);
     m.position.set(x, y, z);

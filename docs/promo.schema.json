@@ -38,7 +38,7 @@
           "story"
         ]
       },
-      "description": "Render several formats from one file: <id>, <id>-reel, <id>-square\u2026"
+      "description": "Render several formats from one file: <id>, <id>-reel, <id>-square…"
     },
     "fps": {
       "type": "number"
@@ -98,6 +98,14 @@
               }
             }
           }
+        },
+        "pattern": {
+          "description": "A pattern printed over the background gradient. A name (\"hero:topography\", \"memphis\", \"icon:sparkle\"), a seed number, or { use, seed, color, amount (0…1, default 0.16), tiles (across the frame height, default 4) }. See docs/patterns.md.",
+          "type": [
+            "string",
+            "number",
+            "object"
+          ]
         }
       }
     },

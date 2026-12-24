@@ -9,3 +9,5 @@ export * from './products.js';
 export * from './promo.js';
 export * from './landscape.js';
 export * from './modelactor.js';
+export * from './palettes.js';
+export * from './patterns.js';

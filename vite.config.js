@@ -11,6 +11,6 @@ export default defineConfig({
   },
   server: { port: 5199, strictPort: false },
   // Bağımlılık keşfi kapalı: render sırasında "deps optimized → reload" olmasın.
-  optimizeDeps: { noDiscovery: true, include: ['opentype.js'] },
+  optimizeDeps: { noDiscovery: true, include: ['opentype.js', 'geopattern'] },
   build: { target: 'esnext' },
 });

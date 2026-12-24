@@ -116,3 +116,8 @@ In JavaScript, `promo()` returns a composition like any other, and `TEMPLATES` i
 import { promo, TEMPLATES } from 'vithree/kit';
 TEMPLATES['my-format'] = (spec) => [{ type: 'hero', title: spec.headline }, { type: 'cta', ...spec.cta }];
 ```
+
+## Background patterns
+
+`brand.pattern` prints a seamless pattern over the background gradient: `"pattern": "hero:topography"`,
+`"pattern": { "use": "memphis", "amount": 0.3 }`. Families and names: [Patterns, palettes and designs](patterns.md).

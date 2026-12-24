@@ -87,6 +87,17 @@
                 "sunset"
               ],
               "description": "Time of day for the water-lilies set."
+            },
+            "floor": {
+              "$ref": "#/$defs/pattern"
+            },
+            "wall": {
+              "$ref": "#/$defs/pattern",
+              "description": "A patterned back wall and side walls: the set becomes a room."
+            },
+            "backdrop": {
+              "type": "string",
+              "description": "Backdrop colour."
             }
           }
         }
@@ -218,6 +229,17 @@
                       "sunset"
                     ],
                     "description": "Time of day for the water-lilies set."
+                  },
+                  "floor": {
+                    "$ref": "#/$defs/pattern"
+                  },
+                  "wall": {
+                    "$ref": "#/$defs/pattern",
+                    "description": "A patterned back wall and side walls: the set becomes a room."
+                  },
+                  "backdrop": {
+                    "type": "string",
+                    "description": "Backdrop colour."
                   }
                 }
               }
@@ -248,6 +270,43 @@
             "items": {
               "$ref": "#/$defs/step"
             }
+          },
+          "design": {
+            "description": "One seed for a whole art direction: palette, patterned wall and floor, title typeface, cast colours and fabrics. Any word or number; the same seed always gives the same world. Anything you set by hand wins. An object pins parts: { seed, palette, wall, floor }.",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "seed": {
+                    "type": [
+                      "string",
+                      "number"
+                    ]
+                  },
+                  "palette": {
+                    "type": [
+                      "string",
+                      "number"
+                    ]
+                  },
+                  "wall": {
+                    "$ref": "#/$defs/pattern"
+                  },
+                  "floor": {
+                    "$ref": "#/$defs/pattern"
+                  }
+                }
+              }
+            ]
           }
         }
       }
@@ -272,6 +331,43 @@
     "gaze": {
       "description": "Automatic gaze (default true): a speaker turns to whoever they are talking to, listeners turn to the speaker, and a line with nobody to talk to is said to the camera, following it as it moves. false keeps only explicit look, point and hug.",
       "type": "boolean"
+    },
+    "design": {
+      "description": "One seed for a whole art direction: palette, patterned wall and floor, title typeface, cast colours and fabrics. Any word or number; the same seed always gives the same world. Anything you set by hand wins. An object pins parts: { seed, palette, wall, floor }.",
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "seed": {
+              "type": [
+                "string",
+                "number"
+              ]
+            },
+            "palette": {
+              "type": [
+                "string",
+                "number"
+              ]
+            },
+            "wall": {
+              "$ref": "#/$defs/pattern"
+            },
+            "floor": {
+              "$ref": "#/$defs/pattern"
+            }
+          }
+        }
+      ]
     }
   },
   "$defs": {
@@ -571,22 +667,26 @@
             "robot",
             "fox"
           ],
-          "description": "kind: model \u2014 a bundled rigged glTF character."
+          "description": "kind: model — a bundled rigged glTF character."
         },
         "url": {
           "type": "string",
-          "description": "kind: model \u2014 your own glTF/GLB in public/."
+          "description": "kind: model — your own glTF/GLB in public/."
         },
         "clips": {
           "type": "object",
-          "description": "kind: model \u2014 which animation clip plays for idle, walk, run and each action, e.g. { \"idle\": \"Idle\", \"walk\": \"Walking\", \"wave\": \"Wave\" }.",
+          "description": "kind: model — which animation clip plays for idle, walk, run and each action, e.g. { \"idle\": \"Idle\", \"walk\": \"Walking\", \"wave\": \"Wave\" }.",
           "additionalProperties": {
             "type": "string"
           }
         },
         "height": {
           "type": "number",
-          "description": "kind: model \u2014 height in scene units."
+          "description": "kind: model — height in scene units."
+        },
+        "pattern": {
+          "$ref": "#/$defs/pattern",
+          "description": "Fabric: the body (and sleeves) or the prop's surface is covered with a pattern. Without colours it uses `color` and `accent`."
         }
       }
     },
@@ -606,6 +706,76 @@
         }
       },
       "additionalProperties": false
+    },
+    "pattern": {
+      "description": "A seamless pattern. A name (\"kilim\", \"hero:topography\", \"geo:hexagons\", \"icon:star,heart\"), a number (a seed that picks everything), or an object. See docs/patterns.md.",
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "use": {
+              "type": [
+                "string",
+                "number"
+              ],
+              "description": "\"<family>:<name>\" or a bare name. Families: make (built-in generators), hero (Hero Patterns), geo (GeoPattern), icon (Phosphor icons, comma-separated)."
+            },
+            "seed": {
+              "type": [
+                "number",
+                "string"
+              ],
+              "description": "Another seed, another variation of the same pattern."
+            },
+            "colors": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "[background, colour, colour, …]"
+            },
+            "palette": {
+              "type": [
+                "string",
+                "number"
+              ],
+              "description": "\"chromotome:<name>\", \"nice:<0-999>\", \"wada:<1-348>\", \"riso:<seed>\" or a number."
+            },
+            "contrast": {
+              "type": "number",
+              "description": "0…1: how far the colours stand out from the background."
+            },
+            "scale": {
+              "type": "number",
+              "description": "Width of one tile in scene units."
+            },
+            "n": {
+              "type": "number",
+              "description": "Motifs across one tile."
+            },
+            "weight": {
+              "enum": [
+                "fill",
+                "regular",
+                "duotone"
+              ]
+            },
+            "layout": {
+              "enum": [
+                "grid",
+                "brick",
+                "toss"
+              ]
+            }
+          }
+        }
+      ]
     }
   }
 }
