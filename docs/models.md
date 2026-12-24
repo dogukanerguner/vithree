@@ -64,6 +64,37 @@ horizon does not shimmer. The mesh is a fan that follows the camera, so call `up
 
 ## More procedural scenes
 
-`src/compositions/after-dark.js` builds a night city without assets: one `InstancedMesh` for every building, windows
-drawn in the fragment shader from world position, a `Reflector` with a custom wet-asphalt shader, and traffic whose
-position depends only on time. It is a good starting point for anything instanced.
+`src/compositions/after-dark.js` is a rainy night city without assets, built from the pieces in `src/kit/city.js`:
+
+```js
+import { createCity, createRain, createLightCones, createStormSky, createLightning, lightningFlash, CITY_FX_LAYER } from 'vithree/kit';
+
+const city = createCity({ seed: 5, width, height });     // buildings, wet street, street lamps with light cones, beacons
+const rain = createRain({ height, lamps: { cell: 30, x: city.grid.lampX, z: city.grid.lampZ, y: city.grid.lampY } });
+const sky = createStormSky();
+const bolt = createLightning({ seed: 3, from: [40, 520, -1640], to: [-14, 0, -1560] });
+scene.add(city.group, rain, sky, bolt);
+camera.layers.enable(CITY_FX_LAYER);                     // rain and cones live on their own layer: the street does not mirror them
+
+// inside render, everything from time alone:
+const flash = lightningFlash(time - 17.6);               // 0 → 1 envelope of a strike at 17.6 s
+bolt.strike(time - 17.6);
+city.update(time, { flash }); rain.update(time, { flash }); sky.update(time, { flash });
+```
+
+- `createCity({ seed, cols, rows, cell, road, width, height, fog, haze, density, wet, rain, span, cones, signs })` →
+  `{ group, buildings, lamps, signs, grid, mesh, ground, cones, update(time, { flash }) }`. Every block picks a parcel
+  layout and every parcel a silhouette (setbacks, tapered and round towers, slabs, stepped crowns, twin towers on a podium)
+  and a facade (punched windows, ribbons, curtain glass, piers, housing, blank walls), with water tanks, AC units, antennas,
+  neon blade signs and animated LED screens. All of it is one `InstancedMesh`; windows, interiors (parallax rooms), shop
+  fronts and signs are drawn in the fragment shader. `cityLayout(opts)` returns the same plan as plain data.
+- The street is a `Reflector` with a wet-asphalt shader: reflections stretch towards the camera, puddles mirror, and raindrop
+  rings come from seeded positions and time. Use the same `density` for `scene.fog = new THREE.FogExp2(fog, density)`.
+- `createRain({ count, box, speed, wind, length, width, opacity, color, height, lamps })` → mesh with `update(time, { flash })`.
+  Each streak's position is a function of time; drops are world-anchored and wrap in a box around the camera.
+- `createLightCones([{ position, direction, length, radius, flat, color, intensity }], { count, density, far })` → instanced
+  additive cones for haze under lamps, headlights and searchlights; `setCone(i, cone)` moves one per frame. `createLightCone(cone)` makes one.
+- `createStormSky({ glow, zenith })`, `createLightning({ seed, from, to, width, branches })` and `lightningFlash(dt)` give an
+  overcast sky, a seeded bolt and its three-pulse flash.
+
+It is a good starting point for anything instanced.

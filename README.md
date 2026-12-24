@@ -142,8 +142,9 @@ real reflections, a physical sky and 70,000 trees — no assets, every pixel com
 **Depth of field** is one line: `stage.fx.dof = { focus, range, max }` in code, or `"dof": true` in a screenplay —
 the focus follows the actor and titles stay sharp.
 
-**Or a city.** `after-dark` is 5,264 buildings in one draw call, with windows generated in the shader, a wet street
-that really reflects, 900 cars and a camera that dives into the avenue. Still no assets.
+**Or a city.** `after-dark` is 4,433 procedurally different buildings in one draw call, in the rain: wet streets that
+stretch the reflections, light cones in the haze, lightning, no assets. The pieces are in the kit: `createCity`,
+`createRain`, `createLightCones`, `createLightning`.
 
 <p align="center"><img src="docs/media/after-dark.jpg" width="100%" alt="After Dark: a procedural city at night" /></p>
 

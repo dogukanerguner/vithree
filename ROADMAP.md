@@ -34,6 +34,7 @@ vithree is built in three layers. Each one is usable alone, and each higher laye
 - Inverse kinematics for feet and hands; secondary motion (ears, tails, antennae) as closed-form springs.
 
 **Realistic scenes**
+- City: traffic lights and lane discipline, facade relief, pedestrians with umbrellas. (`createCity`, `createRain`, light cones and lightning exist.)
 - Ocean: reflections of floating objects, foam trails, an underwater camera. (`createOcean` exists.)
 
 **Sound**

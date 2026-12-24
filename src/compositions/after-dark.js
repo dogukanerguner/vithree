@@ -1,69 +1,45 @@
-// AFTER DARK — yordamsal bir gece şehri: binlerce bina tek çizim çağrısında, pencereler gölgelendiricide,
-// ıslak asfaltta gerçek yansıma, akan trafik. Hiçbir dış dosya yok; her şey kare numarasından türetilir.
+// AFTER DARK — yağmurlu bir gece şehri: tohumdan üretilen, hiçbiri ötekine benzemeyen binalar tek çizim çağrısında,
+// pencereler ve tabelalar gölgelendiricide, ıslak asfaltta uzayan yansımalar, pus içinde ışık konileri, yağmur ve şimşek.
+// Hiçbir dış dosya yok; her şey kare numarasından türetilir. Şehrin parçaları vithree/kit içindeki city.js'tedir.
 import * as THREE from 'three';
-import { Reflector } from 'three/addons/objects/Reflector.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import interBlack from '@fontsource/inter/files/inter-latin-900-normal.woff?url';
 import interBold from '@fontsource/inter/files/inter-latin-700-normal.woff?url';
-import { defineComposition, Stage, loadFont, createOverlay, textPlane, smoothstep, clamp } from 'vithree';
-import { createBand, autoScore } from 'vithree/kit';
+import { defineComposition, Stage, loadFont, createOverlay, textPlane, smoothstep, clamp, mulberry32 } from 'vithree';
+import { createBand, autoScore, createCity, createRain, createLightCones, createStormSky, createLightning, lightningFlash, CITY_FX_LAYER } from 'vithree/kit';
 
-const FPS = 30, SECONDS = 22;
-const CELL = 30, ROAD = 5;                 // ızgara adımı ve yolun yarı genişliği; yollar x = k·CELL ve z = k·CELL üzerinde
-const X0 = -14, X1 = 14, Z0 = -42, Z1 = 5; // blok aralığı (sütun, sıra)
-const FOG = '#120d24';
+const FPS = 30, SECONDS = 27.5;
+const FLIGHT = 21.5;                         // uçuşun süresi; araya giren sokak planı uçuşu durdurur
+const CUT_IN = 15, CUT_OUT = 21;             // sokak seviyesindeki plan (saniye)
+const STRIKE_1 = 17.6, STRIKE_2 = 25.0;      // şimşekler (saniye)
+const CELL = 30, X0 = -14, X1 = 14, Z0 = -42, Z1 = 5;
+const DENSITY = 0.002, FOG = '#2b2342';
 
 const hash = (a, b = 0) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
 
-const NOISE = /* glsl */ `
-  float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-  float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }`;
-
-// Islak asfalt: Reflector'ın yansıma dokusu su birikintilerinde net, kuru yerde dağınık örneklenir.
-const STREET = {
-  name: 'StreetShader',
-  uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null }, uTime: { value: 0 }, uFog: { value: new THREE.Color(FOG) }, uDensity: { value: 0.0022 } },
-  vertexShader: /* glsl */ `
-    uniform mat4 textureMatrix; varying vec4 vUv; varying vec3 vW;
-    void main() { vUv = textureMatrix * vec4(position, 1.0); vW = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-  fragmentShader: /* glsl */ `
-    uniform vec3 color; uniform sampler2D tDiffuse; uniform float uTime; uniform vec3 uFog; uniform float uDensity;
-    varying vec4 vUv; varying vec3 vW;
-    ${NOISE}
-    void main() {
-      vec2 p = vW.xz;
-      float cx = abs(mod(p.x + ${(CELL / 2).toFixed(1)}, ${CELL.toFixed(1)}) - ${(CELL / 2).toFixed(1)}), cz = abs(mod(p.y + ${(CELL / 2).toFixed(1)}, ${CELL.toFixed(1)}) - ${(CELL / 2).toFixed(1)});
-      float road = 1.0 - step(${ROAD.toFixed(1)}, cx) * step(${ROAD.toFixed(1)}, cz);                    // yol mu, kaldırım mı
-      float puddle = smoothstep(0.38, 0.68, vnoise(p * 0.3) * 0.65 + vnoise(p * 1.4) * 0.35) * road;
-      vec2 rip = vec2(vnoise(p * 5.0 + uTime * 0.5), vnoise(p * 5.0 + 7.3 - uTime * 0.4)) - 0.5;
-      float rough = mix(0.05, 0.006, puddle);
-      vec4 uv = vUv; uv.xy += rip * uv.w * rough;
-      vec3 refl = vec3(0.0);
-      for (int i = 0; i < 4; i++) { vec2 o = vec2(float(i == 0) - float(i == 1), float(i == 2) - float(i == 3)) * rough * 0.6; refl += texture2DProj(tDiffuse, uv + vec4(o * uv.w, 0.0, 0.0)).rgb; }
-      refl *= 0.25;
-      vec3 V = normalize(cameraPosition - vW);
-      float fres = pow(1.0 - clamp(V.y, 0.0, 1.0), 3.0);
-      vec3 base = mix(vec3(0.035, 0.036, 0.045), vec3(0.011, 0.012, 0.017), road) * (0.6 + 0.8 * vnoise(p * 8.0));
-      // Şerit çizgileri: yol ortasında kesikli, kavşaklarda yok.
-      float dz = step(0.5, fract(p.y / 4.0)) * (1.0 - smoothstep(0.07, 0.13, cx)) * step(${ROAD.toFixed(1)}, cz);
-      float dx = step(0.5, fract(p.x / 4.0)) * (1.0 - smoothstep(0.07, 0.13, cz)) * step(${ROAD.toFixed(1)}, cx);
-      base += vec3(0.22, 0.19, 0.1) * (dz + dx);
-      // Sokak lambalarının zemindeki ışık havuzu.
-      vec2 lp = vec2(cx - ${(ROAD - 0.4).toFixed(1)}, abs(mod(p.y + 7.5, 15.0) - 7.5));
-      base += vec3(1.0, 0.62, 0.3) * 0.05 * exp(-dot(lp, lp) / 14.0) * step(${ROAD.toFixed(1)}, cz + 2.0);
-      vec3 col = base + refl * color * mix(0.22, 1.0, puddle) * (0.2 + 0.8 * fres);
-      float d = length(cameraPosition - vW);
-      col = mix(col, uFog, 1.0 - exp(-uDensity * uDensity * d * d));
-      gl_FragColor = vec4(col, 1.0);
-      #include <tonemapping_fragment>
-      #include <colorspace_fragment>
-    }`,
-};
-
 export default defineComposition({
-  id: 'after-dark', width: 1920, height: 1080, fps: FPS, bpm: 96, durationInFrames: FPS * SECONDS,
+  id: 'after-dark', width: 1920, height: 1080, fps: FPS, bpm: 96, durationInFrames: Math.round(FPS * SECONDS),
 
-  audio(ctx) { autoScore(createBand(ctx), { style: 'upbeat', bpm: 96, duration: SECONDS, level: 0.6 }); },
+  audio(ctx) {
+    const band = createBand(ctx);
+    autoScore(band, { style: 'upbeat', bpm: 96, duration: SECONDS, level: 0.5 });
+    // Yağmur: süzülmüş gürültü. Gök gürültüsü: şimşekten biraz sonra gelen, kalınlaşarak sönen bir uğultu.
+    const R = mulberry32(31), buf = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = R() * 2 - 1;
+    const noise = (t, dur, off = 0) => { const s = ctx.createBufferSource(); s.buffer = buf; s.loop = true; s.start(t, off); s.stop(t + dur); return s; };
+    const filt = (type, f, q = 0.7) => { const n = ctx.createBiquadFilter(); n.type = type; n.frequency.value = f; n.Q.value = q; return n; };
+    const out = band.buses.master;
+    const rg = ctx.createGain(); rg.gain.setValueAtTime(0, 0); rg.gain.linearRampToValueAtTime(0.07, 1.5); rg.gain.setValueAtTime(0.07, CUT_IN - 0.05);
+    rg.gain.linearRampToValueAtTime(0.16, CUT_IN + 0.05); rg.gain.setValueAtTime(0.16, CUT_OUT - 0.05); rg.gain.linearRampToValueAtTime(0.07, CUT_OUT + 0.05);   // sokakta yağmur yakın
+    rg.gain.setValueAtTime(0.07, SECONDS - 1.5); rg.gain.linearRampToValueAtTime(0, SECONDS);
+    noise(0, SECONDS).connect(filt('highpass', 900)).connect(filt('lowpass', 7000)).connect(rg).connect(out);
+    for (const [t, level] of [[STRIKE_1 + 0.5, 0.55], [STRIKE_2 + 1.3, 0.32]]) {
+      const g = ctx.createGain(), lp = filt('lowpass', 420, 0.5);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(level, t + 0.06); g.gain.exponentialRampToValueAtTime(level * 0.35, t + 0.7); g.gain.exponentialRampToValueAtTime(0.001, t + 4.5);
+      lp.frequency.setValueAtTime(520, t); lp.frequency.exponentialRampToValueAtTime(70, t + 3.5);
+      noise(t, 4.6, 1.3).connect(lp).connect(g).connect(out);
+    }
+  },
 
   async setup({ renderer, width, height }) {
     await loadFont('Inter', interBlack, { weight: '900' });
@@ -73,144 +49,120 @@ export default defineComposition({
     renderer.toneMappingExposure = 0.8;
 
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(FOG, 0.0022);
+    scene.fog = new THREE.FogExp2(FOG, DENSITY);
     scene.add(new THREE.HemisphereLight('#3a4a8a', '#1a1020', 0.55));
-    const moon = new THREE.DirectionalLight('#8fa8ff', 0.5);
+    const moon = new THREE.DirectionalLight('#8fa8ff', 0.35);
     moon.position.set(-0.5, 0.8, 0.4);
-    scene.add(moon);
+    const bolt = new THREE.DirectionalLight('#c4d4ff', 0);                                // şimşeğin ışığı
+    scene.add(moon, bolt);
 
-    // ── Gökyüzü: ufukta şehir ışığı, yukarıda yıldızlar ──
-    scene.add(new THREE.Mesh(new THREE.SphereGeometry(5000, 48, 24), new THREE.ShaderMaterial({
-      side: THREE.BackSide, depthWrite: false, fog: false,
-      vertexShader: 'varying vec3 vD; void main() { vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: /* glsl */ `varying vec3 vD; ${NOISE}
-        void main() { float h = clamp(vD.y, 0.0, 1.0);
-          vec3 c = mix(vec3(0.20, 0.09, 0.26), vec3(0.012, 0.014, 0.04), pow(h, 0.42));
-          vec2 s = vD.xz / (abs(vD.y) + 0.35) * 300.0; float st = h21(floor(s));
-          c += vec3(0.9, 0.95, 1.0) * step(0.992, st) * smoothstep(0.5, 0.0, length(fract(s) - 0.5)) * smoothstep(0.12, 0.5, h) * 1.1;
-          gl_FragColor = vec4(c, 1.0); }`,
-    })));
-
-    // ── Binalar: tek InstancedMesh; pencereler dünya konumundan gölgelendiricide üretilir ──
-    const B = [];
-    for (let i = X0; i < X1; i++) for (let k = Z0; k < Z1; k++) for (let q = 0; q < 4; q++) {
-      const cx = (i + 0.5) * CELL + (q % 2 ? 5 : -5), cz = (k + 0.5) * CELL + (q < 2 ? 5 : -5), r = hash(i * 4 + q, k), r2 = hash(k * 3 + q, i + 17);
-      const near = Math.abs(cx) < CELL * 1.6;                                     // ana caddenin iki yanı: yüksek bir kanyon
-      let h = near ? 34 + 80 * r : 9 + 46 * r * r;
-      if (r2 > 0.965) h = 140 + 110 * r;                                          // seyrek gökdelenler
-      B.push({ x: cx, z: cz, h, w: 8.2 + 1.4 * hash(i, k * 4 + q), d: 8.2 + 1.4 * hash(i + q, k * 5), seed: hash(i * 9 + q, k * 7) });
-    }
-    const boxGeo = new THREE.BoxGeometry(1, 1, 1);
-    boxGeo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(new Float32Array(B.map((b) => b.seed)), 1));
-    boxGeo.setAttribute('aH', new THREE.InstancedBufferAttribute(new Float32Array(B.map((b) => b.h)), 1));
-    const bMat = new THREE.MeshStandardMaterial({ color: '#232836', roughness: 0.5, metalness: 0.35 });
-    bMat.onBeforeCompile = (sh) => {
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aSeed; attribute float aH; varying vec3 vWp; varying vec3 vOn; varying float vSeed; varying float vH;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWp = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz; vOn = normal; vSeed = aSeed; vH = aH;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWp; varying vec3 vOn; varying float vSeed; varying float vH; ${NOISE}`)
-        .replace('#include <emissivemap_fragment>', /* glsl */ `#include <emissivemap_fragment>
-          { float side = step(abs(vOn.y), 0.5), xf = step(0.5, abs(vOn.x));
-            vec2 g = vec2(mix(vWp.x, vWp.z, xf) / 1.15, vWp.y / 1.7), id = floor(g), f = fract(g);
-            float far = smoothstep(0.35, 1.1, max(fwidth(g.x), fwidth(g.y)));                     // uzakta pencereler ortalamaya söner: kıpırtı yapmaz
-            float frac = 0.16 + 0.42 * fract(vSeed * 7.13);                                       // binanın ışıklı pencere oranı
-            float r = h21(id + vSeed * 71.0 + xf * 13.0), floorOn = step(0.86, h21(vec2(id.y, vSeed * 91.0)));
-            float lit = mix(max(step(1.0 - frac, r), floorOn), frac + 0.12, far);
-            float m = mix(step(0.16, f.x) * step(f.x, 0.84) * step(0.22, f.y) * step(f.y, 0.8), 0.42, far);
-            vec3 tint = mix(vec3(1.0, 0.7, 0.36), vec3(0.5, 0.78, 1.0), step(0.72, fract(vSeed * 3.31)));    // sıcak ya da soğuk bina
-            tint = mix(tint, vec3(1.0, 0.86, 0.66), step(0.8, fract(r * 17.0)) * (1.0 - far));
-            float inside = 0.55 + 0.45 * smoothstep(0.0, 0.5, f.y) * (0.8 + 0.4 * h21(id * 3.7 + f.x * 2.0));       // pencerenin içi düz değil: perde, tavan ışığı
-            totalEmissiveRadiance += tint * m * lit * side * mix(inside, 0.75, far) * (0.28 + 0.75 * fract(r * 31.0)) * step(2.6, vWp.y);
-            // Sönük pencereler koyu cam olarak görünür; sokaktan yükselen ışık cepheyi alttan aydınlatır.
-            totalEmissiveRadiance += vec3(0.012, 0.018, 0.03) * m * (1.0 - lit) * side;
-            totalEmissiveRadiance += vec3(0.07, 0.045, 0.06) * exp(-vWp.y / 22.0) * side * (1.0 - 0.6 * m);
-            // Çatı kenarında neon şerit (her beş binadan biri).
-            vec3 neon = mix(vec3(1.0, 0.12, 0.55), vec3(0.1, 0.85, 1.0), step(0.5, fract(vSeed * 5.7)));
-            totalEmissiveRadiance += neon * 2.6 * side * step(vH - 0.55, vWp.y) * step(0.8, fract(vSeed * 3.7));
-            // Zemin kat: vitrin ışığı.
-            totalEmissiveRadiance += tint * 0.7 * side * step(vWp.y, 2.6) * step(0.3, vWp.y) * step(0.45, h21(vec2(floor(g.x / 3.0), vSeed * 37.0))); }`);
-    };
-    const city = new THREE.InstancedMesh(boxGeo, bMat, B.length), O = new THREE.Object3D();
-    B.forEach((b, i) => { O.position.set(b.x, b.h / 2, b.z); O.scale.set(b.w, b.h, b.d); O.updateMatrix(); city.setMatrixAt(i, O.matrix); });
-    city.frustumCulled = false;
-    scene.add(city);
-
-    // Gökdelen tepelerinde yanıp sönen uçak uyarı ışıkları.
-    const tall = B.filter((b) => b.h > 100);
-    const beacons = new THREE.InstancedMesh(new THREE.SphereGeometry(0.7, 8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 0.3, 0.2), fog: false }), tall.length);
-    tall.forEach((b, i) => { O.position.set(b.x, b.h + 1.2, b.z); O.scale.setScalar(1); O.updateMatrix(); beacons.setMatrixAt(i, O.matrix); });
-    beacons.frustumCulled = false;
-    scene.add(beacons);
-
-    // ── Zemin: ıslak asfalt ──
-    const ground = new Reflector(new THREE.PlaneGeometry(6000, 6000), { textureWidth: Math.round(width * 0.75), textureHeight: Math.round(height * 0.75), color: new THREE.Color(1, 1, 1), shader: STREET, clipBias: 0.02 });
-    ground.rotation.x = -Math.PI / 2;
-    scene.add(ground);
-
-    // ── Sokak lambaları: z yönündeki caddeler boyunca ──
-    const lamps = [];
-    for (let i = X0; i <= X1; i++) for (let z = Z0 * CELL; z <= Z1 * CELL; z += 15) {
-      if (Math.abs(((z % CELL) + CELL) % CELL) < 1 || Math.abs((((z % CELL) + CELL) % CELL) - CELL) < 1) continue;  // kavşakta lamba yok
-      for (const s of [-1, 1]) lamps.push([i * CELL + s * (ROAD - 0.4), z]);
-    }
-    const lampMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.22, 8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 1.9, 0.85) }), lamps.length);
-    const poleMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.12, 5.2, 0.12), new THREE.MeshStandardMaterial({ color: '#11131a', roughness: 0.6 }), lamps.length);
-    lamps.forEach(([x, z], i) => {
-      O.scale.setScalar(1); O.position.set(x, 5.3, z); O.updateMatrix(); lampMesh.setMatrixAt(i, O.matrix);
-      O.position.set(x, 2.6, z); O.updateMatrix(); poleMesh.setMatrixAt(i, O.matrix);
-    });
-    lampMesh.frustumCulled = poleMesh.frustumCulled = false;
-    scene.add(lampMesh, poleMesh);
+    // ── Şehir, gökyüzü, yağmur ──
+    const sky = createStormSky();
+    const city = createCity({ seed: 5, cols: [X0, X1], rows: [Z0, Z1], cell: CELL, width, height, fog: FOG, density: DENSITY, span: SECONDS });
+    const lampGrid = { cell: CELL, x: city.grid.lampX, z: city.grid.lampZ, y: city.grid.lampY };
+    const rain = createRain({ height, density: DENSITY, lamps: lampGrid });
+    const rainFar = createRain({ count: 9000, box: [320, 200, 320], length: 5, width: 0.09, opacity: 0.3, height, density: DENSITY * 0.5, seed: 23 });   // havadan bakınca görünen perde
+    const strike1 = createLightning({ seed: 3, from: [40, 520, -1640], to: [-14, 0, -1560], width: 5 });
+    const strike2 = createLightning({ seed: 12, from: [-260, 560, -1820], to: [-170, 0, -1700], width: 6, branches: 7 });
+    scene.add(sky, city.group, rain, rainFar, strike1, strike2);
+    const B = city.buildings;
 
     // ── Trafik: her araç bir gövde, iki far, iki stop lambası; konum yalnızca zamana bağlı ──
-    const CARS = 900, LZ = (Z1 - Z0) * CELL, LX = (X1 - X0) * CELL;
+    const CARS = 900, LZ = (Z1 - Z0) * CELL, LX = (X1 - X0) * CELL, O = new THREE.Object3D();
     const cars = Array.from({ length: CARS }, (_, i) => {
       const alongZ = hash(i, 1) < 0.68, lane = hash(i, 2) < 0.5 ? 1.5 : 3.6, dir = hash(i, 3) < 0.5 ? 1 : -1;
       const main = alongZ && hash(i, 4) < 0.22;                                    // ana cadde daha kalabalık
       const street = main ? 0 : Math.round((alongZ ? X0 + hash(i, 5) * (X1 - X0) : Z0 + hash(i, 5) * (Z1 - Z0)));
       return { alongZ, off: street * CELL + lane * dir, dir, speed: 9 + 9 * hash(i, 6), phase: hash(i, 7) };
     });
-    const bodyMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1.7, 1.1, 4.2), new THREE.MeshStandardMaterial({ color: '#0a0b10', roughness: 0.3, metalness: 0.8 }), CARS);
-    const headMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1.5, 0.16, 0.1), new THREE.MeshBasicMaterial({ color: new THREE.Color(4.5, 4.2, 3.5) }), CARS);
-    const tailMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1.5, 0.14, 0.1), new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 0.18, 0.1) }), CARS);
+    const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+    const tint = (g, c) => { const n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set(c, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
+    const cabin = new THREE.BoxGeometry(1.56, 0.5, 2.4);                                   // camlar: yukarı doğru daralan kabin
+    { const p = cabin.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) > 0) p.setXYZ(i, p.getX(i) * 0.86, p.getY(i), p.getZ(i) * 0.62); cabin.translate(0, 0.39, -0.25); cabin.computeVertexNormals(); }
+    const wheel = (x, z) => new THREE.CylinderGeometry(0.34, 0.34, 0.24, 12).rotateZ(Math.PI / 2).translate(x, -0.31, z);
+    const carGeo = mergeGeometries([tint(box(1.78, 0.5, 4.3, 0, -0.1, 0), [1, 1, 1]), tint(cabin, [0.1, 0.11, 0.14]), tint(box(1.3, 0.04, 1.44, 0, 0.65, -0.25), [1, 1, 1]),
+      ...[[-0.8, 1.35], [0.8, 1.35], [-0.8, -1.35], [0.8, -1.35]].map(([x, z]) => tint(wheel(x, z), [0.03, 0.03, 0.03]))]);
+    const bodyMesh = new THREE.InstancedMesh(carGeo, new THREE.MeshStandardMaterial({ roughness: 0.25, metalness: 0.7, vertexColors: true }), CARS);
+    const headMesh = new THREE.InstancedMesh(mergeGeometries([box(0.34, 0.11, 0.06, -0.6, 0, 0), box(0.34, 0.11, 0.06, 0.6, 0, 0)]), new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 8.2, 6.6) }), CARS);
+    const tailMesh = new THREE.InstancedMesh(mergeGeometries([box(0.42, 0.1, 0.06, -0.6, 0, 0), box(0.42, 0.1, 0.06, 0.6, 0, 0), box(1.5, 0.03, 0.06, 0, 0, 0)]), new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 0.2, 0.1) }), CARS);
+    const paint = ['#0b0c11', '#15171d', '#2a2d35', '#3a0d10', '#0c1a33', '#4a4d55', '#101510', '#55501a'];
+    cars.forEach((c, i) => bodyMesh.setColorAt(i, new THREE.Color(paint[Math.floor(hash(i, 8) * paint.length)])));
     bodyMesh.frustumCulled = headMesh.frustumCulled = tailMesh.frustumCulled = false;
-    scene.add(bodyMesh, headMesh, tailMesh);
+    const beams = createLightCones([], { count: CARS, density: DENSITY, far: 220 });               // farların pus içindeki hüzmesi
+    scene.add(bodyMesh, headMesh, tailMesh, beams);
     const mod = (a, n) => ((a % n) + n) % n;
-    const traffic = (t) => {
+    const traffic = (t, hide) => {
       cars.forEach((c, i) => {
         const L = c.alongZ ? LZ : LX, s = mod(c.phase * L + c.dir * c.speed * t, L) + (c.alongZ ? Z0 : X0) * CELL;
         const x = c.alongZ ? c.off : s, z = c.alongZ ? s : c.off;
-        O.rotation.set(0, c.alongZ ? (c.dir > 0 ? 0 : Math.PI) : (c.dir > 0 ? Math.PI / 2 : -Math.PI / 2), 0); O.scale.setScalar(1);
+        const on = hide?.has(i) ? 0 : 1;
+        O.rotation.set(0, c.alongZ ? (c.dir > 0 ? 0 : Math.PI) : (c.dir > 0 ? Math.PI / 2 : -Math.PI / 2), 0); O.scale.setScalar(on);
         O.position.set(x, 0.65, z); O.updateMatrix(); bodyMesh.setMatrixAt(i, O.matrix);
-        const fx = c.alongZ ? 0 : c.dir * 2.12, fz = c.alongZ ? c.dir * 2.12 : 0;
-        O.position.set(x + fx, 0.62, z + fz); O.updateMatrix(); headMesh.setMatrixAt(i, O.matrix);
-        O.position.set(x - fx, 0.78, z - fz); O.updateMatrix(); tailMesh.setMatrixAt(i, O.matrix);
+        const dx = c.alongZ ? 0 : c.dir, dz = c.alongZ ? c.dir : 0;
+        O.position.set(x + dx * 2.16, 0.62, z + dz * 2.16); O.updateMatrix(); headMesh.setMatrixAt(i, O.matrix);
+        O.position.set(x - dx * 2.16, 0.74, z - dz * 2.16); O.updateMatrix(); tailMesh.setMatrixAt(i, O.matrix);
+        beams.setCone(i, { position: [x + dx * 1.6, 0.66, z + dz * 1.6], direction: [dx, -0.035, dz], length: 15, radius: 3.4, flat: 0.3, color: '#fff0d2', intensity: 0.45 * on });
       });
       O.rotation.set(0, 0, 0);
       bodyMesh.instanceMatrix.needsUpdate = headMesh.instanceMatrix.needsUpdate = tailMesh.instanceMatrix.needsUpdate = true;
     };
 
-    // ── Kamera: şehrin üstünden ana caddeye dalış, kanyonda alçak uçuş, sonda yükseliş ──
-    const camera = new THREE.PerspectiveCamera(46, aspect, 0.5, 9000);
+    // ── Projektörler: ana caddeye yakın üç yüksek çatıdan bulutları tarayan hüzmeler ──
+    const roofs = B.filter((b) => b.h > 90 && Math.abs(b.x) > 40 && Math.abs(b.x) < 260 && b.z < -300 && b.z > -1100).sort((a, b) => b.h - a.h).filter((b, i) => i % 5 === 0).slice(0, 4);
+    const search = createLightCones([], { count: roofs.length, density: DENSITY * 0.4 });
+    scene.add(search);
+    const sweep = (t) => roofs.forEach((b, i) => {
+      const yaw = i * 2.1 + Math.sin(t * 0.32 + i * 1.7) * 1.1, tilt = 0.42 + 0.12 * Math.sin(t * 0.21 + i);
+      search.setCone(i, { position: [b.x, b.h + 2, b.z], direction: [Math.cos(yaw) * Math.sin(tilt), Math.cos(tilt), Math.sin(yaw) * Math.sin(tilt)], length: 520, radius: 15, color: '#cfe0ff', intensity: 0.7 });
+    });
+
+    // ── Kameralar: şehrin üstünden ana caddeye dalış, kanyonda alçak uçuş, sonda yükseliş; arada asfalt seviyesinde bir plan ──
+    const fly = new THREE.PerspectiveCamera(46, aspect, 0.5, 9000), low = new THREE.PerspectiveCamera(54, aspect, 0.1, 9000);
+    fly.layers.enable(CITY_FX_LAYER); low.layers.enable(CITY_FX_LAYER);
     const path = new THREE.CatmullRomCurve3([[70, 250, 360], [24, 200, 210], [2, 135, 70], [0, 52, -90], [-1.2, 11, -250], [1.2, 6.5, -400], [-0.6, 7.5, -540], [0, 16, -670], [0, 70, -800], [0, 190, -930]].map((p) => new THREE.Vector3(...p)), false, 'catmullrom', 0.5);
     const P = new THREE.Vector3(), T = new THREE.Vector3();
 
-    stage.add({ scene, camera, update({ globalFrame: f }) {
-      const t = f / FPS, u = t / SECONDS, s = clamp(u * u * (3 - 2 * u) * 0.45 + u * 0.55, 0, 1);
+    // Sahnenin tamamı zamandan türetilir; üç plan aynı sahneyi farklı kameralarla çeker.
+    const world = (t, cam) => {
+      const e1 = lightningFlash(t - STRIKE_1), e2 = lightningFlash(t - STRIKE_2), flash = Math.max(e1, e2 * 0.7);
+      strike1.strike(t - STRIKE_1); strike2.strike(t - STRIKE_2);
+      bolt.intensity = flash * 7; bolt.position.set(e2 > e1 ? -0.4 : 0.15, 0.7, -1);
+      traffic(t, cam === low ? hidden : null); sweep(t);
+      city.update(t, { flash });
+      rain.update(t, { flash }); rainFar.update(t, { flash });
+      beams.update(t); search.update(t);
+      sky.update(t, { flash, dir: e2 > e1 ? [-170 - cam.position.x, 300, -1700 - cam.position.z] : [0, 300, -1000] });
+      stage.fx.flash = flash * 0.05;
+    };
+    const flight = (cam, tau) => {
+      const u = tau / FLIGHT, s = clamp(u * u * (3 - 2 * u) * 0.45 + u * 0.55, 0, 1);
       path.getPointAt(s, P); path.getPointAt(Math.min(1, s + 0.075), T);
-      camera.position.copy(P);
+      cam.position.copy(P);
       T.y -= 10 * (1 - smoothstep(0.25, 0.45, u)) + 70 * smoothstep(0.8, 1, u);   // başta şehre, sonda ufka bak
-      camera.lookAt(T);
-      camera.rotateZ(Math.sin(u * Math.PI * 2.4) * 0.05);
-      traffic(t);
-      ground.material.uniforms.uTime.value = t;
-      beacons.material.color.setRGB(5, 0.3, 0.2).multiplyScalar(0.15 + 0.85 * smoothstep(0.55, 0.75, Math.sin(t * 3.2) * 0.5 + 0.5));
-    } }, { from: 0, duration: FPS * SECONDS });
+      cam.lookAt(T);
+      cam.rotateZ(Math.sin(u * Math.PI * 2.4) * 0.05);
+    };
+    stage.add({ scene, camera: fly, update({ globalFrame: f }) { const t = f / FPS; flight(fly, t); world(t, fly); } }, { from: 0, duration: FPS * CUT_IN });
+    // Sokak planında kameranın yanından geçip kadrajı karartacak araçlar (arkadan gelen iç şerit) o plan boyunca gizlenir.
+    const Z_LOW = -478, lowZ = (k) => Z_LOW - 1.5 * k;
+    const hidden = new Set();
+    cars.forEach((c, i) => {
+      if (!c.alongZ || c.off !== -1.5) return;
+      for (let k = 0; k <= CUT_OUT - CUT_IN; k += 0.1) { const rel = mod(c.phase * LZ + c.dir * c.speed * (CUT_IN + k), LZ) + Z0 * CELL - lowZ(k); if (rel > -9 && rel < 14) { hidden.add(i); break; } }
+    });
+    stage.add({ scene, camera: low, update({ globalFrame: f }) {
+      const t = f / FPS, k = t - CUT_IN;                                          // asfaltın hemen üstünde, şeritlerin arasında yavaş bir kaydırma
+      low.position.set(0.25 + 0.1 * Math.sin(k * 0.7), 0.42 + 0.03 * k, lowZ(k));
+      low.lookAt(0.6, 3.4 + 0.25 * k, lowZ(k) - 30);
+      world(t, low);
+    } }, { from: FPS * CUT_IN, duration: FPS * (CUT_OUT - CUT_IN) });
+    stage.add({ scene, camera: fly, update({ globalFrame: f }) { const t = f / FPS; flight(fly, t - (CUT_OUT - CUT_IN)); world(t, fly); } }, { from: FPS * CUT_OUT, duration: FPS * (SECONDS - CUT_OUT) });
 
     const overlay = createOverlay(aspect);
     stage.overlay = overlay;
     const hud = { depthTest: false, hud: true };
     const title = overlay.add(textPlane('AFTER DARK', { font: '900 200px Inter', size: 0.2, letterSpacing: 0.34, ...hud }));
-    const sub = overlay.add(textPlane(`${B.length.toLocaleString('en-US')} buildings · one draw call · no assets`, { font: '700 80px Inter', size: 0.05, letterSpacing: 0.18, ...hud }));
+    const sub = overlay.add(textPlane(`${B.length.toLocaleString('en-US')} buildings · no two alike · no assets`, { font: '700 80px Inter', size: 0.05, letterSpacing: 0.18, ...hud }));
     title.position.y = 0.3; sub.position.y = 0.12;
 
     return {
