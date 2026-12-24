@@ -675,6 +675,9 @@ check('render: aynı kare → aynı pikseller', same, true);
   console.log(`    zemine en büyük uzaklık ${wo.gap} · yan kayma payı ${wo.side}`);
 
   // forest-friends, taslak ormanda ve küçük boyda: yeniden kurulum (kareler ters sırayla) ve ayrı sayfa yüklemeleri aynı pikselleri verir; beyaza yanan yer yok.
+  // Yazılım GL'de (CI) orman üç kez kurulamayacak kadar yavaştır (protokol zaman aşımı): bu iki denetim yalnızca GPU'da koşar.
+  if (process.env.VITHREE_GL === 'software') console.log('    forest-friends piksel denetimi yazılım GL\'de atlandı');
+  else {
   const runs = [];
   for (let i = 0; i < 2; i++) {
     const p = await browser.newPage();
@@ -697,6 +700,7 @@ check('render: aynı kare → aynı pikseller', same, true);
   const [[f1, f2], [f3]] = runs, same2 = (a, b) => a[60] === b[60] && a[330] === b[330];
   check('forest-friends: yeniden kurulum ve ayrı sayfa yüklemesi aynı pikselleri verir', [same2(f1, f2), same2(f1, f3), f1[60] !== f1[330]], [true, true, true]);
   check('forest-friends: pozlama ölçülü (beyaza yanmaz, karanlıkta kalmaz)', f1.light, [[true, true], [true, true]]);
+  }
 }
 
 // ── Denetim (vithree lint), otomatik pozlama, altyazı ve yazı süsleri ──
