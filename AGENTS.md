@@ -37,10 +37,10 @@ npm run render <id> -- --scale 0.5               # quick half-size draft
 npm run render <id>                              # final mp4 in out/<id>.mp4
 ```
 
-To see the whole film at once, make a contact sheet from a draft render (one frame per second):
+To see the whole film at once, make a contact sheet (one frame per second, in one image you can open):
 
 ```bash
-ffmpeg -y -i out/<id>.mp4 -vf "fps=1,scale=480:-1,tile=5x8" -frames:v 1 out/<id>-sheet.png
+npm run sheet <id>                               # → out/<id>-sheet.png; `-- --every 0.5` for two frames per second
 ```
 
 

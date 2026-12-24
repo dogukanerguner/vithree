@@ -82,6 +82,7 @@
     "voice": "node cli/vithree.js voice",
     "tempo": "node cli/vithree.js tempo",
     "info": "node cli/vithree.js info",
+    "sheet": "node cli/vithree.js sheet",
     "audio": "node cli/vithree.js audio",
     "test": "node tests/run.js",
     "check-types": "node scripts/check-types.mjs",

@@ -285,6 +285,23 @@ async function main() {
     await audioCommand(pos.slice(1), opt);
     process.exit(0);
   }
+  if (cmd === 'sheet') {
+    // Kontak sayfası: filmin tamamı tek görselde. Küçük bir taslak render edilir, ffmpeg kareleri döşer.
+    if (!pos[1]) { console.error('Usage: vithree sheet <composition> [--every 1] [--cols 6] [--width 480] [--out out/<id>-sheet.png]'); process.exit(1); }
+    const every = Math.max(0.05, parseFloat(opt.every ?? 1)), cols = Math.max(1, parseInt(opt.cols ?? 6, 10)), width = Math.max(64, parseInt(opt.width ?? 480, 10));
+    const out = resolve(process.cwd(), opt.out ?? `out/${pos[1]}-sheet.png`);
+    const draft = resolve(tmpdir(), `vithree-sheet-${process.pid}.mp4`);
+    mkdirSync(dirname(out), { recursive: true });
+    const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), 'render', pos[1], '--scale', String(opt.scale ?? 0.25), '--out', draft], { stdio: ['ignore', 'ignore', 'inherit'], env: process.env });
+    if (r.status !== 0) process.exit(r.status ?? 1);
+    const probe = spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', draft], { encoding: 'utf8' });
+    const count = Math.max(1, Math.ceil(parseFloat(probe.stdout) / every)), rows = Math.ceil(count / cols);
+    const f = spawnSync('ffmpeg', ['-y', '-v', 'error', '-i', draft, '-vf', `fps=1/${every},scale=${width}:-2,tile=${cols}x${rows}`, '-frames:v', '1', out], { stdio: 'inherit' });
+    rmSync(draft, { force: true });
+    if (f.status !== 0) process.exit(f.status ?? 1);
+    console.log(`✔ ${out}  (${count} frames, one every ${every} s, ${cols} per row)`);
+    process.exit(0);
+  }
   if (cmd === 'info') {
     if (!pos[1]) { console.error('Usage: vithree info <composition>'); process.exit(1); }
     // Kompozisyonu tarayıcıda derleyip süresini ve (senaryoysa adım adım, reklamsa sahne sahne) zaman çizelgesini yazar.
@@ -371,7 +388,7 @@ async function main() {
     await new Promise(() => {});
   }
   if (!['render', 'still'].includes(cmd)) {
-    console.log('Usage:\n  vithree dev                           preview in the studio\n  vithree new <name> [--json | --template <t>]\n  vithree info <composition> [--json]   length and the timeline: step by step for screenplays, scene by scene for ads\n  vithree tempo <audio file>   measure BPM and the first beat of a track\n  vithree voice <film> [--provider elevenlabs|say] [--force]  record the dialogue with a TTS voice\n  vithree new <name> [--template product-launch|reel|app-promo|sale|testimonial|event|countdown|before-after|logo-sting|carousel|feature-tour|unboxing|comparison|price-drop|premium] [--format wide|square|portrait|reel]\n  vithree new <name> [--json|--blank]  create a film: screenplay in JS (default), in JSON, or a blank composition\n  vithree render <composition> [--out f.mp4] [--scale 1] [--concurrency 4] [--frames a-b] [--crf 19] [--preset medium] [--debug]\n      --scale 0.5 is a quick draft · --debug prints where the time went\n      VITHREE_GL=software renders without a GPU · VITHREE_FEED=stdin pipes frames to ffmpeg through stdin instead of a local TCP socket\n  vithree still <composition> --frame N [--out f.png] [--scale 1]\n  vithree audio <composition…> [--out "out/%s.wav"] [--stem music|voice|sfx|all] [--loudness -14|off]   the soundtrack alone, as it goes into the mp4');
+    console.log('Usage:\n  vithree dev                           preview in the studio\n  vithree new <name> [--json | --template <t>]\n  vithree info <composition> [--json]   length and the timeline: step by step for screenplays, scene by scene for ads\n  vithree tempo <audio file>   measure BPM and the first beat of a track\n  vithree voice <film> [--provider elevenlabs|say] [--force]  record the dialogue with a TTS voice\n  vithree new <name> [--template product-launch|reel|app-promo|sale|testimonial|event|countdown|before-after|logo-sting|carousel|feature-tour|unboxing|comparison|price-drop|premium] [--format wide|square|portrait|reel]\n  vithree new <name> [--json|--blank]  create a film: screenplay in JS (default), in JSON, or a blank composition\n  vithree render <composition> [--out f.mp4] [--scale 1] [--concurrency 4] [--frames a-b] [--crf 19] [--preset medium] [--debug]\n      --scale 0.5 is a quick draft · --debug prints where the time went\n      VITHREE_GL=software renders without a GPU · VITHREE_FEED=stdin pipes frames to ffmpeg through stdin instead of a local TCP socket\n  vithree still <composition> --frame N [--out f.png] [--scale 1]\n  vithree sheet <composition> [--every 1] [--cols 6]   the whole film in one image: a contact sheet, one frame per second\n  vithree audio <composition…> [--out "out/%s.wav"] [--stem music|voice|sfx|all] [--loudness -14|off]   the soundtrack alone, as it goes into the mp4');
     process.exit(cmd ? 1 : 0);
   }
   const scale = parseFloat(opt.scale ?? 1);

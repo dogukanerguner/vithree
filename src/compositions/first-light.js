@@ -21,7 +21,7 @@ export default defineComposition({
     await loadFont('Inter', interBold, { weight: '700' });
     const aspect = width / height;
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     const stage = new Stage({ renderer, width, height, bloom: { strength: 0.22, radius: 0.7, threshold: 1.0 } });
     renderer.toneMappingExposure = 0.5;
 
