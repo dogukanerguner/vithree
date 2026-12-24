@@ -124,6 +124,8 @@ For manual control pass an object: `{ type: 'full', on: ['pip'], az: 25, elev: 1
 
 Sets: `'meadow'`, `'night'`, `'studio'`, `'beach'` (sand, palms, shells, a sea with a tide and a sailing boat; `{ preset: 'beach', seed, time: 'dusk' }` for another shore), and `'world'` for a generated one. Each preset is already dressed.
 
+Weather goes on any set: `{ preset: 'meadow', weather: 'rain' }` — `rain` (also dims the light), `snow`, `leaves`, `petals`; or `{ type: 'snow', amount: 2, wind: 1.5, color: '#fff' }`.
+
 A title gets a soft band behind it so it stays readable over a busy wall or a pale sky; `titleScrim: false` on the film turns it off.
 
 ## Depth of field

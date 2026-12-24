@@ -25,7 +25,10 @@ export async function run() {
   const beach = createSet('beach'), nb = (() => { let n = 0; beach.scene.traverse((o) => { if (o.isMesh) n++; }); return n; })();
   beach.update(1); const z1 = beach.scene.children.map((c) => c.position.z).join(); beach.update(2); const z2 = beach.scene.children.map((c) => c.position.z).join(); beach.update(1);
   const acts = film({ id: 'ta', music: false, cast: { a: { kind: 'kid', at: [-1, 0] }, b: { kind: 'robot', at: [1, 0] }, u: { kind: 'umbrella', heldBy: 'a' }, s: { kind: 'sign', text: 'HI', heldBy: 'b' } }, script: [{ a: 'clap', b: 'fall' }, { a: 'laugh', b: 'think' }, { a: 'shrug', b: 'shiver' }, { a: 'facepalm' }] }).screenplay.scenes[0];
+  const wx = ['rain', 'snow', 'leaves', 'petals'].map((w) => { const st = createSet({ preset: 'meadow', weather: w }), im = st.scene.children.find((c) => c.isInstancedMesh); st.update(1); const a1 = im.instanceMatrix.array.slice(0, 64).join(); st.update(2); const a2 = im.instanceMatrix.array.slice(0, 64).join(); st.update(1); return a1 !== a2 && a1 === im.instanceMatrix.array.slice(0, 64).join(); });
+  let wxErr = ''; try { createSet({ preset: 'meadow', weather: 'frogs' }); } catch (e) { wxErr = e.message.slice(0, 26); }
   return {
+    weather: [wx, wxErr],
     beach: [nb > 40, z1 !== z2, z1 === beach.scene.children.map((c) => c.position.z).join()],
     acts: [acts.sfx.filter((x) => x.type === 'clap').length, acts.actors.b.acts[0].arg, acts.actors.u.isProp && acts.actors.s.isProp],
     type: [tf.title(100), typeface(5).id === typeface(5).id, new Set(Array.from({ length: 40 }, (_, i) => typeface(i).id)).size > 12, fonts >= 2, allFaces.every((x) => x === true) || allFaces.filter((x) => x !== true)],

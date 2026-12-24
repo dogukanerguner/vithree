@@ -173,6 +173,47 @@
             "houses": {
               "type": "integer",
               "description": "`world` only."
+            },
+            "weather": {
+              "description": "Falling weather: rain, snow, leaves or petals, or { type, amount, wind, color, size }.",
+              "anyOf": [
+                {
+                  "enum": [
+                    "rain",
+                    "snow",
+                    "leaves",
+                    "petals"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "type"
+                  ],
+                  "properties": {
+                    "type": {
+                      "enum": [
+                        "rain",
+                        "snow",
+                        "leaves",
+                        "petals"
+                      ]
+                    },
+                    "amount": {
+                      "type": "number"
+                    },
+                    "wind": {
+                      "type": "number"
+                    },
+                    "color": {
+                      "type": "string"
+                    },
+                    "size": {
+                      "type": "number"
+                    }
+                  }
+                }
+              ]
             }
           }
         }
@@ -390,6 +431,47 @@
                   "houses": {
                     "type": "integer",
                     "description": "`world` only."
+                  },
+                  "weather": {
+                    "description": "Falling weather: rain, snow, leaves or petals, or { type, amount, wind, color, size }.",
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "rain",
+                          "snow",
+                          "leaves",
+                          "petals"
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "type"
+                        ],
+                        "properties": {
+                          "type": {
+                            "enum": [
+                              "rain",
+                              "snow",
+                              "leaves",
+                              "petals"
+                            ]
+                          },
+                          "amount": {
+                            "type": "number"
+                          },
+                          "wind": {
+                            "type": "number"
+                          },
+                          "color": {
+                            "type": "string"
+                          },
+                          "size": {
+                            "type": "number"
+                          }
+                        }
+                      }
+                    ]
                   }
                 }
               }
