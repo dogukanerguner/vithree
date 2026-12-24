@@ -100,7 +100,7 @@ export default defineComposition({
     const disc = new THREE.Mesh(new THREE.LatheGeometry([[0.0001, 0], [R - 0.0042, 0]].map(([x, y]) => new THREE.Vector2(x, y)), 96), polished);
     disc.position.y = H + 0.0062 + CH - 0.00055;
     bottle.group.add(cap, collar, disc);
-    const name = foilLabel('VEYRA', { font: '500 150px Cinzel', size: 0.0068, letterSpacing: 0.34 });
+    const name = foilLabel('ASYA', { font: '500 150px Cinzel', size: 0.0068, letterSpacing: 0.34 });
     const line = foilLabel('EAU DE PARFUM', { font: '500 90px Cinzel', size: 0.00185, letterSpacing: 0.5 });
     name.position.set(0.0011, 0.0375, D - 0.0003); line.position.set(0.0004, 0.0322, D - 0.0003);   // camın içinde: tek görüntü, damlalar da kırar
     bottle.group.add(name, line);
@@ -125,7 +125,7 @@ export default defineComposition({
     const overlay = createOverlay(aspect);
     stage.overlay = overlay;
     const hud = { depthTest: false, hud: true };
-    const title = overlay.add(textPlane('VEYRA', { font: '500 220px Cinzel', size: 0.3, letterSpacing: 0.3, color: '#f3e4cc', ...hud }));
+    const title = overlay.add(textPlane('ASYA', { font: '500 220px Cinzel', size: 0.3, letterSpacing: 0.3, color: '#f3e4cc', ...hud }));
     const sub = overlay.add(textPlane('eau de parfum', { font: 'italic 500 120px "Cormorant Garamond"', size: 0.105, letterSpacing: 0.06, color: '#e8cfa6', ...hud }));
     const tag = overlay.add(textPlane('N° 07  ·  THE AMBER HOUR', { font: '500 60px Cinzel', size: 0.034, letterSpacing: 0.42, color: '#cdb793', ...hud }));
     title.position.set(0.78, 0.0, 0); sub.position.set(0.76, -0.19, 0); tag.position.set(0.77, -0.34, 0);

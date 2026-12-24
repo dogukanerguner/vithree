@@ -281,7 +281,7 @@ shafts through the mist, pollen and a river, all computed from the frame number 
 
 ## Amber light
 
-<p align="center"><img src="docs/media/amber-light.jpg" width="100%" alt="Amber Light: a bevelled glass perfume bottle with amber liquid and a brushed gold cap on a wet black table, the name VEYRA beside it" /></p>
+<p align="center"><img src="docs/media/amber-light.jpg" width="100%" alt="Amber Light: a bevelled glass perfume bottle with amber liquid and a brushed gold cap on a wet black table, the name ASYA beside it" /></p>
 
 `amber-light` is sixteen seconds of product film for a perfume that does not exist: dew on bevelled glass with a rack
 focus, a strip light crossing brushed metal, a drop that lands and stops in mid-crown, and a clean hero frame. No assets
