@@ -38,7 +38,13 @@ export async function run() {
   const serr = (o) => { try { film({ id: 'te', music: false, cast: { a: { kind: 'kid' } }, ...o }); return ''; } catch (e) { return e.message.slice(0, 22); } };
   const story = [st.narration.length, st.subtitles[0].italic === true, st.cards.length, st.sfx.filter((x) => x.type === 'cry').length, serr({ scenes: [{ script: [{ a: 'wave' }] }, { music: 'jazz', script: [{ a: 'wave' }] }] }).length > 0, serr({ script: [{ a: 'wave', sfx: 'nope' }] })];
   const c5 = cityLayout({ seed: 5 }), c6 = cityLayout({ seed: 6 });
+  const kerr = (o) => { try { B(o); return ''; } catch (e) { return e.message.slice(0, 24); } };
+  const ads = [types(B({ template: 'carousel', items: [{ title: 'a' }, { title: 'b' }], cta: { title: 'Go' } })).join(), types(B({ template: 'feature-tour', steps: [{ title: 'a' }, { title: 'b' }, { title: 'c' }], cta: { title: 'Go' } })).join(),
+    kerr({ template: 'carousel', items: [{ title: 'a' }] }), kerr({ brand: 'nope', template: 'logo-sting', tagline: 't' }), promo({ id: 'bk', brand: 'sprout', template: 'logo-sting', tagline: 't' }).promo.blocks.length > 0];
+  const serr2 = (script) => { try { film({ id: 'te2', music: false, cast: { a: { kind: 'kid' }, b: { kind: 'kid', at: [2, 0] } }, script }); return ''; } catch (e) { return e.message.slice(0, 28); } };
+  const guards = [serr2([{ a: 'hug' }]), serr2([{ a: 'throw' }]), serr2([{ a: ['mood', 'sleepy'] }]), serr2([{ shot: { type: 'birdseye' }, a: 'wave' }])];
   return {
+    ads, guards,
     story,
     quad,
     city: [JSON.stringify(c5.parts) === JSON.stringify(cityLayout({ seed: 5 }).parts), JSON.stringify(c5.parts) !== JSON.stringify(c6.parts), c5.parts.every((p) => p.h > 0), new Set(c5.parts.map((p) => p.kind)).size >= 5, lightningFlash(-1), lightningFlash(5) < 0.01],

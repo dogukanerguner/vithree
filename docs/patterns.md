@@ -34,9 +34,10 @@ character keeps its identity across scenes while its colours and fabric follow e
 ```
 
 Fields you write win over the seed. The parts are also available one by one: `ears` (`none` `bolts` `bunny`
-`bear` `human` `cat` `horns` `round` `floppy`), `tail` (`ball` `stub` `long` `fluffy`), `nose` (`button` `big`
-`triangle`), `topper` (`antenna` `twin` `sprout` `tuft`), `body` (`capsule` `box`), `accessories`
-(`glasses` `scarf` `bowtie` `backpack`), plus `hair`, `hat` and `skin`. `"design": { "seed": "x", "people": false }`
+`bear` `human` `cat` `horns` `round` `floppy`), `tail` (`ball` `stub` `long` `fluffy`, and `curl` on animals), `nose` (`button` `big`
+`triangle`), `topper` (`antenna` `twin` `sprout` `tuft`), `body` (`capsule` `box`), `belly` (a light chest patch),
+`accessories` (`glasses` `scarf` `bowtie` `backpack` `collar`), plus `hair`, `hat` and `skin`; `none` removes ears, a
+tail, a nose or a topper. `"design": { "seed": "x", "people": false }`
 keeps the stock builds.
 
 ## Rooms and worlds from a seed
@@ -59,7 +60,11 @@ Every piece is built from parameters, so no two plants or shelves are the same.
 one to three tree species (round, pine, palm, cypress, cube, birch, bare, giant mushroom, cactus, crystal),
 ground cover, a horizon (hills, mountains, dunes, mesas), and sometimes houses, a fence, a path or a pond.
 Pin what matters: `time` (`day` `dusk` `night` `dawn`), `climate` (`grass` `teal` `sand` `snow` `autumn` `candy`
-`moss` `lava` `lilac`), `trees`, `horizon`, `houses`.
+`moss` `lava` `lilac`), `trees` (a list of `round` `pine` `palm` `cypress` `cube` `birch` `bare` `shroom` `cactus`
+`crystal`), `cover` (a list of `flower` `rock` `tuft` `bush` `mushroom` `stump`, and on a shore `shell` `starfish`
+`pebble` `castle`), `horizon` (`hills` `mountains` `dunes` `mesas` `none`), `houses` (how many), `density` (about 0.5
+to 1.3), `sea: true` for a shore, and `palette` to take the ground and foliage colours from a palette.
+`"set": "beach"` is a world pinned to sand, palms and a sea.
 
 <p align="center"><img src="media/worlds.jpg" width="100%" alt="Six generated worlds" /></p>
 
@@ -110,7 +115,7 @@ All 87 patterns from [Hero Patterns](https://heropatterns.com) by Steve Schoger,
 `plusSigns`, `xes`, `sineWaves`, `hexagons`, `overlappingRings`, `plaid`, `triangles`, `squares`,
 `concentricCircles`, `diamonds`, `tessellation`, `nestedSquares`, `mosaicSquares`, `chevrons`), each driven by the seed.
 
-`icon:` tiles any of the 1,500 [Phosphor](https://phosphoricons.com) icons: `icon:star`, `icon:paw-print`,
+`icon:` tiles any of the 1,512 [Phosphor](https://phosphoricons.com) icons: `icon:star`, `icon:paw-print`,
 `icon:leaf`. Mix several with commas: `icon:pizza,hamburger`.
 
 <p align="center"><img src="media/patterns-geo-icons.jpg" width="100%" alt="GeoPattern and icon tilings" /></p>
@@ -126,11 +131,12 @@ All 87 patterns from [Hero Patterns](https://heropatterns.com) by Steve Schoger,
 | Source | Spec | Count |
 | --- | --- | --- |
 | [chromotome](https://github.com/kgolid/chromotome) | `"chromotome:saami"` or just `"saami"` | 172 |
-| [nice-color-palettes](https://github.com/Jam3/nice-color-palettes) | `"nice:0"` … `"nice:999"` | 1,000 |
+| [nice-color-palettes](https://github.com/Jam3/nice-color-palettes) | `"nice:0"` … `"nice:991"` | 992 |
 | [A Dictionary of Colour Combinations](https://github.com/mattdesl/dictionary-of-colour-combinations) (Sanzo Wada) | `"wada:1"` … `"wada:348"` | 348 |
 | [riso-colors](https://github.com/mattdesl/riso-colors) | `"riso:<seed>"`: two or three inks on paper | 78 inks |
 
-A plain number indexes all of them.
+A plain number indexes the first three collections (1,512 palettes). A palette can also be written out:
+`["#101428", "#ff5d73", "#ffd23f"]` is a background followed by colours. An unknown name is an error.
 
 ## Typefaces
 
@@ -171,11 +177,11 @@ const pat = createPattern({ use: 'kilim', palette: 'chromotome:saami', seed: 7 }
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), toon('#ffffff', { map: pat.cover(20, 20, 2) }));
 await patternsReady();          // hero, geo and icon patterns draw asynchronously; film() and promo() wait for you
 
-palette('wada:120');            // { colors, background, ink, dark }
-design('fiesta', { cast: 3 });  // { palette, backdrop, wall, floor, cast: [{ color, accent, pattern }] }
+palette('wada:120');            // { id, colors, background, ink, dark }
+design('fiesta', { cast: 3 });  // { seed, palette, backdrop, ink, place, people, wall, floor, cast: [{ seed, color, accent, pattern }] }
 ```
 
-`createPattern` returns `{ texture, canvas, aspect, colors, palette, use(repeatX, repeatY), cover(width, height, tile) }`.
+`createPattern` returns `{ texture, canvas, aspect, colors, palette, id, spec, ready, use(repeatX, repeatY, rotation), cover(width, height, tile) }`.
 A pattern is a pure function of its spec: the same spec draws the same pixels.
 
 To see every pattern: `npm run still swatches -- --frame 0,1,2,3,4,5,6,7 --out "out/swatches-%d.png"`.

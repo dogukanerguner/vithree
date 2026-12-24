@@ -14,6 +14,7 @@ jobs:
         timeout-minutes: 6
       - run: npm ci
       - run: npm run check-types
+      - run: npm run check-schemas
       - run: npm test
         env: { CHROME_PATH: /usr/bin/google-chrome, VITHREE_GL: software }
       - run: npm run render catch -- --scale 0.5 --frames 60-119 --out out/catch-ci.mp4

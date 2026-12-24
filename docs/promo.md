@@ -14,25 +14,32 @@ npm run render my-ad
 and a language model can be handed the schema with this page. Mistakes name what is wrong:
 
 ```
-Promo, scene 2: unknown type "hook" (known: hero, feature, text, stat, quote, cta, countdown, compare, logo)
+Promo, scene 2: unknown type "hook" (known: hero, feature, text, stat, quote, cta, countdown, compare, logo, slide, step)
 ```
+
+A file in `films/` is read as an ad when it has a `template`, or `scenes` whose first entry has a `type`; otherwise it is
+a [screenplay](screenplay.md).
 
 ## Templates
 
 | Template | For | Content fields |
 | --- | --- | --- |
 | `product-launch` | a product ad: reveal → features → call to action | `headline`, `tagline`, `features: [{ title, body }]`, `cta` |
-| `reel` | an Instagram/TikTok text reel: hook → points → follow | `kicker`, `hook: [lines]`, `points: [{ title, body }]`, `cta` |
+| `reel` | an Instagram/TikTok text reel: hook → points → follow | `kicker`, `hook` (a string or a list of lines; `headline` if absent), `points: [{ title, body }]`, `cta` |
 | `app-promo` | an app: phone with screens → features → download | `headline`, `tagline`, `features: [{ kicker, title, body, screen }]`, `cta`, `product.screens` |
 | `sale` | a discount announcement | `discount`, `headline`, `kicker`, `lines`, `cta` |
 | `testimonial` | customer quotes → call to action | `kicker`, `headline: [lines]`, `quotes: [{ quote, author, role, stars }]`, `cta` |
-| `event` | an event invite: poster → date and place → line-up → tickets | `headline`, `tagline`, `date`, `place`, `lineup: [names]`, `cta` |
+| `event` | an event invite: poster → date and place → line-up → tickets | `headline`, `tagline`, `date`, `place`, `lineup: [names]`, `lineupTitle` (default `Line-up`), `cta` |
 | `countdown` | a launch: 3 · 2 · 1 on the beat → product → call to action | `count`, `kicker`, `label`, `every`, `headline`, `tagline`, `cta` |
 | `before-after` | two states compared: a wipe reveals the "after" → call to action | `kicker`, `headline: [lines]`, `before: { label, title, body, image, screen }`, `after: { … }`, `cta` |
 | `logo-sting` | a 3–5 second brand ident: logo or name → tagline | `brand.logo`, `headline`, `tagline`, `for` |
+| `carousel` | 2 to 8 pages that swipe past, with page dots → call to action | `kicker`, `headline: [lines]`, `items: [{ image \| video \| product, kicker, title, caption }]`, `every`, `pager`, `cta` |
+| `feature-tour` | an app tour: the phone screen changes at each step and a label points at it → call to action | `headline`, `tagline`, `kicker`, `steps: [{ title, body, callout, at, side, screen \| video \| image }]`, `every`, `pager`, `cta` |
 
-`cta` is `{ title, button, handle }`. Each template is a complete, renderable example in `templates/`:
-`npm run render product-launch`, `reel`, `app-promo`, `sale`, `testimonial`, `event`, `countdown`, `before-after`, `logo-sting`.
+`cta` is `{ title, button, handle }` (also `kicker`, `body`, `for`, and `screen` for a phone). The entries of `features`,
+`points`, `quotes`, `items` and `steps` take `for` (seconds) to set the length of their scene. Each template is a
+complete, renderable example in `templates/`: `npm run render product-launch`, `reel`, `app-promo`, `sale`,
+`testimonial`, `event`, `countdown`, `before-after`, `logo-sting`, `carousel`, `feature-tour`.
 
 ### Countdown
 
@@ -74,6 +81,45 @@ there is one, the name, a rule, the tagline. Without a logo the name is `brand.n
 only when you write `headline`. With a `product` and no logo, the 3D product is the emblem above the name.
 To open or close a longer ad with it, use the `logo` scene (below).
 
+### Carousel
+
+```json
+{ "template": "carousel", "kicker": "New in", "headline": ["Meet your", "new roommates"],
+  "items": [
+    { "image": "plant-fig.png", "kicker": "Fiddle fig", "title": "The easy one", "caption": "Water it twice a month. Done." },
+    { "image": "plant-cactus.png", "kicker": "Cactus", "title": "The low-key one", "caption": "Loves sun. Forgives everything." },
+    { "product": { "kind": "box", "label": "LEAFY", "sub": "Starter kit" }, "title": "All three, one box" }
+  ],
+  "cta": { "title": "Pick your plant", "button": "Shop now" } }
+```
+
+Each of the 2 to 8 `items` is a page: an `image` or a `video` from `films/assets/`, a `product` (any
+[product](#product), written in full), or only text. A page needs at least one of those or a `title` or `caption`.
+Pages slide in from the right and out to the left; dots at the bottom show which page is up (`"pager": false` hides
+them). A page lasts 2.8 seconds, or `every` for all pages, or its own `for`. `headline` adds an opening text scene.
+An image with a transparent background is shown as a cut-out: see [Product](#product).
+
+### Feature tour
+
+```json
+{ "template": "feature-tour", "headline": "SPROUT", "tagline": "Plant care on autopilot.",
+  "steps": [
+    { "title": "See who is thirsty", "body": "Every plant in one glance.", "callout": "Due today", "at": [0.7, 0.3], "video": "sprout-screen.mp4" },
+    { "title": "Keep the streak", "callout": "21 days", "at": [0.8, 0.29], "side": "left",
+      "screen": { "title": "Care streak", "value": "21 days", "items": [["Fig watered", "Mon"], ["Cactus fed", "Wed"]] } }
+  ],
+  "cta": { "title": "Grow something", "button": "Get the app" } }
+```
+
+A phone shows one screen per step; there are 2 to 6 `steps` and each needs a `title` or a `callout`. Without a `product`
+the template brings a phone of its own. The screen of a step is, in this order: its own `video` or `image` (files in
+`films/assets/`), its own `"screen": { … }` (the same fields as an entry of `product.screens`), `"screen": <index>`
+into `product.screens`, or the screen with the step's own number. `callout` is a short label that appears after the phone
+has settled and points at `at`: `[x, y]` on the phone screen, each from 0 to 1, `[0, 0]` being the top-left corner. `side`
+(`left` or `right`, default right) says which side of the phone the label stands on. A bar at the bottom shows the progress
+(`"pager": false` hides it). A step lasts 3.4 seconds, or `every`, or its own `for`. The small heading reads
+`Step 01 / 03`; `kicker` replaces the word "Step". `headline` adds an opening scene.
+
 ## Formats
 
 | `format` | Size | Use |
@@ -108,8 +154,22 @@ This registers `my-ad`, `my-ad-reel` and `my-ad-square`, all with identical timi
 ```
 
 `"logo": "my-logo.svg"` (a file in `films/assets/`) sits in the top-left corner after the opening scene.
-`bg` is a top-to-bottom gradient, `accent` colours kickers and the button, `shapes` the floating decorations
-(`"shapes": false` on the promo removes them, a number sets how many).
+`bg` is one colour or a top-to-bottom gradient, `accent` colours kickers and the button, `shapes` the floating decorations
+(`"shapes": false` on the promo removes them, a number sets how many, and `seed` places them differently).
+`handle` (or `url`) is written under the button of every `cta` that has no `handle` of its own.
+
+### Brand kits
+
+Several ads can share one brand. Put it in `films/brands/<name>.json` and name it:
+
+```json
+{ "template": "reel", "brand": "sprout", "hook": ["Your plants", "called."], "cta": { "title": "Grow something", "button": "Get the app" } }
+```
+
+`films/brands/sprout.json` is the bundled example. A kit holds the fields of `brand` (`name`, `logo`, `handle`, `colors`,
+`pattern`, `typeface`) and may add `music`, `design` and `shapeStyle`, which apply when the ad does not set its own.
+To change something for one ad, write `"brand": { "kit": "sprout", "colors": { "accent": "#ffd23f" } }`: the fields written
+in the ad win, colour by colour. A kit that does not exist is an error that lists the ones that do.
 
 ## Product
 
@@ -118,11 +178,26 @@ This registers `my-ad`, `my-ad-reel` and `my-ad-square`, all with identical timi
 | `can` | `label`, `sub`, `color`, `accent` |
 | `bottle` | `label`, `sub`, `color` (body), `accent` (cap) |
 | `box` | `label`, `sub`, `color`, `accent` |
-| `phone` | `screens: [{ title, value, note, heading, chart: [0..1], items: [[name, amount]], accent, accent2 }]` |
-| `image` | `image`: a file in `films/assets/` (PNG, JPG, SVG, WebP) shown as a rounded card: a poster, a product photo, a cover |
+| `phone` | `screens`: a list of drawn screens `{ title, value, note, heading, chart: [0..1], items: [[name, amount]], bg, accent, accent2 }`, screenshots `{ image }` and screen recordings `{ video, loop, start }` |
+| `image` | `image`: a file in `films/assets/` (PNG, JPG, SVG, WebP): a poster, a product photo, a cover |
+| `video` | `video`: a video file in `films/assets/`, shown as a framed card; `loop: false` holds the last frame |
 | `model` | `url` of your own glTF/GLB (put it in `public/`); it is scaled to fit |
 
-Leave `product` out for a text-only video.
+Leave `product` out for a text-only video. Without `kind`, a product with `video` is a `video`, one with `image` is an
+`image`, and anything else is a `can`. `label` defaults to `brand.name`. `ink` sets the colour of the label text.
+
+**Images.** A picture with a transparent background (more than 6% of it) stands on its own as a cut-out, floating a
+little above a soft ground shadow shaped like the object; any other picture is a rounded card. `cutout: true | false`
+forces one or the other, `shadow: false` removes the shadow (a number sets its strength, default 0.7) and
+`glow: true` adds a rim of light in the accent colour (`glow: "#7dffb8"` in another).
+
+**Video.** A clip is sought to the frame being drawn, not played, so it renders exactly and scrubs in the studio.
+mp4 with H.264 is the safe choice. On a phone, `start` is the second of the clip at which the screen begins each time
+it is shown, and `chrome: false` (also for images) leaves out the drawn notch and home bar. A `phone` with `video` or
+`image` and no `screens` uses that as its only screen.
+
+An unknown `kind`, and an `image` or `video` that is not in `films/assets/`, are reported when the film is compiled, with
+the scene they are in.
 
 ## Music
 
@@ -136,7 +211,9 @@ npm run tempo films/music/fizz-pop.mp3
 
 Paste the printed line into the promo. Every scene lasts a whole number of beats of that tempo, and `offset` is where
 in the track the video starts — add whole bars to it (4 × 60 / bpm seconds each) to skip an intro.
-`"music": "upbeat"` uses a generated placeholder instead, and `false` is silence.
+`"music": "upbeat"` uses the built-in score instead (also `playful`, `gentle`, `sad`, `tense`; `{ style, bpm, level }` for
+more control; default `upbeat` at 118 BPM), and `false` is silence. `sfxLevel` (default 0.4) sets the volume of the
+whooshes and pops between scenes, and `peak` (default 0.75) the level of the finished mix.
 
 ## Your own structure
 
@@ -151,10 +228,15 @@ Skip the template and write the scenes yourself:
   { "type": "quote", "quote": "…", "author": "…", "role": "…", "stars": 5 },
   { "type": "countdown", "count": 3, "kicker": "…", "label": "…", "every": 1 },
   { "type": "compare", "before": { "title": "…", "body": "…" }, "after": { "title": "…", "body": "…" }, "for": 5 },
-  { "type": "logo", "title": "…", "tagline": "…", "logo": "my-logo.svg" },
+  { "type": "logo", "title": "…", "tagline": "…", "logo": "fizz-logo.svg" },
+  { "type": "slide", "image": "plant-fig.png", "title": "…", "caption": "…" },
+  { "type": "step", "title": "…", "callout": "…", "at": [0.5, 0.3], "screen": 1 },
   { "type": "cta", "title": "…", "button": "…", "handle": "…" }
 ]
 ```
+
+Every scene takes `for` (seconds, rounded to whole beats; at least two beats). On a phone, `screen` picks the screen
+by index, or is a screen written in place. In a `compare` scene `at` (0 to 1, default 0.5) is where the wipe starts.
 
 In JavaScript, `promo()` returns a composition like any other, and `TEMPLATES` is an object you can add to:
 
@@ -163,10 +245,13 @@ import { promo, TEMPLATES } from 'vithree/kit';
 TEMPLATES['my-format'] = (spec) => [{ type: 'hero', title: spec.headline }, { type: 'cta', ...spec.cta }];
 ```
 
+That is why the schema accepts any well-formed `template` name: a misspelt one is not underlined in the editor, but
+compiling the film reports it with the list of known templates.
+
 ## Background patterns
 
 `brand.pattern` prints a seamless pattern over the background gradient: `"pattern": "hero:topography"`,
-`"pattern": { "use": "memphis", "amount": 0.3 }`. Families and names: [Patterns, palettes and designs](patterns.md).
+`"pattern": { "use": "memphis", "amount": 0.3, "color": "#ffffff", "tiles": 4 }`. Families and names: [Patterns, palettes and designs](patterns.md).
 
 ## Designs and typefaces
 

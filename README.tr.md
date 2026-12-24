@@ -1,91 +1,445 @@
-# vithree
+<h1 align="center">vithree</h1>
 
-**three.js yaz, film al.** Kod tabanlı, kare-hassas 3D video: çizgi film, hareketli grafik, tanıtım videosu —
-doğrudan WebGL'den sesli mp4'e. [English README](README.md) · [Site ve galeri (sesli)](https://dogukanerguner.github.io/vithree/) · [Yapay zekâ ajanları için kılavuz](AGENTS.md)
+<p align="center">
+  <b>three.js yaz, film al.</b><br/>
+  Kodla yazılan, kare hassasiyetinde 3B video — çizgi film, hareketli grafik, tanıtım filmi — doğrudan WebGL'den sesli mp4'e.
+</p>
 
-Remotion ve Hyperframes gibi araçlar videonun kod olabileceğini gösterdi. vithree bu fikri gerçek zamanlı 3D'ye
-taşır: kompozisyonun bir three.js sahnesidir; three.js'in çizebildiği her şey (shader, PBR, instancing,
-GPU parçacıkları, iskelet animasyonu, post-process) videoya dönüşür.
+<p align="center">
+  <a href="https://dogukanerguner.github.io/vithree/"><b>Site ve galeri (sesli)</b></a> ·
+  <a href="docs/getting-started.md">Başlangıç</a> ·
+  <a href="AGENTS.md">Yapay zekâ ajanları için</a> ·
+  <a href="https://github.com/dogukanerguner/vithree/discussions">Tartışmalar</a> ·
+  <a href="README.md">English</a>
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img alt="MIT lisansı" src="https://img.shields.io/badge/licence-MIT-ff5d3b" /></a>
+  <a href="https://github.com/dogukanerguner/vithree/releases/latest"><img alt="Son sürüm" src="https://img.shields.io/github/v/release/dogukanerguner/vithree?color=ffc247" /></a>
+  <a href="https://github.com/dogukanerguner/vithree/stargazers"><img alt="GitHub yıldızları" src="https://img.shields.io/github/stars/dogukanerguner/vithree?style=flat&color=5ee6c4" /></a>
+  <a href="https://github.com/dogukanerguner/vithree/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/dogukanerguner/vithree/actions/workflows/ci.yml/badge.svg" /></a>
+  <img alt="three.js üzerine kurulu" src="https://img.shields.io/badge/built%20on-three.js-111" />
+</p>
+
+<p align="center">
+  <a href="https://dogukanerguner.github.io/vithree/"><img src="docs/media/catch-with-json.gif" width="100%" alt="Solda bir JSON senaryo, sağda ondan çıkan çizgi film" /></a>
+</p>
+
+<p align="center">
+  <a href="https://dogukanerguner.github.io/vithree/"><img src="docs/media/little-bot.gif" width="49%" alt="Little Bot — koddan render edilmiş kısa bir çizgi film" /></a>
+  <a href="https://dogukanerguner.github.io/vithree/"><img src="docs/media/showreel.gif" width="49%" alt="vithree tanıtım kurgusu" /></a>
+</p>
+
+<p align="center">
+  <sub>İki klip de bu depoda kod olarak duruyor. Video dosyası yok, ses dosyası yok, 3B model yok — her piksel ve her ses örneği üretiliyor.<br/>
+  <a href="https://dogukanerguner.github.io/vithree/">▶ Hepsini galeride sesli izleyin</a></sub>
+</p>
+
+---
+
+Remotion ve Hyperframes gibi araçlar **videonun kod olabileceğini** gösterdi. vithree bu fikri gerçek zamanlı 3B'ye
+taşır: kompozisyonunuz bir three.js sahnesidir; three.js'in çizebildiği her şey — shader'lar, PBR malzemeler,
+instancing, GPU parçacıkları, iskelet animasyonu, post-processing — videoya dönüşebilir.
 
 ```bash
+git clone https://github.com/dogukanerguner/vithree && cd vithree
 npm install
-npm run dev                    # stüdyo: zaman çizelgesi, sesli önizleme
-npm run render little-bot      # → out/little-bot.mp4 (1920×1080, 60 fps, sesli)
+npm run dev                    # stüdyo: zaman çizelgesinde gezin, sesli oynat
+npm run render little-bot      # → out/little-bot.mp4  (1920×1080, 60 fps, sesli)
 ```
 
-Gereksinimler: Node 20+, PATH'te `ffmpeg`, kurulu Chrome/Chromium (`CHROME_PATH` ile gösterilebilir).
+Gereksinimler: Node 20+, PATH'te `ffmpeg` ve kurulu bir Chrome ya da Chromium (alışılmadık bir yerdeyse `CHROME_PATH` ile gösterin).
 
-## Film = senaryo
+| | vithree | Remotion | Hyperframes |
+| --- | --- | --- | --- |
+| Kare nedir | bir three.js / WebGL sahnesi | bir React bileşeni (DOM) | bir HTML sayfası |
+| 3B | yerleşik | React Three Fiber entegrasyonuyla | sayfaya ne gömülürse |
+| HTML / CSS yerleşimi | yok — yalnızca canvas | var | var |
+| Hazır karakterler, dudak senkronu, senaryo | var | yok | yok |
+| Olgunluk | yeni, tek geliştirici | yıllardır üretimde, bulutta render | arkasında bir şirket var |
+| Lisans | MIT | kaynağı açık; belli bir ekip büyüklüğünün üstünde şirket lisansı | açık kaynak |
 
-En hızlı yol: kadroyu ve senaryoyu yaz. Kit; karakterleri, dekoru, kamerayı, dudak senkronlu sesleri,
-altyazıları, ses efektlerini ve müziği üretir.
+<sub>Aralık 2026'da, her projenin herkese açık belgelerinden yazıldı; güncel durum için kendilerine bakın. Videonuz çoğunlukla yazı, yerleşim ve veriden oluşuyorsa diğerlerinden birini kullanın. İçinde kamera gezen bir dünyaysa bunu deneyin.</sub>
+
+## Yapay zekâ ajanınızdan çizgi film isteyin
+
+Senaryo düz veridir: bir [JSON şeması](docs/screenplay.schema.json) vardır ve hata mesajları yanlış olan adımı söyler.
+Böylece bir kodlama ajanı senaryoyu yazabilir, kareler render edip bakabilir ve kadrajını kendi düzeltebilir. Nasıl yapacağını [AGENTS.md](AGENTS.md) anlatır.
+
+> *"Make me a short cartoon: a robot finds a lonely balloon at night and makes a friend."*
+
+<p align="center"><img src="docs/media/moonlight-stills.jpg" width="100%" alt="Bir yapay zekâ ajanının yazdığı Moonlight filminden kareler" /></p>
+
+Bu istek, elinde bu depodan başka hiçbir şey olmayan Claude Code'a verildi ve [`films/moonlight.json`](films/moonlight.json) çıktı: 28 saniyelik bir film.
+Ajan kendi karelerine dört tur baktıktan sonra render edildi. Dosya, ajanın bıraktığı hâliyle depoda duruyor.
+
+### Claude Code becerisi olarak
+
+vithree bir beceri (skill) olarak gelir; ajan hangi projede olursa olsun video yapmayı bilir:
+
+```
+/plugin install vithree --marketplace dogukanerguner/vithree
+```
+
+ya da `skills/vithree` klasörünü `~/.claude/skills/` altına kopyalayın. Sonra bir çizgi film ya da reklam isteyin; beceri bir
+çalışma kopyası bulur ya da kurar, JSON'u yazar, karelere bakar ve render eder.
+
+## Film bir senaryodur
+
+En kısa yol: kadroyu ve senaryoyu tarif edin. Kit karakterleri, dekoru, kamera işini, dudak senkronlu sesleri,
+altyazıları, ses efektlerini ve müziği kurar — elinize bir mp4 geçer.
 
 ```js
 import { film } from 'vithree/kit';
 
 export default film({
-  id: 'ilk-merhaba', set: 'meadow', music: 'playful',
-  cast: { pip: { kind: 'critter', at: [-5, 0] }, bolt: { kind: 'robot', at: [1.5, 0] } },
+  id: 'first-hello',
+  set: 'meadow',
+  music: 'playful',
+  cast: {
+    pip:  { kind: 'critter', color: '#ff9ec2', at: [-5.2, 0.2] },
+    bolt: { kind: 'robot',   color: '#2ec4b6', at: [1.5, 0] },
+  },
   script: [
-    { shot: 'wide', title: 'İLK MERHABA', for: 2.6 },
-    { shot: 'full:pip', pip: ['walk', { to: [-0.6, 0] }] },
-    { shot: 'two', pip: ['say', 'Şey... merhaba?'] },
+    { shot: 'wide', title: 'FIRST HELLO', for: 2.6 },
+    { shot: 'full:pip', pip: ['walk', { to: [-0.6, 0.2] }] },
+    { shot: 'two', pip: ['say', 'Um... hello?'] },
     { shot: 'close:bolt', bolt: 'surprise' },
+    { bolt: ['say', 'Oh! A visitor!'] },
     { shot: 'wide', pip: 'cheer', bolt: 'jump' },
   ],
 });
 ```
 
-`npm run new filmim` şablondan yeni film açar. `size: [1080, 1920]` aynı senaryoyu dikey videoya çevirir.
-Ayrıntı: [senaryo başvurusu](docs/screenplay.md), [yol haritası](ROADMAP.md).
+<p align="center"><img src="docs/media/first-hello.gif" width="62%" alt="First Hello — senaryodan derlenmiş bir film" /></p>
+<p align="center"><img src="docs/media/first-hello-stills.jpg" width="100%" alt="Aynı senaryo 16:9 ve 9:16 olarak" /></p>
 
-## Reklam ve sosyal medya videoları
+```bash
+npm run new my-film        # bu şablondan src/compositions/my-film klasörünü oluşturur
+npm run render my-film
+```
 
-Ürün reklamı, Instagram reel, uygulama tanıtımı ve indirim duyurusu şablonlardan çıkar: markayı, ürünü ve metni doldurursun;
+Stüdyo (`npm run dev`) bir yönetmen zaman çizelgesidir: senaryonun her adımı, her çekimi ve her repliği tıklanabilir bir bloktur.
+Kare hassasiyetinde tuşlar (`←/→`, `[ ]`, bir adımı döngüye almak için `L`, PNG kaydetmek için `S`), aranabilir bir film seçici ve
+baktığınız karede kalan canlı yenileme vardır. Senaryodaki bir hata, boş bir tuval yerine adım numarasıyla gösterilir.
+
+<p align="center"><img src="docs/media/studio.jpg" width="86%" alt="Senaryonun adımları zaman çizelgesinde görünen stüdyo" /></p>
+
+Senaryo düz veridir; elle yazılabilir, üretilebilir ya da bir dil modeline yazdırılabilir.
+`size: [1080, 1920]` yapmak her çekimi dikey video için yeniden kadrajlar. Senaryo yetmediğinde
+bir kat aşağı inin: kullandığı her şey (`createCharacter`, `createSet`, `createBand`, `Stage`) dışa açıktır.
+
+Aynı şey hiç kod yazmadan da olur: örneklerin yanına bir `films/my-film.json` bırakın (`npm run new my-film -- --json`).
+
+<p align="center"><img src="docs/media/catch-stills.jpg" width="100%" alt="Bir JSON dosyasıyla tanımlanan Catch! filminden kareler" /></p>
+
+Sesler ve müzik gerçek olabilir: `npm run voice my-film` diyalogları ElevenLabs ile kaydeder, filmi ve dudak senkronunu kayıtlara göre yeniden zamanlar; `music: { file }` ise `films/music/` klasöründen bir parça çalar.
+
+**Ya da çizgi filmi tümüyle bırakın.** `first-light`, gün doğumunda prosedürel dağların, gerçek yansımalı bir gölün,
+fiziksel bir gökyüzünün ve 70.000 ağacın üzerinde 24 saniyelik bir uçuştur — hazır dosya yok, her piksel kare numarasından hesaplanır
+(`src/compositions/first-light.js`).
+
+<p align="center"><img src="docs/media/first-light.jpg" width="100%" alt="First Light: gün doğumunda prosedürel bir dağ gölü" /></p>
+
+**Alan derinliği** tek satırdır: kodda `stage.fx.dof = { focus, range, max }`, senaryoda `"dof": true` —
+netlik oyuncuyu izler, başlıklar keskin kalır.
+
+**Ya da bir şehir.** `after-dark`, tek çizim çağrısında, yağmur altında, prosedürel olarak birbirinden farklı 4.433 binadır: yansımaları
+uzatan ıslak sokaklar, pusun içinde ışık konileri, şimşek; hazır dosya yok. Parçalar kitte: `createCity`,
+`createRain`, `createLightCones`, `createLightning`.
+
+<p align="center"><img src="docs/media/after-dark.jpg" width="100%" alt="After Dark: gece, prosedürel bir şehir" /></p>
+
+**Kendi modellerinizi getirin.** `loadModel()` glTF iskelet ve anahtar kare animasyonlarını kare numarasından oynatır; böylece rigli
+karakterler ve animasyonlu sahneler de her şey gibi deterministik render edilir: göl kıyısında koşan bir tilki
+(`fox-run`), animasyonlu bir diyorama (`littlest-tokyo`). Senaryoda `"kind": "model"`, rigli bir karakteri çizgi film karakterlerinin
+yanına kadroya alır — kendi klipleriyle yürür, koşar, el sallar ve dans eder (`films/robot-and-fox.json`). `createLandscape()` her kompozisyona araziyi, gökyüzünü ve suyu verir.
+
+<p align="center"><img src="docs/media/models.jpg" width="100%" alt="Prosedürel manzarada koşan rigli bir tilki, Littlest Tokyo glTF diyoraması ve bir senaryoda rigli bir robot" /></p>
+
+**Her şey çizgi film gibi görünmek zorunda değil.** Tek bir sözcük — `"look"` — filmi baştan boyar: kıvrılan fırça darbeleri,
+bir ağaç baskı, soyut geometri, altın varak ya da üç ayrı ışıkta bir gölet.
+
+<p align="center"><img src="docs/media/looks.jpg" width="100%" alt="Beş görünüm: starry night, great wave, composition, gold leaf, water lilies" /></p>
+
+<p align="center"><img src="docs/media/animals.jpg" width="100%" alt="Bir köpek, bir kedi ve tohumdan üretilmiş on iki hayvan: tilki, tavşan, domuz, koyun, ayı, fare, geyik" /></p>
+
+Hayvanlar dört ayak üstünde yürür ve bir insanın yaptığı her eylemi yapar: `dog`, `cat` ve bir `species` (fox, bunny,
+pig, sheep, bear, cow, mouse, deer) ya da yalnızca bir `seed` alan `animal` (`films/fetch.json`).
+
+<p align="center"><img src="docs/media/storybook.jpg" width="100%" alt="Rex and Miso: bölüm kartları olan, anlatıcılı bir masal kitabı" /></p>
+
+Bir hikâye anlatın: `narrate` bir adıma anlatıcı sesi ve italik altyazı verir, `card` tam ekran bir bölüm kartıdır,
+her sahnenin kendi `music` değeri olabilir (`playful`, `gentle`, `upbeat`, `sad`, `tense`), hayvanlar `bark`, `meow`, `purr`,
+`moo`… diye ses çıkarır, herkes `eat` ile yemek yiyebilir ve ruh hâlleri birden değişmek yerine yumuşakça geçer (`films/storybook.json`).
+
+İki ayaklı altı tür karakter — robot, critter, blob, kid, bird ve tohumdan uydurulan creature — onları ayırt etmek için saç, şapka ve renklerle gelir;
+kamera da omuz üstü çekimleri, çevresinde dönmeyi, yaklaşmayı ve sert inişlerdeki sarsıntıyı bilir (`films/new-friend.json`).
+
+<p align="center"><img src="docs/media/new-friend-stills.jpg" width="100%" alt="A New Friend filminden kareler: iki çocuk ve bir kuş" /></p>
+
+Filmler birkaç mekâna yayılabilir, karakterlerin alıp birbirine verdiği eşyalar kullanabilir — bkz.
+`src/compositions/the-gift` (gündüz çayırdan geceye, bir hediye ve bir balon).
+
+<p align="center"><img src="docs/media/the-gift-stills.jpg" width="100%" alt="The Gift filminden kareler" /></p>
+
+→ **[Senaryo başvurusu](docs/screenplay.md)**
+
+<p align="center"><img src="docs/media/beach-day.jpg" width="100%" alt="Beach Day: bir robot güneşte titrer, bir şemsiye alır ve dondurma tabelasının yanında devrilir" /></p>
+
+`films/beach-day.json` on beş adımdır: bir `beach` seti, elden ele geçen bir şemsiye, üzerinde yazı olan bir tabela ve
+`shiver`, `think`, `clap`, `laugh`, `fall`, `facepalm`, `shrug` eylemleri.
+
+## Reklamlar ve sosyal medya videoları
+
+Ürün reklamları, Instagram reel'leri, uygulama tanıtımları ve indirim gönderileri şablonlardan çıkar. Markayı, ürünü ve metni doldurun;
 yerleşim 16:9, 1:1, 4:5 ve 9:16 için kendini yeniden kurar.
 
 ```bash
-npm run new reklamim -- --template product-launch
-npm run render reklamim
+npm run new my-ad -- --template product-launch
+npm run render my-ad
 ```
 
-Şablonlar: `product-launch`, `reel`, `app-promo`, `sale`, `testimonial`, `event`. Ürünler: kutu, şişe, paket, uygulama ekranlı telefon, kendi görselin (afiş, ürün fotoğrafı) ya da glTF modelin. Logo için `brand.logo`.
-Ayrıntı: [docs/promo.md](docs/promo.md).
+```json
+{
+  "template": "product-launch",
+  "formats": ["wide", "reel", "square"],
+  "brand": { "name": "FIZZ", "colors": { "bg": ["#ff6a13", "#ff9d0a"], "accent": "#fff1c9" } },
+  "product": { "kind": "can", "label": "FIZZ", "sub": "Sparkling mango" },
+  "headline": "MANGO FIZZ",
+  "tagline": "Sparkling. Real fruit. Zero sugar.",
+  "features": [{ "title": "Real mango", "body": "Pressed fruit, never flavouring." }],
+  "cta": { "title": "Taste the sun", "button": "Shop now", "handle": "@drinkfizz" }
+}
+```
+
+<p align="center"><img src="docs/media/promo-stills.jpg" width="100%" alt="Şablonlar: ürün lansmanı (yatay ve reel), uygulama tanıtımı, etkinlik, müşteri yorumu, indirim" /></p>
+
+Şablonlar: `product-launch`, `reel`, `app-promo`, `sale`, `testimonial`, `event`, `countdown`, `before-after`, `logo-sting`, `carousel`, `feature-tour`. Ürünler: kutu içecek, şişe, kutu, uygulama ekranları olan telefon (çizilmiş ekranlar, ekran görüntüleri ya da ekran kayıtları), kendi görseliniz (bir afiş ya da saydam arka planlı, dekupe duran bir ürün fotoğrafı), bir video ya da bir glTF modeli. Logoyu `brand.logo` ile ekleyin; tek bir markayı `films/brands/` altındaki bir kitle birkaç reklam arasında paylaşın.
+Örneklerdeki markalar uydurmadır. → **[Reklamlar ve sosyal medya videoları](docs/promo.md)**
+
+## Her seferinde başka bir görünüm
+
+Filmler birbirine benzememeli. Tek bir alan bütün sanat yönetimini seçer: palet, desenli duvar ve zemin, başlık
+yazı karakteri, bir mekân ve her karakter için yapı, renk ve kumaş.
+
+```json
+{ "design": "fiesta", "cast": { "mia": { "kind": "kid" }, "bolt": { "kind": "robot" } }, "script": [ … ] }
+```
+
+<p align="center"><img src="docs/media/designs.jpg" width="100%" alt="Yalnızca tasarım tohumu farklı olan on altı film" /></p>
+
+Her sözcük ya da sayı bir tasarımdır ve her sahnenin kendi tasarımı olabilir. Hiçbir şey sabit bir hazır dosya değildir: karakterler
+oranlarını, yüzlerini, kulaklarını, kuyruklarını ve aksesuarlarını tohumdan alır, odalar parça parça döşenir, açık hava
+dünyaları kendi iklimini, ağaçlarını, ufkunu ve evlerini yetiştirir.
+
+<p align="center"><img src="docs/media/cast.jpg" width="100%" alt="Tohumlardan üretilmiş karakterler" /></p>
+<p align="center"><img src="docs/media/worlds.jpg" width="100%" alt="Üretilmiş açık hava dünyaları" /></p>
+<p align="center"><img src="docs/media/rooms.jpg" width="100%" alt="Tohumlardan döşenmiş odalar" /></p>
+ Altında, duvarlarda, zeminlerde, giysilerde, eşyalarda ve reklam arka planlarında parça parça da kullanabileceğiniz
+bir desen kitaplığı var: tohumla çalışan 41 üreteç (kilim, seigaiha, truchet,
+terrazzo, tartan, leopard…), 87 [Hero Patterns](https://heropatterns.com) deseni, [GeoPattern](https://github.com/btmills/geopattern),
+1.500'den fazla [Phosphor](https://phosphoricons.com) ikonundan motif döşemeleri ve
+[chromotome](https://github.com/kgolid/chromotome), [nice-color-palettes](https://github.com/Jam3/nice-color-palettes)
+ile Sanzo Wada'nın renk kombinasyonlarından 1.500'den fazla palet.
+
+<p align="center"><img src="docs/media/patterns-make.jpg" width="100%" alt="Yerleşik desen üreteçleri" /></p>
+
+Reklamlar da tasarım alır (palet, arka plan deseni, süzülen şekillerin stili); hem filmler hem reklamlar
+25 açık yazı karakteri arasından seçer.
+
+→ **[Tasarımlar: desenler, paletler, karakterler ve mekânlar](docs/patterns.md)**
+
+## Açık deniz
+
+<p align="center"><img src="docs/media/open-water.jpg" width="100%" alt="Open Water: dalgalı bir denizde şafak, bir seyir şamandırası, güneşin ışıltı yolunda bir yelkenli" /></p>
+
+`open-water`, hazır dosya kullanmadan denizde on beş saniyelik bir şafaktır: kapalı formda 44 Gerstner dalgası, gökyüzü yansıması,
+güneş ışıltısı, köpük, dalgalarla birlikte inip kalkan bir şamandıra ve bir yelkenli. `createOcean()` size aynı suyu verir ve
+yüzdürmek istediğiniz her şeyin altındaki dalga yüksekliğini söyler (`npm run render open-water`).
+→ [docs/models.md](docs/models.md)
 
 ## Tek kural
 
-**Kompozisyon, kare numarasından piksellere giden saf bir fonksiyondur.** Saat okumak, `Math.random()`,
-kareler arası durum yok. Karşılığında: istediğin kareye atlarsın, kareler paralel render edilir, aynı kod aynı filmi üretir.
+**Kompozisyon, kare numarasından piksellere giden saf bir fonksiyondur.** Saat yok, `Math.random()` yok, kareler arasında
+taşınan durum yok. Bu tek kısıt geri kalan her şeyi kazandırır:
 
-## Bu repoda neler var
+- **İstediğiniz yere atlayın** — stüdyoda zaman çizelgesini sürükleyin ya da yalnızca `--frames 600-900` aralığını render edin.
+- **Paralel render** — kareler aynı anda birkaç tarayıcı sekmesinde çizilir ve sırasıyla birleştirilir.
+- **Yinelenebilir çıktı** — aynı kod aynı filmi render eder.
 
-- **`catch`** — kod yazılmadan, yalnızca `films/catch.json` dosyasıyla tanımlanmış film.
-- **`the-gift`** — iki mekânlı, eşyalı senaryo filmi (hediye elden ele geçer, gündüzden geceye).
-- **`first-hello`** — tamamı senaryo olarak yazılmış 30 saniyelik film (yatay ve dikey).
-- **`little-bot`** — 40 saniyelik çizgi film: iki karakter, bir gezegen, dokuz kamera çekimi, dudak senkronlu
-  replikler, altyazı, müzik ve ses efektleri. Hazır medya dosyası yok.
-- **`showreel`** — 32 saniyelik hareketli grafik gösterisi: müziğin FFT'siyle hareket eden şehir, krom 3B yazı, 320.000 parçacık.
-- **`hello`** — en küçük örnek.
+```js
+import * as THREE from 'three';
+import { defineComposition, interpolate, spring, Easing } from 'vithree';
 
-## Çizgi film araçları
+export default defineComposition({
+  id: 'hello', width: 1280, height: 720, fps: 30, durationInFrames: 90,
 
-| İhtiyaç | Araç |
+  setup({ renderer, width, height, fps }) {
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 100);
+    camera.position.z = 6;
+    const cube = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.MeshNormalMaterial());
+    scene.add(cube);
+
+    return {
+      render({ frame }) {
+        cube.scale.setScalar(spring({ frame, fps, stiffness: 120, damping: 9 }));
+        cube.rotation.y = interpolate(frame, [0, 90], [0, Math.PI * 2], { easing: Easing.inOutCubic });
+        renderer.render(scene, camera);
+      },
+    };
+  },
+});
+```
+
+Bunu `src/compositions/hello.js` olarak kaydedin — o klasördeki her kompozisyonu stüdyo ve CLI kendiliğinden görür.
+
+## Çizgi filmi elle yapın
+
+Tam denetim için filmi kod olarak yazın. `src/compositions/little-bot` 40 saniyelik bir kısa animasyondur: iki karakter, bir dünya, dokuz kamera çekimi,
+dudak senkronlu diyalog, altyazılar, müzik ve ses efektleri — yaklaşık 1.000 satır, hazır dosya yok.
+
+<p align="center"><img src="docs/media/little-bot-stills.jpg" width="100%" alt="Little Bot filminden kareler" /></p>
+
+Yapıldığı araç takımı:
+
+| İstediğiniz | Kullandığınız |
 | --- | --- |
-| Cel gölgeleme ve kontur | `toon()`, `outline()`, `smoothNormals()` |
-| Zaman içinde canlandırma | `track()`, `steps()`, `pulseAt()`, `spring()`, `interpolate()` |
-| Konuşan karakter | `speech()` — sentetik ses + dudak senkronu için `mouth(t)` |
+| Cel gölgeleme ve mürekkep konturları | `toon()`, `outline()`, `smoothNormals()` |
+| Herhangi bir şeyi zaman içinde canlandırmak | `track()` anahtar kareleri, `steps()`, `pulseAt()`, `spring()`, `interpolate()` |
+| Konuşan karakterler | `speech()` — dudak senkronu için `mouth(t)` de döndüren sentezlenmiş bir ses |
 | Altyazı, başlık, jenerik | `createOverlay()`, `Subtitles`, `textLetters()` |
-| Çekimler ve geçişler | `Stage` |
-| Hazır (rigli) modeller | `loadActor()` — glTF klipleri, kare-hassas |
-| Müzik | `audio(ctx)` — WebAudio grafiği; `ctx.beat` ve `ctx.audio` görselleri sürer |
+| Çekimler, kesmeler ve geçişler | `Stage` — tek dünya üzerinde birçok kamera ya da birçok dünya |
+| Blender vb. araçlardan rigli modeller | `loadActor()` — kare hassasiyetinde arama ve yumuşak geçişle glTF klipleri |
+| Aksiyonu izleyen bir müzik | `audio(ctx)` — bir WebAudio grafiği kurun; görselleri `ctx.beat` / `ctx.audio` sürer |
 
-Ayrıntılar: [Başlangıç](docs/getting-started.md) · [Çizgi film kılavuzu](docs/cartoon-guide.md) · [API](docs/api.md) (İngilizce).
+```js
+// Bir replik: tek nesne sesi, ağzı ve altyazıyı sürer.
+const line = speech('Whoa... a star!', { at: 8.4, pitch: 290 });
+line.render(audioCtx, destination);          // audio() içinde
+bot.apply({ face: { mouth: line.mouth(time) } }); // render() içinde
 
-## Sınırlar
+// Anahtar kareler: üçüncü öğe, o anahtara varan parçanın yumuşatmasıdır.
+const jump = track([[0, 0], [20, 1.6, Easing.outCubic], [40, 0, Easing.inCubic]]);
+bot.apply({ y: jump(frame) });
 
-Yalnızca WebGL canvas yakalanır (HTML/CSS katmanı yok). Henüz npm paketi ve TypeScript tipleri yok.
-Durum biriktiren efektler kare atlamayla uyumlu değildir. Render macOS (Apple Silicon) üzerinde doğrulandı.
+// Kareyle gezilen rigli bir glTF karakter.
+const hero = await loadActor('/models/hero.glb');
+hero.schedule([{ clip: 'Idle', from: 0 }, { clip: 'Run', from: 90, fade: 12 }]);
+hero.seek(frame, fps);
+```
+
+→ **[Çizgi film kılavuzu](docs/cartoon-guide.md)** karakterleri, çekimleri, diyaloğu ve müziği adım adım anlatır.
+
+## Hareketli grafik ve tanıtım filmleri
+
+`src/compositions/showreel`, kendisi de kodla sentezlenen 120 BPM'lik bir parçaya göre kesilmiş 32 saniyelik bir kurgudur:
+gürültüyle biçimlenen yanardöner bir kütle, müziğin kare kare FFT'siyle hareket eden 9.216 sütunluk bir şehir,
+sonsuz bir tünel, yazı tipinin dış hatlarından çıkarılmış krom 3B yazı ve tek bir vertex shader'da 320.000 parçacık.
+
+<p align="center"><img src="docs/media/showreel-stills.jpg" width="100%" alt="Showreel'den kareler" /></p>
+
+## Nasıl çalışır
+
+```
+kompozisyon (three.js)
+      │  render(frame)
+      ▼
+headless Chrome + GPU ───── paralel N sekme
+      │  gl.readPixels → ikili WebSocket üzerinden ham RGBA (kayıpsız, base64 yok)
+      ▼
+sıralı alıcı (kareleri sıraya dizer, geri basınç uygular)
+      │  stdin
+      ▼
+ffmpeg → H.264 (bt709) + AAC → mp4
+```
+
+Ses de aynı yoldan gider: `audio(ctx)` bir WebAudio grafiği kurar, bir `OfflineAudioContext` onu render eder;
+sonuç hem mp4'e eklenir hem de görseller için kare kare çözümlenir (düzey + 32 FFT bandı).
+
+Apple M5'te, 40 saniyelik 1080p60 kısa film (2.400 kare) 4 sekmeyle yaklaşık 45 saniyede render edilir.
+
+## CLI
+
+```bash
+vithree dev                                 # stüdyo
+vithree new    <name> [--template <name>] [--format reel]
+vithree new    <name> [--json | --blank]
+vithree info   <composition> [--json]       # uzunluk ve, senaryolarda, her adımın zamanı ve kareleri
+vithree tempo  <audio file>                 # BPM ve ilk vuruş; tanıtımları vuruşa göre kesmek için
+vithree voice  <film> [--provider elevenlabs | say | import --from <dir>] [--script] [--force]
+vithree render <composition> [--out out/x.mp4] [--scale 0.5] [--concurrency 4] [--loudness -14|off]
+                             [--frames 600-900] [--crf 19] [--preset medium] [--debug]
+vithree still  <composition> --frame 120 [--out frame.png]
+vithree still  <composition> --frame 0,60,120 --out "out/frame-%d.png"
+npm test                     # headless Chrome'da arama doğruluğu ve determinizm denetimleri
+```
+
+Bu deponun içinde aynı komutlar `npm run dev`, `npm run new <name> -- --json`, `npm run render <composition> -- --scale 0.5` biçimindedir.
+
+## Kendi klasörünüzde kullanın
+
+Bu deponun içinde çalışmak zorunda değilsiniz. vithree'yi herhangi bir klasöre kurun ve filmlerinizi orada tutun:
+
+```bash
+npm install github:dogukanerguner/vithree
+npx vithree new my-film --json          # ya da --template product-launch
+npx vithree dev                         # stüdyoda önizleme
+npx vithree render my-film              # → out/my-film.mp4
+```
+
+Klasörünüzde `films/*.json` (`films/music`, `films/assets`, `films/voices` ile birlikte), isteğe bağlı olarak
+`compositions/*.js` içinde kod kompozisyonları ve `out/` bulunur. Motor, şablonlar, yazı karakterleri ve hazır müzikler paketten gelir.
+
+## TypeScript olmadan tipli
+
+`film()`, `promo()` ve bütün API için editör tamamlaması ve denetimi `types/` klasöründe gelir. Bir kompozisyona `// @ts-check`
+ekleyin; bilinmeyen bir eylem, çekim ya da şablon siz yazarken altı çizilir. JSON filmler tamamlamayı ve eylemler, çekimler,
+türler, setler ve yanlış yazılmış anahtarlar için aynı denetimi `"$schema"` ile alır.
+
+## Bulutta render
+
+Elinizin altında Node, ffmpeg ya da Chrome yok mu? Depoyu fork'layın, tarayıcıda `films/<id>.json` dosyasını düzenleyin ya da ekleyin, sonra
+**Actions → Render → Run workflow** yolunu açıp filmin kimliğini yazın. mp4 çalıştırmaya eklenir. Bir filmi değiştiren
+pull request'ler de aynı yolla yarı boyutlu bir taslak alır. (GitHub'ın makinelerinde GPU yoktur; bu yüzden bir dizüstünden yavaştır.)
+
+## Belgeler
+
+- [Başlangıç](docs/getting-started.md) — ilk kompozisyonunuz, stüdyo, render
+- [Senaryo başvurusu](docs/screenplay.md) — `film()`: kadro, eylemler, çekimler, setler, müzik
+- [Reklamlar ve sosyal medya videoları](docs/promo.md) — `promo()`: şablonlar, formatlar, marka, ürünler
+- [Desenler, paletler ve tasarımlar](docs/patterns.md) — `"design"`, desen aileleri, paletler
+- [Çizgi film kılavuzu](docs/cartoon-guide.md) — karakterleri, çekimleri, diyaloğu ve müziği elle kurmak
+- [Modeller ve manzaralar](docs/models.md) — glTF modelleri, `createLandscape`, `createOcean`, `createCity`
+- [Yol haritası](ROADMAP.md) — nereye gidiyor
+- [API başvurusu](docs/api.md) — `vithree`'den dışa aktarılan her şey
+- [Katkıda bulunma](CONTRIBUTING.md)
+
+Belgeler İngilizcedir.
+
+## Durum ve sınırlar
+
+vithree genç bir proje (v0.19). Bugün doğru olanlar:
+
+- Yalnızca WebGL canvas'ı yakalanır. HTML/CSS katmanı yoktur; yazı ya bir canvas dokusudur ya da gerçek 3B geometridir.
+- Henüz npm kayıt defterinde değil: bu depoyu klonlayın ya da GitHub'dan kendi klasörünüze kurun (yukarıya bakın).
+- Düz JavaScript. Editörler için tip bildirimleri `types/` klasöründe gelir; hiçbir şey derlenmez.
+- Piksel düzeyinde yinelenebilirlik aynı makinede ve aynı GPU sürücüsünde geçerlidir.
+- Durum biriktiren efektler (`AfterimagePass`, fizik simülasyonları) kare atlamaya dayanmaz. Onların yerine `frame`'in kapalı formdaki fonksiyonlarını kullanın.
+- Render macOS'te (Apple Silicon) ve yazılımsal GL ile Linux CI'da doğrulandı (GPU'suz makineler için `VITHREE_GL=software`; çalışır, ama kare başına birkaç saniye sürer). Windows denenmedi: [bildirimlerinizi bekliyoruz](https://github.com/dogukanerguner/vithree/issues/5).
+- Kaynak koddaki yorumlar şimdilik Türkçedir.
+
+Sırada ne olduğu için [yol haritasına](ROADMAP.md) bakın.
+
+## Topluluk
+
+- **Yaptığınızı gösterin:** [Discussions → Show and tell](https://github.com/dogukanerguner/vithree/discussions/categories/show-and-tell). İyi filmler galeriye eklenir.
+- **İlk katkınızı mı arıyorsunuz?** [good first issue](https://github.com/dogukanerguner/vithree/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) etiketli işlere bakın — yeni karakterler, eşyalar, setler ve şablonlar küçük, kendi içinde tamamlanan parçalardır.
+- vithree işinize yarıyorsa bir yıldız, başkalarının onu bulmasına yardım eder.
 
 ## Lisans
 
-MIT.
+MIT. Desenler, paletler, ikonlar ve yazı tipleri başkalarının açık çalışmalarından gelir; bkz. [THIRD_PARTY.md](THIRD_PARTY.md).
+`hero:` deseni kullanan videolar Steve Schoger'ın Hero Patterns çalışmasını anmalıdır (CC BY 4.0).
+[three.js](https://threejs.org) üzerine kuruludur.

@@ -17,6 +17,16 @@ export function defineComposition(comp) {
   return comp;
 }
 
+const resets = new Set();
+/**
+ * Modül düzeyindeki bir önbelleği kuruluma bağlar: verilen işlev her mount() öncesinde çağrılır.
+ * three.js nesnesi (malzeme, geometri, doku) saklayan her önbellek bunu kullanmalı; yoksa ikinci kurulum
+ * ilkinden farklı kimlik sırası, dolayısıyla farklı çizim sırası ve farklı pikseller üretir.
+ */
+export function perMount(reset) {
+  resets.add(reset);
+}
+
 /** Kompozisyonu bir canvas'a bağlar; hem stüdyo hem de render CLI'si bunu kullanır. */
 export async function mount(comp, { canvas, scale = 1 } = {}) {
   const even = (n) => Math.max(2, Math.round(n / 2) * 2);
@@ -33,6 +43,7 @@ export async function mount(comp, { canvas, scale = 1 } = {}) {
   renderer.setPixelRatio(1);
   renderer.setSize(width, height, false);
 
+  for (const reset of resets) reset();
   const audio = comp.audio ? await renderAudio(comp) : null;
   const base = { width, height, fps: comp.fps, durationInFrames: comp.durationInFrames, bpm: comp.bpm ?? null };
   const api = await comp.setup({ ...base, renderer, audio });

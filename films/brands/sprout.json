@@ -1,0 +1,15 @@
+{
+  "name": "Sprout",
+  "handle": "sprout.example",
+  "colors": {
+    "bg": ["#12523a", "#0a2a1f"],
+    "accent": "#7dffb8",
+    "text": "#ffffff",
+    "glow": "#3fe0a0",
+    "shapes": ["#7dffb8", "#ffd23f", "#ffffff"],
+    "buttonText": "#0a2a1f"
+  },
+  "typeface": "grotesk",
+  "shapeStyle": { "family": "soft", "finish": "matte" },
+  "music": { "file": "pocket-glow.mp3", "bpm": 120.01, "offset": 8.009, "level": 0.8 }
+}

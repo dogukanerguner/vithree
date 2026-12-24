@@ -11,7 +11,7 @@ worlds, patterns and palettes are generated from seeds.
 
 ## 1. Find or set up a checkout
 
-vithree runs from its repository. Use, in this order:
+vithree runs from its repository, or from any folder it is installed into. Use, in this order:
 
 1. The current directory, if its `package.json` has `"name": "vithree"`.
 2. `$VITHREE_HOME`, or `~/vithree`, if it exists.
@@ -30,8 +30,8 @@ Run every command below from the checkout. Do not write into this skill's own di
 | The person wants | You write | Start from |
 | --- | --- | --- |
 | A cartoon: characters who walk, talk and react | `films/<id>.json`, a screenplay | `npm run new <id> -- --json` |
-| An ad, reel, app promo, sale post, testimonial, event teaser | `films/<id>.json`, a promo | `npm run new <id> -- --template product-launch` (also `reel`, `app-promo`, `sale`, `testimonial`, `event`, `countdown`, `before-after`, `logo-sting`) |
-| Anything else three.js can draw | `src/compositions/<id>.js` | `docs/getting-started.md` |
+| An ad, reel, app promo, sale post, testimonial, event teaser | `films/<id>.json`, a promo | `npm run new <id> -- --template product-launch` (also `reel`, `app-promo`, `sale`, `testimonial`, `event`, `countdown`, `before-after`, `logo-sting`, `carousel`, `feature-tour`) |
+| Anything else three.js can draw | `src/compositions/<id>.js` (`compositions/<id>.js` in a project folder) | `docs/getting-started.md` |
 
 Read `AGENTS.md` in the checkout before writing: it is the short, current guide. The full references are
 `docs/screenplay.md`, `docs/promo.md` and `docs/patterns.md`, and the JSON schemas next to them list every field.
@@ -59,7 +59,9 @@ Read `AGENTS.md` in the checkout before writing: it is the short, current guide.
 - `"design"` is any word or number. It picks a furnished, patterned room or a generated outdoor world, a
   palette, a title typeface, and a build, colour and fabric for each character. **Give every film its own
   design word** so no two films look alike. Leave `color` off the cast to let the design dress them.
-- Kinds: `kid`, `robot`, `critter`, `blob`, `bird`, `creature` (invented from the seed), four-legged `dog`, `cat`, `animal` (`"species": "fox"`…), and props `ball`, `gift`, `balloon`.
+- Kinds: `kid`, `robot`, `critter`, `blob`, `bird`, `creature` (invented from the seed), four-legged `dog`, `cat`, `animal` (`"species": "fox"`…), `model` (a rigged glTF: `"model": "robot"` or `"fox"`), and props `ball`, `gift`, `balloon`, `umbrella`, `sign`.
+- Sets, when you do not use a design: `meadow`, `night`, `studio`, `beach`, `world`; weather with `"set": { "preset": "meadow", "weather": "snow" }`.
+- A storyteller: `"narrate": "…"` on a step; a chapter break: `"card": "LATER THAT DAY"`.
 - Positions are `[x, z]`; keep actors within `x` in [-6, 6] and `z` in [-2, 2]. One idea per step.
 - Shots: `wide`, `two`, `close:<actor>`, `over:<listener>,<speaker>`. Change the shot when the subject changes.
 - Lines under about eight words. Speakers and listeners look at each other automatically.

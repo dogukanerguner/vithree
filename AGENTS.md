@@ -17,8 +17,13 @@ Start from a working file instead of a blank one:
 
 ```bash
 npm run new <id> -- --json                       # screenplay
-npm run new <id> -- --template product-launch    # promo (also: reel, app-promo, sale, testimonial, event, countdown, before-after, logo-sting)
+npm run new <id> -- --template product-launch    # promo (also: reel, app-promo, sale, testimonial, event,
+                                                 #   countdown, before-after, logo-sting, carousel, feature-tour)
 ```
+
+In a folder that has vithree installed instead of a checkout (`node_modules/vithree`), the commands are
+`npx vithree new <id> --json`, `npx vithree info <id>`, `npx vithree still <id> --frame 30`, `npx vithree render <id>`
+(no `--` before the options); films go in `./films` and code compositions in `./compositions`.
 
 ## Check your work — you can see it
 
@@ -48,31 +53,32 @@ Screenplay mistakes are reported with the step they are in, e.g.
 - Change the `shot` when the subject changes: `wide` to establish, `two` or `over:<listener>,<speaker>` for dialogue, `close:<actor>` for a reaction.
 - For a landing or a crash, add `"shake": true` and `"sfx": "impact"` to the step.
 - Keep lines short (under ~8 words). Let actions carry the story: `look`, `mood`, `emote`, `surprise`, `cheer`, `laugh`, `think`, `shrug`, `clap`, `facepalm`, `fall`, `shiver`.
-- Props: `ball`, `gift`, `balloon`, `umbrella`, and `sign` with `"text"` for words a character holds up.
 - Gaze is automatic: speakers look at who they talk to (the previous or next speaker, or the nearest character), and listeners look at the speaker. You do not need `look` in a conversation. For a line to the audience, write `["say", { "text": "…", "to": "camera" }]`. The speaker then follows the camera through moves and cuts. A `look` in the same step as a `say` wins.
 - Storytelling: `"narrate": "Once upon a time…"` on a step (a narrator speaks, nobody turns), `"card": { "title": "MEANWHILE" }` for a full-screen chapter card (put the new `shot` on the step after it), `"music"` per scene (`playful`, `gentle`, `upbeat`, `sad`, `tense`), animal sounds (`bark`, `meow`, `purr`, `growl`, `moo`, `oink`, `squeak`, `baa`, `chirp`, or `sound` to pick by species), and `eat`. Do not put `say` and `narrate` in the same step.
 - Open with a title card (`title`, `sub`, `for`) and close on a `wide` shot.
-- Sets: `meadow`, `night`, `studio`, `beach`. Add weather to any of them: `"set": { "preset": "night", "weather": "snow" }` (`rain`, `snow`, `leaves`, `petals`). They come fully dressed (trees, rocks, flowers); extra `props` are rarely needed.
+- Sets: `meadow`, `night`, `studio`, `beach`, `world` (a generated outdoor place: `{ "preset": "world", "seed": "harbour" }`), and one per look. Add weather to any of them: `"set": { "preset": "night", "weather": "snow" }` (`rain`, `snow`, `leaves`, `petals`). They come fully dressed (trees, rocks, flowers); extra `props` are rarely needed.
 - Group shots (`wide`, `two`, `full`) frame the characters and any prop lying on the ground. To choose exactly who is in frame, name them: `two:bolt,balloon`.
 - In an object shot, `zoom` above 1 pulls the camera back, below 1 pushes in.
 - Titles sit at the top centre. Use a `wide` shot under a title so it does not cover a face; a held balloon floats above head height.
 - `high` looks down and hides the sky; prefer `wide` when the sky matters (night scenes).
-- Four-legged kinds: `dog`, `cat`, and `animal` with `"species": "fox" | "bunny" | "pig" | "sheep" | "bear" | "cow" | "mouse" | "deer"` or any `seed`. They take every action; a design leaves their coats alone. Give a prop they carry `"scale": 0.6`.
-- Character kinds: `robot`, `critter`, `blob`, `kid`, `bird`, and `model` for rigged glTF characters (`"model": "robot"` or `"fox"`). Tell kids apart with `hair`, `hairColor`, `skin`, `hat` and shirt `color`.
+- Cast kinds, all of them. Two-legged: `robot`, `critter`, `blob`, `kid`, `bird`, `creature` (invented from its `seed`). Four-legged: `dog`, `cat`, and `animal` with `"species": "fox" | "bunny" | "pig" | "sheep" | "bear" | "cow" | "mouse" | "deer"` or any `seed`. Rigged glTF: `model` (`"model": "robot"` or `"fox"`). Props: `ball`, `gift`, `balloon`, `umbrella`, and `sign` with `"text"` for words a character holds up. Any other kind is an error.
+- Tell kids apart with `hair`, `hairColor`, `skin`, `hat` and shirt `color`. Animals take every action; a design leaves their coats alone. Give a prop they carry `"scale": 0.6`.
 - `"look"` changes the whole art direction: `starry-night`, `great-wave`, `composition`, `gold-leaf`, `water-lilies` (see docs/screenplay.md → Looks). Choose cast colours to match it.
 - `"design": "<any word or number>"` gives the film its own palette, patterned room (wall and floor), title typeface and cast outfits. Use a different one for every film so they do not all look alike; a scene can carry its own. Leave `color` off cast members to let the design dress them. Needs the `studio` set (the default when `design` is present).
-- A design also picks the place (a furnished room or a generated outdoor world) and gives each cast member a generated build. Pin with `"design": { "seed": "x", "place": "room" | "world" }`. By hand: `"set": { "preset": "world", "seed": "harbour", "time": "dusk" }`, `"set": { "preset": "studio", "wall": 12, "furnish": "attic" }`, cast `"seed": 7`, and `"kind": "creature"` for an invented character.
+- A design also picks the place (a furnished room or a generated outdoor world) and gives each cast member a generated build. Pin with `"design": { "seed": "x", "place": "room" }` (or `"world"`). By hand: `"set": { "preset": "world", "seed": "harbour", "time": "dusk" }`, `"set": { "preset": "studio", "wall": 12, "furnish": "attic" }`, and cast `"seed": 7`.
 - Ads take `"design": "<word>"` too: palette, background pattern, typeface and floating-shape style. Use one per ad unless the brand has fixed colours (then keep `brand.colors` and add `brand.typeface`, `shapeStyle`).
 - `"typeface"` on a screenplay or `brand.typeface` on an ad: `bebas`, `abril`, `pacifico`, `grotesk`, `pixel`… (25 pairings, docs/patterns.md → Typefaces).
 - Patterns go on anything: `"set": { "preset": "studio", "wall": "hero:topography", "floor": "checker" }`, cast and props `"pattern": "stripes"`, ads `"brand": { "pattern": "memphis" }`. Names and families are in docs/patterns.md. Look at a still before choosing a busy wall: characters must stand out from it.
 - `"dof": true` softens the background in `close`, `medium` and `over` shots.
 - Only use actions, shots, kinds and sets that the reference lists. There is nothing hidden.
+- Keep `"$schema": "../docs/screenplay.schema.json"` (or `promo.schema.json`) as the first key: the schema lists every field and every allowed word, and the loader ignores the key.
+- Ads: `carousel` swipes through 2 to 8 `items` (an image, a video or a product, with `title` and `caption`); `feature-tour` walks a phone through 2 to 6 `steps` with a `callout` that points at `at: [x, y]` on the screen. Images and videos are files in `films/assets/`. A brand shared by several ads lives in `films/brands/<name>.json` and is used with `"brand": "<name>"`.
 - Characters speak in a synthesized voice by default, so a film works with no API key and no assets.
 
 ## Rules for code compositions
 
 - `render(ctx)` must be a pure function of `ctx.frame`: no clocks, no `Math.random()`, no state between frames.
-- Run `npm test` after touching `src/core` or `src/kit`.
+- Run `npm test` after touching `src/core` or `src/kit`, `npm run check-types` after adding an export or a new word (action, shot, kind, set, template), and `npm run check-schemas` to see that the JSON schemas still match the source.
 - Source comments in this repo are in Turkish; documentation and on-screen text are in English.
 
 ## Requirements

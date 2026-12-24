@@ -14,13 +14,18 @@ Not sure where to start? The [good first issues](https://github.com/dogukanergun
 npm install
 npm run dev      # studio
 npm test         # seek-accuracy and determinism checks (needs Chrome)
+npm run check-types              # types/ declares every export and every word of the vocabularies
+npm run check-schemas            # docs/*.schema.json match the source and the bundled films
 ```
 
 ## Ground rules
 
 - **`render(ctx)` must be pure.** No clocks, no `Math.random()`, no state carried between frames. If scrubbing backwards in the studio changes a frame, it is a bug.
+- **No module-level state that survives a mount.** Mounting a composition twice in one page must give the same pixels as a fresh page. A cache at module scope that holds three.js objects (materials, geometries, textures) registers a reset with `perMount(() => cache.clear())`: three.js draws opaque objects in `material.id` order, so a material left over from an earlier mount changes the draw order. No counters or seeded generators at module scope either; create them in `setup()`. `npm test` mounts films twice and compares.
 - **No binary assets in compositions under `src/`** unless they are essential and openly licensed. State the licence in the PR.
-- Core helpers go in `src/core` and are exported from `src/core/index.js`; document them in `docs/api.md`.
+- Core helpers go in `src/core` and are exported from `src/core/index.js`; kit pieces go in `src/kit` and `src/kit/index.js`. Document every export in `docs/api.md` (at least a row under "All exports") and declare it in `types/`.
+- A new action, shot, kind, set, sound, template or JSON field also goes into `docs/screenplay.schema.json` or `docs/promo.schema.json` and into the matching reference page. The two check scripts above tell you what is missing.
+- Source comments are in Turkish; documentation, error messages and on-screen text are in English.
 - Before opening a PR, render stills of what you changed: `npm run still <composition> -- --frame a,b,c`.
 
 ## Reporting a rendering problem

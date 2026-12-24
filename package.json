@@ -36,6 +36,7 @@
     "templates",
     "films/music",
     "films/assets",
+    "films/brands",
     "public/draco",
     "public/models",
     "index.html",
@@ -82,7 +83,8 @@
     "tempo": "node cli/vithree.js tempo",
     "info": "node cli/vithree.js info",
     "test": "node tests/run.js",
-    "check-types": "node scripts/check-types.mjs"
+    "check-types": "node scripts/check-types.mjs",
+    "check-schemas": "node scripts/check-schemas.mjs"
   },
   "dependencies": {
     "@fontsource/abril-fatface": "^5.3.1",

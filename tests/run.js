@@ -81,6 +81,8 @@ check('design: kimlik sahneler arasında sabit, görünüm değişir', pt.identi
 check('yazı: ad ve tohum çözülür, bütün yazı karakterleri yüklenir', pt.type, ['400 100px "Bebas Neue"', true, true, true, true]);
 check('promo: design tohumu kararlı; renk, şekil ailesi ve film üretir', pt.promoDesign, [true, 2, true, true]);
 check('promo: countdown, before-after ve logo-sting blokları ve hataları', pt.templates, ['countdown,hero,cta', 3, 'compare,cta', 'logo', true, 'Promo, scene 1: "count" must b', 'Promo, scene 1: compare needs ']);
+check('reklam: carousel ve feature-tour sahneleri; tek sayfalı carousel ve bilinmeyen marka hata verir; marka kiti yüklenir', pt.ads, ['slide,slide,cta', 'step,step,step,cta', 'Promo: carousel needs "i', 'Promo: brand kit "nope" ', true]);
+check('senaryo: eksik hug/throw, bilinmeyen ifade ve çekim türü adımıyla bildirilir', pt.guards, ['Screenplay, step 1: hug need', 'Screenplay, step 1: throw ne', 'Screenplay, step 1: unknown ', 'Screenplay, step 1: unknown ']);
 check('hikâye: anlatım, kart, üç havlama; bilinmeyen sahne müziği ve efekt hata verir', pt.story, [1, true, 1, 3, true, 'Screenplay, step 1: un']);
 check('hayvan: tohum kararlı, köpek kediden uzun, tasarım postu değiştirmez, bilinmeyen tür hata verir', pt.quad, [true, true, true, true, 'Character: unknown species']);
 check('şehir: yerleşim tohumla kararlı ve çeşitli; şimşek zarfı saf', pt.city, [true, true, true, true, 0, true]);
@@ -90,26 +92,44 @@ check('set: kumsal kurulur, deniz zamana bağlı ve saf', pt.beach, [true, true,
 check('eylem: clap üç ses verir, fall boş tarafa düşer, şemsiye ve tabela eşyadır', pt.acts, [3, 'right', true]);
 check('desen: bilinmeyen adlar açık hata verir', pt.errors, ['Unknown pattern "nope" (', 'Unknown pattern "hero:no', 'Unknown palette "nope" (', 'Unknown icon "not-an-ico']);
 
-// Aynı film, baştan kurulduğunda da aynı kareyi vermeli (senaryo → poz saf olmalı).
-const film = await page.evaluate(async () => {
+// Aynı sayfada yeniden kurulum: ikinci kurulum ilkiyle aynı pikselleri vermeli (stüdyo kompozisyon değiştirirken
+// sayfayı yenilemez). Taze bir sayfada yapılır: ilk tur sayfanın gerçekten ilk kurulumlarıdır; ikinci tur, araya başka
+// filmler girdikten sonra onlarla karşılaştırılır. Kontur malzemesi önbelleği kurulumlar arasında paylaşılırken
+// sayfadaki ilk kurulum sonrakilerden birkaç kenar pikselinde ayrışıyordu (issue #7).
+const page2 = await browser.newPage();
+await page2.goto(`http://127.0.0.1:${server.httpServer.address().port}/render.html?comp=hello&scale=0.25`);
+const remount = await page2.evaluate(async () => {
   const { compositions } = await import('/src/compositions/index.js');
   const { mount } = await import('/src/core/index.js');
-  const shot = async () => {
-    const canvas = document.createElement('canvas');
-    const inst = await mount(compositions['first-hello'], { canvas, scale: 0.2 });
-    inst.renderFrame(300); inst.renderFrame(12); inst.renderFrame(300);
-    const url = canvas.toDataURL();
-    inst.dispose?.();
-    return url;
+  const films = [['first-hello', [150, 300]], ['beach-day', [120, 500]], ['fetch', [250]]];
+  const shots = async () => {
+    const out = [];
+    for (const [id, frames] of films) {
+      const canvas = document.createElement('canvas');
+      const inst = await mount(compositions[id], { canvas, scale: 0.25 });
+      for (const f of frames) { await inst.prepareFrame(f); inst.renderFrame(f); out.push([`${id}:${f}`, canvas.toDataURL()]); }
+      inst.dispose();
+      inst.renderer.forceContextLoss();
+    }
+    return out;
   };
-  // Sayfadaki ilk kurulum, sonrakilerden birkaç kenar pikselinde ayrışıyor (ana dalda da var: ör. kare 150'de 2 piksel;
-  // nedeni henüz bilinmiyor, issue #7 ile ilgili olabilir). Isınma kurulumu bu ayrışmayı sınamanın dışında tutar.
-  await shot();
-  return (await shot()) === (await shot());
+  const first = await shots(), second = await shots();
+  return first.filter(([, url], i) => url !== second[i][1]).map(([name]) => name);
 });
-// Yazılımsal GL'de (SwiftShader) iki ayrı kurulum piksel piksel eşleşmiyor; nedeni henüz bilinmiyor (issue #7).
-if (process.env.VITHREE_GL === 'software' && !film) console.log('○ film: iki ayrı kurulum aynı kareyi verir — yazılımsal GL\'de atlandı (issue #7)');
-else check('film: iki ayrı kurulum aynı kareyi verir', film, true);
+await page2.close();
+check('film: aynı sayfada yeniden kurulum aynı pikselleri verir', remount, []);
+
+// Ses de saf olmalı: aynı grafik iki kez render edildiğinde örnekler bit bit aynı çıkar (sıralı toplama, bkz. core/audio.js).
+const audioSame = await page.evaluate(async () => {
+  const { compositions } = await import('/src/compositions/index.js');
+  const { renderAudio } = await import('/src/core/index.js');
+  const a = await renderAudio(compositions.catch), b = await renderAudio(compositions.catch);
+  const x = a.buffer.getChannelData(0), y = b.buffer.getChannelData(0);
+  let diff = 0;
+  for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) diff++;
+  return diff;
+});
+check('ses: aynı grafik → aynı örnekler', audioSame, 0);
 
 // Belirlenimcilik: aynı kare iki kez (arada başka kare çizilerek) aynı pikselleri vermeli.
 const same = await page.evaluate(async () => {

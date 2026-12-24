@@ -1,4 +1,5 @@
 {
+  "$schema": "../docs/screenplay.schema.json",
   "id": "fetch",
   "music": "playful",
   "set": {

@@ -133,6 +133,16 @@ export interface MountedComposition {
 }
 
 /** Attaches a composition to a canvas. Used by the studio and the renderer. */
+/**
+ * Ties a module-level cache to the mount: `reset` runs before every `mount()`. Any cache that holds three.js
+ * objects must use it, or a second mount in the same page draws in a different order than a fresh page.
+ *
+ * @example
+ * const cache = new Map();
+ * perMount(() => cache.clear());
+ */
+export function perMount(reset: () => void): void;
+
 export function mount(composition: Composition, options?: { canvas?: HTMLCanvasElement | OffscreenCanvas; scale?: number }): Promise<MountedComposition>;
 
 // ───────────────────────────────────────── Timing ─────────────────────────────────────────

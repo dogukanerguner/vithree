@@ -2,12 +2,42 @@
 
 > Code-driven 3D video with three.js. A JSON screenplay or promo file in, an mp4 out: cartoons with talking characters, product ads, reels, motion graphics.
 
+## Start here
+
 - [Guide for AI agents](AGENTS.md): which file to write, how to check stills, screenplay tips
+- [Getting started](docs/getting-started.md): install, the studio, a first composition, rendering
+- Examples: `films/catch.json` (screenplay), `films/storybook.json` (narrator, cards, scenes), `films/fetch.json` (animals), `films/beach-day.json` (beach, props), `films/five-worlds.json` (designs), `templates/*.json` (ads), `src/compositions/` (code)
+
+## References
+
 - [Screenplay reference](docs/screenplay.md): cast, actions, shots, sets, props, voices, music
-- [Screenplay JSON schema](docs/screenplay.schema.json)
+- [Screenplay JSON schema](docs/screenplay.schema.json): every field and every allowed word
 - [Ads and social videos](docs/promo.md): templates, formats, brand, products
 - [Promo JSON schema](docs/promo.schema.json)
-- [Patterns, palettes and designs](docs/patterns.md): `"design"` seeds, pattern families, palettes
+- [Patterns, palettes and designs](docs/patterns.md): `"design"` seeds, generated characters, rooms and worlds, pattern families, palettes, typefaces
+- [Models and landscapes](docs/models.md): glTF models, landscape, ocean, city
+- [Cartoon guide](docs/cartoon-guide.md): characters, shots, dialogue and music by hand
 - [API reference](docs/api.md): everything exported from `vithree` and `vithree/kit`
-- [Getting started](docs/getting-started.md)
-- Examples: `films/catch.json`, `films/moonlight.json`, `templates/*.json`, `src/compositions/`
+
+## What a screenplay can use
+
+- Cast kinds: `robot`, `critter`, `blob`, `kid`, `bird`, `creature`, four-legged `dog`, `cat` and `animal` (`species`: fox, bunny, pig, sheep, bear, cow, mouse, deer), `model` (rigged glTF: `robot`, `fox`), and props `ball`, `gift`, `balloon`, `umbrella`, `sign`.
+- Sets: `meadow`, `night`, `studio`, `beach`, `world` (generated from a seed), and the looks `starry-night`, `great-wave`, `composition`, `gold-leaf`, `water-lilies`. Weather on any set: `rain`, `snow`, `leaves`, `petals`.
+- Storytelling: `narrate` (a narrator's line on a step), `card` (a full-screen chapter card), `scenes` with their own `set`, `design` and `music`.
+- Music: `playful`, `gentle`, `upbeat`, `sad`, `tense`, `false`, or a file in `films/music/`.
+- Animal sounds as actions or step `sfx`: `bark`, `meow`, `purr`, `growl`, `moo`, `oink`, `squeak`, `baa`, `chirp`; `sound` picks the animal's own.
+- `"design": "<any word or number>"` picks a palette, a patterned room or an outdoor world, a typeface and an outfit and build for each character. `"typeface"` chooses one of 25 pairings by name.
+
+## What an ad can use
+
+- Templates: `product-launch`, `reel`, `app-promo`, `sale`, `testimonial`, `event`, `countdown`, `before-after`, `logo-sting`, `carousel`, `feature-tour`.
+- Products: `can`, `bottle`, `box`, `phone` (drawn screens, screenshots, screen recordings), `image` (a transparent picture becomes a cut-out), `video`, `model`.
+- Formats: `wide`, `square`, `portrait`, `reel`, `story`; `"formats": [...]` renders several from one file.
+- Brand kits: `films/brands/<name>.json`, used with `"brand": "<name>"`.
+
+## Commands
+
+- In a checkout: `npm run new <id> -- --json`, `npm run info <id>`, `npm run still <id> -- --frame 30,90`, `npm run render <id>`, `npm run dev`.
+- In any folder: `npm install github:dogukanerguner/vithree`, then `npx vithree new <id> --json`, `npx vithree dev`, `npx vithree render <id>`. Films live in `./films`, code compositions in `./compositions`, output in `./out`.
+- Without a local machine: fork, edit `films/<id>.json`, run the "Render" workflow under GitHub Actions; the mp4 is attached to the run.
+- Types for editors ship in `types/` (`// @ts-check` in JavaScript, `"$schema"` in JSON). `npm run check-types` and `npm run check-schemas` compare them with the source.

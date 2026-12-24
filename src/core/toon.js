@@ -1,6 +1,7 @@
 // Çizgi film görünümü: basamaklı (cel) gölgeleme + ters-kabuk kontur çizgisi.
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { perMount } from './runtime.js';
 
 /** Köşeleri kaynaştırıp yumuşak normaller üretir (kontur için şart: sert kenarlarda kabuk yırtılır). */
 export function smoothNormals(geometry, tolerance = 1e-4) {
@@ -34,7 +35,11 @@ export function toon(color, { steps = 3, emissive = 0x000000, emissiveIntensity 
   return new THREE.MeshToonMaterial({ color, gradientMap: toonRamp(steps), emissive, emissiveIntensity, ...rest });
 }
 
+// Kontur malzemeleri bir kurulum içinde paylaşılır ama kurulumlar arasında paylaşılmaz: three.js opak nesneleri
+// material.id sırasıyla çizer. Önceki kurulumdan kalan bir malzeme eski (küçük) kimliğiyle sıranın başına geçer,
+// çizim sırası değişir ve kontur kenarlarında birkaç piksel oynar (issue #7).
 const outlineMats = new Map();
+perMount(() => outlineMats.clear());
 function outlineMaterial(color, thickness, aspect) {
   const key = `${color}|${thickness}|${aspect}`;
   if (outlineMats.has(key)) return outlineMats.get(key);

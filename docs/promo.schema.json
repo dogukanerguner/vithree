@@ -1,23 +1,50 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "vithree promo",
-  "description": "An ad or social video for promo(). Put it in films/<id>.json. Either pick a template and fill its content fields, or write scenes yourself.",
+  "description": "An ad or social video for promo(). Put it in films/<id>.json. Either pick a template and fill its content fields, or write scenes yourself. See docs/promo.md.",
   "type": "object",
+  "anyOf": [
+    {
+      "required": [
+        "template"
+      ]
+    },
+    {
+      "required": [
+        "scenes"
+      ]
+    }
+  ],
   "properties": {
     "$schema": {
       "type": "string"
     },
+    "id": {
+      "type": "string",
+      "description": "Composition id. Default: the file name."
+    },
     "template": {
-      "enum": [
-        "product-launch",
-        "reel",
-        "app-promo",
-        "sale",
-        "testimonial",
-        "event",
-        "countdown",
-        "before-after",
-        "logo-sting"
+      "description": "Which template turns the content fields into scenes. Built in: product-launch, reel, app-promo, testimonial, event, sale, countdown, before-after, logo-sting, carousel, feature-tour. Other names are accepted here because JavaScript can register more (TEMPLATES in vithree/kit); an unknown name is reported when the film is compiled.",
+      "anyOf": [
+        {
+          "enum": [
+            "product-launch",
+            "reel",
+            "app-promo",
+            "testimonial",
+            "event",
+            "sale",
+            "countdown",
+            "before-after",
+            "logo-sting",
+            "carousel",
+            "feature-tour"
+          ]
+        },
+        {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+        }
       ]
     },
     "format": {
@@ -28,7 +55,7 @@
         "reel",
         "story"
       ],
-      "description": "wide 1920x1080, square 1080x1080, portrait 1080x1350, reel/story 1080x1920"
+      "description": "wide 1920x1080 (default), square 1080x1080, portrait 1080x1350, reel/story 1080x1920."
     },
     "formats": {
       "type": "array",
@@ -41,614 +68,25 @@
           "story"
         ]
       },
-      "description": "Render several formats from one file: <id>, <id>-reel, <id>-square…"
+      "minItems": 1,
+      "description": "Render several formats from one file: <id>, <id>-reel, <id>-square… (JSON files only)."
+    },
+    "size": {
+      "type": "array",
+      "items": {
+        "type": "integer"
+      },
+      "minItems": 2,
+      "maxItems": 2,
+      "description": "[width, height] in pixels; overrides `format`."
     },
     "fps": {
-      "type": "number"
-    },
-    "brand": {
-      "type": "object",
-      "properties": {
-        "name": {
-          "type": "string"
-        },
-        "logo": {
-          "type": "string",
-          "description": "A file in films/assets/"
-        },
-        "colors": {
-          "type": "object",
-          "properties": {
-            "bg": {
-              "oneOf": [
-                {
-                  "type": "string",
-                  "description": "A CSS colour, e.g. #ff6a13"
-                },
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "string",
-                    "description": "A CSS colour, e.g. #ff6a13"
-                  },
-                  "minItems": 2,
-                  "maxItems": 2
-                }
-              ],
-              "description": "Background, or a top-to-bottom gradient"
-            },
-            "accent": {
-              "type": "string",
-              "description": "A CSS colour, e.g. #ff6a13"
-            },
-            "text": {
-              "type": "string",
-              "description": "A CSS colour, e.g. #ff6a13"
-            },
-            "glow": {
-              "type": "string",
-              "description": "A CSS colour, e.g. #ff6a13"
-            },
-            "buttonText": {
-              "type": "string",
-              "description": "A CSS colour, e.g. #ff6a13"
-            },
-            "shapes": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "description": "A CSS colour, e.g. #ff6a13"
-              }
-            }
-          }
-        },
-        "pattern": {
-          "description": "A pattern printed over the background gradient. A name (\"hero:topography\", \"memphis\", \"icon:sparkle\"), a seed number, or { use, seed, color, amount (0…1, default 0.16), tiles (across the frame height, default 4) }. See docs/patterns.md.",
-          "type": [
-            "string",
-            "number",
-            "object"
-          ]
-        },
-        "typeface": {
-          "description": "Typeface name (inter, bebas, anton, archivo, dm-serif, abril, righteous, fredoka, baloo, grotesk, syne, unbounded, bungee, pacifico, lilita, rubik, oswald, caveat, pixel, slab, playfair, fraunces, cinzel, cormorant, zen) or a seed.",
-          "type": [
-            "string",
-            "number"
-          ]
-        }
-      }
-    },
-    "product": {
-      "type": "object",
-      "required": [
-        "kind"
-      ],
-      "properties": {
-        "kind": {
-          "enum": [
-            "can",
-            "bottle",
-            "box",
-            "phone",
-            "image",
-            "model"
-          ]
-        },
-        "label": {
-          "type": "string"
-        },
-        "sub": {
-          "type": "string"
-        },
-        "color": {
-          "type": "string",
-          "description": "A CSS colour, e.g. #ff6a13"
-        },
-        "accent": {
-          "type": "string",
-          "description": "A CSS colour, e.g. #ff6a13"
-        },
-        "image": {
-          "type": "string",
-          "description": "A file in films/assets/ (kind: image)"
-        },
-        "url": {
-          "type": "string",
-          "description": "A glTF/GLB in public/ (kind: model)"
-        },
-        "screens": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "title": {
-                "type": "string"
-              },
-              "value": {
-                "type": "string"
-              },
-              "note": {
-                "type": "string"
-              },
-              "heading": {
-                "type": "string"
-              },
-              "chart": {
-                "type": "array",
-                "items": {
-                  "type": "number",
-                  "minimum": 0,
-                  "maximum": 1
-                }
-              },
-              "items": {
-                "type": "array",
-                "items": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  },
-                  "minItems": 2,
-                  "maxItems": 2
-                }
-              },
-              "accent": {
-                "type": "string",
-                "description": "A CSS colour, e.g. #ff6a13"
-              },
-              "accent2": {
-                "type": "string",
-                "description": "A CSS colour, e.g. #ff6a13"
-              }
-            }
-          }
-        }
-      }
-    },
-    "music": {
-      "oneOf": [
-        {
-          "enum": [
-            "upbeat",
-            "playful",
-            "gentle",
-            false
-          ]
-        },
-        {
-          "type": "object",
-          "properties": {
-            "file": {
-              "type": "string",
-              "description": "A file in films/music/"
-            },
-            "bpm": {
-              "type": "number"
-            },
-            "offset": {
-              "type": "number"
-            },
-            "level": {
-              "type": "number"
-            },
-            "style": {
-              "type": "string"
-            }
-          }
-        }
-      ],
-      "description": "Run `npm run tempo <file>` to get bpm and offset."
-    },
-    "shapes": {
-      "oneOf": [
-        {
-          "type": "boolean"
-        },
-        {
-          "type": "integer"
-        }
-      ],
-      "description": "Floating decorations: false removes them, a number sets how many."
-    },
-    "headline": {
-      "oneOf": [
-        {
-          "type": "string"
-        },
-        {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        }
-      ]
-    },
-    "tagline": {
-      "type": "string"
-    },
-    "kicker": {
-      "type": "string"
-    },
-    "discount": {
-      "type": "string"
-    },
-    "date": {
-      "type": "string"
-    },
-    "place": {
-      "type": "string"
-    },
-    "count": {
-      "oneOf": [
-        {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 20
-        },
-        {
-          "type": "array",
-          "minItems": 1,
-          "items": {
-            "type": [
-              "string",
-              "number"
-            ]
-          }
-        }
-      ],
-      "description": "countdown: 3 counts 3, 2, 1. A list is shown as written: [\"3\", \"2\", \"1\", \"GO\"]; one value ([\"3\"] with label \"days left\") holds still."
-    },
-    "label": {
-      "type": "string",
-      "description": "countdown: a line under the number, e.g. \"days to go\"."
-    },
-    "every": {
       "type": "number",
-      "description": "countdown: seconds per number (default 1); rounded to whole beats."
+      "description": "Frames per second (default 30)."
     },
-    "before": {
-      "type": "object",
-      "description": "before-after: the 'before' state. Give image on both sides or on neither.",
-      "properties": {
-        "label": {
-          "type": "string",
-          "description": "Small heading; default \"Before\"."
-        },
-        "title": {
-          "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            }
-          ]
-        },
-        "body": {
-          "type": "string"
-        },
-        "image": {
-          "type": "string",
-          "description": "A file in films/assets/. The two images are shown as one card and the 'after' image wipes over the 'before' one."
-        },
-        "screen": {
-          "type": "integer",
-          "description": "Phone products: the screen to show in this state."
-        }
-      }
-    },
-    "after": {
-      "type": "object",
-      "description": "before-after: the 'after' state. Give image on both sides or on neither.",
-      "properties": {
-        "label": {
-          "type": "string",
-          "description": "Small heading; default \"After\"."
-        },
-        "title": {
-          "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            }
-          ]
-        },
-        "body": {
-          "type": "string"
-        },
-        "image": {
-          "type": "string",
-          "description": "A file in films/assets/. The two images are shown as one card and the 'after' image wipes over the 'before' one."
-        },
-        "screen": {
-          "type": "integer",
-          "description": "Phone products: the screen to show in this state."
-        }
-      }
-    },
-    "for": {
-      "type": "number",
-      "description": "logo-sting: length in seconds (default 3.2); rounded to whole beats."
-    },
-    "hook": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      }
-    },
-    "lines": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      }
-    },
-    "lineup": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      }
-    },
-    "features": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "kicker": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          },
-          "body": {
-            "type": "string"
-          },
-          "screen": {
-            "type": "integer"
-          }
-        }
-      }
-    },
-    "points": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "title": {
-            "type": "string"
-          },
-          "body": {
-            "type": "string"
-          }
-        }
-      }
-    },
-    "quotes": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "quote": {
-            "type": "string"
-          },
-          "author": {
-            "type": "string"
-          },
-          "role": {
-            "type": "string"
-          },
-          "stars": {
-            "type": "number"
-          }
-        }
-      }
-    },
-    "cta": {
-      "type": "object",
-      "properties": {
-        "title": {
-          "type": "string"
-        },
-        "button": {
-          "type": "string"
-        },
-        "handle": {
-          "type": "string"
-        }
-      }
-    },
-    "scenes": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "required": [
-          "type"
-        ],
-        "properties": {
-          "type": {
-            "enum": [
-              "hero",
-              "feature",
-              "text",
-              "stat",
-              "quote",
-              "cta",
-              "countdown",
-              "compare",
-              "logo"
-            ]
-          },
-          "for": {
-            "type": "number",
-            "description": "Length in seconds; rounded to whole beats."
-          },
-          "kicker": {
-            "type": "string"
-          },
-          "title": {
-            "oneOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              }
-            ]
-          },
-          "tagline": {
-            "type": "string"
-          },
-          "body": {
-            "type": "string"
-          },
-          "lines": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "value": {
-            "type": "string"
-          },
-          "label": {
-            "type": "string"
-          },
-          "quote": {
-            "type": "string"
-          },
-          "author": {
-            "type": "string"
-          },
-          "role": {
-            "type": "string"
-          },
-          "stars": {
-            "type": "number"
-          },
-          "button": {
-            "type": "string"
-          },
-          "handle": {
-            "type": "string"
-          },
-          "screen": {
-            "type": "integer",
-            "description": "Index into product.screens (phone)."
-          },
-          "count": {
-            "oneOf": [
-              {
-                "type": "integer",
-                "minimum": 1,
-                "maximum": 20
-              },
-              {
-                "type": "array",
-                "minItems": 1,
-                "items": {
-                  "type": [
-                    "string",
-                    "number"
-                  ]
-                }
-              }
-            ],
-            "description": "countdown scene: 3 counts 3, 2, 1; a list is shown as written."
-          },
-          "every": {
-            "type": "number",
-            "description": "countdown scene: seconds per number (default 1); rounded to whole beats."
-          },
-          "before": {
-            "type": "object",
-            "description": "before-after: the 'before' state. Give image on both sides or on neither.",
-            "properties": {
-              "label": {
-                "type": "string",
-                "description": "Small heading; default \"Before\"."
-              },
-              "title": {
-                "oneOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "array",
-                    "items": {
-                      "type": "string"
-                    }
-                  }
-                ]
-              },
-              "body": {
-                "type": "string"
-              },
-              "image": {
-                "type": "string",
-                "description": "A file in films/assets/. The two images are shown as one card and the 'after' image wipes over the 'before' one."
-              },
-              "screen": {
-                "type": "integer",
-                "description": "Phone products: the screen to show in this state."
-              }
-            }
-          },
-          "after": {
-            "type": "object",
-            "description": "before-after: the 'after' state. Give image on both sides or on neither.",
-            "properties": {
-              "label": {
-                "type": "string",
-                "description": "Small heading; default \"After\"."
-              },
-              "title": {
-                "oneOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "array",
-                    "items": {
-                      "type": "string"
-                    }
-                  }
-                ]
-              },
-              "body": {
-                "type": "string"
-              },
-              "image": {
-                "type": "string",
-                "description": "A file in films/assets/. The two images are shown as one card and the 'after' image wipes over the 'before' one."
-              },
-              "screen": {
-                "type": "integer",
-                "description": "Phone products: the screen to show in this state."
-              }
-            }
-          },
-          "at": {
-            "type": "number",
-            "description": "compare scene: where in the scene the wipe starts, 0..1 (default 0.5); snapped to a beat."
-          },
-          "logo": {
-            "type": "string",
-            "description": "logo scene: an image in films/assets/ (default brand.logo)."
-          }
-        }
-      },
-      "description": "Your own structure instead of a template."
+    "seed": {
+      "type": "integer",
+      "description": "Places the floating shapes differently (default 21)."
     },
     "design": {
       "description": "One seed for the ad's whole look: palette, background pattern, typeface, and the family and finish of the floating shapes. Any word or number. brand.colors, brand.pattern, brand.typeface and shapeStyle win over it.",
@@ -658,8 +96,167 @@
         "boolean"
       ]
     },
+    "brand": {
+      "description": "The brand: an object, or the name of a brand kit, a file in films/brands/ (\"brand\": \"sprout\" reads films/brands/sprout.json). A kit holds the same fields as this object and may add music, design and shapeStyle, which apply when the ad does not set its own.",
+      "type": [
+        "object",
+        "string"
+      ],
+      "properties": {
+        "kit": {
+          "type": "string",
+          "description": "Start from films/brands/<kit>.json; the fields written here win."
+        },
+        "handle": {
+          "type": "string",
+          "description": "A handle or address shown under the button of a cta scene that has no handle of its own."
+        },
+        "url": {
+          "type": "string",
+          "description": "Used like `handle` when there is no handle."
+        },
+        "name": {
+          "type": "string",
+          "description": "Default product label, and the title of hero and logo scenes when there is no headline."
+        },
+        "logo": {
+          "type": "string",
+          "description": "A file in films/assets/. Shown small in a corner after the first scene, and large in a logo scene."
+        },
+        "colors": {
+          "type": "object",
+          "properties": {
+            "bg": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "A CSS colour, e.g. \"#ff6a13\"."
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "description": "A CSS colour, e.g. \"#ff6a13\"."
+                  },
+                  "minItems": 2,
+                  "maxItems": 2
+                }
+              ],
+              "description": "Background, or a top-to-bottom gradient."
+            },
+            "accent": {
+              "type": "string",
+              "description": "Figures, kickers, the button."
+            },
+            "text": {
+              "type": "string",
+              "description": "Text colour."
+            },
+            "glow": {
+              "type": "string",
+              "description": "The light behind the product."
+            },
+            "buttonText": {
+              "type": "string",
+              "description": "Text on the button."
+            },
+            "shapes": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "description": "A CSS colour, e.g. \"#ff6a13\"."
+              },
+              "description": "Colours of the floating shapes."
+            }
+          },
+          "additionalProperties": false
+        },
+        "pattern": {
+          "description": "A pattern printed in one colour over the background gradient. A name (\"hero:topography\", \"memphis\", \"icon:sparkle\"), a seed number, false for none, or an object. See docs/patterns.md.",
+          "anyOf": [
+            {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "use": {
+                  "type": [
+                    "string",
+                    "number"
+                  ],
+                  "description": "\"<family>:<name>\", a bare name, or a seed."
+                },
+                "seed": {
+                  "type": [
+                    "string",
+                    "number"
+                  ]
+                },
+                "n": {
+                  "type": "number",
+                  "description": "Motifs across one tile."
+                },
+                "color": {
+                  "type": "string",
+                  "description": "Print colour (default: the accent)."
+                },
+                "amount": {
+                  "type": "number",
+                  "description": "Strength, 0…1 (default 0.16)."
+                },
+                "tiles": {
+                  "type": "number",
+                  "description": "Tiles across the frame height (default 4)."
+                }
+              }
+            }
+          ]
+        },
+        "typeface": {
+          "description": "One of inter, bebas, anton, archivo, dm-serif, abril, righteous, fredoka, baloo, grotesk, syne, unbounded, bungee, pacifico, lilita, rubik, oswald, caveat, pixel, slab, playfair, fraunces, cinzel, cormorant, zen; or any other word or number as a seed that picks one.",
+          "type": [
+            "string",
+            "number"
+          ],
+          "examples": [
+            "inter",
+            "bebas",
+            "anton",
+            "archivo",
+            "dm-serif",
+            "abril",
+            "righteous",
+            "fredoka",
+            "baloo",
+            "grotesk",
+            "syne",
+            "unbounded",
+            "bungee",
+            "pacifico",
+            "lilita",
+            "rubik",
+            "oswald",
+            "caveat",
+            "pixel",
+            "slab",
+            "playfair",
+            "fraunces",
+            "cinzel",
+            "cormorant",
+            "zen"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
     "shapeStyle": {
       "type": "object",
+      "description": "The floating shapes behind the product.",
       "properties": {
         "family": {
           "enum": [
@@ -683,7 +280,977 @@
           ]
         }
       },
-      "description": "The floating shapes behind the product."
+      "additionalProperties": false
+    },
+    "shapes": {
+      "oneOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "integer",
+          "minimum": 0
+        }
+      ],
+      "description": "Floating decorations: false removes them, a number sets how many."
+    },
+    "product": {
+      "type": "object",
+      "description": "The 3D product in the middle of the ad. Without it the ad is text only (feature-tour brings a phone of its own).",
+      "properties": {
+        "kind": {
+          "enum": [
+            "can",
+            "bottle",
+            "box",
+            "phone",
+            "image",
+            "video",
+            "model"
+          ],
+          "description": "Default: video when `video` is given, image when `image` is given, else can."
+        },
+        "label": {
+          "type": "string",
+          "description": "Text on the product (default: brand.name)."
+        },
+        "sub": {
+          "type": "string",
+          "description": "A smaller line on the label."
+        },
+        "color": {
+          "type": "string",
+          "description": "Main colour."
+        },
+        "accent": {
+          "type": "string",
+          "description": "Second colour (default: the brand accent)."
+        },
+        "ink": {
+          "type": "string",
+          "description": "Label text colour."
+        },
+        "image": {
+          "type": "string",
+          "description": "kind image: a file in films/assets/. A picture with a transparent background stands as a cut-out with a ground shadow; any other is a rounded card. On a phone with no `screens`: the screen."
+        },
+        "video": {
+          "type": "string",
+          "description": "kind video: a video file in films/assets/, shown as a framed card. On a phone with no `screens`: the screen."
+        },
+        "loop": {
+          "type": "boolean",
+          "description": "video: start again at the end (default true); false holds the last frame."
+        },
+        "cutout": {
+          "type": "boolean",
+          "description": "image: force the cut-out look on or off. Default: on when more than 6% of the picture is transparent."
+        },
+        "shadow": {
+          "type": [
+            "boolean",
+            "number"
+          ],
+          "description": "Cut-out images: the ground shadow. false removes it, a number sets its strength (default 0.7)."
+        },
+        "glow": {
+          "type": [
+            "boolean",
+            "string"
+          ],
+          "description": "Cut-out images: a soft rim of light behind the object. true uses the accent colour, a string is a colour."
+        },
+        "url": {
+          "type": "string",
+          "description": "A glTF/GLB in public/, e.g. \"/models/shoe.glb\" (kind: model)."
+        },
+        "screens": {
+          "type": "array",
+          "description": "kind: phone — the app screens; scenes pick one with `screen`.",
+          "items": {
+            "$ref": "#/$defs/screen"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "music": {
+      "description": "The built-in score: a style name (default upbeat), false for silence, or { style, bpm, level }. Or a track from films/music/: { file, bpm, offset, level }; `vithree tempo <file>` measures bpm and offset.",
+      "oneOf": [
+        {
+          "enum": [
+            "playful",
+            "gentle",
+            "upbeat",
+            "sad",
+            "tense",
+            false
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "style": {
+              "enum": [
+                "playful",
+                "gentle",
+                "upbeat",
+                "sad",
+                "tense"
+              ]
+            },
+            "file": {
+              "type": "string",
+              "description": "A file in films/music/."
+            },
+            "bpm": {
+              "type": "number",
+              "description": "Tempo (default 118). Scene lengths are rounded to whole beats."
+            },
+            "offset": {
+              "type": "number",
+              "description": "file: seconds to skip at the start of the track."
+            },
+            "level": {
+              "type": "number",
+              "description": "Volume (default 0.8)."
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "peak": {
+      "type": "number",
+      "description": "The finished mix is scaled so that its loudest sample reaches this level, 0…1 (default 0.75)."
+    },
+    "sfxLevel": {
+      "type": "number",
+      "description": "Volume of the sound effects (default 0.4)."
+    },
+    "headline": {
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      ],
+      "description": "The main title. A list is shown line by line where the template opens on a text scene. sale shows it as the line under the figure; reel uses it when there is no hook; in testimonial, before-after, carousel and feature-tour it is optional and adds an opening scene."
+    },
+    "tagline": {
+      "type": "string",
+      "description": "product-launch, app-promo, event, countdown, logo-sting, feature-tour: the line under the headline."
+    },
+    "kicker": {
+      "type": "string",
+      "description": "reel, testimonial, sale, countdown, before-after, carousel: small heading above. feature-tour: the word before the step number (default \"Step\")."
+    },
+    "hook": {
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      ],
+      "description": "reel: the opening lines."
+    },
+    "points": {
+      "type": "array",
+      "description": "reel: one scene each.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kicker": {
+            "type": "string"
+          },
+          "title": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ],
+            "description": "A string is wrapped; a list is shown line by line."
+          },
+          "body": {
+            "type": "string"
+          },
+          "button": {
+            "type": "string"
+          },
+          "handle": {
+            "type": "string"
+          },
+          "for": {
+            "type": "number",
+            "description": "Length in seconds; rounded to whole beats."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "features": {
+      "type": "array",
+      "description": "product-launch, app-promo: one scene each.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kicker": {
+            "type": "string"
+          },
+          "title": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ],
+            "description": "A string is wrapped; a list is shown line by line."
+          },
+          "body": {
+            "type": "string"
+          },
+          "button": {
+            "type": "string"
+          },
+          "handle": {
+            "type": "string"
+          },
+          "for": {
+            "type": "number",
+            "description": "Length in seconds; rounded to whole beats."
+          },
+          "screen": {
+            "description": "Phone products: which screen to show. An index into product.screens, or a screen written here ({ \"title\": …, \"value\": … }, { \"image\": … } or { \"video\": … }).",
+            "oneOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "$ref": "#/$defs/screen"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "quotes": {
+      "type": "array",
+      "description": "testimonial: one scene each.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "quote": {
+            "type": "string"
+          },
+          "author": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "stars": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "quote scene: star rating."
+          },
+          "kicker": {
+            "type": "string"
+          },
+          "for": {
+            "type": "number",
+            "description": "Length in seconds; rounded to whole beats."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "cta": {
+      "type": "object",
+      "description": "The closing call to action.",
+      "properties": {
+        "kicker": {
+          "type": "string"
+        },
+        "title": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ],
+          "description": "A string is wrapped; a list is shown line by line."
+        },
+        "body": {
+          "type": "string"
+        },
+        "button": {
+          "type": "string"
+        },
+        "handle": {
+          "type": "string",
+          "description": "A handle or URL under the button."
+        },
+        "screen": {
+          "description": "Phone products: which screen to show. An index into product.screens, or a screen written here ({ \"title\": …, \"value\": … }, { \"image\": … } or { \"video\": … }).",
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "$ref": "#/$defs/screen"
+            }
+          ]
+        },
+        "for": {
+          "type": "number",
+          "description": "Length in seconds; rounded to whole beats."
+        }
+      },
+      "additionalProperties": false
+    },
+    "discount": {
+      "type": [
+        "string",
+        "number"
+      ],
+      "description": "sale: the big figure, e.g. \"-40%\"."
+    },
+    "lines": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "sale: detail lines."
+    },
+    "date": {
+      "type": [
+        "string",
+        "number"
+      ],
+      "description": "event: the big figure."
+    },
+    "place": {
+      "type": "string",
+      "description": "event: the line under the date."
+    },
+    "lineup": {
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      ],
+      "description": "event: names, one per line."
+    },
+    "lineupTitle": {
+      "type": "string",
+      "description": "event: heading of the line-up scene (default \"Line-up\")."
+    },
+    "count": {
+      "oneOf": [
+        {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        }
+      ],
+      "description": "countdown: 3 counts 3, 2, 1. A list is shown as written: [\"3\", \"2\", \"1\", \"GO\"]; one value ([\"3\"] with label \"days left\") holds still."
+    },
+    "label": {
+      "type": "string",
+      "description": "countdown: a line under the number, e.g. \"days to go\"."
+    },
+    "every": {
+      "type": "number",
+      "description": "countdown: seconds per number (default 1). carousel: seconds per page (default 2.8). feature-tour: seconds per step (default 3.4). Rounded to whole beats."
+    },
+    "items": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 8,
+      "description": "carousel: the pages, 2 to 8. Each has an image, a video or a product, or only text.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kicker": {
+            "type": "string",
+            "description": "Small heading above."
+          },
+          "title": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ],
+            "description": "A string is wrapped; a list is shown line by line."
+          },
+          "caption": {
+            "type": "string",
+            "description": "The line under the title (`body` works too)."
+          },
+          "body": {
+            "type": "string"
+          },
+          "image": {
+            "type": "string",
+            "description": "A file in films/assets/. A picture with a transparent background stands as a cut-out with a ground shadow; any other is a rounded card."
+          },
+          "video": {
+            "type": "string",
+            "description": "A video file in films/assets/ (mp4 with H.264 is the safe choice). It is sought by frame number, so it renders exactly."
+          },
+          "loop": {
+            "type": "boolean",
+            "description": "video: start again at the end (default true); false holds the last frame."
+          },
+          "cutout": {
+            "type": "boolean",
+            "description": "image: force the cut-out look on or off. Default: on when more than 6% of the picture is transparent."
+          },
+          "shadow": {
+            "type": [
+              "boolean",
+              "number"
+            ],
+            "description": "Cut-out images: the ground shadow. false removes it, a number sets its strength (default 0.7)."
+          },
+          "glow": {
+            "type": [
+              "boolean",
+              "string"
+            ],
+            "description": "Cut-out images: a soft rim of light behind the object. true uses the accent colour, a string is a colour."
+          },
+          "product": {
+            "$ref": "#/properties/product",
+            "description": "A 3D product on this page instead of an image or a video."
+          },
+          "for": {
+            "type": "number",
+            "description": "Length in seconds; rounded to whole beats."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "steps": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 6,
+      "description": "feature-tour: the steps, 2 to 6. Each needs a title or a callout. Step n shows phone screen n unless it names or carries its own.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kicker": {
+            "type": "string",
+            "description": "Small heading above. feature-tour writes \"Step 01 / 03\" here."
+          },
+          "title": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ],
+            "description": "A string is wrapped; a list is shown line by line."
+          },
+          "body": {
+            "type": "string"
+          },
+          "callout": {
+            "type": "string",
+            "description": "A short label that points at a place on the phone screen."
+          },
+          "at": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "Where the callout points: [x, y] on the screen, 0…1, [0, 0] is the top-left corner. Default: three places in turn down the middle."
+          },
+          "side": {
+            "enum": [
+              "left",
+              "right"
+            ],
+            "description": "Which side of the phone the callout label sits on (default right)."
+          },
+          "screen": {
+            "description": "Phone products: which screen to show. An index into product.screens, or a screen written here ({ \"title\": …, \"value\": … }, { \"image\": … } or { \"video\": … }).",
+            "oneOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "$ref": "#/$defs/screen"
+              }
+            ]
+          },
+          "video": {
+            "type": "string",
+            "description": "This step's phone screen: a video in films/assets/."
+          },
+          "image": {
+            "type": "string",
+            "description": "This step's phone screen: an image in films/assets/."
+          },
+          "loop": {
+            "type": "boolean",
+            "description": "video: start again at the end (default true); false holds the last frame."
+          },
+          "for": {
+            "type": "number",
+            "description": "Length in seconds; rounded to whole beats."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "pager": {
+      "type": "boolean",
+      "description": "carousel, feature-tour: false hides the page dots / step bar."
+    },
+    "before": {
+      "$ref": "#/$defs/before"
+    },
+    "after": {
+      "$ref": "#/$defs/after"
+    },
+    "for": {
+      "type": "number",
+      "description": "logo-sting: length in seconds (default 3.2); rounded to whole beats."
+    },
+    "scenes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "enum": [
+              "hero",
+              "feature",
+              "text",
+              "stat",
+              "quote",
+              "cta",
+              "countdown",
+              "compare",
+              "logo",
+              "slide",
+              "step"
+            ]
+          },
+          "for": {
+            "type": "number",
+            "description": "Length in seconds; rounded to whole beats."
+          },
+          "kicker": {
+            "type": "string",
+            "description": "Small heading above."
+          },
+          "title": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ],
+            "description": "A string is wrapped; a list is shown line by line."
+          },
+          "tagline": {
+            "type": "string",
+            "description": "hero, logo: a line under the title."
+          },
+          "body": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "text scene: big lines, alternately in the text and the accent colour."
+          },
+          "value": {
+            "type": [
+              "string",
+              "number"
+            ],
+            "description": "stat scene: the big figure."
+          },
+          "label": {
+            "type": "string",
+            "description": "stat, countdown: a line under the figure."
+          },
+          "quote": {
+            "type": "string"
+          },
+          "author": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "stars": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "quote scene: star rating."
+          },
+          "button": {
+            "type": "string"
+          },
+          "handle": {
+            "type": "string",
+            "description": "A handle or URL under the button."
+          },
+          "screen": {
+            "description": "Phone products: which screen to show. An index into product.screens, or a screen written here ({ \"title\": …, \"value\": … }, { \"image\": … } or { \"video\": … }).",
+            "oneOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "$ref": "#/$defs/screen"
+              }
+            ]
+          },
+          "count": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 20
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": [
+                    "string",
+                    "number"
+                  ]
+                }
+              }
+            ],
+            "description": "countdown scene: 3 counts 3, 2, 1; a list is shown as written."
+          },
+          "every": {
+            "type": "number",
+            "description": "countdown scene: seconds per number (default 1); rounded to whole beats."
+          },
+          "before": {
+            "$ref": "#/$defs/before"
+          },
+          "after": {
+            "$ref": "#/$defs/after"
+          },
+          "at": {
+            "description": "compare scene: where in the scene the wipe starts, 0…1 (default 0.5); snapped to a beat. step scene: where the callout points, [x, y] on the phone screen, 0…1 from the top-left corner.",
+            "oneOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "Where the callout points: [x, y] on the screen, 0…1, [0, 0] is the top-left corner. Default: three places in turn down the middle."
+              }
+            ]
+          },
+          "caption": {
+            "type": "string",
+            "description": "The line under the title (`body` works too)."
+          },
+          "image": {
+            "type": "string",
+            "description": "slide scene: a picture in films/assets/. step scene: this step's phone screen."
+          },
+          "video": {
+            "type": "string",
+            "description": "slide scene: a video in films/assets/. step scene: this step's phone screen."
+          },
+          "loop": {
+            "type": "boolean",
+            "description": "video: start again at the end (default true); false holds the last frame."
+          },
+          "cutout": {
+            "type": "boolean",
+            "description": "image: force the cut-out look on or off. Default: on when more than 6% of the picture is transparent."
+          },
+          "shadow": {
+            "type": [
+              "boolean",
+              "number"
+            ],
+            "description": "Cut-out images: the ground shadow. false removes it, a number sets its strength (default 0.7)."
+          },
+          "glow": {
+            "type": [
+              "boolean",
+              "string"
+            ],
+            "description": "Cut-out images: a soft rim of light behind the object. true uses the accent colour, a string is a colour."
+          },
+          "product": {
+            "$ref": "#/properties/product",
+            "description": "A 3D product on this page instead of an image or a video."
+          },
+          "callout": {
+            "type": "string",
+            "description": "A short label that points at a place on the phone screen."
+          },
+          "side": {
+            "enum": [
+              "left",
+              "right"
+            ],
+            "description": "Which side of the phone the callout label sits on (default right)."
+          },
+          "logo": {
+            "type": "string",
+            "description": "logo scene: an image in films/assets/ (default brand.logo)."
+          }
+        },
+        "additionalProperties": false
+      },
+      "description": "Your own structure instead of a template."
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "before": {
+      "type": "object",
+      "description": "before-after: the 'before' state. Give image on both sides or on neither.",
+      "properties": {
+        "label": {
+          "type": "string",
+          "description": "Small heading; default \"Before\"."
+        },
+        "title": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ],
+          "description": "A string is wrapped; a list is shown line by line."
+        },
+        "body": {
+          "type": "string"
+        },
+        "image": {
+          "type": "string",
+          "description": "A file in films/assets/. The two images are shown as one card and the 'after' image wipes over the 'before' one."
+        },
+        "screen": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Phone products: the screen to show in this state."
+        }
+      },
+      "additionalProperties": false
+    },
+    "after": {
+      "type": "object",
+      "description": "before-after: the 'after' state. Give image on both sides or on neither.",
+      "properties": {
+        "label": {
+          "type": "string",
+          "description": "Small heading; default \"After\"."
+        },
+        "title": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ],
+          "description": "A string is wrapped; a list is shown line by line."
+        },
+        "body": {
+          "type": "string"
+        },
+        "image": {
+          "type": "string",
+          "description": "A file in films/assets/. The two images are shown as one card and the 'after' image wipes over the 'before' one."
+        },
+        "screen": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Phone products: the screen to show in this state."
+        }
+      },
+      "additionalProperties": false
+    },
+    "screen": {
+      "type": "object",
+      "description": "One phone screen: a drawn app screen (title, value, note, heading, chart, items), an image, or a video.",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "Drawn screen: the small line in the card (default \"Overview\")."
+        },
+        "value": {
+          "type": "string",
+          "description": "Drawn screen: the big figure."
+        },
+        "note": {
+          "type": "string",
+          "description": "Drawn screen: a line under the figure."
+        },
+        "heading": {
+          "type": "string",
+          "description": "Drawn screen: heading of the list (default \"Recent\")."
+        },
+        "chart": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "description": "Drawn screen: bar heights, 0…1."
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "maxItems": 2
+          },
+          "description": "Drawn screen: rows of [label, value]."
+        },
+        "bg": {
+          "type": "string",
+          "description": "Screen background (also behind an image that does not fill the screen)."
+        },
+        "accent": {
+          "type": "string",
+          "description": "Drawn screen: card and bar colour (default: the product accent)."
+        },
+        "accent2": {
+          "type": "string",
+          "description": "Drawn screen: the far end of the card gradient."
+        },
+        "image": {
+          "type": "string",
+          "description": "A screenshot in films/assets/; it fills the screen."
+        },
+        "video": {
+          "type": "string",
+          "description": "A screen recording in films/assets/; it fills the screen."
+        },
+        "loop": {
+          "type": "boolean",
+          "description": "video: start again at the end (default true); false holds the last frame."
+        },
+        "start": {
+          "type": "number",
+          "description": "video: seconds into the clip at which it begins each time the screen appears (default 0)."
+        },
+        "chrome": {
+          "type": "boolean",
+          "description": "image, video: false leaves out the drawn notch and home bar."
+        }
+      },
+      "additionalProperties": false
     }
   }
 }

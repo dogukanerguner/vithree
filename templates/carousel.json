@@ -1,0 +1,26 @@
+{
+  "$schema": "../docs/promo.schema.json",
+  "template": "carousel",
+  "formats": ["square", "reel", "wide", "portrait"],
+  "brand": {
+    "name": "LEAFY",
+    "colors": {
+      "bg": ["#f8f1e1", "#ead9bb"],
+      "accent": "#1f7a48",
+      "text": "#1d2b22",
+      "glow": "#ffffff",
+      "shapes": ["#5fcf7a", "#f0a070", "#1f7a48"],
+      "buttonText": "#ffffff"
+    }
+  },
+  "kicker": "New in",
+  "headline": ["Meet your", "new roommates"],
+  "items": [
+    { "image": "plant-fig.png", "kicker": "Fiddle fig", "title": "The easy one", "caption": "Water it twice a month. Done." },
+    { "image": "plant-snake.png", "kicker": "Snake plant", "title": "The night owl", "caption": "Cleans the air while you sleep." },
+    { "image": "plant-cactus.png", "kicker": "Cactus", "title": "The low-key one", "caption": "Loves sun. Forgives everything." },
+    { "product": { "kind": "box", "label": "LEAFY", "sub": "Starter kit", "color": "#1f7a48", "accent": "#f0a070" }, "kicker": "Starter kit", "title": "All three, one box", "caption": "Potted, wrapped, at your door in 48 hours." }
+  ],
+  "cta": { "title": "Pick your plant", "button": "Shop now", "handle": "@leafy.example" },
+  "music": { "file": "fizz-pop.mp3", "bpm": 119.66, "offset": 4.311, "level": 0.8 }
+}

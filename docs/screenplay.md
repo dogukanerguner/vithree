@@ -16,20 +16,47 @@ film({
 })
 ```
 
+Every top-level field (only `cast` and one of `script` / `scenes` are required):
+
+| Field | Meaning |
+| --- | --- |
+| `id` | the composition's name; a JSON film takes it from its file name |
+| `size`, `fps` | `[width, height]` (default `[1920, 1080]`) and frames per second (default 30) |
+| `cast` | the characters and props: see [Cast](#cast) |
+| `script` | the steps of a one-location film: see [Script](#script) |
+| `scenes` | instead of `set` and `script`: see [Several locations](#several-locations) |
+| `set` | where it happens: see [Sets](#sets). Default `meadow` (`studio` when there is a `design`) |
+| `look` | a painterly art direction: see [Looks](#looks) |
+| `design` | a seed for the whole art direction: see [Designs and patterns](#designs-and-patterns) |
+| `typeface` | the typeface of titles and subtitles, by name or seed: see [patterns.md → Typefaces](patterns.md#typefaces) |
+| `music` | a style name, `false`, `{ style, bpm, level, duck }` or `{ file, bpm, level, offset, duck }`: see [Real voices and music](#real-voices-and-music) |
+| `narrator` | the voice of `narrate` lines: see [Narration](#narration) |
+| `voices` | `false` for the synthesized voice even when recordings exist, or another film's id to share its recordings |
+| `subtitles` | `false` hides them |
+| `gaze` | `false` turns the automatic gaze off: see [Who looks at whom](#who-looks-at-whom) |
+| `dof` | depth of field: see [Depth of field](#depth-of-field) |
+| `titleScrim` | `false` removes the soft band behind titles |
+| `lead`, `tail` | seconds of stillness before the first step (default 0.3) and after the last (default 1.2) |
+| `peak`, `sfxLevel` | mix levels: see [Real voices and music](#real-voices-and-music) |
+
+A JSON film has no other top-level keys; a misspelt one is flagged by the [schema](screenplay.schema.json) in your editor.
+In JavaScript, `setup` and `audio` add your own objects and sounds: see [Extending a film](#extending-a-film).
+
 ## Cast
 
 ```js
 cast: {
   pip: {
-    kind: 'critter',            // 'robot' | 'critter' | 'blob' | 'kid' | 'bird' | 'dog' | 'cat' | 'animal'
+    kind: 'critter',            // 'robot' | 'critter' | 'blob' | 'kid' | 'bird' | 'creature' | 'dog' | 'cat' | 'animal' | 'model'
     color: '#ff9ec2',           // body
     accent: '#ff6b8a',          // feet, details
-    ears: 'bunny',              // critter/blob: 'bunny' | 'bear' | 'cat' | 'none'
+    ears: 'bunny',              // 'bunny' | 'bear' | 'cat' | 'round' | 'floppy' | 'horns' | 'bolts' | 'human' | 'none'
     hat: 'cap',                 // any kind: 'cap' | 'party' | 'beanie' | 'crown' | 'top' (hatColor)
     scale: 1,
     at: [-3, 0],                // [x, z] on the ground; the camera looks from +z
     facing: 0,                  // radians; 0 faces the camera
     hidden: false,              // start off-stage; reveal with 'show'
+    mood: 'happy',              // the mood they start in
     voice: { pitch: 460, rate: 12, wave: 'triangle' },
     label: 'PIP', labelColor: '#ff9ec2',   // subtitle speaker tag
   },
@@ -39,6 +66,15 @@ cast: {
 A `kid` wears `color` as a shirt, `limbColor` as trousers and `accent` as shoes, and takes `skin`, `hair`
 (`'short'`, `'bob'`, `'long'`, `'spiky'`, `'bun'`, `'pigtails'`, `'none'`) and `hairColor`. A `bird` has wings for arms
 and a beak that opens when it speaks. `films/new-friend.json` uses both.
+
+The kinds: `robot` (the default), `critter`, `blob`, `kid`, `bird`, `creature` (a character invented from its `seed`),
+the four-legged `dog`, `cat` and `animal` ([Animals](#animals)), and `model` for a rigged glTF
+([Rigged characters](#rigged-characters)). Props are cast members too: `ball`, `gift`, `balloon`, `umbrella`, `sign`
+([Props](#props)). An unknown kind is an error that lists these.
+
+A `seed` on a cast member generates another individual of its kind: proportions, face, ears, tail, hair and
+accessories. To choose them yourself there are also `tail`, `nose`, `topper`, `body`, `belly`, `accessories`, `headColor`,
+`eye` and `pattern`; the values are listed in [patterns.md → Characters from a seed](patterns.md#characters-from-a-seed) and in the schema.
 
 ### Animals
 
@@ -89,8 +125,12 @@ or exactly `for` seconds if you set it. Everything inside one step starts at the
 | `card` | a full-screen card that covers the set: `"LATER THAT DAY"` or `{ title, sub, color, ink, for }` (see [Cards](#cards)) |
 | `for` | force the step's length, in seconds |
 | `gap` | extra pause after the step |
-| `sfx` | a sound at the start of the step: `'sparkle'`, `'pop'`, `'impact'`, `'whoosh'`, `'thud'`, `'boing'`, `'munch'`, or an animal off-screen (`'bark'`, `'meow'`, `'moo'` …) |
+| `sfx` | a sound at the start of the step: `'sparkle'`, `'pop'`, `'impact'`, `'whoosh'`, `'thud'`, `'boing'`, `'step'`, `'clap'`, `'slide'`, `'munch'`, or an animal off-screen (`'bark'`, `'meow'`, `'purr'`, `'growl'`, `'moo'`, `'oink'`, `'squeak'`, `'baa'`, `'chirp'`) |
 | `shake` | shake the camera at the start of the step: `true` or a strength (`0.5` gentle, `2` violent) — pair it with `sfx: 'impact'` |
+| `mark` | names this moment. It changes nothing on screen; a JavaScript film reads the time in `audio(band, { marks })` (see [Extending a film](#extending-a-film)) |
+| `note` | a comment for people; ignored |
+
+Any other key in a step is the name of a cast member. A name that is not in the cast is an error.
 
 ### Actions
 
@@ -100,7 +140,7 @@ or exactly `for` seconds if you set it. Everything inside one step starts at the
 | `walk`, `run` | `{ to: [x, z], for?, then? }` | footsteps included; afterwards the actor turns to the camera, or to `then` |
 | `look` | actor or prop name, `[x, z]`, an angle, or nothing (the camera) | body turns a little, the head does the rest, so faces stay readable. Looking at the camera follows it if it moves. Holds for its step and wins over the automatic gaze |
 | `mood` | `'normal'`, `'happy'`, `'sad'`, `'wow'`, `'angry'` | stays until changed; the face, ears and tail ease into it over a quarter of a second |
-| `jump`, `hop` | height (optional) | anticipation, squash and stretch, landing |
+| `jump`, `hop` | height, or `{ height, for }` (optional) | anticipation, squash and stretch, landing. Default height 1 for `jump`, 0.35 for `hop` |
 | `wave`, `nod`, `shake`, `bow`, `spin` | — | |
 | `cheer`, `surprise`, `sad` | — | compound reactions with their own sound |
 | `clap`, `laugh`, `think`, `shrug`, `shiver`, `facepalm` | — | `clap` makes a sound on each of its three claps |
@@ -113,8 +153,12 @@ or exactly `for` seconds if you set it. Everything inside one step starts at the
 | `eat` | `{ for?, finish? }` (optional) | chews with a munch on every bite. A held prop goes to the mouth, and `finish: true` makes it disappear at the end; empty-handed, two-legged characters nibble from their hands and animals eat from the ground |
 | `sound` | a sound name, or nothing | an animal makes its own sound (see [Animal sounds](#animal-sounds)) |
 | `bark`, `meow`, `purr`, `growl`, `moo`, `oink`, `squeak`, `baa`, `chirp` | times, or `{ for }` | the sound by name, for any character |
-| `emote` | `'!'`, `'?'`, `'♥'`, `'♪'` … | a bubble above the head |
+| `emote` | `'!'`, `'?'`, `'♥'`, `'♪'` … | a bubble above the head (`'!'` without an argument) |
 | `show`, `hide` | — | |
+| `pause` | `{ for: seconds }` (optional) | does nothing for half a second, or for `for`: makes a step wait without `for` on the step |
+
+Actions with a fixed length (`wave`, `nod`, `cheer`, `think` …) also take `{ for: seconds }` to play slower or faster.
+`hold`, `give`, `drop` and `throw` are in [Props](#props).
 
 ### Narration
 
@@ -126,14 +170,14 @@ or exactly `for` seconds if you set it. Everything inside one step starts at the
 
 The step waits for the line, like `say`, and actions in the same step play under it. The narrator has a lower, slower
 voice than the cast and an italic subtitle with no speaker tag. Nobody turns to listen. Avoid a `say` in the same step:
-both would talk at once. Tune the voice at the top level:
+both talk at once (the two subtitles are then stacked in two rows). Tune the voice at the top level:
 
 ```json
 "narrator": { "pitch": 225, "rate": 10.5, "wave": "triangle", "gain": 0.36, "label": "NARRATOR" }
 ```
 
 `label` adds a speaker tag to the subtitle; `labelColor` and `color` set its colours; `spread` and `formant` shape the
-voice further. With [recorded dialogue](#real-voices-and-music), a line stored under the name `narrator` is used.
+voice further; `level` is the volume of a recorded narrator and `eleven` its ElevenLabs voice. With [recorded dialogue](#real-voices-and-music), a line stored under the name `narrator` is used.
 
 ### Cards
 
@@ -212,11 +256,37 @@ Every shot has a slow push-in, follows its subjects, and adapts its distance to 
 For manual control pass an object: `{ type: 'full', on: ['pip'], az: 25, elev: 12, fov: 40, zoom: 0.9 }`.
 `zoom` scales the camera distance: above 1 pulls back, below 1 pushes in. `push` sets how far the camera moves in during the shot (default `0.045`; `0.2` is a noticeable dolly, `0` is locked off), `orbit` swings it around the subject by that many degrees, and `side: 'left'` flips an `over` shot to the other shoulder. `high` looks down, so the sky leaves the frame.
 
-Sets: `'meadow'`, `'night'`, `'studio'`, `'beach'` (sand, palms, shells, a sea with a tide and a sailing boat; `{ preset: 'beach', seed, time: 'dusk' }` for another shore), and `'world'` for a generated one. Each preset is already dressed.
-
-Weather goes on any set: `{ preset: 'meadow', weather: 'rain' }` — `rain` (also dims the light), `snow`, `leaves`, `petals`; or `{ type: 'snow', amount: 2, wind: 1.5, color: '#fff' }`.
-
 A title gets a soft band behind it so it stays readable over a busy wall or a pale sky; `titleScrim: false` on the film turns it off.
+
+Two lines that are on screen at the same moment (a `narrate` and a `say` in one step, or two characters who `say`
+something in the same step) are stacked in two subtitle rows, the earlier one below. Lines that follow each other use one row.
+
+## Sets
+
+`set` is a name, or an object with `preset` and options. Each preset comes dressed.
+
+| Set | What it is |
+| --- | --- |
+| `meadow` | a sunny field with trees, rocks and flowers (the default) |
+| `night` | the same kind of field under a moon and stars, with fireflies |
+| `studio` | an empty floor and backdrop; give it `wall` and `floor` patterns, `backdrop` and `furnish` to make a room |
+| `beach` | sand, palms, shells, a sea with a tide and a sailing boat; `{ preset: 'beach', seed, time: 'dusk' }` for another shore |
+| `world` | an outdoor place generated from `seed`: climate, trees, horizon, houses ([patterns.md → Rooms and worlds](patterns.md#rooms-and-worlds-from-a-seed)) |
+| `starry-night`, `great-wave`, `composition`, `gold-leaf`, `water-lilies` | the set of each [look](#looks) |
+
+```js
+set: { preset: 'night', seed: 4, props: [{ type: 'tree', at: [3, -2], scale: 1.4 }] }
+```
+
+- `seed` varies the decor (and picks the place for `world`, `beach` and `furnish`).
+- `props` adds decor at fixed places: `type` is `tree`, `rock`, `mushroom`, `flower` or `bush`, with `at: [x, z]`, `scale` and `color`.
+- `weather` goes on any set: `{ preset: 'meadow', weather: 'rain' }`. The kinds are `rain` (also dims the light), `snow`,
+  `leaves` and `petals`; or `{ type: 'snow', amount: 2, wind: 1.5, color: '#fff', size: 1.2, dim: 0.8 }`.
+- `time` (`day`, `dusk`, `night`, `dawn`), `climate`, `trees`, `cover`, `horizon`, `houses`, `density`, `sea` and `palette`
+  shape a `world` or a `beach`; `wall`, `floor`, `backdrop` and `furnish` make a room of a `studio`. Both are described in
+  [patterns.md → Rooms and worlds](patterns.md#rooms-and-worlds-from-a-seed).
+- `light` (`morning`, `noon`, `sunset`) is for `water-lilies`.
+- The schema lists a few more for fine tuning (sky colours, fog, lights, number of clouds and fireflies).
 
 ## Depth of field
 
@@ -238,6 +308,7 @@ blended from the frame number; steps are tied to the distance covered, so feet d
 Bundled: `robot` (idle, walk, run, wave, jump, cheer, dance, nod, shake, point, sit, and faces for `mood`) and `fox`
 (idle, walk, run). For your own model give `url` (a file in `public/`), `height`, and `clips` — which clip plays for
 `idle`, `walk`, `run` and each action: `"clips": { "idle": "Idle", "walk": "Walk", "wave": "Greeting" }`.
+`"moods": { "sad": "Sad" }` names the morph target that shows each mood.
 Actions without a clip fall back to moving the whole body. Example: `films/robot-and-fox.json`.
 
 ## Looks
@@ -271,7 +342,7 @@ by one: `set: { preset: 'studio', wall: 'hero:topography', floor: 'checker' }`, 
 
 ## Props
 
-Props join the cast with `kind: 'ball' | 'gift' | 'balloon' | 'umbrella' | 'sign'`. A sign carries words: `{ kind: 'sign', text: 'SALE\n50%', color: '#ff5d73' }`. An umbrella or sign is held up in one hand, and stands planted where it is dropped. They can `walk` (a ball rolls), `jump`, `spin`, `show` and `hide` like anyone else, and actors can handle them:
+Props join the cast with `kind: 'ball' | 'gift' | 'balloon' | 'umbrella' | 'sign'`. A sign carries words, three lines at most: `{ kind: 'sign', text: 'SALE\n50%', color: '#ff5d73', ink: '#ffffff' }`. An umbrella or sign is held up in one hand, and stands planted where it is dropped. They can `walk` (a ball rolls), `jump`, `spin`, `show` and `hide` like anyone else, and actors can handle them:
 
 | Action | Argument | |
 | --- | --- | --- |
@@ -301,6 +372,9 @@ film({
 ```
 
 `src/compositions/the-gift` is a complete two-location film with props.
+
+A scene takes `set`, `script`, `cast`, `via` (`'fade'`, `'zoom'`, `'glitch'`), `design`, `music`, and `lead` and `tail`:
+the seconds of stillness before its first step (default 0.25 after the first scene) and after its last (default 0.3).
 
 **Music per scene.** A scene can change the mood of the built-in score: `"music": "tense"` (any style name, or `false`
 for silence). Scenes without it play the film's style. The tempo stays the same and the chords keep going; the style
@@ -337,6 +411,7 @@ Edit a line and run `voice` again: only the changed line is recorded. Choose voi
 
 ```js
 bolt: { kind: 'robot', voice: { eleven: 'Brian' } }     // an ElevenLabs voice name or id
+pip:  { kind: 'critter', voice: { say: 'Samantha' } }   // the macOS voice for --provider say
 ```
 
 **Without an API key.** Any voice tool with a website works, one recording per character:
@@ -363,8 +438,11 @@ npm run new my-film -- --json     # creates films/my-film.json
 npm run render my-film
 ```
 
-`docs/screenplay.schema.json` describes the format — point your editor at it with `"$schema"` for completion,
-or hand it to a language model together with this page and ask for a film. `films/catch.json` is a complete example.
+`docs/screenplay.schema.json` describes the format. Point your editor at it for completion and for a red line under
+an unknown action, shot, kind or key: `"$schema": "../docs/screenplay.schema.json"` in this repository (the bundled
+films all have it), `"../node_modules/vithree/docs/screenplay.schema.json"` in a folder of your own (`vithree new` writes the
+right one). Or hand the schema to a language model together with this page and ask for a film. `films/catch.json` is a
+complete example. The loader ignores `$schema`.
 Mistakes are reported with the step they are in:
 
 ```
@@ -386,6 +464,9 @@ film({
   audio(band, { marks }) { band.sfx.impact(marks.boom); },
 });
 ```
+
+`setup` also receives `renderer`, `screenplay` (the compiled timeline of the scene) and `index` (the scene number);
+`audio` also receives `scenes` and `duration`.
 
 `compileScript(spec)` returns the timeline without rendering anything — useful for tooling and tests.
 `npm run info my-film` prints it: every step with its start time, frame range, shot and a one-line summary (`--json` for tools).

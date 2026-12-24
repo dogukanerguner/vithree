@@ -82,7 +82,7 @@ bolt.strike(time - 17.6);
 city.update(time, { flash }); rain.update(time, { flash }); sky.update(time, { flash });
 ```
 
-- `createCity({ seed, cols, rows, cell, road, width, height, fog, haze, density, wet, rain, span, cones, signs })` →
+- `createCity({ seed, cols, rows, cell, road, avenue, width, height, fog, haze, density, wet, rain, span, cones, signs, reflection })` →
   `{ group, buildings, lamps, signs, grid, mesh, ground, cones, update(time, { flash }) }`. Every block picks a parcel
   layout and every parcel a silhouette (setbacks, tapered and round towers, slabs, stepped crowns, twin towers on a podium)
   and a facade (punched windows, ribbons, curtain glass, piers, housing, blank walls), with water tanks, AC units, antennas,
@@ -94,7 +94,7 @@ city.update(time, { flash }); rain.update(time, { flash }); sky.update(time, { f
   Each streak's position is a function of time; drops are world-anchored and wrap in a box around the camera.
 - `createLightCones([{ position, direction, length, radius, flat, color, intensity }], { count, density, far })` → instanced
   additive cones for haze under lamps, headlights and searchlights; `setCone(i, cone)` moves one per frame. `createLightCone(cone)` makes one.
-- `createStormSky({ glow, zenith })`, `createLightning({ seed, from, to, width, branches })` and `lightningFlash(dt)` give an
+- `createStormSky({ radius, glow, zenith, flashColor })`, `createLightning({ seed, from, to, width, branches, jitter, color, power })` and `lightningFlash(dt)` give an
   overcast sky, a seeded bolt and its three-pulse flash.
 
 It is a good starting point for anything instanced.

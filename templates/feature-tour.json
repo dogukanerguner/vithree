@@ -1,0 +1,28 @@
+{
+  "$schema": "../docs/promo.schema.json",
+  "template": "feature-tour",
+  "formats": ["reel", "wide", "square"],
+  "brand": {
+    "name": "Sprout",
+    "colors": {
+      "bg": ["#12523a", "#0a2a1f"],
+      "accent": "#7dffb8",
+      "text": "#ffffff",
+      "glow": "#3fe0a0",
+      "shapes": ["#7dffb8", "#ffd23f", "#ffffff"],
+      "buttonText": "#0a2a1f"
+    }
+  },
+  "product": { "kind": "phone" },
+  "headline": "SPROUT",
+  "tagline": "Plant care on autopilot.",
+  "steps": [
+    { "title": "See who is thirsty", "body": "Every plant in one glance.", "callout": "Due today", "at": [0.7, 0.3], "video": "sprout-screen.mp4" },
+    { "title": "Know your light", "body": "Point the camera. Get the right spot.", "callout": "Light check", "at": [0.74, 0.5],
+      "screen": { "title": "Fiddle fig", "value": "Bright", "note": "Best spot: east window", "heading": "Light this week", "chart": [0.4, 0.55, 0.7, 0.62, 0.85, 0.9, 0.95], "items": [["Morning sun", "3 h"], ["Shade", "5 h"]], "accent": "#2fbf8a", "accent2": "#ffd23f", "bg": "#0d241b" } },
+    { "title": "Keep the streak", "body": "One tap when you water. We remember the rest.", "callout": "21 days", "at": [0.8, 0.29],
+      "screen": { "title": "Care streak", "value": "21 days", "note": "Personal best", "heading": "This week", "items": [["Fig watered", "Mon"], ["Cactus fed", "Wed"], ["Snake plant misted", "Fri"], ["Fig rotated", "Sat"]], "accent": "#2fbf8a", "accent2": "#7b5cff", "bg": "#0d241b" } }
+  ],
+  "cta": { "title": "Grow something", "button": "Get the app", "handle": "sprout.example" },
+  "music": { "file": "pocket-glow.mp3", "bpm": 120.01, "offset": 8.009, "level": 0.8 }
+}

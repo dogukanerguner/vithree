@@ -73,6 +73,7 @@ const ACT_MOOD = { cheer: 'happy', surprise: 'wow', sad: 'sad', hug: 'happy', cl
 const MOOD_EASE = 0.25; // ruh hali geçişinin süresi (sn)
 const ACTIONS = new Set(['say', 'walk', 'run', 'look', 'mood', 'jump', 'hop', 'wave', 'nod', 'shake', 'bow', 'spin', 'cheer', 'surprise', 'sad', 'dance', 'emote', 'show', 'hide', 'hold', 'give', 'drop', 'throw', 'sit', 'stand', 'point', 'hug', 'sleep', 'pause', 'clap', 'laugh', 'think', 'shrug', 'fall', 'shiver', 'facepalm', 'eat', 'sound', 'bark', 'meow', 'purr', 'growl', 'moo', 'oink', 'squeak', 'baa', 'chirp']);
 const DUR = { clap: 1.3, laugh: 1.6, think: 1.8, shrug: 1.1, fall: 2.4, shiver: 1.6, facepalm: 1.5, point: 1.3, hug: 1.9, sleep: 2.6, catch: 0.5, jump: 0.85, hop: 0.45, wave: 1.4, nod: 0.9, shake: 1.0, spin: 0.9, cheer: 1.5, emote: 1.3, surprise: 1.0, dance: 2.4, sad: 1.6, bow: 1.2, look: 0, mood: 0, face: 0, hide: 0, show: 0, pause: 0.5, eat: 2.4 };
+const MOOD_NAMES = ['normal', 'happy', 'sad', 'wow', 'angry'];
 const INSTANT = new Set(['look', 'mood', 'face', 'hide', 'show']);
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const bump = (u) => Math.sin(Math.PI * clamp(u)); // 0→1→0
@@ -121,6 +122,7 @@ export function compileScript(spec) {
   for (const [si, step] of spec.script.entries()) {
     let dur = 0;
     for (const k of Object.keys(step)) if (!STEP_KEYS.has(k) && !A[k]) fail(si, `"${k}" is neither a step option nor a cast member (cast: ${names.join(', ')})`);
+    if (step.shot && typeof step.shot === 'object' && step.shot.type != null && !SHOTS[step.shot.type]) fail(si, `unknown shot type "${step.shot.type}" (known: ${Object.keys(SHOTS).join(', ')})`);
     if (step.shot && typeof step.shot === 'string' && !SHOTS[step.shot.split(':')[0]]) fail(si, `unknown shot "${step.shot}" (known: ${Object.keys(SHOTS).join(', ')})`);
     if (step.mark) marks[step.mark] = t;
     if (step.shake) shakes.push({ t, amp: step.shake === true ? 1 : +step.shake });
@@ -158,6 +160,9 @@ export function compileScript(spec) {
       if (!ACTIONS.has(type)) fail(si, `unknown action "${type}" for ${n} (known: ${[...ACTIONS].join(', ')})`);
       const addr = type === 'say' && arg?.to != null ? arg.to : null; // say'in muhatabı: oyuncu adı ya da 'camera'
       for (const ref of [type === 'hold' || type === 'drop' ? arg : null, arg?.prop, arg?.to && !Array.isArray(arg.to) && addr !== 'camera' ? arg.to : null, type === 'hug' ? arg : null]) if (ref != null && !A[ref]) fail(si, `"${ref}" is not in the cast`);
+      if (type === 'hug' && typeof arg !== 'string') fail(si, `hug needs who to hug: ["hug", "<name>"]`);
+      if (type === 'throw' && (typeof arg?.to !== 'string' || typeof arg?.prop !== 'string')) fail(si, 'throw needs { prop: "<prop name>", to: "<who catches it>" }');
+      if (type === 'mood' && A[n].spec.kind !== 'model' && !MOOD_NAMES.includes(arg)) fail(si, `unknown mood "${arg}" for ${n} (known: ${MOOD_NAMES.join(', ')})`);
       if ((type === 'walk' || type === 'run') && !Array.isArray(arg?.to)) fail(si, `${type} needs { to: [x, z] }`);
       if (type === 'say' && typeof arg !== 'string' && typeof arg?.text !== 'string') fail(si, 'say needs the line as text, or { text, to }');
       if (addr === n) fail(si, `${n} cannot say a line to themselves; use "camera" or another cast member`);

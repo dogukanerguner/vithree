@@ -7,7 +7,19 @@ git clone https://github.com/dogukanerguner/vithree && cd vithree
 npm install
 ```
 
-You also need `ffmpeg` on your PATH and Chrome or Chromium installed. If Chrome is not in a standard location, set `CHROME_PATH`.
+You also need Node 20 or newer, `ffmpeg` on your PATH and Chrome or Chromium installed. If Chrome is not in a standard location, set `CHROME_PATH`.
+
+**Or in a folder of your own.** vithree is not on the npm registry yet, but it installs from GitHub into any project:
+
+```bash
+npm install github:dogukanerguner/vithree
+npx vithree new my-film --json          # films/my-film.json (or --template product-launch for an ad)
+npx vithree dev                         # the studio
+npx vithree render my-film              # out/my-film.mp4
+```
+
+There, films live in `films/*.json` (with `films/music`, `films/assets`, `films/voices`), code compositions in
+`compositions/*.js`, and every `npm run <command> -- <options>` on this page becomes `npx vithree <command> <options>`.
 
 ## The studio
 
@@ -88,7 +100,9 @@ export default defineComposition({
 ```
 
 Every `name.js` or `name/index.js` in `src/compositions` is registered automatically.
-`npm run new my-film` creates a screenplay-based film; add `-- --blank` for an empty composition like the one above.
+`npm run new my-film` creates a screenplay-based film in `src/compositions/my-film/index.js`; add `-- --blank` for an
+empty composition like the one above, `-- --json` for a screenplay in `films/my-film.json`, or
+`-- --template product-launch` for an ad.
 
 ## Render
 
@@ -96,8 +110,13 @@ Every `name.js` or `name/index.js` in `src/compositions` is registered automatic
 npm run render my-film                       # out/my-film.mp4
 npm run render my-film -- --scale 0.5        # quick half-resolution draft
 npm run render my-film -- --frames 40-100    # only part of it (no audio)
-npm run still  my-film -- --frame 70         # one PNG
+npm run still  my-film -- --frame 70         # one PNG: out/my-film-70.png
+npm run still  my-film -- --frame 0,60,120 --out "out/my-film-%d.png"
+npm run info   my-film                       # length; for a screenplay, every step with its time and frames
 ```
+
+Other options of `render`: `--out <file>`, `--concurrency <tabs>` (default 4), `--crf <n>` (default 19), `--preset <x264 preset>`
+and `--debug`.
 
 The soundtrack is measured (EBU R128) and brought to −14 LUFS, the level streaming and social platforms play at,
 with a limiter holding peaks under −1 dB. `--loudness -16` picks another target, `--loudness off` leaves the mix as it is.

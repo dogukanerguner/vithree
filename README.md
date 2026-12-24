@@ -173,7 +173,7 @@ Tell a story: `narrate` gives a step a narrator's voice and an italic subtitle, 
 each scene can have its own `music` (`playful`, `gentle`, `upbeat`, `sad`, `tense`), animals `bark`, `meow`, `purr`,
 `moo`…, anyone can `eat`, and moods ease in instead of switching (`films/storybook.json`).
 
-Five kinds of two-legged characters — robot, critter, blob, kid and bird — with hair, hats and colours to tell them apart,
+Six kinds of two-legged characters — robot, critter, blob, kid, bird and a creature invented from a seed — with hair, hats and colours to tell them apart,
 and a camera that knows over-the-shoulder shots, orbits, push-ins and a shake for hard landings (`films/new-friend.json`).
 
 <p align="center"><img src="docs/media/new-friend-stills.jpg" width="100%" alt="Stills from A New Friend: two kids and a bird" /></p>
@@ -187,7 +187,7 @@ Films can span several locations and use props that characters pick up and hand 
 
 <p align="center"><img src="docs/media/beach-day.jpg" width="100%" alt="Beach Day: a robot shivers in the sun, gets an umbrella, and falls over by the ice cream sign" /></p>
 
-`films/beach-day.json` is thirteen steps: a `beach` set, an umbrella that changes hands, a sign with words on it, and
+`films/beach-day.json` is fifteen steps: a `beach` set, an umbrella that changes hands, a sign with words on it, and
 the actions `shiver`, `think`, `clap`, `laugh`, `fall`, `facepalm` and `shrug`.
 
 ## Ads and social videos
@@ -215,7 +215,7 @@ npm run render my-ad
 
 <p align="center"><img src="docs/media/promo-stills.jpg" width="100%" alt="Templates: product launch (wide and reel), app promo, event, testimonial, sale" /></p>
 
-Templates: `product-launch`, `reel`, `app-promo`, `sale`, `testimonial`, `event`, `countdown`, `before-after`, `logo-sting`. Products: can, bottle, box, phone with app screens, your own image (poster, product photo) or glTF model. Add a logo with `brand.logo`.
+Templates: `product-launch`, `reel`, `app-promo`, `sale`, `testimonial`, `event`, `countdown`, `before-after`, `logo-sting`, `carousel`, `feature-tour`. Products: can, bottle, box, phone with app screens (drawn, screenshots or screen recordings), your own image (a poster, or a product photo with a transparent background that stands as a cut-out), a video, or a glTF model. Add a logo with `brand.logo`, and share one brand between ads with a kit in `films/brands/`.
 The brands in the examples are made up. → **[Ads and social videos](docs/promo.md)**
 
 ## A different look every time
@@ -239,7 +239,7 @@ worlds grow their own climate, trees, horizon and houses.
  Underneath is a pattern library you can also use
 piece by piece on walls, floors, clothes, props and ad backgrounds: 41 seeded generators (kilim, seigaiha, truchet,
 terrazzo, tartan, leopard…), the 87 [Hero Patterns](https://heropatterns.com), [GeoPattern](https://github.com/btmills/geopattern),
-motif tilings from 1,500 [Phosphor](https://phosphoricons.com) icons, and more than 1,500 palettes from
+motif tilings from more than 1,500 [Phosphor](https://phosphoricons.com) icons, and more than 1,500 palettes from
 [chromotome](https://github.com/kgolid/chromotome), [nice-color-palettes](https://github.com/Jam3/nice-color-palettes)
 and Sanzo Wada's colour combinations.
 
@@ -363,6 +363,7 @@ On an Apple M5, the 40-second 1080p60 short (2,400 frames) renders in about 45 s
 ## CLI
 
 ```bash
+vithree dev                                 # the studio
 vithree new    <name> [--template <name>] [--format reel]
 vithree new    <name> [--json | --blank]
 vithree info   <composition> [--json]       # length and, for screenplays, each step's time and frames
@@ -374,6 +375,8 @@ vithree still  <composition> --frame 120 [--out frame.png]
 vithree still  <composition> --frame 0,60,120 --out "out/frame-%d.png"
 npm test                     # seek-accuracy and determinism checks in headless Chrome
 ```
+
+Inside this repository the same commands are `npm run dev`, `npm run new <name> -- --json`, `npm run render <composition> -- --scale 0.5` and so on.
 
 ## Use it in your own folder
 
@@ -392,7 +395,8 @@ Your folder holds `films/*.json` (with `films/music`, `films/assets`, `films/voi
 ## Typed, without TypeScript
 
 Editor completion and checking for `film()`, `promo()` and the whole API ship in `types/`. Add `// @ts-check` to a
-composition and an unknown action, shot or template is underlined as you type; JSON films get the same from `"$schema"`.
+composition and an unknown action, shot or template is underlined as you type; JSON films get completion and the same
+checks for actions, shots, kinds, sets and misspelt keys from `"$schema"`.
 
 ## Render in the cloud
 
@@ -407,6 +411,7 @@ change a film get a half-size draft the same way. (GitHub's runners have no GPU,
 - [Ads and social videos](docs/promo.md) — `promo()`: templates, formats, brand, products
 - [Patterns, palettes and designs](docs/patterns.md) — `"design"`, pattern families, palettes
 - [Cartoon guide](docs/cartoon-guide.md) — building characters, shots, dialogue and music by hand
+- [Models and landscapes](docs/models.md) — glTF models, `createLandscape`, `createOcean`, `createCity`
 - [Roadmap](ROADMAP.md) — where this is going
 - [API reference](docs/api.md) — everything exported from `vithree`
 - [Contributing](CONTRIBUTING.md)
@@ -416,8 +421,8 @@ change a film get a half-size draft the same way. (GitHub's runners have no GPU,
 vithree is young (v0.19). What is true today:
 
 - Only the WebGL canvas is captured. There is no HTML/CSS layer; text is a canvas texture or real 3D geometry.
-- It is used from this repo (clone and add compositions). It is not published to npm yet.
-- Plain JavaScript; TypeScript types are not written yet.
+- It is not on the npm registry yet: clone this repo, or install it from GitHub into a folder of your own (see above).
+- Plain JavaScript. Type declarations for editors ship in `types/`; nothing is compiled.
 - Pixel-exact reproducibility holds on the same machine and GPU driver.
 - Effects that accumulate state (`AfterimagePass`, physics simulations) do not survive seeking. Use closed-form functions of `frame` instead.
 - Rendering is verified on macOS (Apple Silicon) and, with software GL, in Linux CI (`VITHREE_GL=software` for machines without a GPU; it works, at several seconds per frame). Windows is untested: [reports welcome](https://github.com/dogukanerguner/vithree/issues/5).

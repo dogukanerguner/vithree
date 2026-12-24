@@ -1011,13 +1011,15 @@ export interface PromoTemplates {
   'before-after': true;
   /** A 3–5 second brand ident. `brand.logo`, `headline`, `tagline`, `for`. */
   'logo-sting': true;
+  carousel: true;
+  'feature-tour': true;
 }
 
 export type TemplateName = keyof PromoTemplates;
 /** `wide` 1920×1080 · `square` 1080×1080 · `portrait` 1080×1350 · `reel`, `story` 1080×1920. */
 export type FormatName = 'wide' | 'square' | 'portrait' | 'reel' | 'story';
-export type SceneType = 'hero' | 'feature' | 'text' | 'stat' | 'quote' | 'cta' | 'countdown' | 'compare' | 'logo';
-export type ProductKind = 'can' | 'bottle' | 'box' | 'phone' | 'image' | 'model';
+export type SceneType = 'hero' | 'feature' | 'text' | 'stat' | 'quote' | 'cta' | 'countdown' | 'compare' | 'logo' | 'slide' | 'step';
+export type ProductKind = 'can' | 'bottle' | 'box' | 'phone' | 'image' | 'video' | 'model';
 export type ShapeFamily = 'mixed' | 'balls' | 'rings' | 'gems' | 'soft' | 'blocks' | 'sharp' | 'loops' | 'toys';
 export type ShapeFinish = 'glossy' | 'matte' | 'metal' | 'candy';
 
@@ -1051,6 +1053,11 @@ export interface Brand {
   colors?: BrandColors;
   pattern?: PatternName | number | BrandPattern | false;
   typeface?: TypefaceSpec;
+  /** A kit in `films/brands/<kit>.json` to start from; fields written here win. */
+  kit?: string;
+  /** Added to a call to action that has no handle of its own. */
+  handle?: string;
+  url?: string;
 }
 
 /** One screen of a `phone` product. */
@@ -1065,9 +1072,61 @@ export interface PhoneScreen {
   items?: readonly (readonly [string, string])[];
   accent?: string;
   accent2?: string;
+  bg?: string;
+  /** A screenshot in `films/assets/`, cover-cropped. */
+  image?: string;
+  /** A screen recording in `films/assets/`, shown frame-accurately. */
+  video?: string;
+  /** Seconds into the clip to start from. */
+  start?: number;
+  /** `false` holds the last frame. Default `true`. */
+  loop?: boolean;
+  /** `false` hides the notch and home bar. */
+  chrome?: boolean;
 }
 
-export interface Product {
+/** Fields shared by anything that shows a picture or clip from `films/assets/`. */
+export interface MediaOptions {
+  image?: string;
+  video?: string;
+  loop?: boolean;
+  /** Treat a transparent image as a cut-out (automatic when it has transparency). */
+  cutout?: boolean;
+  /** Cut-out contact shadow: `false`, or its opacity 0…1. Default 0.7. */
+  shadow?: boolean | number;
+  /** Cut-out rim glow: `true` uses the accent colour. */
+  glow?: boolean | string;
+}
+
+/** One page of a `carousel`. */
+export interface CarouselItem extends MediaOptions {
+  product?: Product;
+  kicker?: string;
+  title?: string | readonly string[];
+  caption?: string;
+  body?: string;
+  for?: number;
+}
+
+/** One step of a `feature-tour`. */
+export interface TourStep {
+  title?: string | readonly string[];
+  body?: string;
+  /** A short label with a line to a point on the screen. */
+  callout?: string;
+  /** Where the callout points: `[x, y]`, each 0…1 from the top-left of the screen. */
+  at?: readonly [x: number, y: number];
+  side?: 'left' | 'right';
+  kicker?: string;
+  /** An index into `product.screens`, or a screen drawn inline. */
+  screen?: number | PhoneScreen;
+  image?: string;
+  video?: string;
+  loop?: boolean;
+  for?: number;
+}
+
+export interface Product extends MediaOptions {
   /** Default `'can'`. */
   kind?: ProductKind;
   label?: string;
@@ -1076,8 +1135,6 @@ export interface Product {
   accent?: string;
   /** Colour of the label text. */
   ink?: string;
-  /** `kind: 'image'`: a file in `films/assets/`. */
-  image?: string;
   /** `kind: 'model'`: your own glTF/GLB in `public/`. */
   url?: string;
   /** `kind: 'phone'`. */
@@ -1106,8 +1163,14 @@ export interface CompareSide {
 export type CountValue = number | string | readonly (string | number)[];
 
 /** One scene of an ad you structure yourself. Which fields matter depends on `type`. */
-export interface PromoScene {
+export interface PromoScene extends MediaOptions {
   type: SceneType;
+  /** `slide`. */
+  product?: Product;
+  caption?: string;
+  /** `step`. */
+  callout?: string;
+  side?: 'left' | 'right';
   /** Length in seconds; rounded to whole beats. */
   for?: number;
   kicker?: string;
@@ -1127,8 +1190,8 @@ export interface PromoScene {
   /** `cta`. */
   button?: string;
   handle?: string;
-  /** Phone screen to show. */
-  screen?: number;
+  /** Phone screen to show: an index into `product.screens`, or a screen drawn inline. */
+  screen?: number | PhoneScreen;
   /** `countdown`. */
   count?: CountValue;
   /** `countdown`: seconds per value. Default 1. */
@@ -1136,8 +1199,8 @@ export interface PromoScene {
   /** `compare`. */
   before?: CompareSide;
   after?: CompareSide;
-  /** `compare`: where the wipe starts, 0…1 through the scene. Default 0.5. */
-  at?: number;
+  /** `compare`: where the wipe starts, 0…1 through the scene. Default 0.5. `step`: the callout target `[x, y]`. */
+  at?: number | readonly [x: number, y: number];
   /** `logo`: a file in `films/assets/`. */
   logo?: string;
 }
@@ -1178,7 +1241,14 @@ export interface Promo {
   /** `[width, height]` instead of a format. */
   size?: readonly [width: number, height: number];
   fps?: number;
-  brand?: Brand;
+  /** An object, or the name of a kit in `films/brands/`. */
+  brand?: Brand | string;
+  /** `carousel`: 2 to 8 pages. */
+  items?: readonly CarouselItem[];
+  /** `feature-tour`: 2 to 6 steps. */
+  steps?: readonly TourStep[];
+  /** `carousel`: `false` hides the page dots. */
+  pager?: boolean;
   /** Leave it out for a text-only video. */
   product?: Product;
   /** Default `'upbeat'`; `false` is silence. */

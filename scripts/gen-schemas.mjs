@@ -1,0 +1,682 @@
+// Generates docs/screenplay.schema.json and docs/promo.schema.json. node gen-schemas.mjs <repo>
+import { writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+const repo = process.argv[2];
+const DRAFT = 'https://json-schema.org/draft/2020-12/schema';
+const str = (description) => ({ type: 'string', ...(description && { description }) });
+const num = (description) => ({ type: 'number', ...(description && { description }) });
+const bool = (description) => ({ type: 'boolean', ...(description && { description }) });
+const color = (description) => ({ type: 'string', description: description ?? 'A CSS colour, e.g. "#ff6a13".' });
+const seed = (description) => ({ type: ['string', 'number'], ...(description && { description }) });
+
+// ── Vocabularies (checked against the source by scripts/check-schemas.mjs) ──
+const ACTIONS = ['say', 'walk', 'run', 'look', 'mood', 'jump', 'hop', 'wave', 'nod', 'shake', 'bow', 'spin', 'cheer', 'surprise', 'sad', 'dance', 'emote', 'show', 'hide', 'hold', 'give', 'drop', 'throw', 'sit', 'stand', 'point', 'hug', 'sleep', 'pause', 'clap', 'laugh', 'think', 'shrug', 'fall', 'shiver', 'facepalm', 'eat', 'sound', 'bark', 'meow', 'purr', 'growl', 'moo', 'oink', 'squeak', 'baa', 'chirp'];
+const CRIES = ['bark', 'oink', 'squeak', 'chirp', 'meow', 'moo', 'baa', 'purr', 'growl'];
+const NEEDS_ARG = ['say', 'walk', 'run', 'mood', 'hold', 'give', 'drop', 'throw', 'hug'];
+const SHOTS = ['wide', 'high', 'two', 'full', 'medium', 'close', 'low', 'over'];
+const SFX = ['sparkle', 'pop', 'impact', 'whoosh', 'thud', 'boing', 'step', 'clap', 'slide', 'bark', 'meow', 'purr', 'growl', 'moo', 'oink', 'squeak', 'baa', 'chirp', 'munch'];
+const VIA = ['fade', 'glitch', 'zoom'];
+const MOODS = ['normal', 'happy', 'sad', 'wow', 'angry'];
+const MUSIC = ['playful', 'gentle', 'upbeat', 'sad', 'tense'];
+const WAVES = ['sine', 'triangle', 'square', 'sawtooth'];
+const SETS = ['meadow', 'night', 'studio', 'starry-night', 'great-wave', 'composition', 'gold-leaf', 'water-lilies', 'world', 'beach'];
+const LOOKS = ['starry-night', 'great-wave', 'composition', 'gold-leaf', 'water-lilies'];
+const KINDS = ['robot', 'critter', 'blob', 'kid', 'bird', 'creature', 'dog', 'cat', 'animal', 'model', 'ball', 'gift', 'balloon', 'umbrella', 'sign'];
+const SPECIES = ['fox', 'bunny', 'pig', 'sheep', 'bear', 'cow', 'mouse', 'deer'];
+const MODELS = ['robot', 'fox'];
+const TYPEFACES = ['inter', 'bebas', 'anton', 'archivo', 'dm-serif', 'abril', 'righteous', 'fredoka', 'baloo', 'grotesk', 'syne', 'unbounded', 'bungee', 'pacifico', 'lilita', 'rubik', 'oswald', 'caveat', 'pixel', 'slab', 'playfair', 'fraunces', 'cinzel', 'cormorant', 'zen'];
+const FURNITURE = ['plant', 'lamp', 'shelf', 'sofa', 'table', 'blocks', 'stool'];
+const WALLART = ['frames', 'window', 'clock', 'bunting', 'shelfWall', 'mirror'];
+const FLORA = ['round', 'pine', 'palm', 'cypress', 'cube', 'birch', 'bare', 'shroom', 'cactus', 'crystal'];
+const COVER = ['flower', 'rock', 'tuft', 'bush', 'mushroom', 'stump', 'shell', 'starfish', 'pebble', 'castle'];
+const CLIMATES = ['grass', 'teal', 'sand', 'snow', 'autumn', 'candy', 'moss', 'lava', 'lilac'];
+const TIMES = ['day', 'dusk', 'night', 'dawn'];
+const HORIZONS = ['hills', 'mountains', 'dunes', 'mesas', 'none'];
+const WEATHER = ['rain', 'snow', 'leaves', 'petals'];
+const SET_PROPS = ['tree', 'rock', 'mushroom', 'flower', 'bush'];
+const TEMPLATES = ['product-launch', 'reel', 'app-promo', 'testimonial', 'event', 'sale', 'countdown', 'before-after', 'logo-sting', 'carousel', 'feature-tour'];
+const SCENE_TYPES = ['hero', 'feature', 'text', 'stat', 'quote', 'cta', 'countdown', 'compare', 'logo', 'slide', 'step'];
+const FORMATS = ['wide', 'square', 'portrait', 'reel', 'story'];
+const PRODUCTS = ['can', 'bottle', 'box', 'phone', 'image', 'video', 'model'];
+const SHAPE_FAMILY = ['mixed', 'balls', 'rings', 'gems', 'soft', 'blocks', 'sharp', 'loops', 'toys'];
+const SHAPE_FINISH = ['glossy', 'matte', 'metal', 'candy'];
+
+const typefaceText = `One of ${TYPEFACES.join(', ')}; or any other word or number as a seed that picks one.`;
+
+// ── Shared: pattern ──
+const pattern = {
+  description: 'A seamless pattern. A name ("kilim", "hero:topography", "geo:hexagons", "icon:star,heart"), a number (a seed that picks everything), or an object. See docs/patterns.md.',
+  oneOf: [
+    { type: 'string' },
+    { type: 'number' },
+    {
+      type: 'object',
+      properties: {
+        use: seed('"<family>:<name>" or a bare name. Families: make (built-in generators), hero (Hero Patterns), geo (GeoPattern), icon (Phosphor icons, comma-separated). A number is a seed that picks everything.'),
+        seed: seed('Another seed, another variation of the same pattern.'),
+        colors: { type: 'array', items: { type: 'string' }, description: '[background, colour, colour, …]' },
+        palette: seed('"chromotome:<name>", "nice:<index>", "wada:<index>", "riso:<seed>" or a number.'),
+        background: color('Background colour; overrides the first of `colors` or the palette background.'),
+        contrast: num('0…1: how far the colours stand out from the background.'),
+        scale: num('Width of one tile in scene units.'),
+        n: num('Motifs across one tile.'),
+        rows: num('Rows per tile, for generators that have them (chevron, bricks, basket, waves).'),
+        size: num('Texture size in pixels (default 1024).'),
+        opacity: num('hero and geo families: strength of the printed motif.'),
+        text: str('geo family: the text the pattern is generated from (default: the seed).'),
+        weight: { enum: ['fill', 'regular', 'duotone'], description: 'icon family: icon weight.' },
+        layout: { enum: ['grid', 'brick', 'toss'], description: 'icon family: how the icons are laid out.' },
+        rotate: num('icon family: rotation in degrees (grid and brick layouts).'),
+        fill: num('icon family: icon size as a fraction of its cell.'),
+      },
+    },
+  ],
+};
+
+// ── Screenplay ──
+const point = { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2, description: '[x, z] on the ground.' };
+const target = {
+  description: 'Where to face: a cast member, "camera", a point [x, z], or an angle in radians (0 faces the camera).',
+  anyOf: [{ type: 'string' }, { type: 'number' }, { $ref: '#/$defs/point' }],
+};
+const hold = { type: 'object', properties: { for: num('Length in seconds.') } };
+const cry = {
+  description: 'A number repeats a short sound (1 to 12). { "for": seconds } stretches purr and growl.',
+  anyOf: [
+    { type: 'integer', minimum: 1, maximum: 12 },
+    { type: 'object', properties: { times: { type: 'integer', minimum: 1, maximum: 12 }, for: num('purr, growl: length in seconds.'), pitch: num('Pitch factor (1 = the species\' own).') }, additionalProperties: false },
+  ],
+};
+const argOf = {
+  say: { description: 'The line, or { text, to }.', anyOf: [{ type: 'string' }, { $ref: '#/$defs/line' }] },
+  walk: { $ref: '#/$defs/move' },
+  run: { $ref: '#/$defs/move' },
+  look: { $ref: '#/$defs/target' },
+  point: { $ref: '#/$defs/target' },
+  mood: { enum: MOODS },
+  jump: { description: 'Height in scene units, or { height, for }.', anyOf: [{ type: 'number' }, { type: 'object', properties: { height: num(), for: num() }, additionalProperties: false }] },
+  hop: { description: 'Height in scene units, or { height, for }.', anyOf: [{ type: 'number' }, { type: 'object', properties: { height: num(), for: num() }, additionalProperties: false }] },
+  emote: { description: 'The symbol in the bubble ("!", "?", "♥", "♪" …), or { char, for }.', anyOf: [{ type: 'string' }, { type: 'object', properties: { char: str(), for: num() }, additionalProperties: false }] },
+  hold: str('The prop to pick up (a cast member with a prop kind).'),
+  drop: str('The prop to put down.'),
+  hug: str('The cast member to hug.'),
+  give: { type: 'object', required: ['prop', 'to'], properties: { prop: str('The prop to hand over.'), to: str('The cast member who receives it.') }, additionalProperties: false },
+  throw: { type: 'object', required: ['prop', 'to'], properties: { prop: str('The prop to throw.'), to: str('The cast member who catches it.'), arc: num('Height of the arc (default 1.3).') }, additionalProperties: false },
+  fall: { description: 'Which way to fall. Without it the character falls away from the others.', anyOf: [{ enum: ['left', 'right', 'back'] }, { $ref: '#/$defs/hold' }] },
+  eat: { type: 'object', properties: { for: num('Length in seconds (default 2.4).'), finish: bool('The held prop disappears at the end. Needs a held prop.') }, additionalProperties: false },
+  sound: {
+    description: 'Which sound; without it the species\' own (dog bark, cat meow, cow moo…; a bird chirps). A number repeats it.',
+    anyOf: [{ enum: CRIES }, { type: 'integer', minimum: 1, maximum: 12 }, { type: 'object', properties: { name: { enum: CRIES }, times: { type: 'integer', minimum: 1, maximum: 12 }, for: num('purr, growl: length in seconds.'), pitch: num() }, additionalProperties: false }],
+  },
+};
+for (const c of CRIES) argOf[c] = { $ref: '#/$defs/cry' };
+for (const a of ACTIONS) if (!argOf[a] && !['show', 'hide', 'sit', 'stand'].includes(a)) argOf[a] = { $ref: '#/$defs/hold' };
+
+const action = {
+  description: 'An action: "name" or ["name", argument]. say takes the line as text, or { "text": …, "to": actor | "camera" }. walk and run take { "to": [x, z] }. Timed actions take { "for": seconds }. Animal sounds: "sound" picks the species\' own, or name one (bark, meow, purr, growl, moo, oink, squeak, baa, chirp); a number repeats short ones (["bark", 3]). eat takes { for, finish }.',
+  oneOf: [
+    { enum: ACTIONS.filter((a) => !NEEDS_ARG.includes(a)), description: 'Actions that work without an argument.' },
+    {
+      type: 'array', minItems: 1, maxItems: 2,
+      prefixItems: [{ enum: ACTIONS }, { description: "The action's argument." }],
+      allOf: [
+        { if: { prefixItems: [{ enum: NEEDS_ARG }] }, then: { minItems: 2 } },
+        ...Object.entries(
+          // group actions that share an argument shape
+          Object.entries(argOf).reduce((m, [a, s]) => { const k = JSON.stringify(s); (m[k] ??= []).push(a); return m; }, {}),
+        ).map(([k, names]) => ({ if: { prefixItems: [names.length === 1 ? { const: names[0] } : { enum: names }] }, then: { prefixItems: [true, JSON.parse(k)] } })),
+      ],
+    },
+  ],
+};
+
+const shot = {
+  description: 'Camera set-up: "type" or "type:actor,actor". Types: wide, high, two, full, medium, close, low, over (over:a,b looks past a\'s shoulder at b). The object form adds az, elev, fov, zoom, orbit, push, side.',
+  oneOf: [
+    { type: 'string', pattern: `^(${SHOTS.join('|')})(:[^:,]+(,[^:,]+)*)?$` },
+    {
+      type: 'object',
+      properties: {
+        type: { enum: SHOTS, description: 'Default: full.' },
+        on: { description: 'Who is in frame: a name or a list of names. Default: everyone visible.', anyOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' } }] },
+        az: num('Camera angle around the subject, in degrees (0 = straight on).'),
+        elev: num('Camera elevation in degrees.'),
+        fov: num('Field of view in degrees.'),
+        zoom: num('Distance factor: above 1 pulls the camera back, below 1 pushes in.'),
+        orbit: num('Degrees the camera travels around the subject during the shot.'),
+        push: num('How far the camera moves in during the shot, as a fraction of its distance (default 0.045).'),
+        side: { enum: ['left', 'right'], description: 'over shots: which shoulder.' },
+        pad: num('Group shots: margin around the group, in scene units.'),
+        fill: num('Group shots: frame height as a multiple of the tallest character.'),
+      },
+      additionalProperties: false,
+    },
+  ],
+};
+
+const step = {
+  type: 'object',
+  description: 'One beat of the script. Keys are step options or cast names; a cast name carries that member\'s action.',
+  properties: {
+    shot: { $ref: '#/$defs/shot' },
+    via: { enum: VIA, description: 'Transition into this shot.' },
+    title: str('A title at the top centre. Lasts `for` seconds (default 2.6).'),
+    sub: str('A smaller line under the title.'),
+    narrate: {
+      description: 'A line spoken by the narrator, not by a character: its own voice, an italic subtitle without a speaker tag, and nobody turns to listen. The step waits for the line. Works with actions in the same step; a line spoken in the same step is shown on a second subtitle row.',
+      oneOf: [{ type: 'string' }, { type: 'object', required: ['text'], properties: { text: { type: 'string' } }, additionalProperties: false }],
+    },
+    card: {
+      description: 'A full-screen card that covers the set: a chapter break such as "LATER THAT DAY". Fades in at the start of the step and out as the next one begins, so a shot change on the next step is hidden. A string is the title.',
+      oneOf: [
+        { type: 'string' },
+        {
+          type: 'object',
+          properties: {
+            title: { type: 'string' }, sub: { type: 'string' },
+            color: color("Background colour. Defaults to the design's dark colour, or deep navy."),
+            ink: color('Text colour. Defaults to white or dark, whichever reads on the background.'),
+            for: num('Seconds on screen (default 2.6, or the step\'s "for").'),
+          },
+          anyOf: [{ required: ['title'] }, { required: ['sub'] }],
+          additionalProperties: false,
+        },
+      ],
+    },
+    for: num('Force the step length, in seconds.'),
+    gap: num('Pause after the step, in seconds.'),
+    sfx: { enum: SFX, description: 'A sound at the start of the step, with nobody acting it out.' },
+    mark: str('Names this moment. It has no effect on the picture; a JavaScript film reads the time in audio(band, { marks }), and the studio shows it on the timeline.'),
+    shake: { description: 'Shake the camera at the start of the step: true, or a strength (1 is the default).', type: ['boolean', 'number'] },
+    note: str('Ignored; a comment for humans.'),
+  },
+  additionalProperties: { $ref: '#/$defs/action' },
+};
+
+const voice = {
+  type: 'object',
+  description: 'The voice. Synthesized by default; animals get a timbre from their species (a mouse is high, a bear is low). `eleven` and `say` choose the voice `vithree voice` records with.',
+  properties: {
+    pitch: num('Base pitch in Hz (default 460; robots 250).'),
+    rate: num('Letters per second (default 12).'),
+    wave: { enum: WAVES },
+    gain: num('Volume of the synthesized voice.'),
+    spread: num('How far the pitch wanders from letter to letter, in semitones (default 7).'),
+    formant: num('Scales the vowel band: below 1 sounds bigger, above 1 smaller.'),
+    level: num('Volume of a recorded voice (default 1).'),
+    eleven: str('`vithree voice`: an ElevenLabs voice id, or part of a voice name.'),
+    say: str('`vithree voice --provider say`: a macOS voice name.'),
+  },
+  additionalProperties: false,
+};
+
+const member = {
+  type: 'object',
+  description: 'A cast member: a character or a prop.',
+  properties: {
+    kind: { enum: KINDS, description: 'Characters: robot (default), critter, blob, kid, bird, creature (invented from `seed`), dog, cat, animal (see `species`), model (a rigged glTF). Props: ball, gift, balloon, umbrella, sign.' },
+    at: { ...point, description: '[x, z] on the ground. The camera looks from +z; x is screen-right.' },
+    facing: num('Starting direction in radians (0 faces the camera).'),
+    mood: { enum: MOODS },
+    hidden: bool('Starts off stage; bring on with the show action.'),
+    heldBy: { type: ['string', 'null'], description: 'Props: the cast member who holds it from the start.' },
+    scale: num('Size factor (default 1).'),
+    color: color('Body colour (a kid\'s shirt, an animal\'s coat, a prop\'s main colour). Also the default colour of the subtitle name tag.'),
+    accent: color('Second colour: ears, toppers, accessories, a prop\'s trim.'),
+    pattern: { $ref: '#/$defs/pattern', description: 'Fabric: the body (and sleeves) or the prop\'s surface is covered with a pattern. Without colours it uses `color` and `accent`.' },
+    seed: seed('Another individual of the same kind: proportions, face, ears, tail, nose, hair and accessories are generated from the seed. Fields you write win.'),
+    label: str('Name on the subtitle tag (default: the cast key in capitals).'),
+    labelColor: color('Colour of the subtitle name tag.'),
+    voice,
+    headColor: color('Head colour.'),
+    skin: color('Skin colour of a kid (same as headColor).'),
+    limbColor: color('Arms and legs (a kid\'s trousers).'),
+    eye: color('Eye colour on a robot\'s screen face.'),
+    ears: { enum: ['none', 'bolts', 'bunny', 'bear', 'human', 'cat', 'horns', 'round', 'floppy'], description: 'bolts and human are for two-legged kinds only.' },
+    hair: { enum: ['short', 'bob', 'long', 'spiky', 'bun', 'pigtails', 'none'], description: "Hair for ball-headed kinds; kids have 'short' by default." },
+    hairColor: color(),
+    hat: { enum: ['cap', 'party', 'beanie', 'crown', 'top'], description: 'A hat for any character kind; replaces the antenna, sprout or tuft.' },
+    hatColor: color(),
+    tail: { enum: ['none', 'ball', 'stub', 'long', 'fluffy', 'curl'], description: 'curl is for dog, cat and animal only.' },
+    nose: { enum: ['none', 'button', 'big', 'triangle'], description: 'Two-legged kinds with a ball head.' },
+    topper: { enum: ['none', 'antenna', 'twin', 'sprout', 'tuft'], description: 'Two-legged kinds: what sits on the head.' },
+    body: { enum: ['capsule', 'box'], description: 'Two-legged kinds: torso shape.' },
+    belly: bool('A light chest and belly patch.'),
+    accessories: { type: 'array', items: { enum: ['glasses', 'scarf', 'bowtie', 'backpack', 'collar'] } },
+    build: { type: 'object', description: 'Advanced: proportions that override the kind\'s (and the seed\'s), e.g. { "legLen": 0.4, "bodyR": 0.3 }. Two-legged: bodyR, bodyH, legLen, armLen, headR, bodyScale, headScale, headBox. Four-legged: bodyR, bodyLen, legLen, legR, headR, earSize, tailLen, headScale.' },
+    faceStyle: {
+      type: 'object', description: 'Advanced: face details that override the seed\'s.',
+      properties: { gap: num('Distance between the eyes (1 = default).'), size: num('Eye size (1 = default).'), shape: { enum: ['oval', 'round', 'tall', 'dot'] }, cheeks: bool(), lashes: bool(), freckles: bool(), brows: bool(), square: bool('Robots: square eyes.'), cheekColor: color() },
+    },
+    species: { enum: SPECIES, description: 'kind: animal — which animal. Without it the seed picks one.' },
+    snout: { enum: ['none', 'short', 'long', 'wide', 'pig'], description: 'kind: dog, cat, animal — the muzzle; its jaw opens when the character speaks.' },
+    markings: { enum: ['none', 'socks', 'patch', 'mask', 'spots', 'wool'], description: 'kind: dog, cat, animal — coat markings (markColor).' },
+    bellyColor: color('kind: dog, cat, animal — muzzle, chest, belly and tail tip.'),
+    markColor: color('kind: dog, cat, animal — colour of the markings.'),
+    earColor: color('kind: dog, cat, animal.'),
+    pawColor: color('kind: dog, cat, animal.'),
+    snoutColor: color('kind: dog, cat, animal.'),
+    tailColor: color('kind: dog, cat, animal.'),
+    horns: bool('kind: dog, cat, animal — small horns as well as ears.'),
+    whiskers: bool('kind: dog, cat, animal.'),
+    collar: bool('kind: dog, cat, animal — a collar in the accent colour (dogs and cats wear one by default).'),
+    wag: num('kind: dog, cat, animal — how much the tail wags (dog 1, cat 0.3).'),
+    model: { enum: MODELS, description: 'kind: model — a bundled rigged glTF character.' },
+    url: str('kind: model — your own glTF/GLB in public/, e.g. "/models/hero.glb". Needs `clips`.'),
+    clips: { type: 'object', description: 'kind: model — which animation clip plays for idle, walk, run and each action, e.g. { "idle": "Idle", "walk": "Walking", "wave": "Wave" }.', additionalProperties: { type: 'string' } },
+    moods: { type: 'object', description: 'kind: model — which morph target shows each mood, e.g. { "sad": "Sad", "wow": "Surprised" }.', additionalProperties: { type: 'string' } },
+    height: num('kind: model — height in scene units.'),
+    text: str('kind: sign — the text on the board; "\\n" starts a new line (three lines at most).'),
+    ink: color('kind: sign — text colour (default white).'),
+  },
+  additionalProperties: false,
+};
+
+const weather = {
+  description: 'Falling weather: rain, snow, leaves or petals, or { type, amount, wind, color, size, dim }.',
+  anyOf: [
+    { enum: WEATHER },
+    {
+      type: 'object', required: ['type'],
+      properties: { type: { enum: WEATHER }, amount: num('Density factor (default 1).'), wind: num('Sideways drift.'), color: color(), size: num('Size factor (default 1).'), dim: bool('rain: false keeps the light as bright as on a dry day.') },
+      additionalProperties: false,
+    },
+  ],
+};
+const triple = (description) => ({ type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3, description });
+const set = {
+  description: 'Where the scene plays: a preset name, or { preset, …options }.',
+  oneOf: [
+    { enum: SETS },
+    {
+      type: 'object',
+      properties: {
+        preset: { enum: SETS, description: 'Default: meadow. world is an outdoor place generated from `seed`; beach is a world pinned to sand, palms and a sea.' },
+        seed: seed('Varies the decor. For world, beach and furnish: which generated place or room.'),
+        props: {
+          type: 'array', description: 'Extra decor at fixed places.',
+          items: { type: 'object', required: ['type', 'at'], properties: { type: { enum: SET_PROPS }, at: { $ref: '#/$defs/point' }, scale: { type: 'number' } }, additionalProperties: false },
+        },
+        weather,
+        light: { enum: ['morning', 'noon', 'sunset'], description: 'water-lilies only: time of day.' },
+        floor: { $ref: '#/$defs/pattern', description: 'A patterned floor.' },
+        wall: { $ref: '#/$defs/pattern', description: 'A patterned back wall and side walls: the set becomes a room.' },
+        wallZ: num('Advanced: z of the back wall (default -7.5).'),
+        wallX: num('Advanced: half the width of the room (default 20).'),
+        backdrop: color('Backdrop colour: the floor fades into it and there is no horizon.'),
+        furnish: {
+          description: 'Furnish a room from a seed: plants, lamps, shelves, sofas, wall art, a rug. true, a seed, or an object that chooses the pieces.',
+          anyOf: [
+            { type: ['boolean', 'number', 'string'] },
+            {
+              type: 'object',
+              properties: {
+                seed: seed(), palette: seed('Palette for the furniture.'),
+                items: { type: 'array', items: { enum: FURNITURE }, description: 'Furniture along the back wall, in order.' },
+                art: { type: 'array', items: { enum: WALLART }, description: 'What may hang on the wall.' },
+                rug: { description: 'false: no rug; true: always a rug; an object is a pattern for it.', anyOf: [{ type: 'boolean' }, { type: 'object' }] },
+                wallZ: num(),
+              },
+              additionalProperties: false,
+            },
+          ],
+        },
+        palette: { description: 'world and beach: derive ground and foliage colours from a palette. With furnish: the furniture colours (a palette or a list of colours).', anyOf: [{ type: ['string', 'number'] }, { type: 'array', items: { type: 'string' } }] },
+        time: { enum: TIMES, description: 'world and beach only.' },
+        climate: { enum: CLIMATES, description: 'world only: ground and foliage colours.' },
+        trees: { type: 'array', description: 'world and beach: tree kinds. meadow and night: foliage colours.', items: { type: 'string' } },
+        cover: { type: 'array', items: { enum: COVER }, description: 'world and beach: small ground cover.' },
+        horizon: { enum: HORIZONS, description: 'world and beach only.' },
+        houses: { type: 'integer', minimum: 0, description: 'world and beach only.' },
+        density: num('world and beach: how densely trees and ground cover are planted (about 0.5 to 1.3).'),
+        sea: bool('world: a shore with a sea behind the play area (beach turns it on).'),
+        ground: { type: 'array', items: { type: 'string' }, minItems: 3, maxItems: 3, description: 'Advanced: three ground colours.' },
+        skyTop: triple('Advanced: sky colour at the top, [r, g, b] in 0…1.'),
+        skyBottom: triple('Advanced: sky colour at the horizon, [r, g, b] in 0…1.'),
+        glow: triple('Advanced: horizon glow, [r, g, b] in 0…1.'),
+        stars: num('Advanced: star brightness (0 = none).'),
+        clouds: { type: 'integer', minimum: 0, description: 'Advanced: number of clouds.' },
+        hills: { type: ['string', 'null'], description: 'Advanced: colour of the far hills; null removes them.' },
+        moon: bool('Advanced: a moon in the sky.'),
+        fireflies: { type: 'integer', minimum: 0, description: 'Advanced: number of fireflies.' },
+        fog: { type: 'array', minItems: 3, maxItems: 3, description: 'Advanced: [colour, near, far].' },
+        hemi: { type: 'array', minItems: 3, maxItems: 3, description: 'Advanced: ambient light, [sky colour, ground colour, intensity].' },
+        sun: { type: 'array', minItems: 3, maxItems: 3, description: 'Advanced: key light, [colour, intensity, [x, y, z]].' },
+        rim: { type: 'array', minItems: 2, maxItems: 2, description: 'Advanced: back light, [colour, intensity].' },
+      },
+      allOf: [{ if: { properties: { preset: { enum: ['world', 'beach'] } }, required: ['preset'] }, then: { properties: { trees: { items: { enum: FLORA } } } } }],
+      additionalProperties: false,
+    },
+  ],
+};
+
+const design = {
+  description: 'One seed for a whole art direction: a furnished, patterned room or a generated outdoor world, palette, title typeface, and for each cast member a generated build, colour and fabric. Any word or number; the same seed always gives the same film world. Anything you set by hand wins. An object pins parts: { seed, place, palette, wall, floor, people }. false turns it off.',
+  oneOf: [
+    { type: ['string', 'number', 'boolean'] },
+    {
+      type: 'object',
+      properties: {
+        seed: seed(),
+        palette: seed('"chromotome:<name>", "nice:<index>", "wada:<index>", "riso:<seed>" or a number.'),
+        wall: { $ref: '#/$defs/pattern' },
+        floor: { $ref: '#/$defs/pattern' },
+        place: { enum: ['room', 'world'], description: 'A furnished room or a generated outdoor world. Chosen by the seed when absent.' },
+        people: bool('false keeps the stock builds of the cast (no generated proportions, faces and accessories).'),
+      },
+      additionalProperties: false,
+    },
+  ],
+};
+const musicStyle = { enum: [...MUSIC, false] };
+const scene = {
+  type: 'object', required: ['script'],
+  properties: {
+    set: { $ref: '#/$defs/set' },
+    script: { type: 'array', items: { $ref: '#/$defs/step' } },
+    via: { enum: VIA, description: 'Transition into this scene (default fade).' },
+    cast: {
+      type: 'object', description: 'Where each cast member starts in this scene: any cast field ({ at, facing, mood, hidden, … }). false leaves the member out of the scene.',
+      additionalProperties: { oneOf: [{ const: false }, { $ref: '#/$defs/member' }] },
+    },
+    design: { $ref: '#/$defs/design', description: 'This scene\'s own design: room or world, colours and fabrics. The cast keep the builds of the film\'s design.' },
+    music: {
+      description: "The score's style for this scene; false is silence. Scenes without it play the film's style. The change lands on the nearest bar line. Needs the built-in score (not a music file).",
+      oneOf: [musicStyle, { type: 'object', required: ['style'], properties: { style: { enum: MUSIC } }, additionalProperties: false }],
+    },
+    lead: num('Seconds before the first step of the scene (default 0.25; 0.3 for the first scene).'),
+    tail: num('Seconds after the last step of the scene (default 0.3). The last scene uses the film\'s `tail`.'),
+  },
+  additionalProperties: false,
+};
+
+const screenplay = {
+  $schema: DRAFT,
+  title: 'vithree screenplay',
+  description: 'A cartoon for film(): a cast, a set and a script. Put it in films/<id>.json. Either `script` (one scene) or `scenes`. See docs/screenplay.md.',
+  type: 'object',
+  required: ['cast'],
+  anyOf: [{ required: ['script'] }, { required: ['scenes'] }],
+  properties: {
+    $schema: { type: 'string' },
+    id: str('Composition id. Default: the file name.'),
+    size: { type: 'array', items: { type: 'integer' }, minItems: 2, maxItems: 2, description: '[width, height] in pixels (default [1920, 1080]). [1080, 1920] for vertical.' },
+    fps: { type: 'integer', description: 'Frames per second (default 30).' },
+    set: { $ref: '#/$defs/set' },
+    look: { enum: LOOKS, description: 'A painter-inspired art direction: brushwork or paper texture, typography and finish. Picks the set of the same name unless `set` says otherwise.' },
+    design: { $ref: '#/$defs/design' },
+    typeface: { description: `Title and text typeface. ${typefaceText} A design picks one when absent.`, type: ['string', 'number'], examples: TYPEFACES },
+    cast: { type: 'object', description: 'Name → cast member. The names are the keys used in steps.', additionalProperties: { $ref: '#/$defs/member' } },
+    script: { type: 'array', items: { $ref: '#/$defs/step' } },
+    scenes: { type: 'array', description: 'Several places in one film; the cast is shared.', items: { $ref: '#/$defs/scene' } },
+    music: {
+      description: 'The built-in score: a style name, false for silence, or { style, bpm, level, duck }. Or a track from films/music/: { file, bpm, level, offset, duck }. A scene can switch the style with its own "music".',
+      oneOf: [
+        musicStyle,
+        {
+          type: 'object',
+          properties: {
+            style: { enum: MUSIC },
+            file: str('A file in films/music/. Loops if shorter than the film, fades out at the end.'),
+            bpm: num('Tempo (default 112). dance follows it. For a file, `vithree tempo <file>` measures it.'),
+            level: num('Volume (default 0.55 for the score, 0.5 for a file).'),
+            offset: num('file: seconds to skip at the start of the track.'),
+            duck: num('How loud the music stays under speech and animal sounds, 0…1 (default 0.4; 1 leaves it untouched).'),
+          },
+          additionalProperties: false,
+        },
+      ],
+    },
+    narrator: {
+      type: 'object',
+      description: 'The voice of "narrate" lines: a storyteller nobody on stage looks at. Lower and slower than the cast by default.',
+      properties: {
+        pitch: num('Base pitch in Hz (default 225).'),
+        rate: num('Letters per second (default 10.5).'),
+        wave: { enum: WAVES },
+        gain: num('Volume of the synthesized narrator (default 0.36).'),
+        spread: num('How far the pitch wanders from letter to letter, in semitones (default 4).'),
+        formant: num('Scales the vowel band: below 1 sounds bigger, above 1 smaller (default 0.8).'),
+        label: str('Speaker tag on the subtitle, e.g. "NARRATOR". None by default.'),
+        labelColor: color('Colour of the speaker tag.'),
+        color: color('Subtitle text colour.'),
+        level: num('Volume of a recorded narrator.'),
+        eleven: str('`vithree voice`: an ElevenLabs voice id, or part of a voice name.'),
+      },
+      additionalProperties: false,
+    },
+    voices: { description: 'Recorded voices from films/voices/<id>/ are used when present. false forces the synthesized voice; another film\'s id reuses its recordings (e.g. for a vertical cut).', type: ['boolean', 'string'] },
+    subtitles: bool('false hides the subtitles (default true).'),
+    gaze: bool('Automatic gaze (default true): a speaker turns to whoever they are talking to, listeners turn to the speaker, and a line with nobody to talk to is said to the camera, following it as it moves. false keeps only explicit look, point and hug.'),
+    dof: { description: 'Depth of field: in close, medium and over-the-shoulder shots the background goes soft. true, or a number to scale the blur (1 = default).', type: ['boolean', 'number'] },
+    titleScrim: bool('false removes the soft band drawn behind titles (default true).'),
+    lead: num('Seconds before the first step (default 0.3).'),
+    tail: num('Seconds after the last step (default 1.2).'),
+    peak: num('The finished mix is scaled so that its loudest sample reaches this level, 0…1 (default 0.7).'),
+    sfxLevel: num('Volume of the sound effects (default 0.5).'),
+  },
+  additionalProperties: false,
+  $defs: {
+    point, target, hold, cry,
+    move: {
+      type: 'object', required: ['to'],
+      properties: { to: { $ref: '#/$defs/point' }, for: num('Seconds the move takes; without it the distance sets it.'), then: { $ref: '#/$defs/target', description: 'Where to face on arrival (default: the camera).' } },
+      additionalProperties: false,
+    },
+    line: {
+      type: 'object', required: ['text'],
+      properties: {
+        text: str('The line.'),
+        to: str('Who the line is said to: a cast member, or "camera" to talk straight into the lens (the speaker follows the camera as it moves). Without it the listener is the previous or next speaker, else the nearest character, else the camera.'),
+      },
+      additionalProperties: false,
+    },
+    action, shot, step, member, set, design, scene, pattern,
+  },
+};
+
+// ── Promo ──
+const text = { oneOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' } }] };
+const side = (which) => ({
+  type: 'object',
+  description: `before-after: the '${which}' state. Give image on both sides or on neither.`,
+  properties: {
+    label: str(`Small heading; default "${which === 'before' ? 'Before' : 'After'}".`),
+    title: { ...text, description: 'A string is wrapped; a list is shown line by line.' },
+    body: str(),
+    image: str("A file in films/assets/. The two images are shown as one card and the 'after' image wipes over the 'before' one."),
+    screen: { type: 'integer', minimum: 0, description: 'Phone products: the screen to show in this state.' },
+  },
+  additionalProperties: false,
+});
+const count = { oneOf: [{ type: 'integer', minimum: 1, maximum: 20 }, { type: 'string' }, { type: 'array', minItems: 1, items: { type: ['string', 'number'] } }] };
+const sceneFields = {
+  for: num('Length in seconds; rounded to whole beats.'),
+  kicker: str('Small heading above.'),
+  title: { ...text, description: 'A string is wrapped; a list is shown line by line.' },
+  tagline: str('hero, logo: a line under the title.'),
+  body: str(),
+  lines: { type: 'array', items: { type: 'string' }, description: 'text scene: big lines, alternately in the text and the accent colour.' },
+  value: { type: ['string', 'number'], description: 'stat scene: the big figure.' },
+  label: str('stat, countdown: a line under the figure.'),
+  quote: str(), author: str(), role: str(),
+  stars: { type: 'integer', minimum: 0, description: 'quote scene: star rating.' },
+  button: str(), handle: str('A handle or URL under the button.'),
+  screen: { description: 'Phone products: which screen to show. An index into product.screens, or a screen written here ({ "title": …, "value": … }, { "image": … } or { "video": … }).', oneOf: [{ type: 'integer', minimum: 0 }, { $ref: '#/$defs/screen' }] },
+};
+const mediaFields = {
+  image: str('A file in films/assets/. A picture with a transparent background stands as a cut-out with a ground shadow; any other is a rounded card.'),
+  video: str('A video file in films/assets/ (mp4 with H.264 is the safe choice). It is sought by frame number, so it renders exactly.'),
+  loop: { type: 'boolean', description: 'video: start again at the end (default true); false holds the last frame.' },
+  cutout: { type: 'boolean', description: 'image: force the cut-out look on or off. Default: on when more than 6% of the picture is transparent.' },
+  shadow: { type: ['boolean', 'number'], description: 'Cut-out images: the ground shadow. false removes it, a number sets its strength (default 0.7).' },
+  glow: { type: ['boolean', 'string'], description: 'Cut-out images: a soft rim of light behind the object. true uses the accent colour, a string is a colour.' },
+};
+const slideFields = {
+  kicker: str('Small heading above.'), title: null, caption: str('The line under the title (`body` works too).'), body: str(),
+  image: mediaFields.image, video: mediaFields.video, loop: mediaFields.loop, cutout: mediaFields.cutout, shadow: mediaFields.shadow, glow: mediaFields.glow,
+  product: { $ref: '#/properties/product', description: 'A 3D product on this page instead of an image or a video.' },
+  for: null,
+};
+const stepFields = {
+  kicker: str('Small heading above. feature-tour writes "Step 01 / 03" here.'), title: null, body: str(),
+  callout: str('A short label that points at a place on the phone screen.'),
+  at: { type: 'array', items: { type: 'number', minimum: 0, maximum: 1 }, minItems: 2, maxItems: 2, description: 'Where the callout points: [x, y] on the screen, 0…1, [0, 0] is the top-left corner. Default: three places in turn down the middle.' },
+  side: { enum: ['left', 'right'], description: 'Which side of the phone the callout label sits on (default right).' },
+  screen: null,
+  video: str('This step\'s phone screen: a video in films/assets/.'), image: str('This step\'s phone screen: an image in films/assets/.'), loop: mediaFields.loop,
+  for: null,
+};
+for (const o of [slideFields, stepFields]) { if ('title' in o) o.title = sceneFields.title; if ('screen' in o) o.screen = sceneFields.screen; o.for = sceneFields.for; }
+const promoScene = {
+  type: 'object', required: ['type'],
+  properties: {
+    type: { enum: SCENE_TYPES },
+    ...sceneFields,
+    count: { ...count, description: 'countdown scene: 3 counts 3, 2, 1; a list is shown as written.' },
+    every: num('countdown scene: seconds per number (default 1); rounded to whole beats.'),
+    before: { $ref: '#/$defs/before' },
+    after: { $ref: '#/$defs/after' },
+    at: { description: 'compare scene: where in the scene the wipe starts, 0…1 (default 0.5); snapped to a beat. step scene: where the callout points, [x, y] on the phone screen, 0…1 from the top-left corner.', oneOf: [{ type: 'number', minimum: 0, maximum: 1 }, stepFields.at] },
+    caption: slideFields.caption,
+    image: str('slide scene: a picture in films/assets/. step scene: this step\'s phone screen.'),
+    video: str('slide scene: a video in films/assets/. step scene: this step\'s phone screen.'),
+    loop: mediaFields.loop, cutout: mediaFields.cutout, shadow: mediaFields.shadow, glow: mediaFields.glow,
+    product: slideFields.product,
+    callout: stepFields.callout,
+    side: stepFields.side,
+    logo: str('logo scene: an image in films/assets/ (default brand.logo).'),
+  },
+  additionalProperties: false,
+};
+const item = (extra = {}) => ({ type: 'object', properties: { kicker: str(), title: sceneFields.title, body: str(), button: str(), handle: str(), for: sceneFields.for, ...extra }, additionalProperties: false });
+
+const promo = {
+  $schema: DRAFT,
+  title: 'vithree promo',
+  description: 'An ad or social video for promo(). Put it in films/<id>.json. Either pick a template and fill its content fields, or write scenes yourself. See docs/promo.md.',
+  type: 'object',
+  anyOf: [{ required: ['template'] }, { required: ['scenes'] }],
+  properties: {
+    $schema: { type: 'string' },
+    id: str('Composition id. Default: the file name.'),
+    template: {
+      description: `Which template turns the content fields into scenes. Built in: ${TEMPLATES.join(', ')}. Other names are accepted here because JavaScript can register more (TEMPLATES in vithree/kit); an unknown name is reported when the film is compiled.`,
+      anyOf: [{ enum: TEMPLATES }, { type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9_-]*$' }],
+    },
+    format: { enum: FORMATS, description: 'wide 1920x1080 (default), square 1080x1080, portrait 1080x1350, reel/story 1080x1920.' },
+    formats: { type: 'array', items: { enum: FORMATS }, minItems: 1, description: 'Render several formats from one file: <id>, <id>-reel, <id>-square… (JSON files only).' },
+    size: { type: 'array', items: { type: 'integer' }, minItems: 2, maxItems: 2, description: '[width, height] in pixels; overrides `format`.' },
+    fps: num('Frames per second (default 30).'),
+    seed: { type: 'integer', description: 'Places the floating shapes differently (default 21).' },
+    design: { description: "One seed for the ad's whole look: palette, background pattern, typeface, and the family and finish of the floating shapes. Any word or number. brand.colors, brand.pattern, brand.typeface and shapeStyle win over it.", type: ['string', 'number', 'boolean'] },
+    brand: {
+      description: 'The brand: an object, or the name of a brand kit, a file in films/brands/ ("brand": "sprout" reads films/brands/sprout.json). A kit holds the same fields as this object and may add music, design and shapeStyle, which apply when the ad does not set its own.',
+      type: ['object', 'string'],
+      properties: {
+        kit: str('Start from films/brands/<kit>.json; the fields written here win.'),
+        handle: str('A handle or address shown under the button of a cta scene that has no handle of its own.'),
+        url: str('Used like `handle` when there is no handle.'),
+        name: str('Default product label, and the title of hero and logo scenes when there is no headline.'),
+        logo: str('A file in films/assets/. Shown small in a corner after the first scene, and large in a logo scene.'),
+        colors: {
+          type: 'object',
+          properties: {
+            bg: { oneOf: [color(), { type: 'array', items: color(), minItems: 2, maxItems: 2 }], description: 'Background, or a top-to-bottom gradient.' },
+            accent: color('Figures, kickers, the button.'), text: color('Text colour.'), glow: color('The light behind the product.'), buttonText: color('Text on the button.'),
+            shapes: { type: 'array', items: color(), description: 'Colours of the floating shapes.' },
+          },
+          additionalProperties: false,
+        },
+        pattern: {
+          description: 'A pattern printed in one colour over the background gradient. A name ("hero:topography", "memphis", "icon:sparkle"), a seed number, false for none, or an object. See docs/patterns.md.',
+          anyOf: [
+            { type: ['string', 'number', 'boolean'] },
+            { type: 'object', properties: { use: seed('"<family>:<name>", a bare name, or a seed.'), seed: seed(), n: num('Motifs across one tile.'), color: color('Print colour (default: the accent).'), amount: num('Strength, 0…1 (default 0.16).'), tiles: num('Tiles across the frame height (default 4).') } },
+          ],
+        },
+        typeface: { description: typefaceText, type: ['string', 'number'], examples: TYPEFACES },
+      },
+      additionalProperties: false,
+    },
+    shapeStyle: { type: 'object', description: 'The floating shapes behind the product.', properties: { family: { enum: SHAPE_FAMILY }, finish: { enum: SHAPE_FINISH } }, additionalProperties: false },
+    shapes: { oneOf: [{ type: 'boolean' }, { type: 'integer', minimum: 0 }], description: 'Floating decorations: false removes them, a number sets how many.' },
+    product: {
+      type: 'object',
+      description: 'The 3D product in the middle of the ad. Without it the ad is text only (feature-tour brings a phone of its own).',
+      properties: {
+        kind: { enum: PRODUCTS, description: 'Default: video when `video` is given, image when `image` is given, else can.' },
+        label: str('Text on the product (default: brand.name).'), sub: str('A smaller line on the label.'),
+        color: color('Main colour.'), accent: color('Second colour (default: the brand accent).'), ink: color('Label text colour.'),
+        image: str('kind image: a file in films/assets/. A picture with a transparent background stands as a cut-out with a ground shadow; any other is a rounded card. On a phone with no `screens`: the screen.'),
+        video: str('kind video: a video file in films/assets/, shown as a framed card. On a phone with no `screens`: the screen.'),
+        loop: mediaFields.loop, cutout: mediaFields.cutout, shadow: mediaFields.shadow, glow: mediaFields.glow,
+        url: str('A glTF/GLB in public/, e.g. "/models/shoe.glb" (kind: model).'),
+        screens: {
+          type: 'array', description: 'kind: phone — the app screens; scenes pick one with `screen`.',
+          items: { $ref: '#/$defs/screen' },
+        },
+      },
+      additionalProperties: false,
+    },
+    music: {
+      description: 'The built-in score: a style name (default upbeat), false for silence, or { style, bpm, level }. Or a track from films/music/: { file, bpm, offset, level }; `vithree tempo <file>` measures bpm and offset.',
+      oneOf: [
+        { enum: [...MUSIC, false] },
+        { type: 'object', properties: { style: { enum: MUSIC }, file: str('A file in films/music/.'), bpm: num('Tempo (default 118). Scene lengths are rounded to whole beats.'), offset: num('file: seconds to skip at the start of the track.'), level: num('Volume (default 0.8).') }, additionalProperties: false },
+      ],
+    },
+    peak: num('The finished mix is scaled so that its loudest sample reaches this level, 0…1 (default 0.75).'),
+    sfxLevel: num('Volume of the sound effects (default 0.4).'),
+    headline: { ...text, description: 'The main title. A list is shown line by line where the template opens on a text scene. sale shows it as the line under the figure; reel uses it when there is no hook; in testimonial, before-after, carousel and feature-tour it is optional and adds an opening scene.' },
+    tagline: str('product-launch, app-promo, event, countdown, logo-sting, feature-tour: the line under the headline.'),
+    kicker: str('reel, testimonial, sale, countdown, before-after, carousel: small heading above. feature-tour: the word before the step number (default "Step").'),
+    hook: { ...text, description: 'reel: the opening lines.' },
+    points: { type: 'array', description: 'reel: one scene each.', items: item() },
+    features: { type: 'array', description: 'product-launch, app-promo: one scene each.', items: item({ screen: sceneFields.screen }) },
+    quotes: { type: 'array', description: 'testimonial: one scene each.', items: { type: 'object', properties: { quote: str(), author: str(), role: str(), stars: sceneFields.stars, kicker: str(), for: sceneFields.for }, additionalProperties: false } },
+    cta: { type: 'object', description: 'The closing call to action.', properties: { kicker: str(), title: sceneFields.title, body: str(), button: str(), handle: sceneFields.handle, screen: sceneFields.screen, for: sceneFields.for }, additionalProperties: false },
+    discount: { type: ['string', 'number'], description: 'sale: the big figure, e.g. "-40%".' },
+    lines: { type: 'array', items: { type: 'string' }, description: 'sale: detail lines.' },
+    date: { type: ['string', 'number'], description: 'event: the big figure.' },
+    place: str('event: the line under the date.'),
+    lineup: { ...text, description: 'event: names, one per line.' },
+    lineupTitle: str('event: heading of the line-up scene (default "Line-up").'),
+    count: { ...count, description: 'countdown: 3 counts 3, 2, 1. A list is shown as written: ["3", "2", "1", "GO"]; one value (["3"] with label "days left") holds still.' },
+    label: str('countdown: a line under the number, e.g. "days to go".'),
+    every: num('countdown: seconds per number (default 1). carousel: seconds per page (default 2.8). feature-tour: seconds per step (default 3.4). Rounded to whole beats.'),
+    items: { type: 'array', minItems: 2, maxItems: 8, description: 'carousel: the pages, 2 to 8. Each has an image, a video or a product, or only text.', items: { type: 'object', properties: slideFields, additionalProperties: false } },
+    steps: { type: 'array', minItems: 2, maxItems: 6, description: 'feature-tour: the steps, 2 to 6. Each needs a title or a callout. Step n shows phone screen n unless it names or carries its own.', items: { type: 'object', properties: stepFields, additionalProperties: false } },
+    pager: { type: 'boolean', description: 'carousel, feature-tour: false hides the page dots / step bar.' },
+    before: { $ref: '#/$defs/before' },
+    after: { $ref: '#/$defs/after' },
+    for: num('logo-sting: length in seconds (default 3.2); rounded to whole beats.'),
+    scenes: { type: 'array', minItems: 1, items: promoScene, description: 'Your own structure instead of a template.' },
+  },
+  additionalProperties: false,
+  $defs: {
+    before: side('before'), after: side('after'),
+    screen: {
+      type: 'object',
+      description: 'One phone screen: a drawn app screen (title, value, note, heading, chart, items), an image, or a video.',
+      properties: {
+        title: str('Drawn screen: the small line in the card (default "Overview").'), value: str('Drawn screen: the big figure.'), note: str('Drawn screen: a line under the figure.'), heading: str('Drawn screen: heading of the list (default "Recent").'),
+        chart: { type: 'array', items: { type: 'number', minimum: 0, maximum: 1 }, description: 'Drawn screen: bar heights, 0…1.' },
+        items: { type: 'array', items: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 2 }, description: 'Drawn screen: rows of [label, value].' },
+        bg: color('Screen background (also behind an image that does not fill the screen).'), accent: color('Drawn screen: card and bar colour (default: the product accent).'), accent2: color('Drawn screen: the far end of the card gradient.'),
+        image: str('A screenshot in films/assets/; it fills the screen.'),
+        video: str('A screen recording in films/assets/; it fills the screen.'),
+        loop: mediaFields.loop,
+        start: num('video: seconds into the clip at which it begins each time the screen appears (default 0).'),
+        chrome: { type: 'boolean', description: 'image, video: false leaves out the drawn notch and home bar.' },
+      },
+      additionalProperties: false,
+    },
+  },
+};
+
+const write = (file, obj) => writeFileSync(resolve(repo, file), JSON.stringify(obj, null, 2) + '\n');
+write('docs/screenplay.schema.json', screenplay);
+write('docs/promo.schema.json', promo);
+console.log('written');

@@ -93,8 +93,8 @@ import { film } from 'vithree/kit';
 
 export default film({
   id: '${name}',
-  set: 'meadow',                 // 'meadow' | 'night' | 'studio'
-  music: 'playful',              // 'playful' | 'gentle' | 'upbeat' | false
+  set: 'meadow',                 // 'meadow' | 'night' | 'studio' | 'beach' | 'world'
+  music: 'playful',              // 'playful' | 'gentle' | 'upbeat' | 'sad' | 'tense' | false
   cast: {
     mia: { kind: 'critter', color: '#ff9ec2', at: [-4, 0] },
     rob: { kind: 'robot', color: '#2ec4b6', at: [1.4, 0] },
@@ -256,7 +256,7 @@ async function main() {
     await new Promise(() => {});
   }
   if (!['render', 'still'].includes(cmd)) {
-    console.log('Usage:\n  vithree dev                           preview in the studio\n  vithree new <name> [--json | --template <t>]\n  vithree info <composition> [--json]   length and, for screenplays, the step-by-step timeline\n  vithree tempo <audio file>   measure BPM and the first beat of a track\n  vithree voice <film> [--provider elevenlabs|say] [--force]  record the dialogue with a TTS voice\n  vithree new <name> [--template product-launch|reel|app-promo|sale|testimonial|event|countdown|before-after|logo-sting] [--format wide|square|portrait|reel]\n  vithree new <name> [--json|--blank]  create a film: screenplay in JS (default), in JSON, or a blank composition\n  vithree render <composition> [--out f.mp4] [--scale 1] [--concurrency 4] [--frames a-b] [--crf 19]\n  vithree still <composition> --frame N [--out f.png] [--scale 1]');
+    console.log('Usage:\n  vithree dev                           preview in the studio\n  vithree new <name> [--json | --template <t>]\n  vithree info <composition> [--json]   length and, for screenplays, the step-by-step timeline\n  vithree tempo <audio file>   measure BPM and the first beat of a track\n  vithree voice <film> [--provider elevenlabs|say] [--force]  record the dialogue with a TTS voice\n  vithree new <name> [--template product-launch|reel|app-promo|sale|testimonial|event|countdown|before-after|logo-sting|carousel|feature-tour] [--format wide|square|portrait|reel]\n  vithree new <name> [--json|--blank]  create a film: screenplay in JS (default), in JSON, or a blank composition\n  vithree render <composition> [--out f.mp4] [--scale 1] [--concurrency 4] [--frames a-b] [--crf 19]\n  vithree still <composition> --frame N [--out f.png] [--scale 1]');
     process.exit(cmd ? 1 : 0);
   }
   const scale = parseFloat(opt.scale ?? 1);

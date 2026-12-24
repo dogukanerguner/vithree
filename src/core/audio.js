@@ -5,11 +5,84 @@
 const SAMPLE_RATE = 48000;
 export const BAND_COUNT = 32;
 
+// Sıralı toplama. Chrome, bir girişe bağlanan kaynakları bellek adresine göre dizilen bir kümede tutar ve o sırayla
+// toplar. Kayan noktalı toplama birleşmeli olmadığından üç ve daha çok kaynağın toplamı her render'da son bitte
+// değişir (~1e-7); bu da ses analizini, analizle sürülen görselleri (birkaç pikselde ±1) ve WAV'ı oynatır.
+// Çözüm: bir girişe en çok iki kaynak bağlanır. Üçüncü kaynak gelince öndeki ikisi birim kazançlı bir ara düğümde
+// toplanır: ((k1 + k2) + k3) + k4 … sırası bağlanma sırasıdır; iki sayının toplamı ise sıradan bağımsızdır.
+const books = new WeakMap(); // OfflineAudioContext → bağlantı defteri (yalnızca renderAudio'nun kurduğu bağlamlar)
+
+function orderedMixing(ctx) {
+  const P = AudioNode.prototype;
+  if (!P.connect.vithreeOrdered) {
+    const connect = P.connect, disconnect = P.disconnect;
+    P.connect = function (dest, output = 0, input = 0) {
+      const book = books.get(this.context);
+      if (!book) return connect.apply(this, arguments);
+      const toParam = dest instanceof AudioParam;
+      if (toParam) input = 0;
+      const slot = book.slot(dest, input), key = `${book.id(this)}:${output}`;
+      if (!slot.at.has(key)) {                                   // aynı bağlantıyı yinelemek WebAudio'da etkisizdir
+        const wire = (src, out) => (toParam ? connect.call(src, dest, out) : connect.call(src, dest, out, input));
+        if (slot.direct.length === 2) {
+          const sum = this.context.createGain();
+          if (!toParam) sum.channelInterpretation = dest.channelInterpretation;
+          for (const k of slot.direct) {
+            const [src, out] = slot.at.get(k);
+            if (toParam) disconnect.call(src, dest, out); else disconnect.call(src, dest, out, input);
+            connect.call(src, sum, out, 0);
+            slot.at.set(k, [src, out, sum, true]);
+          }
+          wire(sum, 0);
+          slot.at.set(`${book.id(sum)}:0`, [sum, 0, dest, false]);
+          slot.direct = [`${book.id(sum)}:0`];
+        }
+        wire(this, output);
+        slot.at.set(key, [this, output, dest, false]);
+        slot.direct.push(key);
+      }
+      return toParam ? undefined : dest;
+    };
+    P.disconnect = function (dest, output, input) {
+      const book = books.get(this.context);
+      if (!book) return disconnect.apply(this, arguments);
+      const all = dest == null || typeof dest === 'number';      // disconnect() ve disconnect(çıkış)
+      if (all) { disconnect.apply(this, arguments); output = dest; }
+      for (const slot of book.slots.values()) {
+        if (!all && (slot.dest !== dest || (input != null && slot.input !== input))) continue;
+        for (const [key, [src, out, target, inner]] of [...slot.at]) {
+          if (src !== this || (output != null && out !== output)) continue;
+          if (!all) { if (inner) disconnect.call(src, target, out, 0); else if (dest instanceof AudioParam) disconnect.call(src, dest, out); else disconnect.call(src, dest, out, slot.input); }
+          slot.at.delete(key);
+          slot.direct = slot.direct.filter((k) => k !== key);
+        }
+      }
+    };
+    P.connect.vithreeOrdered = true;
+  }
+  const ids = new Map(), slots = new Map();
+  const id = (o) => { if (!ids.has(o)) ids.set(o, ids.size); return ids.get(o); };
+  books.set(ctx, {
+    id, slots,
+    slot(dest, input) {
+      const k = `${id(dest)}:${input}`;
+      if (!slots.has(k)) slots.set(k, { dest, input, direct: [], at: new Map() }); // at: anahtar → [kaynak, çıkış, bağlandığı düğüm, ara düğümde mi]
+      return slots.get(k);
+    },
+  });
+}
+
 export async function renderAudio(comp) {
   const duration = comp.durationInFrames / comp.fps;
   const ctx = new OfflineAudioContext(2, Math.ceil(duration * SAMPLE_RATE), SAMPLE_RATE);
-  await comp.audio(ctx, { duration, bpm: comp.bpm, fps: comp.fps });
-  const buffer = await ctx.startRendering();
+  orderedMixing(ctx);
+  let buffer;
+  try {
+    await comp.audio(ctx, { duration, bpm: comp.bpm, fps: comp.fps });
+    buffer = await ctx.startRendering();
+  } finally {
+    books.delete(ctx);
+  }
   normalize(buffer, comp.peak ?? 0.89);
   return { buffer, ...analyze(buffer, comp.fps, comp.durationInFrames) };
 }
