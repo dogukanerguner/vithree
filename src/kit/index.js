@@ -13,3 +13,4 @@ export * from './palettes.js';
 export * from './patterns.js';
 export * from './decor.js';
 export * from './typefaces.js';
+export * from './ocean.js';

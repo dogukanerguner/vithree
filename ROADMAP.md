@@ -33,6 +33,9 @@ vithree is built in three layers. Each one is usable alone, and each higher laye
 - glTF characters as cast members: map `walk` / `wave` / `say` onto a model's own clips.
 - Inverse kinematics for feet and hands; secondary motion (ears, tails, antennae) as closed-form springs.
 
+**Realistic scenes**
+- Ocean: reflections of floating objects, foam trails, an underwater camera. (`createOcean` exists.)
+
 **Sound**
 - Phoneme-driven lip sync for recorded lines (today: loudness envelope); more TTS providers.
 - Stems and per-scene music; a larger instrument and sound-effect library; score that follows scene mood.

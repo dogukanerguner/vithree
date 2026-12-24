@@ -35,6 +35,33 @@ terrainHeight(x, z);                                     // stand anything on th
 `src/compositions/first-light.js` flies a camera through it; `src/compositions/fox-run.js` puts a rigged animal in it
 and follows it with three cameras.
 
+## Open water
+
+![Open water: a skim towards the sun, a buoy riding the swell, the reveal](media/open-water.jpg)
+
+```js
+import { createOcean } from 'vithree/kit';
+
+const ocean = createOcean({ renderer, wind: 28, height: 1, foam: 0.6 });   // water, physical sky with clouds, sun, sky lighting
+scene = ocean.scene;
+
+// inside render: everything is a function of the time you pass in
+ocean.ride(boat, x, z, time, { size: 9, yaw });          // float an object: the waves carry, lift and tilt it
+camera.position.y = ocean.heightAt(camera.position.x, camera.position.z, time, { size: 16 }) + 1.3;   // skim the surface
+ocean.update(time, camera, { sun: [4, 186], foam: [[boat.position.x, boat.position.z, 3]] });        // call last
+```
+
+The surface is a sum of Gerstner waves in closed form, so there is no simulation and no state: the same wave table
+drives the vertex shader, the per-pixel normals and the CPU helpers, and any frame can be rendered on its own. The water
+reflects the sky with Fresnel, the sun leaves a glitter path that widens towards the horizon, crests let light through
+when you look into the sun, and foam appears where crests pinch and around the spots you list in `foam`
+(`[x, z, radius, strength]`, up to four). Waves smaller than a pixel leave the normal and become roughness, so the
+horizon does not shimmer. The mesh is a fan that follows the camera, so call `update` after you have placed the camera.
+
+`size` is the length of the floating object in metres: shorter waves are ignored, so a boat does not rattle on ripples.
+`sample(x, z, time)` returns `{ y, normal }` at a world position. The options are listed in the [API reference](api.md).
+`src/compositions/open-water.js` is the full example, with a buoy and a sailing boat built from primitives.
+
 ## More procedural scenes
 
 `src/compositions/after-dark.js` builds a night city without assets: one `InstancedMesh` for every building, windows

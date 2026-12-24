@@ -116,6 +116,35 @@ is a full example; `scripts/promo-clips.sh` builds its clips from the renders in
 
 Character pose: `{ x, y, z, rotY, squash, lean, tilt, headYaw, headPitch, headTilt, armL, armR, swingL, swingR, walk: { phase, amount }, topper, bulb, visible, face: { mood, blink, lookX, lookY, mouth }, emote: { char, k } }`.
 
+### Ocean
+
+`createOcean(options)` → `{ scene, mesh, sky, sun, hemi, sunDir, waves, update, sample, heightAt, ride, dispose }`. See [open water](models.md#open-water).
+
+| Option | Default | |
+| --- | --- | --- |
+| `renderer` | | needed for the sky reflection and the sky lighting of other objects |
+| `scene` | new scene | add the ocean to a scene of your own |
+| `seed` | `7` | another sea |
+| `wind` | `25` | direction the waves travel towards, in degrees (0 is `+z`) |
+| `height` | `1` | wave height multiplier |
+| `choppiness` | `0.85` | 0 to 1, how sharp the crests are |
+| `longest`, `shortest` | `70`, `0.14` | range of wavelengths in metres |
+| `waves`, `spread` | `44`, `1` | number of waves; how far their directions fan out |
+| `color`, `scatter` | `'#05253a'`, `'#1fa390'` | deep water; light coming through the crests |
+| `foam` | `0.5` | 0 to 1, amount of whitecaps |
+| `fog`, `haze` | `1`, `1` | haze towards the horizon; glow around the sun |
+| `sun` | `[6, 180]` | `[elevation, azimuth]` in degrees; `update` can override it per frame |
+| `clouds`, `cloudTime` | `0.4`, `0` | cloud cover from 0 to 1; a time offset that picks another cloud field |
+| `radius`, `arc`, `segments`, `rings` | `16000`, `130`, `448`, `640` | size of the fan mesh in front of the camera, its angle in degrees and its resolution |
+
+| | |
+| --- | --- |
+| `update(time, camera, { sun, foam })` | once per frame, after the camera is placed. `foam`: up to four `[x, z, radius, strength]` |
+| `sample(x, z, time, { size, target })` | → `{ y, normal }` of the surface at a world position |
+| `heightAt(x, z, time, { size })` | just the height |
+| `ride(object, x, z, time, { yaw, draft, tilt, size })` | floats an object whose rest position is `(x, z)`: sets its position and rotation |
+| `oceanWaves(options)` | the wave table on its own: `{ dx, dz, k, a, w, phase, q, length }` per wave |
+
 ### Promo
 
 | | |

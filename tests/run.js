@@ -81,6 +81,7 @@ check('design: kimlik sahneler arasında sabit, görünüm değişir', pt.identi
 check('yazı: ad ve tohum çözülür, bütün yazı karakterleri yüklenir', pt.type, ['400 100px "Bebas Neue"', true, true, true, true]);
 check('promo: design tohumu kararlı; renk, şekil ailesi ve film üretir', pt.promoDesign, [true, 2, true, true]);
 check('promo: countdown, before-after ve logo-sting blokları ve hataları', pt.templates, ['countdown,hero,cta', 3, 'compare,cta', 'logo', true, 'Promo, scene 1: "count" must b', 'Promo, scene 1: compare needs ']);
+check('okyanus: dalga tablosu tohumlu, örnekleme saf, normal birim', pt.ocean, [true, true, true, true, true]);
 check('set: hava dört türde zamana bağlı ve saf; bilinmeyen tür hata verir', pt.weather, [[true, true, true, true], 'Set: unknown weather "frog'], );
 check('set: kumsal kurulur, deniz zamana bağlı ve saf', pt.beach, [true, true, true]);
 check('eylem: clap üç ses verir, fall boş tarafa düşer, şemsiye ve tabela eşyadır', pt.acts, [3, 'right', true]);

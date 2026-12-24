@@ -236,6 +236,15 @@ Ads take a design too (palette, background pattern, floating-shape style), and b
 
 → **[Designs: patterns, palettes, characters and places](docs/patterns.md)**
 
+## Open water
+
+<p align="center"><img src="docs/media/open-water.jpg" width="100%" alt="Open Water: dawn over a rolling sea, a navigation buoy, a sailing boat in the sun's glitter path" /></p>
+
+`open-water` is fifteen seconds of dawn at sea with no assets: 44 Gerstner waves in closed form, sky reflection,
+sun glitter, foam, and a buoy and a sailing boat that ride the swell. `createOcean()` gives you the same water and
+tells you the wave height under anything you want to float (`npm run render open-water`).
+→ [docs/models.md](docs/models.md)
+
 ## The one rule
 
 **A composition is a pure function from a frame number to pixels.** No clocks, no `Math.random()`, no state carried
