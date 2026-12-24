@@ -21,7 +21,8 @@ const VIA = ['fade', 'glitch', 'zoom'];
 const MOODS = ['normal', 'happy', 'sad', 'wow', 'angry'];
 const MUSIC = ['playful', 'gentle', 'upbeat', 'sad', 'tense', 'cinematic', 'lofi', 'corporate', 'electronic'];
 const WAVES = ['sine', 'triangle', 'square', 'sawtooth'];
-const SETS = ['meadow', 'night', 'studio', 'starry-night', 'great-wave', 'composition', 'gold-leaf', 'water-lilies', 'world', 'beach'];
+const SETS = ['meadow', 'night', 'studio', 'starry-night', 'great-wave', 'composition', 'gold-leaf', 'water-lilies', 'world', 'beach', 'forest', 'lake'];
+const SUBTITLE_POSITIONS = ['bottom', 'top', 'middle'];
 const LOOKS = ['starry-night', 'great-wave', 'composition', 'gold-leaf', 'water-lilies'];
 const KINDS = ['robot', 'critter', 'blob', 'kid', 'bird', 'creature', 'dog', 'cat', 'animal', 'model', 'ball', 'gift', 'balloon', 'umbrella', 'sign', 'apple', 'carrot', 'bone', 'fish', 'cake', 'cup'];
 const SPECIES = ['fox', 'bunny', 'pig', 'sheep', 'bear', 'cow', 'mouse', 'deer'];
@@ -33,11 +34,12 @@ const FLORA = ['round', 'pine', 'palm', 'cypress', 'cube', 'birch', 'bare', 'shr
 const COVER = ['flower', 'rock', 'tuft', 'bush', 'mushroom', 'stump', 'shell', 'starfish', 'pebble', 'castle'];
 const CLIMATES = ['grass', 'teal', 'sand', 'snow', 'autumn', 'candy', 'moss', 'lava', 'lilac'];
 const TIMES = ['day', 'dusk', 'night', 'dawn'];
+const SEASONS = ['spring', 'summer', 'autumn', 'winter'];
 const HORIZONS = ['hills', 'mountains', 'dunes', 'mesas', 'none'];
 const WEATHER = ['rain', 'snow', 'leaves', 'petals'];
 const SET_PROPS = ['tree', 'rock', 'mushroom', 'flower', 'bush'];
 const TEMPLATES = ['product-launch', 'reel', 'app-promo', 'testimonial', 'event', 'sale', 'countdown', 'before-after', 'logo-sting', 'carousel', 'feature-tour', 'unboxing', 'comparison', 'price-drop', 'premium'];
-const SCENE_TYPES = ['hero', 'feature', 'text', 'stat', 'quote', 'cta', 'countdown', 'compare', 'logo', 'slide', 'step', 'unbox', 'versus', 'price', 'detail', 'splash', 'reveal'];
+const SCENE_TYPES = ['hero', 'feature', 'text', 'stat', 'quote', 'cta', 'countdown', 'compare', 'logo', 'slide', 'step', 'unbox', 'versus', 'price', 'detail', 'splash', 'spray', 'reveal'];
 const FORMATS = ['wide', 'square', 'portrait', 'reel', 'story'];
 const PRODUCTS = ['can', 'bottle', 'box', 'phone', 'watch', 'speaker', 'image', 'video', 'model', 'perfume', 'tumbler', 'jar', 'flacon', 'lipstick', 'serum', 'wine', 'coffee', 'earbuds'];
 const STAGE_RIGS = ['softbox', 'strips', 'bright'];
@@ -79,7 +81,58 @@ const pattern = {
   ],
 };
 
+// ── Shared: subtitles, exposure ──
+const textExtra = (fields, text) => ({
+  description: text,
+  oneOf: [{ type: 'boolean' }, { type: 'string', description: 'A CSS colour.' }, { type: 'object', properties: fields, additionalProperties: false }],
+});
+const subtitlesLook = {
+  description: 'false hides the subtitles (default true). An object restyles them; with one, long lines wrap instead of running off the box.',
+  oneOf: [
+    { type: 'boolean' },
+    {
+      type: 'object',
+      properties: {
+        box: bool('The pill behind the text (default true). false: no pill; the text gets a thin stroke and a soft shadow unless you set them.'),
+        speaker: bool("The speaker's name before the line (default true)."),
+        maxLines: { type: 'integer', minimum: 1, maximum: 4, description: 'Wrap long lines into at most this many rows (default 2). What still does not fit is made smaller, down to 60%.' },
+        size: { type: 'number', minimum: 0.4, maximum: 3, description: '1 is the default size.' },
+        position: { description: '"bottom" (default), "top", "middle", or a height from -1 (bottom edge) to 1 (top edge).', oneOf: [{ enum: SUBTITLE_POSITIONS }, { type: 'number', minimum: -1, maximum: 1 }] },
+        font: str('A typeface by name ("bebas", "fredoka"; see docs/patterns.md) or a CSS font with a pixel size ("700 60px Inter").'),
+        color: color('Text colour.'),
+        background: color('Colour of the pill, e.g. "rgba(0, 0, 0, 0.8)".'),
+        stroke: textExtra({ color: color(), width: num('In em (default 0.09).') }, 'An outline around the letters: true, a colour, or { color, width }.'),
+        shadow: textExtra({ color: color(), blur: num('In em (default 0.14).'), x: num('In em.'), y: num('In em (default 0.05).') }, 'A shadow under the letters: true, a colour, or { color, blur, x, y }.'),
+        uppercase: { description: 'Capital letters. A language code picks its rules: "tr" turns i into İ.', type: ['boolean', 'string'] },
+      },
+      additionalProperties: false,
+    },
+  ],
+};
+const exposure = {
+  description: 'Brightness of the picture. "auto" measures the film and keeps it neither burnt nor murky; a number is a fixed gain (0.5 is half as bright, 1 changes nothing); an object tunes auto. Titles and subtitles keep their colours.',
+  oneOf: [
+    { const: 'auto' },
+    { type: 'number', exclusiveMinimum: 0, maximum: 16 },
+    { type: 'object', properties: { auto: bool('false turns it off.'), target: num('Mean brightness to aim for, 0…1 (default 0.42).'), min: num('Smallest gain (default 0.25).'), max: num('Largest gain (default 2). 1 only ever darkens: use it to keep night scenes dark.'), speed: num('How quickly exposure may change (default 1: it is measured once a second).') }, additionalProperties: false },
+  ],
+};
+
 // ── Screenplay ──
+// Bir repliğin kimliği ve işlenmesi (say, whisper, narrate): sentetik sese de kayda da uygulanır.
+const takeFields = {
+  id: str('A stable name for the line: letters, digits, "-", "_", ".". Its recording is found by this id even after the text is edited. Without one the line gets an id such as "pip-3" (see `vithree voice <film> --list`).'),
+  pitch: num('Semitones up or down, −12…12.'),
+  tempo: num('Speed: 1.1 is 10% faster (0.5…2). The step gets shorter or longer with it.'),
+  gain: num('Volume factor of this line (1 leaves it as it is).'),
+};
+const recording = { type: 'object', description: 'How recordings of this voice are processed: { "pitch": 4 } makes a child out of an adult. A line can add its own pitch, tempo and gain. The synthesized voice ignores it.', properties: { pitch: num('Semitones, −12…12.'), tempo: num('Speed factor, 0.5…2.'), gain: num('Volume factor.') }, additionalProperties: false };
+const sfxFields = {
+  type: { enum: SFX, description: 'A built-in effect.' },
+  file: str('Or a file in films/sfx/ (films/music/ and films/assets/ are searched too).'),
+  gain: num('Volume factor (default 1).'),
+  delay: num('Seconds after the moment (negative: before).'),
+};
 const point = { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2, description: '[x, z] on the ground.' };
 const target = {
   description: 'Where to face: a cast member, "camera", a point [x, z], or an angle in radians (0 faces the camera).',
@@ -172,7 +225,7 @@ const step = {
     sub: str('A smaller line under the title.'),
     narrate: {
       description: 'A line spoken by the narrator, not by a character: its own voice, an italic subtitle without a speaker tag, and nobody turns to listen. The step waits for the line. Works with actions in the same step; a line spoken in the same step is shown on a second subtitle row.',
-      oneOf: [{ type: 'string' }, { type: 'object', required: ['text'], properties: { text: { type: 'string' } }, additionalProperties: false }],
+      oneOf: [{ type: 'string' }, { type: 'object', required: ['text'], properties: { text: { type: 'string' }, ...takeFields }, additionalProperties: false }],
     },
     card: {
       description: 'A full-screen card that covers the set: a chapter break such as "LATER THAT DAY". Fades in at the start of the step and out as the next one begins, so a shot change on the next step is hidden. A string is the title.',
@@ -193,8 +246,11 @@ const step = {
     },
     for: num('Force the step length, in seconds.'),
     gap: num('Pause after the step, in seconds.'),
-    sfx: { enum: SFX, description: 'A sound at the start of the step, with nobody acting it out.' },
-    mark: str('Names this moment. It has no effect on the picture; a JavaScript film reads the time in audio(band, { marks }), and the studio shows it on the timeline.'),
+    sfx: {
+      description: 'A sound at the start of the step, with nobody acting it out: a name, { type | file, gain, delay }, or a list of them.',
+      oneOf: [{ enum: SFX }, { $ref: '#/$defs/sound' }, { type: 'array', items: { anyOf: [{ enum: SFX }, { $ref: '#/$defs/sound' }] } }],
+    },
+    mark: str('Names this moment. Music and sfx cues point at it ("from", "to", "at"); a JavaScript film reads the time in audio(band, { marks }); the studio shows it on the timeline. It has no effect on the picture.'),
     shake: { description: 'Shake the camera at the start of the step: true, or a strength (1 is the default).', type: ['boolean', 'number'] },
     note: str('Ignored; a comment for humans.'),
   },
@@ -214,6 +270,7 @@ const voice = {
     level: num('Volume of a recorded voice (default 1).'),
     eleven: str('`vithree voice`: an ElevenLabs voice id, or part of a voice name.'),
     say: str('`vithree voice --provider say`: a macOS voice name.'),
+    recording,
   },
   additionalProperties: false,
 };
@@ -270,7 +327,7 @@ const member = {
     collar: bool('kind: dog, cat, animal — a collar in the accent colour (dogs and cats wear one by default).'),
     wag: num('kind: dog, cat, animal — how much the tail wags (dog 1, cat 0.3).'),
     model: { enum: MODELS, description: 'kind: model — a bundled rigged glTF character.' },
-    url: str('kind: model — your own glTF/GLB in public/, e.g. "/models/hero.glb". Needs `clips`.'),
+    url: str('kind: model — your own glTF/GLB in public/, e.g. "/models/hero.glb". Clips named like idle, walk and run are found by themselves.'),
     clips: { type: 'object', description: 'kind: model — which animation clip plays for idle, walk, run and each action, e.g. { "idle": "Idle", "walk": "Walking", "wave": "Wave" }.', additionalProperties: { type: 'string' } },
     moods: { type: 'object', description: 'kind: model — which morph target shows each mood, e.g. { "sad": "Sad", "wow": "Surprised" }.', additionalProperties: { type: 'string' } },
     height: num('kind: model — height in scene units.'),
@@ -299,7 +356,7 @@ const set = {
     {
       type: 'object',
       properties: {
-        preset: { enum: SETS, description: 'Default: meadow. world is an outdoor place generated from `seed`; beach is a world pinned to sand, palms and a sea.' },
+        preset: { enum: SETS, description: 'Default: meadow. world is an outdoor place generated from `seed`; beach is a world pinned to sand, palms and a sea. forest and lake are realistic worlds: uneven ground, real light, automatic exposure.' },
         seed: seed('Varies the decor. For world, beach and furnish: which generated place or room.'),
         props: {
           type: 'array', description: 'Extra decor at fixed places.',
@@ -330,7 +387,19 @@ const set = {
           ],
         },
         palette: { description: 'world and beach: derive ground and foliage colours from a palette. With furnish: the furniture colours (a palette or a list of colours).', anyOf: [{ type: ['string', 'number'] }, { type: 'array', items: { type: 'string' } }] },
-        time: { enum: TIMES, description: 'world and beach only.' },
+        time: { enum: TIMES, description: 'world, beach, forest and lake (lake has no night).' },
+        at: { $ref: '#/$defs/point', description: 'forest and lake: where in the world [0, 0] of the script lies. Found from the seed when absent.' },
+        exposure: num('forest and lake: a fixed exposure. Measured for each shot when absent.'),
+        key: num('forest and lake: how bright the automatic exposure aims, about 0.05 (night) to 0.2 (bright day).'),
+        fill: { type: 'array', minItems: 2, maxItems: 2, description: 'forest and lake: [colour, strength] of the light on the shaded side of the cast.' },
+        quality: { enum: ['high', 'draft', 'auto'], description: 'forest only: draft plants a thinner forest that renders much faster.' },
+        season: { description: 'forest only: spring, summer, autumn or winter; or [from, to, mix].', anyOf: [{ enum: SEASONS }, { type: 'array', minItems: 3, maxItems: 3 }] },
+        snow: num('forest only: snow on the ground and branches, 0…1.'),
+        leaves: num('forest only: how many leaves are on the trees, 0…1.'),
+        undergrowth: num('forest only: ferns and grass, 0…1.'),
+        wind: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2, description: 'forest only: [direction in degrees, strength].' },
+        rays: { type: 'object', description: 'forest only: light shafts, e.g. { "gain": 2 }.' },
+        clearings: { type: 'array', items: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 5 }, description: 'forest only: extra ellipses without trees, [x, z, rx, rz, degrees] in script coordinates. The acting area is always cleared.' },
         climate: { enum: CLIMATES, description: 'world only: ground and foliage colours.' },
         trees: { type: 'array', description: 'world and beach: tree kinds. meadow and night: foliage colours.', items: { type: 'string' } },
         cover: { type: 'array', items: { enum: COVER }, description: 'world and beach: small ground cover.' },
@@ -347,9 +416,9 @@ const set = {
         hills: { type: ['string', 'null'], description: 'Advanced: colour of the far hills; null removes them.' },
         moon: bool('Advanced: a moon in the sky.'),
         fireflies: { type: 'integer', minimum: 0, description: 'Advanced: number of fireflies.' },
-        fog: { type: 'array', minItems: 3, maxItems: 3, description: 'Advanced: [colour, near, far].' },
+        fog: { description: 'Advanced: [colour, near, far]. forest: { mist, haze, falloff, tint, … }.', anyOf: [{ type: 'array', minItems: 3, maxItems: 3 }, { type: 'object' }] },
         hemi: { type: 'array', minItems: 3, maxItems: 3, description: 'Advanced: ambient light, [sky colour, ground colour, intensity].' },
-        sun: { type: 'array', minItems: 3, maxItems: 3, description: 'Advanced: key light, [colour, intensity, [x, y, z]].' },
+        sun: { type: 'array', minItems: 2, maxItems: 3, description: 'Advanced: key light, [colour, intensity, [x, y, z]]. forest: [elevation, azimuth] in degrees; azimuth 180 is behind the actors.' },
         rim: { type: 'array', minItems: 2, maxItems: 2, description: 'Advanced: back light, [colour, intensity].' },
       },
       allOf: [{ if: { properties: { preset: { enum: ['world', 'beach'] } }, required: ['preset'] }, then: { properties: { trees: { items: { enum: FLORA } } } } }],
@@ -376,6 +445,7 @@ const design = {
     },
   ],
 };
+const when = (description) => ({ type: ['string', 'number'], description });
 const musicStyle = { enum: [...MUSIC, false] };
 const scene = {
   type: 'object', required: ['script'],
@@ -418,7 +488,7 @@ const screenplay = {
     script: { type: 'array', items: { $ref: '#/$defs/step' } },
     scenes: { type: 'array', description: 'Several places in one film; the cast is shared.', items: { $ref: '#/$defs/scene' } },
     music: {
-      description: 'The built-in score: a style name, false for silence, or { style, bpm, level, duck }. Or a track from films/music/: { file, bpm, level, offset, duck }. A scene can switch the style with its own "music".',
+      description: 'The built-in score: a style name, false for silence, or { style, bpm, level, duck }. Or a track from films/music/: { file, bpm, level, offset, duck }. A scene can switch the style with its own "music". A list places music by step marks: ["gentle", { "file": "storm.mp3", "from": "storm", "to": "calm" }].',
       oneOf: [
         musicStyle,
         {
@@ -433,7 +503,36 @@ const screenplay = {
           },
           additionalProperties: false,
         },
+        {
+          type: 'array', minItems: 1,
+          description: 'Layers in time: a later entry covers the earlier ones between its "from" and "to", then they come back.',
+          items: {
+            oneOf: [
+              musicStyle,
+              {
+                type: 'object',
+                properties: {
+                  style: { enum: [...MUSIC, false], description: 'A style of the built-in score (switches on the nearest bar line), or false for silence.' },
+                  file: str('Or a file in films/music/. Loops if shorter than its range.'),
+                  from: when('Where it starts: the "mark" of a step, or seconds (default: the start of the film).'),
+                  to: when('Where it ends: the "mark" of a step, or seconds (default: the end of the film).'),
+                  fadeIn: num('Seconds (default 0.8; the music underneath fades out meanwhile).'),
+                  fadeOut: num('Seconds, ending at "to" (default 0.8).'),
+                  level: num('Volume (default 0.55 for the score, 0.5 for a file).'),
+                  offset: num('file: seconds to skip at the start of the track.'),
+                  bpm: num('Tempo; one for the whole film.'),
+                  duck: num('How loud the music stays under speech, 0…1 (default 0.4); one for the whole film.'),
+                },
+                additionalProperties: false,
+              },
+            ],
+          },
+        },
       ],
+    },
+    sfx: {
+      type: 'array', description: 'Sound effects placed by step marks or seconds: [{ "file": "bell.wav", "at": "midnight" }].',
+      items: { type: 'object', required: ['at'], properties: { ...sfxFields, at: when('When: the "mark" of a step, or seconds.') }, additionalProperties: false },
     },
     narrator: {
       type: 'object',
@@ -450,11 +549,14 @@ const screenplay = {
         color: color('Subtitle text colour.'),
         level: num('Volume of a recorded narrator.'),
         eleven: str('`vithree voice`: an ElevenLabs voice id, or part of a voice name.'),
+        say: str('`vithree voice --provider say`: a macOS voice name.'),
+        recording,
       },
       additionalProperties: false,
     },
     voices: { description: 'Recorded voices from films/voices/<id>/ are used when present. false forces the synthesized voice; another film\'s id reuses its recordings (e.g. for a vertical cut).', type: ['boolean', 'string'] },
-    subtitles: bool('false hides the subtitles (default true).'),
+    subtitles: subtitlesLook,
+    exposure,
     gaze: bool('Automatic gaze (default true): a speaker turns to whoever they are talking to, listeners turn to the speaker, and a line with nobody to talk to is said to the camera, following it as it moves. false keeps only explicit look, point and hug.'),
     dof: { description: 'Depth of field: in close, medium and over-the-shoulder shots the background goes soft. true, or a number to scale the blur (1 = default).', type: ['boolean', 'number'] },
     titleScrim: bool('false removes the soft band drawn behind titles (default true).'),
@@ -475,10 +577,13 @@ const screenplay = {
       type: 'object', required: ['text'],
       properties: {
         text: str('The line.'),
-        to: str('Who the line is said to: a cast member, or "camera" to talk straight into the lens (the speaker follows the camera as it moves). Without it the listener is the previous or next speaker, else the nearest character, else the camera.'),
+        to: { type: ['string', 'number'], description: 'Who the line is said to: a cast member, "camera" to talk straight into the lens (the speaker follows the camera as it moves), or an angle in radians. Without it the listener is the previous or next speaker, else the nearest character, else the camera.' },
+        face: bool('true turns the whole body to the listener, false only the head. By default the body turns nearly all the way.'),
+        ...takeFields,
       },
       additionalProperties: false,
     },
+    sound: { type: 'object', description: 'A sound effect: a built-in type or a file.', properties: sfxFields, additionalProperties: false },
     action, shot, step, member, set, design, scene, pattern,
   },
 };
@@ -553,11 +658,11 @@ const priceFields = {
 };
 for (const o of [slideFields, stepFields]) { if ('title' in o) o.title = sceneFields.title; if ('screen' in o) o.screen = sceneFields.screen; o.for = sceneFields.for; }
 // Işık sahnesi (stage) ve makro çekimler.
-const partField = str('detail scene: the part of the product the macro shot fills the frame with. Every product has top, middle and base; perfume: cap, label, liquid, glass; tumbler: rim, ice, liquid; jar: lid, label; bottle: cap, neck, label, liquid; can: tab, label; watch: face, crown, strap; speaker: ring, grille; phone: screen; box: label.');
+const partField = str('detail scene: the part of the product the macro shot fills the frame with. Every product has top, middle and base; perfume: cap, label, liquid, glass; tumbler: rim, ice, liquid; jar: lid, label; bottle: cap, neck, label, liquid; can: tab, label; watch: face, crown, strap; speaker: ring, grille; phone: screen; box: label; flacon: atomiser, collar, label, liquid, facets; lipstick: bullet, sleeve, cap, label; serum: dropper, pipette, drop, label, liquid; wine: capsule, neck, label, glass, liquid, stem; coffee: steam, crema, handle, label, saucer; earbuds: lid, buds, led, hinge.');
 const fromField = str('detail scene: the part the focus starts on before it racks to `part`.');
 const detailItem = { type: 'object', required: ['part'], properties: { part: partField, from: fromField, kicker: str('Small heading above the title.'), title: str(), body: str(), caption: str('Same as body.'), for: sceneFields.for }, additionalProperties: false };
 const stageField = {
-  description: 'Shoots the ad on a photographic light stage instead of the flat pattern background: studio lights, a reflecting floor, real glass and metal, depth of field and a film grade. true, a light rig, or an object. Needs a `product`. detail, splash and reveal scenes (and the premium template) turn it on by themselves.',
+  description: 'Shoots the ad on a photographic light stage instead of the flat pattern background: studio lights, a reflecting floor, real glass and metal, depth of field and a film grade. true, a light rig, or an object. Needs a `product`. detail, splash, spray and reveal scenes (and the premium template) turn it on by themselves.',
   oneOf: [
     { type: 'boolean' },
     { enum: STAGE_RIGS },
@@ -666,13 +771,17 @@ const promo = {
         video: str('kind video: a video file in films/assets/, shown as a framed card. On a phone with no `screens`: the screen.'),
         loop: mediaFields.loop, cutout: mediaFields.cutout, shadow: mediaFields.shadow, glow: mediaFields.glow,
         url: str('A glTF/GLB in public/, e.g. "/models/shoe.glb" (kind: model).'),
-        liquid: color('perfume, tumbler, bottle: the colour of the liquid.'),
-        glass: { description: 'perfume, tumbler, bottle: a colour tints the glass; true or nothing leaves it clear (a bottle on the stage takes `color`).', oneOf: [{ type: 'boolean' }, color()] },
-        cap: { description: 'perfume, jar, bottle: the metal of the cap or lid, a name or any colour.', oneOf: [{ enum: CAP_METALS }, color()] },
-        condensation: bool('Beads of water on the product, some running down (perfume, tumbler, jar; bottle and can on the stage).'),
+        liquid: color('perfume, tumbler, bottle, flacon, serum, wine, coffee: the colour of the liquid.'),
+        shade: color('lipstick: the colour of the lipstick itself (`color` is the lacquer of the case).'),
+        glass: { description: 'perfume, tumbler, bottle, flacon, serum: a colour tints the glass; true or nothing leaves it clear (a bottle on the stage takes `color`). wine: false removes the wine glass that stands beside the bottle (`color` tints the bottle).', oneOf: [{ type: 'boolean' }, color()] },
+        cap: { description: 'perfume, jar, bottle, lipstick: the metal of the cap, lid or sleeve; flacon: the atomiser and collar; serum: the dropper; wine: the foil capsule. A name or any colour.', oneOf: [{ enum: CAP_METALS }, color()] },
+        condensation: bool('Beads of water on the product, some running down (perfume, tumbler, jar, flacon, serum, wine; bottle and can on the stage).'),
+        steam: bool('coffee: steam rising from the cup (default true).'),
+        twist: { type: 'number', minimum: 0, maximum: 1, description: 'lipstick: how far the lipstick is wound out, 0 (in) to 1 (fully out, the default). It turns out in the first two seconds.' },
+        open: { type: 'number', minimum: 0, maximum: 1, description: 'earbuds: how far the lid of the case is open, 0 (closed) to 1 (wide open). Default 0.65.' },
         bubbles: bool('tumbler: bubbles rise through the drink.'),
         ice: { description: 'tumbler: ice cubes; true is three, or a number from 0 to 5.', oneOf: [{ type: 'boolean' }, { type: 'integer', minimum: 0, maximum: 5 }] },
-        fill: { type: 'number', minimum: 0, maximum: 1, description: 'perfume, tumbler, bottle: how full, 0 (empty) to 1.' },
+        fill: { type: 'number', minimum: 0, maximum: 1, description: 'perfume, tumbler, bottle, flacon, serum: how full, 0 (empty) to 1. wine: how full the wine glass is.' },
         screens: {
           type: 'array', description: 'kind: phone — the app screens; scenes pick one with `screen`.',
           items: { $ref: '#/$defs/screen' },
@@ -718,6 +827,7 @@ const promo = {
     for: num('logo-sting: length in seconds (default 3.2); rounded to whole beats.'),
     stage: stageField,
     details: { type: 'array', description: 'premium: one macro shot each, on a named part of the product.', items: detailItem },
+    spray: { description: 'premium: the atomiser is pressed and a fine backlit mist opens beside the product (a product with an atomiser: flacon). true, or the words shown with it.', oneOf: [{ type: 'boolean' }, { type: 'object', properties: { kicker: str(), title: str(), body: str(), for: sceneFields.for }, additionalProperties: false }] },
     splash: { description: 'premium: a drop falls beside the product and throws up a crown. true, or the words shown with it.', oneOf: [{ type: 'boolean' }, { type: 'object', properties: { kicker: str(), title: str(), body: str(), for: sceneFields.for }, additionalProperties: false }] },
     scenes: { type: 'array', minItems: 1, items: promoScene, description: 'Your own structure instead of a template.' },
   },

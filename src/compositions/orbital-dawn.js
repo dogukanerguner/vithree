@@ -1,7 +1,7 @@
 // ORBITAL DAWN — alçak yörüngeden bir gün doğumu. Gece yüzünde kıyılara ve nehirlere dizilmiş şehir ışıkları, fırtına hücrelerinde şimşek,
 // ufukta kıvrılan kutup ışığı; atmosferin mavi-turuncu yayı kalınlaşır, güneş bir kırınım yıldızı olarak ufku yarar ve geceye uyum sağlamış
 // kamerayı bir an kör eder; ışık bulut tepelerinin üstünden koşar. Sonra alacakaranlık çizgisinin gündüz yanında, uzun gölgeli bulut
-// kulelerinin üstünde süzülüş; sonunda geri çekilip yarısı aydınlık bütün gezegen, önünden geçen ay ve arkada Samanyolu.
+// kulelerinin üstünde süzülüş; sonunda geri çekilip dörtte üçü aydınlık bütün gezegen, gece kenarının ardından çıkan ay ve arkada Samanyolu.
 // Hiçbir dış dosya yok; her şey kare numarasından türetilir. Parçalar vithree/kit içindeki planet.js'tedir.
 import * as THREE from 'three';
 import interBlack from '@fontsource/inter/files/inter-latin-900-normal.woff?url';
@@ -33,11 +33,23 @@ const ALT = 0.064;                             // yörünge yüksekliği (gezege
 // Yörüngedeki konum: a, güneş yönünden ölçülen açı (90°'nin üstü gece yüzü). turn: yörünge düzleminin güneş ekseni çevresinde dönüşü.
 const orbit = (a, alt = ALT, turn = 0) => S.clone().multiplyScalar(Math.cos(a * RAD)).addScaledVector(E.clone().applyAxisAngle(S, turn * RAD), Math.sin(a * RAD)).multiplyScalar(1 + alt);
 const ahead = (a, turn = 0) => S.clone().multiplyScalar(Math.sin(a * RAD)).addScaledVector(E.clone().applyAxisAngle(S, turn * RAD), -Math.cos(a * RAD));   // a azalırken gidilen yön
-const TURN2 = 150;                             // 2. çekimin yörünge düzlemi (derece): alacakaranlık çizgisi boyunca hangi yerin üstünde süzülüneceği
-// 3. çekim: gezegene yandan bakış (evre açısı PHASE). Güneş kadrajın solundadır, aydınlık hilal solda, gece yüzü ve başlık sağda.
-const PHASE = 78, TURN3 = 205;
-const D3 = S.clone().multiplyScalar(Math.cos(PHASE * RAD)).addScaledVector(E.clone().applyAxisAngle(S, TURN3 * RAD), Math.sin(PHASE * RAD)).normalize();
-const UP3 = new THREE.Vector3().crossVectors(S, D3).normalize().applyAxisAngle(D3, -16 * RAD), RIGHT3 = new THREE.Vector3().crossVectors(D3.clone().negate(), UP3).normalize();
+const TURN2 = 357;                             // 2. çekimin yörünge düzlemi (derece): alacakaranlık çizgisi boyunca hangi yerin üstünde süzülüneceği
+// 3. çekim: günün başka bir saatinde bütün gezegen. Kamera ve güneş gezegenin kendi yerlerine göre seçilir (geo): kızıl bir kıta, iki
+// siklon ve pırıltı aydınlık yarıda; şehirler terminatörün gece yanında. PHASE: güneş–gezegen–kamera açısı.
+// SPIN3 gezegeni ve kamerayı birlikte döndürür: yüz aynı kalır, arkadaki gökyüzü değişir (Samanyolu kadraja girsin).
+const LAT3 = 18, LON3 = 268, PHASE = 74, FOV3 = 30;
+const azimuth = (v) => Math.atan2(v.z, v.x) / RAD, SPIN3 = azimuth(geo(LAT3, LON3, CUT2)) - azimuth(HEAD) - 180;
+const geo3 = (lat, lon) => geo(lat, lon, CUT2).applyAxisAngle(Y, SPIN3 * RAD), D3 = geo3(LAT3, LON3), S3 = geo3(6, LON3 + PHASE);
+const UP3 = new THREE.Vector3().crossVectors(S3, D3).normalize(); if (UP3.y < 0) UP3.negate(); UP3.applyAxisAngle(D3, -12 * RAD);
+const RIGHT3 = new THREE.Vector3().crossVectors(D3.clone().negate(), UP3).normalize();
+const sunAt = (t) => (t < CUT2 ? S : S3).toArray();
+// Samanyolu: çekirdeği son çekimde gezegenin sağındaki boşlukta, düzlemi ilk çekimde ufkun üstünden yükselir. İki yön düzlemi belirler.
+const CORE = D3.clone().negate().addScaledVector(RIGHT3, 0.3).addScaledVector(UP3, -0.2).normalize();
+const RISE = HEAD.clone().addScaledVector(P0, 0.15).applyAxisAngle(P0, -22 * RAD).normalize();
+const GAL = (() => { const n = new THREE.Vector3().crossVectors(RISE, CORE).normalize(); return new THREE.Euler().setFromRotationMatrix(new THREE.Matrix4().makeBasis(CORE, n, new THREE.Vector3().crossVectors(CORE, n))); })();
+
+// Manyetik kutup, ilk çekimin sağ ilerisinde: kutup ışığı ovalinin yakın yayı ufkun üstünde boydan boya asılı durur.
+const MAG = (() => { const p = orbit(A0 - RATE * 2, 0), d = ahead(A0 - RATE * 2).applyAxisAngle(p, -62 * RAD), m = p.clone().multiplyScalar(Math.cos(41 * RAD)).addScaledVector(d, Math.sin(41 * RAD)); m.applyAxisAngle(Y, -(2 / DAY) * 2 * Math.PI); return [Math.asin(m.y) / RAD, Math.atan2(m.z, m.x) / RAD]; })();
 
 // Kameranın t anındaki yeri: saf işlev (pozlama geçmiş anları da buradan ölçer).
 function place(camera, t) {
@@ -50,26 +62,24 @@ function place(camera, t) {
     look.copy(f).applyAxisAngle(N, -lerp(27, 24, t / CUT1) * RAD).applyAxisAngle(up, -lerp(15, 10, t / CUT1) * RAD); fov = 54; roll = 0.02 * Math.sin(t * 0.5) + 0.03;
   } else if (t < CUT2) {
     // 2 · Alacakaranlık çizgisinin gündüz yanı: alçak güneş, uzun bulut gölgeleri, okyanusta pırıltı yolu.
-    const u = (t - CUT1) / (CUT2 - CUT1), a = lerp(77.5, 71.5, u);
+    const u = (t - CUT1) / (CUT2 - CUT1), a = lerp(84.5, 78.0, u);
     P.copy(orbit(a, ALT, TURN2)); up.copy(P).normalize();
     // Bakış güneşin azimutuna döner (biraz yanından): pırıltı yolu kadrajın içinde kalır.
     const fwd = S.clone().addScaledVector(up, -S.dot(up)).normalize(), right = new THREE.Vector3().crossVectors(fwd, up).normalize();
-    look.copy(fwd).applyAxisAngle(right, -lerp(30, 27, u) * RAD).applyAxisAngle(up, lerp(-13, -8, u) * RAD); fov = 44; roll = -0.03 + 0.01 * Math.sin(t * 0.6);
+    look.copy(fwd).applyAxisAngle(right, -lerp(32, 29, u) * RAD).applyAxisAngle(up, lerp(-13, -8, u) * RAD); fov = 44; roll = -0.03 + 0.01 * Math.sin(t * 0.6);
   } else {
-    // 3 · Geri çekiliş: bütün gezegen kadrajın solunda büyük durur, önünden ay geçer.
-    const u = (t - CUT2) / (SECONDS - CUT2), e = 1 - Math.pow(1 - u, 2.4), dist = lerp(2.7, 5.5, e);
+    // 3 · Geri çekiliş: bütün gezegen kadrajın solunda büyük durur; gece kenarının ardından ay doğar.
+    const u = (t - CUT2) / (SECONDS - CUT2), e = 1 - Math.pow(1 - u, 2.4), dist = lerp(2.1, 4.25, e);
     P.copy(D3).multiplyScalar(dist); up.copy(UP3);
-    look.copy(P).negate().addScaledVector(RIGHT3, lerp(0.6, 1.02, e)).addScaledVector(UP3, lerp(-0.2, 0.06, e)).normalize(); fov = 30;
+    look.copy(P).negate().addScaledVector(RIGHT3, lerp(0.42, 0.74, e)).addScaledVector(UP3, lerp(-0.1, 0.0, e)).normalize(); fov = FOV3;
   }
   camera.fov = fov; camera.up.copy(up); camera.updateProjectionMatrix();
   camera.lookAt(look.add(P)); camera.rotateZ(roll); camera.updateMatrixWorld();
   return camera;
 }
-// Ayın geçişi: son çekimde kamera ile gezegenin arasından, aydınlık yüzün önünden gece yüzüne doğru süzülür.
-function moonAt(t) {
-  const u = (t - CUT2) / (SECONDS - CUT2);
-  return D3.clone().multiplyScalar(1.85).addScaledVector(RIGHT3, lerp(-0.62, 0.3, u)).addScaledVector(UP3, lerp(-0.34, -0.12, u)).toArray();
-}
+// Ay gezegenin arkasında, uzaktadır: kamera çekildikçe gezegenin gece kenarı onu açar.
+const MOON = D3.clone().multiplyScalar(-13).addScaledVector(RIGHT3, 6.3).addScaledVector(UP3, 2.25);
+const moonAt = (t) => MOON.clone().addScaledVector(RIGHT3, 0.08 * (t - CUT2)).toArray();
 
 export default defineComposition({
   id: 'orbital-dawn', width: 1920, height: 1080, fps: FPS, bpm: 60, durationInFrames: FPS * SECONDS,
@@ -113,7 +123,7 @@ export default defineComposition({
 
     const planet = createPlanet({
       renderer, width, height, seed: 7, sun: S.toArray(), axis: [0, 1, 0], spin: 0, day: DAY,
-      moons: [{ radius: 0.1, seed: 5 }], stars: { tilt: [58, 96, 20] },
+      moons: [{ radius: 0.27, seed: 5 }], magneticPole: MAG, stars: { count: 32000, brightness: 0.8, tilt: [GAL.x / RAD, GAL.y / RAD, GAL.z / RAD] },
     });
     const scene = planet.scene, camera = new THREE.PerspectiveCamera(40, aspect, 0.01, 100), probe = camera.clone();
 
@@ -128,7 +138,7 @@ export default defineComposition({
     // yardığında kamera hâlâ geceye ayarlıdır: parlama bir an kadrajı kaplar, sonra pozlama iner ama gece yüzünü ezecek kadar değil.
     const exposureAt = (t) => {
       const t0 = t < CUT1 ? 0 : t < CUT2 ? CUT1 : CUT2; let s = 0, w = 0;
-      for (let k = 0; k < 10; k++) { const tk = Math.max(t0, t - k * 0.13), wk = 1 - k / 11; s += Math.log(planet.exposure(place(probe, tk), { max: 15, min: 0.8, sunWeight: 0.035 })) * wk; w += wk; }
+      for (let k = 0; k < 10; k++) { const tk = Math.max(t0, t - k * 0.13), wk = 1 - k / 11; s += Math.log(planet.exposure(place(probe, tk), { sun: sunAt(tk), max: 15, min: 0.8, sunWeight: 0.035 })) * wk; w += wk; }
       return Math.exp(s / w);
     };
 
@@ -139,7 +149,7 @@ export default defineComposition({
         const exposure = exposureAt(t);
         place(camera, t);
         // Son çekimde pozlama gündüz yüzüne göredir; yıldızlar ve Samanyolu uzun pozlamadaki gibi ayrıca güçlendirilir.
-        planet.update(t, camera, { exposure, moons: [t < CUT2 ? [0, 0, -60] : moonAt(t)], auroraTime: t * 1.6, stars: t < CUT2 ? 1 : 4.5, cities: t < CUT2 ? 1 : 6 });
+        planet.update(t, camera, { sun: sunAt(t), rotation: (t / DAY) * 2 * Math.PI + (t < CUT2 ? 0 : SPIN3 * RAD), exposure, moons: [t < CUT2 ? [0, 0, -60] : moonAt(t)], auroraTime: t * 1.6, stars: t < CUT2 ? 1 : 9, cities: t < CUT2 ? 1.7 : 16, night: t < CUT2 ? lerp(2, 5, smoothstep(DAWN, DAWN + 1.5, t)) : 3 });
       },
     }, { from: 0, duration: FPS * SECONDS });
 
@@ -148,7 +158,7 @@ export default defineComposition({
         const f = ctx.frame, T0 = CUT2 * FPS + 54;
         title.material.opacity = smoothstep(T0, T0 + 36, f) * (1 - smoothstep(FPS * SECONDS - 34, FPS * SECONDS - 12, f));
         sub.material.opacity = smoothstep(T0 + 22, T0 + 54, f) * (1 - smoothstep(FPS * SECONDS - 34, FPS * SECONDS - 12, f)) * 0.85;
-        stage.fx.aberration = 0.0005; stage.fx.vignette = 0.45; stage.fx.grain = 0.012; stage.fx.bloom = 0.3;
+        stage.fx.aberration = f < CUT2 * FPS ? 0.0004 : 0.0002; stage.fx.vignette = 0.45; stage.fx.grain = 0.012; stage.fx.bloom = f < CUT2 * FPS ? 0.3 : 0.5;
         stage.fx.fade = Math.min(1, f / 30) * clamp((FPS * SECONDS - 2 - f) / 30);
         stage.render(ctx);
       },

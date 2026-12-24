@@ -148,6 +148,8 @@ netlik oyuncuyu izler, başlıklar keskin kalır.
 uzatan ıslak sokaklar, pusun içinde ışık konileri, şimşek; hazır dosya yok. Parçalar kitte: `createCity`,
 `createRain`, `createLightCones`, `createLightning`.
 
+**Ya da yörünge.** `orbital-dawn`, var olmayan bir gezegenin çevresinde on altı saniyedir: şehir ışıkları, kutup ışığı, gün doğumu, bulutların üstünde süzülüş ve bütün küre; `createPlanet()` hepsini tohumdan üretir (`src/compositions/orbital-dawn.js`).
+
 <p align="center"><img src="docs/media/after-dark.jpg" width="100%" alt="After Dark: gece, prosedürel bir şehir" /></p>
 
 **Kendi modellerinizi getirin.** `loadModel()` glTF iskelet ve anahtar kare animasyonlarını kare numarasından oynatır; böylece rigli
@@ -222,9 +224,11 @@ npm run render my-ad
 `"template": "premium"` (ya da ürünü olan herhangi bir reklamda `"stage": true`) aynı JSON'u fotoğraf stüdyosu gibi bir
 ışık sahnesinde çeker: içinde sıvı olan gerçek cam, fırçalı metal, ayna zemin, odak kaydırmalı makro ayrıntılar, sıçrama.
 
-<p align="center"><img src="docs/media/ads-premium.jpg" width="100%" alt="Işık sahnesinde premium şablonu: adının yanında parfüm şişesi, fırçalı altın kapağın makrosu, sıçrama ve çağrı" /></p>
+<p align="center"><img src="docs/media/ads-premium.jpg" width="100%" alt="Premium şablonundan yan yana iki parfüm reklamı: fırçalı altın kapaklı, kehribar renkli ASYA ve sıçraması; püskürtme başlığından ince bir sis çıkan, kesme camlı pembe ASLI" /></p>
 
-Şablonlar: `product-launch`, `reel`, `app-promo`, `sale`, `testimonial`, `event`, `countdown`, `before-after`, `logo-sting`, `carousel`, `feature-tour`, `unboxing`, `comparison`, `price-drop`, `premium`. Ürünler: kutu içecek, şişe, kutu, saat, hoparlör, uygulama ekranları olan telefon (çizilmiş ekranlar, ekran görüntüleri ya da ekran kayıtları), kendi görseliniz (bir afiş ya da saydam arka planlı, dekupe duran bir ürün fotoğrafı), bir video ya da bir glTF modeli. Logoyu `brand.logo` ile ekleyin; tek bir markayı `films/brands/` altındaki bir kitle birkaç reklam arasında paylaşın.
+<p align="center"><img src="docs/media/ads-products.jpg" width="100%" alt="Işık sahnesindeki ürünler: parfüm, kesme cam flakon, serum, ruj, kavanoz, buzlu bardak, şarap, kahve, kutu içecek, şişe, kulaklık ve saat" /></p>
+
+Şablonlar: `product-launch`, `reel`, `app-promo`, `sale`, `testimonial`, `event`, `countdown`, `before-after`, `logo-sting`, `carousel`, `feature-tour`, `unboxing`, `comparison`, `price-drop`, `premium`. Ürünler: kutu içecek, şişe, kutu, saat, hoparlör, parfüm, flakon, içki bardağı, kavanoz, ruj, serum, şarap, kahve, kulaklık, uygulama ekranları olan telefon (çizilmiş ekranlar, ekran görüntüleri ya da ekran kayıtları), kendi görseliniz (bir afiş ya da saydam arka planlı, dekupe duran bir ürün fotoğrafı), bir video ya da bir glTF modeli. Logoyu `brand.logo` ile ekleyin; tek bir markayı `films/brands/` altındaki bir kitle birkaç reklam arasında paylaşın.
 Örneklerdeki markalar uydurmadır. → **[Reklamlar ve sosyal medya videoları](docs/promo.md)**
 
 ## Her seferinde başka bir görünüm
@@ -267,6 +271,34 @@ Reklamlar da tasarım alır (palet, arka plan deseni, süzülen şekillerin stil
 güneş ışıltısı, köpük, dalgalarla birlikte inip kalkan bir şamandıra ve bir yelkenli. `createOcean()` size aynı suyu verir ve
 yüzdürmek istediğiniz her şeyin altındaki dalga yüksekliğini söyler (`npm run render open-water`).
 → [docs/models.md](docs/models.md)
+
+## Gerçekçi ormanda çizgi film
+
+<p align="center"><img src="docs/media/forest-friends.jpg" width="100%" alt="Forest Friends: bir çocuk, bir tilki ve bir robot şafakta sisli bir orman açıklığında buluşuyor" /></p>
+
+Senaryo katmanı gerçekçi dünyalarda da çalışır. `films/forest-friends.json` tek bir JSON dosyasıdır; yeri tek satır söyler:
+`"set": { "preset": "forest", "seed": "moss", "time": "dawn" }`. Karakterler engebeli zeminde yürür, ormanın ışığını ve sisini alır,
+kamera ağaçlardan kaçınır. `"season": "winter"`, `"weather": "snow"` ve `"preset": "lake"` de vardır
+(`npm run render forest-friends`). → [docs/screenplay.md](docs/screenplay.md)
+
+## İlk kar
+
+<p align="center"><img src="docs/media/first-snow.jpg" width="100%" alt="First Snow: sonbahar ormanı, ilk kar taneleri, karlı köknar dalları ve karla kaplı vadi" /></p>
+
+`first-snow`, aynı ormanın sonbahardan derin kışa geçtiği on sekiz saniyedir: yapraklar dökülür, ilk taneler düşer, kar dallarda
+ve yerde birikir. `createForest({ season: 'winter' })`, `snow` ve `leaves` değerleri (0…1), `createPrecipitation()` ile kar, yağmur,
+yaprak ve polen (`npm run render first-snow`). → [docs/api.md](docs/api.md#forest-seasons-hooks-and-precipitation)
+
+## Kendi işini denetle
+
+```bash
+npm run sheet <id>                  # filmin tamamı tek görselde
+npm run lint <id>                   # yanmış ya da karanlık kareler, gizlenen yüzler, okunmayan yazılar, kesilen replikler
+npm run audio <id> -- --report      # her replik ölçülür; müziğin altında kalanlar işaretlenir
+npm run render <id> -- --changed    # küçük bir düzeltmeden sonra yalnızca değişen kareler
+```
+
+Kendi kayıtlarınız için: `npm run voice import <klasör> -- --film <id>`. → [docs/getting-started.md](docs/getting-started.md)
 
 ## Tek kural
 

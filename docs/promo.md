@@ -14,7 +14,7 @@ npm run render my-ad
 and a language model can be handed the schema with this page. Mistakes name what is wrong:
 
 ```
-Promo, scene 2: unknown type "hook" (known: hero, feature, text, stat, quote, cta, countdown, compare, logo, slide, step, unbox, versus, price)
+Promo, scene 2: unknown type "hook" (known: hero, feature, text, stat, quote, cta, countdown, compare, logo, slide, step, unbox, versus, price, detail, splash, spray, reveal)
 ```
 
 A file in `films/` is read as an ad when it has a `template`, or `scenes` whose first entry has a `type`; otherwise it is
@@ -38,7 +38,7 @@ a [screenplay](screenplay.md).
 | `unboxing` | a box lands, the lid flies off, the product rises out in light and confetti → features with call-outs → call to action | `kicker`, `headline`, `tagline`, `box: { color, lid, label }`, `features: [{ title, body, callout, at, side }]`, `cta`, a `product` |
 | `comparison` | "us vs them": rows tick or cross on the beat, the winning column lifts forward → claim → call to action | `kicker`, `headline`, `us`, `them`, `rows: [{ label, us, them }]`, `claim`, `every`, `cta` |
 | `price-drop` | the old price is struck through, the digits roll down to the new one and land on a beat; a saving sticker and a deadline → call to action | `kicker`, `headline`, `was`, `now`, `badge`, `ends`, `timer`, `cta` |
-| `premium` | a photographic light stage: a light sweeps over the product → its name → macro details with a focus pull → features → a splash → call to action | `kicker`, `headline`, `tagline`, `details: [{ part, from, kicker, title, body }]`, `features`, `splash: { kicker, title }`, `cta`, `stage`, a `product` |
+| `premium` | a photographic light stage: a light sweeps over the product → its name → macro details with a focus pull → features → a splash or a spray → call to action | `kicker`, `headline`, `tagline`, `details: [{ part, from, kicker, title, body }]`, `features`, `splash: { kicker, title }`, `spray: { kicker, title }`, `cta`, `stage`, a `product` |
 
 `cta` is `{ title, button, handle }` (also `kicker`, `body`, `for`, and `screen` for a phone). The entries of `features`,
 `points`, `quotes`, `items` and `steps` take `for` (seconds) to set the length of their scene. Each template is a
@@ -209,7 +209,8 @@ The ad opens in the dark: a strip light sweeps over the product while `kicker` f
 the product beside its `headline` and `tagline`. Each entry of `details` is a macro shot that fills the frame with one
 `part` of the product; with `from`, the focus starts on that part and racks to `part`. `features` are the usual
 feature scenes (a `callout` can point at a part: `"at": "cap"`), `splash: true` (or `{ kicker, title, body }`) drops
-water beside the product and throws up a crown, and `cta` closes. The template always shoots on the
+water beside the product and throws up a crown, `spray` (the same fields) presses the atomiser of a `flacon` and
+opens a fine backlit mist, and `cta` closes. `films/asli.json` is a fragrance ad with a `spray`. The template always shoots on the
 [light stage](#light-stage); `stage` only chooses its lights. It needs a `product`.
 
 ## Light stage
@@ -239,7 +240,7 @@ a soft veil behind it).
 
 On the stage the product stands still at its real size and the camera does the moving: it glides between shots of
 the whole product and cuts (on the beat, through a short dip) to and from the macro shots. The scenes that work there
-are `reveal`, `hero`, `detail`, `splash`, `feature`, `stat`, `text`, `quote` and `cta`; `detail`, `splash` and
+are `reveal`, `hero`, `detail`, `splash`, `spray`, `feature`, `stat`, `text`, `quote` and `cta`; `detail`, `splash`, `spray` and
 `reveal` exist only there and turn the stage on by themselves:
 
 ```json
@@ -256,15 +257,20 @@ are `reveal`, `hero`, `detail`, `splash`, `feature`, `stat`, `text`, `quote` and
 
 Every product has the parts `top`, `middle` and `base`. Its own are: `perfume` `cap`, `label`, `liquid`, `glass`;
 `tumbler` `rim`, `ice`, `liquid`; `jar` `lid`, `label`; `bottle` `cap`, `neck`, `label`, `liquid`; `can` `tab`,
-`label`; `watch` `face`, `crown`, `strap`; `speaker` `ring`, `grille`; `phone` `screen`; `box` `label`. A `splash`
-scene runs at least 1.7 seconds past the moment the drop lands (a shorter `for` is lengthened).
+`label`; `watch` `face`, `crown`, `strap`; `speaker` `ring`, `grille`; `phone` `screen`; `box` `label`; `flacon` `atomiser`,
+`collar`, `label`, `liquid`, `facets`; `lipstick` `bullet`, `sleeve`, `cap`, `label`; `serum` `dropper`, `pipette`,
+`drop`, `label`, `liquid`; `wine` `capsule`, `neck`, `label`, `glass`, `liquid`, `stem`; `coffee` `steam`, `crema`,
+`handle`, `label`, `saucer`; `earbuds` `lid`, `buds`, `led`, `hinge`. A `splash`
+scene runs at least 1.7 seconds past the moment the drop lands (a shorter `for` is lengthened). A `spray` scene shows the
+product from the side, presses its atomiser on the beat and lets the mist open and thin out; it needs a product with an
+atomiser (`flacon`) and runs at least 1.6 seconds past the press.
 
 Mistakes are reported when the film is compiled:
 
 ```
 Promo, stage: unknown rig "softbx" (known: softbox, strips, bright)
 Promo, scene 3: unknown part "lid" on a perfume (known: cap, label, liquid, glass, top, middle, base)
-Promo, scene 2: a "versus" scene cannot be shot on the stage (scenes for the stage: reveal, hero, detail, splash, feature, stat, text, quote, cta); change the scene or remove "stage"
+Promo, scene 2: a "versus" scene cannot be shot on the stage (scenes for the stage: reveal, hero, detail, splash, spray, feature, stat, text, quote, cta); change the scene or remove "stage"
 ```
 
 The stage costs more to draw than a flat ad: a 13.6-second `premium` renders in well under a minute at full size on a
@@ -338,8 +344,14 @@ in the ad win, colour by colour. A kit that does not exist is an error that list
 | `perfume` | a bevelled glass flacon with liquid inside, a brushed metal cap and a foil name: `label`, `sub`, `liquid` (colour), `glass` (tint), `cap` (`gold`, `silver`, `rose`, `copper`, `steel`, `black` or a colour), `fill` (0…1), `condensation` |
 | `tumbler` | a heavy glass with a drink: `liquid`, `ice` (`true`, or 0 to 5 cubes), `bubbles`, `glass`, `fill`, `condensation` |
 | `jar` | a lacquered cosmetic jar with a turned metal lid and a foil name: `label`, `sub`, `color` (lacquer), `cap`, `condensation` |
+| `flacon` | a faceted crystal fragrance bottle with a metal atomiser: `label`, `sub`, `liquid`, `cap` (default `rose`), `glass`, `fill`, `condensation`. The only kind a `spray` scene can shoot |
+| `lipstick` | a lacquered case with a metal sleeve, its cap standing beside it; the lipstick turns out in the first two seconds: `shade` (the lipstick), `color` (the lacquer), `cap`, `label` (short: it is printed on the cap), `twist` (0…1, how far out) |
+| `serum` | a glass dropper bottle with the dropper held above it and a drop growing at its tip: `label`, `sub`, `liquid`, `cap` (default `black`), `glass`, `fill`, `condensation` |
+| `wine` | a bottle with a paper label and a foil capsule, and a filled wine glass beside it (`"glass": false` leaves it out): `label`, `sub`, `color` (bottle glass), `liquid`, `cap` (capsule), `accent` (gold lines), `fill` (of the wine glass), `condensation` |
+| `coffee` | a glazed cup on its saucer with crema and rising steam: `color` (the glaze), `liquid`, `label`, `steam` (`false` turns it off) |
+| `earbuds` | a satin charging case with two earbuds and a breathing status light: `color`, `accent` (the light), `label`, `open` (0…1, the lid) |
 
-`perfume`, `tumbler` and `jar` are built from real materials and are meant for the [light stage](#light-stage); off
+These kinds, from `perfume` to `earbuds`, are built from real materials and are meant for the [light stage](#light-stage); off
 it they still work, lit by the ordinary ad lights. On the stage `bottle` becomes real coloured glass with a liquid
 inside (`color` is the glass, plus `liquid`, `cap`, `fill`), `can` becomes brushed aluminium, and both take
 `"condensation": true` for beads of water, some of them running down.
@@ -408,6 +420,7 @@ Skip the template and write the scenes yourself:
   { "type": "price", "kicker": "…", "title": "…", "was": "$129", "now": "$79", "ends": "Ends Sunday" },
   { "type": "detail", "part": "cap", "from": "label", "kicker": "…", "title": "…" },
   { "type": "splash", "title": "…" },
+  { "type": "spray", "title": "…" },
   { "type": "reveal", "kicker": "…" },
   { "type": "cta", "title": "…", "button": "…", "handle": "…" }
 ]
@@ -417,7 +430,7 @@ Every scene takes `for` (seconds, rounded to whole beats; at least two beats). O
 by index, or is a screen written in place. In a `compare` scene `at` (0 to 1, default 0.5) is where the wipe starts.
 A `feature` scene takes `callout`, `at` and `side` (see [Unboxing](#unboxing)). `unbox` runs at least 2.4 seconds past the
 moment the lid opens, `versus` until its last row has landed, and `price` 2 seconds past the landing: a shorter `for`
-is lengthened. `detail`, `splash` and `reveal` are shot on the [light stage](#light-stage).
+is lengthened. `detail`, `splash`, `spray` and `reveal` are shot on the [light stage](#light-stage).
 
 In JavaScript, `promo()` returns a composition like any other, and `TEMPLATES` is an object you can add to:
 

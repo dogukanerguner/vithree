@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { renderAudio } from './audio.js';
+import { createExposure } from './exposure.js';
 
 /**
  * Bir kompozisyon tanımlar.
  * {
  *   id, width, height, fps, durationInFrames, bpm?,
  *   audio?(offlineCtx, info)        → WebAudio grafiğini kurar (isteğe bağlı)
+ *   exposure?  'auto' | sayı | { auto, target, min, max, speed } → pozlama (bkz. exposure.js; yoksa hiçbir şey değişmez)
  *   setup({ renderer, width, height, fps, audio, ... }) → { render(ctx), prepare?(ctx) }
  *   prepare(ctx) eşzamansız olabilir: çizimden önce beklenir (video kareleri gibi).
  * }
@@ -55,18 +57,21 @@ export async function mount(comp, { canvas, scale = 1 } = {}) {
   };
 
   const gl = renderer.getContext();
+  const read = (out) => { renderer.setRenderTarget(null); gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, out); return out; };
+  const prepare = api.prepare ? (frame) => api.prepare(makeCtx(frame)) : null;
+  let meter = null; // ölçüm tamponu: yalnızca otomatik pozlamada ayrılır
+  const exposure = createExposure(comp.exposure, base, { renderer, prepare, draw: (f) => api.render(makeCtx(f)), read: () => read((meter ??= new Uint8Array(width * height * 4))) });
   return {
-    comp, renderer, audio, width, height,
+    comp, renderer, audio, width, height, exposure,
     hasPrepare: !!api.prepare,
-    async prepareFrame(frame) { if (api.prepare) await api.prepare(makeCtx(frame)); },
+    async prepareFrame(frame) { if (prepare && exposure) await exposure.prepare(frame); if (prepare) await prepare(frame); },
     renderFrame(frame) {
+      exposure?.apply(frame);
       api.render(makeCtx(frame));
     },
     /** Son çizilen karenin ham RGBA pikselleri (alttan üste; ffmpeg tarafında vflip). */
     readPixels(out) {
-      renderer.setRenderTarget(null);
-      gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, out);
-      return out;
+      return read(out);
     },
     dispose() {
       api.dispose?.();

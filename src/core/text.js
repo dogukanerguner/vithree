@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import opentype from 'opentype.js';
+import { textLook, paintUnder } from './textlook.js';
 
 /** Bir web fontunu hem canvas (2B yazı) hem de opentype (3B yazı) için yükler. */
 export async function loadFont(family, url, descriptors = {}) {
@@ -49,22 +50,55 @@ function drawText(str, { font, letterSpacing = 0, stable = true }) {
   return { tex, px, w, pad, canvas };
 }
 
+/** Süslerin yazının çevresinde istediği pay (em). */
+const lookPad = ({ stroke, shadow, backdrop }) => Math.max(0.25, (stroke?.width ?? 0) / 2 + 0.05, shadow ? shadow.blur * 1.5 + Math.max(Math.abs(shadow.x), Math.abs(shadow.y)) + (stroke?.width ?? 0) / 2 : 0, backdrop ? backdrop.padding + 0.05 : 0);
+
+/** Süslü yazının tuvali. fill: false → yalnızca alt katman (gölge, kontur); str boşsa yalnızca zemin (genişliği w). */
+function drawStyled(str, { font, letterSpacing = 0, stable = true, color = '#ffffff', fill = true, look, w: wide }) {
+  const px = fontPx(font), canvas = document.createElement('canvas'), B = look.backdrop;
+  const set = (c) => { c.font = font; c.letterSpacing = `${letterSpacing * px}px`; c.textBaseline = 'alphabetic'; };
+  let c = context2d(canvas, stable);
+  set(c);
+  const w = wide ?? Math.ceil(c.measureText(str).width), pad = Math.ceil(px * lookPad(look)), top = pad + Math.ceil(px * 0.85);
+  canvas.width = w + pad * 2;
+  canvas.height = top + Math.ceil(px * 0.15) + pad;
+  c = context2d(canvas, stable);
+  set(c);
+  if (B) {
+    const p = B.padding * px, y0 = top - px * 0.85 - p + px * 0.06, h = px * 1.0 + p * 2 - px * 0.12, x0 = B.shape === 'band' ? 0 : pad - p, bw = B.shape === 'band' ? canvas.width : w + p * 2;
+    c.globalAlpha = B.opacity; c.fillStyle = B.color;
+    c.beginPath(); c.roundRect(x0, y0, bw, h, B.radius != null ? B.radius * px : B.shape === 'band' ? 0 : h / 2); c.fill();
+    c.globalAlpha = 1;
+  }
+  if (str) {
+    paintUnder(c, str, pad, top, px, look);
+    if (fill) { c.fillStyle = color; c.fillText(str, pad, top); }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return { tex, px, w, pad, canvas, base: top };
+}
+
 /**
  * Canvas dokulu düz yazı. size = dünya biriminde 1em yüksekliği.
  * intensity > 1 → HDR; bloom ile parlar.
  * stable (varsayılan true): yazı yazılımsal çizilir; pikseller sayfa yüklemeleri arasında da aynıdır (bkz. context2d).
+ * stroke, shadow, backdrop: okunurluk süsleri (bkz. textLook); hiçbiri yoksa eski yol, aynı pikseller.
  */
-export function textPlane(str, { font = '900 160px Inter', size = 1, color = '#ffffff', intensity = 1, letterSpacing = 0, align = 'center', hud = false, stable = true } = {}) {
-  const { tex, px, w, pad, canvas } = drawText(str, { font, letterSpacing, stable });
+export function textPlane(str, { font = '900 160px Inter', size = 1, color = '#ffffff', intensity = 1, letterSpacing = 0, align = 'center', hud = false, stable = true, stroke, shadow, backdrop, under = null } = {}) {
+  const look = under ?? { stroke: textLook('stroke', stroke), shadow: textLook('shadow', shadow), backdrop: textLook('backdrop', backdrop) };
+  const styled = !!(look.stroke || look.shadow || look.backdrop);
+  const { tex, px, w, pad, canvas, base } = styled ? drawStyled(str, { font, letterSpacing, stable, look, color: new THREE.Color(color).getStyle(), fill: !under, w: under?.w }) : drawText(str, { font, letterSpacing, stable });
   const k = size / px;
   const geo = new THREE.PlaneGeometry(canvas.width * k, canvas.height * k);
   const width = w * k;
   // Orijin: taban çizgisi; x hizası 'align' ile.
   const ax = align === 'left' ? width / 2 : align === 'right' ? -width / 2 : 0;
-  geo.translate(ax, (px * 1.1 - canvas.height / 2) * k, 0);
+  geo.translate(ax, ((base ?? px * 1.1) - canvas.height / 2) * k, 0);
   const mat = new THREE.MeshBasicMaterial({
     map: tex,
-    color: new THREE.Color(color).multiplyScalar(intensity),
+    color: new THREE.Color(styled ? '#ffffff' : color).multiplyScalar(intensity), // süslü yazıda renk tuvaldedir
     transparent: true,
     depthWrite: false,
     depthTest: !hud,
@@ -75,32 +109,60 @@ export function textPlane(str, { font = '900 160px Inter', size = 1, color = '#f
   if (hud) mesh.renderOrder = 1000;
   mesh.userData.width = width;
   mesh.userData.pad = pad * k;
+  // Denetim (vithree lint) için: ne yazdığı ve yalnız harflerin maskesi. Çizimi etkilemez.
+  if (!under) {
+    mesh.userData.text = str;
+    if (styled) mesh.userData.glyphs = () => {
+      const m = document.createElement('canvas'); m.width = canvas.width; m.height = canvas.height;
+      const c = context2d(m, stable); c.font = font; c.letterSpacing = `${letterSpacing * px}px`; c.textBaseline = 'alphabetic'; c.fillStyle = '#fff'; c.fillText(str, pad, base);
+      return m;
+    };
+  }
   return mesh;
 }
 
-/** Harf harf canlandırılabilen yazı: her harf ayrı mesh, userData.i sırası. */
+/**
+ * Harf harf canlandırılabilen yazı: her harf ayrı mesh, userData.i sırası.
+ * stroke ve shadow her harfin altına ayrı bir levha olarak girer (komşu harfin üstüne binmez) ve harfin saydamlığını izler.
+ * backdrop yazının tamamının arkasına tek bir levhadır: grubun son çocuğu, ilk harfle birlikte (userData.i = 0) canlanır.
+ */
 export function textLetters(str, opts = {}) {
-  const { font = '900 160px Inter', size = 1, letterSpacing = 0, align = 'center' } = opts;
+  const { font = '900 160px Inter', size = 1, letterSpacing = 0, align = 'center', stroke, shadow, backdrop, ...rest } = opts;
+  const look = { stroke: textLook('stroke', stroke), shadow: textLook('shadow', shadow), backdrop: null }, B = textLook('backdrop', backdrop);
   const px = fontPx(font);
   const c = document.createElement('canvas').getContext('2d');
   c.font = font;
   c.letterSpacing = `${letterSpacing * px}px`;
   const total = (c.measureText(str).width / px) * size;
-  const group = new THREE.Group();
+  const group = new THREE.Group(), plain = { ...rest, font, size, letterSpacing };
   const x0 = align === 'left' ? 0 : align === 'right' ? -total : -total / 2;
   let i = 0;
   for (let n = 0; n < str.length; n++) {
     const ch = str[n];
     if (ch === ' ') continue;
     const before = (c.measureText(str.slice(0, n)).width / px) * size;
-    const m = textPlane(ch, { ...opts, align: 'left' });
+    const m = textPlane(ch, { ...plain, align: 'left' });
+    if (look.stroke || look.shadow) {
+      const u = textPlane(ch, { ...plain, align: 'left', intensity: 1, under: look });
+      u.renderOrder = m.renderOrder - 1;
+      u.onBeforeRender = () => { u.material.opacity = m.material.opacity; };
+      m.add(u);
+    }
     m.position.x = x0 + before;
     m.userData.i = i++;
     m.userData.x0 = m.position.x;
     group.add(m);
   }
+  if (B) {
+    const b = textPlane('', { ...plain, align: 'left', intensity: 1, under: { stroke: null, shadow: null, backdrop: B, w: Math.ceil((total / size) * px) } });
+    b.renderOrder -= 2;
+    b.position.x = x0;
+    Object.assign(b.userData, { i: 0, x0, backdrop: true });
+    group.add(b);
+  }
   group.userData.width = total;
   group.userData.count = i;
+  group.userData.text = str;
   return group;
 }
 

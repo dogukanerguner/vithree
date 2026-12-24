@@ -170,7 +170,7 @@ class OverlayPass extends Pass {
   constructor(stage) { super(); this.stage = stage; this.needsSwap = false; }
   render(renderer, writeBuffer, readBuffer) {
     const o = this.stage.overlay;
-    if (!o) return;
+    if (!o || this.stage.metering) return;
     const auto = renderer.autoClear;
     renderer.autoClear = false;
     renderer.setRenderTarget(this.renderToScreen ? null : readBuffer);
@@ -191,6 +191,12 @@ class StagePass extends Pass {
 }
 
 const TYPES = { fade: 0, glitch: 1, zoom: 2 };
+
+/** Hedefteki rengi bir katsayıyla çarpan dörtgen (pozlama): yalnızca kazanç 1 değilken çizilir, varsayılan hatta yeri yoktur. */
+const gainQuad = () => new FullScreenQuad(new THREE.ShaderMaterial({
+  uniforms: { uGain: { value: 1 } }, vertexShader: QUAD_VERT, fragmentShader: 'uniform float uGain; void main() { gl_FragColor = vec4(vec3(uGain), 1.0); }',
+  depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+}));
 
 /**
  * Sahne sıralayıcı + post-process hattı.
@@ -248,6 +254,9 @@ export class Stage {
     this.composer.addPass(new OutputPass());
     this._active = null;
     this.overlay = null; // { scene, camera, update?(ctx) }
+    this.gain = 1;         // pozlama kazancı (bkz. exposure.js): sahneye uygulanır, başlık ve altyazıya uygulanmaz
+    this.metering = false; // ölçüm karesi: kararma, flaş ve üst katman yok
+    renderer.vithreeStage = this;
   }
 
   add(scene, { from, duration, transition = null }) {
@@ -304,7 +313,14 @@ export class Stage {
     u.uSeed.value = b ? b.from * 0.37 : 0;
     renderer.setRenderTarget(target);
     this.mixQuad.render(renderer);
-    if (this.overlay && !this.paint && !this._dof) {
+    if (this.gain !== 1) {
+      const auto = renderer.autoClear;
+      renderer.autoClear = false;
+      (this.gainQuad ??= gainQuad()).material.uniforms.uGain.value = this.gain;
+      this.gainQuad.render(renderer);
+      renderer.autoClear = auto;
+    }
+    if (this.overlay && !this.paint && !this._dof && !this.metering) {
       // Üst katman (altyazı, başlık): geçişlerden etkilenmez, bloom ve rötuştan geçer.
       const auto = renderer.autoClear;
       renderer.autoClear = false;
@@ -323,8 +339,8 @@ export class Stage {
     f.uAberration.value = fx.aberration;
     f.uVignette.value = fx.vignette;
     f.uGrain.value = fx.grain;
-    f.uFlash.value = fx.flash;
-    f.uFade.value = fx.fade;
+    f.uFlash.value = this.metering ? 0 : fx.flash;
+    f.uFade.value = this.metering ? 1 : fx.fade;
     f.uFrame.value = ctx.frame;
     this.bloomPass.strength = fx.bloom;
     // Alan derinliği yalnızca perspektif kamerada; açıkken yazılar bulanmasın diye sonradan çizilir.

@@ -25,13 +25,34 @@ Check with `node -v` and `ffmpeg -version` before the first render, and say plai
 
 Run every command below from the checkout. Do not write into this skill's own directory.
 
-## 2. Pick the smallest tool that fits
+## 2. Decide, then pick the smallest tool that fits
+
+### Cartoon or realistic? Decide first
+
+This choice decides which kit you use, and changing it later means starting again. If the request does not say, ask, or
+say which one you picked.
+
+| | Cartoon | Realistic place | Photoreal product |
+| --- | --- | --- | --- |
+| You get | cel-shaded characters who walk, talk and lip-sync | forest, mountain lake, ocean, city, a planet from orbit | a perfume, can, bottle, box or phone on a light stage |
+| You write | a screenplay (`"cast"`, `"script"`) | code: `createForest`, `createOcean`, `createLandscape`, `createCity`, `createPlanet` | a promo with `"stage": true`, or the `premium` template |
+| Start from | `films/catch.json` | `deep-forest`, `open-water`, `first-light`, `after-dark`, `orbital-dawn` in `src/compositions/` | `templates/premium.json`, `films/asli.json` |
+
+The first two mix: `"set": { "preset": "forest" }` or `"lake"` puts the cartoon cast in a realistic place (`films/forest-friends.json`).
+
+**Not possible:** photoreal people or animals made from code. The built-in cast is a cartoon in any light. For a realistic
+character bring a rigged glTF file ([docs/models.md](https://github.com/dogukanerguner/vithree/blob/main/docs/models.md)). Say so before you start, not after the render.
+
+**The loop:** `info` (what happens when) → `still` (look at frames) → `sheet` (the whole film in one image) → `lint` (what you
+missed) → `render`. After a small fix, `render --changed` draws only the frames that differ.
+
+### Pick the tool
 
 | The person wants | You write | Start from |
 | --- | --- | --- |
 | A cartoon: characters who walk, talk and react | `films/<id>.json`, a screenplay | `npm run new <id> -- --json` |
 | An ad, reel, app promo, sale post, testimonial, event teaser | `films/<id>.json`, a promo | `npm run new <id> -- --template product-launch` (also `reel`, `app-promo`, `sale`, `testimonial`, `event`, `countdown`, `before-after`, `logo-sting`, `carousel`, `feature-tour`, `unboxing`, `comparison`, `price-drop`, `premium`) |
-| Anything else three.js can draw | `src/compositions/<id>.js` (`compositions/<id>.js` in a project folder) | `docs/getting-started.md` |
+| Anything else three.js can draw | `src/compositions/<id>.js` (`compositions/<id>.js` in a project folder) | `docs/getting-started.md`; `orbital-dawn.js` shows `createPlanet`, a planet from a seed |
 
 Read `AGENTS.md` in the checkout before writing: it is the short, current guide. The full references are
 `docs/screenplay.md`, `docs/promo.md` and `docs/patterns.md`, and the JSON schemas next to them list every field.
@@ -78,8 +99,10 @@ Never hand over a film you have not looked at.
 npm run info <id>                                  # every step with its time and frame range
 npm run still <id> -- --frame 30,90,180 --out "out/<id>-%d.png"    # open these images and look
 npm run render <id> -- --scale 0.5                 # quick draft
-ffmpeg -y -i out/<id>.mp4 -vf "fps=1,scale=480:-1,tile=5x8" -frames:v 1 out/<id>-sheet.png   # whole film at a glance
+npm run sheet <id>                                 # the whole film in one image: out/<id>-sheet.png
+npm run lint <id>                                  # problems with a fix for each; exit code 1 on errors
 npm run render <id>                                # final: out/<id>.mp4
+npm run render <id> -- --changed                   # after an edit: only the frames that differ
 ```
 
 Look for: characters lost against a busy wall, a title covering a face, actors out of frame, a line cut

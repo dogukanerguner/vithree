@@ -206,6 +206,52 @@ npm run info   my-film                       # length; for a screenplay, every s
 Other options of `render`: `--out <file>`, `--concurrency <tabs>` (default 4), `--crf <n>` (default 19), `--preset <x264 preset>`
 and `--debug`.
 
+### Lint
+
+```bash
+npm run lint my-film                         # several names are fine: npm run lint a b c
+npm run lint my-film -- --json               # for a script or an agent
+npm run lint my-film -- --every 0.5 --strict # look twice a second; warnings also fail
+```
+
+```
+bad-occluded: 2 errors, 6 warnings (27 frames looked at, 11.2 s)
+  ✖ step 2 · 2.0 s · frame 60  [occluded]
+      mia's face is 100% hidden behind "bolt" in the close:mia shot
+      → look from another side ("shot": { "type": "close", "on": "mia", "az": 30 }) or move bolt
+```
+
+It draws small frames (the middle of every step or scene, and one a second) and measures them. The exit code is 1 when there is
+an error, 0 when there are only warnings.
+
+| Group | Codes |
+| --- | --- |
+| Light | `blown-out`, `too-dark`, `low-contrast` |
+| Framing (screenplays) | `out-of-frame`, `cropped`, `occluded`, `facing-away`, `too-small`, `camera-inside` |
+| Text | `text-contrast`, `text-safe-area`, `text-over-face`, `text-overlap`, `subtitle-too-long`, `subtitle-hidden`, `subtitle-late`, `subtitle-too-fast` |
+| Timing and sound | `line-too-long`, `line-cut`, `missing-recording`, `stale-recording`, `dead-air`, `first-frame`, `silent`, `no-audio` (a note) |
+
+Framing and line checks need to know who is in the shot, so they work on screenplays. Text checks see `textPlane`, `textLetters`
+and `Subtitles`; text you draw on your own canvas or build as 3D letters is not checked. `still` prints one line when the frame is
+badly burnt or dark.
+
+### Render only what changed
+
+```bash
+npm run render my-film -- --changed                              # finds the frames itself
+npm run render my-film -- --splice out/my-film.mp4 --frames 600-660   # you name them (0-based; a list is fine: 10-40,90-120)
+```
+
+Both draw the changed range, widened to the nearest keyframes, and copy the rest of the mp4 without encoding it again. The sound is
+made again in full, so it stays in sync; `--audio keep` leaves the old track in place with `--splice`.
+
+- `--changed` needs one full render made with `--changed`. That render stores a fingerprint of every frame next to the mp4 (a hidden
+  `.frames.json` file). Later runs draw every frame at quarter size to compare, so they help most in films that are slow to draw at
+  full size. A change too faint to see at quarter size can be missed; render in full before you publish.
+- `--splice` believes you: a frame that changed outside your range stays old.
+- Size, frame rate and length must be the same as in the mp4. If the length changed, `--splice` stops with an error and `--changed`
+  renders the whole film.
+
 ### Render speed
 
 Frames are drawn in parallel tabs, read back as raw pixels and streamed to `ffmpeg` over a local socket; nothing is
@@ -222,7 +268,21 @@ encoder kept the frame queue waiting.
   fallback when ffmpeg was built without network support, and a little slower.
 
 The soundtrack is measured (EBU R128) and brought to −14 LUFS, the level streaming and social platforms play at,
-with a limiter holding peaks under −1 dB. `--loudness -16` picks another target, `--loudness off` leaves the mix as it is.
+with a limiter holding true peaks under −1 dB. `--loudness -16` picks another target, `--loudness off` leaves the mix as it is.
+
+### Sound commands
+
+```bash
+npm run audio my-film                            # only the soundtrack: out/my-film.wav, as it goes into the mp4
+npm run audio my-film -- --stem all              # music, voice and effects as separate files too
+npm run audio my-film -- --report                # measure it: loudness, balance, stereo, every spoken line against the music
+npm run voice my-film -- --list                  # the lines of a film with their ids
+npm run voice import ~/takes -- --film my-film   # use your own recordings, named after the ids
+npm run voice my-film -- --only pip-3            # record one line again
+npm run tempo track.mp3                          # BPM and first beat of a track
+```
+
+See [Real voices and music](screenplay.md#real-voices-and-music).
 
 ## Rules for `render`
 
@@ -261,6 +321,14 @@ defineComposition({
   …
 });
 ```
+
+For ready-made files a list is enough:
+
+```js
+audio: [{ file: 'night-gift.mp3', loop: true, fadeOut: 2 }, { file: 'line-1.wav', at: 2.5, role: 'voice' }]
+```
+
+The names are looked up in `films/music`, `films/sfx`, `films/assets` and `compositions` ([all options](api.md#audio)).
 
 The rendered buffer is peak-normalised, muxed into the mp4 and played back in the studio.
 

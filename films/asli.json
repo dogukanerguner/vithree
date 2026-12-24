@@ -22,7 +22,7 @@
     { "part": "atomiser", "kicker": "Rose gold", "title": "A finer mist" },
     { "part": "facets", "from": "label", "kicker": "Cut glass", "title": "Twelve facets, one bloom" }
   ],
-  "splash": { "kicker": "One spray", "title": "Stays all day" },
+  "spray": { "kicker": "One spray", "title": "Stays all day" },
   "cta": { "title": "Find your bloom", "button": "Discover", "handle": "asli.example" },
   "music": { "style": "gentle", "bpm": 100 }
 }

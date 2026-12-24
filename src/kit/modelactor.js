@@ -110,18 +110,70 @@ function clipSampler(M) {
   return sample;
 }
 
+// ── Yüz: şekil anahtarları (morph target) ──
+// Dudak izi (motion.js: açıklık o, yayılma w, dil t, diş g) modelin sahip olduğu anahtarlara çevrilir. İki yaygın ad takımı tanınır:
+// ARKit (jawOpen, mouthPucker…) ve Oculus/OVR (viseme_aa, viseme_PP…; Ready Player Me, VRoid dönüştürücüleri). İkisi de varsa ARKit kullanılır.
+// Adlar büyük-küçük harfe, alt çizgiye ve öneke (blendShape1.jawOpen) bakılmadan eşlenir.
+const plain = (n) => n.replace(/^.*[.:]/, '').replace(/[_\s-]/g, '').replace(/(left|right)$/i, (m) => m[0]).toLowerCase();
+const pos = (x) => clamp(x), ARKIT = {
+  jawopen: (f) => 0.75 * f.o, mouthfunnel: (f) => 0.7 * pos(-f.w) * pos(f.o * 1.6), mouthpucker: (f) => 0.9 * pos(-f.w) * (1 - 0.5 * f.o),
+  mouthclose: (f) => (f.talk && f.o < 0.06 ? 0.25 : 0), mouthstretchl: (f) => 0.4 * pos(f.w) * f.on, mouthstretchr: (f) => 0.4 * pos(f.w) * f.on,
+  mouthrolllower: (f) => 0.5 * f.g * (1 - f.o), mouthupperupl: (f) => 0.35 * f.g, mouthupperupr: (f) => 0.35 * f.g, tongueout: (f) => 0.25 * f.t * f.on,
+  mouthsmilel: (f) => f.happy * 0.7, mouthsmiler: (f) => f.happy * 0.7, mouthfrownl: (f) => f.sad * 0.7, mouthfrownr: (f) => f.sad * 0.7,
+};
+const OCULUS = {
+  visemeaa: (f) => f.o * pos(1 - Math.abs(f.w) * 1.4), visemee: (f) => 0.8 * pos(f.w) * pos(f.o * 1.5), visemei: (f) => 0.6 * pos(f.w) * f.on * (1 - f.o),
+  visemeo: (f) => pos(-f.w) * pos(f.o * 1.6), visemeu: (f) => pos(-f.w) * (1 - pos(f.o * 1.6)) * f.on, visemepp: (f) => (f.talk && f.o < 0.06 ? 0.8 : 0),
+  visemeff: (f) => 0.8 * f.g * (1 - f.o), visemeth: (f) => 0.7 * f.t * (1 - f.o), visemesil: (f) => 1 - f.on,
+};
+// Göz kırpma ve kaşlar iki takımda da ARKit adlarıyla gelir.
+const UPPER = {
+  eyeblinkl: (f) => f.blink, eyeblinkr: (f) => f.blink, eyesclosed: (f) => f.blink, blink: (f) => f.blink,
+  browinnerup: (f) => clamp(f.raise * 0.7 + pos(f.slant) * 0.6), browouterupl: (f) => clamp(f.raise * 0.7), browouterupr: (f) => clamp(f.raise * 0.7),
+  browdownl: (f) => clamp(-f.raise * 0.7 + pos(-f.slant) * 0.5), browdownr: (f) => clamp(-f.raise * 0.7 + pos(-f.slant) * 0.5), eyewidel: (f) => clamp(f.raise * 0.4), eyewider: (f) => clamp(f.raise * 0.4),
+};
+/** Pozdaki yüzden şekil anahtarı ağırlıkları: adları (modeldeki yazılışıyla) → 0…1 veren işlev. Tanınan ad yoksa null. */
+export function faceMorphs(names) {
+  const key = Object.fromEntries(names.map((n) => [n, plain(n)])), has = (T) => names.some((n) => T[key[n]]);
+  const mouth = names.some((n) => key[n] === 'jawopen') ? ARKIT : has(OCULUS) ? OCULUS : names.some((n) => key[n] === 'mouthopen') ? { mouthopen: (f) => f.o } : null;
+  const use = names.map((n) => [n, mouth?.[key[n]] ?? UPPER[key[n]]]).filter(([, fn]) => fn);
+  if (!use.length) return null;
+  const weights = (p) => {
+    const F = p.face ?? {}, o = clamp(F.mouth ?? 0), v = F.vis ?? { w: 0, t: 0, g: 0 }, on = clamp(o * 6);
+    const f = { o, w: v.w ?? 0, t: v.t ?? 0, g: v.g ?? 0, on, talk: (p.talk ?? 0) > 0.5, blink: clamp(F.blink ?? 0), raise: F.brow?.raise ?? 0, slant: F.brow?.slant ?? 0, happy: F.mood === 'happy' ? 1 : 0, sad: F.mood === 'sad' ? 1 : 0 };
+    return Object.fromEntries(use.map(([n, fn]) => [n, clamp(fn(f))]));
+  };
+  weights.mouth = !!mouth;
+  return weights;
+}
+
+/** Klip adlarından bekleme, yürüme ve koşma klibini bulur (Mixamo, Quaternius, Ready Player Me adları). Tam ad önce, sonra içinde geçen. */
+function guessClips(names) {
+  const pick = (...res) => { for (const re of res) { const n = names.find((x) => re.test(x)); if (n) return n; } };
+  const out = { idle: pick(/(^|[|_.: ])idle$/i, /idle/i, /stand|breath|survey/i), walk: pick(/(^|[|_.: ])walk(ing)?$/i, /walk/i), run: pick(/(^|[|_.: ])run(ning)?$/i, /run|jog|sprint/i) };
+  return Object.fromEntries(Object.entries(out).filter(([, v]) => v));
+}
+
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
 
-export async function createModelActor({ model = 'robot', url, clips, moods, height, scale = 1, quad } = {}) {
+export async function createModelActor({ model: modelName, url, clips, moods, height, scale = 1, quad } = {}) {
+  const model = modelName ?? (url ? null : 'robot'); // kendi dosyan (url): hazır robotun klipleri ve boyu ona karışmaz
   const preset = MODEL_PRESETS[model];
   if (!preset && !url) throw new Error(`Unknown model "${model}" (known: ${Object.keys(MODEL_PRESETS).join(', ')}; or give "url" and "clips")`);
   const M = await loadModel(url ?? preset.url, { height: (height ?? preset?.height ?? 1.6) * scale });
-  const map = { ...preset?.clips, ...clips }, moodMap = { ...preset?.moods, ...moods }, isQuad = quad ?? preset?.quad ?? false;
-  for (const [k, v] of Object.entries(map)) if (!M.clips[v]) throw new Error(`Model "${model}": clip "${v}" for "${k}" not found (known: ${M.names.join(', ')})`);
+  const called = model ?? url, map = { ...preset?.clips, ...clips }, moodMap = { ...preset?.moods, ...moods }, isQuad = quad ?? preset?.quad ?? false;
+  for (const [k, v] of Object.entries(map)) if (!M.clips[v]) throw new Error(`Model "${called}": clip "${v}" for "${k}" not found (known: ${M.names.join(', ') || 'none, the file has no animations'})`);
+  if (!preset) {
+    for (const [k, v] of Object.entries(guessClips(M.names))) map[k] ??= v;
+    const missing = ['idle', 'walk'].filter((k) => !map[k]);
+    if (missing.length) throw new Error(`Model "${called}": no clip for ${missing.map((k) => `"${k}"`).join(' and ')}. ${M.names.length ? `Say which to use in the cast: "clips": { ${missing.map((k) => `"${k}": "${M.names[0]}"`).join(', ')} } (the file has: ${M.names.join(', ')})` : 'The file has no animations; export it with at least an idle and a walk clip'}`);
+  }
   const root = new THREE.Group();
   root.add(M.root);
   const morphs = [];
   M.scene.traverse((o) => { if (o.morphTargetDictionary) morphs.push(o); });
+  // Dudak izi, göz kırpma ve kaş: modelde ARKit ya da Oculus adlı anahtarlar varsa kendiliğinden bağlanır.
+  const face = faceMorphs([...new Set(morphs.flatMap((o) => Object.keys(o.morphTargetDictionary)))]), lips = !!face?.mouth;
   const dur = (name) => M.clips[name].duration;
 
   // ── Kemikler: adlarından bulunur (yoksa o hareket atlanır). Yönler kemiğin kendi eksenlerine değil, oyuncunun
@@ -156,10 +208,11 @@ export async function createModelActor({ model = 'robot', url, clips, moods, hei
   const bind = driven.map((b) => b.quaternion.clone());
 
   const bubble = emoteBubble(root);
+  root.userData.head = headBone; // vithree lint: başın yeri (kemik)
   const qTurn = new THREE.Quaternion(), qParent = new THREE.Quaternion();
   const gripAt = { x: 0, y: 0, z: 0 };
   return {
-    root, height: M.size.y, radius: M.size.x / 2, model: M, quad: isQuad,
+    root, height: M.size.y, radius: M.size.x / 2, model: M, quad: isQuad, clips: map, face: lips,
     /**
      * Eşyanın tutulacağı nokta (dünya uzayında): iki ayaklıda iki elin ortası ('hands'), dört ayaklıda ağzın önü ('mouth')
      * ya da sırt ('back'). Kemik yoksa null (eşya yaklaşık yerinde durur). apply'dan sonra çağrılır.
@@ -258,7 +311,7 @@ export async function createModelActor({ model = 'robot', url, clips, moods, hei
         hRoll *= 1.6; // küçük baş: eğilme belirgin olsun
       }
       // Konuşma: modelde ağız yoksa baş sesle birlikte sallanır (hece hece), hafifçe yana da oynar.
-      hPitch += quiet * (0.2 * mouth - 0.06 * talk); hRoll += quiet * talk * 0.07 * Math.sin((p.time ?? 0) * 4.3);
+      hPitch += quiet * ((lips ? 0.05 : 0.2) * mouth - (lips ? 0.02 : 0.06) * talk); hRoll += quiet * talk * 0.07 * Math.sin((p.time ?? 0) * 4.3);
       gripAt.yaw = hYaw; gripAt.y = -Math.sin(hPitch) * M.size.z * 0.2;
       if (headBone && (hYaw || hPitch || hRoll)) {
         // Baş kemiğini dünya ekseninde döndür: kemiğin kendi eksenleri modele göre değişir.
@@ -272,7 +325,8 @@ export async function createModelActor({ model = 'robot', url, clips, moods, hei
       }
       // Yüz: ruh hali, modelde varsa şekil anahtarlarıyla.
       const mood = moodMap[p.face?.mood];
-      for (const o of morphs) for (const [name, i] of Object.entries(o.morphTargetDictionary)) o.morphTargetInfluences[i] = name === mood ? 1 : 0;
+      const W = face?.(p);
+      for (const o of morphs) for (const [name, i] of Object.entries(o.morphTargetDictionary)) o.morphTargetInfluences[i] = name === mood ? 1 : W?.[name] ?? 0;
       bubble(p.emote, M.size.x * 0.3, M.size.y / (root.scale.y || 1), 0);
     },
   };

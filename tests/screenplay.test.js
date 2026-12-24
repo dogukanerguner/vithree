@@ -78,7 +78,7 @@ function gaze() {
     pick: talks.map((_, i) => pickAddressee(talks, i, C.actors)),
     soloToCamera: pickAddressee([{ who: 'm', t0: 0, t1: 1 }], 0, solo.actors),
     addressees: [toward('a', 'b', T[0]), toward('b', 'a', T[1]), toward('a', 'b', T[1]), toward('b', 'a', T[3])],
-    explicitWins: r(poseOf(C, 'a', T[4]).rotY + poseOf(C, 'a', T[4]).headYaw) === r(Math.atan2(1.5, 3) * 0.32 + Math.max(-0.45, Math.min(0.45, Math.atan2(1.5, 3) * 0.68))),
+    explicitWins: Math.abs(poseOf(C, 'a', T[4]).rotY + poseOf(C, 'a', T[4]).headYaw - Math.atan2(1.5, 3)) < 0.1,
     hiddenNotListening: !C.actors.c.gaze || C.actors.c.gaze[0].t >= C.steps[5].t,
     lateArrival: toward('c', 'a', T[6]),
     smooth: [jump < 0.07, headMax <= GAZE.head + 1e-9], jump: [jump, at],

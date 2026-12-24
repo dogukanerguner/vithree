@@ -82,7 +82,9 @@ check('reklam: premium ışık sahnesinde açılış, kahraman, makro, özellik,
 check('reklam: sahne blokları ve damlanın düşüşü vuruşta; makro çekim yerini ve odağın başladığı yeri taşır', SG.timing, [true, true, true, 'cap', 'glass']);
 check('reklam: "stage" seçenekleri, sahnede bilinen sahneler ve gerçek malzemeli ürünler kabul edilir', SG.fine, ['', '', '', '', '']);
 check('reklam: ışık sahnesinin hataları sahne numarasıyla ve bilinenlerin listesiyle bildirilir', SG.errors, ['Promo, stage: unknown rig "softbx" (know', 'Promo, stage: unknown floor "ice" (known', 'Promo, stage: unknown option "lights" (known', 'Promo, scene 1: the stage needs a "product" ', 'Promo, scene 3: unknown part "lid" on a perfume (known: cap, label, liquid, glass, top, middle, ', 'Promo, scene 3: detail needs "',
-  'Promo, scene 2: a "versus" scene cannot be shot on the sta', 'Promo, scene 2: a "splash" scene is shot on the st', 'Promo, scene 1: "at": "cap" names a plac', 'Promo, product: "cap" must be ', 'Promo, product: "ice" must be ', 'Promo, product: "fill" must be']);
+  'Promo, scene 2: a "versus" scene cannot be shot on the sta', 'Promo, scene 2: a "splash" scene is shot on the st', 'Promo, scene 1: "at": "cap" names a plac', 'Promo, scene 7: a "spray" scene needs a product with an atomiser (flaco', 'Promo, scene 1: a "spray" scene needs a product with an atomiser (', 'Promo, product: "twist" must be a', 'Promo, product: "shade" must be a', 'Promo, product: "open" must be a', 'Promo, product: "steam" must be t', 'Promo, product: "cap" must be ', 'Promo, product: "ice" must be ', 'Promo, product: "fill" must be']);
+check('reklam: püskürtme sahnesi vuruşta basar; yalnız püskürtme başlığı olan ürünle çekilir', pr.kinds.spray, ['reveal,hero,spray,cta', true, true, 'flacon']);
+check('reklam: yeni ürün türlerinin bütün yerleri ve seçenekleri kabul edilir', [pr.kinds.parts, pr.kinds.options], [[], []]);
 const ids = await page.evaluate(async () => Object.keys((await import('/src/compositions/index.js')).compositions));
 check('promo: şablonlar ve format türevleri kayıtlı', ['product-launch', 'product-launch-reel', 'product-launch-square', 'reel', 'app-promo', 'sale', 'testimonial', 'event', 'event-wide'].every((i) => ids.includes(i)), true);
 
@@ -186,6 +188,15 @@ check('reklam: unboxing, comparison ve price-drop her sayfa yüklemesinde aynı 
     await p.close();
   }
   check('reklam: premium (ışık sahnesi) her sayfa yüklemesinde aynı pikselleri verir', [230, 290].filter((_, i) => stageLoads.some((l) => l[i] !== stageLoads[0][i])), []);
+  // Kesme cam, etiket ve püskürtülen sis (ASLI): iki yükleme yeter.
+  const sprayLoads = [];
+  for (let n = 0; n < 2; n++) {
+    const p = await browser.newPage();
+    await p.goto(`http://127.0.0.1:${server.httpServer.address().port}/render.html?comp=asli-square&scale=0.25`);
+    sprayLoads.push(await p.evaluate(async () => { await window.__vithree.ready; return [await window.__vithree.still(225), await window.__vithree.still(285)]; }));
+    await p.close();
+  }
+  check('reklam: ASLI (kesme cam ve sis) her sayfa yüklemesinde aynı pikselleri verir', [225, 285].filter((_, i) => sprayLoads[0][i] !== sprayLoads[1][i]), []);
   check('reklam: premium kareleri boş değil ve birbirinden farklı', [stageLoads[0].every((u) => u.length > 5000), new Set(stageLoads[0]).size], [true, 2]);
 }
 
@@ -421,6 +432,8 @@ check('render: aynı kare → aynı pikseller', same, true);
     for (let i = 0; i < N; i++) { const y = 1 - (2 * (i + 0.5)) / N, r = Math.sqrt(1 - y * y), t = i * 2.399963229728653; if (K.planetHeight([Math.cos(t) * r, y, Math.sin(t) * r], a) > 0) land++; }
     out.land = [Math.abs(land / N - a.terrain.land) < 0.04, K.planetHeight([0.3, 0.5, 0.2], a) === K.planetHeight([0.3, 0.5, 0.2], b), K.planetHeight([0.3, 0.5, 0.2], a) !== K.planetHeight([0.3, 0.5, 0.2], c)];
     // Güneş ufka indikçe kızarır ve söner; gezegenin gölgesinde hiç ışık kalmaz.
+    const pole = K.planetRecipe({ seed: 7, magneticPole: [90, 0] }), giant = K.planetRecipe({ seed: 13, type: 'gas' });
+    out.pole = [Math.abs(pole.magneticPole[1] - 1) < 1e-9, J({ ...pole, magneticPole: 0 }) === J({ ...a, magneticPole: 0 }), giant.clouds.storms.slice(1).every((s) => s.radius < giant.clouds.storms[0].radius / 2), giant.gas.bands.length > 18];
     const hi = K.sunTransmittance(1), lo = K.sunTransmittance(0.02), under = K.sunTransmittance(-0.3);
     out.sun = [hi[0] > 0.9 && hi[2] > 0.7, lo[0] > lo[1] && lo[1] > lo[2], lo[0] < hi[0], under.every((v) => v < 1e-6), K.sunTransmittance(-0.05, 0.064)[0] > 0.5];
     const s1 = K.starCatalog({ seed: 4, count: 500 }), s2 = K.starCatalog({ seed: 4, count: 500 }), s3 = K.starCatalog({ seed: 5, count: 500 });
@@ -436,6 +449,7 @@ check('render: aynı kare → aynı pikseller', same, true);
   await page2.close();
   check('gezegen: tarif tohumla kararlı, tohumlar ayrışır; tür tohumdan seçilebilir; gaz devinin halkası var', P.recipe, [true, true, 'terran', true, true]);
   check('gezegen: deniz düzeyi istenen kara oranını verir; yükseklik saf', P.land, [true, true, true]);
+  check('gezegen: manyetik kutup seçilebilir ve dünyayı değiştirmez; gaz devinin ilk fırtınası en büyüğü, kuşakları çoktur', P.pole, [true, true, true, true]);
   check('gezegen: güneş ufukta kızarır ve söner, gölgede kaybolur, yörüngeden ufkun altında da görünür', P.sun, [true, true, true, true, true]);
   check('gezegen: yıldız kataloğu tohumla kararlı, yönler birim', P.stars, [3500, true, true, true]);
   check('gezegen: ay yörüngesinde, konumu saf', P.moon, [1, true, true]);
@@ -573,6 +587,229 @@ check('render: aynı kare → aynı pikseller', same, true);
   check('canlandırma: pozlar sonlu sayılar; kırpma planı sıralı', [an.finite, an.blinks], [true, [true, true]]);
   check('canlandırma: replikten jest ve dinleyici tepkisi', [an.cues, an.acting], [[true, true, 2], [true, true]]);
   check('canlandırma: bilinmeyen yürüyüş tarzı bilinenleri sayarak hata verir', an.badGait, 'Screenplay, step 1: unknown gait "moonwalk" for a (known: bouncy, skip, shuffle, tired, sneak, march, stomp)');
+}
+
+// ─────────────── Orman: mevsimler, açıklıklar, gölgelendirme kancası ve yağış ───────────────
+{
+  const fo = await page.evaluate(async () => {
+    const THREE = await import('/node_modules/three/build/three.module.js').catch(() => import('three'));
+    const { forestSeason, forestCover, forestHeight, createForest, createPrecipitation, FOREST_SEASONS, PRECIPITATION_KINDS } = await import('/src/kit/index.js');
+    const err = (f) => { try { f(); return null; } catch (e) { return e.message; } }, out = {};
+    const a = forestSeason('autumn'), w = forestSeason('winter'), m = forestSeason('autumn', 'winter', 0.5);
+    out.season = [FOREST_SEASONS.length, w.snow, w.leaves, m.snow === (a.snow + w.snow) / 2, JSON.stringify(m) === JSON.stringify(forestSeason('autumn', 'winter', 0.5)), forestSeason('summer').leaves];
+    out.clearing = [[0, 0], [30, 12], [44, -8]].map(([x, z]) => forestCover(x, z, { seed: 4, clearings: [[0, 0, 40, 20, 30]] }) === forestCover(x, z, { seed: 4, clearings: [{ x: 0, z: 0, rx: 40, rz: 20, deg: 30 }] }));
+    out.errors = [err(() => forestSeason('monsoon')), err(() => createPrecipitation({ kind: 'frogs' }))];
+    // Küçücük bir orman gerçekten çizilir: aynı kare aynı pikseller, kar kareyi aydınlatır, kanca zemini boyar.
+    const W = 128, HH = 72, renderer = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true }); renderer.setSize(W, HH, false);
+    const uPaint = { value: 0 }, parts = [], opts = { renderer, width: W, height: HH, seed: 4, quality: 'draft', radius: 400, inner: 90, segments: 90, motes: 0, season: 'autumn' };
+    const forest = createForest({ ...opts, clearings: [{ x: 0, z: 0, rx: 30, grass: { height: 0.2, density: 0.5 } }], clear: [[4, 4, 2]], onShade({ part, uniforms }) { parts.push(part); if (part === 'ground') { uniforms.uPaint = uPaint; return { pars: 'uniform float uPaint;', color: 'color = mix(color, vec3(1.0, 0.0, 0.0), uPaint);' }; } } });
+    const snow = createPrecipitation({ kind: 'snow', forest, count: 400 }); forest.scene.add(snow);
+    const camera = new THREE.PerspectiveCamera(50, W / HH, 0.25, 40000), gl = renderer.getContext();
+    camera.position.set(0, forest.heightAt(0, 0) + 3, 0); camera.lookAt(20, forest.heightAt(0, 0), 20);
+    const shot = (t, o) => { forest.update(t, camera, o); snow.update(t, camera, { amount: 0.5 }); renderer.setRenderTarget(null); renderer.render(forest.scene, camera); const p = new Uint8Array(W * HH * 4); gl.readPixels(0, 0, W, HH, gl.RGBA, gl.UNSIGNED_BYTE, p); return p; };
+    const mean = (p, c) => { let s = 0; for (let i = c; i < W * HH * 2; i += 4) s += p[i]; return s / (W * HH / 2); };        // alt yarı: zemin
+    const p1 = shot(2, { season: 'autumn' }), p2 = shot(5, { season: 'winter' }), p3 = shot(2, { season: 'autumn' });
+    uPaint.value = 1; const p4 = shot(2, { season: 'autumn' });
+    out.pure = p1.every((v, i) => v === p3[i]); out.snowy = mean(p2, 2) > mean(p1, 2) + 25; out.painted = mean(p4, 0) - mean(p4, 1) > mean(p1, 0) - mean(p1, 1) + 15;
+    out.glError = gl.getError(); out.parts = [...new Set(parts)].join();
+    const g0 = forest.grassAt(0, 0); out.grass = [{ height: +g0.height.toFixed(6), density: +g0.density.toFixed(6) }, forest.grassAt(4, 4).density, forest.grassAt(60, 0).height]; out.up = Math.abs(forest.normalAt(3, 9).length() - 1) < 1e-6 && forest.normalAt(3, 9).y > 0.5;
+    out.height = Math.abs(forest.heightAt(10, 10) - forestHeight(10, 10, 4)) < 1;
+    const plain = createForest({ ...opts, season: null, renderer: null }); out.plain = [plain.seasonal, err(() => plain.update(0, camera, { snow: 1 }))];
+    out.badHook = err(() => createForest({ ...opts, renderer: null, onShade: () => ({ vertex: '' }) }));
+    out.kinds = PRECIPITATION_KINDS.join();
+    snow.dispose(); forest.dispose(); plain.dispose(); renderer.dispose();
+    return out;
+  });
+  check('orman: mevsim sayıları karışır ve saf', fo.season, [4, 1, 0, true, true, 1]);
+  check('orman: açıklığın dizi ve nesne biçimi aynı; ot ayarı ve temizlenen yer', [fo.clearing, fo.grass, fo.up, fo.height], [[true, true, true], [{ height: 0.2, density: 0.5 }, 0, 1], true, true]);
+  check('orman: aynı kare aynı pikseller; kar zemini aydınlatır; GL hatası yok', [fo.pure, fo.snowy, fo.glError], [true, true, 0]);
+  check('orman: onShade her parça için çağrılır ve zemini boyar; bilinmeyen anahtar hata verir', [fo.parts, fo.painted, fo.badHook], ['ground,bark,leaf,needle,fern,grass,rock,water', true, 'Forest, onShade("ground"): unknown key "vertex" (known: pars, color, light)']);
+  check('orman: bilinmeyen mevsim ve yağış hata verir; mevsimsiz orman kar kabul etmez', [fo.errors, fo.plain], [['Forest: unknown season "monsoon" (known: spring, summer, autumn, winter)', 'Precipitation: unknown kind "frogs" (known: snow, rain, leaves, petals, pollen)'], [false, 'Forest: this forest was built without seasons; pass season (or snow, leaves, …) to createForest first']]);
+}
+
+// ─────────────── Dünyalar: film() gerçekçi bir mekânda, kendi oyuncun ve yüz yüze konuşma ───────────────
+{
+  const wo = await page.evaluate(async () => {
+    const THREE = await import('/node_modules/three/build/three.module.js').catch(() => import('three'));
+    const { film, mount } = { ...(await import('/src/kit/index.js')), ...(await import('/src/core/index.js')) };
+    const { compileScript, poseOf, viewCost, createWorld, createModelActor, faceMorphs, worldSeed } = await import('/src/kit/index.js');
+    const err = async (f) => { try { await f(); return null; } catch (e) { return e.message; } }, out = {};
+    // Tepeli bir dünya, metre yerine çeyrek ölçek (unit): ayaklar yürürken ve dururken zemindedir, eşya kendi altındaki zeminde durur.
+    const H = (x, z) => 0.2 * Math.sin(x * 1.8) * Math.cos(z * 1.4), calls = [];
+    const world = () => { const scene = new THREE.Scene(); scene.background = new THREE.Color('#88aacc'); const s = new THREE.DirectionalLight('#ffffff', 2); s.position.set(2, 6, 4); scene.add(s);
+      const g = new THREE.PlaneGeometry(20, 20, 160, 160).rotateX(-Math.PI / 2), p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, H(p.getX(i), p.getZ(i))); g.computeVertexNormals(); scene.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: '#6a9a50' })));
+      return { scene, heightAt: H, unit: 0.25, origin: [1, -2], obstacles: [[1, 0, 0.1, 3]], update: (t, cam, view) => calls.push(view.focus.length === 3 && cam.isCamera) }; };
+    let S = null;
+    const poses = [], dot = () => { const root = new THREE.Group(); root.add(new THREE.Mesh(new THREE.SphereGeometry(0.4))); return { root, height: 1, radius: 0.4, apply(q) { root.position.set(q.x, q.y, q.z); root.rotation.y = q.rotY; poses.push(q.walk?.amount ?? 0); } }; };
+    const F = film({ id: 'w', music: false, size: [320, 180], world, cast: { a: { kind: 'kid', at: [-3, 0] }, d: { kind: 'dog', at: [2, 1] }, me: { actor: dot, at: [0, 1.5] }, ball: { kind: 'ball', at: [1, 2] } }, setup(c) { S = c; },
+      script: [{ shot: 'wide', a: ['walk', { to: [1, -1] }], me: ['walk', { to: [-2, 2] }] }, { shot: 'two:a,d', a: ['say', 'Hi.'] }] });
+    const canvas = document.createElement('canvas'), inst = await mount(F, { canvas, scale: 1 }), v = new THREE.Vector3(), gap = [];
+    for (const f of [15, 30, 50, 80]) { await inst.prepareFrame(f); inst.renderFrame(f); for (const n of ['a', 'd', 'me', 'ball']) { S.chars[n].root.getWorldPosition(v); gap.push(Math.abs(v.y - H(v.x, v.z))); } }
+    out.feet = Math.max(...gap) < 0.012; out.gap = +Math.max(...gap).toFixed(4); out.setup = [S.set.world != null, !!S.set.stage?.isObject3D, Math.abs(S.set.heightAt(2, 0) - (H(1.5, -2) - H(1, -2)) / 0.25) < 1e-9]; out.calls = calls.length > 3 && calls.every(Boolean); out.actor = Math.max(...poses) > 0.5;
+    inst.dispose(); inst.renderer.forceContextLoss();
+    // Kamera engelleri: gövde araya girince ya da kamera içindeyken ceza, açıkta sıfır.
+    const W = { ground: () => 0, trunks: [{ x: 0, z: 4, r: 0.4, h: 9 }] }, me = [{ x: 0, z: 0, y: 0, h: 2, r: 0.5 }];
+    out.view = [viewCost(W, { x: 0, y: 1.6, z: 9 }, me) > 1, viewCost(W, { x: 0, y: 1.6, z: 4 }, me) > 5, viewCost(W, { x: 7, y: 1.6, z: 6 }, me)];
+    out.errors = [await err(() => createWorld('moon', {})), await err(() => createWorld({ preset: 'forest', time: 'noon' }, {})), await err(() => film({ world: 'forest', cast: { a: {} }, script: [{ a: 'nod' }] }))];
+    out.seed = [worldSeed(7), worldSeed('moss') === worldSeed('moss'), worldSeed('moss') !== worldSeed('fern')];
+    // Yüz yüze: konuşan ve dinleyen gövdeleriyle döner; face: false yalnız baş, true tam gövde; to bir açı olabilir; yürüyen önce hedefe döner.
+    const cast = { a: { kind: 'kid', at: [-1.5, 0] }, b: { kind: 'kid', at: [1.5, 0] } }, say = (o) => { const C = compileScript({ lead: 0, cast, script: [{ a: ['say', { text: 'Hello there, my good friend.', ...o }] }] }), t = C.steps[0].t1 - 0.05, q = (n) => poseOf(C, n, t); return [q('a'), q('b')]; };
+    const [A, B] = say({}), [A0] = say({ face: false }), [A1] = say({ face: true }), [Aa] = say({ to: -0.8, face: true });
+    out.face = [A.rotY > 1.1, B.rotY < -1.1, Math.abs(A0.rotY) < 0.05 && A0.headYaw > 0.5, A1.rotY > A.rotY && Math.abs(A1.rotY - Math.PI / 2) < 0.12, Math.abs(Aa.rotY + 0.8) < 0.05];
+    const M = compileScript({ cast, script: [{ a: ['walk', { to: [-1.5, -3], then: 'b' }], for: 2.5 }] }), m = M.actors.a.moves[0];
+    let side = 0; for (let i = 1; i < 40; i++) { const t = m.t0 + ((m.t1 - m.t0) * i) / 40, p = poseOf(M, 'a', t), q = poseOf(M, 'a', t + 0.01), dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz) / 0.01; if (d > 0.5) side = Math.max(side, Math.abs(Math.sin(p.rotY) * dz - Math.cos(p.rotY) * dx) / 0.01 / d); }
+    out.walk = side < 0.75; out.side = +side.toFixed(2);
+    // Model: klip adları tahmin edilir, eksik klip dosyadakileri sayarak hata verir; ARKit ve Oculus anahtarları dudak izine bağlanır.
+    const fox = await createModelActor({ url: '/models/Fox.glb', height: 1 }); out.clips = fox.clips;
+    out.noClip = (await err(() => createModelActor({ url: '/models/RobotExpressive.glb', clips: { idle: 'Idel' } })))?.slice(0, 61);
+    const say1 = (f) => ({ talk: 1, face: { mouth: 0.8, vis: { w: 0, t: 0, g: 0 }, blink: 0, ...f } }), ar = faceMorphs(['jawOpen', 'mouthPucker', 'eyeBlinkLeft', 'eyeBlink_R', 'Fat']), oc = faceMorphs(['viseme_aa', 'viseme_O', 'viseme_PP', 'viseme_sil']);
+    const o1 = oc(say1({})), o2 = oc(say1({ vis: { w: -1, t: 0, g: 0 } })), o3 = oc(say1({ mouth: 0 }));
+    out.morph = [ar(say1({})).jawOpen > 0.5, ar(say1({ blink: 1 })).eyeBlinkLeft, ar(say1({ blink: 1 })).eyeBlink_R, 'Fat' in ar(say1({})), o1.viseme_aa > 0.7 && o1.viseme_O === 0, o2.viseme_O > 0.7 && o2.viseme_aa === 0, o3.viseme_PP > 0.5 && o3.viseme_sil === 1, faceMorphs(['Angry'])];
+    return out;
+  });
+  check('dünya: ayaklar ve eşyalar zemindedir (yürürken de), kurulum ve güncelleme sözleşmeye uyar, kendi oyuncun yürür', [wo.feet, wo.setup, wo.calls, wo.actor], [true, [true, true, true], true, true]);
+  check('dünya: kamera engeli cezalandırılır, açık görüş sıfırdır', wo.view, [true, true, 0]);
+  check('dünya: bilinmeyen ad, saat ve yanlış tür hata verir; sözcük tohum kararlı', [wo.errors, wo.seed], [['Unknown world "moon" (known: forest, lake)', 'Set "forest": unknown time "noon" (known: dawn, day, dusk, night)', 'film: "world" must be a function (ctx) => world; in JSON use "set": { "preset": "forest" }'], [7, true, true]]);
+  check('sahneleme: konuşanlar yüz yüze döner; face ve açı; yürüyen yan yan gitmez', [wo.face, wo.walk], [[true, true, true, true, true], true]);
+  check('model: klipler adından bulunur, yanlış klip dosyadakileri sayar; ARKit ve Oculus anahtarları', [wo.clips, wo.noClip, wo.morph], [{ idle: 'Survey', walk: 'Walk', run: 'Run' }, 'Model "/models/RobotExpressive.glb": clip "Idel" for "idle" n', [true, 1, 1, false, true, true, true, null]]);
+  console.log(`    zemine en büyük uzaklık ${wo.gap} · yan kayma payı ${wo.side}`);
+
+  // forest-friends, taslak ormanda ve küçük boyda: yeniden kurulum (kareler ters sırayla) ve ayrı sayfa yüklemeleri aynı pikselleri verir; beyaza yanan yer yok.
+  const runs = [];
+  for (let i = 0; i < 2; i++) {
+    const p = await browser.newPage();
+    await p.goto(`http://127.0.0.1:${server.httpServer.address().port}/render.html?comp=hello&scale=0.25`);
+    runs.push(await p.evaluate(async (turns) => {
+      const { film } = await import('/src/kit/index.js'), { mount } = await import('/src/core/index.js'), { default: json } = await import('/films/forest-friends.json');
+      const F = film({ ...json, id: 'ff', set: { ...json.set, quality: 'draft' } }), out = [];
+      for (let k = 0; k < turns; k++) {
+        const canvas = document.createElement('canvas'), inst = await mount(F, { canvas, scale: 0.125 }), got = {};
+        for (const f of k ? [330, 60] : [60, 330]) {
+          await inst.prepareFrame(f); inst.renderFrame(f); got[f] = canvas.toDataURL();
+          if (!k) { const c = document.createElement('canvas'); c.width = canvas.width; c.height = canvas.height; const g = c.getContext('2d'); g.drawImage(canvas, 0, 0); const d = g.getImageData(0, 0, c.width, c.height).data; let hot = 0, sum = 0; for (let j = 0; j < d.length; j += 4) { const l = (d[j] + d[j + 1] + d[j + 2]) / 3; sum += l; if (l > 250) hot++; } (got.light ??= []).push([hot / (d.length / 4) < 0.01, sum / (d.length / 4) > 35]); }
+        }
+        out.push(got); inst.dispose(); inst.renderer.forceContextLoss();
+      }
+      return out;
+    }, i ? 1 : 2));
+    await p.close();
+  }
+  const [[f1, f2], [f3]] = runs, same2 = (a, b) => a[60] === b[60] && a[330] === b[330];
+  check('forest-friends: yeniden kurulum ve ayrı sayfa yüklemesi aynı pikselleri verir', [same2(f1, f2), same2(f1, f3), f1[60] !== f1[330]], [true, true, true]);
+  check('forest-friends: pozlama ölçülü (beyaza yanmaz, karanlıkta kalmaz)', f1.light, [[true, true], [true, true]]);
+}
+
+// ── Denetim (vithree lint), otomatik pozlama, altyazı ve yazı süsleri ──
+{
+  const { spawnSync } = await import('node:child_process'), { fileURLToPath } = await import('node:url');
+  const r = spawnSync(process.execPath, ['--test', fileURLToPath(new URL('./lint.test.js', import.meta.url))], { encoding: 'utf8' });
+  if (r.status) console.log(r.stdout);
+  check('denetim: ölçümler, kurallar, pozlama hesabı ve parça ekleme (tests/lint.test.js)', r.status, 0);
+
+  // Bilerek bozulmuş küçük bir film: 2. adımda yüz bir robotun arkasında, 3. adımda kamera robotun içinde.
+  const { judge, plan, subjectsAt } = await import('../cli/lint.js');
+  const p = await browser.newPage();
+  await p.goto(`http://127.0.0.1:${server.httpServer.address().port}/render.html?comp=hello&scale=0.25`);
+  const open = (spec, scale) => p.evaluate(async (spec, scale) => {
+    const { film } = await import('/src/kit/index.js'), { mount } = await import('/src/core/index.js'), { createProbe } = await import('/src/kit/lint.js');
+    window.inst = await mount(film({ music: false, ...spec }), { canvas: document.createElement('canvas'), scale }); window.probe = createProbe(window.inst);
+    return { T: window.probe.timeline(), subs: await window.probe.subtitles() };
+  }, spec, scale);
+  const close = () => p.evaluate(() => { window.probe.dispose(); window.inst.dispose(); window.inst.renderer.forceContextLoss(); });
+  const bad = { id: 'bad', set: 'studio', cast: { mia: { kind: 'kid', at: [0, 0] }, bolt: { kind: 'robot', at: [0.1, 1.6] } }, script: [{ shot: 'wide', for: 1 }, { shot: 'close:mia', for: 1.2 }, { shot: { type: 'close', on: 'bolt', zoom: 0.05 }, for: 1.2 }, { shot: 'close:mia', mia: ['say', 'This is one very long line that somebody wrote without ever thinking about how wide a subtitle can be.'] }] };
+  const { T, subs } = await open(bad, 0.2), S = [];
+  for (const f of plan(T).filter((f) => f / T.fps < 4)) S.push(await p.evaluate((f, who) => window.probe.frame(f, { subjects: who }), f, subjectsAt(T, f / T.fps)));
+  await close();
+  const found = judge(S, T, subs).filter((i) => i.level === 'error').map((i) => `${i.where} ${i.code}`);
+  check('denetim: kapanan yüz, içine giren kamera ve sığmayan altyazı bulunur', ['step 2 occluded', 'step 3 camera-inside', 'step 4 subtitle-too-long'].filter((c) => !found.includes(c)), []);
+
+  // Pozlama ve altyazı seçenekleri: sıra ve kurulum değişse de aynı piksel; otomatik pozlama karanlık filmi aydınlatır.
+  const look = await p.evaluate(async () => {
+    const { film } = await import('/src/kit/index.js'), { mount, textPlane } = await import('/src/core/index.js');
+    const base = { id: 'x', music: false, set: { preset: 'studio', backdrop: '#20242c', ground: ['#1a1d24', '#1a1d24', '#1a1d24'] }, cast: { a: { kind: 'blob' } }, script: [{ shot: 'wide', a: ['say', 'Hello there.'], for: 2 }] };
+    const shots = async (spec, frames) => {
+      const canvas = document.createElement('canvas'), inst = await mount(film({ ...base, ...spec }), { canvas, scale: 0.125 }), out = {}, px = new Uint8Array(inst.width * inst.height * 4);
+      for (const f of frames) { await inst.prepareFrame(f); inst.renderFrame(f); inst.readPixels(px); let sum = 0; for (let i = 0; i < px.length; i += 4) sum += px[i] + px[i + 1] + px[i + 2]; out[f] = [canvas.toDataURL(), sum / px.length]; }
+      inst.dispose(); inst.renderer.forceContextLoss(); return out;
+    };
+    const plain = await shots({}, [40]), auto = await shots({ exposure: 'auto' }, [20, 40]), again = await shots({ exposure: 'auto' }, [40]), one = await shots({ exposure: 1 }, [40]);
+    const sub = { subtitles: { position: 'top', box: false, uppercase: true } }, s1 = await shots(sub, [20, 40]), s2 = await shots(sub, [40]);
+    const word = (o) => { const m = textPlane('Ab', { size: 1, ...o }), c = m.material.map.image; return [c.width, c.toDataURL()]; }, w0 = word({}), w1 = word({ stroke: true, shadow: true, backdrop: true }), w2 = word({ stroke: true, shadow: true, backdrop: true });
+    return { same: auto[40][0] === again[40][0], off: plain[40][0] === one[40][0], brighter: auto[40][1] > plain[40][1] * 1.2, sub: [s1[40][0] === s2[40][0], s1[40][0] !== plain[40][0]], text: [w1[1] === w2[1], w1[1] !== w0[1]] };
+  });
+  await p.close();
+  check('pozlama: auto kareden bağımsız sırada aynı pikselleri verir, 1 hiçbir şeyi değiştirmez, karanlık kare aydınlanır', [look.same, look.off, look.brighter], [true, true, true]);
+  check('altyazı ve yazı süsleri: seçenekler görünür ve yeniden kurulunca aynıdır', [look.sub, look.text], [[true, true], [true, true]]);
+}
+
+// ───────────────────────── Ses akışı: ses listesi · müzik ve efekt ipuçları · replik kimliği ve işleme ─────────────────────────
+// (Tarayıcı gerektirmeyen bölümler — kimlik eşleme, içe alma, WSOLA — tests/sound.test.js içindedir ve burada çağrılır.)
+{
+  const warned = [], onWarn = (m) => { if (m.type() === 'warn') warned.push(m.text()); };
+  page.on('console', onWarn);
+  const a = await page.evaluate(async () => {
+    const { renderAudio, encodeWav } = await import('/src/core/audio.js'), { film, compileScript, createBand } = await import('/src/kit/index.js');
+    const out = {}, sr = 48000;
+    const tone = (f, secs) => { const b = new AudioBuffer({ length: sr * secs, sampleRate: sr }), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = 0.4 * Math.sin((2 * Math.PI * f * i) / sr); const u = new Uint8Array(encodeWav(b)); let s = ''; for (const v of u) s += String.fromCharCode(v); return `data:audio/wav;base64,${btoa(s)}`; };
+    const rms = (b, t0, t1) => { const d = b.getChannelData(0); let s = 0, n = 0; for (let i = Math.floor(t0 * sr); i < Math.floor(t1 * sr); i++, n++) s += d[i] * d[i]; return Math.sqrt(s / n); };
+    const diff = (x, y) => { const p = x.getChannelData(0), q = y.getChannelData(0); let n = 0; for (let i = 0; i < p.length; i++) if (p[i] !== q[i]) n++; return n; };
+    const low = tone(220, 1), high = tone(700, 1);
+    const comp = (audio, secs = 3) => ({ id: 'x', fps: 30, durationInFrames: secs * 30, audio });
+
+    // Düz liste: yer, düzey, geçiş, döngü, söz altında kısılan müzik ve listedeki işlev.
+    const one = comp([{ file: low, at: 1, gain: 0.5 }]), r1 = (await renderAudio(one, { raw: true })).buffer, r2 = (await renderAudio(one, { raw: true })).buffer;
+    out.clip = [rms(r1, 0, 0.98) === 0, Math.abs(rms(r1, 1.1, 1.9) - 0.1414) < 0.002, rms(r1, 2.05, 2.9) === 0, diff(r1, r2)];
+    const bed = comp([{ file: low, loop: true, gain: 0.5, fadeIn: 0.5 }, { file: high, at: 1.5, role: 'voice', id: 'e1', text: 'Hi' }]);
+    const m = (await renderAudio(bed, { raw: true, stem: 'music' })).buffer, full = await renderAudio(bed);
+    out.bed = [rms(m, 0, 0.1) < 0.02, Math.abs(rms(m, 0.6, 1.1) - 0.1414) < 0.003, rms(m, 1.8, 2.4) < 0.06, rms(m, 2.95, 3) < 0.02];
+    out.lines = full.lines.map((l) => [l.id, l.text, l.start, l.end, l.recorded]);
+    out.level = typeof full.at(50).level;
+    let called = 0; await renderAudio(comp([{ file: low }, (ctx, info) => { called = info.duration; }], 1), { raw: true }); out.fn = called;
+    out.bad = [];
+    for (const list of [[{ file: 'nope.wav' }], [{ file: low, volume: 1 }], [{ file: low, role: 'choir' }]]) { try { await renderAudio(comp(list, 1)); out.bad.push(null); } catch (e) { out.bad.push(e.message.slice(0, 34)); } }
+
+    // Kayıt işleme: pitch/tempo süreyi ve ağız zarfını değiştirir, sentetik ses de aynı ayara uyar; ses iki render'da aynıdır.
+    const env = Array(61).fill(0.8), bank = { 'a|Hi there': { duration: 1, env, lead: 0, url: low } };
+    const say = (o, voice) => compileScript({ cast: { a: { kind: 'kid', voice } }, voiceBank: bank, lineIds: { 'a|Hi there': 'a-1' }, script: [{ a: ['say', { text: 'Hi there', ...o }] }] }).actors.a.lines[0];
+    const plain = say({}), fast = say({ tempo: 1.25, pitch: 3 }, { recording: { tempo: 2, pitch: 1 } });
+    out.take = [plain.id, +(plain.end - plain.start).toFixed(3), +(fast.end - fast.start).toFixed(3)];
+    const buf = await new OfflineAudioContext(1, 1, sr).decodeAudioData(await (await fetch(low)).arrayBuffer());
+    const spoken = async (l) => (await renderAudio(comp((ctx) => l.render(ctx, ctx.destination, buf), 2), { raw: true })).buffer;
+    const s1 = await spoken(fast), s2 = await spoken(fast), cross = (b, t0, t1) => { const d = b.getChannelData(0); let n = 0; for (let i = Math.floor(t0 * sr) + 1; i < t1 * sr; i++) if (d[i - 1] < 0 && d[i] >= 0) n++; return n / (t1 - t0); };
+    out.shift = [diff(s1, s2), Math.abs(cross(s1, fast.start + 0.08, fast.start + 0.32) - 220 * 2 ** (4 / 12)) < 12];
+    try { say({ tempo: 9 }); out.badTempo = null; } catch (e) { out.badTempo = e.message; }
+
+    // Filmde ipuçları: müzik listesi mark'lara bağlanır; efekt dosyası; kaydı olmayan replikler yalnız banka varken bildirilir.
+    const F = film({ id: 'no-bank', cast: { a: { kind: 'kid' } }, music: [{ file: low, level: 1 }, { style: false, from: 'hush', to: 'on', fadeIn: 0.1, fadeOut: 0.1 }], sfx: [{ file: high, at: 'on', gain: 1 }], sfxLevel: 1,
+      script: [{ for: 1 }, { mark: 'hush', for: 1 }, { mark: 'on', for: 1.2 }] });
+    const k = F.screenplay.marks, fm = (await renderAudio(F, { raw: true, stem: 'music' })).buffer, fs = (await renderAudio(F, { raw: true, stem: 'sfx' })).buffer;
+    out.cues = [rms(fm, 0.6, k.hush) > 0.05, rms(fm, k.hush + 0.25, k.on - 0.15) < 1e-3, rms(fm, k.on + 0.2, k.on + 0.8) > 0.05, rms(fs, 0, k.on - 0.05) < 1e-4, rms(fs, k.on + 0.1, k.on + 0.8) > 0.05];
+    out.report = [F.screenplay.voices.bank, F.screenplay.voices.missing.length];
+    const { compositions } = await import('/src/compositions/index.js'), V = compositions.catch.screenplay.voices;
+    out.bank = [V.bank, V.lines.map((l) => l.id), V.missing.length, V.changed.length, V.unused.length];
+    try { film({ id: 'q', cast: { a: { kind: 'kid' } }, script: [{ mark: 'x', for: 1 }], sfx: [{ type: 'pop', at: 'y' }] }); out.badMark = null; } catch (e) { out.badMark = e.message; }
+
+    // Efektlerin tümü adıyla çalınır; hiçbir osilatör sınırın dışına çıkmaz (uyarılar aşağıda sayılır).
+    await renderAudio(comp((ctx) => { const b = createBand(ctx); for (const [i, n] of Object.keys(b.sfx).entries()) b.play(n, 0.05 + i * 0.03, { gain: 0.5 }); for (let j = 60; j < 128; j += 4) { b.bell(0.5, j); b.keys(0.6, j, 0.1); b.marimba(0.7, j); } }, 1), { raw: true });
+    return out;
+  });
+  page.off('console', onWarn);
+  check('ses listesi: at, gain; önü ve arkası sessiz; aynı girdi aynı örnekler', a.clip, [true, true, true, 0]);
+  check('ses listesi: döngü, fadeIn, söz altında kısılma, filmin sonunda sönme', a.bed, [true, true, true, true]);
+  check('ses listesi: replikler, kare analizi ve listedeki işlev', [a.lines, a.level, a.fn], [[['e1', 'Hi', 1.5, 2.5, true]], 'number', 1]);
+  check('ses listesi: olmayan dosya, bilinmeyen seçenek ve rol bildirilir', a.bad, ['Sound file "nope.wav" not found (l', 'audio[0]: unknown option "volume" (', 'audio[0]: unknown role "choir" (kno'].map((m) => m.slice(0, 34)));
+  check('replik: kimlik ve işlenmiş kaydın süresi (1 sn / 1,25 / 2)', a.take, ['a-1', 1, 0.4]);
+  check('replik: perde istenen kadar kayar ve iki render bit bit aynıdır', a.shift, [0, true]);
+  check('replik: sınır dışı tempo bildirilir', a.badTempo, 'Screenplay, step 1: say: tempo must be a number from 0.5 to 2');
+  check('ipuçları: müzik mark aralığında susar, efekt dosyası mark anında çalar', a.cues, [true, true, true, true, true]);
+  check('ses bankası: bankası olmayan film uyarı vermez; eski banka kimlik kazanır', [a.report, a.bank], [[null, 0], ['catch', ['mango-1', 'plum-1', 'mango-2', 'plum-2'], 0, 0, 0]]);
+  check('ipuçları: bilinmeyen mark bilinenleri sayarak hata verir', a.badMark, 'Screenplay: sfx cue 1: unknown mark "y" (known: x; seconds work too)');
+  check('ses: hiçbir osilatör frekans sınırını aşmaz', warned.filter((w) => /outside nominal range/.test(w)), []);
+
+  const { spawnSync } = await import('node:child_process'), { fileURLToPath } = await import('node:url');
+  const t = spawnSync(process.execPath, ['--test', fileURLToPath(new URL('./sound.test.js', import.meta.url))], { encoding: 'utf8' });
+  check('seslendirme: kimlikler, içe alma, kayıt işleme, müzik listesi (tests/sound.test.js)', t.status, 0);
+  if (t.status) console.log(t.stdout, t.stderr);
 }
 
 await browser.close();

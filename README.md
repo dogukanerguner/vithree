@@ -84,6 +84,25 @@ vithree ships as a skill, so the agent knows how to make a video in any project:
 or copy `skills/vithree` into `~/.claude/skills/`. Then ask for a cartoon or an ad; the skill finds or sets up a
 checkout, writes the JSON, checks stills and renders.
 
+## Cartoon or realistic? Decide first
+
+This choice decides which kit you use, and changing it later means starting again. If the request does not say, ask, or
+say which one you picked.
+
+| | Cartoon | Realistic place | Photoreal product |
+| --- | --- | --- | --- |
+| You get | cel-shaded characters who walk, talk and lip-sync | forest, mountain lake, ocean, city, a planet from orbit | a perfume, can, bottle, box or phone on a light stage |
+| You write | a screenplay (`"cast"`, `"script"`) | code: `createForest`, `createOcean`, `createLandscape`, `createCity`, `createPlanet` | a promo with `"stage": true`, or the `premium` template |
+| Start from | `films/catch.json` | `deep-forest`, `open-water`, `first-light`, `after-dark`, `orbital-dawn` in `src/compositions/` | `templates/premium.json`, `films/asli.json` |
+
+The first two mix: `"set": { "preset": "forest" }` or `"lake"` puts the cartoon cast in a realistic place (`films/forest-friends.json`).
+
+**Not possible:** photoreal people or animals made from code. The built-in cast is a cartoon in any light. For a realistic
+character bring a rigged glTF file ([docs/models.md](docs/models.md)). Say so before you start, not after the render.
+
+**The loop:** `info` (what happens when) → `still` (look at frames) → `sheet` (the whole film in one image) → `lint` (what you
+missed) → `render`. After a small fix, `render --changed` draws only the frames that differ.
+
 ## A film is a screenplay
 
 The fastest way in: describe a cast and a script. The kit builds the characters, the set, the camera work,
@@ -234,9 +253,11 @@ npm run render my-ad
 `"template": "premium"` (or `"stage": true` on any ad with a product) shoots the same JSON on a photographic light
 stage: real glass with liquid, brushed metal, a mirror floor, macro details with a focus pull, a splash.
 
-<p align="center"><img src="docs/media/ads-premium.jpg" width="100%" alt="The premium template on the light stage: a perfume bottle beside its name, a macro of the brushed gold cap, a splash, and the call to action" /></p>
+<p align="center"><img src="docs/media/ads-premium.jpg" width="100%" alt="Two fragrance ads from the premium template, side by side: ASYA, an amber bottle with a brushed gold cap and a splash, and ASLI, a pink cut-glass flacon whose atomiser sprays a fine mist" /></p>
 
-Templates: `product-launch`, `reel`, `app-promo`, `sale`, `testimonial`, `event`, `countdown`, `before-after`, `logo-sting`, `carousel`, `feature-tour`, `unboxing`, `comparison`, `price-drop`, `premium`. Products: can, bottle, box, watch, speaker, perfume, tumbler, jar, phone with app screens (drawn, screenshots or screen recordings), your own image (a poster, or a product photo with a transparent background that stands as a cut-out), a video, or a glTF model. Add a logo with `brand.logo`, and share one brand between ads with a kit in `films/brands/`.
+<p align="center"><img src="docs/media/ads-products.jpg" width="100%" alt="Products on the light stage: perfume, cut-glass flacon, serum, lipstick, jar, tumbler with ice, wine, coffee, can, bottle, earbuds and watch" /></p>
+
+Templates: `product-launch`, `reel`, `app-promo`, `sale`, `testimonial`, `event`, `countdown`, `before-after`, `logo-sting`, `carousel`, `feature-tour`, `unboxing`, `comparison`, `price-drop`, `premium`. Products: can, bottle, box, watch, speaker, perfume, flacon, tumbler, jar, lipstick, serum, wine, coffee, earbuds, phone with app screens (drawn, screenshots or screen recordings), your own image (a poster, or a product photo with a transparent background that stands as a cut-out), a video, or a glTF model. Add a logo with `brand.logo`, and share one brand between ads with a kit in `films/brands/`.
 The brands in the examples are made up. → **[Ads and social videos](docs/promo.md)**
 
 ## A different look every time
@@ -279,6 +300,32 @@ Ads take a design too (palette, background pattern, floating-shape style), and b
 shafts through the mist, pollen and a river, all computed from the frame number with no assets. The kit behind it is
 `createForest` (`npm run render deep-forest`, about a minute on an Apple M-series laptop).
 
+### A cartoon in that forest
+
+<p align="center"><img src="docs/media/forest-friends.jpg" width="100%" alt="Forest Friends: a kid, a fox and a robot meet in a misty forest clearing at dawn" /></p>
+
+The screenplay layer works in the realistic places too. `films/forest-friends.json` is one JSON file with one line that says
+where it happens:
+
+```json
+"set": { "preset": "forest", "seed": "moss", "time": "dawn" }
+```
+
+Characters walk on the uneven ground, stand in the forest's light and fog, and the camera keeps out of the trunks. Exposure is
+measured for each shot. In JavaScript, `film({ world: (ctx) => … })` takes a world of your own and `cast: { x: { actor } }` a
+character of your own. → [Realistic worlds](docs/screenplay.md#realistic-worlds), [the world contract](docs/api.md#worlds)
+
+## First snow
+
+<p align="center"><img src="docs/media/first-snow.jpg" width="100%" alt="First Snow: late autumn at the forest edge, the first flakes on a fern and a rock, snow-laden spruces at dawn, a white valley with a freezing river" /></p>
+
+`first-snow` is the same forest going from late autumn to deep winter in eighteen seconds: leaves come down one by one, the
+first flakes settle on ferns and stones, a time-lapse builds snow on every branch, and the river freezes from its banks. The
+season is a set of numbers you can animate: `createForest({ season: 'winter' })`, or `snow`, `leaves`, `autumn` and `ice`
+from 0 to 1. `createPrecipitation()` adds snow, rain, leaves, petals or pollen around the camera
+(`npm run render first-snow`).
+→ [docs/api.md](docs/api.md#forest-seasons-hooks-and-precipitation)
+
 ## Amber light
 
 <p align="center"><img src="docs/media/amber-light.jpg" width="100%" alt="Amber Light: a bevelled glass perfume bottle with amber liquid and a brushed gold cap on a wet black table, the name ASYA beside it" /></p>
@@ -295,10 +342,10 @@ Apple M-series laptop).
 <p align="center"><img src="docs/media/orbital-dawn.jpg" width="100%" alt="Orbital Dawn: a low orbit over broken cloud, the sun's glint on the ocean and the thin blue line of the atmosphere against space" /></p>
 
 `orbital-dawn` is sixteen seconds in orbit around a planet that does not exist: city lights and an aurora on the night
-side, the sun clearing the limb, a low pass over cloud and ocean glint, and the whole globe with its moon crossing in
-front. No textures and no data: continents, clouds, the atmosphere, the stars and the moon's craters all come from a seed
+side, the sun clearing the limb, a low pass over cloud and ocean glint, and the whole globe with its moon coming out
+from behind the night side. No textures and no data: continents, clouds, the atmosphere, the stars and the moon's craters all come from a seed
 and the frame number. `createPlanet()` makes other worlds the same way: desert, ice, or a banded gas giant with rings
-(`npm run render orbital-dawn`, about 17 seconds on an Apple M-series laptop).
+(`npm run render orbital-dawn`, about 25 seconds on an Apple M-series laptop).
 → [docs/api.md](docs/api.md#planet)
 
 ## Open water
@@ -426,6 +473,9 @@ vithree render <composition> [--out out/x.mp4] [--scale 0.5] [--concurrency 4] [
                              [--frames 600-900] [--crf 19] [--preset medium] [--debug]
 vithree still  <composition> --frame 120 [--out frame.png]
 vithree still  <composition> --frame 0,60,120 --out "out/frame-%d.png"
+vithree lint   <composition…> [--json] [--every 1] [--strict]      # problems in picture, text and timing
+vithree render <composition> --changed                            # draw only the frames that differ
+vithree render <composition> --splice out/x.mp4 --frames 600-660   # replace a range you name
 npm test                     # seek-accuracy and determinism checks in headless Chrome
 ```
 

@@ -7,7 +7,7 @@ const q = new URLSearchParams(location.search);
 const comp = compositions[q.get('comp')];
 const canvas = document.getElementById('c');
 const sink = q.get('sink');
-let inst, ws;
+let inst, ws, probe;
 
 // Başlık + ikili gövde gönderir, CLI'nin "ok" yanıtını bekler (geri basınç).
 function send(head, body) {
@@ -35,7 +35,7 @@ window.__vithree = {
     inst.renderFrame(0); // shader'ları ısıt
     return {
       id: comp.id, width: inst.width, height: inst.height, fps: comp.fps,
-      durationInFrames: comp.durationInFrames, hasAudio: !!inst.audio, serial: !!globalThis.__vithreeSerial,
+      durationInFrames: comp.durationInFrames, hasAudio: !!inst.audio, voices: comp.screenplay?.voices ?? null, serial: !!globalThis.__vithreeSerial,
       gpu: dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : 'bilinmiyor',
     };
   })(),
@@ -67,5 +67,37 @@ window.__vithree = {
     await inst.prepareFrame(frame);
     inst.renderFrame(frame);
     return canvas.toDataURL('image/png');
+  },
+
+  // ── Denetim ve parmak izi (kareleri değiştirmez; yalnız istendiğinde yüklenir) ──
+  /** Son çizilen durağan karenin pozlaması: `vithree still` uyarısı için. */
+  async stillExposure(frame) {
+    const P = (await import('./kit/lint.js')).createProbe(inst);
+    try { return await P.exposure(frame); } finally { P.dispose(); }
+  },
+  async lintStart() {
+    probe = (await import('./kit/lint.js')).createProbe(inst);
+    return { T: probe.timeline(), subs: await probe.subtitles() };
+  },
+  lintFrame: (frame, subjects) => probe.frame(frame, { subjects }),
+  /** Sesin özeti (50 ms'lik dilimlerin gücü ve örnekten örneğe değişimi): `--changed` yalnız sesin değiştiğini de görsün. Tam eşitlik aranmaz: ses, yüklemeden yüklemeye son basamakta oynar. */
+  audioPrint() {
+    const b = inst.audio?.buffer, out = [];
+    if (!b) return null;
+    const n = Math.round(b.sampleRate / 20);
+    for (let c = 0; c < b.numberOfChannels; c++) { const d = b.getChannelData(c); for (let i = 0; i < d.length; i += n) { const end = Math.min(d.length, i + n); let e = 0, z = 0; for (let k = i; k < end; k++) { e += d[k] * d[k]; if (k > i) z += Math.abs(d[k] - d[k - 1]); } out.push(+Math.sqrt(e / (end - i)).toFixed(5), +(z / (end - i)).toFixed(5)); } }
+    return out;
+  },
+  /** Karelerin kısa özetleri (`vithree render --changed`): kare başına 64 bitlik FNV. */
+  async fingerprint({ first, last, step, offset }) {
+    const buf = new Uint8Array(inst.width * inst.height * 4), words = new Uint32Array(buf.buffer), out = [];
+    for (let f = first + offset; f <= last; f += step) {
+      await inst.prepareFrame(f);
+      inst.renderFrame(f); inst.readPixels(buf);
+      let a = 2166136261, b = 3141592653;
+      for (let i = 0; i < words.length; i++) { a = Math.imul(a ^ words[i], 16777619); b = Math.imul(b ^ (words[i] >>> 7) ^ a, 2246822519); }
+      out.push([f, (a >>> 0).toString(36) + (b >>> 0).toString(36)]);
+    }
+    return out;
   },
 };

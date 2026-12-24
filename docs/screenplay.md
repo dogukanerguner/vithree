@@ -29,10 +29,12 @@ Every top-level field (only `cast` and one of `script` / `scenes` are required):
 | `look` | a painterly art direction: see [Looks](#looks) |
 | `design` | a seed for the whole art direction: see [Designs and patterns](#designs-and-patterns) |
 | `typeface` | the typeface of titles and subtitles, by name or seed: see [patterns.md → Typefaces](patterns.md#typefaces) |
-| `music` | a style name, `false`, `{ style, bpm, level, duck }` or `{ file, bpm, level, offset, duck }`: see [Real voices and music](#real-voices-and-music) |
+| `music` | a style name, `false`, `{ style, bpm, level, duck }`, `{ file, bpm, level, offset, duck }` or a list of [cues](#music-and-effects-by-moment): see [Real voices and music](#real-voices-and-music) |
+| `sfx` | effects placed at step marks: see [Music and effects by moment](#music-and-effects-by-moment) |
 | `narrator` | the voice of `narrate` lines: see [Narration](#narration) |
 | `voices` | `false` for the synthesized voice even when recordings exist, or another film's id to share its recordings |
-| `subtitles` | `false` hides them |
+| `subtitles` | `false` hides them, an object restyles them: see [Subtitles](#subtitles) |
+| `exposure` | `'auto'`, a gain such as `0.7`, or `{ target, min, max, speed }`: see [Exposure](#exposure) |
 | `gaze` | `false` turns the automatic gaze off: see [Who looks at whom](#who-looks-at-whom) |
 | `dof` | depth of field: see [Depth of field](#depth-of-field) |
 | `titleScrim` | `false` removes the soft band behind titles |
@@ -41,6 +43,36 @@ Every top-level field (only `cast` and one of `script` / `scenes` are required):
 
 A JSON film has no other top-level keys; a misspelt one is flagged by the [schema](screenplay.schema.json) in your editor.
 In JavaScript, `setup` and `audio` add your own objects and sounds: see [Extending a film](#extending-a-film).
+
+### Subtitles
+
+`"subtitles": false` hides them. An object changes how they look; every field is optional:
+
+```json
+"subtitles": { "position": "top", "maxLines": 2, "size": 1.2, "font": "bebas", "background": "rgba(0, 0, 0, 0.8)" }
+```
+
+| Field | Meaning |
+| --- | --- |
+| `box` | `false` removes the pill; the text then gets an outline and a soft shadow so that it stays readable |
+| `speaker` | `false` leaves out the speaker's name |
+| `maxLines` | rows a long line may wrap into, 1 to 4 (default 2). What still does not fit is made smaller, down to 60% |
+| `size` | 1 is the default size |
+| `position` | `bottom` (default), `top`, `middle`, or a height from -1 (bottom edge) to 1 (top edge) |
+| `font` | a [typeface](patterns.md#typefaces) by name, or a CSS font with a pixel size |
+| `color`, `background` | the text and the pill |
+| `stroke`, `shadow` | `true`, a colour, or `{ color, width }` and `{ color, blur, x, y }` in em |
+| `uppercase` | `true`, or a language code whose rules to use (`"tr"` turns i into İ) |
+
+Without an object the subtitles are one row and are drawn exactly as before. `vithree lint` says when a line does not fit.
+
+### Exposure
+
+`"exposure": "auto"` measures the film once a second and corrects it so that it neither burns out nor stays murky. It is off by
+default. A number is a fixed gain: `0.5` is half as bright. `{ "auto": true, "target": 0.42, "min": 0.25, "max": 2, "speed": 1 }`
+are the defaults; `"max": 1` only ever darkens, which keeps a night scene dark. Exposure changes at a cut, never slowly across it.
+Titles, subtitles and fades keep their own brightness. The [realistic worlds](#realistic-worlds) already meter each shot; do not
+add `auto` on top of them without looking.
 
 ## Cast
 
@@ -135,9 +167,9 @@ or exactly `for` seconds if you set it. Everything inside one step starts at the
 | `card` | a full-screen card that covers the set: `"LATER THAT DAY"` or `{ title, sub, color, ink, for }` (see [Cards](#cards)) |
 | `for` | force the step's length, in seconds |
 | `gap` | extra pause after the step |
-| `sfx` | a sound at the start of the step: `'sparkle'`, `'pop'`, `'impact'`, `'whoosh'`, `'thud'`, `'boing'`, `'step'`, `'clap'`, `'slide'`, `'munch'`, or an animal off-screen (`'bark'`, `'meow'`, `'purr'`, `'growl'`, `'moo'`, `'oink'`, `'squeak'`, `'baa'`, `'chirp'`) |
+| `sfx` | a sound at the start of the step (a name, `{ type, gain, delay }`, `{ file: 'bell.wav' }` from `films/sfx/`, or a list): `'sparkle'`, `'pop'`, `'impact'`, `'whoosh'`, `'thud'`, `'boing'`, `'step'`, `'clap'`, `'slide'`, `'munch'`, or an animal off-screen (`'bark'`, `'meow'`, `'purr'`, `'growl'`, `'moo'`, `'oink'`, `'squeak'`, `'baa'`, `'chirp'`) |
 | `shake` | shake the camera at the start of the step: `true` or a strength (`0.5` gentle, `2` violent) — pair it with `sfx: 'impact'` |
-| `mark` | names this moment. It changes nothing on screen; a JavaScript film reads the time in `audio(band, { marks })` (see [Extending a film](#extending-a-film)) |
+| `mark` | names this moment for [music and effect cues](#music-and-effects-by-moment). It changes nothing on screen; a JavaScript film reads the time in `audio(band, { marks })` (see [Extending a film](#extending-a-film)) |
 | `note` | a comment for people; ignored |
 
 Any other key in a step is the name of a cast member. A name that is not in the cast is an error.
@@ -146,9 +178,9 @@ Any other key in a step is the name of a cast member. A name that is not in the 
 
 | Action | Argument | Notes |
 | --- | --- | --- |
-| `say` | text, or `{ text, to }` | synthesized voice, lip sync and a subtitle; the step waits for the line to finish. `to` is who the line is said to: a cast member or `'camera'` (see [Who looks at whom](#who-looks-at-whom)) |
+| `say` | text, or `{ text, to, face, id, pitch, tempo, gain }` ([line ids](#recorded-dialogue)) | synthesized voice, lip sync and a subtitle; the step waits for the line to finish. `to` is who the line is said to: a cast member, `'camera'` or an angle. `face: true` turns the whole body to them, `false` only the head (see [Who looks at whom](#who-looks-at-whom)) |
 | `whisper` | text, or `{ text, to }` | a `say` at low volume: the speaker leans in with a hand by the mouth |
-| `walk`, `run` | `{ to: [x, z], for?, then?, gait? }` | the feet plant and do not slide; footsteps sound when a foot lands. Starts with a lean, ends with a settle; afterwards the actor turns to the camera, or to `then`. `gait`: `bouncy`, `skip`, `shuffle`, `tired`, `sneak`, `march`, `stomp`. Without it the mood picks (`happy` is bouncy, `sad` shuffles). Four-legged animals walk, trot or gallop by their speed |
+| `walk`, `run` | `{ to: [x, z], for?, then?, gait? }` | the feet plant and do not slide; footsteps sound when a foot lands. The body turns toward the target before the first step. Starts with a lean, ends with a settle; afterwards the actor turns to the camera, or to `then`. `gait`: `bouncy`, `skip`, `shuffle`, `tired`, `sneak`, `march`, `stomp`. Without it the mood picks (`happy` is bouncy, `sad` shuffles). Four-legged animals walk, trot or gallop by their speed |
 | `look` | actor or prop name, `[x, z]`, an angle, or nothing (the camera) | body turns a little, the head does the rest, so faces stay readable. Looking at the camera follows it if it moves. Holds for its step and wins over the automatic gaze |
 | `mood` | `'normal'`, `'happy'`, `'sad'`, `'wow'`, `'angry'` | stays until changed; the face, ears and tail ease into it over a quarter of a second |
 | `jump`, `hop` | height, or `{ height, for }` (optional) | anticipation, squash and stretch, landing. Default height 1 for `jump`, 0.35 for `hop` |
@@ -242,10 +274,20 @@ Gaze is automatic, so you rarely need `look` in dialogue:
 { "shot": { "type": "medium", "on": ["pip"], "orbit": 60 }, "pip": ["say", { "text": "He always says that.", "to": "camera" }] }
 ```
 
-Eyes and head turn first. The body joins in only for the part of the turn the head cannot make (about 35°), and
-while walking the body keeps to its path. Characters facing each other also cheat a little toward the camera so
-their faces stay readable. Turns take half a second with easing. Between two lines that come close together, the
-gaze holds rather than returning to the front. Taller and shorter characters tilt their heads to meet each other's
+Eyes and head turn first and the body follows, so two people in a conversation stand facing each other. They cheat only a
+little toward the camera. A bystander who hears a line meant for somebody else turns less, and while walking the body keeps
+to its path. Turns take about two thirds of a second with easing. Between lines up to five seconds apart the gaze holds
+rather than returning to the front.
+
+`face` on a line changes how far the speaker turns: `true` squares the whole body to the listener, `false` turns only the head
+and leaves the body where it was. `to` also takes an angle in radians (0 faces the camera, positive turns to screen right):
+
+```json
+{ "pip": ["say", { "text": "Look at me when I talk.", "to": "bolt", "face": true }] },
+{ "bolt": ["say", { "text": "Something is out there.", "to": 1.2 }] }
+```
+
+ Taller and shorter characters tilt their heads to meet each other's
 eyes. A rigged model turns its head bone, or its whole body if it has no head bone.
 
 `look`, `point` and `hug` always win: they hold for the step they are in, or until the end of the next step if their
@@ -288,6 +330,8 @@ something in the same step) are stacked in two subtitle rows, the earlier one be
 | `beach` | sand, palms, shells, a sea with a tide and a sailing boat; `{ preset: 'beach', seed, time: 'dusk' }` for another shore |
 | `world` | an outdoor place generated from `seed`: climate, trees, horizon, houses ([patterns.md → Rooms and worlds](patterns.md#rooms-and-worlds-from-a-seed)) |
 | `starry-night`, `great-wave`, `composition`, `gold-leaf`, `water-lilies` | the set of each [look](#looks) |
+| `forest` | a realistic forest: tall trees, uneven ground, fog, light shafts ([Realistic worlds](#realistic-worlds)) |
+| `lake` | the shore of a mountain lake |
 
 ```js
 set: { preset: 'night', seed: 4, props: [{ type: 'tree', at: [3, -2], scale: 1.4 }] }
@@ -302,6 +346,30 @@ set: { preset: 'night', seed: 4, props: [{ type: 'tree', at: [3, -2], scale: 1.4
   [patterns.md → Rooms and worlds](patterns.md#rooms-and-worlds-from-a-seed).
 - `light` (`morning`, `noon`, `sunset`) is for `water-lilies`.
 - The schema lists a few more for fine tuning (sky colours, fog, lights, number of clouds and fireflies).
+
+### Realistic worlds
+
+`forest` and `lake` are full 3D places. The same cast, script, shots, titles, weather and sound work in them:
+
+```json
+"set": { "preset": "forest", "seed": "moss", "time": "dawn" }
+```
+
+- `seed` picks the place, `time` the light: `dawn`, `day`, `dusk`, `night` (the lake has no `night`).
+- Positions mean the same as on a set: `[0, 0]` is a spot found for you, 1 unit is 1 unit of character size (about 2 for a kid),
+  and `y` follows the ground. Feet stand on the slope, bodies lean with it, props rest on it.
+- A clearing opens around everything the script does, and grass is kept short there. The rest stays dense forest. Trees do not
+  move out of the way of a character you send outside the script's own area, so keep to the usual `x ∈ [-6, 6]`, `z ∈ [-5, 2]`.
+- The camera keeps out of trunks and hills: when a shot would be blocked it swings a little or moves closer, once per shot.
+- Exposure is measured for each shot, so nothing burns to white. `key` makes a place brighter or darker (0.05 is night, 0.2 a bright
+  day), `exposure` fixes it by hand.
+- `season` (`spring`, `summer`, `autumn`, `winter`) and `weather` go on the forest: `{ "preset": "forest", "season": "winter", "weather": "snow" }`.
+- `"quality": "draft"` plants a thinner forest that renders much faster. Use it while writing.
+- Any other option of [`createForest`](api.md#landscape-and-city) passes through: `fog`, `rays`, `sun`, `wind`, `undergrowth`, `clearings`…
+- Scenes that share the same `set` share one world. Two different ones are built one after the other, which takes longer to start.
+
+A `look`, a `design` room and set decor (`props` on the set) do not apply in a world. Example: `films/forest-friends.json`.
+To play a film in a world of your own, see [api.md → Worlds](api.md#worlds).
 
 ## Depth of field
 
@@ -320,9 +388,19 @@ blended from the frame number; steps are tied to the distance covered, so feet d
 }
 ```
 
-Bundled: `robot` and `fox`. For your own model give `url` (a file in `public/`), `height`, and `clips` — which clip plays for
-`idle`, `walk`, `run` and each action: `"clips": { "idle": "Idle", "walk": "Walk", "wave": "Greeting" }`.
-`"moods": { "sad": "Sad" }` names the morph target that shows each mood.
+Bundled: `robot` and `fox`. For your own model give `url` (a file in `public/`) and `height`:
+
+```json
+"ebru": { "kind": "model", "url": "/models/ebru.glb", "height": 2, "clips": { "wave": "Greeting" } }
+```
+
+- `clips` says which clip plays for `idle`, `walk`, `run` and each action. Clips with the usual names (`Idle`, `Walking`,
+  `Armature|Run`…) are found by themselves; if there is none for `idle` or `walk`, the error lists the clips in the file.
+- `"moods": { "sad": "Sad" }` names the morph target that shows each mood.
+- **The face moves when the model has the morph targets for it.** Lip sync drives the ARKit names (`jawOpen`, `mouthFunnel`,
+  `mouthPucker`…) or the Oculus names (`viseme_aa`, `viseme_O`, `viseme_PP`…), and blinks and brows drive `eyeBlinkLeft`,
+  `browInnerUp` and the like. Nothing to configure. Ready Player Me files have both sets when exported with morph targets.
+
 Example: `films/robot-and-fox.json`.
 
 Every action shows on a model. An action with a clip plays the clip; the others are layered on whatever clip is playing by
@@ -344,6 +422,59 @@ turning bones, found by name (`UpperArm`/`Arm` and the bone below it, `Spine`, `
 - `sit` without a sit clip (the fox) is a small crouch.
 - Clips are sampled from the frame number and every animated bone is rewritten each frame, so the same frame gives the same
   pixels whatever was drawn before it.
+
+## Your own character
+
+In JavaScript a cast member can be an object you build yourself, with `actor`. It then walks, talks and turns like the rest:
+
+```js
+film({
+  set: 'meadow',
+  cast: { dot: { at: [-2, 0], actor: () => {
+    const root = new THREE.Group(), body = new THREE.Mesh(new THREE.SphereGeometry(0.5), new THREE.MeshToonMaterial({ color: '#ff7a45' }));
+    const mouth = new THREE.Mesh(new THREE.SphereGeometry(0.12), new THREE.MeshBasicMaterial({ color: '#222' }));
+    body.castShadow = true; mouth.position.z = 0.47; body.add(mouth); root.add(body);
+    return {
+      root, height: 1, radius: 0.5,
+      apply(p) {
+        root.visible = p.visible !== false;
+        root.position.set(p.x, p.y, p.z);
+        root.rotation.y = p.rotY + (p.headYaw ?? 0);
+        const step = p.walk ? Math.abs(Math.sin(p.walk.phase)) * p.walk.amount * 0.15 : 0;
+        body.position.y = 0.5 + step;
+        body.scale.y = p.squash ?? 1;
+        mouth.scale.y = 0.2 + (p.face?.mouth ?? 0);
+      },
+    };
+  } } },
+  script: [{ dot: ['walk', { to: [0, 0] }] }, { dot: ['say', 'I am one sphere.'] }],
+});
+```
+
+`actor(ctx)` is called once per scene, may be async, and gets `{ renderer, width, height, aspect, name, spec }`. It returns:
+
+| | |
+| --- | --- |
+| `root` | a `THREE.Object3D`. `film()` adds it to the scene |
+| `height` | in scene units; kit characters are about 2. Used for framing and eye level |
+| `apply(pose)` | puts the character in a pose. Called several times per frame in any order, so it must depend on nothing but `pose` |
+| `radius` | optional: half the width, for framing. Measured from the meshes otherwise |
+| `anchor(mode)` | optional: where a held prop sits, `{ x, y, z, rotY, size }` in world space, for `'hands'`, `'mouth'` or `'back'`. Without it the prop floats at chest height |
+| `quad` | optional: `true` for four legs. Props go to the mouth and the body follows slopes fully |
+
+The fields of `pose` worth reading first (every angle is in radians; any of them can be missing except `x`, `y`, `z`, `rotY`):
+
+| Field | |
+| --- | --- |
+| `x`, `y`, `z`, `rotY` | position and heading. On uneven ground `y` is still 0 when standing: `film()` places `root`'s parent on the terrain |
+| `visible` | `false` while hidden |
+| `walk` | `{ phase, amount, run, gait }`: `phase` grows by π with every step, `amount` is 0 standing and 1 at full stride |
+| `headYaw`, `headPitch`, `headTilt` | the head, relative to the body |
+| `armL`, `armR`, `swingL`, `swingR` | arms: out to the side, and forward or back |
+| `squash`, `lean`, `tilt`, `sit` | whole body: stretch, lean forward, lean sideways, sitting |
+| `face` | `{ mood, blink, mouth, lookX, lookY, brow: { raise, slant }, vis: { w, t, g } }`: `mouth` is how open it is (0…1); `vis` is how wide or round (`w`, −1…1), tongue and teeth |
+| `act` | `{ type, u }` while an action plays; `u` runs 0…1 |
+| `emote` | the bubble: `emoteBubble(root)` from the kit draws it |
 
 ## Looks
 
@@ -440,17 +571,50 @@ animals that bark, meow, purr, moo, growl and eat.
 
 ## Real voices and music
 
+**The built-in score.** `music` is a style: `playful`, `gentle`, `upbeat`, `sad`, `tense`, `cinematic`, `lofi`, `corporate` or `electronic`.
+It is composed for the length of the film, rests its melody while somebody speaks, and is turned down to `duck` (default 0.4) under dialogue.
+
 **Music from a file.** Put a track in `films/music/` and name it:
 
 ```js
 music: { file: 'meadow-hello.mp3', level: 0.5, offset: 0, duck: 0.4 }
 ```
 
-It plays for the length of the film (looping if it is shorter), fades out at the end, and is turned down to `duck` under dialogue.
+It plays for the length of the film (looping if it is shorter) and fades out at the end.
 
-The built-in score has five styles: `playful`, `gentle`, `upbeat`, `sad` (a dark pad and slow bells in a minor key) and `tense` (a low, insistent pulse).
+### Music and effects by moment
 
-**Recorded dialogue.** By default characters speak in a synthesized "animalese". To give them real voices:
+Name a step with `mark`, then place music and effects at the names. No times to keep in step when the script changes:
+
+```json
+{
+  "music": [
+    "gentle",
+    { "file": "storm.mp3", "from": "storm", "to": "calm", "fadeIn": 1, "fadeOut": 2 },
+    { "style": "sad", "from": "goodbye" }
+  ],
+  "sfx": [{ "file": "bell.wav", "at": "storm", "gain": 0.8 }, { "type": "whoosh", "at": "calm", "delay": -0.3 }],
+  "script": [
+    { "pip": ["say", "What a day!"] },
+    { "mark": "storm", "shot": "wide", "sfx": { "type": "impact", "gain": 1.2 }, "shake": true },
+    { "mark": "calm", "pip": ["say", "Is it over?"] },
+    { "mark": "goodbye", "pip": "wave" }
+  ]
+}
+```
+
+- `music` as a list works like layers of paint: a later entry covers the earlier ones from `from` to `to`, then they come
+  back. Each entry has a `style` (or `false` for silence) or a `file`, and may set `fadeIn`, `fadeOut` (0.8 s unless
+  given), `level` and `offset`. Without `from` it starts with the film; without `to` it lasts to the end.
+- A `file` changes over exactly at the mark. A change between two styles of the built-in score lands on the nearest bar line.
+- One film has one tempo: put `bpm` on any entry. A list replaces the per-scene `music`; use one or the other.
+- `sfx` at the top level takes `type` (the names listed under step `sfx`) or `file` (a file in `films/sfx/`), `at`, `gain` and `delay`.
+  A step's own `sfx` takes the same objects, or a list of them.
+- `from`, `to` and `at` also take seconds. A name no step has is an error that lists the marks.
+
+### Recorded dialogue
+
+By default characters speak in a synthesized "animalese". To give them real voices:
 
 ```bash
 echo "ELEVENLABS_API_KEY=…" > .env          # .env is git-ignored
@@ -467,7 +631,43 @@ bolt: { kind: 'robot', voice: { eleven: 'Brian' } }     // an ElevenLabs voice n
 pip:  { kind: 'critter', voice: { say: 'Samantha' } }   // the macOS voice for --provider say
 ```
 
-**Without an API key.** Any voice tool with a website works, one recording per character:
+**Your own recordings.** `voice import` takes files made anywhere (wav, mp3, m4a, ogg, flac, aiff). No API key is needed:
+
+```bash
+npm run voice my-film -- --list                          # every line with its id: pip-1, pip-2, bolt-1 …
+npm run voice import ~/takes -- --film my-film           # ~/takes/pip-1.wav, pip-2.m4a …
+```
+
+Name the files after the line ids, or leave the names alone and put an `index.json` in the folder:
+`{ "pip-1": "take-07.wav" }` or `[{ "file": "take-07.wav", "speaker": "pip", "text": "Hello!" }]`.
+Silence at both ends is cut, levels are evened out, and files or lines without a partner are listed. Later runs of
+`voice` leave imported lines alone unless you name them with `--only`.
+
+**Line ids.** Every line has one. Give your own with `["say", { "text": "Hello!", "id": "e1" }]`; otherwise it is the
+speaker and a number (`pip-3`). A recording keeps its id, so inserting lines does not renumber the recorded ones. With your own
+id a recording follows the line however much the text changes; without one it survives small corrections (a typo, punctuation).
+`vithree info`, `render` and `audio` name the lines that have no recording, the lines edited since, and the
+recordings no line uses:
+
+```
+⚠ 2 lines have no recording and use the synthesized voice: pip-4 "Wait for me!", e5 "Look up."
+```
+
+**Redo or adjust a line.** `npm run voice my-film -- --only e1,pip-3` records just those lines again. Pitch, speed and
+volume are changed in the film, not in the files, so nothing has to be recorded twice:
+
+```json
+{
+  "cast": { "mia": { "kind": "kid", "voice": { "recording": { "pitch": 4, "tempo": 1.05 } } } },
+  "script": [{ "mia": ["say", { "text": "Again!", "id": "e5", "pitch": 1, "gain": 1.3 }] }]
+}
+```
+
+`pitch` is in semitones (−12…12; +4 turns an adult's recording into a child's), `tempo` a speed factor (0.5…2), `gain` a volume factor.
+`voice.recording` applies to all recordings of a character (`narrator.recording` for the narrator), and a line adds its own on top.
+On a line they also work with the synthesized voice.
+
+**One recording per character.** For a voice tool with a website:
 
 ```bash
 npm run voice my-film -- --script            # prints, per character, the text to read: lines joined by 1.5 s pauses
@@ -480,7 +680,18 @@ The recording is cut into lines at its longest pauses. The example films were vo
 `--provider say` uses the macOS system voice instead — offline, useful for testing the pipeline.
 `voices: false` on the film goes back to the synthesized voice; `voices: 'other-film'` shares another film's recordings.
 
+### Levels, and checking the sound without listening
+
 Mix levels: `sfxLevel` (default 0.5), `music.level`, `voice.level` per actor, and `peak` (default 0.7, about −3 dB) for the whole film.
+
+```bash
+npm run audio my-film                        # out/my-film.wav, the sound that goes into the mp4
+npm run audio my-film -- --report            # measurements, spectrograms, and one row per spoken line
+```
+
+The report gives loudness, true peak, balance, stereo and mono compatibility, silent gaps and a cut-off ending. For each line
+it gives its level, whether another line overlaps it, and how far it sits above the music and effects in the speech band;
+a line less than 6 dB above them is marked `MASKED`. The numbers find faults. They do not say whether the music suits the scene.
 
 ## Screenplays as JSON
 

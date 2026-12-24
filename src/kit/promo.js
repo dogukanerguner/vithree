@@ -7,7 +7,7 @@
 //           features: [{ title: 'Real mango', body: 'Pressed, not flavoured.' }], cta: { title: 'Try it today', button: 'Shop now' } })
 //
 // Şablon, içerikten bir "blok" listesi üretir (hero, feature, text, stat, quote, cta, countdown, compare, logo, slide, step,
-// unbox, versus, price, detail, splash, reveal).
+// unbox, versus, price, detail, splash, spray, reveal).
 // "stage": "softbox" → süzülen şekillerin ve desenli fonun yerini fotoğraf stüdyosu (lightstage.js) alır: softbox ışıkları, yansıtan
 // zemin, alan derinliği, film rengi; ürünler gerçek cam, sıvı ve metal olur. Yazılar aynı kalır (yazılımsal çizilir, keskin).
 // `scenes` ile bloklar elle de yazılabilir.
@@ -21,8 +21,8 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { defineComposition, Stage, loadFont, createOverlay, textLetters, textPlane, context2d, loadAudio, spring, clamp, lerp, smoothstep, Easing, mulberry32, beatPulse } from 'vithree';
-import { createProduct, PRODUCT_KINDS, PRODUCT_PARTS, PRODUCT_ANY_PART, CAP_METALS } from './products.js';
-import { createLightStage, lightStageQuality, LIGHT_RIGS, LIGHTSTAGE_QUALITY, lensBlur, filmGrade, createSplash, createMotes } from './lightstage.js';
+import { createProduct, PRODUCT_KINDS, PRODUCT_PARTS, PRODUCT_ANY_PART, PRODUCT_SPRAY, CAP_METALS } from './products.js';
+import { createLightStage, lightStageQuality, LIGHT_RIGS, LIGHTSTAGE_QUALITY, lensBlur, filmGrade, createSplash, createMist, createMotes } from './lightstage.js';
 import { createBand, autoScore, MUSIC_STYLES } from './sound.js';
 import { createPattern, patternsReady, PATTERN_FAMILIES } from './patterns.js';
 import { palette as getPalette, mix, contrast, luma } from './palettes.js';
@@ -37,12 +37,12 @@ const asset = (name) => { const u = /^(https?:|\/|data:)/.test(name) ? name : by
 // Marka kitleri: films/brands/<ad>.json. "brand": "acme" ile anılır; birkaç reklam aynı markayı paylaşır.
 const BRANDS = { ...import.meta.glob('@project/films/brands/*.json', { eager: true, import: 'default' }), ...import.meta.glob('../../films/brands/*.json', { eager: true, import: 'default' }) };
 export const FORMATS = { wide: [1920, 1080], square: [1080, 1080], portrait: [1080, 1350], reel: [1080, 1920], story: [1080, 1920] };
-const DUR = { quote: 3.6, hero: 3.2, feature: 2.8, text: 2.4, stat: 2.8, cta: 3.4, compare: 5, logo: 3.2, slide: 2.8, step: 3.4, unbox: 4.6, price: 5.6, detail: 1.9, splash: 2.5, reveal: 2.5 };
-const SCENE_TYPES = ['hero', 'feature', 'text', 'stat', 'quote', 'cta', 'countdown', 'compare', 'logo', 'slide', 'step', 'unbox', 'versus', 'price', 'detail', 'splash', 'reveal'];
+const DUR = { quote: 3.6, hero: 3.2, feature: 2.8, text: 2.4, stat: 2.8, cta: 3.4, compare: 5, logo: 3.2, slide: 2.8, step: 3.4, unbox: 4.6, price: 5.6, detail: 1.9, splash: 2.5, spray: 2.5, reveal: 2.5 };
+const SCENE_TYPES = ['hero', 'feature', 'text', 'stat', 'quote', 'cta', 'countdown', 'compare', 'logo', 'slide', 'step', 'unbox', 'versus', 'price', 'detail', 'splash', 'spray', 'reveal'];
 // ── Işık sahnesi ("stage") ──
-// Sahnede çekilebilen sahne türleri; son üçü yalnızca sahnede vardır ve yazılınca sahneyi kendileri getirir.
-const STAGE_SCENES = ['reveal', 'hero', 'detail', 'splash', 'feature', 'stat', 'text', 'quote', 'cta'];
-const STAGE_ONLY = ['detail', 'splash', 'reveal'];
+// Sahnede çekilebilen sahne türleri; detail, splash, spray ve reveal yalnızca sahnede vardır ve yazılınca sahneyi kendileri getirir.
+const STAGE_SCENES = ['reveal', 'hero', 'detail', 'splash', 'spray', 'feature', 'stat', 'text', 'quote', 'cta'];
+const STAGE_ONLY = ['detail', 'splash', 'spray', 'reveal'];
 const STAGE_FLOORS = ['gloss', 'wet', 'seamless'];
 const STAGE_KEYS = ['rig', 'floor', 'backdrop', 'glow', 'dof', 'grade', 'dust', 'quality'];
 // Film rengi: filmGrade() ayarları. Gölgeler ve parlak bölgeler ayrı ton alır.
@@ -93,15 +93,19 @@ function stageLayout(type, a, callout) {
   if (type === 'text' || type === 'quote') return { product: { sx: 0, sy: -0.1, size: 0.5 }, col: { x: 0, align: 'center', maxW: a * 1.7, mode: 'center', y: 0 } };
   if (a > 1.25) {
     if (type === 'reveal') return { product: { sx: 0, sy: -0.1, size: 0.58 }, col: top(0.86) };
-    if (type === 'hero') return { product: { sx: -0.4 * a, sy: -0.06, size: 0.64 }, col: { x: 0.36 * a, align: 'center', maxW: a * 0.98, mode: 'center', y: 0.03 } };
-    if (type === 'detail') return { product: { sx: -0.32 * a, sy: 0, size: 0.56 }, col: { x: 0.14 * a, align: 'left', maxW: a * 0.78, mode: 'center', y: 0, scale: 1.25 } };
+    if (type === 'hero') return { product: { sx: -0.4 * a, sy: -0.06, size: 0.64 }, col: { x: 0.4 * a, align: 'center', maxW: a * 0.92, mode: 'center', y: 0.03 } };
+    if (type === 'detail') return { product: { sx: -0.36 * a, sy: 0, size: 0.56 }, col: { x: 0.14 * a, align: 'left', maxW: a * 0.78, mode: 'center', y: 0, scale: 1.25 } };
     if (type === 'splash') return { product: { sx: -0.06 * a, sy: -0.34, size: 0.4 }, col: { x: 0.26 * a, align: 'left', maxW: a * 0.68, mode: 'center', y: 0.2, scale: 1.25 } };
+    // Püskürtme: başlık solda yandan görünür, sis sağa doğru açılır; yazı sisin altında durur.
+    if (type === 'spray') return { product: { sx: -0.44 * a, sy: 0.24, size: 0.5 }, col: { x: 0.12 * a, align: 'left', maxW: a * 0.8, mode: 'center', y: -0.5, scale: 1.25 } };
     return callout ? { product: { sx: -0.36 * a, sy: -0.05, size: 0.6 }, col: { x: 0.12 * a, align: 'left', maxW: a * 0.8, mode: 'center', y: 0, scale: 1.4 } } : { product: { sx: -0.46 * a, sy: -0.05, size: 0.6 }, col: { x: 0.02 * a, align: 'left', maxW: a * 0.9, mode: 'center', y: 0, scale: 1.4 } };
   }
   if (type === 'reveal') return { product: { sx: 0, sy: tall ? -0.12 : -0.16, size: tall ? 0.5 : 0.52 }, col: top(tall ? 0.8 : 0.86) };
   if (type === 'hero') return { product: { sx: 0, sy: tall ? -0.16 : -0.24, size: tall ? 0.5 : 0.48 }, col: top(tall ? 0.8 : 0.88) };
   if (type === 'detail') return { product: { sx: 0, sy: tall ? -0.2 : -0.24, size: tall ? 0.54 : 0.56 }, col: top(tall ? 0.8 : 0.86) };
-  if (type === 'splash') return { product: { sx: 0.04 * a, sy: tall ? -0.3 : -0.4, size: tall ? 0.36 : 0.34 }, col: top(tall ? 0.8 : 0.86) };
+  if (type === 'splash') return { product: { sx: 0.04 * a, sy: tall ? -0.3 : -0.4, size: tall ? 0.46 : 0.42 }, col: top(tall ? 0.8 : 0.86) };
+  if (type === 'spray') return { product: { sx: tall ? -0.5 * a : -0.56 * a, sy: tall ? -0.12 : -0.14, size: tall ? 0.34 : 0.42 }, col: top(tall ? 0.8 : 0.86) };
+  if (type === 'cta' && !callout) return { product: { sx: 0, sy: -0.3, size: 0.46 }, col: top(tall ? 0.84 : 0.9) };
   return { product: { sx: callout ? -0.2 * a : 0, sy: tall ? -0.24 : -0.32, size: tall ? 0.44 : 0.4 }, col: top(tall ? 0.82 : 0.88) };
 }
 // Süs şekilleri: aile → geometri adları, yüzey → malzeme ayarları. Bilinmeyen ad derlemede hata verir.
@@ -221,13 +225,14 @@ export const TEMPLATES = {
     { type: 'cta', ...s.cta },
   ],
   // Fotoğraf stüdyosunda ürün filmi: ışık ürünün üstünden geçer → ad → yakın çekimler (odak bir yerden ötekine kayar) →
-  // özellikler → ağır çekimde damla → çağrı. Işık sahnesini kendisi getirir ("stage" ile ayarlanır).
+  // özellikler → ağır çekimde damla (splash) ya da püskürtülen parfüm sisi (spray) → çağrı. Işık sahnesini kendisi getirir ("stage" ile ayarlanır).
   premium: (s) => [
     { type: 'reveal', kicker: s.kicker },
     { type: 'hero', title: s.headline ?? s.brand?.name, tagline: s.tagline, for: 2.5 },
     ...(s.details ?? []).map((d) => ({ type: 'detail', ...d })),
     ...(s.features ?? []).map((f, i) => ({ type: 'feature', kicker: String(i + 1).padStart(2, '0'), ...f })),
     ...(s.splash === false || s.splash == null ? [] : [{ type: 'splash', ...(isObj(s.splash) ? s.splash : {}) }]),
+    ...(s.spray === false || s.spray == null ? [] : [{ type: 'spray', ...(isObj(s.spray) ? s.spray : {}) }]),
     { type: 'cta', for: 2.6, ...s.cta },
   ],
 };
@@ -451,6 +456,8 @@ export function promo(spec) {
     }
     // Damla, sahnenin ilk vuruşlarından birinde zemine değer; sonrasında tacın yükselip çözülmesi için en az 1,7 sn kalır.
     if (b.type === 'splash') { extra.hit = beats(0.6); secs = Math.max(secs, extra.hit + 1.7); }
+    // Başlığa bir vuruşta basılır; sisin açılıp seyrelmesi için sonrasında en az 1,6 sn kalır.
+    if (b.type === 'spray') { extra.hit = beats(0.5); secs = Math.max(secs, extra.hit + 1.6); }
     if (b.type === 'step' || (b.type === 'feature' && b.callout != null)) {
       // Etiketin hedefi: [x, y] ya da (ışık sahnesinde) ürünün adlandırılmış bir yeri; adın kendisi ürün belli olunca denetlenir.
       if (b.at != null && !(b.type === 'feature' && typeof b.at === 'string' && b.at) && !(Array.isArray(b.at) && b.at.length === 2 && b.at.every((v) => typeof v === 'number' && v >= 0 && v <= 1))) throw new Error(`${at}: "at" must be [x, y] on the screen, each from 0 to 1 (0, 0 is the top-left corner), got ${JSON.stringify(b.at)}`);
@@ -489,7 +496,7 @@ export function promo(spec) {
   for (const b of blocks) delete b._auto;
   blocks.forEach((b, i) => { if (b.type === 'feature' && b.callout != null && !prod) throw new Error(`Promo, scene ${i + 1}: a "callout" points at the product, and this ad has none: add a "product" or remove the callout`); });
   blocks.forEach((b, i) => { if (b.type === 'unbox' && !prod) throw new Error(`Promo, scene ${i + 1}: unbox needs a "product" to take out of the box, like "product": { "kind": "watch" }`); });
-  // Işık sahnesi: "stage" ile açılır; detail, splash ve reveal sahneleri de onu getirir ("stage": false ile birlikte yazılamazlar).
+  // Işık sahnesi: "stage" ile açılır; detail, splash, spray ve reveal sahneleri de onu getirir ("stage": false ile birlikte yazılamazlar).
   const stageOnly = blocks.findIndex((b) => STAGE_ONLY.includes(b.type));
   if (spec.stage === false && stageOnly >= 0) throw new Error(`Promo, scene ${stageOnly + 1}: a "${blocks[stageOnly].type}" scene is shot on the stage, and this ad has "stage": false`);
   const ST = spec.stage != null && spec.stage !== false ? checkStage(spec.stage) : stageOnly >= 0 ? checkStage(true) : null;
@@ -498,6 +505,7 @@ export function promo(spec) {
     const parts = [...(PRODUCT_PARTS[prod.kind] ?? []), ...PRODUCT_ANY_PART];
     blocks.forEach((b, i) => {
       if (!STAGE_SCENES.includes(b.type)) throw new Error(`Promo, scene ${i + 1}: a "${b.type}" scene cannot be shot on the stage (scenes for the stage: ${STAGE_SCENES.join(', ')}); change the scene or remove "stage"`);
+      if (b.type === 'spray' && !PRODUCT_SPRAY.includes(prod.kind)) throw new Error(`Promo, scene ${i + 1}: a "spray" scene needs a product with an atomiser (${PRODUCT_SPRAY.join(', ')}), got "${prod.kind}"; use "splash" for a drop of liquid`);
       for (const k of b.type === 'detail' ? ['part', 'from'] : typeof b.at === 'string' ? ['at'] : []) if (b[k] != null && !parts.includes(b[k])) throw new Error(`Promo, scene ${i + 1}: unknown ${k === 'at' ? 'place' : k} "${b[k]}" on a ${prod.kind} (known: ${parts.join(', ')})`);
     });
   } else blocks.forEach((b, i) => { if (typeof b.at === 'string') throw new Error(`Promo, scene ${i + 1}: "at": "${b.at}" names a place on the product, which needs the stage: add "stage": "softbox", or write [x, y]`); });
@@ -542,6 +550,7 @@ export function promo(spec) {
         if (b.type === 'hero') band.sfx.sparkle(b.t0 + 0.35, 7, 0.9);
         if (b.type === 'detail') band.bell(b.t0 + 0.04, [74, 77, 81][i % 3], 0.3);
         if (b.type === 'splash') { const hit = b.t0 + b.hit; band.sfx.slide(hit - 0.5, hit, 1500, 420, 0.05); band.sfx.impact(hit, 0.8); band.sfx.pop(hit, 520, 1.1); band.sfx.pop(hit + 0.07, 880, 0.6); band.bell(hit + 0.02, 62, 0.8); band.bell(hit + 0.5, 69, 0.4); }
+        if (b.type === 'spray') { const hit = b.t0 + b.hit; band.sfx.pop(hit - 0.04, 300, 0.4); band.sfx.whoosh(hit - 0.02, hit + 0.75, 0.3, 7600, 3200); band.sfx.sparkle(hit + 0.2, 8, 0.5); band.bell(hit + 0.02, 74, 0.35); }
         if (b.type === 'cta' || b.type === 'stat') band.sfx.sparkle(b.t0 + 0.3, 6, 0.5);
         if (b.type === 'feature' && b.callout) band.sfx.pop(b.t0 + CALL, 940, 0.35);
       }
@@ -642,7 +651,7 @@ export function promo(spec) {
       // Gerçek malzemeli ürünlerin yaldız yazısı reklamın yazı karakteriyle basılır; ışık sahnesinde ürün metre ölçüsünde kurulur.
       // Işık sahnesinin fonu: marka renginin koyusu (aydınlık düzende rengin kendisi) → [tepe, ufuk].
       const one = ST?.backdrop?.length === 1 ? ST.backdrop[0] : null, back = !ST ? null : one ? [ST.rig !== 'bright' ? mix(one, '#000000', 0.7) : one, one] : ST.backdrop ?? (ST.rig !== 'bright' ? [mix(C.bg[0], '#000000', 0.94), mix(C.bg[1], '#000000', 0.84)] : [C.bg[0], C.bg[1]]);
-      const Q = ST ? lightStageQuality(renderer, ST.quality) : null, real = { stage: !!ST, detail: Q?.detail ?? 1, font: face ? face.title : (px) => `900 ${px}px Inter`, font2: face ? face.text : (px) => `700 ${px}px Inter` };
+      const Q = ST ? lightStageQuality(renderer, ST.quality) : null, real = { stage: !!ST, bright: ST?.rig === 'bright', detail: Q?.detail ?? 1, font: face ? face.title : (px) => `900 ${px}px Inter`, font2: face ? face.text : (px) => `700 ${px}px Inter` };
       const build = (p) => createProduct({ ...p, ...real, stable: true, fps, url: p.kind === 'video' ? asset(p.video) : p.image ? asset(p.image) : p.url, screens: (p.screens ?? []).map((s) => ({ ...s, image: s.image ? asset(s.image) : undefined, video: s.video ? asset(s.video) : undefined })), label: p.label ?? spec.brand?.name, accent: p.accent ?? C.accent, glow: p.glow === true ? C.accent : p.glow });
       const mount = (product) => { const pivot = new THREE.Group(); pivot.add(product.root); scene.add(pivot); if (product.ground) scene.add(product.ground); return pivot; };
       const product = has ? await build(prod) : null;
@@ -1150,7 +1159,7 @@ export function promo(spec) {
       // Işık sahnesinde yazılar: ürünün üstüne değil, yanındaki ya da üstündeki koyu boşluğa dizilir (bkz. stageLayout).
       const stageText = (b) => {
         const L = (b.layout = stageLayout(b.type, aspect, !!b.callout)), col = L.col, tall = aspect < 0.9, wide = aspect > 1.25;
-        if (b.type !== 'hero' && b.type !== 'reveal') { if (b.type === 'feature' && b.callout) addCallout(b); flow(b, b, ['detail', 'splash'].includes(b.type) ? 'feature' : b.type, col); return stageFit(b); }
+        if (b.type !== 'hero' && b.type !== 'reveal') { if (b.type === 'feature' && b.callout) addCallout(b); flow(b, { ...b, balanced: true }, ['detail', 'splash', 'spray'].includes(b.type) ? 'feature' : b.type, col); return stageFit(b); }
         // Açılış ve ad: aralıklı küçük başlık, büyük ad, ince çizgi, slogan.
         const els = [], hero = b.type === 'hero', sK = wide ? 0.05 : 0.046, sT = hero ? (wide ? 0.27 : tall ? 0.2 : 0.23) : 0.1, sG = wide ? 0.066 : tall ? 0.056 : 0.06, tl = wrapText(b.tagline, Math.max(18, Math.round(col.maxW / (sG * 0.5))));
         if (b.kicker) els.push({ obj: textPlane(String(b.kicker).toUpperCase(), { font: F9(90), size: sK, color: C.accent, align: 'center', letterSpacing: 0.34, ...hud }), size: sK, kind: 'plane', gap: hero ? 1 : 0.6 });
@@ -1164,14 +1173,23 @@ export function promo(spec) {
       // kısa yazıda büyür) ve yazının arkasına fon renginde yumuşak bir perde iner: yazı hiçbir zaman parlak bir yüzeyin üstünde kalmaz.
       const stageFit = (b) => {
         const L = b.layout, texts = (b.rects ?? []).filter((r) => r[3] - r[2] < 0.6);
+        // Geniş makroda komşu parça (kadeh, kapak) yazı sütununa taşabilir: yazının ardına fon renginde, soldan yumuşayan bir perde iner
+        // (aydınlık düzende inmez: koyu yazı zaten okunur, beyaz perde ürünü siler).
+        if (b.type === 'detail' && L.col.mode === 'center' && texts.length && ST.rig !== 'bright') {
+          const x0 = L.col.x - 0.85, w = aspect - x0, veil = flat(w, 2, back[0], 800);
+          veil.material.map = tex2d(256, 4, (g, W, Hh) => { const gr = g.createLinearGradient(0, 0, W, 0), k = 0.75 / w; for (let j = 0; j <= 12; j++) { const u = j / 12; gr.addColorStop(u * k, `rgba(255,255,255,${(0.92 * u * u * (3 - 2 * u)).toFixed(3)})`); } gr.addColorStop(1, 'rgba(255,255,255,0.95)'); g.fillStyle = gr; g.fillRect(0, 0, W, Hh); });
+          veil.position.set(x0 + w / 2, 0, 0);
+          overlay.add(veil, null);
+          items.push({ b, obj: veil, kind: 'shade', delay: 0, y: 0, s: 1, cut: true });
+        }
         if (L.col.mode !== 'top' || !texts.length) return;
-        const low = Math.min(...texts.map((r) => r[2])), tall = aspect < 0.9, whole = !['detail', 'splash', 'text', 'quote'].includes(b.type);
-        if (whole) { const top = low - (b.callout ? 0.16 : 0.09), floor = tall ? -0.78 : -0.8, size = clamp((top - floor) / 2, 0.2, 0.56); b.layout = { ...L, product: { ...L.product, size, sy: top - size } }; }
+        const low = Math.min(...texts.map((r) => r[2])), tall = aspect < 0.9, whole = !['detail', 'splash', 'spray', 'text', 'quote'].includes(b.type);
+        if (whole) { const top = low - (b.callout ? 0.16 : 0.09), floor = b.type === 'cta' ? -0.88 : tall ? -0.78 : -0.8, size = clamp((top - floor) / 2, 0.2, 0.56); b.layout = { ...L, product: { ...L.product, size, sy: top - size } }; }
         const h = 1 - low + 0.42, veil = flat(aspect * 2, h, back[0], 800);
-        veil.material.map = tex2d(4, 128, (g, W, Hh) => { const gr = g.createLinearGradient(0, 0, 0, Hh); gr.addColorStop(0, 'rgba(255,255,255,0.94)'); gr.addColorStop(0.6, 'rgba(255,255,255,0.7)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, W, Hh); });
+        veil.material.map = tex2d(4, 128, (g, W, Hh) => { const gr = g.createLinearGradient(0, 0, 0, Hh); if (b.type === 'detail' && ST.rig !== 'bright') { const k = (1 - low + 0.02) / h; for (let j = 0; j <= 10; j++) { const u = j / 10; gr.addColorStop(k + (1 - k) * u, `rgba(255,255,255,${(0.95 * (1 - u * u * (3 - 2 * u))).toFixed(3)})`); } } else { gr.addColorStop(0, 'rgba(255,255,255,0.94)'); gr.addColorStop(0.6, 'rgba(255,255,255,0.7)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); } g.fillStyle = gr; g.fillRect(0, 0, W, Hh); });
         veil.position.set(0, 1 - h / 2, 0);
         overlay.add(veil, null);
-        items.push({ b, obj: veil, kind: 'shade', delay: 0, y: veil.position.y, s: 1 });
+        items.push({ b, obj: veil, kind: 'shade', delay: 0, y: veil.position.y, s: 1, cut: b.type === 'detail' });
       };
       blocks.forEach((b) => {
         if (ST) return stageText(b);
@@ -1344,7 +1362,7 @@ export function promo(spec) {
             it.obj.scale.setScalar(it.s * (1.55 - 0.55 * s) * (1 + 0.03 * beatPulse((time * bpm) / 60, 5)));
             it.obj.children[0].material.opacity = clamp(s * 2.2) * out;
           } else if (it.kind === 'shade') {
-            it.obj.material.opacity = smoothstep(0, 0.4, time - t0) * out;
+            it.obj.material.opacity = it.cut ? 1 : smoothstep(0, 0.4, time - t0) * out; // cut: makro kesmeyle girip çıkar, perde de öyle
           } else if (it.kind === 'bar') {
             const s = spring({ frame: l * fps, fps, stiffness: 150, damping: 18 });
             it.obj.scale.set(it.s * Math.max(1e-4, s), it.s, 1);
@@ -1432,7 +1450,12 @@ export function promo(spec) {
           if (b.type === 'detail') {
             // Makro: kadraj ürünün bir yerini doldurur; odak "from" yerinden (yoksa öndeki boşluktan) oraya kayar, şerit ışık üstünden geçer.
             const part = R.parts[b.part], from = b.from ? R.parts[b.from] : null, c = V(part.at), s = turn++ % 2 ? -1 : 1;
-            return { ...base, c, h: part.r * 2, az: [part.az - 5 * s, part.az + 5 * s], el: [part.el + 1, part.el], size: [P.size * 0.94, P.size], f0: from ? V(from.at) : c, f1: c, near: from ? [1, 1] : [0.78, 1], range: part.r * 2.4, blur: 16, env: [-16 * s, 14 * s], exp: Array(2).fill(dark ? part.exp ?? (part.el > 12 ? 0.4 : 0.82) : 0.9), bloom: part.el > 12 || part.exp < 0.6 ? 0.04 : 0.08, whole: false, rack: true, strip: [part.az + 70 * s, part.az - 30 * s, part.strip ?? (part.el > 12 ? 0.15 : 0.8)] };
+            return { ...base, c, h: part.r * 2, az: [part.az - 5 * s, part.az + 5 * s], el: [part.el + 1, part.el], size: [P.size * 0.94, P.size], f0: from ? V(from.at) : c, f1: c, near: from ? [1, 1] : [0.78, 1], range: part.r * 2.4, blur: 16, env: part.env ?? [-16 * s, 14 * s], exp: Array(2).fill(dark ? part.exp ?? (part.el > 12 ? 0.4 : 0.82) : 0.9), bloom: part.el > 12 || part.exp < 0.6 ? 0.04 : 0.08, whole: false, rack: true, strip: [part.az + 70 * s, part.az - 30 * s, part.strip ?? (part.el > 12 ? 0.15 : 0.8)] };
+          }
+          if (b.type === 'spray') {
+            // Püskürtme: başlık yandan (ağız ekranın sağına bakar), sis arkadaki ışığın önünde açılır.
+            const c = V(R.spray.at);
+            return { ...base, c, h: 0.1, az: [-70, -60], el: [3, 2], size: [P.size * 0.94, P.size], f0: c, f1: c, range: 0.09, blur: 4, env: [-30, 6], exp: dark ? [0.78, 0.78] : [1, 1], glow: [1.25, 1.25], bloom: 0.08, whole: false, spray: true };
           }
           // Damla: zemin hizasında, kamera tacın çevresinde döner; ürün arkada bulanık kalır.
           const c = SP.clone().setY(0.008);
@@ -1451,6 +1474,10 @@ export function promo(spec) {
         // durur, sahnenin sonunda çözülür (eğri ±3 karelik pencereyle yumuşatılır; yine de yalnız kare numarasına bağlıdır).
         const splash = shots.some((S) => S.splash) ? createSplash({ seed: 8, radius: 0.017, height: 0.0135, lobes: 16 }) : null;
         if (splash) { splash.group.position.copy(SP); scene.add(splash.group); }
+        // Sis: başlıktan çıkar; başlığa basıldığı andan beri geçen süreye bağlıdır.
+        // Aydınlık fonda beyaz sis görünmez: orada sıvının renginde ve gölgelidir.
+        const mist = shots.some((S) => S.spray) && R.spray ? createMist({ seed: 4, origin: R.spray.at, dir: R.spray.dir, duration: 0.72, ...(dark ? { color: mix(ST.glow.color ?? C.glow ?? C.accent, '#ffffff', 0.7) } : { color: mix(HEX.test(R.liquid) ? R.liquid : C.accent, '#8a909c', 0.4), cover: 1 }), puffs: Math.round(110 * Math.max(0.6, Q.detail)), drops: Math.round(2600 * Math.max(0.6, Q.detail)), height }) : null;
+        if (mist) { scene.add(mist.group); studio.exclude(mist.group); }
         const tauAt = (b, l) => {
           const D = b.t1 - b.t0, h = b.hit, keys = [[0, -0.03], [h, 0], [h + 0.45, 0.019], [h + 0.7, 0.0255], [D - 0.5, 0.0305], [D - 0.15, 0.05], [D + 0.5, 0.12]];
           const lin = (x) => { let i = 0; while (i < keys.length - 2 && x > keys[i + 1][0]) i++; const [a, va] = keys[i], [q, vq] = keys[i + 1]; return va + (vq - va) * clamp((x - a) / (q - a)); };
@@ -1493,6 +1520,7 @@ export function promo(spec) {
           }
           const tau = S.splash ? tauAt(b, local) : -1;
           if (splash) { splash.group.visible = !!S.splash; if (S.splash) splash.update(tau); }
+          if (mist) { const t = S.spray ? local - b.hit : -1; mist.update(t, { gain: dark ? 0.8 * p.exp : 1 }); product.press?.(S.spray ? smoothstep(-0.1, 0, t) * (1 - smoothstep(0.5, 0.75, t)) : 0); }
           product.update?.(time);
           motes?.update(time, camera, { focus, range: p.range * 1.5, bokeh: p.blur * ST.dof, gain: 0.7 * p.exp });
           studio.update(camera, { time, envRotation: p.env, glow: { at: [180 + p.az, 1.8], size: glowSize, power: glowPower * p.glow }, ripples: S.splash && tau > 0 && tau < 0.19 ? [splash.ripple(tau, 1.1)] : [], ...(caustic ? { caustic } : {}) });

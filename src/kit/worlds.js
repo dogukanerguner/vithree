@@ -1,0 +1,350 @@
+// Dünyalar: senaryo (film.js) ile gerçekçi mekânlar arasındaki sözleşme. film() düz bir set yerine herhangi bir dünyada geçebilir:
+//
+//   film({ set: { preset: 'forest', seed: 'moss', time: 'dawn' }, cast, script })          // JSON'dan
+//   film({ world: (ctx) => createForest({ ...ctx, seed: 4 }), cast, script })              // JavaScript'ten
+//   film({ world: (ctx) => ({ scene, heightAt: (x, z) => …, update(time, camera, view) {} }), … })   // kendi dünyan
+//
+// Dünya sözleşmesi (yalnız `scene` ya da `group` zorunludur; hepsi dünyanın kendi biriminde ve eksenlerinde):
+//   scene | group          dünyanın kendisi: ışığı, göğü ve sisi içindedir
+//   heightAt(x, z)         zemin yüksekliği (yoksa düz, 0)
+//   update(time, camera, view)   her karede, kamera ve oyuncular yerleştikten sonra. view: { focus: [x, y, z], shadow: { focus } }
+//   origin: [x, z]         senaryodaki [0, 0] noktasının dünyadaki yeri (yoksa: orman için düz bir yer aranır, ötekilerde [0, 0])
+//   unit                   bir senaryo biriminin dünyadaki uzunluğu (karakterler ~2 birim boyundadır; metre ölçekli dünyada 1)
+//   obstacles              [[x, z, yarıçap, yükseklik], …]: kameranın içine girmeyeceği, arkasında kalmayacağı şeyler (gövdeler)
+//   exposure               sabit pozlama; yoksa ölçülür. key: ölçümün hedef parlaklığı (0,1 loş … 0,2 aydınlık)
+//   fill: [renk, güç]      oyuncuların gölgede kalan yanına vuran gök ışığı (çizgi film malzemeleri ortam ışığını görmez)
+//   fog                    createForest'in `uniforms` nesnesi: aynı sis oyunculara da işler (scene.fog kullanan dünyada gerekmez)
+//   near, far              kameranın yakın ve uzak düzlemi
+//   dispose()
+import * as THREE from 'three';
+import { createForest, forestHeight, forestCover, forestLayout } from './forest.js';
+import { createLandscape, terrainHeight } from './landscape.js';
+import { createWeather } from './sets.js';
+
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, t) => a + (b - a) * t;
+const ss = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+const RAD = Math.PI / 180;
+
+/** Sözcük tohum → 1 … 997 arası sayı (arazi gürültüsü büyük tohumlarda duyarlığını yitirir). Sayı aynen kalır. */
+export const worldSeed = (v) => { if (typeof v === 'number') return v; let h = 2166136261; for (const ch of String(v ?? 'moss')) h = Math.imul(h ^ ch.codePointAt(0), 16777619); return ((h >>> 0) % 997) + 1; };
+
+// ─────────────────────────────────────────── Hazır dünyalar ───────────────────────────────────────────
+
+// Günün saati: güneş [yükseklik°, azimut°] (kamera −z'ye bakar: 180 tam karşıda, 90 sağda), sis, huzme, oyuncu dolgu ışığı, ölçüm hedefi.
+const FOREST_TIME = {
+  dawn: { sun: [16, 126], sunColor: '#ffca8c', fog: { mist: 0.012, falloff: 0.07, haze: 0.0004, tint: [0.74, 0.56, 0.4] }, rays: { gain: 2.6, far: 170 }, fill: ['#f1e6e4', 0.5], key: 0.17 },
+  day: { sun: [44, 62], fog: { mist: 0.0025, falloff: 0.05 }, rays: { gain: 0.5, far: 140 }, fill: ['#eaf3ff', 0.5], key: 0.13 },
+  dusk: { sun: [9, 236], sunColor: '#ff9a58', fog: { mist: 0.008, falloff: 0.06, haze: 0.0004, tint: [0.7, 0.5, 0.42] }, rays: { gain: 2.2, far: 170 }, fill: ['#f0d8dc', 0.46], key: 0.13 },
+  night: { sun: [34, 142], sunColor: '#a9c2ff', sky: { rayleigh: 0.25, mie: 0.0006, disc: 0 }, clouds: 0, fog: { mist: 0.006, falloff: 0.06, tint: [0.25, 0.32, 0.5] }, rays: { gain: 0.7, far: 150 }, fill: ['#a9bcff', 0.34], key: 0.045, motes: 0 },
+};
+export const WORLD_TIMES = Object.keys(FOREST_TIME);
+
+/** Oyuncu yolları ve kamera yerlerinden, çevresi ağaçlı, düz ve kuru bir sahne yeri arar: [x, z]. Saf. */
+function findGlade(seed, reach) {
+  const H = (x, z) => forestHeight(x, z, seed), list = [];
+  for (let k = 0; k < 260; k++) {
+    const a = k * 2.39996, r = 13 * Math.sqrt(k), x = Math.cos(a) * r, z = Math.sin(a) * r, y = H(x, z);
+    let lo = y, hi = y, wood = 0;
+    for (let i = 0; i < 8; i++) {
+      const c = Math.cos(i * 0.785), s = Math.sin(i * 0.785), h = H(x + c * reach, z + s * reach);
+      lo = Math.min(lo, h, H(x + c * reach * 0.5, z + s * reach * 0.5)); hi = Math.max(hi, h);
+      wood += forestCover(x + c * (reach + 12), z + s * (reach + 12), { seed }) / 8;
+    }
+    if (lo < 1.8) continue; // su kenarı
+    list.push([hi - lo + 5 * (1 - wood) + r * 0.003, x, z]);
+  }
+  list.sort((a, b) => a[0] - b[0]);
+  return list.length ? list.slice(0, 8).map(([, x, z]) => [x, z]) : [[0, 0]];
+}
+/** Noktaları içine alan elips [x, z, rx, rz]: kutu + pay. */
+const around = (P, pad) => { const x0 = Math.min(...P.map((p) => p[0])), x1 = Math.max(...P.map((p) => p[0])), z0 = Math.min(...P.map((p) => p[1])), z1 = Math.max(...P.map((p) => p[1])); return [(x0 + x1) / 2, (z0 + z1) / 2, (x1 - x0) / 2 + pad, (z1 - z0) / 2 + pad]; };
+
+function forestWorld({ preset, seed, time = 'dawn', quality = 'high', at, weather, exposure, key, fill, fog = {}, rays = {}, shadow = {}, sky = {}, clearings = [], sun, ...rest }, ctx) {
+  const T = FOREST_TIME[time];
+  if (!T) throw new Error(`Set "forest": unknown time "${time}" (known: ${WORLD_TIMES.join(', ')})`);
+  const n = worldSeed(seed), { fill: tFill, key: tKey, ...TT } = T, sunAt = sun ?? T.sun;
+  // Açıklıklar: oyun alanı, kameraların durduğu yer ve güneşin içeri girdiği uzun koridor. Kalan her yer sık orman kalır.
+  const acts = ctx.stage?.actors?.length ? ctx.stage.actors : [[-4, 0], [4, 0]], cams = ctx.stage?.cameras ?? [];
+  const local = [around(acts, 4.2), around([...cams, ...acts], 2.6), ...clearings];
+  const az = sunAt[1] * RAD, len = clamp(20 / Math.tan(clamp(sunAt[0], 4, 80) * RAD), 0, 95) / 2;
+  if (len > 6) local.push([Math.sin(az) * (len + 3), Math.cos(az) * (len + 3), 9, len + 4, sunAt[1]]);
+  const shift = ([ox, oz]) => local.map(([x, z, ...r]) => [x + ox, z + oz, ...r]);
+  // Aday yerlerden, açıklıkta kendiliğinden biten fidanların oyunculara ve kameralara en az değdiği seçilir.
+  let origin = at;
+  if (!origin) {
+    const reach = Math.max(9, local[1][2], local[1][3]), pts = [...acts, ...cams];
+    let best = Infinity;
+    for (const o of findGlade(n, reach)) {
+      const L = forestLayout({ seed: n, inner: Math.hypot(...o) + 30, radius: 0, spacing: quality === 'draft' ? Math.max(rest.spacing ?? 0, 7.5) : rest.spacing, clearings: shift(o) }), D = L.data;
+      let c = 0;
+      for (let i = 0; i < L.count; i++) { const x = D[i * 8] - o[0], z = D[i * 8 + 2] - o[1]; if (Math.abs(x) < reach + 6 && Math.abs(z) < reach + 6) for (const p of pts) if (Math.hypot(x - p[0], z - p[1]) < 2.2) c++; }
+      if (c < best) { best = c; origin = o; }
+      if (!c) break;
+    }
+  }
+  const forest = createForest({
+    ...TT, ...rest, quality, renderer: ctx.renderer, width: ctx.width, height: ctx.height, seed: n, sun: sunAt, clearings: shift(origin), sky: { ...T.sky, ...sky },
+    fog: { ...T.fog, base: forestHeight(origin[0], origin[1], n), ...fog }, rays: { ...T.rays, ...rays }, shadow,
+  });
+  return { ...forest, raw: forest, origin, exposure, key: key ?? tKey, fill: fill ?? tFill, weather, seed: n };
+}
+
+const LAKE_DAY = { dawn: 0.34, day: 1, dusk: 0.2 };
+function lakeWorld({ seed, time = 'day', at, weather, exposure, key, fill }, ctx) {
+  if (LAKE_DAY[time] == null) throw new Error(`Set "lake": unknown time "${time}" (known: ${Object.keys(LAKE_DAY).join(', ')})`);
+  const land = createLandscape({ renderer: ctx.renderer, aspect: ctx.aspect }), CELL = 760 / 700, unit = 0.24;
+  // Çizilen arazi bir ızgaradır: yükseklik, ızgaranın köşelerinden okunur ki ayaklar görünen yüzeye bassın.
+  const heightAt = (x, z) => { const u = (x + 380) / CELL, v = (z + 380) / CELL, i = Math.floor(u), j = Math.floor(v), fx = u - i, fz = v - j, h = (a, b) => terrainHeight(a * CELL - 380, b * CELL - 380);
+    // PlaneGeometry her kareyi (i, j+1)–(i+1, j) köşegeninden böler.
+    return fx + fz < 1 ? h(i, j) * (1 - fx - fz) + h(i + 1, j) * fx + h(i, j + 1) * fz : h(i + 1, j + 1) * (fx + fz - 1) + h(i + 1, j) * (1 - fz) + h(i, j + 1) * (1 - fx); };
+  // Kıyıda, önü (−z) göle bakan düz bir yer. Tohum, iyi yerler arasından birini seçer.
+  let origin = at;
+  if (!origin) {
+    const list = [];
+    for (let z = -200; z <= 260; z += 5) for (let x = -90; x <= 90; x += 3) {
+      const y = terrainHeight(x, z);
+      if (y < 0.45 || y > 1.5) continue;
+      let rough = 0, lake = 0;
+      for (const [dx, dz] of [[1.6, 0], [-1.6, 0], [0, 1.4], [0, 3], [2.4, 2], [-2.4, 2]]) { const h = terrainHeight(x + dx, z + dz); rough = Math.max(rough, Math.abs(h - y), 0.35 - h); }
+      for (const d of [5, 10, 20, 40, 70]) if (terrainHeight(x, z - d) < 0) lake++;
+      list.push([rough * 2 - lake, x, z]);
+    }
+    list.sort((a, b) => a[0] - b[0]);
+    const [, x, z] = list[worldSeed(seed ?? 1) % Math.min(6, list.length)] ?? [0, 0, 0];
+    origin = [x, z];
+  }
+  Object.assign(land.sun.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7, near: 640, far: 760 });
+  land.sun.shadow.camera.updateProjectionMatrix(); land.sun.shadow.bias = -0.0002; land.sun.shadow.normalBias = 0.008;
+  return { scene: land.scene, sun: land.sun, heightAt, origin, unit, exposure, key: key ?? 0.17, fill: fill ?? ['#eaf2ff', 0.45], weather, seed: worldSeed(seed), near: 0.05, far: 30000, update: (t, camera, view) => land.update(t, LAKE_DAY[time], { x: view.focus[0], z: view.focus[2] }) };
+}
+
+const WORLDS = { forest: forestWorld, lake: lakeWorld };
+export const WORLD_NAMES = Object.keys(WORLDS);
+
+/**
+ * Hazır bir dünya kurar: 'forest' | 'lake' ya da { preset, seed, time, … } (orman için createForest'in bütün seçenekleri de geçer).
+ * ctx: { renderer, width, height, aspect, stage?: { actors: [[x, z], …], cameras: [[x, z], …] } } — stage, açıklığın nereye kadar
+ * uzanacağını söyler (film() bunu senaryodan çıkarır). Döner: dünya sözleşmesine uyan bir nesne.
+ */
+export function createWorld(spec, ctx) {
+  const o = typeof spec === 'string' ? { preset: spec } : spec, make = WORLDS[o?.preset];
+  if (!make) throw new Error(`Unknown world "${o?.preset}" (known: ${WORLD_NAMES.join(', ')})`);
+  return make(o, ctx);
+}
+
+// ─────────────────────────────────────────── Dünyayı sahneye çevirme ───────────────────────────────────────────
+
+// Oyuncu malzemelerine eklenen gölgelendirici parçaları: dünyanın sisi, gölgede dolgu ışığı, ışıksız (yüz, göz) malzemelerin pozlama payı.
+const ACTOR_FOG = /* glsl */ `
+  uniform samplerCube uSkyCube; uniform vec4 uFogP, uFogL; uniform vec3 uFogTint; uniform float uFogMax;
+  float aSlab(float c0, float k, float base, vec3 ro, vec3 rd, float d) { float c = c0 * exp(-k * clamp(ro.y - base, -30.0, 4000.0)), e = k * rd.y * d; return c * d * (abs(e) > 1e-3 ? (1.0 - exp(-e)) / e : 1.0 - 0.5 * e); }
+  vec3 aFog(vec3 col, vec3 wp) {
+    vec3 rd = wp - cameraPosition; float d = length(rd); rd /= max(d, 1e-4);
+    float f = 1.0 - exp(-(uFogP.x * d + aSlab(uFogP.y, uFogP.z, uFogP.w, cameraPosition, rd, d) + aSlab(uFogL.x, uFogL.y, uFogL.z, cameraPosition, rd, d)));
+    return mix(col, min(textureLod(uSkyCube, normalize(vec3(rd.x, 0.04 + 0.3 * max(rd.y, 0.0), rd.z)), 3.0).rgb, vec3(uFogMax)) * uFogTint, f);
+  }`;
+const FOG_KEYS = ['uSkyCube', 'uFogP', 'uFogL', 'uFogTint', 'uFogMax'];
+const DYNAMIC = THREE.DynamicDrawUsage;
+
+/**
+ * Dünya nesnesini film() için hazırlar: eksik alanları tamamlar, sahne grubunu, oyuncu ışığını, pozlamayı ve kamera engellerini kurar.
+ * Senaryo uzayı ("yerel"): [0, 0] = origin, y = 0 oradaki zemin, 1 birim = `unit` dünya birimi.
+ */
+export function prepareWorld(raw, ctx) {
+  if (!raw || !(raw.scene || raw.group)) throw new Error('film: a world must be an object with a "scene" (or a "group") — see "Worlds" in docs/api.md');
+  if (raw.heightAt != null && typeof raw.heightAt !== 'function') throw new Error('film: world.heightAt must be a function (x, z) → height');
+  let scene = raw.scene;
+  if (!scene) { scene = new THREE.Scene(); scene.add(raw.group); }
+  const H = raw.heightAt ?? (() => 0), unit = raw.unit ?? 1, trees = raw.layout?.stride === 8 ? raw.layout : null, fogU = raw.fog ?? (raw.uniforms?.uFogP ? raw.uniforms : null);
+  const origin = raw.origin ?? (trees ? openSpot(H, trees) : [0, 0]), [ox, oz] = origin, y0 = H(ox, oz);
+  const flat = !raw.heightAt;
+  const ground = (x, z) => (flat ? 0 : (H(ox + x * unit, oz + z * unit) - y0) / unit);
+  // Zeminin yönü (yerel): ±0,45 birimlik merkezî fark; adım boyunda düzleşir, ızgara kırıkları oyuncuyu sarsmaz.
+  const normal = (x, z, out) => (flat ? out.set(0, 1, 0) : out.set(ground(x - 0.45, z) - ground(x + 0.45, z), 0.9, ground(x, z - 0.45) - ground(x, z + 0.45)).normalize());
+  const trunks = [];
+  if (trees) { const D = trees.data; for (let i = 0; i < trees.count; i++) { const x = (D[i * 8] - ox) / unit, z = (D[i * 8 + 2] - oz) / unit; if (Math.hypot(x, z) < 70 / unit) trunks.push({ x, z, r: (0.6 * D[i * 8 + 3]) / unit, h: (20 * D[i * 8 + 3]) / unit, crown: (5 * D[i * 8 + 3]) / unit }); } }
+  for (const [x, z, r = 0.5, h = 1e3] of raw.obstacles ?? []) trunks.push({ x: (x - ox) / unit, z: (z - oz) / unit, r: r / unit, h: h / unit });
+
+  // Hazır ormanda çalı, fidan ve kaya oyun alanından ve kameranın önünden kaldırılır: oyuncu ve kamera noktalarının çevresi, bir de aralarındaki çizgi.
+  if (trees && raw.clear && ctx.stage?.actors?.length) {
+    const spots = new Map(), add = (x, z, r) => { const k = `${Math.round(x / 1.5)},${Math.round(z / 1.5)}`; if (!((spots.get(k)?.[2] ?? 0) >= r)) spots.set(k, [ox + x * unit, oz + z * unit, r * unit]); };
+    const mid = [0, 1].map((i) => ctx.stage.actors.reduce((s, p) => s + p[i], 0) / ctx.stage.actors.length);
+    for (const [x, z] of ctx.stage.actors) add(x, z, 2.2);
+    for (const [x, z] of ctx.stage.cameras) for (let i = 0; i <= 4; i++) add(lerp(x, mid[0], i / 5), lerp(z, mid[1], i / 5), 1.8);
+    // Tacı bir kamera yerinin üstüne sarkan ağaç da kalkar (yalnız gövdesinin dibi açılır, çevresindeki ot yerinde kalır).
+    for (const T of trunks) if (T.crown && ctx.stage.cameras.some(([x, z]) => Math.hypot(T.x - x, T.z - z) < T.crown * 1.6)) { const X = ox + T.x * unit, Z = oz + T.z * unit; spots.set(`t${X},${Z}`, [X, Z, 0.3]); }
+    for (const [x, z, r] of spots.values()) raw.clear(x, z, r);
+    for (let i = trunks.length - 1; i >= 0; i--) { const T = trunks[i], X = ox + T.x * unit, Z = oz + T.z * unit; if ([...spots.values()].some(([x, z, r]) => Math.hypot(X - x, Z - z) < r)) trunks.splice(i, 1); }
+  }
+
+  const stage = new THREE.Group();
+  stage.position.set(ox, y0, oz); stage.scale.setScalar(unit); stage.updateMatrixWorld(true);
+  scene.add(stage);
+  const weather = raw.weather ? createWeather(raw.weather, { seed: raw.seed ?? 11 }) : null;
+
+  // Pozlama sahnenin içinde uygulanır: son çizilen tam ekran levha her pikseli E ile çarpar. Böylece başlıklar ve kartlar etkilenmez,
+  // pozlaması farklı iki sahne arasındaki geçiş doğru karışır ve bloom eşiği parlayanı değil, gerçekten parlak kalanı yakalar.
+  const uE = { value: 1 }, uFill = { value: new THREE.Color(0, 0, 0) }, uUnlit = { value: 1 };
+  const [fillC, fillK] = raw.fill ?? (fogU ? ['#eaf0ff', 0.45] : ['#ffffff', 0]), fill = new THREE.Color(fillC).multiplyScalar(fillK);
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+    transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+    uniforms: { uE }, vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: 'uniform float uE; void main() { gl_FragColor = vec4(vec3(uE), 1.0); }',
+  }));
+  quad.frustumCulled = false; quad.renderOrder = 1e6; quad.userData.forestSkipDepth = quad.userData.noOutline = true;
+  scene.add(quad);
+
+  const done = new Map();
+  const patch = (m, inst) => {
+    if (m.isPointsMaterial || m.isSpriteMaterial) { m.userData.unlitColor = m.color.clone(); done.set(m, m); return m; }
+    if (m.isShaderMaterial) { // kontur kabuğu: kurulum boyunca setler arasında paylaşılır, bu yüzden kopyası boyanır
+      if (!fogU || !m.uniforms.uThickness) return m;
+      const k = m.clone();
+      for (const u of FOG_KEYS) k.uniforms[u] = fogU[u];
+      k.vertexShader = k.vertexShader.replace('void main() {', 'varying vec3 vAW;\nvoid main() {\n vAW = (modelMatrix * vec4(position, 1.0)).xyz;');
+      k.fragmentShader = `varying vec3 vAW;${ACTOR_FOG}${k.fragmentShader.replace('gl_FragColor = vec4(uColor, 1.0);', 'gl_FragColor = vec4(aFog(uColor, vAW), 1.0);')}`;
+      return k;
+    }
+    const lit = !m.isMeshBasicMaterial, fog = fogU && !inst, prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey?.() ?? '';
+    m.onBeforeCompile = (sh, r) => {
+      prev?.call(m, sh, r);
+      Object.assign(sh.uniforms, { uAFill: uFill, uAUnlit: uUnlit });
+      if (fog) for (const u of FOG_KEYS) sh.uniforms[u] = fogU[u];
+      if (fog) sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAW;').replace('#include <project_vertex>', '#include <project_vertex>\nvAW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec3 uAFill; uniform float uAUnlit;${fog ? `varying vec3 vAW;${ACTOR_FOG}` : ''}`)
+        .replace('#include <opaque_fragment>', `${lit ? 'outgoingLight += diffuseColor.rgb * uAFill * (0.8 + 0.2 * dot(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));' : 'outgoingLight *= uAUnlit;'}\n#include <opaque_fragment>`)
+        .replace('#include <tonemapping_fragment>', `${fog ? 'gl_FragColor.rgb = aFog(gl_FragColor.rgb, vAW);' : ''}\n#include <tonemapping_fragment>`);
+    };
+    m.customProgramCacheKey = () => `${prevKey}|vithree-actor|${lit}|${!!fog}`;
+    m.needsUpdate = true;
+    return m;
+  };
+  const dress = (root) => { root.traverse((o) => {
+    if (!o.material) return;
+    const one = (m) => { if (!done.has(m)) { const k = patch(m, o.isInstancedMesh); done.set(m, k); done.set(k, k); } return done.get(m); };
+    o.material = Array.isArray(o.material) ? o.material.map(one) : one(o.material);
+  }); return root; };
+  if (weather) { weather.mesh.position.z = -5; stage.add(dress(weather.mesh)); } // tanelerin kutusu geriye alınır: merceğin dibinde iri taneler uçuşmasın
+
+  // Orman altı oyuncuların üstüne çıkmasın: oyun alanında ot kısalır, eğrelti ve taş kalkar; kameranın önündeki şerit de açılır.
+  // createForest bitkileri her karede örnek (instance) olarak dizer; çizimden hemen önce o matrisler ölçeklenir.
+  const zone = { actors: [], cameras: [] };
+  let plants = null;
+  const trample = () => {
+    if (!trees || !zone.actors.length) return;
+    plants ??= scene.children.filter((o) => { if (!o.isInstancedMesh || o.instanceMatrix.usage !== DYNAMIC) return false; o.geometry.computeBoundingBox(); o.userData.tall = o.geometry.boundingBox.max.y; o.userData.stone = o.geometry.boundingBox.min.y < -0.2; return o.userData.tall < 5; });
+    const [ax, az, rx, rz] = around(zone.actors, 1.6), [bx, bz, qx, qz] = around([...zone.actors, ...zone.cameras], 0.8);
+    for (const m of plants) {
+      const A = m.instanceMatrix.array;
+      for (let i = 0; i < m.count; i++) {
+        const k = i * 16, x = (A[k + 12] - ox) / unit, z = (A[k + 14] - oz) / unit, d = Math.min(Math.hypot((x - ax) / rx, (z - az) / rz), Math.hypot((x - bx) / qx, (z - bz) / qz) + 0.12);
+        if (d > 1.5) continue;
+        const h = Math.hypot(A[k + 4], A[k + 5], A[k + 6]) * m.userData.tall, want = lerp(0.16, 1.6, ss(0.85, 1.5, d)), s = Math.min(1, want / Math.max(h, 1e-3)) * ((h > 0.9 && d < 1) || (m.userData.stone && d < 1.2) ? 0 : 1);
+        if (s < 1) for (let j = 0; j < 12; j++) A[k + j] *= s;
+      }
+    }
+  };
+
+  // Temas gölgesi: gölgede duran oyuncu da yere bassın diye ayağının altında yumuşak bir koyuluk. Yerden yükselince (zıplama) söner.
+  let blobMat = null;
+  const contact = (r) => {
+    if (!blobMat) {
+      const c = document.createElement('canvas'); c.width = c.height = 64;
+      const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 2, 32, 32, 31); gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(0.45, 'rgba(0,0,0,0.75)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+      blobMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), color: '#04060a', transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, fog: false });
+    }
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), blobMat.clone());
+    m.scale.set(r * 1.5, 1, r * 1.5); m.position.y = 0.04; m.renderOrder = 2; m.userData.noOutline = true;
+    return m;
+  };
+  const upV = new THREE.Vector3(), quat = (x, z) => new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), normal(x, z, upV));
+  const focus = new THREE.Vector3(), setE = (E) => { uE.value = E; uUnlit.value = 0.82 / E; uFill.value.copy(fill).multiplyScalar(1 / E); for (const m of done.values()) if (m.userData.unlitColor) m.color.copy(m.userData.unlitColor).multiplyScalar(0.82 / E); };
+  let sunLight = raw.sun?.isLight ? raw.sun : null;
+  if (!sunLight) scene.traverse((o) => { if (o.isDirectionalLight && o.castShadow) sunLight ??= o; });
+  const W = {
+    raw, scene, stage, unit, origin, flat, ground, normal, quat, trunks, contact, dress, trample, zone, near: raw.near ?? 0.25 * unit, far: raw.far ?? (trees ? 40000 : 1000 * Math.max(1, unit)),
+    exposure: raw.exposure ?? null, key: raw.key ?? 0.15, setExposure: setE,
+    /** Yerel nokta → dünya (yerinde). */
+    toWorld: (v) => v.multiplyScalar(unit).add(stage.position),
+    toLocal: (v) => v.sub(stage.position).multiplyScalar(1 / unit),
+    /** Kare: kamera ve oyuncular yerleştikten sonra. at: kadrajın baktığı yer (yerel). */
+    update(time, camera, at) {
+      weather?.update(time);
+      stage.updateMatrixWorld(true);
+      W.toWorld(focus.set(at.x, ground(at.x, at.z), at.z));
+      const f = [focus.x, focus.y, focus.z];
+      raw.update?.(time, camera, { focus: f, shadow: { focus: f } });
+    },
+    /**
+     * Otomatik pozlama: sahne küçük bir hedefe çizilir, parlaklığın logaritmik ortalaması `key`e taşınır. Parlak bölgeler (en parlak %4) ve
+     * güneşin doğrudan vurduğu açık renk bir oyuncu beyaza yanmayacak biçimde üstten sınırlanır. Kurulumda, çekim başına bir kez ölçülür.
+     */
+    meter(renderer, camera) {
+      const w = 80, h = 45, rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.FloatType }), px = new Float32Array(w * h * 4), target = renderer.getRenderTarget();
+      setE(1); uUnlit.value = 0.5;
+      renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, camera);
+      renderer.readRenderTargetPixels(rt, 0, 0, w, h, px); renderer.setRenderTarget(target); rt.dispose();
+      const L = []; let s = 0, wt = 0;
+      for (let i = 0; i < w * h; i++) {
+        const l = 0.2126 * px[i * 4] + 0.7152 * px[i * 4 + 1] + 0.0722 * px[i * 4 + 2];
+        if (!Number.isFinite(l)) continue;
+        const k = 1 - 0.7 * clamp(Math.hypot((i % w) / w - 0.5, Math.floor(i / w) / h - 0.5) / 0.7); // orta ağırlıklı ölçüm
+        L.push(l); s += Math.log(Math.max(l, 1e-4)) * k; wt += k;
+      }
+      L.sort((a, b) => a - b);
+      const mean = Math.exp(s / Math.max(1e-6, wt)), hi = L[Math.floor(L.length * 0.96)] ?? 1, direct = sunLight ? (sunLight.intensity * Math.max(sunLight.color.r, sunLight.color.g, sunLight.color.b)) / Math.PI : 0.5;
+      const E = Math.min(W.key / Math.max(mean, 1e-4), 1.15 / Math.max(hi, 1e-4), (1.12 - fillK * 0.8) / Math.max(direct, 1e-3));
+      return clamp(Math.round(E * 128) / 128, 1 / 32, 6); // basamaklı: yuvarlama farkı kareleri oynatmaz
+    },
+  };
+  setE(W.exposure ?? 1);
+  return W;
+}
+
+/** Hazır bir ormanda (kendi açıklıklarıyla) sahne yeri: düz, kuru, ağaçsız ve kameranın önü açık. */
+function openSpot(H, { data: D, count }) {
+  const near = [];
+  for (let i = 0; i < count; i++) if (Math.hypot(D[i * 8], D[i * 8 + 2]) < 260) near.push([D[i * 8], D[i * 8 + 2]]);
+  let best = Infinity, at = [0, 0];
+  for (let k = 0; k < 420; k++) {
+    const a = k * 2.39996, r = 11 * Math.sqrt(k), x = Math.cos(a) * r, z = Math.sin(a) * r;
+    let lo = Infinity, hi = -Infinity;
+    for (const [dx, dz] of [[0, 0], [6, 0], [-6, 0], [0, 5], [0, -4], [0, 11]]) { const h = H(x + dx, z + dz); lo = Math.min(lo, h); hi = Math.max(hi, h); }
+    if (lo < 1.2) continue;
+    let c = (hi - lo) * 1.5 + r * 0.004;
+    for (const [tx, tz] of near) { const dx = Math.abs(tx - x), dz = tz - z; if (dx < 6.5 && dz > -4 && dz < 13) c += 3; }
+    if (c < best) { best = c; at = [x, z]; }
+  }
+  return at;
+}
+
+/**
+ * Bir kamera yerinin ne kadar kapalı olduğu (0: temiz). Kamera bir gövdenin içinde ya da dibindeyse, gövde kamerayla oyuncunun
+ * arasına giriyorsa ya da arazi görüşü kesiyorsa ceza büyür. Saf. W: { trunks, ground }, eye ve hedefler yerel uzayda.
+ */
+export function viewCost(W, eye, targets) {
+  let c = 0;
+  const reach = Math.max(4, ...targets.map((p) => Math.hypot(p.x - eye.x, p.z - eye.z))) + 3;
+  // Grubun kapladığı açı: içine giren yakın gövde kimseyi örtmese bile kadrajı böler.
+  const mx = targets.reduce((s, p) => s + p.x, 0) / targets.length - eye.x, mz = targets.reduce((s, p) => s + p.z, 0) / targets.length - eye.z, side = (x, z) => Math.atan2(mx * z - mz * x, mx * x + mz * z);
+  const span = targets.map((p) => side(p.x - eye.x, p.z - eye.z)), a0 = Math.min(...span) - 0.1, a1 = Math.max(...span) + 0.1, front = Math.min(...targets.map((p) => Math.hypot(p.x - eye.x, p.z - eye.z)));
+  for (const T of W.trunks) {
+    const dx = T.x - eye.x, dz = T.z - eye.z, d = Math.hypot(dx, dz);
+    if (d < front * 0.85) { const a = side(dx, dz), half = Math.atan2(T.r, d); if (a + half > a0 && a - half < a1) c += 4; }
+    // Yükselen kamera (yüksek çekim) ağacın tacına girmesin.
+    if (T.crown && d < T.crown && eye.y > W.ground(T.x, T.z) + T.h * 0.16) c += 5 * (1 - d / T.crown);
+    if (d > reach + T.r) continue;
+    if (d < T.r + 0.9 && eye.y < W.ground(T.x, T.z) + T.h) c += 12 + 10 * (1 - d / (T.r + 0.9));
+    for (const p of targets) {
+      const ex = p.x - eye.x, ez = p.z - eye.z, l2 = ex * ex + ez * ez || 1, u = (dx * ex + dz * ez) / l2;
+      if (u <= 0.02 || u >= 0.97) continue;
+      const off = Math.abs(dx * ez - dz * ex) / Math.sqrt(l2), w = T.r + p.r * u + 0.12;
+      if (off < w) c += 3 + 3 * (1 - off / w);
+    }
+  }
+  for (const p of targets) for (let i = 1; i < 10; i++) {
+    const u = i / 10, x = lerp(eye.x, p.x, u), z = lerp(eye.z, p.z, u), y = lerp(eye.y, p.y + p.h * 0.6, u), over = W.ground(x, z) + 0.1 - y;
+    if (over > 0) c += 2 + 6 * over;
+  }
+  return c;
+}

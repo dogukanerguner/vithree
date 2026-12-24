@@ -61,12 +61,49 @@ const PRESETS = {
     style: { steps: 5, floor: 0.58, outline: false },
   },
 };
-export const SET_NAMES = [...Object.keys(PRESETS), 'world', 'beach'];
+// 'forest' ve 'lake' gerçekçi dünyalardır: çizici (renderer) gerekir, worlds.js → createWorld kurar.
+export const SET_NAMES = [...Object.keys(PRESETS), 'world', 'beach', 'forest', 'lake'];
 // 'beach': deniz kıyısı — üretilen dünyanın sabitlenmiş bir hâli (kum, palmiye, deniz); kalanı tohumdan.
 const BEACH = { climate: 'sand', trees: ['palm'], horizon: 'none', houses: 0, sea: true, time: 'day', cover: ['shell', 'starfish', 'pebble', 'castle', 'tuft', 'rock', 'shell'] };
 
+/**
+ * Hava katmanı: yağmur, kar, yaprak ya da taç yaprağı. Kapalı biçim: her tanenin yeri yalnız tohumuna ve zamana bağlıdır;
+ * kareler arasında durum taşınmaz. Orijin çevresinde 30 × 13 × 23 birimlik bir kutuyu doldurur (sahne alanı).
+ * Döner: { type, mesh, update(time) }.
+ */
+export function createWeather(spec, { seed = 11 } = {}) {
+  const w = typeof spec === 'object' ? spec : { type: spec }, WR = mulberry32(seed * 7 + 5);
+  const KINDS = { rain: { n: 1100, fall: 15, wind: 1.6, color: '#cfe4ff' }, snow: { n: 700, fall: 1.3, wind: 0.5, color: '#ffffff', size: 0.11 }, leaves: { n: 300, fall: 1.1, wind: 1.4, color: '#e8883a', size: 0.2 }, petals: { n: 340, fall: 0.8, wind: 0.9, color: '#ff9ec2', size: 0.15 } };
+  const K = KINDS[w.type];
+  if (!K) throw new Error(`Set: unknown weather "${w.type}" (known: ${Object.keys(KINDS).join(', ')})`);
+  const n = Math.round(K.n * (w.amount ?? 1)), wind = w.wind ?? K.wind, H = 13, X = 30, Z0 = -16, Z1 = 7;
+  const seeds = Array.from({ length: n }, () => [WR() * X - X / 2, WR() * H, Z0 + WR() * (Z1 - Z0), 0.75 + WR() * 0.5, WR() * 6.28]);
+  // Her tane küçük bir levha (InstancedMesh): boyutu ekran ölçeğinden bağımsız, her çözünürlükte aynı görünür.
+  const SH = { rain: [0.022, 0.55], snow: [0.1, 0.1], leaves: [0.24, 0.15], petals: [0.17, 0.11] }[w.type], k = w.size ?? 1;
+  const geo = w.type === 'snow' ? new THREE.CircleGeometry(0.5, 10) : w.type === 'rain' ? new THREE.PlaneGeometry(1, 1) : new THREE.CircleGeometry(0.5, 8);
+  const obj = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ color: w.color ?? K.color, transparent: true, opacity: w.type === 'rain' ? 0.5 : 0.95, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: w.type !== 'snow' }), n);
+  if (w.type === 'leaves') { const cs = ['#e8883a', '#d9552f', '#f0b93a', '#b8672a'].map((c) => new THREE.Color(c)); for (let i = 0; i < n; i++) obj.setColorAt(i, w.color ? new THREE.Color(w.color) : cs[i % 4]); obj.material.color.set('#ffffff'); }
+  obj.frustumCulled = false; obj.userData.noOutline = true; obj.castShadow = false;
+  const M = new THREE.Object3D(), slant = Math.atan2(wind, K.fall);
+  return {
+    type: w.type, mesh: obj,
+    update(time) {
+      seeds.forEach(([x0, y0, z, sp, ph], i) => {
+        const y = H - ((y0 + time * K.fall * sp) % H), sway = w.type === 'rain' ? 0 : Math.sin(time * (0.8 + sp) + ph) * (w.type === 'snow' ? 0.25 : 0.6);
+        const x = ((x0 + time * wind * sp + sway + X * 100.5) % X) - X / 2;
+        M.position.set(x, y, z);
+        if (w.type === 'rain') M.rotation.set(0, 0, -slant); else if (w.type === 'snow') M.rotation.set(0, 0, 0); else M.rotation.set(time * (1.5 + sp) + ph, time * 0.9 * sp + ph * 2, ph + time * sp);
+        M.scale.set(SH[0] * k * (w.type === 'rain' ? 1 : sp), SH[1] * k * sp, 1);
+        M.updateMatrix(); obj.setMatrixAt(i, M.matrix);
+      });
+      obj.instanceMatrix.needsUpdate = true;
+    },
+  };
+}
+
 export function createSet(spec = 'meadow', { aspect = 16 / 9, seed = 11 } = {}) {
   const o = typeof spec === 'string' ? { preset: spec } : spec;
+  if (o.preset === 'forest' || o.preset === 'lake') throw new Error(`"${o.preset}" is a world and needs the renderer: use it as the set of a film, or call createWorld({ preset: "${o.preset}" }, { renderer, width, height })`);
   // 'world': tohumdan üretilen dış mekân (decor.js). Her tohum başka bir iklim, saat, bitki örtüsü ve ufuk.
   const base = o.preset === 'beach' ? worldPreset(o.seed ?? seed, { ...BEACH, ...o }) : o.preset === 'world' ? worldPreset(o.seed ?? seed, o) : PRESETS[o.preset ?? 'meadow'];
   if (!base) throw new Error(`Unknown set "${o.preset}" (known: ${SET_NAMES.join(', ')})`);
@@ -244,45 +281,20 @@ export function createSet(spec = 'meadow', { aspect = 16 / 9, seed = 11 } = {}) 
     scene.add(flies);
   }
 
-  // Hava: "weather": 'rain' | 'snow' | 'leaves' | 'petals' (ya da { type, amount, wind, color }). Kapalı biçim: her tanenin
-  // yeri yalnız tohumuna ve zamana bağlıdır; kareler arasında durum taşınmaz.
-  let weather = null;
-  if (P.weather) {
-    const w = typeof P.weather === 'object' ? P.weather : { type: P.weather }, WR = mulberry32(seedN(P.seed ?? seed) * 7 + 5);
-    const KINDS = { rain: { n: 1100, fall: 15, wind: 1.6, color: '#cfe4ff' }, snow: { n: 700, fall: 1.3, wind: 0.5, color: '#ffffff', size: 0.11 }, leaves: { n: 300, fall: 1.1, wind: 1.4, color: '#e8883a', size: 0.2 }, petals: { n: 340, fall: 0.8, wind: 0.9, color: '#ff9ec2', size: 0.15 } };
-    const K = KINDS[w.type];
-    if (!K) throw new Error(`Set: unknown weather "${w.type}" (known: ${Object.keys(KINDS).join(', ')})`);
-    const n = Math.round(K.n * (w.amount ?? 1)), wind = w.wind ?? K.wind, H = 13, X = 30, Z0 = -16, Z1 = 7;
-    const seeds = Array.from({ length: n }, () => [WR() * X - X / 2, WR() * H, Z0 + WR() * (Z1 - Z0), 0.75 + WR() * 0.5, WR() * 6.28]);
-    // Her tane küçük bir levha (InstancedMesh): boyutu ekran ölçeğinden bağımsız, her çözünürlükte aynı görünür.
-    const SH = { rain: [0.022, 0.55], snow: [0.1, 0.1], leaves: [0.24, 0.15], petals: [0.17, 0.11] }[w.type], k = w.size ?? 1;
-    const geo = w.type === 'snow' ? new THREE.CircleGeometry(0.5, 10) : w.type === 'rain' ? new THREE.PlaneGeometry(1, 1) : new THREE.CircleGeometry(0.5, 8);
-    const obj = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ color: w.color ?? K.color, transparent: true, opacity: w.type === 'rain' ? 0.5 : 0.95, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: w.type !== 'snow' }), n);
-    if (w.type === 'leaves') { const cs = ['#e8883a', '#d9552f', '#f0b93a', '#b8672a'].map((c) => new THREE.Color(c)); for (let i = 0; i < n; i++) obj.setColorAt(i, w.color ? new THREE.Color(w.color) : cs[i % 4]); obj.material.color.set('#ffffff'); }
-    obj.frustumCulled = false; obj.userData.noOutline = true; obj.castShadow = false;
-    scene.add(obj);
-    const M = new THREE.Object3D(), slant = Math.atan2(wind, K.fall);
-    weather = (time) => {
-      seeds.forEach(([x0, y0, z, sp, ph], i) => {
-        const y = H - ((y0 + time * K.fall * sp) % H), sway = w.type === 'rain' ? 0 : Math.sin(time * (0.8 + sp) + ph) * (w.type === 'snow' ? 0.25 : 0.6);
-        const x = ((x0 + time * wind * sp + sway + X * 100.5) % X) - X / 2;
-        M.position.set(x, y, z);
-        if (w.type === 'rain') M.rotation.set(0, 0, -slant); else if (w.type === 'snow') M.rotation.set(0, 0, 0); else M.rotation.set(time * (1.5 + sp) + ph, time * 0.9 * sp + ph * 2, ph + time * sp);
-        M.scale.set(SH[0] * k * (w.type === 'rain' ? 1 : sp), SH[1] * k * sp, 1);
-        M.updateMatrix(); obj.setMatrixAt(i, M.matrix);
-      });
-      obj.instanceMatrix.needsUpdate = true;
-    };
-    if (w.type === 'rain' && w.dim !== false) { sun.intensity *= 0.6; scene.children.forEach((c) => { if (c.isHemisphereLight) c.intensity *= 0.85; }); }
+  // Hava: "weather": 'rain' | 'snow' | 'leaves' | 'petals' (ya da { type, amount, wind, color }).
+  const weather = P.weather ? createWeather(P.weather, { seed: seedN(P.seed ?? seed) }) : null;
+  if (weather) {
+    scene.add(weather.mesh);
+    if (weather.type === 'rain' && P.weather.dim !== false) { sun.intensity *= 0.6; scene.children.forEach((c) => { if (c.isHemisphereLight) c.intensity *= 0.85; }); }
   }
 
   return {
-    scene, sun, place, style,
+    scene, sun, place, style, heightAt: () => 0, // düz zemin: dünya sözleşmesine (worlds.js) uyar
     /** Zamana bağlı dekor hareketi (bulutlar, ateş böcekleri). Saf: yalnızca time'a bakar. */
     update(time) {
       if (P.sky) sky.material.uniforms.uTime.value = time;
       built?.(time);
-      weather?.(time);
+      weather?.update(time);
       for (const g of clouds) g.position.x = ((g.userData.x + time * g.userData.speed + 45) % 90) - 45;
       if (flies) {
         const a = flies.geometry.attributes.position;

@@ -381,10 +381,14 @@
         },
         "liquid": {
           "type": "string",
-          "description": "perfume, tumbler, bottle: the colour of the liquid."
+          "description": "perfume, tumbler, bottle, flacon, serum, wine, coffee: the colour of the liquid."
+        },
+        "shade": {
+          "type": "string",
+          "description": "lipstick: the colour of the lipstick itself (`color` is the lacquer of the case)."
         },
         "glass": {
-          "description": "perfume, tumbler, bottle: a colour tints the glass; true or nothing leaves it clear (a bottle on the stage takes `color`).",
+          "description": "perfume, tumbler, bottle, flacon, serum: a colour tints the glass; true or nothing leaves it clear (a bottle on the stage takes `color`). wine: false removes the wine glass that stands beside the bottle (`color` tints the bottle).",
           "oneOf": [
             {
               "type": "boolean"
@@ -396,7 +400,7 @@
           ]
         },
         "cap": {
-          "description": "perfume, jar, bottle: the metal of the cap or lid, a name or any colour.",
+          "description": "perfume, jar, bottle, lipstick: the metal of the cap, lid or sleeve; flacon: the atomiser and collar; serum: the dropper; wine: the foil capsule. A name or any colour.",
           "oneOf": [
             {
               "enum": [
@@ -416,7 +420,23 @@
         },
         "condensation": {
           "type": "boolean",
-          "description": "Beads of water on the product, some running down (perfume, tumbler, jar; bottle and can on the stage)."
+          "description": "Beads of water on the product, some running down (perfume, tumbler, jar, flacon, serum, wine; bottle and can on the stage)."
+        },
+        "steam": {
+          "type": "boolean",
+          "description": "coffee: steam rising from the cup (default true)."
+        },
+        "twist": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "lipstick: how far the lipstick is wound out, 0 (in) to 1 (fully out, the default). It turns out in the first two seconds."
+        },
+        "open": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "earbuds: how far the lid of the case is open, 0 (closed) to 1 (wide open). Default 0.65."
         },
         "bubbles": {
           "type": "boolean",
@@ -439,7 +459,7 @@
           "type": "number",
           "minimum": 0,
           "maximum": 1,
-          "description": "perfume, tumbler, bottle: how full, 0 (empty) to 1."
+          "description": "perfume, tumbler, bottle, flacon, serum: how full, 0 (empty) to 1. wine: how full the wine glass is."
         },
         "screens": {
           "type": "array",
@@ -1131,7 +1151,7 @@
       "description": "logo-sting: length in seconds (default 3.2); rounded to whole beats."
     },
     "stage": {
-      "description": "Shoots the ad on a photographic light stage instead of the flat pattern background: studio lights, a reflecting floor, real glass and metal, depth of field and a film grade. true, a light rig, or an object. Needs a `product`. detail, splash and reveal scenes (and the premium template) turn it on by themselves.",
+      "description": "Shoots the ad on a photographic light stage instead of the flat pattern background: studio lights, a reflecting floor, real glass and metal, depth of field and a film grade. true, a light rig, or an object. Needs a `product`. detail, splash, spray and reveal scenes (and the premium template) turn it on by themselves.",
       "oneOf": [
         {
           "type": "boolean"
@@ -1289,7 +1309,7 @@
         "properties": {
           "part": {
             "type": "string",
-            "description": "detail scene: the part of the product the macro shot fills the frame with. Every product has top, middle and base; perfume: cap, label, liquid, glass; tumbler: rim, ice, liquid; jar: lid, label; bottle: cap, neck, label, liquid; can: tab, label; watch: face, crown, strap; speaker: ring, grille; phone: screen; box: label."
+            "description": "detail scene: the part of the product the macro shot fills the frame with. Every product has top, middle and base; perfume: cap, label, liquid, glass; tumbler: rim, ice, liquid; jar: lid, label; bottle: cap, neck, label, liquid; can: tab, label; watch: face, crown, strap; speaker: ring, grille; phone: screen; box: label; flacon: atomiser, collar, label, liquid, facets; lipstick: bullet, sleeve, cap, label; serum: dropper, pipette, drop, label, liquid; wine: capsule, neck, label, glass, liquid, stem; coffee: steam, crema, handle, label, saucer; earbuds: lid, buds, led, hinge."
           },
           "from": {
             "type": "string",
@@ -1316,6 +1336,33 @@
         },
         "additionalProperties": false
       }
+    },
+    "spray": {
+      "description": "premium: the atomiser is pressed and a fine backlit mist opens beside the product (a product with an atomiser: flacon). true, or the words shown with it.",
+      "oneOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kicker": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "body": {
+              "type": "string"
+            },
+            "for": {
+              "type": "number",
+              "description": "Length in seconds; rounded to whole beats."
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
     },
     "splash": {
       "description": "premium: a drop falls beside the product and throws up a crown. true, or the words shown with it.",
@@ -1371,6 +1418,7 @@
               "price",
               "detail",
               "splash",
+              "spray",
               "reveal"
             ]
           },
@@ -1513,7 +1561,7 @@
           },
           "part": {
             "type": "string",
-            "description": "detail scene: the part of the product the macro shot fills the frame with. Every product has top, middle and base; perfume: cap, label, liquid, glass; tumbler: rim, ice, liquid; jar: lid, label; bottle: cap, neck, label, liquid; can: tab, label; watch: face, crown, strap; speaker: ring, grille; phone: screen; box: label."
+            "description": "detail scene: the part of the product the macro shot fills the frame with. Every product has top, middle and base; perfume: cap, label, liquid, glass; tumbler: rim, ice, liquid; jar: lid, label; bottle: cap, neck, label, liquid; can: tab, label; watch: face, crown, strap; speaker: ring, grille; phone: screen; box: label; flacon: atomiser, collar, label, liquid, facets; lipstick: bullet, sleeve, cap, label; serum: dropper, pipette, drop, label, liquid; wine: capsule, neck, label, glass, liquid, stem; coffee: steam, crema, handle, label, saucer; earbuds: lid, buds, led, hinge."
           },
           "from": {
             "type": "string",

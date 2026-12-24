@@ -41,6 +41,9 @@ and follows it with three cameras.
 
 ## A forest (`createForest`)
 
+Seasons, snow, falling leaves, rain and the shader hook: [api.md → Forest: seasons, hooks and precipitation](api.md#forest-seasons-hooks-and-precipitation).
+A cartoon cast in this forest from one JSON file: `"set": { "preset": "forest" }` ([screenplay.md](screenplay.md)).
+
 ![Deep Forest: a push through the grass, shafts between the trunks, the valley from above](media/deep-forest.jpg)
 
 `deep-forest.js` is a forest at dawn with no downloaded assets: about 93,000 instanced trees of two species, undergrowth

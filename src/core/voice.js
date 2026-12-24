@@ -69,14 +69,54 @@ export function speech(text, { at = 0, pitch = 320, rate = 13, wave = 'triangle'
 }
 
 /**
+ * Kaydın perdesini ve hızını değiştirir (tek kanal). pitch: yarım ses (+4: yetişkin kaydından çocuk sesi; tını da birlikte
+ * incelir) · tempo: hız çarpanı (1,1 = yüzde 10 hızlı). Süre yalnızca tempo'ya bağlıdır: çıktı uzunluğu = girdi / tempo.
+ * Yöntem: dalga biçimine göre hizalanan örtüşmeli pencerelerle (WSOLA) süre uzatılır, sonra yeniden örneklenir. Rastgelelik
+ * ve durum yoktur: aynı girdi aynı örnekleri verir.
+ */
+export function shiftVoice(x, sampleRate, { pitch = 0, tempo = 1 } = {}) {
+  if (!pitch && tempo === 1) return Float32Array.from(x);
+  const ratio = Math.pow(2, pitch / 12), stretch = ratio / tempo, outLen = Math.max(1, Math.round(x.length / tempo));
+  let y = x;
+  if (Math.abs(stretch - 1) > 1e-6) {
+    const hop = Math.round(sampleRate * 0.014), win = hop * 2, seek = Math.round(sampleRate * 0.009), len = Math.ceil(x.length * stretch) + win;
+    const w = new Float32Array(win); for (let i = 0; i < win; i++) w[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / win);
+    const at = (i) => (i >= 0 && i < x.length ? x[i] : 0);
+    y = new Float32Array(len + win);
+    let prev = 0;
+    for (let f = 0; f * hop < len; f++) {
+      const aim = Math.round((f * hop) / stretch);
+      let pos = aim;
+      if (f) { // önceki pencerenin doğal devamına en çok benzeyen yeri bul (önce seyrek, sonra ince arama)
+        const ref = prev + hop;
+        const score = (p, step) => { let c = 0, e = 1e-9; for (let i = 0; i < hop; i += step) { const v = at(p + i); c += v * at(ref + i); e += v * v; } return c / Math.sqrt(e); };
+        let best = -Infinity;
+        for (let d = -seek; d <= seek; d += 6) { const s = score(aim + d, 6); if (s > best) { best = s; pos = aim + d; } }
+        const mid = pos; best = -Infinity;
+        for (let d = -6; d <= 6; d++) { const s = score(mid + d, 2); if (s > best) { best = s; pos = mid + d; } }
+      }
+      for (let i = 0; i < win; i++) y[f * hop + i] += at(pos + i) * (f || i >= hop ? w[i] : 1);
+      prev = pos;
+    }
+  }
+  const out = new Float32Array(outLen), get = (i) => (i >= 0 && i < y.length ? y[i] : 0);
+  for (let i = 0; i < outLen; i++) { // Catmull–Rom ara değerleme
+    const p = i * ratio, k = Math.floor(p), u = p - k, a = get(k - 1), b = get(k), c = get(k + 1), d = get(k + 2);
+    out[i] = b + 0.5 * u * (c - a + u * (2 * a - 5 * b + 4 * c - d + u * (3 * (b - c) + d - a)));
+  }
+  return out;
+}
+
+/**
  * Kayıtlı replik: speech() ile aynı arayüz, ama ses bir dosyadan gelir.
  * env: kaydın 60 Hz ağız açıklığı zarfı (vithree voice komutu üretir), lead: kaydın başındaki sessizlik (sn).
+ * pitch (yarım ses) ve tempo (çarpan) kaydı işler: bkz. shiftVoice; replik süresi ve ağız zarfı tempo'ya uyar.
  */
-export function recorded(text, { at = 0, duration, env, lead = 0, file, gain = 1 }) {
+export function recorded(text, { at = 0, duration, env, lead = 0, file, gain = 1, pitch = 0, tempo = 1 }) {
   return {
-    text, start: at, end: at + duration, file,
+    text, start: at, end: at + duration / tempo, file,
     mouth(time) {
-      const x = (time - at) * 60;
+      const x = (time - at) * 60 * tempo;
       if (x < 0 || x >= env.length - 1) return 0;
       const i = Math.floor(x), v = env[i] + (env[i + 1] - env[i]) * (x - i);
       return Math.min(1, v * 1.25);
@@ -84,10 +124,14 @@ export function recorded(text, { at = 0, duration, env, lead = 0, file, gain = 1
     render(ctx, dest, buffer) {
       if (!buffer) return;
       const src = ctx.createBufferSource(), g = ctx.createGain();
-      src.buffer = buffer;
       g.gain.value = gain;
       src.connect(g).connect(dest);
-      src.start(at, lead, duration + 0.15);
+      if (!pitch && tempo === 1) { src.buffer = buffer; src.start(at, lead, duration + 0.15); return; }
+      const sr = buffer.sampleRate, a = Math.floor(lead * sr), b = Math.min(buffer.length, Math.ceil((lead + duration + 0.15) * sr)), mono = new Float32Array(Math.max(1, b - a));
+      for (let c = 0; c < buffer.numberOfChannels; c++) { const d = buffer.getChannelData(c); for (let i = a; i < b; i++) mono[i - a] += d[i] / buffer.numberOfChannels; }
+      const y = shiftVoice(mono, sr, { pitch, tempo }), out = ctx.createBuffer(1, y.length, sr);
+      out.copyToChannel(y, 0);
+      src.buffer = out; src.start(at);
     },
   };
 }

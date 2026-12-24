@@ -11,7 +11,7 @@
     { "shot": "two", "adele": ["look", "mau"], "mau": ["look", "adele"], "for": 0.5 },
     { "mau": ["say", "Did you count them all?"] },
     { "adele": ["look"], "for": 0.3 },
-    { "shot": "close:adele", "adele": ["say", "Ten spirals. Ten wishes."] },
+    { "shot": "close:adele", "adele": ["say", { "text": "Ten spirals. Ten wishes.", "to": "camera" }] },
     { "shot": "two", "adele": ["walk", { "to": [-0.6, -0.4] }], "mau": ["walk", { "to": [1.2, 0.2], "then": "adele" }] },
     { "shot": { "type": "low", "orbit": 14 }, "adele": ["point", [-4, -7]], "sfx": "sparkle", "for": 1.8 },
     { "shot": "medium:mau", "mau": ["say", "I wish for one more."] },

@@ -289,6 +289,7 @@ export function createCharacter(spec = {}) {
 
   const head = new THREE.Group();
   head.position.set(0, K.headY, 0);
+  root.userData.head = head; // vithree lint: yüzün kadrajı ve örtülmesi
   up.add(head);
   const canvas = document.createElement('canvas');
   canvas.width = 512; canvas.height = 320;
@@ -723,6 +724,7 @@ function createQuadruped(spec) {
   const neck = new THREE.Group(), head = new THREE.Group(), cy = hr * 0.5, neckY = by + R * 0.45 + hr * 0.12;
   neck.position.set(0, neckY, D + nz);
   bodyG.add(neck); neck.add(head);
+  root.userData.head = head; // vithree lint
   head.rotation.order = 'YXZ';
   const skull = mesh(ball(hr, 40, 28), mHead, 0, cy, 0, head);
   skull.scale.set(...(K.headScale ?? [1.08, 0.94, 0.96]));

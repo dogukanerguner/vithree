@@ -3,13 +3,32 @@
 This file is for coding agents (Claude Code, Cursor, Codex, Copilot, …). If a person asks you for a cartoon,
 an ad or a social video, this repo lets you deliver an mp4 by writing **one JSON file**.
 
+## Cartoon or realistic? Decide first
+
+This choice decides which kit you use, and changing it later means starting again. If the request does not say, ask, or
+say which one you picked.
+
+| | Cartoon | Realistic place | Photoreal product |
+| --- | --- | --- | --- |
+| You get | cel-shaded characters who walk, talk and lip-sync | forest, mountain lake, ocean, city, a planet from orbit | a perfume, can, bottle, box or phone on a light stage |
+| You write | a screenplay (`"cast"`, `"script"`) | code: `createForest`, `createOcean`, `createLandscape`, `createCity`, `createPlanet` | a promo with `"stage": true`, or the `premium` template |
+| Start from | `films/catch.json` | `deep-forest`, `open-water`, `first-light`, `after-dark`, `orbital-dawn` in `src/compositions/` | `templates/premium.json`, `films/asli.json` |
+
+The first two mix: `"set": { "preset": "forest" }` or `"lake"` puts the cartoon cast in a realistic place (`films/forest-friends.json`).
+
+**Not possible:** photoreal people or animals made from code. The built-in cast is a cartoon in any light. For a realistic
+character bring a rigged glTF file ([docs/models.md](docs/models.md)). Say so before you start, not after the render.
+
+**The loop:** `info` (what happens when) → `still` (look at frames) → `sheet` (the whole film in one image) → `lint` (what you
+missed) → `render`. After a small fix, `render --changed` draws only the frames that differ.
+
 ## Pick the smallest tool that fits
 
 | The person wants | You write | Reference |
 | --- | --- | --- |
 | A cartoon: characters who walk, talk and react | `films/<id>.json` — a screenplay | [docs/screenplay.md](docs/screenplay.md), [schema](docs/screenplay.schema.json), example `films/catch.json` |
 | An ad, reel, app promo, sale post, testimonial, event teaser | `films/<id>.json` — a promo | [docs/promo.md](docs/promo.md), [schema](docs/promo.schema.json), examples in `templates/` |
-| Realistic scenes: landscapes, rigged glTF characters | `src/compositions/<id>.js` | [docs/models.md](docs/models.md), examples `first-light.js`, `fox-run.js`, `littlest-tokyo.js`, `after-dark.js` |
+| Realistic scenes: landscapes, rigged glTF characters | `src/compositions/<id>.js` | [docs/models.md](docs/models.md), examples `first-light.js`, `fox-run.js`, `littlest-tokyo.js`, `after-dark.js`, `orbital-dawn.js` (a planet from orbit, `createPlanet`) |
 | A different art direction for a film | add `"design": "<word>"` to its JSON | [docs/patterns.md](docs/patterns.md), example `films/five-worlds.json` |
 | Anything else three.js can draw | `src/compositions/<id>.js` | [docs/getting-started.md](docs/getting-started.md), [docs/api.md](docs/api.md) |
 
@@ -34,8 +53,15 @@ Do not hand over a film you have not looked at. Stills are fast and you can open
 npm run info <id>                                # length, and every step with its time and frame range
 npm run still <id> -- --frame 30,90,180,300 --out "out/<id>-%d.png"   # frame 0 is black: films fade in
 npm run render <id> -- --scale 0.5               # quick half-size draft
+npm run lint <id>                                # problems in the picture, text and timing, each with a fix
 npm run render <id>                              # final mp4 in out/<id>.mp4
+npm run render <id> -- --changed                 # after an edit: draw only the frames that differ
 ```
+
+`lint` looks at the middle of every step and once a second, and reports burnt or dark frames, faces that are hidden, cropped or
+turned away, text that is hard to read or off the edge, lines that are cut short, dead air and missing sound. It exits with 1 when
+there is an error; add `--json` to parse it. It measures, it does not have taste: a warning can be a choice, and a clean report does
+not replace looking at the stills. → [docs/getting-started.md](docs/getting-started.md#lint)
 
 To see the whole film at once, make a contact sheet (one frame per second, in one image you can open):
 
@@ -57,9 +83,9 @@ Screenplay mistakes are reported with the step they are in, e.g.
 - Acting is automatic: mouths follow the letters of the line, a question tilts the head and lifts the brows, an exclamation makes a bigger pose, "no" shakes and "yes" nods, "you" points at the listener, and listeners nod and blink. Write the line the way it should be played (`?`, `!`, `…`).
 - Walks follow the mood (`happy` bounces, `sad` shuffles). To choose: `["walk", { "to": [x, z], "gait": "sneak" }]` (`bouncy`, `skip`, `shuffle`, `tired`, `sneak`, `march`, `stomp`).
 - Gaze is automatic: speakers look at who they talk to (the previous or next speaker, or the nearest character), and listeners look at the speaker. You do not need `look` in a conversation. For a line to the audience, write `["say", { "text": "…", "to": "camera" }]`. The speaker then follows the camera through moves and cuts. A `look` in the same step as a `say` wins.
-- Storytelling: `"narrate": "Once upon a time…"` on a step (a narrator speaks, nobody turns), `"card": { "title": "MEANWHILE" }` for a full-screen chapter card (put the new `shot` on the step after it), `"music"` per scene (`playful`, `gentle`, `upbeat`, `sad`, `tense`), animal sounds (`bark`, `meow`, `purr`, `growl`, `moo`, `oink`, `squeak`, `baa`, `chirp`, or `sound` to pick by species), and `eat`. Do not put `say` and `narrate` in the same step.
+- Storytelling: `"narrate": "Once upon a time…"` on a step (a narrator speaks, nobody turns), `"card": { "title": "MEANWHILE" }` for a full-screen chapter card (put the new `shot` on the step after it), `"music"` per scene (`playful`, `gentle`, `upbeat`, `sad`, `tense`, `cinematic`, `lofi`, `corporate`, `electronic`), animal sounds (`bark`, `meow`, `purr`, `growl`, `moo`, `oink`, `squeak`, `baa`, `chirp`, or `sound` to pick by species), and `eat`. Do not put `say` and `narrate` in the same step.
 - Open with a title card (`title`, `sub`, `for`) and close on a `wide` shot.
-- Sets: `meadow`, `night`, `studio`, `beach`, `world` (a generated outdoor place: `{ "preset": "world", "seed": "harbour" }`), and one per look. Add weather to any of them: `"set": { "preset": "night", "weather": "snow" }` (`rain`, `snow`, `leaves`, `petals`). They come fully dressed (trees, rocks, flowers); extra `props` are rarely needed.
+- Sets: `meadow`, `night`, `studio`, `beach`, `world` (a generated outdoor place: `{ "preset": "world", "seed": "harbour" }`), one per look, and two realistic worlds with uneven ground, fog and real light: `{ "preset": "forest", "seed": "moss", "time": "dawn" }` (`day`, `dusk`, `night`; `"season": "winter"`; `"quality": "draft"` while writing) and `lake`. Everything in a script works there; example `films/forest-friends.json`. Add weather to any of them: `"set": { "preset": "night", "weather": "snow" }` (`rain`, `snow`, `leaves`, `petals`). They come fully dressed (trees, rocks, flowers); extra `props` are rarely needed.
 - Group shots (`wide`, `two`, `full`) frame the characters and any prop lying on the ground. To choose exactly who is in frame, name them: `two:bolt,balloon`.
 - In an object shot, `zoom` above 1 pulls the camera back, below 1 pushes in.
 - Titles sit at the top centre. Use a `wide` shot under a title so it does not cover a face; a held balloon floats above head height.
@@ -74,13 +100,15 @@ Screenplay mistakes are reported with the step they are in, e.g.
 - Ads take `"design": "<word>"` too: palette, background pattern, typeface and floating-shape style. Use one per ad unless the brand has fixed colours (then keep `brand.colors` and add `brand.typeface`, `shapeStyle`).
 - `"typeface"` on a screenplay or `brand.typeface` on an ad: `bebas`, `abril`, `pacifico`, `grotesk`, `pixel`… (25 pairings, docs/patterns.md → Typefaces).
 - Patterns go on anything: `"set": { "preset": "studio", "wall": "hero:topography", "floor": "checker" }`, cast and props `"pattern": "stripes"`, ads `"brand": { "pattern": "memphis" }`. Names and families are in docs/patterns.md. Look at a still before choosing a busy wall: characters must stand out from it.
+- A picture that burns out or stays murky: `"exposure": "auto"`, or a number such as `0.7`. Subtitles: `"subtitles": { "position": "top", "maxLines": 2, "size": 1.2, "box": false }` ([all options](docs/screenplay.md#subtitles)).
 - `"dof": true` softens the background in `close`, `medium` and `over` shots.
 - Only use actions, shots, kinds and sets that the reference lists. There is nothing hidden.
 - Keep `"$schema": "../docs/screenplay.schema.json"` (or `promo.schema.json`) as the first key: the schema lists every field and every allowed word, and the loader ignores the key.
 - Ads: `unboxing` drops a box, opens it and lifts the `product` out (`box`, `features` with a `callout` that points at the product); `comparison` is "us vs them" (`us`, `them`, 2 to 6 `rows: [{ label, us, them }]` that tick or cross on the beat, `claim`; do not name real competitors); `price-drop` strikes `was` and rolls the digits down to `now` (`badge`, `ends` or a ticking `timer`). Products also come as `watch` and `speaker`.
-- Ads, photoreal: `"template": "premium"` (or `"stage": true | "softbox" | "strips" | "bright"` on any ad with a `product`) shoots on a light stage with real glass, liquid and metal: `product.kind` `perfume`, `tumbler` (`ice`, `bubbles`), `jar`, and `bottle`, `can`, `watch`, `speaker` look right there (`liquid`, `glass`, `cap: "gold"`, `condensation: true`). `details: [{ part: "cap", from: "label", title }]` are macro shots with a focus pull, `splash` drops a crown of water; stage scenes are `reveal`, `hero`, `detail`, `splash`, `feature`, `stat`, `text`, `quote`, `cta` (docs/promo.md → Light stage). Fictional brands only.
+- Ads, photoreal: `"template": "premium"` (or `"stage": true | "softbox" | "strips" | "bright"` on any ad with a `product`) shoots on a light stage with real glass, liquid and metal: `product.kind` `perfume`, `tumbler` (`ice`, `bubbles`), `jar`, `flacon` (a cut-glass fragrance with an atomiser), `lipstick` (`shade`), `serum`, `wine`, `coffee`, `earbuds`, and `bottle`, `can`, `watch`, `speaker` look right there (`liquid`, `glass`, `cap: "gold"`, `condensation: true`). `details: [{ part: "cap", from: "label", title }]` are macro shots with a focus pull, `splash` drops a crown of water, `spray` presses the atomiser of a `flacon` (example `films/asli.json`); stage scenes are `reveal`, `hero`, `detail`, `splash`, `spray`, `feature`, `stat`, `text`, `quote`, `cta` (docs/promo.md → Light stage). Fictional brands only.
 - Ads: `carousel` swipes through 2 to 8 `items` (an image, a video or a product, with `title` and `caption`); `feature-tour` walks a phone through 2 to 6 `steps` with a `callout` that points at `at: [x, y]` on the screen. Images and videos are files in `films/assets/`. A brand shared by several ads lives in `films/brands/<name>.json` and is used with `"brand": "<name>"`.
 - Characters speak in a synthesized voice by default, so a film works with no API key and no assets.
+- Sound: you cannot listen, so measure. `npm run audio <id> -- --report` prints every spoken line and marks those `MASKED` by the music. Place music and effects by step names: `"mark": "storm"` on a step, then `"music": ["gentle", { "style": "tense", "from": "storm", "to": "calm" }]` and `"sfx": [{ "type": "impact", "at": "storm" }]`. For recordings give lines an `"id"` and use `npm run voice import <folder> -- --film <id>`.
 
 ## Rules for code compositions
 

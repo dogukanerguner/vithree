@@ -86,9 +86,10 @@ export async function renderAudio(comp, { stem = null, raw = false } = {}) {
   // reklamın sahne başlangıçları ya da senaryonun sahne geçişleri.
   ctx.vithreeFlush = [];
   ctx.vithreeCues = comp.cues ?? comp.promo?.blocks?.slice(1).map((b) => b.t0) ?? sceneStarts(comp.screenplay) ?? [];
-  let buffer;
+  let buffer, clips;
   try {
-    await comp.audio(ctx, { duration, bpm: comp.bpm, fps: comp.fps });
+    const info = { duration, bpm: comp.bpm, fps: comp.fps };
+    clips = Array.isArray(comp.audio) ? await playClips(ctx, comp.audio, info) : void (await comp.audio(ctx, info));
     for (const flush of ctx.vithreeFlush) flush();
     buffer = await ctx.startRendering();
   } finally {
@@ -96,9 +97,10 @@ export async function renderAudio(comp, { stem = null, raw = false } = {}) {
   }
   // Analiz düzeye bağlı değildir (bant başına normalize edilir); sınırlamadan önce yapılır ki görseller ondan etkilenmesin.
   const analysis = analyze(buffer, comp.fps, comp.durationInFrames);
+  fadeEnd(buffer, 0.3); // yankı kuyruğu filmin son karesinde birden kesilmesin
   const mastering = raw ? null : master(buffer, comp.crest ?? 12.5);
   if (!raw) normalize(buffer, comp.peak ?? 0.89);
-  return { buffer, mastering, ...analysis };
+  return { buffer, mastering, lines: compositionLines(comp, clips), ...analysis };
 }
 
 // ───────────────────────── Yükseklik ve son sınırlama ─────────────────────────
@@ -178,6 +180,23 @@ function master(buffer, crest) {
     before.reduced += cut;
   }
   return before;
+}
+
+/** Kompozisyonun replikleri, zaman sırasıyla: [{ id, speaker, text, start, end, recorded }]. Ses raporu bunları kullanır. */
+function compositionLines(comp, clips) {
+  const out = [], n = {};
+  for (const c of clips ?? []) if (c.role === 'voice') out.push({ id: c.id, speaker: 'voice', text: c.text, start: c.start, end: c.end, recorded: true });
+  const add = (speaker, l) => { const k = (n[speaker] = (n[speaker] ?? 0) + 1); out.push({ id: l.id ?? `${speaker}-${k}`, speaker, text: l.text, start: l.start, end: l.end, recorded: !!l.file }); };
+  for (const C of comp.screenplay?.scenes ?? []) {
+    for (const name of C.names) for (const l of C.actors[name].lines) add(name, l);
+    for (const l of C.narration ?? []) add('narrator', l);
+  }
+  return out.sort((a, b) => a.start - b.start);
+}
+
+function fadeEnd(buffer, seconds) {
+  const n = Math.min(buffer.length, Math.round(seconds * buffer.sampleRate)), a = buffer.length - n;
+  for (let c = 0; c < buffer.numberOfChannels; c++) { const d = buffer.getChannelData(c); for (let i = 0; i < n; i++) d[a + i] *= Math.pow(Math.cos((Math.PI / 2) * ((i + 1) / n)), 2); }
 }
 
 function sceneStarts(screenplay) {
@@ -305,6 +324,67 @@ export function analyze(buffer, fps, frames) {
       };
     },
   };
+}
+
+// ───────────────────────── Ses listesi ─────────────────────────
+// defineComposition({ audio: [{ file, at, gain, fadeIn, fadeOut, loop, offset, duration, role, duck, id, text }, …] })
+// file: films/sfx, films/music, films/assets ya da compositions içindeki bir dosyanın adı (klasörüyle de yazılabilir) ya da bir
+// adres (`import url from './x.mp3?url'`, https:, data:). role: 'music' (sözün altında kısılır), 'voice', 'sfx'; yazılmazsa
+// dönen parça müzik, öteki efekt sayılır. Listeye audio(ctx, info) biçiminde bir işlev de konabilir.
+const FOLDERS = ['films/sfx', 'films/music', 'films/assets', 'compositions'];
+let SOUNDS = {};
+try {
+  SOUNDS = {
+    ...import.meta.glob(['@project/films/{sfx,music,assets}/**/*.{mp3,wav,m4a,ogg,flac,aac}', '@project/compositions/**/*.{mp3,wav,m4a,ogg,flac,aac}'], { eager: true, query: '?url', import: 'default' }),
+    ...import.meta.glob('../../films/{sfx,music,assets}/**/*.{mp3,wav,m4a,ogg,flac,aac}', { eager: true, query: '?url', import: 'default' }),
+  };
+} catch { /* Vite dışında: yalnızca adresler */ }
+
+/** Bir ses dosyasının adresi: proje klasöründeki dosyanın adı ya da olduğu gibi bir adres. */
+export function soundFile(name, folders = FOLDERS) {
+  if (typeof name !== 'string' || !name) throw new Error('audio: "file" must be a file name or a URL');
+  if (/^(https?:|data:|blob:|\/)/.test(name)) return name;
+  const tail = name.replace(/^\.\//, '').replace(/^films\//, '');
+  for (const f of folders) for (const k in SOUNDS) if (k.endsWith(`/${f}/${tail}`) || k.endsWith(`/${f.split('/')[0]}/${tail}`)) return SOUNDS[k];
+  throw new Error(`Sound file "${name}" not found (looked in ${folders.join(', ')})`);
+}
+
+const CLIP_KEYS = ['file', 'at', 'gain', 'fadeIn', 'fadeOut', 'loop', 'offset', 'duration', 'role', 'duck', 'id', 'text'];
+async function playClips(ctx, list, info) {
+  const items = list.map((c, i) => {
+    if (typeof c === 'function') return c;
+    const what = `audio[${i}]`;
+    if (!c || typeof c !== 'object') throw new Error(`${what} must be { file, at, gain, … } or a function`);
+    for (const k of Object.keys(c)) if (!CLIP_KEYS.includes(k)) throw new Error(`${what}: unknown option "${k}" (known: ${CLIP_KEYS.join(', ')})`);
+    for (const k of ['at', 'gain', 'fadeIn', 'fadeOut', 'offset', 'duration', 'duck']) if (c[k] != null && !(Number.isFinite(c[k]) && c[k] >= 0)) throw new Error(`${what}: ${k} must be a number, 0 or more`);
+    const role = c.role ?? (c.loop ? 'music' : 'sfx');
+    if (!['music', 'voice', 'sfx'].includes(role)) throw new Error(`${what}: unknown role "${role}" (known: music, voice, sfx)`);
+    return { ...c, role, url: soundFile(c.file) };
+  });
+  const cache = new Map(), load = (u) => { if (!cache.has(u)) cache.set(u, loadAudio(ctx, u)); return cache.get(u); };
+  const buffers = await Promise.all(items.map((c) => (typeof c === 'function' ? null : load(c.url))));
+  const bus = {}; for (const r of ['music', 'voice', 'sfx']) { bus[r] = ctx.createGain(); bus[r].gain.value = !ctx.vithreeStem || ctx.vithreeStem === r ? 1 : 0; bus[r].connect(ctx.destination); }
+  const clips = [];
+  for (const [i, c] of items.entries()) {
+    if (typeof c === 'function') { await c(ctx, info); continue; }
+    const start = c.at ?? 0, buffer = buffers[i], off = c.offset ?? 0, own = c.duration ?? (c.loop ? Infinity : buffer.duration - off), end = Math.min(info.duration, start + own);
+    if (end > start) clips.push({ role: c.role, id: c.id ?? `audio-${i + 1}`, text: c.text ?? c.file.split('/').pop().split('?')[0], start, end, cut: start + own > info.duration + 0.01, spec: c, buffer, off });
+  }
+  // Söz varken müzik kısılır; birbirine yakın sözler tek aralıktır.
+  const said = []; for (const c of clips.filter((x) => x.role === 'voice').sort((a, b) => a.start - b.start)) { const l = said.at(-1); if (l && c.start - l[1] < 0.9) l[1] = Math.max(l[1], c.end); else said.push([c.start, c.end]); }
+  for (const { role, start, end, cut, spec, buffer, off } of clips) {
+    const s = ctx.createBufferSource(), g = ctx.createGain(), v = spec.gain ?? 1, len = end - start;
+    let a = spec.fadeIn ?? 0, b = spec.fadeOut ?? (cut || spec.duration != null ? 0.3 : 0); // filmin sonunda kesilen parça tık sesi bırakmasın
+    if (a + b > len) { const k = len / (a + b); a *= k; b *= k; }
+    s.buffer = buffer; s.loop = !!spec.loop;
+    if (a) { g.gain.setValueAtTime(0, start); g.gain.linearRampToValueAtTime(v, start + a); } else g.gain.setValueAtTime(v, start);
+    if (b) { g.gain.setValueAtTime(v, end - b); g.gain.linearRampToValueAtTime(0, end); }
+    s.connect(g);
+    const duck = spec.duck ?? 0.35;
+    if (role === 'music' && said.length && duck < 1) { const d = ctx.createGain(); for (const [p, q] of said) { d.gain.setTargetAtTime(duck, Math.max(0, p - 0.3), 0.09); d.gain.setTargetAtTime(1, q + 0.05, 0.22); } g.connect(d).connect(bus.music); } else g.connect(bus[role]);
+    s.start(start, off); s.stop(end);
+  }
+  return clips;
 }
 
 /** AudioBuffer → 16-bit PCM WAV. */

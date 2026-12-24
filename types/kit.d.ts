@@ -12,7 +12,7 @@
 // @types/three kurulu değilse three türleri `any` olur; bu satır o durumda hata vermesin.
 // @ts-ignore
 import type * as THREE from 'three';
-import type { Composition, DrawingStyle, LoadedModel, PaintOptions, SpokenLine, StageFx, SubtitleStyle } from './index.js';
+import type { Composition, DrawingStyle, Exposure, LoadedModel, PaintOptions, SpokenLine, StageFx, SubtitleLook, SubtitleStyle } from './index.js';
 
 // Çıkarım yapılmayan konum: kadro adları yalnızca `cast` anahtarlarından çıkarılır, adımlardan değil.
 type Fixed<T> = [T][T extends any ? 0 : never];
@@ -424,6 +424,8 @@ export const MODEL_PRESETS: Record<ModelPreset, { url: string; height: number; q
  * A rigged glTF character with the same interface as `createCharacter`. Actions with a clip play it; the others
  * are layered on the playing clip by turning bones (arms, spine, head, tail). `anchor` is where a held prop sits.
  */
+/** Weights (0…1) for the face morph targets a model has, by name: ARKit (`jawOpen`…) or Oculus (`viseme_aa`…). `null` when none is known. */
+export function faceMorphs(names: readonly string[]): ((pose: Pose) => Record<string, number>) & { mouth: boolean } | null;
 export function createModelActor(options?: ModelActorOptions): Promise<Performer & { model: LoadedModel; radius: number; quad: boolean; anchor(mode?: 'hands' | 'mouth' | 'back'): { x: number; y: number; z: number; rotY: number; size: number } | null }>;
 
 // ───────────────────────────────────────── Sets ─────────────────────────────────────────
@@ -431,7 +433,7 @@ export function createModelActor(options?: ModelActorOptions): Promise<Performer
 /** Looks: each is an art direction and also the name of its painted set. */
 export type LookName = 'starry-night' | 'great-wave' | 'composition' | 'gold-leaf' | 'water-lilies';
 /** Ready-made sets. `world` is generated from a seed; `beach` is a shore. */
-export type SetName = 'meadow' | 'night' | 'studio' | LookName | 'world' | 'beach';
+export type SetName = 'meadow' | 'night' | 'studio' | LookName | 'world' | 'beach' | WorldName;
 
 export type Weather = 'rain' | 'snow' | 'leaves' | 'petals';
 export interface WeatherOptions {
@@ -496,6 +498,16 @@ export interface SetOptions extends WorldOptions {
   furnish?: boolean | Seed | FurnishOptions;
   /** Weather goes on any set. */
   weather?: Weather | WeatherOptions;
+  /** `forest` and `lake`: where in the world `[0, 0]` of the script lies. */
+  at?: GroundPoint;
+  /** `forest` and `lake`: a fixed exposure instead of the measured one. */
+  exposure?: number;
+  /** `forest` and `lake`: how bright the automatic exposure aims. */
+  key?: number;
+  /** `forest` and `lake`: light on the shaded side of the cast. */
+  fill?: readonly [color: string, strength: number];
+  /** `forest`: `'draft'` renders much faster. Every other option of `createForest` passes through too. */
+  quality?: 'high' | 'draft' | 'auto';
   /** Lower-level overrides of the preset: `ground`, `hemi`, `sun`, `rim`, `fog`, `clouds`, `hills`, `style`… */
   [key: string]: unknown;
 }
@@ -509,6 +521,8 @@ export interface StageSet {
   sun: THREE.DirectionalLight;
   /** Adds a piece of decor on the ground. */
   place(type: DecorType, x: number, z: number, scale?: number): THREE.Group;
+  /** Ground height: 0 on a set, the terrain in a world. */
+  heightAt(x: number, z: number): number;
   /** The drawing style of a painted set, applied to the characters too. */
   style: DrawingStyle | null;
   /** Moves clouds, fireflies and weather. Pure: depends only on `time` (seconds). */
@@ -516,6 +530,71 @@ export interface StageSet {
 }
 
 export const SET_NAMES: SetName[];
+/** Falling weather as a mesh for any scene. `update(time)` is pure. */
+export function createWeather(spec: Weather | WeatherOptions, options?: { seed?: number }): { type: Weather; mesh: THREE.Object3D; update(time: number): void };
+
+// ── Worlds: places `film()` can play in (docs/api.md → Worlds) ──
+
+export type WorldName = 'forest' | 'lake';
+export interface WorldView { /** The ground point the shot looks at, in world space. */ focus: [number, number, number]; shadow: { focus: [number, number, number] } }
+/** What a `world` function receives. `stage` holds the ground points the actors and cameras use, in script coordinates. */
+export interface WorldContext { renderer: THREE.WebGLRenderer; width: number; height: number; aspect: number; stage?: { actors: [number, number][]; cameras: [number, number][] } }
+/** A place a film can play in. Only `scene` (or `group`) is required. The result of `createForest` is a world as it is. */
+export interface World {
+  scene?: THREE.Scene;
+  group?: THREE.Object3D;
+  /** Ground height; flat when absent. */
+  heightAt?(x: number, z: number): number;
+  /** Called every frame, after the camera and the actors are placed. Must be a pure function of its arguments. */
+  update?(time: number, camera: THREE.PerspectiveCamera, view: WorldView): void;
+  /** Where `[0, 0]` of the script lies in the world. */
+  origin?: readonly [x: number, z: number];
+  /** Length of one script unit in the world (characters are about 2 units tall). Default 1. */
+  unit?: number;
+  /** Things the camera must stay out of and not hide behind, in world units. */
+  obstacles?: readonly (readonly [x: number, z: number, radius?: number, height?: number])[];
+  /** A fixed exposure. Without it each shot is metered during setup. */
+  exposure?: number;
+  /** The brightness the meter aims for. Default 0.15. */
+  key?: number;
+  /** Light on the shaded side of the cast. */
+  fill?: readonly [color: THREE.ColorRepresentation, strength: number];
+  /** The `uniforms` of a forest: its fog then covers the cast as well. */
+  fog?: Record<string, { value: any }>;
+  sun?: THREE.DirectionalLight | null;
+  weather?: Weather | WeatherOptions;
+  near?: number;
+  far?: number;
+  dispose?(): void;
+  [key: string]: any;
+}
+/** A world made ready for a screenplay. "Local" is script space: `[0, 0]` at the origin, `y = 0` on the ground there. */
+export interface PreparedWorld {
+  scene: THREE.Scene;
+  /** Put your objects here to place them in local units. */
+  stage: THREE.Group;
+  unit: number;
+  origin: readonly [number, number];
+  /** Ground height in local units. */
+  ground(x: number, z: number): number;
+  normal(x: number, z: number, out: THREE.Vector3): THREE.Vector3;
+  trunks: { x: number; z: number; r: number; h: number }[];
+  exposure: number | null;
+  setExposure(value: number): void;
+  toWorld(point: THREE.Vector3): THREE.Vector3;
+  toLocal(point: THREE.Vector3): THREE.Vector3;
+  [key: string]: any;
+}
+export const WORLD_NAMES: WorldName[];
+export const WORLD_TIMES: TimeOfDay[];
+/** A word as a small number seed; numbers pass unchanged. */
+export function worldSeed(seed?: Seed): number;
+/** A ready-made world: `'forest'`, `'lake'` or `{ preset, seed, time, … }`. */
+export function createWorld(spec: WorldName | (SetOptions & { preset: WorldName }), ctx: WorldContext): World;
+/** Completes a world for a screenplay: script space, exposure, light and fog on the cast. `film()` calls it. */
+export function prepareWorld(world: World, ctx: WorldContext): PreparedWorld;
+/** How blocked a camera position is by trunks and terrain; 0 is clear. Pure, in local units. */
+export function viewCost(world: Pick<PreparedWorld, 'trunks' | 'ground'>, eye: { x: number; y: number; z: number }, targets: readonly { x: number; y: number; z: number; h: number; r: number }[]): number;
 /**
  * A dressed set.
  *
@@ -561,7 +640,11 @@ export interface Band {
   ctx: BaseAudioContext;
   /** The band's seeded random number generator. */
   rng: () => number;
-  buses: { master: GainNode; music: GainNode; drums: GainNode; voice: GainNode; sfx: GainNode; musicLevel: GainNode; reverb: GainNode };
+  buses: { master: GainNode; music: GainNode; drums: GainNode; voice: GainNode; sfx: GainNode; musicLevel: GainNode; reverb: GainNode;
+    /** The generated score with its reverb, before music from files joins it. */
+    score: GainNode;
+    /** Synthesized speech: levelled to sound as loud as a recording. */
+    synth: GainNode };
   marimba(time: number, midi: number, velocity?: number): void;
   bell(time: number, midi: number, velocity?: number): void;
   pizz(time: number, midi: number, velocity?: number): void;
@@ -580,6 +663,8 @@ export interface Band {
     whoosh(t0: number, t1: number, level?: number, f0?: number, f1?: number): void;
     slide(t0: number, t1: number, f0: number, f1: number, level?: number): void;
     impact(time: number, level?: number): void;
+    /** Hands clapping (the drum clap is `band.clap`). */
+    clap(time: number, velocity?: number): void;
     sparkle(time: number, count?: number, span?: number): void;
     bark(time: number, pitch?: number, velocity?: number): void;
     meow(time: number, pitch?: number, velocity?: number, duration?: number): void;
@@ -595,6 +680,10 @@ export interface Band {
   };
   /** Turns the music down to `to` over the given `[start, end]` ranges, so dialogue stays in front. */
   duckMusic(ranges: readonly (readonly [number, number])[], to?: number): void;
+  /** Turns the effects down while somebody speaks. `impact` is left alone. */
+  duckSfx(ranges: readonly (readonly [number, number])[], to?: number): void;
+  /** Plays an effect by name, or a decoded file. */
+  play(effect: SfxName | AudioBuffer, time: number, options?: { gain?: number; len?: number; pitch?: number; hi?: boolean }): void;
 }
 
 /**
@@ -633,9 +722,11 @@ export type SimpleAction = Exclude<ActionName, 'say' | 'whisper' | 'walk' | 'run
 export type LookTarget<C extends string = string> = C | 'camera' | GroundPoint | number;
 
 /** A spoken line with its addressee. Without `to` the listener is the previous or next speaker, else the nearest character, else the camera. */
-export interface Line<C extends string = string> {
+export interface Line<C extends string = string> extends TakeOptions {
   text: string;
-  to?: C | 'camera';
+  to?: C | 'camera' | number;
+  /** `true` turns the whole body to the listener, `false` only the head. By default the body turns nearly all the way. */
+  face?: boolean;
 }
 
 /**
@@ -729,6 +820,42 @@ export interface Card {
   for?: number;
 }
 
+/** What a single line may add to its text. */
+export interface TakeOptions {
+  /** A stable name for the line; its recording is found by it even after the text is edited. */
+  id?: string;
+  /** Semitones, −12…12. */
+  pitch?: number;
+  /** Speed, 0.5…2; the line gets shorter or longer with it. */
+  tempo?: number;
+  /** Volume factor. Default 1. */
+  gain?: number;
+}
+/** How the recordings of a voice are processed. `{ pitch: 4 }` makes a child out of an adult. */
+export type RecordingOptions = Omit<TakeOptions, 'id'>;
+/** A sound effect: a built-in one or a file in `films/sfx/`. */
+export interface SfxOptions {
+  type?: SfxName;
+  file?: string;
+  /** Volume factor. Default 1. */
+  gain?: number;
+  /** Seconds after the moment; negative is before it. */
+  delay?: number;
+}
+/** An effect placed in time: `at` is the `mark` of a step, or seconds. */
+export interface SfxCue extends SfxOptions {
+  at: string | number;
+}
+/** Music between two moments (`mark` names or seconds). A later cue covers the earlier ones while it lasts. */
+export interface MusicCue extends Omit<FilmMusicOptions, 'style'> {
+  style?: MusicStyle | false;
+  from?: string | number;
+  to?: string | number;
+  /** Seconds. Default 0.8. */
+  fadeIn?: number;
+  fadeOut?: number;
+}
+
 /** The unseen narrator's voice and subtitle. */
 export interface Narrator {
   pitch?: number;
@@ -746,6 +873,9 @@ export interface Narrator {
   level?: number;
   /** An ElevenLabs voice name or id, for `vithree voice`. */
   eleven?: string;
+  /** A macOS voice name, for `vithree voice --provider say`. */
+  say?: string;
+  recording?: RecordingOptions;
 }
 
 export interface StepOptions<C extends string = string> {
@@ -760,16 +890,16 @@ export interface StepOptions<C extends string = string> {
   for?: number;
   /** Extra pause after the step, in seconds. */
   gap?: number;
-  /** A sound effect at the start of the step. */
-  sfx?: SfxName;
-  /** Names this moment: `audio(band, { marks })` receives its time. */
+  /** A sound effect at the start of the step, or several. */
+  sfx?: SfxName | SfxOptions | readonly (SfxName | SfxOptions)[];
+  /** Names this moment: music and sfx cues point at it, and `audio(band, { marks })` receives its time. */
   mark?: string;
   /** A note to yourself; ignored. */
   note?: string;
   /** Shake the camera: `true` or a strength (0.5 gentle, 2 violent). Pair it with `sfx: 'impact'`. */
   shake?: boolean | number;
   /** A line from the narrator: an unseen voice nobody turns to, with an italic subtitle. */
-  narrate?: string | { text: string };
+  narrate?: string | ({ text: string } & TakeOptions);
   /** A full-screen card: its title, or `{ title, sub, color, ink, for }`. */
   card?: string | Card;
 }
@@ -799,6 +929,9 @@ export interface Voice {
   level?: number;
   /** An ElevenLabs voice name or id, for `vithree voice`. */
   eleven?: string;
+  /** A macOS voice name, for `vithree voice --provider say`. */
+  say?: string;
+  recording?: RecordingOptions;
 }
 
 /** Where a cast member stands and how they start. A scene's `cast` can override these. */
@@ -812,6 +945,22 @@ export interface Blocking<C extends string = string> {
   hidden?: boolean;
   /** A prop that starts in someone's hands. */
   heldBy?: C | null;
+}
+
+/** What an `actor` factory receives. */
+export interface ActorContext { renderer: THREE.WebGLRenderer; width: number; height: number; aspect: number; name: string; spec: CastMember }
+/** Your own character. `apply` must be a pure function of the pose. */
+export interface Actor {
+  root: THREE.Object3D;
+  /** Height in scene units (kit characters are about 2). */
+  height: number;
+  apply(pose: Pose): void;
+  /** Half the width, for framing. Measured from the meshes when absent. */
+  radius?: number;
+  /** Four-legged: props are carried in the mouth or on the back. */
+  quad?: boolean;
+  /** Where a held prop sits, in world space, read from the pose applied last. Without it props float at chest height. */
+  anchor?(mode?: 'hands' | 'mouth' | 'back'): CarryAnchor | null;
 }
 
 /** One member of the cast: a character, a rigged model or a prop. */
@@ -830,6 +979,8 @@ export interface CastMember<C extends string = string> extends Omit<CharacterOpt
   clips?: Partial<Record<'idle' | 'walk' | 'run' | ActionName, string>>;
   /** `kind: 'model'`: morph targets for moods. */
   moods?: Partial<Record<Mood, string>>;
+  /** JavaScript only: your own character. Called once per scene; see docs/screenplay.md → Your own character. */
+  actor?(ctx: ActorContext): Actor | Promise<Actor>;
   /** `kind: 'model'`: height in scene units. */
   height?: number;
   /** `kind: 'sign'`: the words on it. */
@@ -855,6 +1006,8 @@ export interface FilmScene<C extends string = string> {
   set?: SetSpec;
   /** Transition into the scene. Default `'fade'`. */
   via?: TransitionName;
+  /** JavaScript only: this scene plays in your own world. */
+  world?(ctx: WorldContext): World | Promise<World>;
   /** Where everyone starts in this scene; `false`: not in this scene. */
   cast?: { [K in C]?: false | (Blocking<C> & Partial<CastMember<C>>) };
   script: readonly Step<C>[];
@@ -870,7 +1023,8 @@ export interface FilmScene<C extends string = string> {
 /** Passed to a film's `setup` hook, once per scene. */
 export interface FilmSetupContext {
   scene: THREE.Scene;
-  set: StageSet;
+  /** In a world, `scene` is the world's scene and `stage` a group in script units on it. */
+  set: StageSet & { stage?: THREE.Group; world?: World };
   /** The scene's characters and props by cast name. */
   chars: Record<string, Performer>;
   renderer: THREE.WebGLRenderer;
@@ -906,9 +1060,13 @@ export interface Screenplay<C extends string = string> {
   /** Default `'meadow'` (`'studio'` with a `design`). */
   set?: SetSpec;
   /** Default `'playful'`; `false` is silence. */
-  music?: MusicStyle | false | FilmMusicOptions;
-  /** Default true. */
-  subtitles?: boolean;
+  music?: MusicStyle | false | FilmMusicOptions | readonly (MusicStyle | false | MusicCue)[];
+  /** Effects placed by step marks or seconds. */
+  sfx?: readonly SfxCue[];
+  /** Default true. An object restyles them. */
+  subtitles?: boolean | SubtitleLook;
+  /** Brightness: `'auto'`, a fixed gain, or a tuned auto exposure. Titles and subtitles keep their colours. */
+  exposure?: Exposure;
   cast: { [K in C]: CastMember<Fixed<C>> };
   /** The steps, played one after another. Use `scenes` instead for several locations. */
   script?: readonly Step<Fixed<C>>[];
@@ -937,6 +1095,8 @@ export interface Screenplay<C extends string = string> {
   titleScrim?: boolean;
   /** The voice of `narrate` steps. */
   narrator?: Narrator;
+  /** JavaScript only: plays the film in your own world instead of a set. A scene can have its own. */
+  world?(ctx: WorldContext): World | Promise<World>;
   /** JavaScript only: add your own three.js objects to each scene. `update(t)` must be a pure function of time. */
   setup?(ctx: FilmSetupContext): void | { update?(time: number): void } | Promise<void | { update?(time: number): void }>;
   /** JavaScript only: add your own sounds. `marks` holds the time of every step with `mark`. */
@@ -994,7 +1154,7 @@ export interface Timeline {
 export function compileScript(spec: { cast: Record<string, CastMember>; script: readonly Step[]; gaze?: boolean; narrator?: Narrator; start?: number; lead?: number; tail?: number; [key: string]: unknown }): Timeline;
 
 /** Tuning of the automatic gaze. Angles in radians, times in seconds. */
-export const GAZE: { head: number; cheat: number; in: number; out: number; delay: number; hold: number; bridge: number; link: number; reach: number };
+export const GAZE: { head: number; neck: number; aside: number; cheat: number; in: number; out: number; delay: number; hold: number; bridge: number; link: number; reach: number };
 /** Splits a gaze direction between body and head: the head turns up to `limit`, the body takes the rest. */
 export function splitGaze(target: number, base: number, options?: { limit?: number; body?: number }): { yaw: number; head: number };
 /** Who a line is said to: explicit `to`, the previous speaker, the next speaker, the nearest character, else `'camera'`. */
@@ -1064,14 +1224,14 @@ export interface PromoTemplates {
   comparison: true;
   /** The old price is struck through and the digits roll down to the new one. `kicker`, `headline`, `was`, `now`, `badge`, `ends`, `timer`, `cta`. */
   'price-drop': true;
-  /** A photographic light stage: light sweep → hero → macro details → features → splash → call to action. `kicker`, `headline`, `tagline`, `details`, `features`, `splash`, `cta`, `stage`. */
+  /** A photographic light stage: light sweep → hero → macro details → features → splash or spray → call to action. `kicker`, `headline`, `tagline`, `details`, `features`, `splash`, `spray`, `cta`, `stage`. */
   premium: true;
 }
 
 export type TemplateName = keyof PromoTemplates;
 /** `wide` 1920×1080 · `square` 1080×1080 · `portrait` 1080×1350 · `reel`, `story` 1080×1920. */
 export type FormatName = 'wide' | 'square' | 'portrait' | 'reel' | 'story';
-export type SceneType = 'hero' | 'feature' | 'text' | 'stat' | 'quote' | 'cta' | 'countdown' | 'compare' | 'logo' | 'slide' | 'step' | 'unbox' | 'versus' | 'price' | 'detail' | 'splash' | 'reveal';
+export type SceneType = 'hero' | 'feature' | 'text' | 'stat' | 'quote' | 'cta' | 'countdown' | 'compare' | 'logo' | 'slide' | 'step' | 'unbox' | 'versus' | 'price' | 'detail' | 'splash' | 'spray' | 'reveal';
 export type ProductKind = 'can' | 'bottle' | 'box' | 'phone' | 'watch' | 'speaker' | 'image' | 'video' | 'model' | 'perfume' | 'tumbler' | 'jar' | 'flacon' | 'lipstick' | 'serum' | 'wine' | 'coffee' | 'earbuds';
 export type ShapeFamily = 'mixed' | 'balls' | 'rings' | 'gems' | 'soft' | 'blocks' | 'sharp' | 'loops' | 'toys';
 export type ShapeFinish = 'glossy' | 'matte' | 'metal' | 'candy';
@@ -1192,19 +1352,27 @@ export interface Product extends MediaOptions {
   url?: string;
   /** `kind: 'phone'`. */
   screens?: readonly PhoneScreen[];
-  /** `perfume`, `tumbler`, `bottle`: the colour of the liquid. */
+  /** `perfume`, `tumbler`, `bottle`, `flacon`, `serum`, `wine`, `coffee`: the colour of the liquid. */
   liquid?: string;
-  /** `perfume`, `tumbler`, `bottle`: a colour tints the glass. */
+  /** `lipstick`: the colour of the lipstick itself (`color` is the lacquer of the case). */
+  shade?: string;
+  /** `lipstick`: how far it is wound out, 0…1 (default 1). It turns out in the first two seconds. */
+  twist?: number;
+  /** `earbuds`: how far the lid is open, 0…1 (default 0.65). */
+  open?: number;
+  /** `coffee`: steam rising from the cup (default true). */
+  steam?: boolean;
+  /** `perfume`, `tumbler`, `bottle`, `flacon`, `serum`: a colour tints the glass. `wine`: `false` removes the wine glass beside the bottle. */
   glass?: boolean | string;
-  /** `perfume`, `jar`, `bottle`: the metal of the cap or lid, a name or any colour. */
+  /** The metal of the cap or lid (`perfume`, `jar`, `bottle`, `lipstick`), the atomiser (`flacon`), the dropper (`serum`) or the capsule (`wine`): a name or any colour. */
   cap?: CapMetal | (string & {});
-  /** Beads of water on the product (`perfume`, `tumbler`, `jar`; `bottle` and `can` on the stage). */
+  /** Beads of water on the product (`perfume`, `tumbler`, `jar`, `flacon`, `serum`, `wine`; `bottle` and `can` on the stage). */
   condensation?: boolean;
   /** `tumbler`: bubbles rise through the drink. */
   bubbles?: boolean;
   /** `tumbler`: ice cubes; `true` is three, or 0 to 5. */
   ice?: boolean | number;
-  /** `perfume`, `tumbler`, `bottle`: how full, 0…1. */
+  /** `perfume`, `tumbler`, `bottle`, `flacon`, `serum`: how full, 0…1. `wine`: how full the wine glass is. */
   fill?: number;
 }
 
@@ -1424,12 +1592,14 @@ export interface Promo {
   timer?: string;
   /** Leave it out for a text-only video. */
   product?: Product;
-  /** Shoot the ad on a photographic light stage (needs a `product`). `detail`, `splash` and `reveal` scenes turn it on. */
+  /** Shoot the ad on a photographic light stage (needs a `product`). `detail`, `splash`, `spray` and `reveal` scenes turn it on. */
   stage?: boolean | StageRig | PromoStage;
   /** `premium`: one macro shot each. */
   details?: readonly PromoDetail[];
   /** `premium`: a drop falls beside the product; `true`, or the words shown with it. */
   splash?: boolean | { kicker?: string; title?: string; body?: string; for?: number };
+  /** `premium`: the atomiser is pressed and a fine mist opens beside the product (`flacon`). `true`, or the words shown with it. */
+  spray?: boolean | { kicker?: string; title?: string; body?: string; for?: number };
   /** Default `'upbeat'`; `false` is silence. */
   music?: MusicStyle | false | PromoMusicOptions;
   /** Floating decorations: `false` removes them, a number sets how many. */
@@ -1530,7 +1700,9 @@ export function createProduct(options?: Omit<Product, 'image'> & { stable?: bool
   /** Animated parts (bubbles, running drops). */
   update?: (time: number) => void;
   /** With `stage: true`: the product in metres, standing on y = 0, and its named parts. */
-  real?: { height: number; width: number; depth: number; liquid?: string; parts: Record<string, ProductPart> } | null;
+  real?: { height: number; width: number; depth: number; liquid?: string; spray?: { at: number[]; dir: number[] }; parts: Record<string, ProductPart> } | null;
+  /** `flacon`: pushes the atomiser head down, 0…1. */
+  press?: ((amount: number) => void) | null;
 }>;
 /** A place on a product for a macro shot: where to look (metres), how big it is, and the angle it looks best from. */
 export interface ProductPart { at: [x: number, y: number, z: number]; r: number; az: number; el: number }
@@ -1540,6 +1712,8 @@ export const CAP_METALS: Record<CapMetal, string>;
 export const PRODUCT_PARTS: Partial<Record<ProductKind, string[]>>;
 /** Parts every product has: `top`, `middle`, `base`. */
 export const PRODUCT_ANY_PART: string[];
+/** Kinds with an atomiser: the only ones a `spray` scene can shoot. */
+export const PRODUCT_SPRAY: ProductKind[];
 
 // ───────────────────────────────────────── Landscape ─────────────────────────────────────────
 
@@ -1779,7 +1953,29 @@ export function createCity(options?: CityOptions): City;
 // ───────────────────────────────────────── Forest ─────────────────────────────────────────
 
 /** An ellipse with no trees: `[x, z, rx, rz = rx, degrees = 0]`. */
-export type ForestClearing = readonly [x: number, z: number, rx: number, rz?: number, deg?: number];
+export type ForestClearing = readonly [x: number, z: number, rx: number, rz?: number, deg?: number] | { x: number; z: number; rx: number; rz?: number; deg?: number; grass?: ForestGrass };
+/** Multipliers for the grass: `1` is the forest's own. */
+export interface ForestGrass { height?: number; density?: number; }
+export type ForestSeasonName = 'spring' | 'summer' | 'autumn' | 'winter';
+/** The numbers behind a season, all 0…1; every one can be animated in `update`. */
+export interface ForestSeasonValues {
+  /** Snow on the ground, rocks, boughs and branches. */
+  snow?: number;
+  /** Leaves left on the broadleaf trees; `0` is bare branches. */
+  leaves?: number;
+  /** Leaves turning, and litter under the trees. */
+  autumn?: number;
+  fresh?: number; blossom?: number;
+  /** Grass and ferns turning to straw. */
+  dry?: number;
+  /** The river freezing from its banks. */
+  ice?: number;
+}
+/** A season, or a blend: `['autumn', 'winter', 0.4]`. */
+export type ForestSeason = ForestSeasonName | readonly [from: ForestSeasonName, to: ForestSeasonName, mix: number];
+export type ForestPart = 'ground' | 'bark' | 'leaf' | 'needle' | 'fern' | 'grass' | 'rock' | 'water';
+/** GLSL for one part: `color` before lighting, `light` after it and before the fog. Both write `color` and read `worldPos`, `worldNormal`, `snow`, `forestNoise(vec2)`. */
+export interface ForestShade { pars?: string; color?: string; light?: string; }
 /** Per tree, `stride` floats: `[x, y, z, size, rot, species (0 conifer / 1 broadleaf), tone, rnd]`. The first `dynamic` trees are the inner zone. */
 export interface ForestLayout { count: number; dynamic: number; stride: 8; data: Float32Array; }
 /**
@@ -1797,7 +1993,9 @@ export interface ForestFog {
 export interface ForestRays { gain?: number; far?: number; steps?: number; haze?: number; forward?: number; shafts?: number; shaftWidth?: number; shaftCover?: number; }
 /** The physical sky: Rayleigh and Mie scattering, the Mie lobe, and the brightness of the sun's disc (0…1). */
 export interface ForestSky { rayleigh?: number; mie?: number; mieG?: number; disc?: number; }
-export interface ForestUpdate {
+export interface ForestUpdate extends ForestSeasonValues {
+  /** Only for a forest created with a season. Also sets sun, fog and motes unless you give them. */
+  season?: ForestSeason;
   /** `[elevation, azimuth]` in degrees. */
   sun?: readonly [elevation: number, azimuth: number];
   /** Overrides the colour of the sunlight and the shafts (otherwise it follows the elevation). */
@@ -1810,7 +2008,15 @@ export interface ForestUpdate {
   wind?: readonly [direction: number, strength: number];
   motes?: number;
 }
-export interface ForestOptions {
+export interface ForestOptions extends ForestSeasonValues {
+  season?: ForestSeason | null;
+  grass?: ForestGrass;
+  /** Places kept free for props: `[x, z, radius]`. */
+  clear?: readonly (readonly [x: number, z: number, r: number])[];
+  /** Called once per part; return GLSL for it, or nothing. */
+  onShade?: ((info: { part: ForestPart; uniforms: Record<string, { value: any }> }) => ForestShade | null | undefined | void) | null;
+  /** `'auto'` is `'draft'` under software GL. Default `'high'`. */
+  quality?: 'high' | 'draft' | 'auto';
   renderer: THREE.WebGLRenderer; width: number; height: number; scene?: THREE.Scene; seed?: number;
   radius?: number; inner?: number; spacing?: number; farSpacing?: number; clearings?: readonly ForestClearing[]; segments?: number;
   lod?: readonly [number, number, number, number]; sun?: readonly [number, number]; sunColor?: THREE.ColorRepresentation | null; sky?: ForestSky;
@@ -1826,6 +2032,11 @@ export interface Forest {
   terrain: THREE.Mesh; water: THREE.Mesh; motes: THREE.Points;
   heightAt(x: number, z: number): number;
   coverAt(x: number, z: number): number;
+  normalAt(x: number, z: number, target?: THREE.Vector3): THREE.Vector3;
+  grassAt(x: number, z: number): { height: number; density: number };
+  /** Removes undergrowth, stones, shrubs and trees within `r` metres. Call it in `setup()`, not while rendering. */
+  clear(x: number, z: number, r: number): void;
+  seasonal: boolean; draft: boolean; height: number;
   /** Call every frame after placing the camera; depends only on `time` and the camera. */
   update(time: number, camera: THREE.Camera, options?: ForestUpdate): void;
   dispose(): void;
@@ -1852,6 +2063,35 @@ export function createFlock(options?: {
  * forest.update(t, camera, { sun: [7, 232] });
  */
 export function createForest(options: ForestOptions): Forest;
+export const FOREST_SEASONS: ForestSeasonName[];
+/** The numbers of a season, or of a blend of two; spread them into `update`. */
+export function forestSeason(from: ForestSeasonName, to?: ForestSeasonName, mix?: number): Required<ForestSeasonValues> & { motes: number; sun: [number, number]; fog: ForestFog };
+/** GLSL: `vec3 fFog(vec3 color, vec3 worldPosition)`, with its uniforms in `forest.uniforms`. */
+export const FOREST_FOG: string;
+
+export type PrecipitationKind = 'snow' | 'rain' | 'leaves' | 'petals' | 'pollen';
+export const PRECIPITATION_KINDS: PrecipitationKind[];
+export interface PrecipitationOptions {
+  kind?: PrecipitationKind; forest?: Forest | null; seed?: number; count?: number;
+  /** Smallest and largest particle, metres. */
+  size?: readonly [number, number];
+  /** Fall speed and wind carry (m/s), side-to-side swing (m). */
+  speed?: number; drift?: number; sway?: number;
+  /** Exposure in seconds: the length of the motion streak. */
+  shutter?: number;
+  /** Lens opening and focus distance, metres. */
+  aperture?: number; focus?: number;
+  opacity?: number; color?: THREE.ColorRepresentation | readonly THREE.ColorRepresentation[];
+  /** `[direction in degrees, strength]`; keep it constant over a film. */
+  wind?: readonly [direction: number, strength: number] | null;
+  /** Without a forest: the colour of the light, and the haze. */
+  light?: THREE.ColorRepresentation; fog?: { color?: THREE.ColorRepresentation; density?: number } | null;
+}
+/** Snow, rain, leaves, petals or pollen around the camera; a pure function of the time. Add it to the scene and update it after the forest. */
+export function createPrecipitation(options?: PrecipitationOptions): THREE.Mesh & {
+  update(time: number, camera: THREE.Camera, options?: { amount?: number; focus?: number; wind?: readonly [number, number] | null; travel?: readonly [number, number] | null; height?: number | null }): void;
+  dispose(): void;
+};
 
 // ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
 // Light stage (src/kit/lightstage.js): a photographic studio for product shots. Units are metres.
@@ -2103,6 +2343,25 @@ export function createSplash(options?: SplashOptions & {
   tint?: string | null; tintDistance?: number; thickness?: number | null;
 }): Splash;
 
+export interface Mist {
+  group: THREE.Group;
+  /** `t`: seconds since the atomiser was pressed; the mist is a pure function of it (nothing is drawn for `t` ≤ 0). */
+  update(t: number, options?: { gain?: number }): void;
+}
+/** A puff of fine spray from an atomiser: a soft backlit cloud with glinting droplets that slow down in the air and thin out. */
+export function createMist(options?: {
+  seed?: number;
+  /** The nozzle and the direction it points in. */
+  origin?: readonly [number, number, number]; dir?: readonly [number, number, number];
+  /** How far it reaches (metres), the tangent of the cone's half angle, and how long the atomiser is held down (seconds). */
+  length?: number; spread?: number; duration?: number;
+  color?: string; puffs?: number; drops?: number;
+  /** How much of what is behind the mist hides: 0.55 glows on a dark backdrop; 1 with a darker `color` reads on a bright one. */
+  cover?: number;
+  /** Frame height in pixels (sizes the droplets). */
+  height?: number;
+}): Mist;
+
 export interface Motes extends THREE.Points {
   update(time: number, camera: THREE.Camera, options?: { focus?: number; range?: number; bokeh?: number; gain?: number }): void;
 }
@@ -2180,7 +2439,10 @@ export interface PlanetWorldOptions {
   rings?: boolean | PlanetRings;
   /** A count (up to 2) or the moons themselves. */
   moons?: number | false | readonly PlanetMoon[];
+  /** On a gas giant the first storm is the great one. */
   storms?: number;
+  /** Latitude and longitude in degrees of the centre of the aurora ovals. */
+  magneticPole?: readonly [number, number] | null;
 }
 export interface PlanetRecipe {
   seed: number; type: PlanetType; hue: number;
@@ -2219,6 +2481,8 @@ export interface PlanetUpdateOptions {
   /** World positions of the moons, to stage a transit; `null` keeps their orbits. */
   moons?: ReadonlyArray<readonly [number, number, number]> | null;
   flare?: number;
+  /** Gains for this frame (1 = as created): stars and Milky Way, city lights, moonlight on the night side. */
+  stars?: number; cities?: number; night?: number;
 }
 export interface Planet {
   scene: THREE.Scene; mesh: THREE.Mesh; stars: THREE.Points | null;
@@ -2246,6 +2510,6 @@ export function createPlanet(options: PlanetWorldOptions & {
   axis?: readonly [number, number, number] | null; tilt?: number; day?: number; spin?: number;
   sun?: readonly [number, number, number]; sunColor?: string; sunPower?: number;
   stars?: false | { seed?: number | string; count?: number; milkyWay?: number; brightness?: number; tilt?: readonly [number, number, number] };
-  flare?: number; airglow?: number; night?: number; relief?: number;
+  flare?: number; airglow?: number; night?: number; lightning?: number; relief?: number;
   recipe?: PlanetRecipe | null;
 }): Planet;

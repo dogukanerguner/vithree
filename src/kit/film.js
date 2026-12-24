@@ -24,11 +24,17 @@ import { GAITS, GAIT_NAMES, QUAD_GAITS, moodGait, quadGaitFor, planStride, trave
 import { createProp, PROP_KINDS, FOOD_KINDS } from './props.js';
 import { createModelActor, MODEL_PRESETS } from './modelactor.js';
 import { createSet } from './sets.js';
+import { createWorld, prepareWorld, viewCost, WORLD_NAMES } from './worlds.js';
 import { LOOKS, LOOK_NAMES } from './looks.js';
 import { createBand, autoScore, MUSIC_STYLES } from './sound.js';
+import { collectLines, resolveVoices, lineKey } from './voicelines.js';
+import { musicCues, sfxCues, sfxItem } from './soundcues.js';
+import { soundFile } from '../core/audio.js';
 import { design, patternsReady } from './patterns.js';
 import { mix, luma } from './palettes.js';
 import { typeface, loadTypeface } from './typefaces.js';
+import { subtitleOptions } from '../core/textlook.js';
+import { exposureOptions } from '../core/exposure.js';
 
 // Kayıtlı sesler ve müzik dosyaları: films/voices/<film>/ ve films/music/ altından otomatik bulunur.
 // Glob anahtarlarının öneki takma ada göre değişir (@project, @deps): dosyalar yolun sonuna göre bulunur.
@@ -36,13 +42,24 @@ const byTail = (map, tail) => { for (const k in map) if (k.endsWith(tail)) retur
 const VOICE_BANKS = import.meta.glob('@project/films/voices/*/manifest.json', { eager: true, import: 'default' });
 const VOICE_FILES = import.meta.glob('@project/films/voices/*/*.mp3', { eager: true, query: '?url', import: 'default' });
 const MUSIC_FILES = { ...import.meta.glob('@project/films/music/*.{mp3,wav,m4a,ogg}', { eager: true, query: '?url', import: 'default' }), ...import.meta.glob('../../films/music/*.{mp3,wav,m4a,ogg}', { eager: true, query: '?url', import: 'default' }) };
-const voiceBank = (id) => {
-  const m = byTail(VOICE_BANKS, `/films/voices/${id}/manifest.json`);
-  if (!m) return null;
-  const bank = {};
-  for (const [key, v] of Object.entries(m.lines)) { const url = byTail(VOICE_FILES, `/films/voices/${id}/${v.file}`); if (url) bank[key] = { ...v, url }; }
-  return bank;
-};
+/**
+ * Filmin ses bankası: replikler kayıtlarla eşlenir (bkz. voicelines.js). Dönen: { bank, ids, report }.
+ * bank: { "konuşmacı|metin": kayıt } · ids: { aynı anahtar: replik kimliği } · report: kaydı olmayan, metni değişmiş ve boşta kalan kayıtlar.
+ */
+function voiceBank(id, scripts, castNames, own) {
+  const m = id == null ? null : byTail(VOICE_BANKS, `/films/voices/${id}/manifest.json`), has = {};
+  for (const [key, v] of Object.entries(m?.lines ?? {})) { const url = byTail(VOICE_FILES, `/films/voices/${id}/${v.file}`); if (url) has[key] = { ...v, url }; }
+  const V = resolveVoices(collectLines(scripts, castNames), has), bank = {}, ids = {};
+  for (const l of V.lines) { ids[l.key] = l.id; if (l.take) bank[l.key] = l.take; }
+  const lines = V.lines.map(({ id, key, speaker, text, given, take }) => ({ id, key, speaker, text, given, recorded: !!take }));
+  return { bank, ids, report: { bank: m ? id : null, lines, missing: m ? V.missing : [], changed: V.changed, unused: own ? V.unused : [] } }; // başka filmin bankası: artan kayıtlar olağandır
+}
+// Kaydın işlenmesi: karakterin `voice.recording` ayarı ile repliğin kendi pitch / tempo / gain değerleri birleşir.
+const TAKE = { pitch: [-12, 12], tempo: [0.5, 2], gain: [0, 8] };
+function takeOf(base, line, what) {
+  for (const o of [base, line]) for (const [k, [lo, hi]] of Object.entries(TAKE)) if (o?.[k] != null && !(typeof o[k] === 'number' && o[k] >= lo && o[k] <= hi)) throw new Error(`${what}: ${k} must be a number from ${lo} to ${hi}`);
+  return { pitch: (base?.pitch ?? 0) + (line?.pitch ?? 0), tempo: (base?.tempo ?? 1) * (line?.tempo ?? 1), gain: (base?.gain ?? 1) * (line?.gain ?? 1) };
+}
 
 const WALK_SPEED = 1.7; // birim/sn
 const CHEW = 3.2; // çiğneme hızı (1/sn): poz ve ses aynı sayıyı kullanır
@@ -70,7 +87,7 @@ const ANIMAL_VOICE = {
   deer: { pitch: 520, wave: 'triangle', gain: 0.22, formant: 1.1, cry: 'baa', size: 1.3 },
 };
 const animalVoice = (c) => { const sp = animalSpecies(c); return sp ? { ...(ANIMAL_VOICE[sp] ?? { pitch: 460, wave: 'triangle', gain: 0.22, formant: 1, cry: 'squeak', size: 1 }), k: clamp(Math.pow(c.scale ?? 1, -0.4), 0.6, 1.6) } : null; }; // k: boy → perde
-const NARRATOR_KEYS = ['pitch', 'rate', 'wave', 'gain', 'spread', 'formant', 'label', 'labelColor', 'color', 'level', 'eleven'];
+const NARRATOR_KEYS = ['pitch', 'rate', 'wave', 'gain', 'spread', 'formant', 'label', 'labelColor', 'color', 'level', 'eleven', 'say', 'recording'];
 const CARD_KEYS = ['title', 'sub', 'color', 'ink', 'for'];
 // Eylemin yüze verdiği ruh hali (eylem sürerken). `fall` kendi içinde değişir: bkz. moodAt.
 const ACT_MOOD = { cheer: 'happy', surprise: 'wow', sad: 'sad', hug: 'happy', clap: 'happy', laugh: 'happy', dance: 'happy', purr: 'happy', growl: 'angry' };
@@ -80,9 +97,11 @@ const DUR = { clap: 1.3, laugh: 1.6, think: 1.8, shrug: 1.1, fall: 2.4, shiver: 
 // Dört ayaklılar eşyayı nerede taşır: ağızda ya da sırtta (eşya hayvana sığacak kadar küçülür; elle yazılan `scale` kazanır).
 const CARRY_MODE = { ball: 'mouth', gift: 'back', apple: 'mouth', carrot: 'mouth', bone: 'mouth', fish: 'mouth', cake: 'back', cup: 'back' };
 const FOOD_BITE = { apple: 0.19, carrot: 0.1, bone: 0.1, fish: 0.13, cake: 0.36, cup: 0.4 }; // yiyeceğin ağza gelen noktasının yüksekliği: yerken yüzü kapatmaz
-const modelQuad = (c) => c.quad ?? MODEL_PRESETS[c.model ?? 'robot']?.quad ?? false; // dört ayaklı model: eşyayı ağzında taşır
-const modelSits = (c) => !!{ ...MODEL_PRESETS[c.model ?? 'robot']?.clips, ...c.clips }.sit; // modelin oturma klibi var mı
+const modelPreset = (c) => MODEL_PRESETS[c.model ?? (c.url || c.actor ? '' : 'robot')]; // kendi modelin (url) ya da kendi oyuncun (actor) hazır robotun ayarlarını almaz
+const modelQuad = (c) => c.quad ?? modelPreset(c)?.quad ?? false; // dört ayaklı model: eşyayı ağzında taşır
+const modelSits = (c) => !!{ ...modelPreset(c)?.clips, ...c.clips }.sit; // modelin oturma klibi var mı
 const MOOD_NAMES = ['normal', 'happy', 'sad', 'wow', 'angry'];
+const TURN_LEAD = 0.2; // yürüyüşten bu kadar önce (sn) gidilecek yöne dönülür
 const INSTANT = new Set(['look', 'mood', 'face', 'hide', 'show']);
 const SAYS = new Set(['say', 'whisper']); // replik eylemleri: fısıltı, alçak sesle ve eğilerek söylenen bir repliktir
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -111,7 +130,9 @@ export function compileScript(spec) {
   const names = Object.keys(spec.cast);
   const A = {};
   names.forEach((n, i) => {
-    const c = spec.cast[n];
+    // `actor: (ctx) => oyuncum`: kendi oyuncun. Zaman çizelgesinde iskeletli model gibi işlenir (adımı kendi atar), pozun tamamını alır.
+    const c = typeof spec.cast[n].actor === 'function' ? { ...spec.cast[n], kind: 'model' } : spec.cast[n];
+    if (c.actor != null && typeof c.actor !== 'function') throw new Error(`Screenplay: "actor" for ${n} must be a function (ctx) => actor; see "Your own character" in docs/screenplay.md`);
     if (c.kind != null && c.kind !== 'model' && !PROP_KINDS.includes(c.kind) && !CHARACTER_KINDS.includes(c.kind)) throw new Error(`Screenplay: unknown kind "${c.kind}" for ${n} (known: ${[...CHARACTER_KINDS, 'model', ...PROP_KINDS].join(', ')})`);
     A[n] = { name: n, spec: c, seed: i * 1.7 + 0.3, leg: PROP_KINDS.includes(c.kind) || c.kind === 'model' ? null : legOf(c), gest: [], react: [], cues: [], start: c.at ?? [i * 1.5 - (names.length - 1) * 0.75, 0], moves: [], faces: [], moods: [[0, c.mood ?? 'normal']], acts: [], lines: [], vis: [[0, c.hidden ? 0 : 1]], pos: null, isProp: PROP_KINDS.includes(c.kind), attach: [], holds: [], sits: [], bites: [], eaten: 0 };
     A[n].pos = [...A[n].start];
@@ -139,7 +160,12 @@ export function compileScript(spec) {
     steps.push({ index: si + 1, t, label: describeStep(step, A), shot: step.shot ? (typeof step.shot === 'string' ? step.shot : step.shot.type ?? 'full') : null });
     if (step.shot) shots.push({ t, spec: step.shot, via: step.via ?? null });
     if (step.title) { titles.push({ t, text: step.title, sub: step.sub ?? null, dur: step.for ?? 2.6 }); dur = Math.max(dur, step.for ?? 2.6); sfx.push({ t: t + 0.15, type: 'sparkle' }); }
-    if (step.sfx) { if (!STEP_SFX.includes(step.sfx)) fail(si, `unknown sfx "${step.sfx}" (known: ${STEP_SFX.join(', ')})`); sfx.push(CRIES[step.sfx] ? { t, type: 'cry', name: step.sfx, pitch: 1, len: CRIES[step.sfx].pulse } : { t, type: step.sfx }); }
+    for (const v of step.sfx ? [].concat(step.sfx) : []) {
+      let o; if (typeof v === 'string' && !STEP_SFX.includes(v)) fail(si, `unknown sfx "${v}" (known: ${STEP_SFX.join(', ')})`);
+      try { o = sfxItem(v, STEP_SFX, 'sfx'); } catch (err) { fail(si, err.message); }
+      const e = { t: Math.max(0, t + (o.delay ?? 0)), ...(o.gain != null && { gain: o.gain }) };
+      sfx.push(o.file ? { ...e, type: 'file', file: o.file } : CRIES[o.type] ? { ...e, type: 'cry', name: o.type, pitch: 1, len: CRIES[o.type].pulse } : { ...e, type: o.type });
+    }
     // Tam ekran kart: dekoru örten düz renkli bir perde, ortasında yazı (bölüm arası, "Bu sırada…").
     if (step.card != null) {
       const c = typeof step.card === 'string' ? { title: step.card } : step.card;
@@ -155,9 +181,10 @@ export function compileScript(spec) {
     if (step.narrate != null) {
       const N = spec.narrator ?? {}, text = typeof step.narrate === 'string' ? step.narrate : step.narrate?.text;
       if (typeof text !== 'string' || !text.trim()) fail(si, 'narrate needs the line as text, or { text }');
-      const rec = spec.voiceBank?.[`narrator|${text}`];
-      const line = rec ? recorded(text, { at: t + 0.1, duration: rec.duration, env: rec.env, lead: rec.lead, file: rec.url, gain: N.level ?? 1 })
-        : speech(text, { at: t + 0.08, pitch: N.pitch ?? 225, rate: N.rate ?? 10.5, wave: N.wave ?? 'triangle', gain: N.gain ?? 0.36, spread: N.spread ?? 4, formant: N.formant ?? 0.8 });
+      const o = typeof step.narrate === 'object' ? step.narrate : null, key = lineKey('narrator', text, o?.id), rec = spec.voiceBank?.[key], K = takeOf(null, o, `Screenplay${spec.sceneLabel ?? ''}, step ${si + 1}: narrate`), R = takeOf(N.recording, o, 'Screenplay: narrator.recording');
+      const line = rec ? recorded(text, { at: t + 0.1, duration: rec.duration, env: rec.env, lead: rec.lead, file: rec.url, pitch: R.pitch, tempo: R.tempo, gain: (N.level ?? 1) * R.gain })
+        : speech(text, { at: t + 0.08, pitch: (N.pitch ?? 225) * Math.pow(2, K.pitch / 12), rate: (N.rate ?? 10.5) * K.tempo, wave: N.wave ?? 'triangle', gain: (N.gain ?? 0.36) * K.gain, spread: N.spread ?? 4, formant: N.formant ?? 0.8 });
+      line.id = spec.lineIds?.[key] ?? o?.id;
       narration.push(line);
       subtitles.push({ t0: t, t1: line.end + 0.45, text, speaker: N.label ?? null, color: N.labelColor ?? '#ffd98a', italic: true, textColor: N.color ?? '#fff3d6' });
       dur = Math.max(dur, line.end - t + 0.3);
@@ -169,21 +196,24 @@ export function compileScript(spec) {
       const [type, arg] = Array.isArray(raw) ? raw : [raw, undefined];
       if (!ACTIONS.has(type)) fail(si, `unknown action "${type}" for ${n} (known: ${[...ACTIONS].join(', ')})`);
       const addr = SAYS.has(type) && arg?.to != null ? arg.to : null; // say'in muhatabı: oyuncu adı ya da 'camera'
-      for (const ref of [type === 'hold' || type === 'carry' || type === 'drop' ? arg : null, arg?.prop, arg?.to && !Array.isArray(arg.to) && addr !== 'camera' ? arg.to : null, type === 'hug' ? arg : null]) if (ref != null && !A[ref]) fail(si, `"${ref}" is not in the cast`);
+      for (const ref of [type === 'hold' || type === 'carry' || type === 'drop' ? arg : null, arg?.prop, arg?.to && !Array.isArray(arg.to) && addr !== 'camera' && typeof addr !== 'number' ? arg.to : null, type === 'hug' ? arg : null]) if (ref != null && !A[ref]) fail(si, `"${ref}" is not in the cast`);
       if (type === 'hug' && typeof arg !== 'string') fail(si, `hug needs who to hug: ["hug", "<name>"]`);
       if (type === 'throw' && (typeof arg?.to !== 'string' || typeof arg?.prop !== 'string')) fail(si, 'throw needs { prop: "<prop name>", to: "<who catches it>" }');
       if (type === 'mood' && A[n].spec.kind !== 'model' && !MOOD_NAMES.includes(arg)) fail(si, `unknown mood "${arg}" for ${n} (known: ${MOOD_NAMES.join(', ')})`);
       if ((type === 'walk' || type === 'run') && !Array.isArray(arg?.to)) fail(si, `${type} needs { to: [x, z] }`);
       if (SAYS.has(type) && typeof arg !== 'string' && typeof arg?.text !== 'string') fail(si, `${type} needs the line as text, or { text, to }`);
       if ((type === 'walk' || type === 'run') && arg.gait != null && !GAIT_NAMES.includes(arg.gait)) fail(si, `unknown gait "${arg.gait}" for ${n} (known: ${GAIT_NAMES.join(', ')})`);
+      if (SAYS.has(type) && arg?.face != null && typeof arg.face !== 'boolean') fail(si, `${type}: "face" must be true or false`);
       if (addr === n) fail(si, `${n} cannot say a line to themselves; use "camera" or another cast member`);
       if (SAYS.has(type)) {
         const text = typeof arg === 'string' ? arg : arg.text, hush = type === 'whisper' ? 0.45 : 1; // fısıltı: aynı süre, alçak ses
-        const v = a.spec.voice ?? {}, rec = spec.voiceBank?.[`${n}|${text}`], av = animalVoice(a.spec); // hayvanların tınısı türüne göre
-        const line = rec ? recorded(text, { at: t + 0.1, duration: rec.duration, env: rec.env, lead: rec.lead, file: rec.url, gain: (v.level ?? 1) * hush }) : speech(text, { at: t + 0.08, pitch: v.pitch ?? (av ? av.pitch * av.k : a.spec.kind === 'robot' ? 250 : 460), rate: v.rate ?? 12, wave: v.wave ?? av?.wave ?? (a.spec.kind === 'robot' ? 'square' : 'triangle'), gain: (v.gain ?? av?.gain ?? (a.spec.kind === 'robot' ? 0.13 : 0.22)) * hush, ...(v.spread != null && { spread: v.spread }), formant: v.formant ?? av?.formant ?? 1 });
+        const v = a.spec.voice ?? {}, o = typeof arg === 'object' ? arg : null, key = lineKey(n, text, o?.id), rec = spec.voiceBank?.[key], av = animalVoice(a.spec); // hayvanların tınısı türüne göre
+        const K = takeOf(null, o, `Screenplay${spec.sceneLabel ?? ''}, step ${si + 1}: ${type}`), R = takeOf(v.recording, o, `Screenplay: voice.recording of ${n}`); // K: sentetik sese de uygulanır · R: karakterin kayıt ayarıyla birlikte
+        const line = rec ? recorded(text, { at: t + 0.1, duration: rec.duration, env: rec.env, lead: rec.lead, file: rec.url, pitch: R.pitch, tempo: R.tempo, gain: (v.level ?? 1) * hush * R.gain }) : speech(text, { at: t + 0.08, pitch: (v.pitch ?? (av ? av.pitch * av.k : a.spec.kind === 'robot' ? 250 : 460)) * Math.pow(2, K.pitch / 12), rate: (v.rate ?? 12) * K.tempo, wave: v.wave ?? av?.wave ?? (a.spec.kind === 'robot' ? 'square' : 'triangle'), gain: (v.gain ?? av?.gain ?? (a.spec.kind === 'robot' ? 0.13 : 0.22)) * hush * K.gain, ...(v.spread != null && { spread: v.spread }), formant: v.formant ?? av?.formant ?? 1 });
+        line.id = spec.lineIds?.[key] ?? o?.id;
         a.lines.push(line);
         line.track = visemeTrack(text); // dudak izi: yazıdan ağız biçimleri (bkz. motion.js)
-        talks.push({ who: n, t0: t, t1: line.end, to: addr, step: si, line, whisper: type === 'whisper' });
+        talks.push({ who: n, t0: t, t1: line.end, to: addr, face: arg?.face, step: si, line, whisper: type === 'whisper' });
         subtitles.push({ t0: t, t1: line.end + 0.45, text, speaker: a.spec.label ?? n.toUpperCase(), color: a.spec.labelColor ?? a.spec.color ?? '#5fd4ff' });
         dur = Math.max(dur, line.end - t + 0.3);
       } else if (type === 'walk' || type === 'run') {
@@ -200,9 +230,10 @@ export function compileScript(spec) {
           Object.assign(m, planStride(d, GAITS[m.gait], a.leg, a.leg.scale));
         } else { m.turns = d * STRIDE; m.steps = Math.max(1, Math.round((d * STRIDE) / Math.PI)); m.ramp = 0; m.hold = 0; m.legacy = true; }
         a.moves.push(m);
-        a.faces.push({ t, kind: 'angle', value: m.dir, body: 1, walk: a.spec.kind !== 'model' }); // iskeletli model gittiği yöne tam döner: ayak kaymasın
+        // Yön: oyuncu yola çıkmadan hemen önce dönmeye başlar ve gittiği yere tam döner; yan yan yürümez. Art arda yürüyüşlerde arada kameraya dönmez.
+        a.faces.push({ t: Math.max(start, t - TURN_LEAD, a.faces.at(-1)?.t ?? start), kind: 'angle', value: m.dir, body: 1 });
         // Yürüyüş bitince oyuncu kameraya (ya da `then` hedefine) döner: yüz hep okunur kalsın.
-        a.faces.push({ t: t + len - 0.2, ...faceEvent(arg.then) });
+        a.faces.push({ t: Math.max(t + len - 0.06, a.faces.at(-1).t), ...faceEvent(arg.then) });
         if (arg.then != null) looks.push({ who: n, t: t + len - 0.2, step: si, to: lookTarget(arg.then) });
         // Adım sesleri ayağın yere değdiği anlara oturur (iki ayaklıda her adım, dört ayaklıda her ayak çifti).
         for (let k = 0; k < m.steps; k++) {
@@ -314,10 +345,10 @@ const lastAngle = (a) => { let y = 0; for (const e of a.faces) if (e.kind === 'a
 
 function faceEvent(v) {
   if (typeof v === 'number') return { kind: 'angle', value: v, body: 1 };
-  if (Array.isArray(v)) return { kind: 'point', value: v, body: 0.32 };
+  if (Array.isArray(v)) return { kind: 'point', value: v, body: 0.85 };
   if (v === 'camera' || v == null) return { kind: 'angle', value: 0, body: 1 };
-  // Sahne kuralı: oyuncu muhatabına tam dönmez, kameraya "çalar" (gövde %32, gerisi baş).
-  return { kind: 'actor', value: v, body: 0.32 };
+  // Oyuncu baktığı kişiye gövdesiyle döner (%85), kalanını baş tamamlar.
+  return { kind: 'actor', value: v, body: 0.85 };
 }
 
 // ── Otomatik bakış ──
@@ -325,12 +356,14 @@ function faceEvent(v) {
 // Önce baş döner (sınırına kadar), açının kalanını gövde tamamlar. Açık `look`/`point`/`hug` her zaman önceliklidir.
 export const GAZE = {
   head: 0.62,    // baş dönüş sınırı (radyan, ~35°); fazlasını gövde alır
-  cheat: 0.3,    // sahne kuralı: oyuncular birbirine bakarken açının bu kadarını kameraya "çalar"
-  in: 0.5,       // hedefe dönüş süresi (sn)
+  neck: 0.2,     // konuşmada baş payı: gövde muhataba döner, başa yalnız bu kadarı kalır
+  aside: 0.42,   // kendisine söylenmeyen repliği dinleyenin baş payı: gövdesi daha az döner
+  cheat: 0.1,    // sahne kuralı: oyuncular birbirine bakarken açının bu kadarını kameraya "çalar" (yüz büsbütün profile dönmez)
+  in: 0.65,      // hedefe dönüş süresi (sn)
   out: 0.6,      // bırakınca eski duruşa dönüş süresi (sn)
   delay: 0.15,   // dinleyen, konuşma başladıktan bu kadar sonra döner
   hold: 0.35,    // replik bittikten sonra bakış bu kadar daha sürer
-  bridge: 1.6,   // iki bakış arasındaki bundan kısa boşluk doldurulur: baş gidip gelmez
+  bridge: 5,     // iki bakış arasındaki bundan kısa boşluk doldurulur: konuşma sürerken oyuncular dönüp durmaz
   link: 5,       // önceki/sonraki konuşmacı bu kadar saniye içindeyse muhatap odur
   reach: 7,      // muhatap bulunamazsa bu mesafedeki en yakın oyuncu muhataptır
 };
@@ -356,7 +389,7 @@ const asleepAt = (a, t) => a.acts.some((x) => x.type === 'sleep' && t >= x.t0 &&
  */
 export function pickAddressee(talks, i, A, { link = GAZE.link, reach = GAZE.reach } = {}) {
   const L = talks[i];
-  if (L.to) return L.to;
+  if (L.to != null) return L.to;
   const ok = (n) => n !== L.who && A[n] && !A[n].isProp && visibleAt(A[n], L.t0);
   for (let j = i - 1; j >= 0; j--) { const P = talks[j]; if (L.t0 - P.t1 > link) break; if (ok(P.who)) return P.who; }
   for (let j = i + 1; j < talks.length; j++) { const N = talks[j]; if (N.t0 - L.t1 > link) break; if (ok(N.who)) return N.who; }
@@ -377,11 +410,11 @@ function planGaze(A, names, talks, looks, steps) {
   talks.forEach((L, i) => {
     const to = pickAddressee(talks, i, A);
     L.addressee = to;
-    segs[L.who].push({ t0: L.t0, t1: L.t1 + GAZE.hold, to, pri: 2 });
+    segs[L.who].push({ t0: L.t0, t1: L.t1 + GAZE.hold, to, pri: 2, how: L.face === false ? 'head' : L.face ? 'full' : 'talk' });
     for (const n of names) {
       const a = A[n];
       if (n === L.who || a.isProp || !visibleAt(a, L.t0) || asleepAt(a, L.t0)) continue;
-      segs[n].push({ t0: L.t0 + GAZE.delay, t1: L.t1 + GAZE.hold, to: L.who, pri: 1 });
+      segs[n].push({ t0: L.t0 + GAZE.delay, t1: L.t1 + GAZE.hold, to: L.who, pri: 1, how: to === n ? 'talk' : 'aside' });
     }
   });
   // Açık bakış adımı boyunca geçerlidir (anlık bir adımdaysa bir sonraki adımın sonuna dek).
@@ -403,18 +436,18 @@ function planGaze(A, names, talks, looks, steps) {
       let win = null;
       for (const x of S) if (m >= x.t0 && m < x.t1 && (!win || x.pri > win.pri || (x.pri === win.pri && x.t0 >= win.t0))) win = x;
       const to = win ? win.to : undefined; // undefined: boşluk; null: açık bakışın kapattığı aralık
-      const prev = runs.at(-1);
-      if (prev && prev.to === to) prev.t1 = cuts[k + 1]; else runs.push({ t0: cuts[k], t1: cuts[k + 1], to });
+      const prev = runs.at(-1), how = win?.how;
+      if (prev && prev.to === to && prev.how === how) prev.t1 = cuts[k + 1]; else runs.push({ t0: cuts[k], t1: cuts[k + 1], to, how });
     }
     // Kısa boşlukları doldur: iki bakış arasında baş geri dönüp tekrar gelmesin.
     for (let k = 1; k < runs.length - 1; k++) {
       const r = runs[k];
-      if (r.to === undefined && r.t1 - r.t0 < GAZE.bridge && runs[k - 1].to) r.to = runs[k - 1].to;
+      if (r.to === undefined && r.t1 - r.t0 < GAZE.bridge && runs[k - 1].to != null) { r.to = runs[k - 1].to; r.how = runs[k - 1].how; }
     }
     for (const r of runs) {
-      const to = r.to || null;
-      if ((ev.at(-1)?.to ?? null) === to) continue;
-      ev.push({ t: r.t0, to });
+      const to = r.to ?? null, last = ev.at(-1);
+      if ((last?.to ?? null) === to && (to === null || last.how === r.how)) continue;
+      ev.push({ t: r.t0, to, how: r.how });
     }
     A[n].gaze = ev;
   }
@@ -521,18 +554,20 @@ function browAt(a, t) {
 }
 
 /** Bakış hedefinin dünya açısı ve baş eğimi. Kamera yoksa (kadraj hesapları, sınamalar) kamera +z yönündedir. */
-function gazeAim(C, n, L, to, t, cam) {
+const groundAt = (C, x, z) => (C.ground ? C.ground(x, z) : 0); // dünyada zemin yüksekliği (yerel); düz sette 0
+function gazeAim(C, n, L, to, t, cam, how) {
   const h0 = C.heights?.[n];
+  if (typeof to === 'number') return [to, 0];
   if (to === 'camera') {
     if (!cam) return [0, 0];
-    const eye = (h0 ?? 1.8) * 0.72, horiz = Math.hypot(cam.x - L.x, cam.z - L.z);
+    const eye = (h0 ?? 1.8) * 0.72 + groundAt(C, L.x, L.z), horiz = Math.hypot(cam.x - L.x, cam.z - L.z);
     return [Math.atan2(cam.x - L.x, cam.z - L.z), clamp(-Math.atan2(cam.y - eye, horiz) * 0.55, -0.3, 0.3)];
   }
   const o = C.actors[to];
   if (!o) return [0, 0];
   const p = locate(o, t), dx = p.x - L.x, dz = p.z - L.z, h1 = C.heights?.[to];
-  const pitch = h0 && h1 ? clamp(-Math.atan2((h1 - h0) * 0.72, Math.hypot(dx, dz) || 1) * 0.6, -0.25, 0.25) : 0;
-  return [Math.atan2(dx, dz) * (1 - GAZE.cheat), pitch];
+  const pitch = h0 && h1 ? clamp(-Math.atan2((h1 - h0) * 0.72 + groundAt(C, p.x, p.z) - groundAt(C, L.x, L.z), Math.hypot(dx, dz) || 1) * 0.6, -0.25, 0.25) : 0;
+  return [Math.atan2(dx, dz) * (how === 'full' ? 1 : 1 - GAZE.cheat), pitch];
 }
 
 /** Oyuncunun t anındaki yönü: gövde açısı, gövdeye göre baş açısı ve baş eğimi. Saf. */
@@ -546,32 +581,31 @@ function facing(C, a, n, L, t, cam) {
       const p = e.kind === 'actor' ? locate(C.actors[e.value], t) : { x: e.value[0], z: e.value[1] };
       target = Math.atan2(p.x - L.x, p.z - L.z);
     }
-    // Sahne kuralı: yüz kameradan kaçmasın. Yana yürüyen oyuncu üç çeyrek profilde kalır;
-    // bakış hedefleri gövdeyi kısmen, başı biraz daha çevirir.
-    let bodyTarget = target * e.body;
-    if (e.walk && Math.abs(target) < 2.1) bodyTarget = clamp(target, -1.12, 1.12);
+    const bodyTarget = target * e.body;
     const k = io((t - e.t) / 0.4);
     yaw += wrap(bodyTarget - yaw) * k;
     head = e.body < 1 ? clamp(wrap(target - yaw), -0.45, 0.45) * k : head * (1 - k);
   }
   // Otomatik bakış: açık yönelimin üstüne yumuşakça biner (ağırlık gw), hedefi her karede yeniden hesaplanır.
-  let gw = 0, gYaw = 0, gPitch = 0;
+  let gw = 0, gYaw = 0, gPitch = 0, gHead = GAZE.head, gBody = 1, pair = 0; // gHead: baş payı, gBody: gövde döner mi, pair: birine (kameraya değil) dönük olma ağırlığı
   for (const e of a.gaze ?? []) {
     if (t < e.t) break;
-    const k = smoothstep(0, 1, (t - e.t) / (e.to ? GAZE.in : GAZE.out)); // io'dan yumuşak: tepe hızı daha düşük, baş savrulmaz
-    if (!e.to) { gw *= 1 - k; continue; }
-    const [ty, tp] = gazeAim(C, n, L, e.to, t, cam);
-    if (gw < 1e-4) { gYaw = ty; gPitch = tp; } else { gYaw += wrap(ty - gYaw) * k; gPitch += (tp - gPitch) * k; }
+    const k = smoothstep(0, 1, (t - e.t) / (e.to != null ? GAZE.in : GAZE.out)); // io'dan yumuşak: tepe hızı daha düşük, baş savrulmaz
+    if (e.to == null) { gw *= 1 - k; continue; }
+    const [ty, tp] = gazeAim(C, n, L, e.to, t, cam, e.how), lim = e.to === 'camera' || e.how === 'head' ? GAZE.head : e.how === 'aside' ? GAZE.aside : e.how === 'full' ? 0.02 : GAZE.neck, bd = e.how === 'head' ? 0 : 1, pr = e.to === 'camera' ? 0 : 1;
+    if (gw < 1e-4) { gYaw = ty; gPitch = tp; gHead = lim; gBody = bd; pair = pr; } else { gYaw += wrap(ty - gYaw) * k; gPitch += (tp - gPitch) * k; gHead += (lim - gHead) * k; gBody += (bd - gBody) * k; pair += (pr - pair) * k; }
     gw += (1 - gw) * k;
   }
   let pitch = 0;
   if (gw > 1e-4) {
-    const s = splitGaze(gYaw, yaw, { body: 1 - L.amount }); // yürürken gövde yolu izler, yalnız baş döner
+    let go = 0; // yürürken (ve yola çıkmadan hemen önce) gövde yolu izler, yalnız baş döner
+    for (const m of a.moves) go = Math.max(go, smoothstep(m.t0 - TURN_LEAD - 0.05, m.t0 + 0.2, t) * (1 - smoothstep(m.t1 - 0.2, m.t1 + 0.3, t)));
+    const s = splitGaze(gYaw, yaw, { limit: gHead + (GAZE.head - gHead) * go, body: gBody * (1 - go) });
     yaw += wrap(s.yaw - yaw) * gw;
     head += (s.head - head) * gw;
     pitch = gPitch * gw;
   }
-  return { yaw, head, pitch };
+  return { yaw, head, pitch, pair: pair * gw };
 }
 
 // Üst üste binen hareket: gözler baştan önce (EYE_LEAD), baş gövdeden önce (BODY_LAG) döner. Saf fonksiyon ileriye ve geriye
@@ -593,7 +627,7 @@ const AFTER = { jump: 0.07, hop: 0.04, cheer: 0.04, surprise: 0.03, spin: 0.04, 
  */
 function poseBase(C, n, t, bpm, cam, lite) {
   const a = C.actors[n], L = locate(a, t), F0 = facing(C, a, n, L, t, cam), actor = !a.isProp, full = actor && !lite;
-  const quadMe = QUAD_KINDS.includes(a.spec.kind), model = a.spec.kind === 'model', biped = actor && !quadMe && !model;
+  const quadMe = QUAD_KINDS.includes(a.spec.kind), model = a.spec.kind === 'model', biped = actor && !quadMe && (!model || (!!a.spec.actor && !a.spec.quad));
   let yaw = F0.yaw, head = F0.head, eyeX = 0, eyeY = 0, turn = 0;
   const pitch = F0.pitch;
   if (full) {
@@ -757,13 +791,13 @@ function poseBase(C, n, t, bpm, cam, lite) {
         else { const w = (u - 0.84) / 0.16; p.squash *= lerp(1 + 0.14 * big, 1, smoothstep(0, 0.14, w)) - 0.26 * big * Math.sin(Math.PI * Math.pow(w, 0.55)); p.armL = p.armR = 0.12 + 0.5 * big * bump(w); p.lean += 0.08 * big * bump(w); p.crouch = big * bump(Math.pow(w, 0.55)); }
         break;
       }
-      case 'wave': p.rotY *= 1 - env * 0.6; p.armL = 0.12 + env * (2.45 + 0.4 * Math.sin(u * Math.PI * 7)); p.headTilt += env * 0.12; break;
+      case 'wave': p.rotY *= 1 - env * 0.6 * (1 - F0.pair); p.armL = 0.12 + env * (2.45 + 0.4 * Math.sin(u * Math.PI * 7)); p.headTilt += env * 0.12; break;
       case 'nod': p.headPitch += env * 0.3 * Math.sin(u * Math.PI * 4); break;
       case 'shake': p.headYaw += env * 0.5 * Math.sin(u * Math.PI * 5); break;
       case 'spin': p.rotY += Math.PI * 2 * io(u); p.y += 0.25 * bump(u); p.armL = p.armR = 0.12 + 1.3 * env; break;
       case 'cheer': {
         const hop = Math.abs(Math.sin(u * Math.PI * 3));
-        p.rotY *= 1 - env * 0.7; p.y += 0.3 * hop * env; p.squash *= 1 + 0.08 * hop * env - 0.1 * Math.pow(1 - hop, 6) * env; p.armL = p.armR = 0.12 + env * (2.6 + 0.2 * Math.sin(u * 30)); p.tuck = hop * env * 0.5;
+        p.rotY *= 1 - env * 0.7 * (1 - F0.pair); p.y += 0.3 * hop * env; p.squash *= 1 + 0.08 * hop * env - 0.1 * Math.pow(1 - hop, 6) * env; p.armL = p.armR = 0.12 + env * (2.6 + 0.2 * Math.sin(u * 30)); p.tuck = hop * env * 0.5;
         break;
       }
       case 'surprise':
@@ -879,7 +913,8 @@ export function poseOf(C, n, t, bpm, cam) {
     p.topper = 0.035 * Math.sin(t * 2.1 + a.seed) + (S ? clamp(-S.s[0] * 3.2 - S.yaw[0] * 1.2, -0.7, 0.7) : 0);
   }
   // Eşya: tutulduğu ele ya da bırakıldığı yere 0,35 sn'de süzülür.
-  let carried = null; // önceki olayda eşyayı taşıyan dört ayaklı (varsa)
+  let carried = null, was = null; // was: önceki olaydaki taşıyan (dünyada: eşyanın eski yeri kimin zeminine göre)
+  // carried: önceki olayda eşyayı taşıyan dört ayaklı (varsa)
   for (const e of a.attach) {
     if (t < e.t) break;
     let tx, ty, tz, by = null;
@@ -922,7 +957,8 @@ export function poseOf(C, n, t, bpm, cam) {
     const k = e.flight ? clamp((t - e.t) / e.flight) : io((t - e.t) / 0.35);
     p.x = lerp(p.x, tx, k); p.y = lerp(p.y, ty, k) + (e.arc ?? 0) * 4 * k * (1 - k); p.z = lerp(p.z, tz, k);
     p.carry = by || carried ? { to: by, from: carried, at, end: { x: tx, y: ty, z: tz }, k, lift: (e.arc ?? 0) * 4 * k * (1 - k) } : null;
-    carried = by;
+    if (C.ground) p.rig = { from: was, to: e.to ?? null, at, end: { x: tx, y: ty, z: tz }, k, lift: (e.arc ?? 0) * 4 * k * (1 - k) };
+    carried = by; was = e.to ?? null;
     if (e.flight && k < 1) p.walk = { phase: k * 9, amount: 0 };
     else if (e.to) p.walk = { phase: 0, amount: 0 };
   }
@@ -937,8 +973,8 @@ const SHOTS = {
   high: { frame: 'all', pad: 2.4, fill: 2.0, fov: 34, elev: 34 },
   two: { frame: 'group', pad: 1.1, fill: 1.7, fov: 30, elev: 5 },
   full: { frame: 'group', pad: 1.3, fill: 1.75, fov: 30, elev: 5 },
-  medium: { frame: 'one', from: 0.12, to: 1.14, fov: 28, elev: 3, follow: 0.35 },
-  close: { frame: 'one', from: 0.36, to: 1.16, fov: 26, elev: 1, follow: 0.45 },
+  medium: { frame: 'one', from: 0.12, to: 1.14, fov: 28, elev: 3, follow: 0.5 },
+  close: { frame: 'one', from: 0.36, to: 1.16, fov: 26, elev: 1, follow: 0.6 },
   low: { frame: 'group', pad: 1.0, fill: 1.45, fov: 38, elev: -14 },
   // Omuz üstü: ilk oyuncunun arkasından ikinciye bakar.
   over: { frame: 'over', fov: 30, elev: 0 },
@@ -981,25 +1017,30 @@ export function fitGroup(P, cx, cy, cz, az, el, dist, T) {
 function aimCamera(cam, shot, C, heights, t, aspect) {
   const u = clamp((t - shot.t) / Math.max(0.01, shot.t1 - shot.t)), tan = Math.tan(THREE.MathUtils.degToRad(shot.fov) / 2);
   const P = shot.on.filter((n) => C.actors[n]).map((n) => ({ ...locate(C.actors[n], t), h: heights[n], r: C.radii?.[n] ?? 0.5 }));
+  // Dünyada zemin düz değildir: her oyuncunun ayağı g yüksekliğindedir, kadraj ortalama zemine (gm) göre kurulur.
+  let gm = 0;
+  if (C.ground) { for (const p of P) { p.g = C.ground(p.x, p.z); gm += p.g / P.length; } for (const p of P) p.h += p.g - gm; }
   let cx = 0, cz = 0, hMax = 0;
   for (const p of P) { cx += p.x / P.length; cz += p.z / P.length; hMax = Math.max(hMax, p.h); }
   // Yön açısı çekim başında sabitlenir: konuşan oyuncunun yüzüne doğru hafifçe döner.
   if (shot.frame === 'over' && P.length >= 2) {
     // Kamera A'nın arkasında, biraz yanında ve baş hizasının üstünde; B'nin yüzüne bakar. A'nın omzu ön planda kalır.
     const [a, b] = P, dx = a.x - b.x, dz = a.z - b.z, len = Math.hypot(dx, dz) || 1, ux = dx / len, uz = dz / len;
-    const side = (shot.side === 'left' ? -1 : 1) * (uz >= 0 ? 1 : -1), back = a.h * 0.8 * (shot.zoom ?? 1) * (1 - (shot.push ?? 0.045) * u);
+    const side = (shot.side === 'left' ? -1 : 1) * (uz >= 0 ? 1 : -1) * (shot.fix?.side ?? 1), back = a.h * 0.8 * (shot.zoom ?? 1) * (shot.fix?.zoom ?? 1) * (1 - (shot.push ?? 0.045) * u);
     const off = a.h * 1.2 * clamp(aspect / 1.78, 0.35, 1); // dar kadrajda öndeki oyuncu kadrajdan çıkmasın
     cam.fov = shot.fov;
-    cam.position.set(a.x + ux * back - uz * side * off, a.h * 1.06, a.z + uz * back + ux * side * off);
-    cam.lookAt(b.x, b.h * 0.62, b.z);
-    cam.userData.focus = cam.position.distanceTo(_v.set(b.x, b.h * 0.62, b.z)); cam.userData.tight = true;
+    cam.position.set(a.x + ux * back - uz * side * off, gm + a.h * 1.06, a.z + uz * back + ux * side * off);
+    if (C.ground) cam.position.y = Math.max(cam.position.y, C.ground(cam.position.x, cam.position.z) + 0.35);
+    cam.lookAt(b.x, gm + b.h * 0.62, b.z);
+    cam.userData.focus = cam.position.distanceTo(_v.set(b.x, gm + b.h * 0.62, b.z)); cam.userData.tight = true;
     cam.userData.eye = { x: cam.position.x, y: cam.position.y, z: cam.position.z }; // sarsıntısız konum: bakış titremesin
     shakeCamera(cam, C, t);
     cam.updateProjectionMatrix();
     return;
   }
   let az = shot.az != null ? THREE.MathUtils.degToRad(shot.az) : 0;
-  if (shot.az == null && shot.frame === 'one') az = clamp(poseYaw(C, shot.on[0], shot.t + 0.5), -1, 1) * shot.follow;
+  if (shot.az == null && shot.frame === 'one') az = clamp(poseYaw(C, shot.on[0], shot.t + 0.5), -1.25, 1.25) * shot.follow;
+  az += shot.fix?.az ?? 0; // dünyada: gövdelerin ve sırtların arkasında kalmamak için çekim boyunca sabit bir kayma
   az += (u - 0.5) * (shot.orbit != null ? THREE.MathUtils.degToRad(shot.orbit) : 0.05);
   const el = THREE.MathUtils.degToRad(shot.elev);
   let cy, dist, sx = 0;
@@ -1018,11 +1059,12 @@ function aimCamera(cam, shot, C, heights, t, aspect) {
     const fit = fitGroup(P, cx, cy, cz, az, el, dist, tan * aspect * FIT);
     dist = fit.dist; sx = fit.shift;
   }
-  dist *= (shot.zoom ?? 1) * (1 - (shot.push ?? 0.045) * u); // her çekimde belli belirsiz bir yaklaşma (push ile ayarlanır)
+  dist *= (shot.zoom ?? 1) * (shot.fix?.zoom ?? 1) * (1 - (shot.push ?? 0.045) * u); // her çekimde belli belirsiz bir yaklaşma (push ile ayarlanır)
   cam.fov = shot.fov;
   if (sx) { cx += Math.cos(az) * sx; cz -= Math.sin(az) * sx; }
   cam.position.set(cx + Math.sin(az) * Math.cos(el) * dist, Math.max(0.15, cy + Math.sin(el) * dist), cz + Math.cos(az) * Math.cos(el) * dist);
-  cam.lookAt(cx, cy, cz);
+  if (C.ground) cam.position.y = Math.max(gm + cy + Math.sin(el) * dist, C.ground(cam.position.x, cam.position.z) + 0.35); // kamera araziye girmez
+  cam.lookAt(cx, gm + cy, cz);
   cam.userData.focus = dist; cam.userData.tight = shot.frame === 'one';
   cam.userData.eye = { x: cam.position.x, y: cam.position.y, z: cam.position.z };
   shakeCamera(cam, C, t);
@@ -1041,7 +1083,71 @@ function shakeCamera(cam, C, t) {
   if (!x && !y) return;
   cam.position.x += x; cam.position.y += y; cam.rotation.z += r;
 }
+/** Çekimin kadrajı: açık adlar ya da çekim başında görünen (veya çekim sırasında giren) oyuncular ve yerde duran eşyalar. Saf. */
+function shotOf(C, s) {
+  // Çekim başında yerde duran (elde olmayan, görünür) eşyalar adsız grup çekimlerinde kadraja dahildir.
+  const last = (list, key) => list.filter((e) => e[key] <= s.t + 1e-6).at(-1);
+  const loose = C.names.filter((n) => {
+    const a = C.actors[n];
+    if (!a.isProp) return false;
+    const vis = last(a.vis.map(([t, v]) => ({ t, v })), 't'), att = last(a.attach, 't');
+    return (vis ? vis.v : 1) > 0 && !(att && att.to);
+  });
+  // Çekim başında görünen ya da çekim sırasında sahneye giren oyuncular kadraja girer.
+  const people = C.names.filter((n) => {
+    const a = C.actors[n];
+    if (a.isProp) return false;
+    const v0 = last(a.vis.map(([t, v]) => ({ t, v })), 't');
+    return (v0 ? v0.v : 1) > 0 || a.vis.some(([t, v]) => v > 0 && t > s.t && t < s.t1);
+  });
+  return { ...parseShot(s.spec, people.length ? [...people, ...loose] : C.names), t: s.t, t1: s.t1 };
+}
+const SAMPLES = [0.02, 0.25, 0.5, 0.75, 0.98];
+/** Sahnenin dünyada kapladığı yer (yerel [x, z] noktaları): oyuncuların ve kameraların geçtiği yerler. Dünya kurulmadan önce hesaplanır. Saf. */
+function footprint(C, aspect) {
+  const actors = [], cameras = [], heights = Object.fromEntries(C.names.map((n) => [n, (C.actors[n].isProp ? 0.6 : 1.9) * (C.actors[n].spec.scale ?? 1)])), cam = new THREE.PerspectiveCamera();
+  for (const n of C.names) { const a = C.actors[n]; if (!a.vis.some(([, v]) => v > 0)) continue; actors.push(a.start, ...a.moves.map((m) => m.to), ...a.attach.filter((e) => e.at).map((e) => e.at)); }
+  for (const s of C.shots) { const shot = shotOf(C, s); for (const u of SAMPLES) { aimCamera(cam, shot, C, heights, lerp(s.t, s.t1, u), aspect); cameras.push([cam.position.x, cam.position.z]); } }
+  return { actors, cameras };
+}
+/** Dünyada görüşü açık bir kamera seçer: gerekiyorsa çekimi baştan sona aynı açı ve uzaklık kaymasıyla çevirir. Döner: { az, zoom, side } ya da null. */
+function clearShot(shot, C, W, heights, aspect) {
+  const cam = new THREE.PerspectiveCamera(), over = shot.frame === 'over';
+  const who = shot.on.filter((n) => C.actors[n]).slice(...(over ? [1, 2] : [0]));
+  const cost = (fix) => {
+    let c = 0;
+    for (const u of SAMPLES) { const t = lerp(shot.t, shot.t1, u); aimCamera(cam, { ...shot, fix }, C, heights, t, aspect); c += viewCost(W, cam.userData.eye, who.map((n) => { const L = locate(C.actors[n], t); return { x: L.x, z: L.z, y: W.ground(L.x, L.z), h: heights[n], r: C.radii[n] }; })); }
+    return c / SAMPLES.length;
+  };
+  let best = cost(null), pick = null;
+  if (best < 0.01) return null;
+  const list = over ? [[0, 1, -1], [0, 0.85, 1], [0, 1.2, 1], [0, 0.85, -1], [0, 1.2, -1]] : [];
+  if (!over) for (const z of [1, 0.88, 1.14]) for (const d of [0, 7, -7, 14, -14, 22, -22, 32, -32, 44, -44]) if (d || z !== 1) list.push([THREE.MathUtils.degToRad(d), z, 1]);
+  for (const [az, zoom, side] of list) { const c = cost({ az, zoom, side }) + Math.abs(az) * 0.6 + Math.abs(1 - zoom) * 1.2 + (side < 0 ? 0.2 : 0); if (c < best - 1e-6) { best = c; pick = { az, zoom, side }; } }
+  return pick;
+}
 const poseYaw = (C, n, t) => poseOf(C, n, t).rotY;
+
+const UP = new THREE.Vector3(0, 1, 0), IDENT = new THREE.Quaternion(), _m = new THREE.Matrix4(), ONE3 = new THREE.Vector3(1, 1, 1);
+/** Ayak grubu: içindeki (x, z)'de duran oyuncuyu g yüksekliğine kaldırır ve ayağının çevresinde q kadar döndürür. */
+function seat(group, x, g, z, q) {
+  group.matrix.compose(_v.set(x, g, z), q, ONE3).multiply(_m.makeTranslation(-x, 0, -z));
+  group.matrixWorldNeedsUpdate = true;
+}
+/** Temas gölgesi oyuncuyu izler; yerden yükseldikçe söner. */
+function shade(group, p, up) {
+  const b = group.userData.blob, k = p.visible === false ? 0 : 1 - smoothstep(0, 0.9, Math.max(0, up));
+  b.position.x = p.x; b.position.z = p.z; b.visible = k > 0.01; b.material.opacity = 0.62 * k;
+}
+/** Kendi oyuncunun arayüzünü denetler ve eksik ölçüleri tamamlar. */
+function customActor(name, a) {
+  const need = (ok, what) => { if (!ok) throw new Error(`Screenplay: the actor of "${name}" must return ${what}; see "Your own character" in docs/screenplay.md`); };
+  need(a && typeof a === 'object', '{ root, height, apply(pose) }');
+  need(a.root?.isObject3D, 'a "root" that is a THREE.Object3D');
+  need(typeof a.height === 'number' && a.height > 0, 'a "height" (a number, in scene units)');
+  need(typeof a.apply === 'function', 'an "apply(pose)" method');
+  return a;
+}
 
 /** Oyuncunun ya da eşyanın yarı eni (kameraya dönük dururken): görünür ağların kutusundan. Kurulumda bir kez ölçülür. */
 const _box = new THREE.Box3(), _bb = new THREE.Box3();
@@ -1078,9 +1184,9 @@ export function film(spec) {
   if (lookName && !LOOKS[lookName]) throw new Error(`Screenplay: unknown look "${lookName}" (known: ${LOOK_NAMES.join(', ')})`);
   const look = lookName ? LOOKS[lookName] : null;
   // spec.voices: false → sentetik ses; 'başka-film' → o filmin kayıtlarını kullan (ör. dikey sürüm).
-  const bank = spec.voices === false ? null : voiceBank(typeof spec.voices === 'string' ? spec.voices : spec.id);
+  const V = voiceBank(spec.voices === false ? null : typeof spec.voices === 'string' ? spec.voices : spec.id, defs.map((sc) => sc.script), Object.keys(spec.cast), typeof spec.voices !== 'string' || spec.voices === spec.id);
   // "design": tek tohumdan palet, desenli duvar ve zemin, kadro renkleri ve kumaşları. Elle yazılan her alan tasarımı ezer.
-  const people = Object.keys(spec.cast).filter((n) => !PROP_KINDS.includes(spec.cast[n].kind) && spec.cast[n].kind !== 'model' && !QUAD_KINDS.includes(spec.cast[n].kind)); // hayvanlar kendi postunu giyer
+  const people = Object.keys(spec.cast).filter((n) => !PROP_KINDS.includes(spec.cast[n].kind) && spec.cast[n].kind !== 'model' && !spec.cast[n].actor && !QUAD_KINDS.includes(spec.cast[n].kind)); // hayvanlar kendi postunu giyer
   const designOf = (seed) => (seed != null && seed !== false ? design(seed, { cast: Math.max(1, people.length) }) : null);
   const D = designOf(defs[0].design ?? spec.design), D0 = D; // başlık, yazı tipi ve ton ilk sahnenin tasarımından gelir
   const dressed = (n, D) => { // kimlik (tohum) filmin tasarımından gelir, sahneden sahneye değişmez; renk ve kumaş sahnenindir
@@ -1098,6 +1204,9 @@ export function film(spec) {
   };
   // Tasarımın yazı karakteri: görsel dillerin yazı tiplerinden biri (ya da Inter).
   const typo = spec.typeface != null || (D && !look) ? typeface(spec.typeface ?? D.seed) : null; // "typeface": ad ya da tohum
+  // Altyazı görünümü ve pozlama: hatalar derlemede bildirilir. Altyazı yazı tipi bir ad ("bebas") ya da CSS yazısı ("700 60px Inter") olabilir.
+  const SO = subtitleOptions(spec.subtitles, 'Screenplay: subtitles'), subType = SO?.font && !/\dpx/.test(SO.font) ? typeface(SO.font) : null;
+  exposureOptions(spec.exposure);
   if (spec.narrator != null) {
     if (typeof spec.narrator !== 'object' || Array.isArray(spec.narrator)) throw new Error('Screenplay: narrator must be an object: { pitch, rate, wave, gain, label }');
     for (const k of Object.keys(spec.narrator)) if (!NARRATOR_KEYS.includes(k)) throw new Error(`Screenplay: unknown narrator option "${k}" (known: ${NARRATOR_KEYS.join(', ')})`);
@@ -1110,14 +1219,24 @@ export function film(spec) {
       const o = sc.cast?.[n];
       cast[n] = o === false ? { ...dressed(n, Ds), hidden: true, heldBy: null } : { ...dressed(n, Ds), ...o };
     }
-    const C = compileScript({ cast, voiceBank: bank, gaze: spec.gaze, narrator: spec.narrator, script: sc.script, sceneLabel: defs.length > 1 ? ` (scene ${i + 1})` : '', start: clock, lead: sc.lead ?? (i ? 0.25 : spec.lead), tail: i === defs.length - 1 ? spec.tail ?? 1.2 : sc.tail ?? 0.3 });
+    const C = compileScript({ cast, voiceBank: V.bank, lineIds: V.ids, gaze: spec.gaze, narrator: spec.narrator, script: sc.script, sceneLabel: defs.length > 1 ? ` (scene ${i + 1})` : '', start: clock, lead: sc.lead ?? (i ? 0.25 : spec.lead), tail: i === defs.length - 1 ? spec.tail ?? 1.2 : sc.tail ?? 0.3 });
     C.set = dressSet(sc.set ?? spec.set ?? look?.set ?? (Ds ? 'studio' : 'meadow'), Ds, !!(sc.set ?? spec.set ?? look?.set));
+    // Dünya: JavaScript'ten bir işlev (sahnenin ya da filmin `world`ü) ya da adıyla hazır bir dünya ("set": "forest").
+    const wfn = sc.world ?? (sc.set == null ? spec.world : null);
+    if (wfn != null && typeof wfn !== 'function') throw new Error('film: "world" must be a function (ctx) => world; in JSON use "set": { "preset": "forest" }');
+    if (wfn) C.world = wfn; else if (WORLD_NAMES.includes(typeof C.set === 'string' ? C.set : C.set?.preset)) C.world = C.set;
     C.via = i ? sc.via ?? 'fade' : null;
     parts.push(C);
     clock = C.end;
   });
   const duration = clock;
-  const music = spec.music === false ? null : typeof spec.music === 'string' ? { style: spec.music } : spec.music ?? { style: 'playful' };
+  // Müzik listesi: tarzlar ve dosyalar adımların `mark` adlarına bağlanır (bkz. soundcues.js).
+  const allMarks = Object.assign({}, ...parts.map((C) => C.marks));
+  const plan = Array.isArray(spec.music) ? musicCues(spec.music, { marks: allMarks, duration, styles: MUSIC_STYLES }) : null;
+  if (plan && defs.some((sc) => sc.music !== undefined)) throw new Error('Screenplay: use either a music list or a scene "music", not both');
+  const cues = spec.sfx != null ? sfxCues(spec.sfx, { marks: allMarks, duration, known: STEP_SFX }) : [];
+  for (const f of [...(plan?.files ?? []), ...cues, ...parts.flatMap((C) => C.sfx)]) if (f.file) f.url = soundFile(f.file, f.gain?.length ? ['films/music'] : ['films/sfx', 'films/music', 'films/assets']); // dosya yoksa derlerken söylenir
+  const music = plan ? { bpm: plan.bpm, duck: plan.duck ?? undefined } : spec.music === false ? null : typeof spec.music === 'string' ? { style: spec.music } : spec.music ?? { style: 'playful' };
   const bpm = music?.bpm ?? 112;
   // Sahne başına müzik: "music": tarz adı (ya da false: o sahnede müzik susar). Yazılmayan sahne filmin tarzını çalar.
   // Tempo film boyunca aynıdır; tarz, sahne başına en yakın ölçü çizgisinde değişir.
@@ -1136,13 +1255,24 @@ export function film(spec) {
 
   return defineComposition({
     id: spec.id, width, height, fps, bpm, durationInFrames,
+    ...(spec.exposure != null && { exposure: spec.exposure }),
     peak: spec.peak ?? 0.7, // -3 dB: konuşma ağırlıklı içerik için baş payı
-    screenplay: { scenes: parts, marks, duration, steps: parts.flatMap((C, i) => C.steps.map((st) => ({ ...st, scene: i + 1 }))) },
+    screenplay: { scenes: parts, marks, duration, voices: V.report, narrator: spec.narrator ?? null, steps: parts.flatMap((C, i) => C.steps.map((st) => ({ ...st, scene: i + 1 }))) },
 
     async audio(ctx) {
       const band = createBand(ctx);
       band.buses.sfx.gain.value = spec.sfxLevel ?? 0.5;
-      if (music?.file) {
+      if (V.report.missing.length && typeof window !== 'undefined' && !window.__vithree) console.warn(`vithree: ${V.report.missing.length} line(s) have no recording: ${V.report.missing.map((l) => `${l.id} "${l.text}"`).join(', ')}`); // stüdyo; CLI kendisi bildirir
+      if (plan) {
+        await Promise.all(plan.files.map(async (f) => {
+          const src = ctx.createBufferSource(), g = ctx.createGain();
+          src.buffer = await loadAudio(ctx, f.url); src.loop = true;
+          f.gain.forEach(([at, v], i) => (i ? g.gain.linearRampToValueAtTime(v, at) : g.gain.setValueAtTime(v, at)));
+          src.connect(g).connect(band.buses.musicLevel); src.start(f.t0, f.offset); src.stop(f.t1);
+        }));
+        plan.score.forEach(([at, v], i) => (i ? band.buses.score.gain.linearRampToValueAtTime(v, at) : band.buses.score.gain.setValueAtTime(v, at)));
+        if (plan.sections) autoScore(band, { style: plan.sections[0].style || MUSIC_STYLES[0], bpm, duration, level: plan.base, sections: plan.sections });
+      } else if (music?.file) {
         // Dosyadan müzik: film boyunca çalar (kısaysa döner), sonda söner, replik sırasında kısılır.
         const url = byTail(MUSIC_FILES, `/films/music/${music.file}`);
         if (!url) throw new Error(`films/music/${music.file} not found`);
@@ -1155,26 +1285,16 @@ export function film(spec) {
         src.start(0, music.offset ?? 0);
       } else if (music || sections) autoScore(band, { style: music?.style ?? 'playful', bpm, duration, level: music?.level ?? 0.55, sections });
       const said = [], buffers = new Map();
-      const files = [...new Set(parts.flatMap((C) => [...C.names.flatMap((n) => C.actors[n].lines), ...C.narration].map((l) => l.file).filter(Boolean)))];
+      const files = [...new Set(parts.flatMap((C) => [...C.names.flatMap((n) => C.actors[n].lines), ...C.narration].map((l) => l.file).filter(Boolean)).concat([...cues, ...parts.flatMap((C) => C.sfx)].map((s) => s.url).filter(Boolean)))];
       await Promise.all(files.map(async (u) => buffers.set(u, await loadAudio(ctx, u))));
       for (const C of parts) {
-        for (const n of C.names) for (const l of C.actors[n].lines) { l.render(ctx, band.buses.voice, buffers.get(l.file)); said.push([l.start, l.end]); }
-        for (const l of C.narration) { l.render(ctx, band.buses.voice, buffers.get(l.file)); said.push([l.start, l.end]); }
+        for (const n of C.names) for (const l of C.actors[n].lines) { l.render(ctx, l.file ? band.buses.voice : band.buses.synth, buffers.get(l.file)); said.push([l.start, l.end]); }
+        for (const l of C.narration) { l.render(ctx, l.file ? band.buses.voice : band.buses.synth, buffers.get(l.file)); said.push([l.start, l.end]); }
         said.push(...C.cries);
-        for (const s of C.sfx) {
-          if (s.type === 'step') band.sfx.step(s.t, 0.8);
-          else if (s.type === 'cry') { if (s.name === 'purr' || s.name === 'growl') band.sfx[s.name](s.t, s.len, s.pitch); else if (s.name === 'meow' || s.name === 'moo' || s.name === 'baa') band.sfx[s.name](s.t, s.pitch, 1, s.len); else band.sfx[s.name](s.t, s.pitch); }
-          else if (s.type === 'munch') band.sfx.munch(s.t);
-          else if (s.type === 'boing') band.sfx.boing(s.t, s.hi ? 420 : 260, s.hi ? 760 : 640, s.hi ? 0.2 : 0.34);
-          else if (s.type === 'thud') band.sfx.thud(s.t);
-          else if (s.type === 'clap') band.clap(s.t, 0.55);
-          else if (s.type === 'pop') band.sfx.pop(s.t);
-          else if (s.type === 'whoosh') band.sfx.whoosh(s.t, s.t + (s.len ?? 0.6), 0.25);
-          else if (s.type === 'sparkle') band.sfx.sparkle(s.t, 8, 0.6);
-          else if (s.type === 'slide') band.sfx.slide(s.t, s.t + (s.len ?? 1), 520, 260, 0.1);
-          else if (s.type === 'impact') band.sfx.impact(s.t, 0.8);
-        }
+        for (const s of C.sfx) band.play(s.url ? buffers.get(s.url) : s.type === 'cry' ? s.name : s.type, s.t, s);
       }
+      for (const s of cues) band.play(s.url ? buffers.get(s.url) : s.type, s.t, s);
+      band.duckSfx(parts.flatMap((C) => [...C.names.flatMap((n) => C.actors[n].lines), ...C.narration].map((l) => [l.start, l.end])));
       band.duckMusic(said.sort((a, b) => a[0] - b[0]), music?.duck ?? 0.4);
       spec.audio?.(band, { scenes: parts, marks, duration });
     },
@@ -1186,35 +1306,82 @@ export function film(spec) {
       await loadFont('Inter', interBoldExt, { weight: '700', unicodeRange: 'U+0100-02AF, U+0304, U+0308, U+0329, U+1E00-1E9F, U+1EF2-1EFF, U+20A0-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF' });
       for (const [family, url, desc] of look?.fonts ?? []) await loadFont(family, url, desc);
       if (typo) await loadTypeface(typo);
+      if (subType) await loadTypeface(subType);
       const aspect = width / height;
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFShadowMap;
       const stage = new Stage({ renderer, width, height, bloom: { strength: 0.16, radius: 0.5, threshold: 1.0 } });
 
+      // Dünyalar önce kurulur: aynı dünyada geçen sahneler onu paylaşır (kurulumu pahalıdır). Açıklık bütün o sahnelerin yerine göre açılır.
+      const worlds = new Map(), worldKey = (w) => (typeof w === 'function' ? w : JSON.stringify(w)), feet = new Map();
+      for (const C of parts) if (C.world) { const k = worldKey(C.world), z = footprint(C, aspect), e = worlds.get(k) ?? { spec: C.world, actors: [], cameras: [] }; e.actors.push(...z.actors); e.cameras.push(...z.cameras); worlds.set(k, e); }
+      for (const e of worlds.values()) {
+        const ctx = { renderer, width, height, aspect, stage: { actors: e.actors, cameras: e.cameras } };
+        e.W = prepareWorld(typeof e.spec === 'function' ? await e.spec(ctx) : createWorld(e.spec, ctx), ctx);
+        Object.assign(e.W.zone, { actors: e.actors, cameras: e.cameras });
+      }
+
       // Her sahnenin kendi dekoru ve kendi oyuncu kopyaları vardır: geçişte iki sahne aynı karede çizilebilir.
       for (const [index, C] of parts.entries()) {
-        const set = createSet(C.set, { aspect });
+        const W = C.world ? worlds.get(worldKey(C.world)).W : null, crew = W ? new THREE.Group() : null;
+        const set = W ? { scene: W.scene, stage: crew, world: W.raw, sun: W.raw.sun ?? null, style: null, heightAt: W.ground, update() {} } : createSet(C.set, { aspect });
+        if (W) { W.stage.add(crew); (W.crews ??= []).push(crew); C.ground = W.flat ? null : W.ground; }
         const chars = {}, heights = {};
+        C.radii = {}; // kadraj: grubun gerçek yatay kaplamı
         for (const n of C.names) {
           const c = C.actors[n];
-          chars[n] = c.isProp ? createProp({ ...c.spec, aspect }) : c.spec.kind === 'model' ? await createModelActor(c.spec) : createCharacter({ ...c.spec, aspect });
+          chars[n] = c.isProp ? createProp({ ...c.spec, aspect }) : c.spec.actor ? customActor(n, await c.spec.actor({ renderer, width, height, aspect, name: n, spec: c.spec })) : c.spec.kind === 'model' ? await createModelActor(c.spec) : createCharacter({ ...c.spec, aspect });
           if (set.style) restyle(chars[n].root, set.style, aspect); // oyuncular setin çizim diline bürünür
-          heights[n] = chars[n].height;
-          set.scene.add(chars[n].root);
+          heights[n] = chars[n].height; C.radii[n] = halfWidth(chars[n]);
+          chars[n].root.userData.actor = n; // vithree lint oyuncuyu sahnede bununla bulur (çizimi etkilemez)
+          if (W) { // dünyada her oyuncu bir "ayak" grubunun içindedir: grup onu zemine oturtur ve eğime yatırır
+            const f = new THREE.Group(); f.matrixAutoUpdate = false; f.add(W.dress(chars[n].root)); f.userData.blob = W.contact(C.radii[n]); f.add(f.userData.blob); crew.add(f); feet.set(chars[n], f);
+          } else set.scene.add(chars[n].root);
         }
         const extra = await spec.setup?.({ scene: set.scene, set, chars, renderer, screenplay: C, index });
         C.heights = heights; // bakışın baş eğimi için boylar
-        C.radii = Object.fromEntries(C.names.map((n) => [n, halfWidth(chars[n])])); // kadraj: grubun gerçek yatay kaplamı
         // cam: bu çekimin o karedeki kamerası — kameraya konuşan oyuncu onu izler (geçişte her çekim kendi kamerasıyla çizilir).
         // Dört ayaklının taşıdığı eşya: hayvanın o karedeki gerçek ağız ya da sırt noktasına oturur ve ona sığacak kadar küçülür
         // (kadroda `scale` yazılıysa boyuna dokunulmaz). Bunun için önce taşıyanlar, sonra taşınan eşyalar uygulanır.
         const hand = (n, ref) => {
           const A = chars[ref.by].anchor?.(ref.mode);
           if (!A) return null;
+          if (W) { W.toLocal(_v.set(A.x, A.y, A.z)); A.x = _v.x; A.y = _v.y; A.z = _v.z; if (A.size) A.size /= W.unit; }
           const pr = chars[n], fit = C.actors[n].spec.scale != null ? 1 : Math.min(1, A.size / pr.size), f = ref.mode === 'back' ? 0 : pr.size * fit * 0.16;
           return { x: A.x + Math.sin(A.rotY) * f, y: A.y - (ref.mode === 'back' ? 0 : pr.grip * fit), z: A.z + Math.cos(A.rotY) * f, s: fit, rotY: A.rotY };
         };
+        const applyWorld = (t, cam) => {
+          const frames = {}, late = [];
+          for (const n of C.names) {
+            const p = poseOf(C, n, t, bpm, cam);
+            if (C.actors[n].isProp) { late.push([n, p]); continue; }
+            // Zemine oturt; iki ayaklı eğime kısmen, dört ayaklı tam yatar.
+            const quad = QUAD_KINDS.includes(C.actors[n].spec.kind) || chars[n].quad, F = (frames[n] = { x: p.x, z: p.z, g: W.ground(p.x, p.z), q: new THREE.Quaternion().setFromUnitVectors(UP, W.normal(p.x, p.z, _v)) });
+            if (!quad) F.q.slerp(IDENT, 0.4);
+            seat(feet.get(chars[n]), p.x, F.g, p.z, F.q);
+            shade(feet.get(chars[n]), p, p.y);
+            chars[n].apply(p);
+          }
+          W.stage.updateMatrixWorld(true);
+          // Eşyalar: elde, taşıyanın zeminine ve eğimine göre; yerde, kendi altındaki zemine göre.
+          const spot = (holder, v) => { const F = holder && frames[holder]; if (!F) return { x: v.x, y: v.y + W.ground(v.x, v.z), z: v.z, s: 1 }; _v.set(v.x - F.x, v.y, v.z - F.z).applyQuaternion(F.q); return { x: _v.x + F.x, y: _v.y + F.g, z: _v.z + F.z, s: 1 }; };
+          for (const [n, p] of late) {
+            const g = p.rig, c = p.carry, q = new THREE.Quaternion();
+            let P1 = spot(null, p);
+            if (g) {
+              const b = c?.to && hand(n, c.to), P0 = (c?.from && hand(n, c.from)) || spot(g.from, g.at);
+              P1 = b || spot(g.to, g.end);
+              p.x = lerp(P0.x, P1.x, g.k); p.z = lerp(P0.z, P1.z, g.k); p.y = lerp(P0.y, P1.y, g.k) + g.lift; p.scale = lerp(P0.s, P1.s, g.k);
+              if (b) p.rotY = b.rotY;
+              q.copy(frames[g.from]?.q ?? W.quat(g.at.x, g.at.z)).slerp(frames[g.to]?.q ?? W.quat(g.end.x, g.end.z), g.k);
+            } else { p.y = P1.y; q.copy(W.quat(p.x, p.z)); }
+            seat(feet.get(chars[n]), p.x, p.y, p.z, q); shade(feet.get(chars[n]), p, p.y - W.ground(p.x, p.z)); p.y = 0;
+            chars[n].apply(p);
+          }
+          extra?.update?.(t);
+        };
         const apply = (t, cam) => {
+          if (W) { applyWorld(t, cam); return; }
           set.update(t);
           const late = [];
           for (const n of C.names) { const p = poseOf(C, n, t, bpm, cam); if (p.carry) late.push([n, p]); else chars[n].apply(p); }
@@ -1230,37 +1397,54 @@ export function film(spec) {
           extra?.update?.(t);
         };
         C.shots.forEach((s, k) => {
-          // Çekim başında yerde duran (elde olmayan, görünür) eşyalar adsız grup çekimlerinde kadraja dahildir.
-          const last = (list, key) => list.filter((e) => e[key] <= s.t + 1e-6).at(-1);
-          const loose = C.names.filter((n) => {
-            const a = C.actors[n];
-            if (!a.isProp) return false;
-            const vis = last(a.vis.map(([t, v]) => ({ t, v })), 't'), att = last(a.attach, 't');
-            return (vis ? vis.v : 1) > 0 && !(att && att.to);
-          });
-          // Çekim başında görünen ya da çekim sırasında sahneye giren oyuncular kadraja girer.
-          const people = C.names.filter((n) => {
-            const a = C.actors[n];
-            if (a.isProp) return false;
-            const v0 = last(a.vis.map(([t, v]) => ({ t, v })), 't');
-            return (v0 ? v0.v : 1) > 0 || a.vis.some(([t, v]) => v > 0 && t > s.t && t < s.t1);
-          });
-          const shot = { ...parseShot(s.spec, people.length ? [...people, ...loose] : C.names), t: s.t, t1: s.t1 };
-          const camera = new THREE.PerspectiveCamera(shot.fov, aspect, 0.1, 1000);
+          const shot = shotOf(C, s);
+          s.frame = { type: shot.type ?? 'full', on: shot.on }; // vithree lint: çekimin türü ve kadrajdakiler
+          if (W) shot.fix = clearShot(shot, C, W, heights, aspect);
+          const camera = new THREE.PerspectiveCamera(shot.fov, aspect, W ? W.near : 0.1, W ? W.far : 1000);
+          if (W) {
+            // Kare hazırlığı: kamera (yerel → dünya), oyuncular, dünyanın kendi güncellemesi. Dünyanın durumu kameraya bağlıdır; geçişte iki
+            // çekim aynı dünyayı çizerken her çizimden önce o çekimin hâline dönülür (aşağıda scene.onBeforeRender).
+            camera.userData.prepare = (t) => {
+              camera.userData.t = t; W.live = camera; W.busy = true;
+              for (const g of W.crews) g.visible = g === crew;
+              aimCamera(camera, shot, C, heights, t, aspect);
+              W.toWorld(camera.position); camera.updateMatrixWorld();
+              apply(t, camera.userData.eye);
+              W.setExposure(shot.exposure ?? W.exposure ?? 1);
+              const on = shot.on.filter((n) => C.actors[n]).map((n) => locate(C.actors[n], t)), at = { x: 0, z: 0 };
+              for (const p of on) { at.x += p.x / on.length; at.z += p.z / on.length; }
+              W.update(t, camera, at);
+              W.busy = false;
+            };
+            (W.shots ??= []).push([shot, camera]);
+          }
           const via = k === 0 ? C.via : s.via;
-          stage.add({ scene: set.scene, camera, update: (ctx) => { const t = ctx.globalFrame / fps; aimCamera(camera, shot, C, heights, t, aspect); apply(t, camera.userData.eye);
+          stage.add({ scene: set.scene, camera, update: (ctx) => { const t = ctx.globalFrame / fps; if (W) camera.userData.prepare(t); else { aimCamera(camera, shot, C, heights, t, aspect); apply(t, camera.userData.eye); }
             // "dof": yakın ve omuz üstü çekimlerde odak oyuncuda kalır, arka plan yumuşar; geniş çekimler net kalır.
-            const k = spec.dof === true ? 1 : +spec.dof || 0, fd = camera.userData.focus;
+            const k = spec.dof === true ? 1 : +spec.dof || 0, fd = camera.userData.focus * (W ? W.unit : 1);
             stage.fx.dof = k && camera.userData.tight ? { focus: fd, range: fd * 1.5, max: 9 * k } : null; } },
             { from: Math.round(s.t * fps), duration: Math.round((s.t1 - s.t) * fps), transition: via ? { type: via, frames: Math.round(fps * 0.7) } : null });
         });
+      }
+
+      for (const { W } of worlds.values()) {
+        const before = W.scene.onBeforeRender;
+        W.scene.onBeforeRender = (r, sc, cam, ...rest) => {
+          if (!W.busy && cam.userData.prepare && W.live !== cam) { cam.userData.prepare(cam.userData.t); sc.updateMatrixWorld(); }
+          W.trample(); before?.call(sc, r, sc, cam, ...rest);
+        };
+        if (W.exposure != null) continue;
+        // Otomatik pozlama: her çekimin ortasında bir kez ölçülür. Komşu çekimler arasında göz kırpan parlaklık olmasın diye ortalamaya çekilir.
+        const E = W.shots.map(([shot, camera]) => { camera.userData.prepare(lerp(shot.t, shot.t1, 0.5)); return W.meter(renderer, camera); }), G = Math.exp(E.reduce((s, e) => s + Math.log(e), 0) / E.length);
+        W.shots.forEach(([shot], i) => { shot.exposure = Math.min(E[i], G * 1.2); });
+        W.live = null;
       }
 
       await patternsReady(); // SVG ve ikon desenleri çizilmeden ilk kare alınmaz
       const overlay = createOverlay(aspect);
       stage.overlay = overlay;
       stage.paint = look?.paint ?? null;
-      if (look?.fx?.tone === 'neutral' || (D && !look)) renderer.toneMapping = THREE.NeutralToneMapping; // düz renkli diller: palet olduğu gibi kalsın
+      if (look?.fx?.tone === 'neutral' || (D && !look && !parts[0].world)) renderer.toneMapping = THREE.NeutralToneMapping; // düz renkli diller: palet olduğu gibi kalsın
       // Tasarımda başlık paletten renk ve tohumdan yazı tipi alır.
       const DT = D && D.place !== 'world' ? { color: D.palette.dark ? '#ffffff' : D.ink, ink: D.palette.dark ? D.ink : D.cast[0].color } : null;
       const TS = { font: '900 240px Inter', color: '#ffffff', ink: '#2b1b3a', spacing: 0.03, intensity: 0.98, ...DT, ...look?.title, ...(typo && { font: typo.title(240), spacing: typo.spacing }) }, SS = { font: '700 80px Inter', color: '#ffffff', ink: '#2b1b3a', ...DT, ...look?.sub, ...(typo && { font: typo.text(80) }) };
@@ -1325,7 +1509,7 @@ export function film(spec) {
       }
       if (spec.subtitles !== false) {
         const lines = parts.flatMap((C) => C.subtitles).map((s) => ({ from: Math.round(s.t0 * fps), to: Math.round(s.t1 * fps), text: s.text, speaker: s.speaker, color: s.color, italic: s.italic, textColor: s.textColor }));
-        const subs = new Subtitles(lines, { aspect, height: 0.3 * narrow, y: aspect < 1 ? -0.62 : -0.76, style: typo ? { ...look?.subtitle, font: typo.text(60) } : look?.subtitle });
+        const subs = new Subtitles(lines, { aspect, height: 0.3 * narrow, y: aspect < 1 ? -0.62 : -0.76, style: typo ? { ...look?.subtitle, font: typo.text(60) } : look?.subtitle, ...SO, ...(subType && { font: subType.text(60) }) });
         overlay.add(subs, (ctx) => subs.update(ctx));
       }
 

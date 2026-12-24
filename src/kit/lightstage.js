@@ -427,7 +427,7 @@ export function createLightStage({
  * Gerçek cam: iletim (transmission), kalınlık, kırılma indisi, renk soğurması ve (three.js sürümü destekliyorsa) dağılma.
  * Çift yüzlüdür: arka yüzler iletim tamponuna da çizilir, kalın camın iç yansımalarını verir.
  */
-export function glassMaterial({ color = '#ffffff', ior = 1.52, thickness = 0.004, roughness = 0, dispersion = 0, tint = null, tintDistance = 0.05, inner = 1, side = THREE.DoubleSide, ...rest } = {}) {
+export function glassMaterial({ color = '#ffffff', ior = 1.52, thickness = 0.004, roughness = 0, dispersion = 0, tint = null, tintDistance = 0.05, inner = 1, edge = 0, side = THREE.DoubleSide, ...rest } = {}) {
   const m = new THREE.MeshPhysicalMaterial({
     color, metalness: 0, roughness, transmission: 1, ior, thickness, specularIntensity: 1, side,
     attenuationColor: tint ?? '#ffffff', attenuationDistance: tint ? tintDistance : 1e12, ...rest,
@@ -439,8 +439,11 @@ export function glassMaterial({ color = '#ffffff', ior = 1.52, thickness = 0.004
     // açısında camın içi softbox'ı tam yansıtır (gerçekte orada sıvı, kapak ya da zemin görünürdü) ve pahta, tabanda bembeyaz şeritler
     // çıkar. Arka yüz çiziminde three.js sarımı çevirir, gl_FrontFacing orada da doğrudur: ayırt eden FLIP_SIDED tanımıdır.
     if (inner !== 1) shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n#ifdef FLIP_SIDED\n  reflectedLight.indirectSpecular *= ${inner.toFixed(4)}; reflectedLight.directSpecular *= ${inner.toFixed(4)};\n#endif\n`);
+    // edge > 0: koyu alan kenarı. Aydınlık fonda camın kenarına siyah kartlar yansır; ekran uzayındaki iletim bunu bilmez, cam beyazda erir.
+    // Sıyırma açısında geçen ışık bu kadar kısılır (yüz karşıdan bakınca berrak kalır).
+    if (edge > 0) shader.fragmentShader = shader.fragmentShader.replace('#include <transmission_fragment>', `#include <transmission_fragment>\n  totalDiffuse *= 1.0 - ${edge.toFixed(4)} * pow(1.0 - clamp(abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0), 2.2);\n`);
   };
-  m.customProgramCacheKey = () => (inner !== 1 ? `lightstage-glass-inner${inner.toFixed(4)}` : 'lightstage-glass');
+  m.customProgramCacheKey = () => (inner !== 1 ? `lightstage-glass-inner${inner.toFixed(4)}` : 'lightstage-glass') + (edge > 0 ? `-edge${edge.toFixed(4)}` : '');
   return m;
 }
 
@@ -1104,6 +1107,83 @@ export function createSplash({ seed = 5, radius = 0.016, height = 0.013, duratio
     /** Zemin halkası: createLightStage().update(camera, { ripples: [splash.ripple(tau)] }). */
     ripple: (tau, strength = 1) => [group.position.x, group.position.z, tau, strength],
   };
+}
+
+// ─────────────────────────────────────────── Püskürtme sisi ───────────────────────────────────────────
+
+/**
+ * Bir püskürtücüden çıkan ince sis: arkadan aydınlanan yumuşak bulut (dönen, gürültüyle yenmiş lekeler) ve içinde parlayan ince damlalar.
+ * Benzetim yok: her tanenin yolu, çıktığı andan beri geçen sürenin kapalı biçimli işlevidir (havanın sürtünmesiyle üstel yavaşlama,
+ * hafif türbülans, çok az düşme). update(t) saf: t < 0 → sis yok.
+ *   origin, dir: ağzın yeri ve yönü · length: sisin ulaştığı uzaklık (m) · spread: koninin yarı açısının tanjantı · duration: püskürtme
+ *   süresi (sn) · color: ışığın rengi · puffs, drops: leke ve damla sayısı · cover: sisin ardını örtme payı
+ *   (0.55 koyu fonda ışıyan sis; 1 ve koyuca bir renk: aydınlık fonda gölgeli sis) · height: kare yüksekliği (px).
+ */
+export function createMist({ seed = 4, origin = [0, 0, 0], dir = [0, 0, 1], length = 0.11, spread = 0.24, duration = 0.55, color = '#ffffff', puffs = 110, drops = 2600, cover = 0.55, height = 1080 } = {}) {
+  const rng = mulberry32(seed), W = new THREE.Vector3(...dir).normalize(), A = new THREE.Vector3(0, 1, 0).cross(W).normalize(), B = new THREE.Vector3().crossVectors(W, A);
+  const U = { uT: { value: -1 }, uO: { value: new THREE.Vector3(...origin) }, uW: { value: W }, uA: { value: A }, uB: { value: B }, uShape: { value: new THREE.Vector3(length, spread, duration) }, uColor: { value: col(color) }, uGain: { value: 1 }, uCover: { value: cover }, uPx: { value: height / 1080 } };
+  // s: çıkış anı, hız payı, eksenden uzaklık, eksen çevresindeki açı · q: rastgeleler. Döner: xyz yer, w: çıktığından beri geçen süre.
+  const PATH = /* glsl */ `
+    uniform float uT, uGain, uPx; uniform vec3 uO, uW, uA, uB, uShape;
+    attribute vec4 aS, aQ;
+    vec4 mistAt(out float along) {
+      float age = uT - aS.x * uShape.z;
+      along = uShape.x * (0.3 + 0.7 * aS.y) * (1.0 - exp(-3.4 * max(age, 0.0)));
+      float r = along * uShape.y * aS.z, th = 6.2831853 * aS.w, k = along / uShape.x, a = max(age, 0.0);
+      vec3 p = uO + uW * along + (uA * cos(th) + uB * sin(th)) * r;
+      p += uShape.x * k * (0.045 + 0.05 * a) * vec3(sin(a * 1.7 + 6.28 * aQ.x + k * 7.0), 0.8 * sin(a * 1.3 + 6.28 * aQ.y + k * 9.0), cos(a * 1.5 + 6.28 * aQ.z + k * 6.0));
+      p.y -= uShape.x * 0.05 * a * a * (0.3 + aQ.w);
+      return vec4(p, age);
+    }`;
+  const attrs = (geo, n, tight) => {
+    const s = new Float32Array(n * 4), q = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) { s.set([rng(), Math.pow(rng(), 0.7), Math.pow(rng(), tight), rng()], i * 4); q.set([rng(), rng(), rng(), rng()], i * 4); }
+    const A4 = geo.isInstancedBufferGeometry ? THREE.InstancedBufferAttribute : THREE.BufferAttribute;
+    geo.setAttribute('aS', new A4(s, 4)); geo.setAttribute('aQ', new A4(q, 4));
+  };
+  const blend = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor };
+  // Bulut: kameraya bakan kareler. Yayıldıkça büyür ve seyrelir.
+  const quad = new THREE.PlaneGeometry(2, 2), pg = new THREE.InstancedBufferGeometry();
+  pg.index = quad.index; pg.setAttribute('position', quad.attributes.position); pg.setAttribute('uv', quad.attributes.uv); pg.instanceCount = puffs;
+  attrs(pg, puffs, 0.8);
+  const cloud = new THREE.Mesh(pg, new THREE.ShaderMaterial({
+    uniforms: U, ...blend,
+    vertexShader: /* glsl */ `${PATH} varying vec2 vP; varying float vK; varying vec3 vR;
+      void main() {
+        float along; vec4 m = mistAt(along); float k = along / uShape.x, size = uShape.x * (0.02 + 0.2 * k * (0.55 + 0.6 * aQ.w)), ang = 6.28 * aQ.x + (aQ.y - 0.5) * m.w;
+        vec4 mv = modelViewMatrix * vec4(m.xyz, 1.0);
+        mv.xy += mat2(cos(ang), sin(ang), -sin(ang), cos(ang)) * position.xy * size;
+        gl_Position = projectionMatrix * mv;
+        vP = position.xy; vR = vec3(aQ.xy * 40.0, m.w);
+        vK = m.w > 0.0 ? smoothstep(0.0, 0.06, m.w) * exp(-1.15 * m.w) * mix(0.5, 0.17, smoothstep(0.0, 0.7, k)) : 0.0;
+      }`,
+    fragmentShader: /* glsl */ `uniform vec3 uColor; uniform float uGain, uCover; varying vec2 vP; varying float vK; varying vec3 vR; ${NOISE}
+      void main() {
+        float r = dot(vP, vP); if (r > 1.0 || vK <= 0.001) discard;
+        float n = lsFbm(vP * 1.7 + vR.xy + vec2(0.25 * vR.z, 0.0)), a = vK * pow(1.0 - r, 1.6) * smoothstep(0.28, 0.78, n);
+        gl_FragColor = vec4(uColor * a * uGain, a * uCover);
+      }`,
+  }));
+  // Damlalar: ışığı yakalayan ince noktalar; birkaçı iri.
+  const dg = new THREE.BufferGeometry();
+  dg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(drops * 3), 3));
+  attrs(dg, drops, 0.6);
+  const fine = new THREE.Points(dg, new THREE.ShaderMaterial({
+    uniforms: U, ...blend, ...(cover < 1 ? { blendDst: THREE.OneFactor } : {}),
+    vertexShader: /* glsl */ `${PATH} varying float vA;
+      void main() {
+        float along; vec4 m = mistAt(along); float big = pow(aQ.z, 9.0), tw = 0.45 + 0.55 * sin(m.w * (3.0 + 5.0 * aQ.y) + 6.28 * aQ.x);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(m.xyz, 1.0);
+        gl_PointSize = max(1.0, (1.5 + 2.6 * big) * uPx) ;
+        vA = m.w > 0.0 ? smoothstep(0.0, 0.03, m.w) * exp(-1.3 * m.w) * (0.25 + 0.75 * tw * tw) * (0.35 + 1.3 * big) : 0.0;
+      }`,
+    fragmentShader: /* glsl */ `uniform vec3 uColor; uniform float uGain; varying float vA; void main() { float r = length(gl_PointCoord - 0.5) * 2.0, a = vA * exp(-r * r * 2.0); if (a <= 0.001) discard; gl_FragColor = vec4(uColor * a * uGain * 1.5, ${cover < 1 ? '0.0' : 'a'}); }`,
+  }));
+  cloud.renderOrder = 45; fine.renderOrder = 46;
+  const group = new THREE.Group();
+  for (const m of [cloud, fine]) { m.frustumCulled = false; group.add(m); }
+  group.visible = false;
+  return { group, update(t, { gain = 1 } = {}) { group.visible = t > 0 && t < duration + 6; U.uT.value = t; U.uGain.value = gain; } };
 }
 
 // ─────────────────────────────────────────── Işıkta toz ───────────────────────────────────────────

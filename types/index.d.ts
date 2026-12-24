@@ -31,6 +31,8 @@ export interface AudioFrame {
 export interface RenderedAudio {
   buffer: AudioBuffer;
   bandCount: number;
+  /** Every spoken line, in order. */
+  lines: { id: string; speaker: string; text: string; start: number; end: number; recorded: boolean }[];
   /** The analysis of one frame (clamped to the film's length). */
   at(frame: number): AudioFrame;
 }
@@ -83,6 +85,47 @@ export interface CompositionInstance {
   dispose?(): void;
 }
 
+export type AudioGraph = (ctx: OfflineAudioContext, info: AudioInfo) => void | Promise<void>;
+/** A sound file in a composition's `audio` list. */
+export interface AudioClip {
+  /** A file in `films/sfx`, `films/music`, `films/assets` or `compositions`, or a URL (`import url from './x.mp3?url'`). */
+  file: string;
+  /** Start, in seconds. Default 0. */
+  at?: number;
+  /** Volume factor. Default 1. */
+  gain?: number;
+  fadeIn?: number;
+  fadeOut?: number;
+  /** Repeats until the end of the film, or for `duration`. */
+  loop?: boolean;
+  /** Seconds to skip at the start of the file. */
+  offset?: number;
+  /** Seconds to play. */
+  duration?: number;
+  /** `music` steps back while a `voice` clip plays. Default `music` for a loop, else `sfx`. */
+  role?: 'music' | 'voice' | 'sfx';
+  /** `music`: its level under a voice, 0…1. Default 0.35. */
+  duck?: number;
+  /** `voice`: name and words, for `vithree audio --report`. */
+  id?: string;
+  text?: string;
+}
+
+/** Tuning of automatic exposure. Every field is optional. */
+export interface AutoExposure {
+  auto?: boolean;
+  /** Mean brightness to aim for, 0…1. Default 0.42. */
+  target?: number;
+  /** Smallest gain. Default 0.25. */
+  min?: number;
+  /** Largest gain. Default 2; 1 only ever darkens. */
+  max?: number;
+  /** How quickly exposure may change. Default 1 (measured once a second). */
+  speed?: number;
+}
+/** `'auto'`, a fixed gain (1 changes nothing), or a tuned auto exposure. */
+export type Exposure = 'auto' | number | AutoExposure;
+
 /** A video: its size, length and the code that draws a frame. */
 export interface Composition {
   /** Name used by the studio and the CLI (`npm run render <id>`). */
@@ -93,10 +136,12 @@ export interface Composition {
   durationInFrames: number;
   /** Enables `ctx.beat` and `ctx.bar`. */
   bpm?: number;
+  /** Brightness of the picture. Off by default. Works with a `Stage`, or with any `renderer.toneMapping`. */
+  exposure?: Exposure;
   /** Normalisation target of the soundtrack, 0…1. Default 0.89. */
   peak?: number;
-  /** Builds a WebAudio graph. It is rendered offline, muxed into the mp4 and analysed for `ctx.audio`. */
-  audio?(ctx: OfflineAudioContext, info: AudioInfo): void | Promise<void>;
+  /** A function that builds a WebAudio graph, or a plain list of sound files. Rendered offline, muxed into the mp4 and analysed for `ctx.audio`. */
+  audio?: AudioGraph | readonly (AudioClip | AudioGraph)[];
   /** Builds the scene once. */
   setup(ctx: SetupContext): CompositionInstance | Promise<CompositionInstance>;
   /** Extra data may ride along (`film()` adds `screenplay`, `promo()` adds `promo`). */
@@ -367,6 +412,37 @@ export function loadFont(family: string, url: string, descriptors?: FontFaceDesc
 
 export type TextAlign = 'left' | 'center' | 'right';
 
+/** An outline around letters. Lengths are in em. */
+export interface TextStroke {
+  /** Default `'rgba(0, 0, 0, 0.85)'`. */
+  color?: string;
+  /** Default 0.09. */
+  width?: number;
+}
+/** A shadow under letters. Lengths are in em. */
+export interface TextShadow {
+  /** Default `'rgba(0, 0, 0, 0.6)'`. */
+  color?: string;
+  /** Default 0.14. */
+  blur?: number;
+  x?: number;
+  /** Default 0.05. */
+  y?: number;
+}
+/** A shape behind a text. Lengths are in em. */
+export interface TextBackdrop {
+  /** Default `'#000000'`. */
+  color?: string;
+  /** Default 0.55. */
+  opacity?: number;
+  /** Default 0.3. */
+  padding?: number;
+  /** Corner radius. Default: fully round for a pill, square for a band. */
+  radius?: number | null;
+  /** Default `'pill'`. */
+  shape?: 'pill' | 'band';
+}
+
 export interface TextOptions {
   /** A CSS font with a pixel size. Default `'900 160px Inter'`. */
   font?: string;
@@ -381,6 +457,12 @@ export interface TextOptions {
   align?: TextAlign;
   /** Draw on top of everything (no depth test). */
   hud?: boolean;
+  /** An outline: `true`, a colour or `{ color, width }`. */
+  stroke?: boolean | string | TextStroke;
+  /** A shadow: `true`, a colour or `{ color, blur, x, y }`. */
+  shadow?: boolean | string | TextShadow;
+  /** A pill or band behind the text: `true`, a colour or `{ color, opacity, padding, radius, shape }`. */
+  backdrop?: boolean | string | TextBackdrop;
   /**
    * Draw the text with the software rasteriser, so the same frame has the same pixels on every page load
    * (a GPU-accelerated canvas draws large glyphs as GPU paths, and their edges move by ±1-2 from load to load).
@@ -542,7 +624,14 @@ export interface RecordedOptions {
   lead?: number;
   file?: string;
   gain?: number;
+  /** Semitones, −12…12. Default 0. */
+  pitch?: number;
+  /** Speed; the line lasts `duration / tempo`. Default 1. */
+  tempo?: number;
 }
+
+/** Changes the pitch (semitones) and the speed of a mono recording. Deterministic; the result is `samples.length / tempo` long. */
+export function shiftVoice(samples: ArrayLike<number>, sampleRate: number, options?: { pitch?: number; tempo?: number }): Float32Array;
 
 /** The recorded counterpart of `speech()`: same interface, the sound comes from a file. */
 export function recorded(text: string, options: RecordedOptions): SpokenLine;
@@ -648,7 +737,30 @@ export interface SubtitleStyle {
   radius?: number;
 }
 
-export interface SubtitlesOptions {
+/** How subtitles look. With any of these set, long lines wrap and the box fits the frame. */
+export interface SubtitleLook {
+  /** The pill behind the text. Default `true`; without it the text gets a thin stroke and a soft shadow. */
+  box?: boolean;
+  /** The speaker's name before the line. Default `true`. */
+  speaker?: boolean;
+  /** Rows a line may wrap into, 1 to 4. Default 2. */
+  maxLines?: number;
+  /** 1 is the default size. */
+  size?: number;
+  /** Default `'bottom'`. A number is a height from −1 to 1. */
+  position?: 'bottom' | 'top' | 'middle' | number;
+  /** A CSS font with a pixel size. In `film()` also the name of a typeface. */
+  font?: string;
+  color?: string;
+  stroke?: boolean | string | TextStroke;
+  shadow?: boolean | string | TextShadow;
+  /** Colour of the pill. */
+  background?: string;
+  /** `true`, or a language code whose rules to use (`'tr'`). */
+  uppercase?: boolean | string;
+}
+
+export interface SubtitlesOptions extends SubtitleLook {
   aspect?: number;
   /** Vertical position, −1…1. Default −0.76. */
   y?: number;
@@ -662,6 +774,8 @@ export interface SubtitlesOptions {
 export type Subtitles = THREE.Mesh & {
   lines: readonly SubtitleLine[];
   current: SubtitleLine | null;
+  /** Does the line fit its box? Sizes in canvas pixels. */
+  layout(line: SubtitleLine): { fits: boolean; rows: string[]; width: number; max: number };
   update(ctx: { frame: number }): void;
 };
 /**
@@ -689,7 +803,7 @@ export function skyDome(options?: SkyDomeOptions): THREE.Mesh;
 /** Number of frequency bands in `ctx.audio.bands`. */
 export const BAND_COUNT: 32;
 /** Renders a composition's `audio` offline and analyses it. For tooling. */
-export function renderAudio(composition: Composition): Promise<RenderedAudio>;
+export function renderAudio(composition: Composition, options?: { stem?: 'music' | 'voice' | 'sfx' | null; raw?: boolean }): Promise<RenderedAudio>;
 /** AudioBuffer → 16-bit PCM WAV. */
 export function encodeWav(buffer: AudioBuffer): ArrayBuffer;
 /** Decodes an audio file (mp3, wav, m4a…) for use inside `audio(ctx)`. */

@@ -170,13 +170,20 @@ covers(() => stringList(film, 'ACTIONS'), () => at('screenplay', '$defs.action.o
 same('screenplay', () => /\^\(([^)]*)\)/.exec(at('screenplay', '$defs.shot.oneOf.0.pattern'))[1].split('|'), () => objectKeys(film, 'SHOTS'), 'SHOTS in src/kit/film.js — $defs.shot pattern');
 same('screenplay', '$defs.shot.oneOf.1.properties.type.enum', () => objectKeys(film, 'SHOTS'), 'SHOTS in src/kit/film.js');
 same('screenplay', () => props('screenplay', '$defs.step'), () => stringList(film, 'STEP_KEYS'), 'STEP_KEYS in src/kit/film.js — $defs.step.properties');
-same('screenplay', `${STEP}.sfx.enum`, () => stringList(film, 'STEP_SFX'), 'STEP_SFX in src/kit/film.js');
+for (const path of [`${STEP}.sfx.oneOf.0.enum`, '$defs.sound.properties.type.enum', `${SP}.sfx.items.properties.type.enum`]) same('screenplay', path, () => stringList(film, 'STEP_SFX'), 'STEP_SFX in src/kit/film.js');
+same('screenplay', () => Object.keys(at('screenplay', `${SP}.sfx.items.properties`)), () => stringList('src/kit/soundcues.js', 'SFX_KEYS'), 'SFX_KEYS in src/kit/soundcues.js — properties.sfx');
+same('screenplay', () => Object.keys(at('screenplay', `${SP}.music.oneOf.2.items.oneOf.1.properties`)), () => stringList('src/kit/soundcues.js', 'MUSIC_KEYS'), 'MUSIC_KEYS in src/kit/soundcues.js — the music list');
 same('screenplay', () => argOf('sound').anyOf[0].enum, () => objectKeys(film, 'CRIES'), 'CRIES in src/kit/film.js — the argument of the sound action');
+same('screenplay', () => Object.keys(at('screenplay', `${SP}.subtitles.oneOf.1`).properties), () => stringList('src/core/textlook.js', 'SUBTITLE_KEYS'), 'SUBTITLE_KEYS in src/core/textlook.js — properties.subtitles');
+same('screenplay', `${SP}.subtitles.oneOf.1.properties.position.oneOf.0.enum`, () => stringList('src/core/textlook.js', 'SUBTITLE_POSITIONS'), 'SUBTITLE_POSITIONS in src/core/textlook.js — properties.subtitles.position');
+same('screenplay', () => Object.keys(at('screenplay', `${SP}.exposure.oneOf.2`).properties), () => ['auto', ...objectKeys('src/core/exposure.js', 'DEFAULTS')], 'DEFAULTS in src/core/exposure.js — properties.exposure');
 same('screenplay', () => props('screenplay', `${SP}.narrator`), () => stringList(film, 'NARRATOR_KEYS'), 'NARRATOR_KEYS in src/kit/film.js — properties.narrator');
 same('screenplay', () => Object.keys(at('screenplay', `${STEP}.card.oneOf.1.properties`)), () => stringList(film, 'CARD_KEYS'), 'CARD_KEYS in src/kit/film.js — the card object');
 for (const path of [`${STEP}.via.enum`, '$defs.scene.properties.via.enum']) same('screenplay', path, () => objectKeys('src/core/stage.js', 'TYPES'), 'TYPES in src/core/stage.js');
 same('screenplay', `${SP}.music.oneOf.0.enum`, MUSIC, 'STYLES in src/kit/sound.js', { extra: ['false'] });
 same('screenplay', `${SP}.music.oneOf.1.properties.style.enum`, MUSIC, 'STYLES in src/kit/sound.js');
+same('screenplay', `${SP}.music.oneOf.2.items.oneOf.0.enum`, MUSIC, 'STYLES in src/kit/sound.js', { extra: ['false'] });
+same('screenplay', `${SP}.music.oneOf.2.items.oneOf.1.properties.style.enum`, MUSIC, 'STYLES in src/kit/sound.js', { extra: ['false'] });
 same('screenplay', '$defs.scene.properties.music.oneOf.0.enum', MUSIC, 'STYLES in src/kit/sound.js', { extra: ['false'] });
 same('screenplay', '$defs.scene.properties.music.oneOf.1.properties.style.enum', MUSIC, 'STYLES in src/kit/sound.js');
 same('screenplay', `${SP}.look.enum`, () => objectKeys('src/kit/looks.js', 'LOOKS'), 'LOOKS in src/kit/looks.js');
@@ -208,6 +215,7 @@ same('screenplay', '$defs.set.oneOf.1.allOf.0.then.properties.trees.items.enum',
 same('screenplay', `${SETO}.cover.items.enum`, () => [...objectKeys(decor, 'COVER'), ...objectKeys(decor, 'SHORE')], 'COVER and SHORE in src/kit/decor.js');
 same('screenplay', `${SETO}.climate.enum`, () => objectKeys(decor, 'CLIMATES'), 'CLIMATES in src/kit/decor.js');
 same('screenplay', `${SETO}.time.enum`, () => objectKeys(decor, 'SKY'), 'SKY in src/kit/decor.js');
+same('screenplay', `${SETO}.season.anyOf.0.enum`, () => objectKeys('src/kit/forest.js', 'SEASONS'), 'SEASONS in src/kit/forest.js');
 same('screenplay', `${SETO}.horizon.enum`, () => stringList(decor, /o\.horizon \?\? T\.pick\(\[/), 'the horizon list in worldPreset, src/kit/decor.js');
 // Reklam
 same('promo', `${SP}.template.anyOf.0.enum`, () => objectKeys(promo, 'TEMPLATES'), 'TEMPLATES in src/kit/promo.js');
@@ -221,10 +229,10 @@ same('promo', `${SP}.music.oneOf.1.properties.style.enum`, MUSIC, 'STYLES in src
 same('promo', `${SP}.brand.properties.typeface.examples`, TYPEFACES, 'TABLE in src/kit/typefaces.js');
 summary.push(`vocabularies  ${enums} lists checked against the source (${names} names)`);
 
-// (c) Kodun okuduğu üst düzey alanlar. `audio` ve `setup` işlevdir: yalnızca JavaScript'ten verilebilir.
+// (c) Kodun okuduğu üst düzey alanlar. `audio` ve `setup` işlevdir: yalnızca JavaScript'ten verilebilir (`world` de öyle).
 const reads = (text, v) => [...new Set([...text.matchAll(new RegExp(`(?<![.\\w$])${v}\\??\\.([A-Za-z_$][\\w$]*)`, 'g'))].map((m) => m[1]))];
 try {
-  const top = { screenplay: reads(bodyOf(film, 'film'), 'spec').filter((n) => !['audio', 'setup'].includes(n)) };
+  const top = { screenplay: reads(bodyOf(film, 'film'), 'spec').filter((n) => !['audio', 'setup', 'world'].includes(n)) };
   const pt = src(promo), tm = /export const TEMPLATES = \{/.exec(pt);
   top.promo = [...reads(bodyOf(promo, 'promo'), 'spec'), ...reads(pt.slice(tm.index, scanBalanced(pt, tm.index + tm[0].length - 1)), 's'), 'formats'];
   for (const k of ['screenplay', 'promo']) {

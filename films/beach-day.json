@@ -136,8 +136,7 @@
       ]
     },
     {
-      "shot": "two:bolt,sign",
-      "bolt": "fall",
+      "shot": "wide", "bolt": "fall",
       "shake": 0.6
     },
     {

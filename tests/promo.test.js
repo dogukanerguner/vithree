@@ -1,5 +1,5 @@
 // Promo (reklam) derleyicisi sınaması.
-import { promo, TEMPLATES, FORMATS } from 'vithree/kit';
+import { promo, TEMPLATES, FORMATS, PRODUCT_PARTS, PRODUCT_SPRAY } from 'vithree/kit';
 
 export function run() {
   const base = { id: 'p', template: 'product-launch', brand: { name: 'X' }, product: { kind: 'can' }, headline: 'HELLO', features: [{ title: 'A' }, { title: 'B' }], cta: { title: 'Go', button: 'Buy' }, music: { bpm: 120 } };
@@ -49,10 +49,18 @@ export function run() {
       errOf({ scenes: [{ type: 'detail', part: 'ice' }], product: { kind: 'tumbler', ice: 2, bubbles: true, condensation: true, fill: 0.5 } }), errOf({ template: 'product-launch', product: { kind: 'jar', cap: '#aabbcc' }, headline: 'A' })],
     errors: [errOf({ ...prem, stage: 'softbx' }, 40), errOf({ ...prem, stage: { floor: 'ice' } }, 40), errOf({ ...prem, stage: { lights: 3 } }, 44), errOf({ ...prem, features: undefined, product: undefined }, 44), errOf({ ...prem, details: [{ part: 'lid' }] }, 96), errOf({ ...prem, details: [{ title: 'A' }] }, 30),
       errOf({ scenes: [{ type: 'hero', title: 'A' }, { type: 'versus', rows }], stage: true, product: {} }, 58), errOf({ scenes: [{ type: 'hero', title: 'A' }, { type: 'splash' }], stage: false, product: {} }, 50), errOf({ scenes: [{ type: 'feature', title: 'A', callout: 'x', at: 'cap' }], product: { kind: 'perfume' } }, 40),
+      errOf({ ...prem, spray: true }, 71), errOf({ scenes: [{ type: 'spray' }], product: { kind: 'jar' } }, 66), errOf({ ...prem, product: { kind: 'lipstick', twist: 2 } }, 33), errOf({ ...prem, product: { kind: 'lipstick', shade: 'rouge!' } }, 33), errOf({ ...prem, product: { kind: 'earbuds', open: -1 } }, 32), errOf({ ...prem, product: { kind: 'coffee', steam: 'yes' } }, 33),
       errOf({ ...prem, product: { kind: 'perfume', cap: 'wood!' } }, 30), errOf({ ...prem, product: { kind: 'tumbler', ice: 9 } }, 30), errOf({ ...prem, product: { kind: 'perfume', fill: 2 } }, 30)],
   };
+  // Püskürtme sahnesi ve yeni ürün türleri: her türün kendi yerleri makroda ve her formatta kabul edilir.
+  const sp = mk({ template: 'premium', product: { kind: 'flacon' }, headline: 'V', spray: { title: 'S' } }), Z = sp.promo.blocks.find((x) => x.type === 'spray');
+  const kinds = {
+    spray: [sp.promo.blocks.map((x) => x.type).join(), onBeat(Z.hit), Z.t1 - Z.t0 >= Z.hit + 1.6, PRODUCT_SPRAY.join()],
+    parts: ['flacon', 'lipstick', 'serum', 'wine', 'coffee', 'earbuds'].flatMap((kind) => ['wide', 'square', 'portrait', 'reel'].map((format) => errOf({ format, scenes: PRODUCT_PARTS[kind].map((part) => ({ type: 'detail', part })), product: { kind } }))).filter(Boolean),
+    options: [{ kind: 'lipstick', shade: '#b3122d', twist: 0.8, cap: 'gold' }, { kind: 'serum', fill: 0.5, condensation: true }, { kind: 'wine', glass: false }, { kind: 'coffee', steam: false }, { kind: 'earbuds', open: 1, accent: '#7dffb0' }].map((product) => errOf({ stage: true, scenes: [{ type: 'hero', title: 'A' }], product })).filter(Boolean),
+  };
   return {
-    news, stage,
+    news, stage, kinds,
     types: b.map((x) => x.type),
     onBeat: b.every((x) => Math.abs((x.t1 - x.t0) / 0.5 - Math.round((x.t1 - x.t0) / 0.5)) < 1e-9),
     contiguous: b.every((x, i) => i === 0 || x.t0 === b[i - 1].t1),

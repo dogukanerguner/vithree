@@ -20,6 +20,8 @@ const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const hashStr = (s) => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
 
+const SYNTH = 3.2; // sentetik sesin kayıtlı repliklerle aynı yükseklikte duyulması için (ölçülerek)
+
 export function createBand(ctx, { seed = 404, reverb: wet = 0.4 } = {}) {
   const sr = ctx.sampleRate;
   const rng = mulberry32(seed);                              // kompozisyonların da kullandığı genel üreteç
@@ -58,7 +60,9 @@ export function createBand(ctx, { seed = 404, reverb: wet = 0.4 } = {}) {
   const musicLevel = G(1, speechDip);                          // diyalog sırasında kısılır; dosyadan müzik de buraya bağlanır
   const glue = comp(-24, 14, 2.2, 0.03, 0.25);
   const tone = filt('lowpass', 20000, 0.5);                    // tarzın genel rengi (lofi: koyu); normalde açık
-  tone.connect(glue); glue.connect(G(0.8, musicLevel));
+  const eqLow = filt('peaking', 210, 0.55, 0), eqHigh = filt('highshelf', 2600, 0.7, 0); // tarzın dengesi: alt orta ve üst (bkz. STYLES.eq)
+  const score = G(1, musicLevel);                              // yalnızca üretilen müzik (salonuyla birlikte): müzik listesinde dosyaya yer açarken kısılır
+  tone.connect(eqLow).connect(eqHigh).connect(glue); glue.connect(G(0.8, score));
   const trim = G(1, tone);                                     // tarzlar aynı `level` ile aynı yükseklikte duyulsun (autoScore ayarlar)
   const music = G(1, trim);
   const sc = G(1, music);                                      // kick ile çöken kanal: bas ve pedler
@@ -68,12 +72,13 @@ export function createBand(ctx, { seed = 404, reverb: wet = 0.4 } = {}) {
   const bassIn = G(1); bassIn.connect(drive); drive.connect(G(0.8, low)); // hafif doyma: küçük hoparlörde de duyulan armonikler
 
   // Replikler: alt kesim ve hafif sıkıştırma. Sentetik ses de kayıt da buradan geçer.
-  const voice = G(1);
+  const voice = G(1), synth = G(SYNTH, voice);                // synth: sentetik replikler; kısa damlalardan oluştukları için kayıtlardan alçak kalırlar, burada eşitlenir
   const voiceComp = comp(-26, 10, 3, 0.004, 0.14);
   voice.connect(filt('highpass', 95, 0.707)).connect(voiceComp); voiceComp.connect(G(0.62, stem('voice', master)));
   // Efektler: kuru ve yankılı yolların ikisi de sfx düzeyinden geçer.
-  const sfxBus = G(1, stem('sfx', master));
+  const sfxDuck = G(1, stem('sfx', master)), sfxBus = G(1, sfxDuck); // sfxDuck: söz sırasında efektler biraz geri çekilir (bkz. duckSfx)
   const fxDry = G(1, sfxBus);
+  let impactHall = null;
   const hits = stem('sfx', master);                            // impact: sfx düzeyinden bağımsız (eskiden olduğu gibi)
 
   // ── Gürültü ve yankı ──
@@ -91,7 +96,7 @@ export function createBand(ctx, { seed = 404, reverb: wet = 0.4 } = {}) {
     for (let k = 0; k < 7; k++) { const i = Math.floor(sr * (0.006 + rng() * 0.055)); d[i] += (rng() < 0.5 ? -1 : 1) * (0.5 - k * 0.05); }
   }
   const hall = (to) => { const cv = ctx.createConvolver(); cv.buffer = ir; cv.connect(filt('highpass', 280, 0.707)).connect(filt('lowpass', 8500, 0.5)).connect(G(wet, to)); return G(1, cv); };
-  const rev = hall(musicLevel);        // müziğin salonu: müzikle birlikte kısılır
+  const rev = hall(score);             // müziğin salonu: müzikle birlikte kısılır
   const fxWet = hall(sfxBus);          // efektlerin salonu
   voice.connect(G(0.1, hall(stem('voice', master))));
   // Gecikme (tempo bilinince kurulur: bkz. setTempo): sol noktalı sekizlik, sağ dörtlük, çapraz geri besleme.
@@ -107,6 +112,7 @@ export function createBand(ctx, { seed = 404, reverb: wet = 0.4 } = {}) {
 
   const osc = (type, f, t, dur, detune = 0) => { const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; o.detune.value = detune; o.start(t); o.stop(t + dur); return o; };
   const noise = (t, dur, buf = noiseBuf) => { const s = ctx.createBufferSource(); s.buffer = buf; s.loop = true; s.start(t, rng() * 1.5); s.stop(t + dur); return s; };
+  const TOP = sr * 0.42;                // bunun üstündeki kısmi sesler hiç kurulmaz: duyulmaz, üstelik osilatörün sınırına dayanır
   const env = (g, t, a, peak, d) => { g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); };
   // Kanal şeridi: enstrümanın sahnedeki yeri (pan), salon ve gecikme payı.
   const strip = (dest, p = 0, r = 0, d = 0) => { const g = G(1), pn = pan(p, dest); g.connect(pn); if (r) pn.connect(G(r, rev)); if (d) g.connect(G(d, delayIn)); return g; };
@@ -115,7 +121,8 @@ export function createBand(ctx, { seed = 404, reverb: wet = 0.4 } = {}) {
     lead: strip(music, 0.08, 0.3, 0.22), synth: strip(music, 0.45, 0.2, 0.2), horn: strip(music, -0.1, 0.55), spic: strip(music, 0, 0.4), riser: strip(music, 0, 0.5),
     snare: strip(drums, 0.04, 0.16), clap: strip(drums, -0.08, 0.3), hat: strip(drums, 0.4, 0.05), shaker: strip(drums, -0.5, 0.08), rim: strip(drums, 0.32, 0.2), tom: strip(drums, -0.2, 0.25), boom: strip(drums, 0, 0.5), crash: strip(drums, -0.15, 0.4),
   };
-  const fx = (p = 0, send = 0) => { const g = G(1), pn = pan(p, fxDry); g.connect(pn); if (send) pn.connect(G(send, fxWet)); return g; };
+  let fxGain = 1;                      // band.play'in verdiği çarpan: o çağrıda kurulan efektlere uygulanır
+  const fx = (p = 0, send = 0) => { const g = G(fxGain), pn = pan(p, fxDry); g.connect(pn); if (send) pn.connect(G(send, fxWet)); return g; };
   // Lofi: klavyenin perdesi bant gibi hafifçe dalgalanır (derinlik sent; autoScore açar).
   const wow = G(0); { const l = ctx.createOscillator(); l.frequency.value = 0.55; l.connect(wow); l.start(0); const l2 = ctx.createOscillator(); l2.frequency.value = 3.1; l2.connect(G(0.25, wow)); l2.start(0); }
 
@@ -189,7 +196,7 @@ export function createBand(ctx, { seed = 404, reverb: wet = 0.4 } = {}) {
   };
 
   const band = {
-    ctx, rng, buses: { master, music, drums, voice, sfx: sfxBus, musicLevel, reverb: rev },
+    ctx, rng, buses: { master, music, drums, voice, sfx: sfxBus, musicLevel, reverb: rev, score, synth },
     /** Müziğin yazılması renderAudio'ya bırakılır mı: replik ve vuruş yerleri belli olunca yazılır (bkz. flush). */
     deferred: Array.isArray(ctx.vithreeFlush), pending: [], speech: [], cues: [...(ctx.vithreeCues ?? [])], pump: 0.5,
     setTempo,
@@ -198,8 +205,8 @@ export function createBand(ctx, { seed = 404, reverb: wet = 0.4 } = {}) {
     marimba(t, m, vel = 1) {
       const f = hz(m), dec = clamp(0.3 + 90 / f, 0.32, 0.75), g = G(0, S.marimba); env(g, t, 0.003, 0.2 * vel, dec);
       osc('sine', f, t, dec + 0.1).connect(g);
-      const h = G(0, g); env(h, t, 0.002, 0.3, 0.1); osc('sine', f * 3.94, t, 0.15).connect(h);
-      const h2 = G(0, g); env(h2, t, 0.001, 0.12 * vel, 0.035); osc('sine', f * 9.2, t, 0.06).connect(h2);
+      const h = G(0, g); env(h, t, 0.002, 0.3, 0.1); if (f * 3.94 < TOP) osc('sine', f * 3.94, t, 0.15).connect(h);
+      const h2 = G(0, g); env(h2, t, 0.001, 0.12 * vel, 0.035); if (f * 9.2 < TOP) osc('sine', f * 9.2, t, 0.06).connect(h2);
       const c = G(0, S.marimba); env(c, t, 0.001, 0.035 * vel * vel, 0.012); noise(t, 0.03).connect(filt('bandpass', 2400, 0.8)).connect(c);
     },
     /** Çan (glockenspiel): uyumsuz kısmiler ayrı ayrı söner; iki hafif akortsuz temel ses parıltı verir. Nota perdesine göre sahneye yayılır. */
@@ -207,9 +214,9 @@ export function createBand(ctx, { seed = 404, reverb: wet = 0.4 } = {}) {
       const f = hz(m), p = pan((((m * 5) % 12) / 11 - 0.5) * 0.9), g = G(0, p); p.connect(dest);
       env(g, t, 0.002, 0.1 * vel, 1.3);
       osc('sine', f, t, 1.5, -3).connect(G(0.55, g)); osc('sine', f, t, 1.5, 4).connect(G(0.55, g));
-      const a = G(0, g); env(a, t, 0.002, 0.32, 0.8); osc('sine', f * 2.76, t, 0.9).connect(a);
-      const b = G(0, g); env(b, t, 0.001, 0.14 * vel, 0.35); osc('sine', f * 5.4, t, 0.4).connect(b);
-      const c = G(0, g); env(c, t, 0.001, 0.05 * vel, 0.12); osc('sine', f * 8.93, t, 0.15).connect(c);
+      const a = G(0, g); env(a, t, 0.002, 0.32, 0.8); if (f * 2.76 < TOP) osc('sine', f * 2.76, t, 0.9).connect(a);
+      const b = G(0, g); env(b, t, 0.001, 0.14 * vel, 0.35); if (f * 5.4 < TOP) osc('sine', f * 5.4, t, 0.4).connect(b);
+      const c = G(0, g); env(c, t, 0.001, 0.05 * vel, 0.12); if (f * 8.93 < TOP) osc('sine', f * 8.93, t, 0.15).connect(c);
     },
     /** Pizzicato: çekilen tel (Karplus–Strong) ve altında kısa bir gövde. */
     pizz(t, m, vel = 1) {
@@ -226,7 +233,7 @@ export function createBand(ctx, { seed = 404, reverb: wet = 0.4 } = {}) {
       mi.gain.setValueAtTime(f * (1 + 2.6 * vel), t); mi.gain.setTargetAtTime(f * 0.45, t, 0.3);
       mod.connect(mi).connect(c.frequency); wow.connect(c.detune); wow.connect(mod.detune);
       c.connect(g);
-      const tg = G(0, g); env(tg, t, 0.001, 0.45 * vel, 0.09); const tc = osc('sine', f * 2, t, 0.1), tm = osc('sine', f * 14, t, 0.1); tm.connect(G(f * 1.5, tc.frequency)); tc.connect(tg);
+      const tg = G(0, g); env(tg, t, 0.001, 0.45 * vel, 0.09); const tc = osc('sine', f * 2, t, 0.1), tm = osc('sine', Math.min(f * 14, TOP), t, 0.1); tm.connect(G(f * 1.5, tc.frequency)); tc.connect(tg);
     },
     /** Solo ses: kare + testere, vuruşla açılıp oturan süzgeç ve gecikmeli vibrato. */
     lead(t, m, dur, vel = 1) {
@@ -351,9 +358,16 @@ export function createBand(ctx, { seed = 404, reverb: wet = 0.4 } = {}) {
         const o = osc('sine', f * k, t, 0.12); o.frequency.setValueAtTime(f * k * 0.5, t); o.frequency.exponentialRampToValueAtTime(f * k * 1.6, t + 0.05); const g = G(0, out); env(g, t, 0.002, 0.25 * vel, 0.08); o.connect(g);
         const n = G(0, out); env(n, t, 0.0005, 0.09 * vel, 0.014); noise(t, 0.03).connect(filt('bandpass', f * 3 * k, 0.9)).connect(n); // dudak patlaması
       },
+      /** El çırpma: davuldaki alkışın kuru ve yakın hali (müzik kanalından bağımsız). */
+      clap(t, vel = 1) {
+        const g = G(0, fx((vr() - 0.5) * 0.2, 0.2)); g.gain.setValueAtTime(0.0001, t);
+        let dt = 0; for (const v of [0.5, 0.35, 0.6]) { g.gain.linearRampToValueAtTime(v * vel, t + dt + 0.001); g.gain.exponentialRampToValueAtTime(0.05 * vel, t + dt + 0.008); dt += 0.008 + vr() * 0.005; }
+        g.gain.exponentialRampToValueAtTime(0.0001, t + dt + 0.12);
+        noise(t, 0.25).connect(filt('bandpass', 1350 * vary(0.12), 0.9)).connect(filt('highpass', 550, 0.7)).connect(g);
+      },
       /** Hışırtı: t1'e doğru büyüyen iki katman (dar ve tiz bir süpürme + altında geniş bir hava), soldan sağa (ya da tersine) geçer. */
       whoosh(t0, t1, level = 0.3, f0 = 400, f1 = 5000) {
-        const d = Math.max(0.05, t1 - t0), dir = vr() < 0.5 ? -1 : 1, pn = pan(0, fxDry), g = G(0, pn), k = vary(0.08), top = Math.max(t1 - 0.03, t0 + 0.01);
+        const d = Math.max(0.05, t1 - t0), dir = vr() < 0.5 ? -1 : 1, pn = pan(0, G(fxGain, fxDry)), g = G(0, pn), k = vary(0.08), top = Math.max(t1 - 0.03, t0 + 0.01);
         pn.pan.setValueAtTime(-0.55 * dir, t0); pn.pan.linearRampToValueAtTime(0.55 * dir, t1 + 0.1); pn.connect(G(0.35, fxWet));
         g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(level, top); g.gain.setTargetAtTime(0, top, 0.04);
         const f = filt('bandpass', f0, 1.4); f.frequency.setValueAtTime(f0 * k, t0); f.frequency.exponentialRampToValueAtTime(f1 * k, t1);
@@ -362,13 +376,13 @@ export function createBand(ctx, { seed = 404, reverb: wet = 0.4 } = {}) {
         noise(t0, d + 0.3).connect(filt('highpass', 150, 0.7)).connect(a).connect(G(0.45, g));
       },
       slide(t0, t1, f0, f1, level = 0.12) {
-        const g = G(0, fx(0, 0.35)), len = t1 - t0 + 0.05;
+        const g = G(0, fx((vr() - 0.5) * 0.1, 0.35)), len = t1 - t0 + 0.05, k = vary(0.03); f0 *= k; f1 *= k * vary(0.03);
         g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(level, t0 + 0.05); g.gain.setValueAtTime(level, Math.max(t0 + 0.05, t1 - 0.05)); g.gain.linearRampToValueAtTime(0.0001, t1 + 0.03);
         for (const [mul, lv] of [[1, 1], [2, 0.16], [3, 0.05]]) { const o = osc('sine', f0 * mul, t0, len); o.frequency.setValueAtTime(f0 * mul, t0); o.frequency.exponentialRampToValueAtTime(f1 * mul, t1); o.connect(G(lv, g)); }
       },
       /** Çarpma: alt gövde + orta bantta yumruk + kısa tık + koyu bir kuyruk ve havada asılı ince bir toz. */
       impact(t, level = 1) {
-        const dry = pan(0, hits), k = vary(0.06); dry.connect(G((0.5 * wet) / 0.4, hall(hits)));
+        const dry = pan((vr() - 0.5) * 0.08, G(fxGain, hits)), k = vary(0.08); dry.connect(G(((0.5 * wet) / 0.4) * fxGain, impactHall ??= hall(hits)));
         const o = osc('sine', 80, t, 1.6); o.frequency.setValueAtTime(92 * k, t); o.frequency.exponentialRampToValueAtTime(34 * k, t + 0.9);
         const g = G(0, dry); env(g, t, 0.004, 0.7 * level, 1.3); o.connect(g);
         const p = G(0, dry); env(p, t, 0.002, 0.5 * level, 0.11); noise(t, 0.2).connect(filt('bandpass', 380 * k, 0.6)).connect(p);
@@ -396,26 +410,51 @@ export function createBand(ctx, { seed = 404, reverb: wet = 0.4 } = {}) {
       sparkle(t, n = 10, span = 0.8) { const out = fx(0, 0.6); for (let i = 0; i < n; i++) band.bell(t + (i / n) * span + rng() * 0.03, 84 + [0, 4, 7, 12, 16, 19][Math.floor(rng() * 6)], Math.max(0.12, 0.5 - i * 0.03), out); },
     },
     /**
+     * Bir efekti adıyla çalar (senaryodaki "sfx"): type efektin adı ya da çözülmüş bir AudioBuffer · gain çarpan (1 = olduğu
+     * gibi) · len süresi olan efektlerin uzunluğu · pitch hayvan sesinin perdesi · hi: küçük zıplayış.
+     */
+    play(type, t, { gain = 1, len, pitch = 1, hi = false } = {}) {
+      const fxs = band.sfx, before = fxGain;
+      fxGain = gain;
+      try {
+        if (typeof type !== 'string') { const s = ctx.createBufferSource(); s.buffer = type; s.connect(G(gain, fxDry)); s.start(Math.max(0, t)); return; }
+        if (!fxs[type]) throw new Error(`sound: unknown effect "${type}" (known: ${Object.keys(fxs).join(', ')})`);
+        if (type === 'step') fxs.step(t, 0.8);
+        else if (type === 'purr' || type === 'growl') fxs[type](t, len, pitch);
+        else if (type === 'meow' || type === 'moo' || type === 'baa') fxs[type](t, pitch, 1, len);
+        else if (type === 'bark' || type === 'oink' || type === 'squeak' || type === 'chirp') fxs[type](t, pitch);
+        else if (type === 'boing') fxs.boing(t, hi ? 420 : 260, hi ? 760 : 640, hi ? 0.2 : 0.34);
+        else if (type === 'clap') fxs.clap(t, 0.8);
+        else if (type === 'whoosh') fxs.whoosh(t, t + (len ?? 0.6), 0.25);
+        else if (type === 'sparkle') fxs.sparkle(t, 8, 0.6);
+        else if (type === 'slide') fxs.slide(t, t + (len ?? 1), 520, 260, 0.1);
+        else if (type === 'impact') fxs.impact(t, 0.8);
+        else fxs[type](t);
+      } finally { fxGain = before; }
+    },
+    /**
      * Verilen aralıklarda (sn) müziği kısar: diyalog öne çıksın. to: müziğin replik altında kaldığı düzey (1 = dokunma).
-     * Birbirine 0,9 sn'den yakın replikler tek aralık sayılır (müzik replik aralarında inip çıkmaz). Kısmanın bir bölümü
-     * genel düzeyden, bir bölümü konuşma bandından (1–3 kHz) alınır. Otomatik müzik de bu aralıklarda ezgiyi susturur.
+     * Birbirine 0,9 sn'den yakın replikler tek aralık sayılır (müzik replik aralarında inip çıkmaz). Müzik `to`
+     * düzeyine iner; konuşma bandı (1–3 kHz) bunun üstüne yarısı kadar daha çekilir. Otomatik müzik de bu aralıklarda ezgiyi susturur.
      */
     duckMusic(ranges, to = 0.5) {
       const merged = [];
       for (const [a, b] of [...ranges].sort((x, y) => x[0] - y[0])) { const last = merged[merged.length - 1]; if (last && a - last[1] < 0.9) last[1] = Math.max(last[1], b); else merged.push([a, b]); }
       band.speech.push(...merged);
       if (to >= 1) return;
-      const depth = 20 * Math.log10(Math.max(0.02, to)), wide = Math.pow(10, (depth * 0.6) / 20);
+      const depth = 20 * Math.log10(Math.max(0.02, to)), wide = to;
       for (const [a, b] of merged) {
         const t0 = Math.max(0, a - 0.3);
         musicLevel.gain.setTargetAtTime(wide, t0, 0.09); musicLevel.gain.setTargetAtTime(1, b + 0.05, 0.22);
-        speechDip.gain.setTargetAtTime(depth * 0.55, t0, 0.09); speechDip.gain.setTargetAtTime(0, b + 0.05, 0.22);
+        speechDip.gain.setTargetAtTime(depth * 0.5, t0, 0.09); speechDip.gain.setTargetAtTime(0, b + 0.05, 0.22);
       }
     },
+    /** Efektleri verilen aralıklarda (replikler) kısar: aynı adımdaki havlama ya da adım sesi sözü örtmesin. Çarpma (impact) kısılmaz. */
+    duckSfx(ranges, to = 0.5) { for (const [a, b] of [...ranges].sort((x, y) => x[0] - y[0])) { sfxDuck.gain.setTargetAtTime(to, Math.max(0, a - 0.05), 0.03); sfxDuck.gain.setTargetAtTime(1, b + 0.02, 0.08); } },
     /** Bekleyen müziği yazar. renderAudio, audio() döndükten sonra çağırır; elle kurulan bağlamlarda autoScore hemen yazar. */
     flush() { return band.pending.splice(0).map((o) => compose(band, o)); },
     /** Müziğin rengi: üst sınır (Hz) ve bant dalgalanması (sent). autoScore lofi için kullanır. */
-    color(t, lp = 20000, wobble = 0, gain = 1) { const t0 = Math.max(0, t - 0.05); tone.frequency.setTargetAtTime(lp, t0, 0.08); wow.gain.setTargetAtTime(wobble, t0, 0.2); if (t0 === 0) trim.gain.setValueAtTime(gain, 0); else trim.gain.setTargetAtTime(gain, t0, 0.05); },
+    color(t, lp = 20000, wobble = 0, gain = 1, [low = 0, high = 0] = []) { const t0 = Math.max(0, t - 0.05); eqLow.gain.setTargetAtTime(low, t0, 0.05); eqHigh.gain.setTargetAtTime(high, t0, 0.05); tone.frequency.setTargetAtTime(lp, t0, 0.08); wow.gain.setTargetAtTime(wobble, t0, 0.2); if (t0 === 0) trim.gain.setValueAtTime(gain, 0); else trim.gain.setTargetAtTime(gain, t0, 0.05); },
     /** Plak cızırtısı: seyrek çıtırtılar ve hafif bir hışırtı. */
     vinyl(t0, t1, level = 0.05) {
       const buf = ctx.createBuffer(2, sr * 4, sr), r = mulberry32(seed + 99);
@@ -494,14 +533,14 @@ const RH = {
 };
 const STYLES = {
   playful: { key: 0, mode: 'major', A: ['C', 'Am7', 'Dm7', 'G7'], B: ['F', 'C/E', 'Dm7', 'G7sus4 G7'], cad: 'G7', end: 'C6', rh: 'bounce', swing: 0.55, su: 2, pump: 0.15, center: 74, trim: 1.2 },
-  gentle: { key: 0, mode: 'major', A: ['Fmaj7', 'Cadd9/E', 'G6', 'Am7'], B: ['Dm7', 'Am7', 'Fmaj7', 'Gsus4 G'], cad: 'Gsus4', end: 'Cadd9', rh: 'sparse', swing: 0.5, su: 2, pump: 0, center: 79, trim: 1.0 },
-  upbeat: { key: 0, mode: 'major', A: ['C', 'G', 'Am7', 'F'], B: ['Am7', 'F', 'C/E', 'G'], cad: 'G', end: 'C', rh: 'drive', swing: 0.5, su: 1, pump: 0.55, center: 74, trim: 0.82 },
-  sad: { key: 9, mode: 'minor', A: ['Am', 'Fmaj7', 'Dm7', 'E7'], B: ['Dm7', 'G', 'Cmaj7', 'E7'], cad: 'E7', end: 'Amadd9', rh: 'long', swing: 0.5, su: 2, pump: 0, center: 69, trim: 1.0 },
+  gentle: { key: 0, mode: 'major', A: ['Fmaj7', 'Cadd9/E', 'G6', 'Am7'], B: ['Dm7', 'Am7', 'Fmaj7', 'Gsus4 G'], cad: 'Gsus4', end: 'Cadd9', rh: 'sparse', swing: 0.5, su: 2, pump: 0, center: 79, trim: 1.0, eq: [-4, 7] },
+  upbeat: { key: 0, mode: 'major', A: ['C', 'G', 'Am7', 'F'], B: ['Am7', 'F', 'C/E', 'G'], cad: 'G', end: 'C', rh: 'drive', swing: 0.5, su: 1, pump: 0.55, center: 74, trim: 0.82, eq: [-1.5, 0] },
+  sad: { key: 9, mode: 'minor', A: ['Am', 'Fmaj7', 'Dm7', 'E7'], B: ['Dm7', 'G', 'Cmaj7', 'E7'], cad: 'E7', end: 'Amadd9', rh: 'long', swing: 0.5, su: 2, pump: 0, center: 69, trim: 1.0, eq: [-4, 8] },
   tense: { key: 2, mode: 'minor', A: ['Dm', 'Eb/D', 'Dm', 'C#dim/D'], B: ['Bb', 'Gm', 'Em7b5', 'A7'], cad: 'A7', end: 'Dm', rh: 'sparse', swing: 0.5, su: 2, pump: 0.2, center: 74, trim: 1.17 },
   cinematic: { key: 2, mode: 'minor', A: ['Dm', 'Bb', 'F', 'C'], B: ['Gm', 'Bb', 'Dm/A', 'Asus4 A'], cad: 'A', end: 'Dm', rh: 'long', swing: 0.5, su: 2, pump: 0.2, center: 69, trim: 1.08 },
-  lofi: { key: 0, mode: 'major', A: ['Dm9', 'G7', 'Cmaj7', 'Am7'], B: ['Fmaj7', 'Em7', 'Dm9', 'G7sus4'], cad: 'G7', end: 'Cmaj9', rh: 'lazy', swing: 0.6, su: 1, pump: 0.3, center: 74, trim: 1.03, lp: 5200, wobble: 9 },
-  corporate: { key: 0, mode: 'major', A: ['C', 'G/B', 'Am7', 'Fadd9'], B: ['F', 'Am7', 'Dm7', 'Gsus4 G'], cad: 'Gsus4 G', end: 'Cadd9', rh: 'bounce', swing: 0.5, su: 1, pump: 0.3, center: 76, trim: 0.84 },
-  electronic: { key: 9, mode: 'minor', A: ['Am', 'F', 'C', 'G'], B: ['F', 'G', 'Am', 'Em7'], cad: 'G', end: 'Am', rh: 'drive', swing: 0.5, su: 1, pump: 0.7, center: 72, trim: 0.92 },
+  lofi: { key: 0, mode: 'major', A: ['Dm9', 'G7', 'Cmaj7', 'Am7'], B: ['Fmaj7', 'Em7', 'Dm9', 'G7sus4'], cad: 'G7', end: 'Cmaj9', rh: 'lazy', swing: 0.6, su: 1, pump: 0.3, center: 74, trim: 1.03, lp: 6500, wobble: 9, eq: [-2, 3] },
+  corporate: { key: 0, mode: 'major', A: ['C', 'G/B', 'Am7', 'Fadd9'], B: ['F', 'Am7', 'Dm7', 'Gsus4 G'], cad: 'Gsus4 G', end: 'Cadd9', rh: 'bounce', swing: 0.5, su: 1, pump: 0.3, center: 76, trim: 0.84, eq: [-1.5, 1.5] },
+  electronic: { key: 9, mode: 'minor', A: ['Am', 'F', 'C', 'G'], B: ['F', 'G', 'Am', 'Em7'], cad: 'G', end: 'Am', rh: 'drive', swing: 0.5, su: 1, pump: 0.7, center: 72, trim: 0.92, eq: [-2.5, 0] },
 };
 /** Otomatik müziğin tarzları. */
 export const MUSIC_STYLES = Object.keys(STYLES);
@@ -580,7 +619,7 @@ function compose(band, { style = 'playful', bpm = 112, duration, sections = null
     if (!p) { plan.chords.push(null); continue; }
     const { k, S, st } = p, t = k * bar, e = p.sec === 'intro' ? 0.35 : p.sec === 'B' ? 1 : p.block === 0 ? 0.7 : 0.9;
     band.pump = S.pump;
-    if (p.first) { band.color(t, S.lp ?? 20000, S.wobble ?? 0, S.trim); if (st === 'lofi') vinylFrom = t; }
+    if (p.first) { band.color(t, S.lp ?? 20000, S.wobble ?? 0, S.trim, S.eq); if (st === 'lofi') vinylFrom = t; }
     const sw = (pos) => { const u = S.su, pair = Math.floor(pos / (2 * u)), w = pos - pair * 2 * u; return pair * 2 * u + (w < u ? w * 2 * S.swing : 2 * u * S.swing + (w - u) * 2 * (1 - S.swing)); };
     const at = (pos, j = 1) => Math.max(0, t + sw(pos) * s16 + (j ? jit(j) : 0));
     // Akorlar: ölçüde bir ya da iki tane. segs: [{ ch, vo, sc, from, to (16'lık) }]
@@ -633,7 +672,7 @@ function compose(band, { style = 'playful', bpm = 112, duration, sections = null
       for (const s of segs) band.pad(t + s.from * s16, s.vo, (s.to - s.from) * s16, 0.028, 1900);
       const order = p.sec === 'intro' ? [0, null, 2, null, 1, null, 3, null] : pick([[0, 2, 1, 3, 2, 1, 3, 2], [0, 1, 2, 3, 2, 1, 2, 3], [0, 2, 3, 1, 2, 3, 1, 2]]);
       arp((tt, m, v, i) => { if (i % 2 === 0 || hr() < 0.8) band.keys(tt, m, s16 * 5, v); }, order, 2, 0.52, 0);
-      if (e > 0.5) band.sub(at(0, 0.4), root, bar * 0.92, 0.42);
+      if (e > 0.5) band.sub(at(0, 0.4), root, bar * 0.92, 0.34);
       melody({ vel: 0.75 });
       if (p.fill && e > 0.5 && !quiet) vo.forEach((m, i) => band.bell(at(12 + i, 0.8), m + 24, 0.3 + i * 0.04));
     } else if (st === 'sad') {

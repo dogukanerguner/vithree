@@ -1,0 +1,25 @@
+{
+  "$schema": "../docs/screenplay.schema.json",
+  "set": { "preset": "forest", "seed": "moss", "time": "dawn" },
+  "music": "gentle",
+  "dof": true,
+  "cast": {
+    "mia": { "kind": "kid", "color": "#ffb52e", "limbColor": "#34508f", "accent": "#e2553d", "hair": "bob", "hairColor": "#4a2a1a", "accessories": ["backpack", "scarf"], "at": [-7.5, -1.4], "facing": 1.4, "voice": { "pitch": 520, "rate": 13 } },
+    "ember": { "kind": "animal", "species": "fox", "at": [3.4, -0.6], "facing": -1, "hidden": true },
+    "moss": { "kind": "robot", "color": "#e9eef2", "accent": "#ff7a45", "at": [7.6, -1.8], "facing": -1.4, "hidden": true, "voice": { "pitch": 240, "rate": 11, "wave": "square" } }
+  },
+  "script": [
+    { "shot": { "type": "wide", "on": ["mia"], "zoom": 1.25 }, "title": "FOREST FRIENDS", "sub": "one JSON file, one forest", "mia": ["walk", { "to": [-1.3, 0], "for": 3.4 }], "for": 3.4 },
+    { "shot": "medium:mia", "mia": ["say", { "text": "Listen. The forest is awake.", "to": "camera" }] },
+    { "ember": "show", "shot": "two:mia,ember", "mia": "surprise", "sfx": "pop", "for": 0.8 },
+    { "ember": ["run", { "to": [1.0, 0.1], "then": "mia" }] },
+    { "ember": ["say", "You are early!"] },
+    { "shot": "over:ember,mia", "mia": ["say", "Hello, little fox!"] },
+    { "shot": "close:ember", "ember": ["say", "Quick, follow the light."] },
+    { "shot": { "type": "wide", "on": ["mia", "ember", "moss"], "orbit": 8 }, "moss": "show" },
+    { "moss": ["walk", { "to": [3.3, -0.4], "then": "ember" }] },
+    { "moss": ["say", "Wait for me!"], "ember": "hop" },
+    { "shot": "two:mia,ember,moss", "mia": "laugh", "ember": "jump", "moss": "wave", "for": 1.5 },
+    { "shot": { "type": "wide", "on": ["mia", "ember", "moss"], "zoom": 1.9, "elev": 4 }, "mia": ["walk", { "to": [-2.6, -5.2], "for": 3.2 }], "ember": ["walk", { "to": [-1.0, -5.0], "for": 3.2 }], "moss": ["walk", { "to": [0.8, -4.8], "for": 3.2 }], "for": 3 }
+  ]
+}

@@ -29,7 +29,7 @@ export default defineComposition({
       for (let t = 0; t <= SECONDS; t += 0.25) g.gain.linearRampToValueAtTime(level * (1 + open * smoothstep(CUT2 - 0.5, CUT2 + 3, t)) * (0.5 + 0.5 * Math.pow(0.5 + 0.5 * Math.sin((t / period) * Math.PI * 2 + phase), 1.4)) * Math.min(1, t / 1.5, (SECONDS - t) / 1.2 + 0.001), t + 0.001);
       src.connect(f).connect(g).connect(band.buses.sfx); g.connect(band.buses.reverb); src.start(0, phase % 3);
     };
-    layer('lowpass', 300, 0.4, 0.3, 7.3, 0.6, 0.8); layer('bandpass', 900, 0.6, 0.12, 5.1, 2.0, 1.2); layer('highpass', 4200, 0.3, 0.035, 3.3, 4.1, 0.6);
+    layer('lowpass', 300, 0.4, 0.19, 7.3, 0.6, 0.8); layer('bandpass', 900, 0.6, 0.15, 5.1, 2.0, 1.2); layer('highpass', 4200, 0.3, 0.06, 3.3, 4.1, 0.6);
     // Kuş sesleri: tohumlu kısa cümleler; ormanın içinde yakın, yükselişte seyrek ve uzak.
     const r = mulberry32(31);
     for (let t = 0.9; t < SECONDS - 1.6;) {

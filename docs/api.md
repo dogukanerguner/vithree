@@ -11,9 +11,10 @@ The engine is exported from `vithree` (an alias for `src/core/index.js`) and the
 | `id` | name used by the studio and CLI |
 | `width`, `height`, `fps`, `durationInFrames` | required |
 | `bpm` | optional; enables `ctx.beat` and `ctx.bar` |
-| `audio(offlineCtx, { duration, bpm, fps })` | optional; build a WebAudio graph |
+| `audio(offlineCtx, { duration, bpm, fps })` | optional; build a WebAudio graph. Or a [list of sound files](#audio) |
 | `setup({ renderer, width, height, fps, durationInFrames, bpm, audio })` | may be async; returns `{ render(ctx), prepare?(ctx), dispose?() }`. An async `prepare` is awaited before each frame is drawn (see [Video clips](#video-clips)) |
 | `peak` | optional; the level the finished audio is normalised to (default 0.89) |
+| `exposure` | optional; `'auto'`, a fixed gain, or `{ auto, target, min, max, speed }`. Off by default. It works with a `Stage`, or with a renderer whose `toneMapping` is on; the result depends only on the frame number. Fields: [Exposure](screenplay.md#exposure) |
 
 `render(ctx)` receives `{ frame, time, fps, width, height, durationInFrames, bpm, beat, bar, audio }`.
 
@@ -65,7 +66,7 @@ Scene sequencer and post pipeline (HDR targets → transition mix → depth of f
 | `speech(text, { at, pitch, rate, wave, gain })` | → `{ text, start, end, mouth(t), render(ctx, dest) }` |
 | `loadActor(url)` / `createActor(root, clips)` | → `{ root, clips, schedule(cues), seek(frame, fps) }`; cue: `{ clip, from, fade, loop, speed }` |
 | `createOverlay(aspect)` | → `{ scene, camera, add(object, update?), update(ctx) }`; coordinates `y ∈ [-1, 1]`, `x ∈ [-aspect, aspect]` |
-| `new Subtitles(lines, { aspect, y, font, height, style })` | lines: `{ from, to, text, speaker?, color?, italic?, textColor? }` with `from` and `to` in frames; add the mesh to an overlay and call `.update(ctx)` every frame. Lines that overlap in time are stacked in two rows, the earlier one below; a line that starts within half a second of the previous one's end waits for it and uses the same row |
+| `new Subtitles(lines, { aspect, y, font, height, style, …look })` | `look`: `box`, `speaker`, `maxLines`, `size`, `position`, `color`, `background`, `stroke`, `shadow`, `uppercase` ([Subtitles](screenplay.md#subtitles)); `.layout(line)` tells whether a line fits. Lines: `{ from, to, text, speaker?, color?, italic?, textColor? }` with `from` and `to` in frames; add the mesh to an overlay and call `.update(ctx)` every frame. Lines that overlap in time are stacked in two rows, the earlier one below; a line that starts within half a second of the previous one's end waits for it and uses the same row |
 | `skyDome({ top, bottom, glow, glowPow, stars })` | gradient sky with stars |
 
 ## Text
@@ -74,6 +75,7 @@ Scene sequencer and post pipeline (HDR targets → transition mix → depth of f
 | --- | --- |
 | `loadFont(family, url, descriptors)` | registers a web font for canvas text and parses outlines for 3D text (woff/ttf/otf) |
 | `textPlane(str, { font, size, color, intensity, letterSpacing, align, hud, stable })` | canvas-textured text; origin on the baseline. `stable` (default `true`) draws it with the software rasteriser: the same pixels on every page load. `stable: false` is the GPU canvas, which draws large glyphs as GPU paths whose edges move by ±1-2 from load to load |
+| `stroke`, `shadow`, `backdrop` | options of `textPlane` and `textLetters`, to keep text readable on a busy picture. Each is `true`, a colour, or an object in em: `{ color, width }`, `{ color, blur, x, y }`, `{ color, opacity, padding, radius, shape: 'pill' \| 'band' }` |
 | `textLetters(str, opts)` | one mesh per glyph (`userData.i`) for staggered animation |
 | `text3d(font, str, material, { size, depth, bevel, curveSegments, letterSpacing })` | extruded 3D text, one mesh per glyph |
 | `sampleTextPoints(str, count, rand, { font })` | points inside text, for particle targets |
@@ -84,7 +86,31 @@ Scene sequencer and post pipeline (HDR targets → transition mix → depth of f
 
 `ctx.audio` in `render`: `{ level, low, mid, high, bands }` (`bands`: `Float32Array(32)`, normalised per band, fast attack / slow release).
 `loadAudio(ctx, url)` decodes an audio file for use inside `audio(ctx)` (which may be async). `recorded(text, { at, duration, env, lead, file })` is the recorded counterpart of `speech()`.
-`renderAudio(composition)`, `encodeWav(buffer)` and `BAND_COUNT` are exported for tooling. A composition may set `peak` (default 0.89) for the normalisation target.
+`shiftVoice(samples, sampleRate, { pitch, tempo })` changes the pitch (semitones) and speed of a mono recording; `recorded()` takes the same two options.
+
+`audio` can also be a plain list. Each entry is a file, or a function like the one above:
+
+```js
+audio: [
+  { file: 'night-gift.mp3', loop: true, gain: 0.6, fadeIn: 1, fadeOut: 2 },          // role 'music': steps back under voices
+  { file: 'line-1.wav', at: 2.5, role: 'voice', id: 'e1', text: 'Is anybody there?' },
+  { file: 'door.wav', at: 6.2, gain: 0.8 },
+  (ctx, { duration }) => { /* any WebAudio graph */ },
+]
+```
+
+| Option | |
+| --- | --- |
+| `file` | a file in `films/sfx`, `films/music`, `films/assets` or your `compositions` folder, or a URL (`import url from './x.mp3?url'`) |
+| `at`, `duration`, `offset` | start in the film, length, and seconds to skip in the file |
+| `gain`, `fadeIn`, `fadeOut` | volume factor; fades in seconds. A clip cut off by the end of the film fades by itself |
+| `loop` | repeats to the end of the film, or for `duration` |
+| `role` | `'music'`, `'voice'` or `'sfx'`. Default: `music` for a loop, otherwise `sfx`. Music drops to `duck` (default 0.35) while a voice plays |
+| `id`, `text` | for a voice: how `vithree audio --report` names the line |
+
+The result is mixed, analysed for `ctx.audio`, normalised and measured like any other soundtrack.
+
+`renderAudio(composition, { stem, raw })`, `encodeWav(buffer)`, `loudness(buffer)` and `BAND_COUNT` are exported for tooling; the result of `renderAudio` includes `lines`, every spoken line with its times. A composition may set `peak` (default 0.89) for the normalisation target.
 
 ## Video clips
 
@@ -129,10 +155,60 @@ time, not by a clock. It returns `{ root, scene, clips, names, size, mixer, pose
 | `createProp({ kind, color, accent, text, … })` | a `ball`, `gift`, `balloon`, `umbrella`, `sign` or food (`apple`, `carrot`, `bone`, `fish`, `cake`, `cup`) with the same interface as a character |
 | `createModelActor({ model, url, clips, moods, height, scale })` | async; a rigged glTF character with the same interface. Bundled: `robot`, `fox` (`MODEL_PRESETS`) |
 | `createSet(preset or options, { aspect, seed })` | → `{ scene, sun, place(type, x, z, scale), style, update(time) }`; presets `meadow`, `night`, `studio`, `beach`, `world`, `starry-night`, `great-wave`, `composition`, `gold-leaf`, `water-lilies` (`SET_NAMES`). Options: [screenplay reference → Sets](screenplay.md#sets) |
-| `createBand(audioCtx, { seed, reverb })` | instruments (`marimba`, `bell`, `pizz`, `bass`, `pad`, `lead`, `kick`, `hat`, `clap`, `snare`), `sfx.*`, `buses`, `duckMusic(ranges, to)` |
-| `autoScore(band, { style, bpm, duration, level, sections })` | generated background music; styles `playful`, `gentle`, `upbeat`, `sad`, `tense` (`MUSIC_STYLES`). `sections: [{ at, style }]` changes the style on the way |
+| `createBand(audioCtx, { seed, reverb })` | instruments (`marimba`, `bell`, `pizz`, `bass`, `pad`, `lead`, `kick`, `hat`, `clap`, `snare`), `sfx.*`, `play(name, time, { gain })`, `buses`, `duckMusic(ranges, to)`, `duckSfx(ranges, to)` |
+| `autoScore(band, { style, bpm, duration, level, sections })` | generated background music; styles `playful`, `gentle`, `upbeat`, `sad`, `tense`, `cinematic`, `lofi`, `corporate`, `electronic` (`MUSIC_STYLES`). `sections: [{ at, style }]` changes the style on the way |
 
 Character pose: `{ x, y, z, rotY, squash, lean, tilt, headYaw, headPitch, headTilt, armL, armR, swingL, swingR, walk: { phase, amount }, topper, bulb, visible, face: { mood, blink, lookX, lookY, mouth }, emote: { char, k } }`.
+
+### Worlds
+
+`film()` can play in any three.js place, not only on its sets. Give it a function that returns a **world**:
+
+```js
+import { film, createForest } from 'vithree/kit';
+
+export default film({
+  id: 'walk',
+  world: (ctx) => createForest({ renderer: ctx.renderer, width: ctx.width, height: ctx.height, seed: 4, sun: [16, 126] }),
+  cast: { mia: { kind: 'kid', at: [-3, 0] } },
+  script: [{ shot: 'wide', mia: ['walk', { to: [1, 0] }] }, { shot: 'medium:mia', mia: ['say', 'Tall trees.'] }],
+});
+```
+
+`ctx` is `{ renderer, width, height, aspect, stage: { actors, cameras } }`; `stage` lists the ground points the script uses, as
+`[x, z]`. A scene can carry its own `world`. JSON films use the ready-made ones: `"set": { "preset": "forest" }`
+([screenplay.md → Realistic worlds](screenplay.md#realistic-worlds)).
+
+A world is an object. Only `scene` (or `group`) is required; everything is in the world's own units:
+
+| Field | |
+| --- | --- |
+| `scene` or `group` | the place, with its own lights, sky and fog. It should contain a `DirectionalLight` that casts shadows |
+| `heightAt(x, z)` | ground height; flat when absent. Must match the visible surface: feet stand on it |
+| `update(time, camera, view)` | every frame, after the camera and the cast are placed. Pure. `view.focus` is the ground point the shot looks at; put the shadow camera there |
+| `origin: [x, z]` | where the script's `[0, 0]` lies. For a forest a flat, open spot is found when absent |
+| `unit` | length of one script unit in the world. Characters are about 2 units tall: 1 for a world in metres |
+| `obstacles: [[x, z, radius, height], …]` | the camera stays out of these and does not hide behind them. Trees of a forest are known already |
+| `exposure` | fixed exposure. When absent each shot is metered once during setup, aiming at `key` (default 0.15) and capped so that highlights and sunlit characters do not clip |
+| `fill: [colour, strength]` | light on the shaded side of the cast; toon materials ignore ambient light |
+| `fog` | the `uniforms` of a `createForest`, so that its fog covers the cast. Not needed with `scene.fog` |
+| `weather` | `'snow'`, `{ type, amount }`…, as on a set |
+| `near`, `far` | camera planes |
+
+The smallest one:
+
+```js
+world: () => {
+  const heightAt = (x, z) => 0.3 * Math.sin(x * 0.5) * Math.cos(z * 0.4), scene = new THREE.Scene();
+  // … a ground mesh built from heightAt, lights, a sky
+  return { scene, heightAt, obstacles: [[3, -2, 0.5, 6]], exposure: 1 };
+}
+```
+
+`createWorld('forest' | 'lake' | { preset, … }, ctx)` returns the ready-made ones, to change before handing them to `film()`.
+In `setup`, `set.stage` is a group in script units (add your objects there) and `set.heightAt(x, z)` is the ground.
+`prepareWorld(world, ctx)` and `viewCost(world, eye, targets)` are the parts `film()` uses: script space, exposure and light on the cast, and
+how blocked a camera position is.
 
 ### Ocean
 
@@ -243,10 +319,11 @@ stage.add({ scene: planet.scene, camera, update({ globalFrame }) {
 | --- | --- |
 | `seed`, `type` | the world: `'terran'` (default), `'desert'`, `'ice'`, `'gas'`, or `'any'` to let the seed choose |
 | `land`, `temperature`, `moisture`, `mountains`, `ice`, `hue`, `palette` | fraction of land `0…1`, climate shifts, mountain height, extra ice, a hue turn in degrees, and single colours (`deep`, `shallow`, `desert`, `savanna`, `jungle`, `steppe`, `grass`, `forest`, `taiga`, `tundra`, `rock`, `snow`, `ice`) |
-| `clouds` | cover `0…1`, `false`, or `{ cover, height, speed, density, cirrus }`. Systems and storms are baked; a field of small cumulus fills the gaps; each latitude drifts at its own speed |
+| `clouds` | cover `0…1`, `false`, or `{ cover, height, speed, density, cirrus }`. Fronts, cyclones, cellular decks and cirrus are baked by carrying noise along a swirling flow; small cumulus fill the gaps; each latitude drifts at its own speed |
 | `atmosphere` | `{ height, rayleigh, mie, mieG, mieColor, ozone }` or `false` for an airless world |
-| `cities`, `aurora`, `night`, `airglow` | strength of the city lights, the aurora ovals, the night-side glow and the airglow shell (`0` turns each off) |
-| `rings`, `moons`, `storms` | `true` or `{ inner, outer, opacity, brightness, color }`; a count up to 2 or `[{ radius, distance, inclination, phase, period, seed, color }]`; number of storm systems |
+| `cities`, `aurora`, `night`, `airglow`, `lightning` | strength of the city lights, the aurora ovals, the night-side glow, the airglow shell and the flashes in night storms (`0` turns each off) |
+| `magneticPole` | `[lat, lon]` in degrees: the centre of the aurora ovals, to hang the curtains where the shot needs them |
+| `rings`, `moons`, `storms` | `true` or `{ inner, outer, opacity, brightness, color }`; a count up to 2 or `[{ radius, distance, inclination, phase, period, seed, color }]`; number of storm systems (on a gas giant the first one is the great storm) |
 | `sun`, `sunColor`, `sunPower` | direction to the sun, its colour and strength |
 | `axis`, `tilt`, `day`, `spin` | the spin axis (or a lean in degrees), one turn in seconds, the turn at time 0 in degrees |
 | `stars`, `flare` | `{ count, seed, brightness, milkyWay, tilt }` or `false`; strength of the lens glare, streak and ghosts |
@@ -257,7 +334,7 @@ The planet returns `{ scene, mesh, stars, uniforms, recipe, quality, radius }` a
 
 | Method | What it does |
 | --- | --- |
-| `update(time, camera, { exposure, sun, rotation, cloudTime, auroraTime, zonal, moons, flare })` | call every frame after placing the camera. `moons: [[x, y, z]]` stages a transit by hand; the clocks default to `time` |
+| `update(time, camera, { exposure, sun, rotation, cloudTime, auroraTime, zonal, moons, flare, stars, cities, night })` | call every frame after placing the camera. `stars`, `cities` and `night` are gains for this frame (1 is as created): a daylight exposure hides them, a film may want them back. `moons: [[x, y, z]]` stages a transit by hand; the clocks default to `time` |
 | `exposure(camera, { key, min, max })` | a light meter for what the camera sees (day side, night side, space, the sun itself). Pure; average its logarithm over the last second for an eye-like adaptation |
 | `sunVisibility(camera)` | `[r, g, b]` of the sun as seen from the camera: red as it clears the limb, zero behind the planet |
 | `toWorld(lat, lon, altitude, time)`, `locate(position, time)` | from a place on the globe to world space and back, with the spin at that time |
@@ -270,11 +347,11 @@ The pure helpers work without a renderer: `planetRecipe(options)` (every number 
 
 Quality: `'auto'` is `high` on a GPU and `draft` under software GL (`VITHREE_GL=software`, CI). The levels change the
 cube map size (1024, 512, 256), the scattering samples, the steps through the cloud layer (14, 6, 2), the number of
-aurora curtains and stars. `orbital-dawn` renders at about 34 ms a frame at 1920×1080 on an Apple M-series laptop.
+aurora curtains and stars. `orbital-dawn` renders at about 50 ms a frame at 1920×1080 on an Apple M-series laptop.
 
 What is approximated: the atmosphere is single scattering with a Chapman-function sun term and a small fudge for the
 rest, so twilight is a little darker than the real one; clouds are one marched layer plus a cirrus shell, so there are no
-towering thunderheads seen side-on; the aurora is three folded sheets, not a volume; the terrain is shaded, not
+towering thunderheads seen side-on, and cloud shadows on the ground are soft; the aurora is three folded sheets, not a volume; the terrain is shaded, not
 displaced, so mountains do not break the limb; moons are spheres with shaded craters. At `draft` the clouds are visibly
 dithered.
 
@@ -298,6 +375,112 @@ dithered.
 
 `createLandscape({ renderer, aspect })`, `createCity(options)` and their helpers are described in
 [models.md](models.md); `first-light.js`, `fox-run.js` and `after-dark.js` in `src/compositions/` use them.
+
+### Forest: seasons, hooks and precipitation
+
+`createForest(options)` is introduced in [models.md](models.md#a-forest-createforest) (sun, fog, light shafts, shadows). This
+section covers the seasons, the clearings, the shader hook and the layers that fall. `first-snow.js` in `src/compositions/`
+uses all of it.
+
+```js
+import { createForest, createPrecipitation } from 'vithree/kit';
+
+const forest = createForest({ renderer, width, height, seed: 4, season: 'autumn', clear: [[83, 34, 1.2]] });
+const flakes = createPrecipitation({ kind: 'snow', forest });          // shares the forest's wind, fog, sun and shadows
+forest.scene.add(flakes);
+
+// every frame, after placing the camera:
+forest.update(t, camera, { season: ['autumn', 'winter', u], leaves: 0.4 * (1 - u) });
+flakes.update(t, camera, { amount: u });                               // after forest.update
+```
+
+**Seasons.** A season is a set of numbers, all `0…1`, so everything can be animated. Give any of them (or `season`) to
+`createForest` to build the seasonal forest, then change them in `update`. A forest built without them is the summer forest
+of `deep-forest`, and passing a season to its `update` is an error.
+
+| Option | Meaning | spring | summer | autumn | winter |
+| --- | --- | --- | --- | --- | --- |
+| `snow` | snow on the ground, rocks, boughs and the upper side of every branch. From about `0.1` a dusting, `0.4` patches between the grass, `1` a closed blanket | 0 | 0 | 0 | 1 |
+| `leaves` | leaves still on the broadleaf trees and shrubs. They go one by one, each tree at its own time; `0` leaves bare branches | 0.8 | 1 | 0.7 | 0 |
+| `autumn` | leaves turn, each tree to its own colour, and litter gathers under the trees | 0 | 0 | 1 | 1 |
+| `fresh`, `blossom` | light spring green; the share of blossom on the flowering trees | 1, 0.85 | 0, 0 | 0, 0 | 0, 0 |
+| `dry` | grass and ferns turn to straw | 0 | 0 | 0.6 | 1 |
+| `ice` | the river freezes from the banks; `1` closes it | 0 | 0 | 0 | 0.8 |
+
+`season` is a name or `[from, to, mix]`. It also sets the sun, `fog` and `motes`; your own `sun`, `fog` and `motes` win.
+`forestSeason(from, to, mix)` returns the same numbers as a plain object, and `FOREST_SEASONS` lists the names. Snow is
+bright: lower `renderer.toneMappingExposure` to about `0.33` for a winter that is `0.5` in summer. `heightAt` does not change
+with the snow: the ground surface is the snow surface, and the grass sinks into it.
+
+**Clearings.** `clearings` is a list of ellipses without trees. As an array: `[x, z, rx, rz, degrees]`.
+
+| Number | Meaning |
+| --- | --- |
+| `x`, `z` | centre, in metres |
+| `rx`, `rz` | half-widths in metres along the ellipse's own two axes. Trees thin out from about 0.7 of this distance and are at full density at 1.2. `rz` defaults to `rx` |
+| `degrees` | the compass direction the `rz` axis points to: `0` is `+z`, `90` is `+x`. The sun's azimuth uses the same angle, so `[x, z, 42, 125, azimuth]` opens a corridor that lets the sun in |
+
+As an object a clearing also controls its grass: `{ x, z, rx, rz, deg, grass: { height: 0.3, density: 0.6 } }`, both as
+multipliers. `grass: { height, density }` on `createForest` does the same for the whole forest.
+
+To keep a place free for a prop, use `clear: [[x, z, r]]` or call `forest.clear(x, z, r)` once in `setup()`, never while
+rendering. It removes grass, ferns, stones, shrubs and any tree standing within `r` metres.
+
+| Returned | |
+| --- | --- |
+| `heightAt(x, z)`, `normalAt(x, z, target?)` | ground height, and the ground's normal as a `Vector3`, to stand a prop on a slope |
+| `grassAt(x, z)`, `coverAt(x, z)` | the grass multipliers `{ height, density }`, and the tree cover `0…1` |
+| `clear(x, z, r)` | see above |
+| `uniforms` | the shared uniforms (fog, wind, time) for your own materials |
+
+**Shader hook.** `onShade({ part, uniforms })` is called once per part when the forest is built. Return GLSL for that part, or
+nothing. The parts are `ground`, `bark`, `leaf`, `needle`, `fern`, `grass`, `rock` and `water`.
+
+```js
+const moss = { value: 0 };                                             // animate moss.value while rendering
+createForest({
+  renderer, width, height,
+  onShade({ part, uniforms }) {
+    if (part !== 'bark') return;
+    uniforms.uMoss = moss;
+    return {
+      pars: 'uniform float uMoss;',                                    // declarations and functions
+      color: 'color = mix(color, vec3(0.05, 0.12, 0.02), uMoss * forestNoise(worldPos.xz * 3.0));',
+    };
+  },
+});
+```
+
+`color` runs before lighting, on the linear surface colour. `light` runs after lighting and before the fog. (On `water` both
+run after its lighting.) In both you can write `color` (`vec3`) and read `worldPos`, `worldNormal` (`vec3`), `snow` (`float`,
+how much snow covers this pixel) and `forestNoise(vec2)`. Parts that return the same `pars` text share it. These names are
+stable; the rest of the shader is not. For a material of your own that should fade into the same fog, put `FOREST_FOG` in its
+fragment shader, spread `forest.uniforms` into its uniforms and call `fFog(color, worldPosition)`.
+
+**Precipitation.** `createPrecipitation(options)` returns a mesh that surrounds the camera wherever it goes. Every particle's
+position is a function of the time, so frames render in any order.
+
+| Option | Meaning |
+| --- | --- |
+| `kind` | `'snow'`, `'rain'`, `'leaves'`, `'petals'`, `'pollen'` (`PRECIPITATION_KINDS`) |
+| `forest` | what `createForest` returned. Without it, set `light` (colour), `wind` and `fog: { color, density }` yourself |
+| `count`, `seed`, `size: [min, max]`, `color` | number of particles, seed, size in metres, one colour or a list |
+| `speed`, `drift`, `sway` | fall in m/s, how fast the wind carries it, side-to-side swing in metres |
+| `shutter` | exposure in seconds: rain and flakes smear along their motion for this long |
+| `aperture`, `focus` | lens opening and focus distance in metres: flakes out of focus grow large and faint |
+| `wind`, `opacity` | `[degrees, strength]` instead of the forest's wind; overall opacity |
+
+`mesh.update(time, camera, { amount, focus, wind, travel })`: `amount` (`0…1`) is how many particles are visible and can be
+animated. For a time-lapse pass a faster clock as `time`. The wind must stay constant, because the distance travelled is
+wind × time; for a changing wind pass the distance itself as `travel: [x, z]`. The ground does not fill up by itself: animate
+the forest's `snow` along with it.
+
+`quality: 'auto'` builds a smaller, coarser forest under software GL (`VITHREE_GL=software`, CI); `'draft'` forces it. The
+default is `'high'`.
+
+What is approximated: snow has no thickness on the ground beyond its shading, so there are no footprints or knee-deep drifts
+in silhouette; snow on boughs is painted on the bough cards; rain leaves no splashes, ripples or wet surfaces; particles are
+drawn far to near by layer, not sorted one by one; from the air, distant trees are crossed cards.
 
 ## TypeScript and editor support
 
@@ -398,8 +581,10 @@ Every name exported by the two entry points, in source order. "→" says where i
 | `animalSpecies(spec)` | `'dog'`, `'cat'`, an animal's species, or `null` | [screenplay.md → Animals](screenplay.md#animals) |
 | `CHARACTER_KINDS`, `QUAD_KINDS`, `ANIMAL_SPECIES` | name lists: two-legged kinds, four-legged kinds, species | [screenplay.md → Cast](screenplay.md#cast) |
 | `createProp(options)`, `PROP_KINDS`, `FOOD_KINDS` | a stage prop; the prop kinds; the ones `eat` takes bites of | [screenplay.md → Props](screenplay.md#props) |
-| `createModelActor(options)`, `MODEL_PRESETS` | a rigged glTF character; the bundled ones | [screenplay.md → Rigged characters](screenplay.md#rigged-characters) |
-| `createSet(spec, options)`, `SET_NAMES` | a dressed set; the preset names | [screenplay.md → Sets](screenplay.md#sets) |
+| `createModelActor(options)`, `MODEL_PRESETS`, `faceMorphs(names)` | a rigged glTF character; the bundled ones; lip sync and blinks for ARKit or Oculus morph names | [screenplay.md → Rigged characters](screenplay.md#rigged-characters) |
+| `createSet(spec, options)`, `SET_NAMES` | a dressed set; the preset names (`forest` and `lake` are worlds: `createWorld` builds them) | [screenplay.md → Sets](screenplay.md#sets) |
+| `createWeather(spec, { seed })` | falling rain, snow, leaves or petals for any scene → `{ type, mesh, update(time) }` | [screenplay.md → Sets](screenplay.md#sets) |
+| `createWorld(spec, ctx)`, `prepareWorld(world, ctx)`, `viewCost(world, eye, targets)`, `worldSeed(seed)`, `WORLD_NAMES`, `WORLD_TIMES` | realistic places a film plays in | [Worlds](#worlds) |
 | `furnish(target, options)`, `FURNITURE_KINDS`, `WALLART_KINDS` | furnishes a room from a seed; the pieces it knows | [patterns.md → Rooms and worlds](patterns.md#rooms-and-worlds-from-a-seed) |
 | `worldPreset(seed, options)`, `FLORA_KINDS` | a generated outdoor world as a set preset; its tree kinds | [patterns.md → Rooms and worlds](patterns.md#rooms-and-worlds-from-a-seed) |
 | `LOOKS`, `LOOK_NAMES` | the painterly looks and their names | [screenplay.md → Looks](screenplay.md#looks) |
@@ -422,6 +607,8 @@ Every name exported by the two entry points, in source order. "→" says where i
 | `createLandscape(options)`, `terrainHeight(x, z)` | terrain, lake, sky, forest and sun in one call; the terrain height at a point (water is y = 0) | [models.md](models.md) |
 | `fbm(x, y, octaves, period)`, `fade(t)`, `sstep(a, b, x)` | seeded fractal noise 0…1 and two smoothsteps, as used by the landscape | — |
 | `createOcean(options)`, `oceanWaves(options)` | open water; its wave table | [Ocean](#ocean) |
-| `createForest(options)`, `forestLayout(options)`, `forestHeight(x, z, seed)`, `forestCover(x, z, options)`, `createFlock(options)` | a forest at dawn; its tree placement, terrain and density as pure helpers; a flock of birds | [models.md](models.md#a-forest-createforest) |
+| `createForest(options)`, `forestLayout(options)`, `forestHeight(x, z, seed)`, `forestCover(x, z, options)`, `createFlock(options)` | a forest at dawn; its tree placement, terrain and density as pure helpers; a flock of birds | [Forest](#forest-seasons-hooks-and-precipitation), [models.md](models.md#a-forest-createforest) |
+| `forestSeason(from, to, mix)`, `FOREST_SEASONS`, `FOREST_FOG` | the numbers behind a season or a blend of two; the season names; the forest's fog as GLSL for your own materials | [Forest](#forest-seasons-hooks-and-precipitation) |
+| `createPrecipitation(options)`, `PRECIPITATION_KINDS` | snow, rain, leaves, petals or pollen around the camera; the kinds | [Forest](#forest-seasons-hooks-and-precipitation) |
 | `createCity(options)`, `cityLayout(options)` | a rainy night city; its plan as plain data | [models.md](models.md) |
 | `createRain`, `createLightCones`, `createLightCone`, `createLightning`, `lightningFlash(dt)`, `createStormSky`, `neonColor(t)`, `CITY_FX_LAYER` | the city's weather and lights on their own | [models.md](models.md) |
