@@ -376,7 +376,9 @@ ffmpeg → H.264 (bt709) + AAC → mp4
 Audio takes the same road: your `audio(ctx)` builds a WebAudio graph, an `OfflineAudioContext` renders it,
 and the result is both muxed into the mp4 and analysed per frame (level + 32 FFT bands) for the visuals.
 
-On an Apple M5, the 40-second 1080p60 short (2,400 frames) renders in about 45 seconds with 4 tabs.
+On an Apple M5 with 4 tabs, the 40-second 1080p60 short (2,400 frames) renders in about 50 seconds and a 24-second
+1080p30 cartoon (`catch`, 731 frames) in about 11; a half-size draft of the cartoon takes under 7. `--debug` prints
+where the time went ([render speed](docs/getting-started.md#render-speed)).
 
 ## CLI
 

@@ -2,14 +2,15 @@
 // vithree CLI — başsız Chrome'da kareleri GPU ile çizer, ham pikselleri ffmpeg'e akıtır.
 //
 //   vithree render <kompozisyon> [--out out/x.mp4] [--scale 1] [--concurrency 4]
-//                                [--frames 0-599] [--crf 19] [--preset medium]
+//                                [--frames 0-599] [--crf 19] [--preset medium] [--debug]
 //   vithree still  <kompozisyon> --frame 120 [--out out/x.png] [--scale 1]
 
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn, spawnSync, execFile } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
+import { createServer as createTcpServer } from 'node:net';
 import { WebSocketServer } from 'ws';
 import { createServer } from 'vite';
 import puppeteer from 'puppeteer-core';
@@ -52,7 +53,7 @@ function findChrome() {
 /** Kareler sırasız gelir (paralel sekmeler); ffmpeg'e sırayla yazılır, öne kaçan sekme bekletilir. */
 class OrderedSink {
   constructor(stream, first, window) {
-    Object.assign(this, { stream, next: first, window, pending: new Map(), waiting: [], written: 0 });
+    Object.assign(this, { stream, next: first, window, pending: new Map(), waiting: [], written: 0, blocked: 0 });
     this.chain = Promise.resolve();
   }
   push(i, buf) {
@@ -67,7 +68,12 @@ class OrderedSink {
     while (this.pending.has(this.next)) {
       const buf = this.pending.get(this.next);
       this.pending.delete(this.next);
-      if (!this.stream.write(buf)) await new Promise((r) => this.stream.once('drain', r));
+      if (!this.stream.write(buf)) {
+        // ffmpeg yetişemiyor: tampon boşalana kadar beklenir (--debug bu süreyi "encoder" satırında gösterir)
+        const t = performance.now();
+        await new Promise((r) => this.stream.once('drain', r));
+        this.blocked += performance.now() - t;
+      }
       this.next++;
       this.written++;
       this.onProgress?.(this.written);
@@ -77,6 +83,37 @@ class OrderedSink {
   release() {
     this.waiting = this.waiting.filter((w) => (w.i < this.next + this.window ? (w.res(), false) : true));
   }
+}
+
+/**
+ * Tarayıcıyı kapatır. Bu noktada çıktı diske yazılmıştır; Chrome'un sekmeleri kibarca yıkması beklenmez
+ * (çizilen kare başına ~40 ms tutuyor: 700 karelik bir filmde yarım dakika). Süreç ağacı doğrudan sonlandırılır,
+ * puppeteer'ın kendi son çaresi gibi; geçici profil klasörünü puppeteer süreç çıkışında yine kendisi siler.
+ */
+async function closeBrowser(browser) {
+  const proc = browser.process();
+  if (proc?.pid && proc.exitCode === null && proc.signalCode === null) {
+    const gone = new Promise((r) => proc.once('exit', r));
+    try {
+      if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(proc.pid), '/T', '/F'], { stdio: 'ignore' });
+      else process.kill(-proc.pid, 'SIGKILL'); // puppeteer Chrome'u kendi süreç grubunda başlatır
+    } catch {
+      try { proc.kill('SIGKILL'); } catch { /* süreç zaten gitmiş */ }
+    }
+    await Promise.race([gone, new Promise((r) => setTimeout(r, 3000))]);
+  }
+  await browser.close().catch(() => {});
+}
+
+/**
+ * Kareler ffmpeg'e nasıl akacak: yerel bir TCP bağlantısı (varsayılan) ya da stdin borusu.
+ * Çocuk sürecin stdin borusunun çekirdek tamponu küçüktür (macOS'ta 8 KB): 8 MB'lık bir kare binlerce küçük
+ * yazmaya bölünür ve her biri ffmpeg'in okumasını bekler. TCP'de tampon megabaytlarla ölçülür.
+ * ffmpeg ağ desteği olmadan derlenmişse ya da VITHREE_FEED=stdin verilmişse boru kullanılır.
+ */
+function ffmpegHasTcp() {
+  if (process.env.VITHREE_FEED === 'stdin') return Promise.resolve(false);
+  return new Promise((res) => execFile('ffmpeg', ['-hide_banner', '-protocols'], (err, stdout) => res(!err && /^\s*tcp\s*$/m.test(String(stdout).split('Output:')[0]))));
 }
 
 // vithree new <ad>: senaryo şablonundan yeni bir film (ya da --blank ile boş bir kompozisyon) oluşturur.
@@ -271,11 +308,13 @@ async function main() {
     await new Promise(() => {});
   }
   if (!['render', 'still'].includes(cmd)) {
-    console.log('Usage:\n  vithree dev                           preview in the studio\n  vithree new <name> [--json | --template <t>]\n  vithree info <composition> [--json]   length and the timeline: step by step for screenplays, scene by scene for ads\n  vithree tempo <audio file>   measure BPM and the first beat of a track\n  vithree voice <film> [--provider elevenlabs|say] [--force]  record the dialogue with a TTS voice\n  vithree new <name> [--template product-launch|reel|app-promo|sale|testimonial|event|countdown|before-after|logo-sting|carousel|feature-tour] [--format wide|square|portrait|reel]\n  vithree new <name> [--json|--blank]  create a film: screenplay in JS (default), in JSON, or a blank composition\n  vithree render <composition> [--out f.mp4] [--scale 1] [--concurrency 4] [--frames a-b] [--crf 19]\n  vithree still <composition> --frame N [--out f.png] [--scale 1]');
+    console.log('Usage:\n  vithree dev                           preview in the studio\n  vithree new <name> [--json | --template <t>]\n  vithree info <composition> [--json]   length and the timeline: step by step for screenplays, scene by scene for ads\n  vithree tempo <audio file>   measure BPM and the first beat of a track\n  vithree voice <film> [--provider elevenlabs|say] [--force]  record the dialogue with a TTS voice\n  vithree new <name> [--template product-launch|reel|app-promo|sale|testimonial|event|countdown|before-after|logo-sting|carousel|feature-tour] [--format wide|square|portrait|reel]\n  vithree new <name> [--json|--blank]  create a film: screenplay in JS (default), in JSON, or a blank composition\n  vithree render <composition> [--out f.mp4] [--scale 1] [--concurrency 4] [--frames a-b] [--crf 19] [--preset medium] [--debug]\n      --scale 0.5 is a quick draft · --debug prints where the time went\n      VITHREE_GL=software renders without a GPU · VITHREE_FEED=stdin pipes frames to ffmpeg through stdin instead of a local TCP socket\n  vithree still <composition> --frame N [--out f.png] [--scale 1]');
     process.exit(cmd ? 1 : 0);
   }
   const scale = parseFloat(opt.scale ?? 1);
   let sink = null, audioPath = null, onDone = null;
+  const tStart = Date.now();
+  const tcpFeed = cmd === 'render' ? ffmpegHasTcp() : null; // sekmeler ısınırken sorulur
 
   const server = await createServer({
     root,
@@ -353,6 +392,11 @@ async function main() {
     const workers = [await openPage()];
     if (workers[0].info.serial) concurrency = 1;
     else workers.push(...await Promise.all(Array.from({ length: concurrency - 1 }, openPage)));
+    // puppeteer her sekmede DevTools'un Network alanını açar; açıkken Chrome, giden her WebSocket iletisini
+    // (yani her kareyi, base64 olarak) DevTools bağlantısından Node'a da yollar. Sayfa yüklendikten sonra bu
+    // bildirimler gereksizdir; kapatınca tam boyutta render hızı ölçümlerde 1,6 katına çıktı. _client() puppeteer'ın
+    // iç arayüzüdür: bulunamazsa render yine çalışır, yalnızca yavaş yoldan (--debug hangisi olduğunu yazar).
+    const quiet = (await Promise.all(workers.map(({ page }) => Promise.resolve().then(() => page._client().send('Network.disable')).then(() => true, () => false)))).every(Boolean);
     const tReady = Date.now();
     const info = workers[0].info;
     const [first, last] = opt.frames ? String(opt.frames).split('-').map(Number) : [0, info.durationInFrames - 1];
@@ -378,11 +422,13 @@ async function main() {
       }
     }
 
+    const feed = (await tcpFeed) ? createTcpServer() : null;
+    if (feed) await new Promise((res, rej) => feed.once('error', rej).listen(0, '127.0.0.1', res));
     const ff = spawn(
       'ffmpeg',
       [
         '-y', '-loglevel', 'error',
-        '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${info.width}x${info.height}`, '-framerate', String(info.fps), '-i', 'pipe:0',
+        '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${info.width}x${info.height}`, '-framerate', String(info.fps), '-i', feed ? `tcp://127.0.0.1:${feed.address().port}` : 'pipe:0',
         ...(withAudio ? ['-i', audioPath] : []),
         '-vf', 'vflip,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p',
         '-c:v', 'libx264', '-preset', opt.preset ?? 'medium', '-crf', String(opt.crf ?? 19),
@@ -390,11 +436,20 @@ async function main() {
         ...(withAudio ? [...audioFilter, '-c:a', 'aac', '-b:a', '256k', '-shortest'] : []),
         '-movflags', '+faststart', out,
       ],
-      { stdio: ['pipe', 'inherit', 'inherit'] },
+      { stdio: [feed ? 'ignore' : 'pipe', 'inherit', 'inherit'] },
     );
-    const ffDone = new Promise((res, rej) => ff.on('close', (c) => (c === 0 ? res() : rej(new Error(`ffmpeg exited with code ${c}`)))));
+    const ffDone = new Promise((res, rej) => {
+      ff.on('error', (e) => rej(new Error(`ffmpeg could not be started (${e.message})`)));
+      ff.on('close', (c) => (c === 0 ? res() : rej(new Error(`ffmpeg exited with code ${c}`))));
+    });
+    ffDone.catch(() => {}); // hata, aşağıda beklendiği yerde ele alınır
+    // TCP'de ffmpeg bağlanana kadar beklenir; bağlanamadan çıkarsa (ör. geçersiz --preset) hatası hemen görünür.
+    const ffIn = feed ? await Promise.race([new Promise((res) => feed.once('connection', res)), ffDone.then(() => { throw new Error('ffmpeg exited before reading any frame'); })]) : ff.stdin;
+    feed?.close(); // tek bağlantı yeter
+    ffIn.on('error', () => {}); // ffmpeg erken çıkarsa yazma hatası değil, ffmpeg'in çıkış kodu bildirilir
 
-    sink = new OrderedSink(ff.stdin, first, concurrency * 3);
+    const tRender = Date.now();
+    sink = new OrderedSink(ffIn, first, concurrency * 3);
     sink.onProgress = (n) => {
       if (n % 10 && n !== total) return;
       const el = (Date.now() - t0) / 1000;
@@ -409,19 +464,24 @@ async function main() {
       for (const [k, { page }] of workers.entries())
         page.evaluate((a) => void window.__vithree.renderFrames(a), { first, last, step: concurrency, offset: k }).catch(rej);
       for (const { page } of workers) page.on('pageerror', (e) => rej(new Error(e.message)));
+      ffDone.then(() => rej(new Error('ffmpeg stopped before the last frame')), rej); // kareler biterken ffmpeg hâlâ çalışıyor olmalı
     });
     const tWorkers = Date.now();
     await sink.chain;
     const tFrames = Date.now();
-    ff.stdin.end();
+    ffIn.end();
     await ffDone;
-    if (opt.debug) console.log(`\n  setup: ${((tReady - t0) / 1000).toFixed(1)} s · tabs: ${((tWorkers - tReady) / 1000).toFixed(1)} s · frames: ${((tFrames - t0) / 1000).toFixed(1)} s · ffmpeg close: ${((Date.now() - tFrames) / 1000).toFixed(1)} s`);
+    if (opt.debug) {
+      const s = (ms) => (ms / 1000).toFixed(1);
+      console.log(`\n  setup: ${s(tReady - t0)} s · tabs: ${s(tWorkers - tReady)} s · frames: ${s(tFrames - t0)} s · ffmpeg close: ${s(Date.now() - tFrames)} s`);
+      console.log(`  start-up (dev server + Chrome): ${s(t0 - tStart)} s · audio + loudness: ${s(tRender - tReady)} s · rendering: ${s(tWorkers - tRender)} s at ${(total / ((tWorkers - tRender) / 1000)).toFixed(1)} fps · encoder held the frame queue for ${s(sink.blocked)} s (${feed ? 'tcp' : 'stdin'} feed) · DevTools network events ${quiet ? 'off' : 'still on (slow path)'}`);
+    }
     const sum = stats.reduce((a, s) => ({ draw: a.draw + s.draw, read: a.read + s.read, send: a.send + s.send, frames: a.frames + s.frames }));
     const per = (v) => (v / sum.frames).toFixed(1);
     console.log(`\n✔ ${out}  (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
     console.log(`  per frame avg: draw ${per(sum.draw)} ms · GPU wait+readback ${per(sum.read)} ms · transfer+encode ${per(sum.send)} ms`);
   } finally {
-    await browser.close().catch(() => {});
+    await closeBrowser(browser);
     await server.close().catch(() => {});
     for (const c of receiver.clients) c.terminate();
     receiver.close();

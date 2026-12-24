@@ -148,6 +148,21 @@ npm run info   my-film                       # length; for a screenplay, every s
 Other options of `render`: `--out <file>`, `--concurrency <tabs>` (default 4), `--crf <n>` (default 19), `--preset <x264 preset>`
 and `--debug`.
 
+### Render speed
+
+Frames are drawn in parallel tabs, read back as raw pixels and streamed to `ffmpeg` over a local socket; nothing is
+written to disk in between. `--debug` prints where the time went: start-up, tab warm-up, rendering, and how long the
+encoder kept the frame queue waiting.
+
+- At full size the x264 encoder is usually the limit, so a faster machine or `--preset faster` helps more than tabs do.
+  `--preset` and `--crf` change the file; everything else leaves the pixels alone.
+- `--scale 0.5` is the quick draft: a quarter of the pixels and about twice the frame rate.
+- More tabs rarely help: one Chrome has one GPU process, and it serves all of them in turn. `--concurrency 2` is enough
+  on a small machine; above 4 mostly costs warm-up time.
+- Short films are dominated by warm-up (loading the film in each tab), not by drawing.
+- `VITHREE_FEED=stdin` sends frames to ffmpeg through its stdin instead of a local TCP socket. It is the automatic
+  fallback when ffmpeg was built without network support, and a little slower.
+
 The soundtrack is measured (EBU R128) and brought to −14 LUFS, the level streaming and social platforms play at,
 with a limiter holding peaks under −1 dB. `--loudness -16` picks another target, `--loudness off` leaves the mix as it is.
 

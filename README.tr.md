@@ -360,7 +360,9 @@ ffmpeg → H.264 (bt709) + AAC → mp4
 Ses de aynı yoldan gider: `audio(ctx)` bir WebAudio grafiği kurar, bir `OfflineAudioContext` onu render eder;
 sonuç hem mp4'e eklenir hem de görseller için kare kare çözümlenir (düzey + 32 FFT bandı).
 
-Apple M5'te, 40 saniyelik 1080p60 kısa film (2.400 kare) 4 sekmeyle yaklaşık 45 saniyede render edilir.
+Apple M5'te 4 sekmeyle, 40 saniyelik 1080p60 kısa film (2.400 kare) yaklaşık 50 saniyede, 24 saniyelik 1080p30
+çizgi film (`catch`, 731 kare) yaklaşık 11 saniyede render edilir; çizgi filmin yarım boyutlu taslağı 7 saniyeden kısa
+sürer. `--debug` sürenin nereye gittiğini yazar ([render hızı](docs/getting-started.md#render-speed)).
 
 ## CLI
 
