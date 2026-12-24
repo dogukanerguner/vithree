@@ -75,6 +75,9 @@ check('desen: SVG ve ikon aileleri çizilir; sayı tohumu kararlı ve çeşitli'
 check('palet: ad, dizin ve renk dizisi çözülür', pt.palettes, ['chromotome:saami', true, 'wada:120', '#111111', true]);
 check('design: tohum kararlı, tohumlar ayrışır, kadro sayısı kadar kıyafet', pt.design, [true, true, 5]);
 check('design: film stüdyoyu odaya çevirir; elle verilen renk korunur', pt.filmDesign, ['studio', true, true, true, '#123456', true]);
+check('karakter: tohum kararlı, tohumlar ayrışır, boy değişir', pt.variety, [true, true, true, true]);
+check('dekor: dünya tohumu kararlı ve çeşitli; oda döşenir', pt.worlds, [true, true, true, true]);
+check('design: kimlik sahneler arasında sabit, görünüm değişir', pt.identity, [true, true]);
 check('desen: bilinmeyen adlar açık hata verir', pt.errors, ['Unknown pattern "nope" (', 'Unknown pattern "hero:no', 'Unknown palette "nope" (', 'Unknown icon "not-an-ico']);
 
 // Aynı film, baştan kurulduğunda da aynı kareyi vermeli (senaryo → poz saf olmalı).

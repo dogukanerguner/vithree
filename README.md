@@ -73,6 +73,17 @@ so a coding agent can write one, render stills, look at them and fix its own fra
 That prompt, given to Claude Code with nothing but this repo, produced [`films/moonlight.json`](films/moonlight.json): a 28-second film,
 rendered after four rounds of the agent checking its own stills. The file is committed as the agent left it.
 
+### As a Claude Code skill
+
+vithree ships as a skill, so the agent knows how to make a video in any project:
+
+```
+/plugin install vithree --marketplace dogukanerguner/vithree
+```
+
+or copy `skills/vithree` into `~/.claude/skills/`. Then ask for a cartoon or an ad; the skill finds or sets up a
+checkout, writes the JSON, checks stills and renders.
+
 ## A film is a screenplay
 
 The fastest way in: describe a cast and a script. The kit builds the characters, the set, the camera work,
@@ -191,7 +202,7 @@ The brands in the examples are made up. → **[Ads and social videos](docs/promo
 ## A different look every time
 
 Films should not all look alike. One field picks a whole art direction: palette, patterned wall and floor, title
-typeface, and a colour and fabric for every character.
+typeface, a place, and a build, colour and fabric for every character.
 
 ```json
 { "design": "fiesta", "cast": { "mia": { "kind": "kid" }, "bolt": { "kind": "robot" } }, "script": [ … ] }
@@ -199,7 +210,14 @@ typeface, and a colour and fabric for every character.
 
 <p align="center"><img src="docs/media/designs.jpg" width="100%" alt="Sixteen films that differ only in their design seed" /></p>
 
-Any word or number is a design, and each scene can have its own. Underneath is a pattern library you can also use
+Any word or number is a design, and each scene can have its own. Nothing is a fixed asset: characters get their
+proportions, faces, ears, tails and accessories from the seed, rooms are furnished piece by piece, and outdoor
+worlds grow their own climate, trees, horizon and houses.
+
+<p align="center"><img src="docs/media/cast.jpg" width="100%" alt="Characters generated from seeds" /></p>
+<p align="center"><img src="docs/media/worlds.jpg" width="100%" alt="Generated outdoor worlds" /></p>
+<p align="center"><img src="docs/media/rooms.jpg" width="100%" alt="Rooms furnished from seeds" /></p>
+ Underneath is a pattern library you can also use
 piece by piece on walls, floors, clothes, props and ad backgrounds: 41 seeded generators (kilim, seigaiha, truchet,
 terrazzo, tartan, leopard…), the 87 [Hero Patterns](https://heropatterns.com), [GeoPattern](https://github.com/btmills/geopattern),
 motif tilings from 1,500 [Phosphor](https://phosphoricons.com) icons, and more than 1,500 palettes from
@@ -208,7 +226,7 @@ and Sanzo Wada's colour combinations.
 
 <p align="center"><img src="docs/media/patterns-make.jpg" width="100%" alt="The built-in pattern generators" /></p>
 
-→ **[Patterns, palettes and designs](docs/patterns.md)**
+→ **[Designs: patterns, palettes, characters and places](docs/patterns.md)**
 
 ## The one rule
 
@@ -339,7 +357,7 @@ npm test                     # seek-accuracy and determinism checks in headless 
 
 ## Status and limits
 
-vithree is young (v0.16). What is true today:
+vithree is young (v0.17). What is true today:
 
 - Only the WebGL canvas is captured. There is no HTML/CSS layer; text is a canvas texture or real 3D geometry.
 - It is used from this repo (clone and add compositions). It is not published to npm yet.

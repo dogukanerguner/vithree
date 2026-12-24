@@ -14,7 +14,7 @@
         { "shot": "two:mia,bolt", "mia": ["say", "Same room every time?"] },
         { "bolt": ["say", "Not any more. Watch."], "gap": 0.2 }
       ] },
-    { "design": "midnight", "via": "zoom",
+    { "design": { "seed": "midnight", "place": "room" }, "via": "zoom",
       "script": [
         { "shot": "wide", "mia": "surprise", "sfx": "pop", "for": 0.9 },
         { "shot": "close:mia", "mia": ["say", "New walls. New shirt!"] }

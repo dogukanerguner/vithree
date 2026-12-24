@@ -1,5 +1,5 @@
 // Desen, palet ve tasarım sınaması (tarayıcıda çalışır).
-import { createPattern, patternsReady, palette, design, film, MAKER_NAMES, HERO_NAMES, GEO_NAMES, ICON_NAMES, PALETTE_COUNT } from 'vithree/kit';
+import { createPattern, patternsReady, palette, design, film, variant, createCharacter, createSet, worldPreset, MAKER_NAMES, HERO_NAMES, GEO_NAMES, ICON_NAMES, PALETTE_COUNT } from 'vithree/kit';
 
 const sum = (canvas) => { const d = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data; let h = 0; for (let i = 0; i < d.length; i += 97) h = (Math.imul(h, 31) + d[i]) >>> 0; return h; };
 
@@ -12,7 +12,17 @@ export async function run() {
   await patternsReady();
   const err = (f) => { try { f(); return null; } catch (e) { return e.message.slice(0, 24); } };
   const f = film({ id: 't', music: false, design: 'fiesta', cast: { a: { kind: 'kid' }, b: { kind: 'robot', color: '#123456' } }, script: [{ a: 'wave' }] }).screenplay.scenes[0];
+  const tri = (root) => { let n = 0; root.traverse((o) => { if (o.isMesh) n++; }); return n; };
+  const va = variant('creature', 5), vb = variant('creature', 5), vc = variant('creature', 6);
+  const ch = createCharacter({ kind: 'kid', seed: 3, hair: 'bun' }), plain = createCharacter({ kind: 'kid' });
+  const w1 = worldPreset('harbour'), w2 = worldPreset('harbour'), worlds = new Set(Array.from({ length: 30 }, (_, i) => { const w = worldPreset(i).world; return `${w.time}|${w.climate}|${w.trees.join()}|${w.horizon}`; }));
+  const room = createSet({ preset: 'studio', wall: 3, floor: 'checker', furnish: 9 }), bare = createSet({ preset: 'studio', wall: 3, floor: 'checker' }), world = createSet({ preset: 'world', seed: 4 });
+  ch.apply({}); plain.apply({});
+  const two = film({ id: 't2', music: false, design: 'a', cast: { a: { kind: 'kid' } }, scenes: [{ design: 'a', script: [{ a: 'wave' }] }, { design: 'b', script: [{ a: 'wave' }] }] }).screenplay.scenes;
   return {
+    variety: [JSON.stringify(va) === JSON.stringify(vb), JSON.stringify(va) !== JSON.stringify(vc), ch.height > 0.5 && ch.height !== plain.height, tri(ch.root) > 10],
+    worlds: [JSON.stringify(w1.world) === JSON.stringify(w2.world), worlds.size > 20, tri(world.scene) > 40, tri(room.scene) > tri(bare.scene) + 10],
+    identity: [two[0].actors.a.spec.seed === two[1].actors.a.spec.seed, two[0].actors.a.spec.color !== two[1].actors.a.spec.color || two[0].set.preset !== two[1].set.preset],
     counts: [MAKER_NAMES.length, HERO_NAMES.length, GEO_NAMES.length, ICON_NAMES.length > 1000, PALETTE_COUNT > 1500],
     drawn: all.every((p) => new Set(p.canvas.getContext('2d').getImageData(0, 0, 128, 128).data).size > 3),
     same: sum(a.canvas) === sum(b.canvas), seedChanges: sum(a.canvas) !== sum(c.canvas),

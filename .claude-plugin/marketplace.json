@@ -1,0 +1,7 @@
+{
+  "name": "vithree",
+  "owner": { "name": "Doğukan Ergüner" },
+  "plugins": [
+    { "name": "vithree", "source": "./", "description": "A skill that makes cartoons, ads and social videos from one JSON file" }
+  ]
+}

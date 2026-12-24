@@ -554,13 +554,15 @@ export function design(seed = 0, { cast = 4 } = {}) {
   const floorKinds = ['make:checker', 'make:terrazzo', 'make:herringbone', 'make:basket', 'make:bricks', 'make:grid', 'make:wood', 'make:marble', 'make:honeycomb', 'make:dots', 'make:stripes', 'make:kilim', 'make:cubes', 'make:stars'];
   const clothKinds = ['make:stripes', 'make:dots', 'make:gingham', 'make:tartan', 'make:chevron', 'make:argyle', 'make:plus', 'make:checker', 'make:petals', 'make:confetti', 'make:camo', 'make:leopard', 'make:zebra', 'make:cow', 'make:triangles', 'make:waves'];
   const floorBg = mix(bg, pal.ink, 0.1 + R() * 0.08);
+  // Mekân ve kadro bireyleri ayrı bir üreteçten gelir: duvar/zemin seçimleri eski tohumlarda değişmez.
+  const R2 = mulberry32(n * 69069 + 5), place = pin.place ?? (R2() < 0.5 ? 'room' : 'world');
   return {
-    seed: n, palette: pal, backdrop: bg, ink: pal.ink,
+    seed: n, palette: pal, backdrop: bg, ink: pal.ink, place, people: pin.people !== false,
     wall: { use: pick(R, wallKinds), seed: Math.floor(R() * 1e6), colors: [bg, ...pal.colors], contrast: 0.45 + R() * 0.3, scale: 3 + R() * 3, ...(pin.wall != null && (typeof pin.wall === 'object' ? pin.wall : { use: pin.wall })) },
     floor: { use: pick(R, floorKinds), seed: Math.floor(R() * 1e6), colors: [floorBg, ...pal.colors.slice(0, 3)], contrast: 0.3 + R() * 0.25, scale: 2.5 + R() * 2, ...(pin.floor != null && (typeof pin.floor === 'object' ? pin.floor : { use: pin.floor })) },
     cast: Array.from({ length: cast }, (_, i) => {
       const color = strong[i % strong.length], accent = strong[(i + 1 + Math.floor(R() * (strong.length - 1))) % strong.length];
-      return { color, accent, pattern: R() < 0.7 ? { use: pick(R, clothKinds), seed: Math.floor(R() * 1e6), colors: [color, mix(color, luma(color) > 0.35 ? '#000000' : '#ffffff', 0.28), accent] } : null };
+      return { seed: n * 31 + i * 7919 + 1, color, accent, pattern: R() < 0.7 ? { use: pick(R, clothKinds), seed: Math.floor(R() * 1e6), colors: [color, mix(color, luma(color) > 0.35 ? '#000000' : '#ffffff', 0.28), accent] } : null };
     }),
   };
 }

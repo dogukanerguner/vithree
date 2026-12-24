@@ -168,7 +168,8 @@ Looks pay off with sky in frame: use `low` and `wide` shots.
 ## Designs and patterns
 
 `design: 'fiesta'` (any word or number) gives a film its own palette, a patterned room, a title typeface and an
-outfit for each cast member; a scene can carry its own. Walls, floors, clothes and props also take patterns one
+outfit and build for each cast member, and picks a furnished room or a generated outdoor world; a scene can carry its own.
+`seed` on a cast member, `kind: 'creature'`, `set: { preset: 'world', seed }` and `furnish` do the same by hand. Walls, floors, clothes and props also take patterns one
 by one: `set: { preset: 'studio', wall: 'hero:topography', floor: 'checker' }`, `pip: { kind: 'critter', pattern: 'stripes' }`.
 → [Patterns, palettes and designs](patterns.md)
 

@@ -1,4 +1,4 @@
-# Patterns, palettes and designs
+# Designs: patterns, palettes, characters and places
 
 Every surface in a film can carry a seamless pattern: walls, floors, shirts, props and ad backgrounds.
 Patterns come from four families behind one interface, colours from four palette collections, and a single
@@ -12,13 +12,56 @@ Patterns come from four families behind one interface, colours from four palette
 { "design": "fiesta", "cast": { "mia": { "kind": "kid" }, "bolt": { "kind": "robot" } }, "script": [ … ] }
 ```
 
-`"design"` takes any word or number. It chooses a palette, a patterned wall and floor (the `studio` set becomes a
-room), a title typeface, and a colour and fabric for each cast member. The same seed always gives the same
+`"design"` takes any word or number. It chooses a place (a furnished, patterned room or a generated outdoor
+world), a palette, a title typeface, and a build, colour and fabric for each cast member. The same seed always gives the same
 world. Anything you write by hand wins: a cast member with its own `color` keeps it.
 
 - Each scene can carry its own `"design"`. `films/five-worlds.json` changes rooms and outfits five times.
 - Pin the parts you care about: `"design": { "seed": "fiesta", "palette": "chromotome:saami", "wall": "kilim" }`.
-- With a set other than `studio`, a design only dresses the cast.
+- With a set you name yourself, a design only dresses the cast (and furnishes the room if the set is `studio`).
+
+## Characters from a seed
+
+<p align="center"><img src="media/cast.jpg" width="100%" alt="Twenty-four characters generated from seeds" /></p>
+
+`"seed"` on a cast member makes another individual of the same kind: body and head proportions, face (eye
+shape, size and spacing, lashes, freckles, brows), ears, tail, nose, hair, hat and accessories all come from the
+seed. `"kind": "creature"` is invented from the seed altogether. A design gives every cast member a seed; a
+character keeps its identity across scenes while its colours and fabric follow each scene's design.
+
+```json
+"cast": { "pip": { "kind": "creature", "seed": "pip" }, "ada": { "kind": "kid", "seed": 7, "hair": "bun" } }
+```
+
+Fields you write win over the seed. The parts are also available one by one: `ears` (`none` `bolts` `bunny`
+`bear` `human` `cat` `horns` `round` `floppy`), `tail` (`ball` `stub` `long` `fluffy`), `nose` (`button` `big`
+`triangle`), `topper` (`antenna` `twin` `sprout` `tuft`), `body` (`capsule` `box`), `accessories`
+(`glasses` `scarf` `bowtie` `backpack`), plus `hair`, `hat` and `skin`. `"design": { "seed": "x", "people": false }`
+keeps the stock builds.
+
+## Rooms and worlds from a seed
+
+Nothing in a set is a fixed model. A design picks one of two places; pin it with `"design": { "seed": "x", "place": "room" }`.
+
+**Rooms.** `"furnish"` fills a room from a seed: plants, lamps, bookshelves, sofas, tables, toy blocks and stools
+along the back wall, framed patterns, windows, clocks, bunting, shelves and mirrors on it, and a patterned rug.
+Every piece is built from parameters, so no two plants or shelves are the same.
+
+```json
+"set": { "preset": "studio", "wall": "hero:moroccan", "floor": "herringbone", "furnish": "attic" }
+```
+
+<p align="center"><img src="media/rooms.jpg" width="100%" alt="Six furnished rooms" /></p>
+
+`furnish` also takes `{ seed, items: ["sofa", "plant"], art: ["frames"], rug: false }`.
+
+**Worlds.** `"set": { "preset": "world", "seed": "harbour" }` generates an outdoor location: time of day, climate,
+one to three tree species (round, pine, palm, cypress, cube, birch, bare, giant mushroom, cactus, crystal),
+ground cover, a horizon (hills, mountains, dunes, mesas), and sometimes houses, a fence, a path or a pond.
+Pin what matters: `time` (`day` `dusk` `night` `dawn`), `climate` (`grass` `teal` `sand` `snow` `autumn` `candy`
+`moss` `lava` `lilac`), `trees`, `horizon`, `houses`.
+
+<p align="center"><img src="media/worlds.jpg" width="100%" alt="Six generated worlds" /></p>
 
 ## Patterns by hand
 

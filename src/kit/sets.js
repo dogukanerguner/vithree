@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { toon, outline, restyle, skyDome, mulberry32 } from 'vithree';
 import { paintedSky, BUILDERS } from './painted.js';
 import { createPattern } from './patterns.js';
+import { furnish, worldPreset } from './decor.js';
 import { mix } from './palettes.js';
 
 const PRESETS = {
@@ -60,11 +61,12 @@ const PRESETS = {
     style: { steps: 5, floor: 0.58, outline: false },
   },
 };
-export const SET_NAMES = Object.keys(PRESETS);
+export const SET_NAMES = [...Object.keys(PRESETS), 'world'];
 
 export function createSet(spec = 'meadow', { aspect = 16 / 9, seed = 11 } = {}) {
   const o = typeof spec === 'string' ? { preset: spec } : spec;
-  const base = PRESETS[o.preset ?? 'meadow'];
+  // 'world': tohumdan üretilen dış mekân (decor.js). Her tohum başka bir iklim, saat, bitki örtüsü ve ufuk.
+  const base = o.preset === 'world' ? worldPreset(o.seed ?? seed, o) : PRESETS[o.preset ?? 'meadow'];
   if (!base) throw new Error(`Unknown set "${o.preset}" (known: ${SET_NAMES.join(', ')})`);
   const light = o.light ?? base.light;
   if (base.lights && !base.lights[light]) throw new Error(`Set "${o.preset}": unknown light "${light}" (known: ${Object.keys(base.lights).join(', ')})`);
@@ -203,7 +205,12 @@ export function createSet(spec = 'meadow', { aspect = 16 / 9, seed = 11 } = {}) 
       h.userData.noOutline = true;
     }
   }
-  const built = P.build ? BUILDERS[P.build]({ scene, decor, part, sphere, cyl, rand, P }) : null;
+  const built = P.build ? (typeof P.build === 'function' ? P.build : BUILDERS[P.build])({ scene, decor, part, sphere, cyl, rand, P }) : null;
+  // "furnish": odayı tohumdan döşer (true, bir tohum ya da { seed, items, art, rug }).
+  if (P.furnish != null && P.furnish !== false) {
+    const f = typeof P.furnish === 'object' ? P.furnish : { seed: P.furnish === true ? P.seed ?? seed : P.furnish };
+    furnish({ scene, decor }, { palette: P.palette, wallZ: P.wallZ ?? -7.5, ...f });
+  }
   const style = P.style ?? null;
   if (style?.steps) restyle(scene, { steps: style.steps, floor: style.floor });
   if (style?.outline !== false) outline(decor, { aspect, ...style?.outline });

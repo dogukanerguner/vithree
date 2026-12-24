@@ -35,7 +35,8 @@
             "great-wave",
             "composition",
             "gold-leaf",
-            "water-lilies"
+            "water-lilies",
+            "world"
           ]
         },
         {
@@ -50,7 +51,8 @@
                 "great-wave",
                 "composition",
                 "gold-leaf",
-                "water-lilies"
+                "water-lilies",
+                "world"
               ]
             },
             "props": {
@@ -98,6 +100,77 @@
             "backdrop": {
               "type": "string",
               "description": "Backdrop colour."
+            },
+            "seed": {
+              "type": [
+                "string",
+                "number"
+              ],
+              "description": "For `world` and `furnish`: which generated world or room."
+            },
+            "furnish": {
+              "description": "Furnish a room from a seed: plants, lamps, shelves, sofas, wall art, a rug. true, a seed, or { seed, items: [plant|lamp|shelf|sofa|table|blocks|stool], art: [frames|window|clock|bunting|shelfWall|mirror], rug }.",
+              "type": [
+                "boolean",
+                "number",
+                "string",
+                "object"
+              ]
+            },
+            "time": {
+              "enum": [
+                "day",
+                "dusk",
+                "night",
+                "dawn"
+              ],
+              "description": "`world` only."
+            },
+            "climate": {
+              "enum": [
+                "grass",
+                "teal",
+                "sand",
+                "snow",
+                "autumn",
+                "candy",
+                "moss",
+                "lava",
+                "lilac"
+              ],
+              "description": "`world` only."
+            },
+            "trees": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "round",
+                  "pine",
+                  "palm",
+                  "cypress",
+                  "cube",
+                  "birch",
+                  "bare",
+                  "shroom",
+                  "cactus",
+                  "crystal"
+                ]
+              },
+              "description": "`world` only."
+            },
+            "horizon": {
+              "enum": [
+                "hills",
+                "mountains",
+                "dunes",
+                "mesas",
+                "none"
+              ],
+              "description": "`world` only."
+            },
+            "houses": {
+              "type": "integer",
+              "description": "`world` only."
             }
           }
         }
@@ -177,7 +250,8 @@
                   "great-wave",
                   "composition",
                   "gold-leaf",
-                  "water-lilies"
+                  "water-lilies",
+                  "world"
                 ]
               },
               {
@@ -192,7 +266,8 @@
                       "great-wave",
                       "composition",
                       "gold-leaf",
-                      "water-lilies"
+                      "water-lilies",
+                      "world"
                     ]
                   },
                   "props": {
@@ -240,6 +315,77 @@
                   "backdrop": {
                     "type": "string",
                     "description": "Backdrop colour."
+                  },
+                  "seed": {
+                    "type": [
+                      "string",
+                      "number"
+                    ],
+                    "description": "For `world` and `furnish`: which generated world or room."
+                  },
+                  "furnish": {
+                    "description": "Furnish a room from a seed: plants, lamps, shelves, sofas, wall art, a rug. true, a seed, or { seed, items: [plant|lamp|shelf|sofa|table|blocks|stool], art: [frames|window|clock|bunting|shelfWall|mirror], rug }.",
+                    "type": [
+                      "boolean",
+                      "number",
+                      "string",
+                      "object"
+                    ]
+                  },
+                  "time": {
+                    "enum": [
+                      "day",
+                      "dusk",
+                      "night",
+                      "dawn"
+                    ],
+                    "description": "`world` only."
+                  },
+                  "climate": {
+                    "enum": [
+                      "grass",
+                      "teal",
+                      "sand",
+                      "snow",
+                      "autumn",
+                      "candy",
+                      "moss",
+                      "lava",
+                      "lilac"
+                    ],
+                    "description": "`world` only."
+                  },
+                  "trees": {
+                    "type": "array",
+                    "items": {
+                      "enum": [
+                        "round",
+                        "pine",
+                        "palm",
+                        "cypress",
+                        "cube",
+                        "birch",
+                        "bare",
+                        "shroom",
+                        "cactus",
+                        "crystal"
+                      ]
+                    },
+                    "description": "`world` only."
+                  },
+                  "horizon": {
+                    "enum": [
+                      "hills",
+                      "mountains",
+                      "dunes",
+                      "mesas",
+                      "none"
+                    ],
+                    "description": "`world` only."
+                  },
+                  "houses": {
+                    "type": "integer",
+                    "description": "`world` only."
                   }
                 }
               }
@@ -272,7 +418,7 @@
             }
           },
           "design": {
-            "description": "One seed for a whole art direction: palette, patterned wall and floor, title typeface, cast colours and fabrics. Any word or number; the same seed always gives the same world. Anything you set by hand wins. An object pins parts: { seed, palette, wall, floor }.",
+            "description": "One seed for a whole art direction: a furnished, patterned room or a generated outdoor world, palette, title typeface, and for each cast member a generated build, colour and fabric. Any word or number; the same seed always gives the same film world. Anything you set by hand wins. An object pins parts: { seed, place, palette, wall, floor, people }.",
             "oneOf": [
               {
                 "type": "string"
@@ -303,6 +449,17 @@
                   },
                   "floor": {
                     "$ref": "#/$defs/pattern"
+                  },
+                  "place": {
+                    "enum": [
+                      "room",
+                      "world"
+                    ],
+                    "description": "A furnished room or a generated outdoor world. Chosen by the seed when absent."
+                  },
+                  "people": {
+                    "type": "boolean",
+                    "description": "false keeps the stock builds of the cast (no generated proportions, faces and accessories)."
                   }
                 }
               }
@@ -333,7 +490,7 @@
       "type": "boolean"
     },
     "design": {
-      "description": "One seed for a whole art direction: palette, patterned wall and floor, title typeface, cast colours and fabrics. Any word or number; the same seed always gives the same world. Anything you set by hand wins. An object pins parts: { seed, palette, wall, floor }.",
+      "description": "One seed for a whole art direction: a furnished, patterned room or a generated outdoor world, palette, title typeface, and for each cast member a generated build, colour and fabric. Any word or number; the same seed always gives the same film world. Anything you set by hand wins. An object pins parts: { seed, place, palette, wall, floor, people }.",
       "oneOf": [
         {
           "type": "string"
@@ -364,6 +521,17 @@
             },
             "floor": {
               "$ref": "#/$defs/pattern"
+            },
+            "place": {
+              "enum": [
+                "room",
+                "world"
+              ],
+              "description": "A furnished room or a generated outdoor world. Chosen by the seed when absent."
+            },
+            "people": {
+              "type": "boolean",
+              "description": "false keeps the stock builds of the cast (no generated proportions, faces and accessories)."
             }
           }
         }
@@ -542,7 +710,8 @@
             "model",
             "ball",
             "gift",
-            "balloon"
+            "balloon",
+            "creature"
           ]
         },
         "color": {
@@ -562,11 +731,15 @@
         },
         "ears": {
           "enum": [
+            "none",
+            "bolts",
             "bunny",
             "bear",
+            "human",
             "cat",
-            "bolts",
-            "none"
+            "horns",
+            "round",
+            "floppy"
           ]
         },
         "skin": {
@@ -687,6 +860,56 @@
         "pattern": {
           "$ref": "#/$defs/pattern",
           "description": "Fabric: the body (and sleeves) or the prop's surface is covered with a pattern. Without colours it uses `color` and `accent`."
+        },
+        "seed": {
+          "type": [
+            "string",
+            "number"
+          ],
+          "description": "Another individual of the same kind: proportions, face, ears, tail, nose, hair and accessories are generated from the seed. Fields you write win."
+        },
+        "tail": {
+          "enum": [
+            "none",
+            "ball",
+            "stub",
+            "long",
+            "fluffy"
+          ]
+        },
+        "nose": {
+          "enum": [
+            "none",
+            "button",
+            "big",
+            "triangle"
+          ]
+        },
+        "topper": {
+          "enum": [
+            "none",
+            "antenna",
+            "twin",
+            "sprout",
+            "tuft"
+          ]
+        },
+        "body": {
+          "enum": [
+            "capsule",
+            "box"
+          ]
+        },
+        "accessories": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "glasses",
+              "scarf",
+              "bowtie",
+              "backpack"
+            ]
+          }
         }
       }
     },

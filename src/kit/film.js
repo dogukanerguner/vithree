@@ -551,16 +551,19 @@ export function film(spec) {
   // "design": tek tohumdan palet, desenli duvar ve zemin, kadro renkleri ve kumaşları. Elle yazılan her alan tasarımı ezer.
   const people = Object.keys(spec.cast).filter((n) => !PROP_KINDS.includes(spec.cast[n].kind) && spec.cast[n].kind !== 'model');
   const designOf = (seed) => (seed != null && seed !== false ? design(seed, { cast: Math.max(1, people.length) }) : null);
-  const D = designOf(defs[0].design ?? spec.design); // başlık, yazı tipi ve ton ilk sahnenin tasarımından gelir
-  const dressed = (n, D) => {
+  const D = designOf(defs[0].design ?? spec.design), D0 = D; // başlık, yazı tipi ve ton ilk sahnenin tasarımından gelir
+  const dressed = (n, D) => { // kimlik (tohum) filmin tasarımından gelir, sahneden sahneye değişmez; renk ve kumaş sahnenindir
     const base = spec.cast[n], d = D?.cast[people.indexOf(n)];
     if (!d) return base;
-    return { color: d.color, accent: d.accent, ...(base.color || !d.pattern ? {} : { pattern: d.pattern }), ...base };
+    // seed: aynı türün başka bir bireyi (oranlar, yüz, kulak, aksesuar). "people": false ile kapatılır.
+    return { color: d.color, accent: d.accent, ...(D0.people ? { seed: D0.cast[people.indexOf(n)].seed } : {}), ...(base.color || !d.pattern ? {} : { pattern: d.pattern }), ...base };
   };
-  const dressSet = (set, D) => {
+  const dressSet = (set, D, explicit) => {
     const o = typeof set === 'string' ? { preset: set } : set;
     if (!D || (o.preset ?? 'meadow') !== 'studio') return set;
-    return { backdrop: D.backdrop, floor: D.floor, wall: D.wall, hemi: ['#ffffff', mix(D.backdrop, '#ffffff', 0.4), 1.6], rim: [mix(D.backdrop, '#ffffff', 0.6), 0.4], ...o };
+    // Set yazılmadıysa tasarım mekânı da seçer: döşenmiş bir oda ya da tohumdan üretilmiş bir dış mekân.
+    if (D.place === 'world' && !explicit) return { preset: 'world', seed: D.seed };
+    return { furnish: D.seed, palette: [D.backdrop, ...D.palette.colors], backdrop: D.backdrop, floor: D.floor, wall: D.wall, hemi: ['#ffffff', mix(D.backdrop, '#ffffff', 0.4), 1.6], rim: [mix(D.backdrop, '#ffffff', 0.6), 0.4], ...o };
   };
   // Tasarımın yazı karakteri: görsel dillerin yazı tiplerinden biri (ya da Inter).
   const typo = D && !look ? [null, LOOKS['starry-night'], LOOKS['gold-leaf'], LOOKS['water-lilies'], LOOKS['great-wave']][D.seed % 5] : null;
@@ -573,7 +576,7 @@ export function film(spec) {
       cast[n] = o === false ? { ...dressed(n, Ds), hidden: true, heldBy: null } : { ...dressed(n, Ds), ...o };
     }
     const C = compileScript({ cast, voiceBank: bank, gaze: spec.gaze, script: sc.script, sceneLabel: defs.length > 1 ? ` (scene ${i + 1})` : '', start: clock, lead: sc.lead ?? (i ? 0.25 : spec.lead), tail: i === defs.length - 1 ? spec.tail ?? 1.2 : sc.tail ?? 0.3 });
-    C.set = dressSet(sc.set ?? spec.set ?? look?.set ?? (Ds ? 'studio' : 'meadow'), Ds);
+    C.set = dressSet(sc.set ?? spec.set ?? look?.set ?? (Ds ? 'studio' : 'meadow'), Ds, !!(sc.set ?? spec.set ?? look?.set));
     C.via = i ? sc.via ?? 'fade' : null;
     parts.push(C);
     clock = C.end;
@@ -685,7 +688,7 @@ export function film(spec) {
       stage.paint = look?.paint ?? null;
       if (look?.fx?.tone === 'neutral' || (D && !look)) renderer.toneMapping = THREE.NeutralToneMapping; // düz renkli diller: palet olduğu gibi kalsın
       // Tasarımda başlık paletten renk ve tohumdan yazı tipi alır.
-      const DT = D ? { color: D.palette.dark ? '#ffffff' : D.ink, ink: D.palette.dark ? D.ink : D.cast[0].color } : null;
+      const DT = D && D.place !== 'world' ? { color: D.palette.dark ? '#ffffff' : D.ink, ink: D.palette.dark ? D.ink : D.cast[0].color } : null;
       const TS = { font: '900 240px Inter', color: '#ffffff', ink: '#2b1b3a', spacing: 0.03, intensity: 0.98, ...(typo && { font: typo.title.font, spacing: typo.title.spacing ?? 0.03 }), ...DT, ...look?.title }, SS = { font: '700 80px Inter', color: '#ffffff', ink: '#2b1b3a', ...(typo && { font: typo.sub.font }), ...DT, ...look?.sub };
       const hud = { depthTest: false, hud: true }, narrow = Math.min(1, aspect / 1.2);
       for (const T of parts.flatMap((C) => C.titles)) {
