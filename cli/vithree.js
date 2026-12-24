@@ -145,6 +145,7 @@ export default defineComposition({
     await mkdir(resolve(project, 'films'), { recursive: true });
     const spec = JSON.parse(await readFile(resolve(root, 'templates', `${opt.template}.json`), 'utf8'));
     if (typeof opt.format === 'string') { delete spec.formats; spec.format = opt.format; }
+    if (spec.$schema && project !== root) spec.$schema = '../node_modules/vithree/docs/promo.schema.json';
     await writeFile(jf, JSON.stringify(spec, null, 2) + '\n');
     console.log(`✔ films/${name}.json  (template: ${opt.template})\n\n  Edit the brand, product and text, then:\n  ${RUN} dev                 preview in the studio\n  ${RUN} render ${name}\n`);
     return;
@@ -155,7 +156,7 @@ export default defineComposition({
     if (await access(jf).then(() => true, () => false)) { console.error(`✖ ${jf} already exists`); process.exit(1); }
     await mkdir(resolve(project, 'films'), { recursive: true });
     await writeFile(jf, JSON.stringify({
-      $schema: '../docs/screenplay.schema.json', set: 'meadow', music: 'playful',
+      $schema: project === root ? '../docs/screenplay.schema.json' : '../node_modules/vithree/docs/screenplay.schema.json', set: 'meadow', music: 'playful',
       cast: { mia: { kind: 'critter', color: '#ff9ec2', at: [-4, 0] }, rob: { kind: 'robot', color: '#2ec4b6', at: [1.4, 0] } },
       script: [
         { shot: 'wide', title, for: 2.4 },

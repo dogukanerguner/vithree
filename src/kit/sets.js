@@ -74,7 +74,9 @@ export function createSet(spec = 'meadow', { aspect = 16 / 9, seed = 11 } = {}) 
   if (base.lights && !base.lights[light]) throw new Error(`Set "${o.preset}": unknown light "${light}" (known: ${Object.keys(base.lights).join(', ')})`);
   const P = { ...base, ...base.lights?.[light], ...o };
   if (o.preset === 'world' || o.preset === 'beach') P.trees = []; // burada "trees" tür adlarıdır (decor.js), yaprak rengi değil
-  const rand = mulberry32(P.seed ?? seed);
+  // Sözcük tohumlar özetlenir (yoksa her sözcük 0'a düşer ve dekor hep aynı döner).
+  const seedN = (v) => { if (typeof v !== 'string') return v; let h = 2166136261; for (const ch of v) h = Math.imul(h ^ ch.codePointAt(0), 16777619); return h >>> 0; };
+  const rand = mulberry32(seedN(P.seed ?? seed));
   const scene = new THREE.Scene();
   const sky = P.sky ? paintedSky(P.sky) : skyDome({ top: P.skyTop, bottom: P.skyBottom, glow: P.glow, glowPow: 5, stars: P.stars });
   scene.add(sky);
@@ -246,7 +248,7 @@ export function createSet(spec = 'meadow', { aspect = 16 / 9, seed = 11 } = {}) 
   // yeri yalnız tohumuna ve zamana bağlıdır; kareler arasında durum taşınmaz.
   let weather = null;
   if (P.weather) {
-    const w = typeof P.weather === 'object' ? P.weather : { type: P.weather }, WR = mulberry32((P.seed ?? seed) * 7 + 5);
+    const w = typeof P.weather === 'object' ? P.weather : { type: P.weather }, WR = mulberry32(seedN(P.seed ?? seed) * 7 + 5);
     const KINDS = { rain: { n: 1100, fall: 15, wind: 1.6, color: '#cfe4ff' }, snow: { n: 700, fall: 1.3, wind: 0.5, color: '#ffffff', size: 0.11 }, leaves: { n: 300, fall: 1.1, wind: 1.4, color: '#e8883a', size: 0.2 }, petals: { n: 340, fall: 0.8, wind: 0.9, color: '#ff9ec2', size: 0.15 } };
     const K = KINDS[w.type];
     if (!K) throw new Error(`Set: unknown weather "${w.type}" (known: ${Object.keys(KINDS).join(', ')})`);

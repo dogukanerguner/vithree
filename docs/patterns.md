@@ -164,7 +164,8 @@ floating shapes. `brand.colors`, `brand.pattern`, `brand.typeface` and `shapeSty
 ## In code
 
 ```js
-import { createPattern, patternsReady, palette, design, toon } from 'vithree/kit';
+import { toon } from 'vithree';
+import { createPattern, patternsReady, palette, design } from 'vithree/kit';
 
 const pat = createPattern({ use: 'kilim', palette: 'chromotome:saami', seed: 7 });
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), toon('#ffffff', { map: pat.cover(20, 20, 2) }));
