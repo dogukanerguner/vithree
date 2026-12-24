@@ -1455,9 +1455,9 @@ export function film(spec) {
       for (const T of parts.flatMap((C) => C.titles)) {
         const f0 = T.t * fps, f1 = (T.t + T.dur) * fps;
         if (scrimOn) {
-          const sz = Math.min(0.3, (aspect * 1.7) / Math.max(4, T.text.length)), hh = sz * 1.7;
+          const sz = Math.min(0.3, (aspect * 1.7) / Math.max(4, T.text.length)), hh = sz * (T.sub ? 3.3 : 1.7); // alt satır varsa bant onu da kapsar
           const band = new THREE.Mesh(new THREE.PlaneGeometry(aspect * 2.2, hh), new THREE.MeshBasicMaterial({ map: scrimTex, color: scrimC, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
-          band.position.set(0, 0.6 + sz * 0.36, -2);
+          band.position.set(0, 0.6 + sz * (T.sub ? -0.12 : 0.36), -2);
           overlay.add(band, ({ frame }) => { band.visible = frame >= f0 - 1 && frame <= f1; band.material.opacity = scrimK * smoothstep(f0, f0 + fps * 0.35, frame) * (1 - smoothstep(f1 - fps * 0.4, f1, frame)); });
         }
         const size = Math.min(0.3, (aspect * 1.7) / Math.max(4, T.text.length));
@@ -1478,7 +1478,7 @@ export function film(spec) {
         main.position.y = 0.6;
         if (T.sub) {
           const subInk = overlay.add(textPlane(T.sub, { font: SS.font, size: 0.085 * narrow, color: SS.ink, ...hud }), null);
-          const sub = overlay.add(textPlane(T.sub, { font: SS.font, size: 0.085 * narrow, color: SS.color, ...hud }), ({ frame }) => {
+          const sub = overlay.add(textPlane(T.sub, { font: SS.font, size: 0.085 * narrow, color: SS.color, stroke: { color: SS.ink, width: 0.16 }, ...hud }), ({ frame }) => { // kontur: açık zeminde de okunur
             sub.material.opacity = smoothstep(f0 + fps * 0.5, f0 + fps * 0.9, frame) * (1 - smoothstep(f1 - fps * 0.4, f1, frame));
             subInk.material.opacity = sub.material.opacity * 0.9;
           });
