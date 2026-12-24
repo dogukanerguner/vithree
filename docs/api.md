@@ -195,7 +195,7 @@ studio.update(camera, { time: t });
 
 | | |
 | --- | --- |
-| `update(camera, { time, envRotation, glow, ripples, caustic, pool, shadows, mirror })` | once per frame, after the camera is placed: renders the mirror and the contact shadow. `envRotation` turns the lights around the product (degrees), `ripples` takes up to four `[x, z, age, strength]` |
+| `update(camera, { time, envRotation, glow, ripples, caustic, pool, shadows, mirror })` | once per frame, after the camera is placed: renders the mirror and the contact shadow. `envRotation` turns the lights around the product (degrees), `ripples` takes up to four `[x, z, age, strength]`. `caustic: { at, radius, length, angle, power, color }` is the light a bottle focuses on the floor behind itself: a streak that starts at `at` and runs `length` metres towards `angle` (the way the key light travels, in degrees); without `length` a round pool |
 | `relight(rig)` | rebuilds the environment from another rig |
 | `strip({ size, color, power })` | a real rectangular light to sweep across an edge |
 | `exclude(object, { shadowOnly })` | keeps an object out of the mirror and the shadow (dust, helpers) |
@@ -204,20 +204,79 @@ Materials and objects, all seeded and all pure functions of the time you pass:
 
 | | |
 | --- | --- |
-| `glassMaterial({ ior, thickness, dispersion, tint, tintDistance })`, `waterMaterial(options)` | real glass (transmission); water is the same with index 1.333 and front faces only |
-| `liquidMaterial({ color, distance, thickness, lens, blur, gain, edge })` | the liquid inside a vessel: `color` is what is left after `distance` metres. It is opaque and refracts the environment itself, because three.js's transmissive objects cannot see each other and the glass around it has to |
+| `glassMaterial({ ior, thickness, dispersion, tint, tintDistance, inner })`, `waterMaterial(options)` | real glass (transmission); water is the same with index 1.333 and front faces only. `inner` (0…1) turns down the mirror reflections seen from inside the glass: lower it when a chamfer or a thick base shows a white band |
+| `liquidMaterial({ color, distance, lens, blur, gain, scatter, bounds, studio })` | the liquid inside a vessel: `color` is what is left after `distance` metres. It is opaque and does its own refraction, because three.js's transmissive objects cannot see each other and the glass around it has to. With `bounds` (a vessel passes its own) the view ray is traced through the box of liquid: it reflects off the walls and the underside of the surface, is absorbed over the real path (Beer–Lambert) and refracts on the way out, and the meniscus is a dark band under a bright line. With `studio` it sees this frame's backdrop glow, the floor and the caustic; `scatter` keeps it deep amber in front of a dark backdrop. Without `bounds` (bubbles, free shapes) it is a single lens: `thickness`, `edge` |
 | `metalMaterial({ color, finish, turned, seed })` | `finish`: `'polished'`, `'brushed'`, `'anodised'`, `'satin'`; brushed metal is anisotropic, `turned` runs the marks around a lathe-turned part |
 | `lacquerMaterial({ color, clearcoat })`, `foilLabel(text, options)` | paint under a clear coat; foil lettering on a plane (`textPlane` options) |
-| `createVessel({ width, depth, height, bevel, shoulder, neck, wall, base, fill, meniscus, pillow, glass, liquid })` | a bevelled bottle body with liquid → `{ group, glass, liquid, level, faces, inner, surface(u, v) }`; `surface` gives a point and normal on the outside |
-| `createDroplets({ place, count, seed, size, bias, runners })` | condensation that does not overlap, with droplets that run down: `.update(time)`. `dropletLayout(options)` is the placement on its own, `runnerTravel(time, options)` the path of a runner |
+| `createVessel({ width, depth, height, bevel, shoulder, neck, wall, base, fill, meniscus, pillow, glass, liquid, studio })` | a bevelled bottle body with liquid → `{ group, glass, liquid, level, faces, inner, surface(u, v) }`; `surface` gives a point and normal on the outside |
+| `createDroplets({ place, count, seed, size, bias, runners, trails, merged, contact })` | condensation that does not overlap: wetting drops with uneven outlines (a `merged` share look like two run together), `runners` that slide down and leave a streak, `trails` that stopped half-way: `.update(time)`. `dropletLayout(options)` is the placement on its own, `runnerTravel(time, options)` the path of a runner |
 | `createBubbles({ bounds, count, seed })` | bubbles rising in the liquid (`bounds: vessel.inner`): `.update(time)`, `.at(index, time)` |
-| `createSplash({ radius, height, duration, lobes, seed })` | a drop impact in closed form: falling drop, crown, satellite droplets. `.update(tau)` takes seconds since impact, so you slow, freeze or rewind time yourself; `.ripple(tau)` is the ring for the floor. `splashState(tau, options)` is the crown's size on its own |
+| `createSplash({ radius, height, duration, lobes, seed, irregular, tint, tintDistance, thickness })` | a drop impact in closed form: falling drop, a crown whose fingers differ in spacing, height and lean (`irregular` 0…1, seeded), satellite droplets; `tint` colours it like the liquid. `.update(tau)` takes seconds since impact, so you slow, freeze or rewind time yourself; `.ripple(tau)` is the ring for the floor. `splashState(tau, options)` is the crown's size on its own |
 | `createMotes({ count, bounds, beam })` | dust in a light beam that grows into bokeh discs: `.update(time, camera, { focus, range, bokeh })` |
 | `lensBlur(stage, { taps })` | lens blur with a real focus plane: `.set(camera, { focus, range, max })` (distance, depth in focus, largest blur in pixels at 1080p). Use it in place of `stage.fx.dof` |
-| `filmGrade(stage, { exposure, contrast, saturation, shadows, highlights, lift, dither })` | a grading pass before the final one: `.set(options)` per frame |
+| `filmGrade(stage, { exposure, contrast, saturation, shadows, highlights, lift, dither, rolloff })` | a grading pass before the final one: `.set(options)` per frame. `rolloff: [knee, ceiling]` (linear light; `true` is `[1, 3]`) bends highlights above the knee towards the ceiling, so a strip light on glass keeps its gradient instead of clipping to flat white |
+| `stableShaders()` | runs when the kit loads: takes `isinf` out of three.js's shared transmission shader chunk, so every transmissive `MeshPhysicalMaterial` (not only `glassMaterial`) gives the same bytes on every page load. Returns `{ transmission: true }` when the chunk is clean |
 
 Limits worth knowing: transmission in three.js is screen-space, so glass does not show other glass behind it and there are
 no caustics (the floor takes a painted one through `caustic`); the mirror is planar, so only the floor reflects the scene.
+
+### Planet
+
+A whole planet from a seed, with no textures and no data: `createPlanet(options)` bakes the terrain and the weather into
+cube maps once, then draws everything in one full-screen pass that traces the view ray through the atmosphere, the cloud
+layer and down to the ground. All noise lives on the sphere, so there are no seams and no pinching at the poles, and the
+detail follows the pixel footprint from a full disc down to a low orbit. Units are planet radii: the surface is at `1`,
+a low orbit at about `1.06`. The film made with it is `src/compositions/orbital-dawn.js`.
+
+```js
+const stage = new Stage({ renderer, width, height, bloom: { strength: 0.3, radius: 0.8, threshold: 1 } });
+const planet = createPlanet({ renderer, width, height, seed: 7, sun: [1, 0.1, 0.3] });
+const camera = new THREE.PerspectiveCamera(36, width / height, 0.01, 100);
+stage.add({ scene: planet.scene, camera, update({ globalFrame }) {
+  const t = globalFrame / 30;
+  camera.position.set(0, 0.4, 3.3); camera.lookAt(0, 0, 0); camera.updateMatrixWorld();
+  planet.update(t, camera, { exposure: planet.exposure(camera) });       // after the camera is placed
+} });
+```
+
+| Option | Meaning |
+| --- | --- |
+| `seed`, `type` | the world: `'terran'` (default), `'desert'`, `'ice'`, `'gas'`, or `'any'` to let the seed choose |
+| `land`, `temperature`, `moisture`, `mountains`, `ice`, `hue`, `palette` | fraction of land `0…1`, climate shifts, mountain height, extra ice, a hue turn in degrees, and single colours (`deep`, `shallow`, `desert`, `savanna`, `jungle`, `steppe`, `grass`, `forest`, `taiga`, `tundra`, `rock`, `snow`, `ice`) |
+| `clouds` | cover `0…1`, `false`, or `{ cover, height, speed, density, cirrus }`. Systems and storms are baked; a field of small cumulus fills the gaps; each latitude drifts at its own speed |
+| `atmosphere` | `{ height, rayleigh, mie, mieG, mieColor, ozone }` or `false` for an airless world |
+| `cities`, `aurora`, `night`, `airglow` | strength of the city lights, the aurora ovals, the night-side glow and the airglow shell (`0` turns each off) |
+| `rings`, `moons`, `storms` | `true` or `{ inner, outer, opacity, brightness, color }`; a count up to 2 or `[{ radius, distance, inclination, phase, period, seed, color }]`; number of storm systems |
+| `sun`, `sunColor`, `sunPower` | direction to the sun, its colour and strength |
+| `axis`, `tilt`, `day`, `spin` | the spin axis (or a lean in degrees), one turn in seconds, the turn at time 0 in degrees |
+| `stars`, `flare` | `{ count, seed, brightness, milkyWay, tilt }` or `false`; strength of the lens glare, streak and ghosts |
+| `radius`, `position`, `relief` | size and place in world units; strength of the terrain shading |
+| `quality` | `'auto'` (default), `'draft'`, `'standard'`, `'high'`, or an object of your own numbers |
+
+The planet returns `{ scene, mesh, stars, uniforms, recipe, quality, radius }` and:
+
+| Method | What it does |
+| --- | --- |
+| `update(time, camera, { exposure, sun, rotation, cloudTime, auroraTime, zonal, moons, flare })` | call every frame after placing the camera. `moons: [[x, y, z]]` stages a transit by hand; the clocks default to `time` |
+| `exposure(camera, { key, min, max })` | a light meter for what the camera sees (day side, night side, space, the sun itself). Pure; average its logarithm over the last second for an eye-like adaptation |
+| `sunVisibility(camera)` | `[r, g, b]` of the sun as seen from the camera: red as it clears the limb, zero behind the planet |
+| `toWorld(lat, lon, altitude, time)`, `locate(position, time)` | from a place on the globe to world space and back, with the spin at that time |
+| `heightAt(lat, lon)`, `moonWorld(index, time)` | terrain height (0 is sea level) and a moon's world position |
+| `dispose()` | frees the cube maps and textures |
+
+The pure helpers work without a renderer: `planetRecipe(options)` (every number that defines the world),
+`planetHeight(dir, recipe)`, `sunTransmittance(mu, altitude, atmosphere)`, `starCatalog({ seed, count })` and
+`moonPosition(moon, time)`. `PLANET_TYPES` and `PLANET_QUALITY` list the presets.
+
+Quality: `'auto'` is `high` on a GPU and `draft` under software GL (`VITHREE_GL=software`, CI). The levels change the
+cube map size (1024, 512, 256), the scattering samples, the steps through the cloud layer (14, 6, 2), the number of
+aurora curtains and stars. `orbital-dawn` renders at about 34 ms a frame at 1920×1080 on an Apple M-series laptop.
+
+What is approximated: the atmosphere is single scattering with a Chapman-function sun term and a small fudge for the
+rest, so twilight is a little darker than the real one; clouds are one marched layer plus a cirrus shell, so there are no
+towering thunderheads seen side-on; the aurora is three folded sheets, not a volume; the terrain is shaded, not
+displaced, so mountains do not break the limb; moons are spheres with shaded craters. At `draft` the clouds are visibly
+dithered.
 
 ### Promo
 
@@ -357,7 +416,9 @@ Every name exported by the two entry points, in source order. "→" says where i
 | `createLightStage(options)`, `LIGHT_RIGS`, `LIGHTSTAGE_QUALITY`, `lightStageQuality(renderer, quality)` | a product-shot studio: baked softboxes, reflective floor, contact shadows; its rigs and quality levels | [Light stage](#light-stage) |
 | `glassMaterial`, `waterMaterial`, `liquidMaterial`, `metalMaterial`, `lacquerMaterial`, `foilLabel` | hero materials: glass, liquid, brushed metal, lacquer, foil lettering | [Light stage](#light-stage) |
 | `createVessel`, `createDroplets`, `dropletLayout`, `runnerTravel`, `createBubbles`, `createSplash`, `splashState`, `createMotes` | a bottle with liquid, condensation, bubbles, a drop impact in closed form, dust in light | [Light stage](#light-stage) |
-| `lensBlur(stage, options)`, `filmGrade(stage, options)` | lens blur with a focus plane; a grading pass | [Light stage](#light-stage) |
+| `lensBlur(stage, options)`, `filmGrade(stage, options)`, `stableShaders()` | lens blur with a focus plane; a grading pass with highlight roll-off; transmission shaders that compile the same on every page load | [Light stage](#light-stage) |
+| `createPlanet(options)`, `planetRecipe(options)`, `PLANET_TYPES`, `PLANET_QUALITY`, `planetQuality(renderer, quality)` | a procedural planet in one full-screen pass (terrain, ocean, clouds, atmosphere, city lights, aurora, moons, rings, stars); its recipe from a seed; world types and quality levels | [Planet](#planet) |
+| `planetHeight(dir, recipe)`, `sunTransmittance(mu, altitude, atmosphere)`, `starCatalog(options)`, `moonPosition(moon, time)` | pure helpers: terrain height, sunlight left after the atmosphere, seeded stars, a moon's orbit | [Planet](#planet) |
 | `createLandscape(options)`, `terrainHeight(x, z)` | terrain, lake, sky, forest and sun in one call; the terrain height at a point (water is y = 0) | [models.md](models.md) |
 | `fbm(x, y, octaves, period)`, `fade(t)`, `sstep(a, b, x)` | seeded fractal noise 0…1 and two smoothsteps, as used by the landscape | — |
 | `createOcean(options)`, `oceanWaves(options)` | open water; its wave table | [Ocean](#ocean) |

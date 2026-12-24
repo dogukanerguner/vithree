@@ -7,7 +7,9 @@
 //           features: [{ title: 'Real mango', body: 'Pressed, not flavoured.' }], cta: { title: 'Try it today', button: 'Shop now' } })
 //
 // Şablon, içerikten bir "blok" listesi üretir (hero, feature, text, stat, quote, cta, countdown, compare, logo, slide, step,
-// unbox, versus, price).
+// unbox, versus, price, detail, splash, reveal).
+// "stage": "softbox" → süzülen şekillerin ve desenli fonun yerini fotoğraf stüdyosu (lightstage.js) alır: softbox ışıkları, yansıtan
+// zemin, alan derinliği, film rengi; ürünler gerçek cam, sıvı ve metal olur. Yazılar aynı kalır (yazılımsal çizilir, keskin).
 // `scenes` ile bloklar elle de yazılabilir.
 // Aynı içerik her formatta (wide 16:9, square 1:1, portrait 4:5, reel/story 9:16) yeniden yerleşir.
 import interBlack from '@fontsource/inter/files/inter-latin-900-normal.woff?url';
@@ -16,7 +18,8 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { defineComposition, Stage, loadFont, createOverlay, textLetters, textPlane, context2d, loadAudio, spring, clamp, lerp, smoothstep, Easing, mulberry32, beatPulse } from 'vithree';
-import { createProduct, PRODUCT_KINDS } from './products.js';
+import { createProduct, PRODUCT_KINDS, PRODUCT_PARTS, PRODUCT_ANY_PART, CAP_METALS } from './products.js';
+import { createLightStage, lightStageQuality, LIGHT_RIGS, LIGHTSTAGE_QUALITY, lensBlur, filmGrade, createSplash, createMotes } from './lightstage.js';
 import { createBand, autoScore, MUSIC_STYLES } from './sound.js';
 import { createPattern, patternsReady, PATTERN_FAMILIES } from './patterns.js';
 import { palette as getPalette, mix, contrast, luma } from './palettes.js';
@@ -31,8 +34,64 @@ const asset = (name) => { const u = /^(https?:|\/|data:)/.test(name) ? name : by
 // Marka kitleri: films/brands/<ad>.json. "brand": "acme" ile anılır; birkaç reklam aynı markayı paylaşır.
 const BRANDS = { ...import.meta.glob('@project/films/brands/*.json', { eager: true, import: 'default' }), ...import.meta.glob('../../films/brands/*.json', { eager: true, import: 'default' }) };
 export const FORMATS = { wide: [1920, 1080], square: [1080, 1080], portrait: [1080, 1350], reel: [1080, 1920], story: [1080, 1920] };
-const DUR = { quote: 3.6, hero: 3.2, feature: 2.8, text: 2.4, stat: 2.8, cta: 3.4, compare: 5, logo: 3.2, slide: 2.8, step: 3.4, unbox: 4.6, price: 5.6 };
-const SCENE_TYPES = ['hero', 'feature', 'text', 'stat', 'quote', 'cta', 'countdown', 'compare', 'logo', 'slide', 'step', 'unbox', 'versus', 'price'];
+const DUR = { quote: 3.6, hero: 3.2, feature: 2.8, text: 2.4, stat: 2.8, cta: 3.4, compare: 5, logo: 3.2, slide: 2.8, step: 3.4, unbox: 4.6, price: 5.6, detail: 1.9, splash: 2.5, reveal: 2.5 };
+const SCENE_TYPES = ['hero', 'feature', 'text', 'stat', 'quote', 'cta', 'countdown', 'compare', 'logo', 'slide', 'step', 'unbox', 'versus', 'price', 'detail', 'splash', 'reveal'];
+// ── Işık sahnesi ("stage") ──
+// Sahnede çekilebilen sahne türleri; son üçü yalnızca sahnede vardır ve yazılınca sahneyi kendileri getirir.
+const STAGE_SCENES = ['reveal', 'hero', 'detail', 'splash', 'feature', 'stat', 'text', 'quote', 'cta'];
+const STAGE_ONLY = ['detail', 'splash', 'reveal'];
+const STAGE_FLOORS = ['gloss', 'wet', 'seamless'];
+const STAGE_KEYS = ['rig', 'floor', 'backdrop', 'glow', 'dof', 'grade', 'dust', 'quality'];
+// Film rengi: filmGrade() ayarları. Gölgeler ve parlak bölgeler ayrı ton alır.
+const STAGE_GRADES = {
+  neutral: { contrast: 1.06, saturation: 1 },
+  warm: { contrast: 1.08, saturation: 1.04, shadows: '#eef2ff', highlights: '#fff6ea' },
+  cool: { contrast: 1.08, saturation: 0.98, shadows: '#fff4ee', highlights: '#eef5ff' },
+  rich: { contrast: 1.15, saturation: 1.14, shadows: '#f1f0ff', highlights: '#fff8ee' },
+  mono: { contrast: 1.14, saturation: 0 },
+};
+const GRADE_KEYS = ['exposure', 'contrast', 'saturation', 'shadows', 'highlights', 'lift'];
+/** "stage" alanını denetler ve tamamlar: true | düzen adı | { rig, floor, backdrop, glow, dof, grade, dust, quality }. */
+function checkStage(v) {
+  const at = 'Promo, stage', rigs = Object.keys(LIGHT_RIGS), one = (name, val, known) => { if (!known.includes(val)) throw new Error(`${at}: unknown ${name} ${JSON.stringify(val)} (known: ${known.join(', ')})`); return val; };
+  if (v !== true && typeof v !== 'string' && !isObj(v)) throw new Error(`${at}: "stage" must be true, a light rig (${rigs.join(', ')}) or an object like { "rig": "softbox", "floor": "wet" }, got ${JSON.stringify(v)}`);
+  const o = isObj(v) ? v : typeof v === 'string' ? { rig: v } : {};
+  for (const k of Object.keys(o)) if (!STAGE_KEYS.includes(k)) throw new Error(`${at}: unknown option "${k}" (known: ${STAGE_KEYS.join(', ')})`);
+  const rig = one('rig', o.rig ?? 'softbox', rigs), floor = one('floor', o.floor ?? (rig === 'bright' ? 'seamless' : 'gloss'), STAGE_FLOORS), quality = one('quality', o.quality ?? 'auto', ['auto', ...Object.keys(LIGHTSTAGE_QUALITY)]);
+  if (Array.isArray(o.backdrop) ? o.backdrop.length !== 2 : o.backdrop != null && typeof o.backdrop !== 'string') throw new Error(`${at}: "backdrop" must be one colour or two like ["#020203", "#14101c"] (top, horizon), got ${JSON.stringify(o.backdrop)}`);
+  [].concat(o.backdrop ?? []).forEach((c) => checkColor(c, at, 'backdrop'));
+  const glow = isObj(o.glow) ? o.glow : o.glow === false ? { power: 0 } : { color: o.glow };
+  if (o.glow === true) glow.color = undefined;
+  checkColor(glow.color, at, 'glow');
+  if (glow.power != null && !(typeof glow.power === 'number' && glow.power >= 0)) throw new Error(`${at}: "glow.power" must be a number from 0 up (1 is the default strength), got ${JSON.stringify(glow.power)}`);
+  if (o.dof != null && typeof o.dof !== 'boolean' && !(typeof o.dof === 'number' && o.dof >= 0 && o.dof <= 3)) throw new Error(`${at}: "dof" must be true, false or a strength from 0 to 3, got ${JSON.stringify(o.dof)}`);
+  if (o.dust != null && typeof o.dust !== 'boolean') throw new Error(`${at}: "dust" must be true or false, got ${JSON.stringify(o.dust)}`);
+  let grade = o.grade ?? 'neutral';
+  if (typeof grade === 'string') grade = STAGE_GRADES[one('grade', grade, Object.keys(STAGE_GRADES))];
+  else if (!isObj(grade)) throw new Error(`${at}: "grade" must be a name (${Object.keys(STAGE_GRADES).join(', ')}) or an object like { "contrast": 1.1, "saturation": 0.9 }, got ${JSON.stringify(grade)}`);
+  else { for (const k of Object.keys(grade)) if (!GRADE_KEYS.includes(k)) throw new Error(`${at}: unknown grade option "${k}" (known: ${GRADE_KEYS.join(', ')})`); for (const k of ['shadows', 'highlights']) checkColor(grade[k], at, `grade.${k}`); grade = { ...STAGE_GRADES.neutral, ...grade }; }
+  return { rig, floor, quality, backdrop: o.backdrop == null ? null : [].concat(o.backdrop), glow, dof: o.dof === false ? 0 : o.dof === true || o.dof == null ? 1 : o.dof, dust: !!o.dust, grade };
+}
+/**
+ * Sahnedeki yerleşim. product: çekilen şeyin (ürün ya da bir yeri) ekrandaki merkezi ve boyu (ekran yüksekliğinin kesri);
+ * col: yazı sütunu. Geniş formatta ürün solda, yazı sağda durur; ötekilerde yazı üstte, ürün altta (yansımasıyla birlikte).
+ */
+function stageLayout(type, a, callout) {
+  const tall = a < 0.9, top = (y) => ({ x: 0, align: 'center', maxW: a * 1.72, mode: 'top', y });
+  if (type === 'text' || type === 'quote') return { product: { sx: 0, sy: -0.1, size: 0.5 }, col: { x: 0, align: 'center', maxW: a * 1.7, mode: 'center', y: 0 } };
+  if (a > 1.25) {
+    if (type === 'reveal') return { product: { sx: 0, sy: -0.1, size: 0.58 }, col: top(0.86) };
+    if (type === 'hero') return { product: { sx: -0.4 * a, sy: -0.06, size: 0.64 }, col: { x: 0.36 * a, align: 'center', maxW: a * 0.98, mode: 'center', y: 0.03 } };
+    if (type === 'detail') return { product: { sx: -0.32 * a, sy: 0, size: 0.56 }, col: { x: 0.14 * a, align: 'left', maxW: a * 0.78, mode: 'center', y: 0, scale: 1.25 } };
+    if (type === 'splash') return { product: { sx: -0.06 * a, sy: -0.34, size: 0.4 }, col: { x: 0.26 * a, align: 'left', maxW: a * 0.68, mode: 'center', y: 0.2, scale: 1.25 } };
+    return callout ? { product: { sx: -0.36 * a, sy: -0.05, size: 0.6 }, col: { x: 0.12 * a, align: 'left', maxW: a * 0.8, mode: 'center', y: 0, scale: 1.4 } } : { product: { sx: -0.46 * a, sy: -0.05, size: 0.6 }, col: { x: 0.02 * a, align: 'left', maxW: a * 0.9, mode: 'center', y: 0, scale: 1.4 } };
+  }
+  if (type === 'reveal') return { product: { sx: 0, sy: tall ? -0.12 : -0.16, size: tall ? 0.5 : 0.52 }, col: top(tall ? 0.8 : 0.86) };
+  if (type === 'hero') return { product: { sx: 0, sy: tall ? -0.16 : -0.24, size: tall ? 0.5 : 0.48 }, col: top(tall ? 0.8 : 0.88) };
+  if (type === 'detail') return { product: { sx: 0, sy: tall ? -0.2 : -0.24, size: tall ? 0.54 : 0.56 }, col: top(tall ? 0.8 : 0.86) };
+  if (type === 'splash') return { product: { sx: 0.12 * a, sy: tall ? -0.4 : -0.44, size: tall ? 0.2 : 0.28 }, col: top(tall ? 0.8 : 0.86) };
+  return { product: { sx: callout ? -0.2 * a : 0, sy: tall ? -0.24 : -0.32, size: tall ? 0.44 : 0.4 }, col: top(tall ? 0.82 : 0.88) };
+}
 // Süs şekilleri: aile → geometri adları, yüzey → malzeme ayarları. Bilinmeyen ad derlemede hata verir.
 const FAMILY = { mixed: ['ball', 'ring', 'gem', 'pill', 'knot'], balls: ['ball'], rings: ['ring', 'thin', 'ring'], gems: ['gem', 'octa', 'star'], soft: ['ball', 'pill', 'disc'], blocks: ['cube', 'bar', 'disc'], sharp: ['cone', 'octa', 'bar'], loops: ['thin', 'knot', 'ring'], toys: ['cube', 'ball', 'cone', 'ring'] };
 const FINISH = { glossy: { roughness: 0.25, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.15 }, matte: { roughness: 0.9, metalness: 0 }, metal: { roughness: 0.28, metalness: 0.9 }, candy: { roughness: 0.1, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.05, transmission: 0.35, thickness: 0.6 } };
@@ -148,6 +207,16 @@ export const TEMPLATES = {
   'price-drop': (s) => [
     { type: 'price', kicker: s.kicker, title: s.headline, was: s.was, now: s.now, badge: s.badge, ends: s.ends, timer: s.timer },
     { type: 'cta', ...s.cta },
+  ],
+  // Fotoğraf stüdyosunda ürün filmi: ışık ürünün üstünden geçer → ad → yakın çekimler (odak bir yerden ötekine kayar) →
+  // özellikler → ağır çekimde damla → çağrı. Işık sahnesini kendisi getirir ("stage" ile ayarlanır).
+  premium: (s) => [
+    { type: 'reveal', kicker: s.kicker },
+    { type: 'hero', title: s.headline ?? s.brand?.name, tagline: s.tagline, for: 2.5 },
+    ...(s.details ?? []).map((d) => ({ type: 'detail', ...d })),
+    ...(s.features ?? []).map((f, i) => ({ type: 'feature', kicker: String(i + 1).padStart(2, '0'), ...f })),
+    ...(s.splash === false || s.splash == null ? [] : [{ type: 'splash', ...(isObj(s.splash) ? s.splash : {}) }]),
+    { type: 'cta', for: 2.6, ...s.cta },
   ],
 };
 
@@ -290,8 +359,14 @@ export function promo(spec) {
     if (!PRODUCT_KINDS.includes(kind)) throw new Error(`${at}: unknown product kind "${kind}" (known: ${PRODUCT_KINDS.join(', ')})`);
     if (kind === 'video' && p.video == null) throw new Error(`${at}: a "video" product needs "video": a file in films/assets/`);
     if (kind === 'model' && (typeof p.url !== 'string' || !p.url.trim())) throw new Error(`${at}: a "model" product needs "url": the address of a .glb or .gltf file, like "/models/shoe.glb" (a file in public/models/), got ${JSON.stringify(p.url)}`);
-    for (const k of ['color', 'accent', 'ink']) checkColor(p[k], at, k, true);
+    for (const k of ['color', 'accent', 'ink', 'liquid']) checkColor(p[k], at, k, true);
     if (typeof p.glow !== 'boolean') checkColor(p.glow, at, 'glow', true);
+    // Gerçek malzemeli ürünlerin seçenekleri: cam rengi, kapak metali, buğu, kabarcık, buz, doluluk.
+    if (typeof p.glass !== 'boolean') checkColor(p.glass, at, 'glass', true);
+    if (p.cap != null && !(p.cap in CAP_METALS)) { try { checkColor(p.cap, at, 'cap', true); } catch { throw new Error(`${at}: "cap" must be a metal (${Object.keys(CAP_METALS).join(', ')}) or a colour like "#d8c08a", got ${JSON.stringify(p.cap)}`); } }
+    for (const k of ['condensation', 'bubbles']) if (p[k] != null && typeof p[k] !== 'boolean') throw new Error(`${at}: "${k}" must be true or false, got ${JSON.stringify(p[k])}`);
+    if (p.ice != null && typeof p.ice !== 'boolean' && !(Number.isInteger(p.ice) && p.ice >= 0 && p.ice <= 5)) throw new Error(`${at}: "ice" must be true, false or a number of cubes from 0 to 5, got ${JSON.stringify(p.ice)}`);
+    if (p.fill != null && !(typeof p.fill === 'number' && p.fill >= 0 && p.fill <= 1)) throw new Error(`${at}: "fill" must be a number from 0 (empty) to 1 (full), got ${JSON.stringify(p.fill)}`);
     if (p.video != null) fileOf(p.video, at, 'video');
     if (p.image != null) fileOf(p.image, at, 'image');
     if (p.screens != null && !Array.isArray(p.screens)) throw new Error(`${at}: "screens" must be a list`);
@@ -356,8 +431,15 @@ export function promo(spec) {
       extra.body = b.caption ?? b.body;
     }
     if (b.type === 'step' && !b.title && !b.callout) throw new Error(`${at}: step needs a "title" or a "callout"`);
+    if (b.type === 'detail') {
+      for (const k of ['part', 'from']) if ((k === 'part' || b[k] != null) && (typeof b[k] !== 'string' || !b[k])) throw new Error(`${at}: detail needs "part": the place on the product to look at, like "cap" or "label"${k === 'from' ? '; "from" is the place the focus starts on' : ''}, got ${JSON.stringify(b[k])}`);
+      extra.body = b.body ?? b.caption;
+    }
+    // Damla, sahnenin ilk vuruşlarından birinde zemine değer; sonrasında tacın yükselip çözülmesi için en az 1,7 sn kalır.
+    if (b.type === 'splash') { extra.hit = beats(0.6); secs = Math.max(secs, extra.hit + 1.7); }
     if (b.type === 'step' || (b.type === 'feature' && b.callout != null)) {
-      if (b.at != null && !(Array.isArray(b.at) && b.at.length === 2 && b.at.every((v) => typeof v === 'number' && v >= 0 && v <= 1))) throw new Error(`${at}: "at" must be [x, y] on the screen, each from 0 to 1 (0, 0 is the top-left corner), got ${JSON.stringify(b.at)}`);
+      // Etiketin hedefi: [x, y] ya da (ışık sahnesinde) ürünün adlandırılmış bir yeri; adın kendisi ürün belli olunca denetlenir.
+      if (b.at != null && !(b.type === 'feature' && typeof b.at === 'string' && b.at) && !(Array.isArray(b.at) && b.at.length === 2 && b.at.every((v) => typeof v === 'number' && v >= 0 && v <= 1))) throw new Error(`${at}: "at" must be [x, y] on the screen, each from 0 to 1 (0, 0 is the top-left corner), got ${JSON.stringify(b.at)}`);
       if (b.side != null && b.side !== 'left' && b.side !== 'right') throw new Error(`${at}: "side" must be "left" or "right", got ${JSON.stringify(b.side)}`);
       // Adımın ekranı doğrudan yazılabilir: "video" / "image" ya da "screen": { … }.
       if (b.type === 'step' && (b.video || b.image)) extra.screen = { video: b.video, image: b.image, loop: b.loop };
@@ -393,6 +475,18 @@ export function promo(spec) {
   for (const b of blocks) delete b._auto;
   blocks.forEach((b, i) => { if (b.type === 'feature' && b.callout != null && !prod) throw new Error(`Promo, scene ${i + 1}: a "callout" points at the product, and this ad has none: add a "product" or remove the callout`); });
   blocks.forEach((b, i) => { if (b.type === 'unbox' && !prod) throw new Error(`Promo, scene ${i + 1}: unbox needs a "product" to take out of the box, like "product": { "kind": "watch" }`); });
+  // Işık sahnesi: "stage" ile açılır; detail, splash ve reveal sahneleri de onu getirir ("stage": false ile birlikte yazılamazlar).
+  const stageOnly = blocks.findIndex((b) => STAGE_ONLY.includes(b.type));
+  if (spec.stage === false && stageOnly >= 0) throw new Error(`Promo, scene ${stageOnly + 1}: a "${blocks[stageOnly].type}" scene is shot on the stage, and this ad has "stage": false`);
+  const ST = spec.stage != null && spec.stage !== false ? checkStage(spec.stage) : stageOnly >= 0 ? checkStage(true) : null;
+  if (ST) {
+    if (!prod) throw new Error(`Promo${stageOnly >= 0 ? `, scene ${stageOnly + 1}` : ''}: the stage needs a "product" to light, like "product": { "kind": "perfume" }`);
+    const parts = [...(PRODUCT_PARTS[prod.kind] ?? []), ...PRODUCT_ANY_PART];
+    blocks.forEach((b, i) => {
+      if (!STAGE_SCENES.includes(b.type)) throw new Error(`Promo, scene ${i + 1}: a "${b.type}" scene cannot be shot on the stage (scenes for the stage: ${STAGE_SCENES.join(', ')}); change the scene or remove "stage"`);
+      for (const k of b.type === 'detail' ? ['part', 'from'] : typeof b.at === 'string' ? ['at'] : []) if (b[k] != null && !parts.includes(b[k])) throw new Error(`Promo, scene ${i + 1}: unknown ${k === 'at' ? 'place' : k} "${b[k]}" on a ${prod.kind} (known: ${parts.join(', ')})`);
+    });
+  } else blocks.forEach((b, i) => { if (typeof b.at === 'string') throw new Error(`Promo, scene ${i + 1}: "at": "${b.at}" names a place on the product, which needs the stage: add "stage": "softbox", or write [x, y]`); });
   // Kayma: karusel sayfaları ve onlardan sonra gelen blok sağdan girer; sayfalar sola çıkar.
   blocks.forEach((b, i) => {
     const prev = blocks[i - 1];
@@ -427,7 +521,17 @@ export function promo(spec) {
         src.connect(g).connect(band.buses.musicLevel);
         src.start(0, music.offset ?? 0);
       } else if (music) autoScore(band, { style: music.style ?? 'upbeat', bpm, duration, level: music.level ?? 0.8 });
-      for (const [i, b] of blocks.entries()) {
+      // Işık sahnesi: tok vuruşlar yerine yumuşak geçişler, çanlar ve damlanın sesi.
+      if (ST) for (const [i, b] of blocks.entries()) {
+        if (i) band.sfx.whoosh(b.t0 - 0.3, b.t0 + 0.12, 0.1, 300, 3600);
+        if (b.type === 'reveal') band.sfx.whoosh(b.t0 + 0.2, b.t0 + (b.t1 - b.t0) * 0.85, 0.09, 500, 3800);
+        if (b.type === 'hero') band.sfx.sparkle(b.t0 + 0.35, 7, 0.9);
+        if (b.type === 'detail') band.bell(b.t0 + 0.04, [74, 77, 81][i % 3], 0.3);
+        if (b.type === 'splash') { const hit = b.t0 + b.hit; band.sfx.slide(hit - 0.5, hit, 1500, 420, 0.05); band.sfx.impact(hit, 0.8); band.sfx.pop(hit, 520, 1.1); band.sfx.pop(hit + 0.07, 880, 0.6); band.bell(hit + 0.02, 62, 0.8); band.bell(hit + 0.5, 69, 0.4); }
+        if (b.type === 'cta' || b.type === 'stat') band.sfx.sparkle(b.t0 + 0.3, 6, 0.5);
+        if (b.type === 'feature' && b.callout) band.sfx.pop(b.t0 + CALL, 940, 0.35);
+      }
+      else for (const [i, b] of blocks.entries()) {
         if (i) band.sfx.whoosh(b.t0 - 0.22, b.t0 + 0.08, 0.22, 500, 6000);
         band.sfx.pop(b.t0 + 0.12, 620 + (i % 3) * 90, 0.7);
         if (b.type === 'cta' || b.type === 'stat') band.sfx.sparkle(b.t0 + 0.3, 6, 0.5);
@@ -460,16 +564,19 @@ export function promo(spec) {
       if (face) await loadTypeface(face);
       const rand = mulberry32(spec.seed ?? 21);
       const scene = new THREE.Scene();
-      const pmrem = new THREE.PMREMGenerator(renderer);
-      scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.03).texture;
-      scene.environmentIntensity = 0.55;
-      const FOV = 30, DIST = 10, HALF = DIST * Math.tan(THREE.MathUtils.degToRad(FOV / 2));
-      const camera = new THREE.PerspectiveCamera(FOV, aspect, 0.1, 200);
+      // Işık sahnesinde (ST) ortamı, zemini ve fonu createLightStage kurar (aşağıda); ölçü metredir ve mercek uzundur.
+      if (!ST) {
+        const pmrem = new THREE.PMREMGenerator(renderer);
+        scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.03).texture;
+        scene.environmentIntensity = 0.55;
+      }
+      const FOV = ST ? 22 : 30, DIST = 10, HALF = DIST * Math.tan(THREE.MathUtils.degToRad(FOV / 2));
+      const camera = new THREE.PerspectiveCamera(FOV, aspect, ST ? 0.01 : 0.1, ST ? 90 : 200);
       const key = new THREE.DirectionalLight('#ffffff', 1.5);
       key.position.set(4, 6, 8);
       const rim = new THREE.DirectionalLight(C.accent, 0.7);
       rim.position.set(-6, 2, -4);
-      scene.add(key, rim, new THREE.AmbientLight('#ffffff', 0.15));
+      if (!ST) scene.add(key, rim, new THREE.AmbientLight('#ffffff', 0.15));
 
       // Fon deseni: brand.pattern → degradenin üstüne tek renk baskı (maske olarak çizilir, yavaşça kayar).
       let bgPat = null;
@@ -497,7 +604,7 @@ export function promo(spec) {
       const bg = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), bgMat);
       bg.frustumCulled = false;
       bg.renderOrder = -1000;
-      scene.add(bg);
+      if (!ST) scene.add(bg);
 
       // Süzülen şekiller: kenarlarda, ürünün arkasında.
       const shapes = new THREE.Group();
@@ -506,7 +613,7 @@ export function promo(spec) {
       const GEO = { ball: () => new THREE.SphereGeometry(0.5, 40, 28), ring: () => new THREE.TorusGeometry(0.42, 0.17, 20, 56), gem: () => new THREE.IcosahedronGeometry(0.52, 0), pill: () => new THREE.CapsuleGeometry(0.26, 0.5, 8, 24), knot: () => new THREE.TorusKnotGeometry(0.34, 0.12, 90, 14),
         cube: () => new RoundedBoxGeometry(0.8, 0.8, 0.8, 4, 0.14), cone: () => new THREE.ConeGeometry(0.46, 0.9, 32), octa: () => new THREE.OctahedronGeometry(0.56, 0), disc: () => new THREE.CylinderGeometry(0.5, 0.5, 0.16, 40), thin: () => new THREE.TorusGeometry(0.46, 0.05, 12, 64), star: () => new THREE.DodecahedronGeometry(0.5, 0), bar: () => new RoundedBoxGeometry(0.22, 1.0, 0.22, 3, 0.1) };
       const geos = FAMILY[shapeStyle.family ?? 'mixed'].map((k) => GEO[k]());
-      const N = spec.shapes === false ? 0 : typeof spec.shapes === 'number' ? spec.shapes : has ? 8 : 11;
+      const N = ST || spec.shapes === false ? 0 : typeof spec.shapes === 'number' ? spec.shapes : has ? 8 : 11;
       for (let i = 0; i < N; i++) {
         const m = new THREE.Mesh(geos[i % geos.length], palette[i % palette.length]);
         const ang = (i / N) * Math.PI * 2 + rand() * 0.5, r = 0.88 + rand() * 0.36; // kenarlarda: yazıların ve ürünün arkasına girmesinler
@@ -516,7 +623,11 @@ export function promo(spec) {
 
       await patternsReady();
       // Ürünü kurar: dosya adları adrese çevrilir, etiket ve vurgu rengi markadan gelir.
-      const build = (p) => createProduct({ ...p, stable: true, fps, url: p.kind === 'video' ? asset(p.video) : p.image ? asset(p.image) : p.url, screens: (p.screens ?? []).map((s) => ({ ...s, image: s.image ? asset(s.image) : undefined, video: s.video ? asset(s.video) : undefined })), label: p.label ?? spec.brand?.name, accent: p.accent ?? C.accent, glow: p.glow === true ? C.accent : p.glow });
+      // Gerçek malzemeli ürünlerin yaldız yazısı reklamın yazı karakteriyle basılır; ışık sahnesinde ürün metre ölçüsünde kurulur.
+      // Işık sahnesinin fonu: marka renginin koyusu (aydınlık düzende rengin kendisi) → [tepe, ufuk].
+      const one = ST?.backdrop?.length === 1 ? ST.backdrop[0] : null, back = !ST ? null : one ? [ST.rig !== 'bright' ? mix(one, '#000000', 0.7) : one, one] : ST.backdrop ?? (ST.rig !== 'bright' ? [mix(C.bg[0], '#000000', 0.94), mix(C.bg[1], '#000000', 0.84)] : [C.bg[0], C.bg[1]]);
+      const Q = ST ? lightStageQuality(renderer, ST.quality) : null, real = { stage: !!ST, detail: Q?.detail ?? 1, font: face ? face.title : (px) => `900 ${px}px Inter`, font2: face ? face.text : (px) => `700 ${px}px Inter` };
+      const build = (p) => createProduct({ ...p, ...real, stable: true, fps, url: p.kind === 'video' ? asset(p.video) : p.image ? asset(p.image) : p.url, screens: (p.screens ?? []).map((s) => ({ ...s, image: s.image ? asset(s.image) : undefined, video: s.video ? asset(s.video) : undefined })), label: p.label ?? spec.brand?.name, accent: p.accent ?? C.accent, glow: p.glow === true ? C.accent : p.glow });
       const mount = (product) => { const pivot = new THREE.Group(); pivot.add(product.root); scene.add(pivot); if (product.ground) scene.add(product.ground); return pivot; };
       const product = has ? await build(prod) : null;
       const pivot = product ? mount(product) : new THREE.Group();
@@ -1004,7 +1115,49 @@ export function promo(spec) {
         });
       };
 
+      // Etiket: ürünün üstündeki bir noktaya değen halka + nokta, oradan etikete giden çizgi. Yeri her karede ürünün
+      // o anki duruşundan hesaplanır (bkz. animate), bu yüzden burada yalnızca parçalar kurulur.
+      const addCallout = (b) => {
+        const g = new THREE.Group(), K = (aspect > 1.25 ? 1.2 : 1) * (b.type === 'feature' ? 1.25 : 1), ink = luma(C.text) >= 0.5 ? '#16141f' : '#ffffff';
+        const disc = (r, color, order) => { const m = new THREE.Mesh(new THREE.CircleGeometry(r, 40), new THREE.MeshBasicMaterial({ color, transparent: true, depthTest: false, depthWrite: false, toneMapped: false })); m.renderOrder = order; return m; };
+        const ring = new THREE.Mesh(new THREE.RingGeometry(0.021, 0.026, 48), new THREE.MeshBasicMaterial({ color: C.text, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
+        ring.renderOrder = 995;
+        const line = flat(1, 0.006, C.text, 996);
+        line.geometry.translate(0.5, 0, 0);
+        const label = buttonMesh(String(b.callout), 0.04 * K, C.text, ink, 'center'); // her tasarımda okunaklı kalsın diye hep Inter
+        label.renderOrder = 999;
+        g.add(ring, line, disc(0.017, C.text, 997), disc(0.011, C.accent, 998), label);
+        overlay.add(g, null);
+        items.push({ b, obj: g, kind: 'callout', delay: CALL, y: 0, s: 1, w: label.userData.width, h: 0.04 * K * 1.9, side: b.side ? (b.side === 'left' ? -1 : 1) : b.type === 'feature' && aspect > 1.25 ? -1 : 1 });
+      };
+      // Işık sahnesinde yazılar: ürünün üstüne değil, yanındaki ya da üstündeki koyu boşluğa dizilir (bkz. stageLayout).
+      const stageText = (b) => {
+        const L = (b.layout = stageLayout(b.type, aspect, !!b.callout)), col = L.col, tall = aspect < 0.9, wide = aspect > 1.25;
+        if (b.type !== 'hero' && b.type !== 'reveal') { if (b.type === 'feature' && b.callout) addCallout(b); flow(b, b, ['detail', 'splash'].includes(b.type) ? 'feature' : b.type, col); return stageFit(b); }
+        // Açılış ve ad: aralıklı küçük başlık, büyük ad, ince çizgi, slogan.
+        const els = [], hero = b.type === 'hero', sK = wide ? 0.05 : 0.046, sT = hero ? (wide ? 0.27 : tall ? 0.2 : 0.23) : 0.1, sG = wide ? 0.066 : tall ? 0.056 : 0.06, tl = wrapText(b.tagline, Math.max(18, Math.round(col.maxW / (sG * 0.5))));
+        if (b.kicker) els.push({ obj: textPlane(String(b.kicker).toUpperCase(), { font: F9(90), size: sK, color: C.accent, align: 'center', letterSpacing: 0.34, ...hud }), size: sK, kind: 'plane', gap: hero ? 1 : 0.6 });
+        if (b.title) els.push({ obj: textLetters(String(b.title), { font: F9(220), size: sT, color: C.text, align: 'center', letterSpacing: 0.05, ...hud }), size: sT, kind: 'letters', gap: 0.3 });
+        if (b.title && tl.length) { const bar = flat(0.3, 0.008, C.accent, 1000); bar.userData.width = 0.3; els.push({ obj: bar, size: 0.008, kind: 'bar', gap: 6 }); }
+        tl.forEach((ln) => els.push({ obj: textPlane(ln, { font: F7(90), size: sG, color: C.text, align: 'center', ...hud }), size: sG, kind: 'plane', gap: 0.42 }));
+        stack(b, els, col);
+        stageFit(b);
+      };
+      // Yazı üstteyse (geniş olmayan formatlar): ürün, yazının bittiği yerle alt kenar arasındaki boşluğu doldurur (uzun yazıda küçülür,
+      // kısa yazıda büyür) ve yazının arkasına fon renginde yumuşak bir perde iner: yazı hiçbir zaman parlak bir yüzeyin üstünde kalmaz.
+      const stageFit = (b) => {
+        const L = b.layout, texts = (b.rects ?? []).filter((r) => r[3] - r[2] < 0.6);
+        if (L.col.mode !== 'top' || !texts.length) return;
+        const low = Math.min(...texts.map((r) => r[2])), tall = aspect < 0.9, whole = !['detail', 'splash', 'text', 'quote'].includes(b.type);
+        if (whole) { const top = low - (b.callout ? 0.16 : 0.09), floor = tall ? -0.78 : -0.8, size = clamp((top - floor) / 2, 0.2, 0.56); b.layout = { ...L, product: { ...L.product, size, sy: top - size } }; }
+        const h = 1 - low + 0.42, veil = flat(aspect * 2, h, back[0], 800);
+        veil.material.map = tex2d(4, 128, (g, W, Hh) => { const gr = g.createLinearGradient(0, 0, 0, Hh); gr.addColorStop(0, 'rgba(255,255,255,0.94)'); gr.addColorStop(0.6, 'rgba(255,255,255,0.7)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, W, Hh); });
+        veil.position.set(0, 1 - h / 2, 0);
+        overlay.add(veil, null);
+        items.push({ b, obj: veil, kind: 'shade', delay: 0, y: veil.position.y, s: 1 });
+      };
       blocks.forEach((b) => {
+        if (ST) return stageText(b);
         const img = b.type === 'compare' && !!b.before.image, mark = b.type === 'logo' ? textures.get(b.logo ?? spec.brand?.logo) : null;
         const Lb = layout(b.type === 'compare' || b.type === 'slide' || b.type === 'price' ? 'feature' : b.type, aspect, b.type === 'logo' ? has && !mark : (has || img || !!b.media) && b.type !== 'versus');
         // Fotoğraflı karşılaştırmada ürünün yerini kart alır: ürün bu blokta küçülüp kaybolur. Karusel sayfasının kendi görseli de öyle.
@@ -1084,21 +1237,7 @@ export function promo(spec) {
           flow(b, { kicker: b.after.label ?? 'After', ...b.after }, 'feature', b.layout.col, { t0: b.tw + WIPE * 0.5 });
           return;
         }
-        if ((b.type === 'step' || b.type === 'feature') && b.callout && has) {
-          // Etiket: ekrandaki bir noktaya değen halka + nokta, oradan etikete giden çizgi. Yeri her karede telefonun
-          // o anki duruşundan hesaplanır (bkz. update), bu yüzden burada yalnızca parçalar kurulur.
-          const g = new THREE.Group(), K = (aspect > 1.25 ? 1.2 : 1) * (b.type === 'feature' ? 1.25 : 1), ink = luma(C.text) >= 0.5 ? '#16141f' : '#ffffff';
-          const disc = (r, color, order) => { const m = new THREE.Mesh(new THREE.CircleGeometry(r, 40), new THREE.MeshBasicMaterial({ color, transparent: true, depthTest: false, depthWrite: false, toneMapped: false })); m.renderOrder = order; return m; };
-          const ring = new THREE.Mesh(new THREE.RingGeometry(0.021, 0.026, 48), new THREE.MeshBasicMaterial({ color: C.text, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
-          ring.renderOrder = 995;
-          const line = flat(1, 0.006, C.text, 996);
-          line.geometry.translate(0.5, 0, 0);
-          const label = buttonMesh(String(b.callout), 0.04 * K, C.text, ink, 'center'); // her tasarımda okunaklı kalsın diye hep Inter
-          label.renderOrder = 999;
-          g.add(ring, line, disc(0.017, C.text, 997), disc(0.011, C.accent, 998), label);
-          overlay.add(g, null);
-          items.push({ b, obj: g, kind: 'callout', delay: CALL, y: 0, s: 1, w: label.userData.width, h: 0.04 * K * 1.9, side: b.side ? (b.side === 'left' ? -1 : 1) : b.type === 'feature' && aspect > 1.25 ? -1 : 1 });
-        }
+        if ((b.type === 'step' || b.type === 'feature') && b.callout && has) addCallout(b);
         flow(b, b, b.type === 'slide' || b.type === 'step' ? 'feature' : b.type, b.layout.col);
       });
 
@@ -1138,89 +1277,17 @@ export function promo(spec) {
         overlay.add(logo, null);
       }
 
-      const stage = new Stage({ renderer, width, height, bloom: { strength: 0.07, radius: 0.5, threshold: 1.1 } });
-      const poseAt = (i) => blocks[Math.max(0, i)].layout.product;
-      // Önce/sonra bloğunda telefon ekranı silme çizgisiyle birlikte değişir.
-      const screenOf = (blk, time) => (blk.type === 'compare' ? (time >= blk.tw + WIPE * 0.5 ? blk.after.screen : blk.before.screen) : null) ?? blk.screen ?? 0;
-      // Ekranda hangi bloğun ekranı var: geçişin ilk yarısında hâlâ önceki bloğunki (telefon dönerken değişir).
-      const shownAt = (time) => { let i = blocks.findIndex((b) => time < b.t1); if (i < 0) i = blocks.length - 1; return i && io((time - blocks[i].t0) / 0.7) <= 0.5 ? i - 1 : i; };
-      // Telefon ekranındaki video, ekran göründüğü andan başlar: aynı ekranı gösteren ardışık bloklar boyunca sürer.
-      const nScreens = Math.max(1, prod?.screens?.length ?? 1), scr = (blk, time) => clamp(Math.round(screenOf(blk, time)) || 0, 0, nScreens - 1);
-      const since = (j, time) => {
-        const blk = blocks[j], idx = scr(blk, time);
-        if (blk.type === 'compare' && time >= blk.tw + WIPE * 0.5 && scr(blk, blk.t0) !== idx) return blk.tw + WIPE * 0.5;
-        let k = j;
-        while (k > 0 && scr(blocks[k - 1], blocks[k - 1].t1) === idx) k--;
-        return k ? blocks[k].t0 + 0.35 : 0;
+      // Etiketin hedefi: ürünün üzerindeki nokta (telefonda ekranın [u, v] yeri) o anki duruşuyla ekrana izdüşürülür → [x, y, kenar x].
+      const spotOnPivot = (it) => {
+        const [u, v] = it.b.at, W = product?.kind === 'phone' ? 0.455 : 0.5, H = product?.kind === 'phone' ? 0.96 : 0.9, side = it.side;
+        // Kendi ekseninde dönen ürünlerde (kutu, şişe, hoparlör) hedef dönmez: ürünün duruşundan yalnızca yeri ve ölçeği alınır.
+        const still = product && !product.sway && !product.flat;
+        const pt = (x, y) => { const q = (still ? new THREE.Vector3(pivot.position.x + x * pivot.scale.x, pivot.position.y + y * pivot.scale.y, 0) : pivot.localToWorld(new THREE.Vector3(x, y, product?.front ?? 0))).project(camera); return [q.x * aspect, q.y]; };
+        const [tx, ty] = pt((u - 0.5) * W, (0.5 - v) * H), [ex] = pt(side * (W / 2 + 0.02), (0.5 - v) * H);
+        return [tx, ty, ex];
       };
-      for (const c of product?.clips ?? []) clips.push({ clip: c.clip, at: c.screen == null ? (time) => time : (time) => { const j = shownAt(time); return scr(blocks[j], time) === c.screen ? Math.max(0, time - since(j, time)) + c.start : null; } });
-      // Kaymanın yatay ötelemesi (ekran birimi): sağdan girer, sola çıkar.
-      const swipeX = (blk, time) => ((blk.swipeIn ? 1 - io((time - blk.t0) / SWIPE) : 0) - (blk.swipeOut ? io((time - blk.t1) / SWIPE) : 0)) * (2 * aspect + 0.3);
-      // Ürünü yerine koyar. Dekupe görsel dönmez: hafifçe süzülür ve eğilir, gölgesi zeminde kalır.
-      const place = (p, pv, sx, sy, size, time, turn, amp) => {
-        const S = Math.max(1e-4, size * 2 * HALF);
-        pv.scale.setScalar(S);
-        pv.visible = size > 0.002;
-        if (p.flat) {
-          const lift = 0.5 + 0.5 * Math.sin(time * 1.6);
-          pv.position.set(sx * HALF, sy * HALF + (0.01 + 0.025 * lift) * S, 0);
-          pv.rotation.set(0.05 * Math.sin(time * 0.7), 0.22 * Math.sin(time * 0.9), 0.025 * Math.sin(time * 0.6 + 1));
-          if (p.ground) { p.ground.visible = pv.visible; p.ground.position.set(sx * HALF, sy * HALF, 0); p.ground.scale.setScalar(S); p.setLift(lift); }
-          return;
-        }
-        pv.position.set(sx * HALF, sy * HALF + 0.05 * Math.sin(time * 1.6), 0);
-        pv.rotation.set(0.1 + 0.04 * Math.sin(time * 0.9), p.sway ? amp * Math.sin(time * 0.9) + turn : time * 0.55 + turn, p.sway ? 0.05 * Math.sin(time * 0.7) : -0.12);
-      };
-      const swayOf = (blk) => (blk.type === 'step' || (blk.type === 'feature' && blk.callout) ? 0.16 : 0.42); // tur adımında telefon daha sakin: etiket okunur kalsın
-      const update = ({ frame }) => {
-        const time = frame / fps;
-        let i = blocks.findIndex((b) => time < b.t1);
-        if (i < 0) i = blocks.length - 1;
-        const b = blocks[i], local = time - b.t0, k = i ? io(local / 0.7) : 1;
-        const A = poseAt(i - 1), B = poseAt(i);
-        const enter = spring({ frame: frame - 2, fps, stiffness: 90, damping: 13 });
-
-        camera.position.set(0, 0, DIST - 0.35 * clamp(local / (b.t1 - b.t0)) + 0.12 * beatPulse((time * bpm) / 60, 7));
-        camera.lookAt(0, 0, 0);
-        bgMat.uniforms.uTime.value = time;
-        boost = shake = 0;
-        if (product) {
-          let sx = lerp(A.sx, B.sx, k), sy = lerp(A.sy, B.sy, k), size = lerp(A.size, B.size, k) * (i ? 1 : enter);
-          const rg = rigs.get(b);
-          if (rg?.pose) ({ sx, sy, size } = rg.pose(time, { sx, sy, size }));
-          // Sürekli dönüş + her blok geçişinde bir tur: geçiş, ürünün hareketiyle bağlanır.
-          const turn = (i + (i ? k : enter)) * Math.PI * 2;
-          place(product, pivot, sx, sy, size, time, turn, i ? lerp(swayOf(blocks[i - 1]), swayOf(b), k) : swayOf(b));
-          product.setScreen?.(screenOf(k > 0.5 ? b : blocks[Math.max(0, i - 1)], time));
-          bgMat.uniforms.uPos.value.set(0.5 + (sx / aspect) * 0.5, 0.5 + sy * 0.5);
-          bgMat.uniforms.uAmt.value = 0.16 * Math.min(1, size * 2.2);
-        } else bgMat.uniforms.uAmt.value = 0.08;
-        // Karusel görselleri: sayfasıyla birlikte kayar; ışık, ekrandaki görselin arkasına geçer.
-        for (const m of medias) {
-          const P = m.b.layout.media, last = m.b === blocks.at(-1), on = time >= m.b.t0 && (last || time < m.b.t1 + (m.b.swipeOut ? SWIPE : 0));
-          const dx = swipeX(m.b, time), pop = m.b.swipeIn ? 1 : spring({ frame: (time - m.b.t0) * fps - 2, fps, stiffness: 90, damping: 13 }), gone = m.b.swipeOut || last ? 1 : smoothstep(0, 0.28, m.b.t1 - time);
-          place(m.product, m.pivot, P.sx + dx, P.sy, on ? P.size * pop * gone : 0, time, 0, 0.3);
-          if (m.product.ground && !on) m.product.ground.visible = false;
-          if (on && Math.abs(dx) < aspect) { bgMat.uniforms.uPos.value.set(0.5 + ((P.sx + dx) / aspect) * 0.5, 0.5 + P.sy * 0.5); bgMat.uniforms.uAmt.value = 0.16 * Math.min(1, P.size * 2.2); }
-        }
-        // Sahne donanımları (kutu, tablo, fiyat): kendi parçalarını zamana göre yerleştirir; sarsıntı kamerayı kaydırır.
-        for (const r of rigs.values()) r.update(time);
-        camera.position.y += shake;
-        pivot.updateMatrixWorld(true);
-
-        const drift = (i + k) * 0.5, F = 1 / Math.tan((camera.fov * Math.PI) / 360);
-        camera.updateMatrixWorld();
-        for (const m of shapes.children) {
-          const u = m.userData;
-          m.position.set(u.x + Math.sin(time * u.sp + u.ph + drift) * 0.3, u.y + Math.cos(time * u.sp * 0.8 + u.ph + drift * 1.3) * 0.3, u.z);
-          m.rotation.set(time * u.sp * 0.7 + u.ph, time * u.sp * 0.5 + drift, u.ph);
-          // Yazının arkasına denk gelen şekil küçülür: açık renkli şekil üstünde yazı okunmaz.
-          const pr = m.position.clone().project(camera), sr = (u.s * 0.55 * F) / (camera.position.z - u.z);
-          const px = pr.x * aspect, py = pr.y;
-          const clear = lerp(i ? clearOf(blocks[i - 1], px, py, sr) : 1, clearOf(b, px, py, sr), i ? io(clamp(local / 0.45)) : 1);
-          m.scale.setScalar(Math.max(1e-4, u.s * clear * (0.6 + 0.4 * spring({ frame: frame - 4 - u.ph * 3, fps, stiffness: 80, damping: 12 }))));
-        }
-
+      // Yazıların, sayfa göstergesinin ve logonun o karedeki hâli. b: ekrandaki blok. Klasik sahne de ışık sahnesi de bunu çağırır.
+      const animate = (time, frame, b, spot) => {
         for (const it of items) {
           // Öğenin penceresi: kendi t0/t1'i yoksa bloğunki. Son bloğun sonuna kadar süren öğe kapanışta ekranda kalır.
           const t0 = it.t0 ?? it.b.t0, t1 = it.t1 ?? it.b.t1, l = time - t0 - it.delay, left = t1 - time, hold = it.b === blocks.at(-1) && t1 >= it.b.t1;
@@ -1231,11 +1298,7 @@ export function promo(spec) {
           if ((it.b.swipeIn || it.b.swipeOut) && it.x != null) it.obj.position.x = it.x + swipeX(it.b, time);
           if (it.kind === 'callout') {
             // Hedef: ürünün üzerindeki nokta (telefonda ekranın [u, v] yeri) o anki duruşuyla ekrana izdüşürülür.
-            const [u, v] = it.b.at, W = product?.kind === 'phone' ? 0.455 : 0.5, H = product?.kind === 'phone' ? 0.96 : 0.9, side = it.side;
-            // Kendi ekseninde dönen ürünlerde (kutu, şişe, hoparlör) hedef dönmez: ürünün duruşundan yalnızca yeri ve ölçeği alınır.
-            const still = product && !product.sway && !product.flat;
-            const pt = (x, y) => { const q = (still ? new THREE.Vector3(pivot.position.x + x * pivot.scale.x, pivot.position.y + y * pivot.scale.y, 0) : pivot.localToWorld(new THREE.Vector3(x, y, product?.front ?? 0))).project(camera); return [q.x * aspect, q.y]; };
-            const [tx, ty] = pt((u - 0.5) * W, (0.5 - v) * H), [ex] = pt(side * (W / 2 + 0.02), (0.5 - v) * H);
+            const side = it.side, [tx, ty, ex] = spot(it);
             const [ring, line, halo, dot, label] = it.obj.children, m = 0.05;
             // Etiket telefonun dışında, kenarına yakın durur; çerçeveye sığmıyorsa içeri (telefonun üstüne) kayar.
             const lx = clamp(ex + side * (0.06 + it.w / 2), -aspect + m + it.w / 2, aspect - m - it.w / 2), ly = clamp(ty + 0.1, -1 + m + it.h, 1 - m - it.h), ax = lx - side * it.w * 0.32;
@@ -1263,6 +1326,8 @@ export function promo(spec) {
             const s = spring({ frame: l * fps, fps, stiffness: 230, damping: 15 });
             it.obj.scale.setScalar(it.s * (1.55 - 0.55 * s) * (1 + 0.03 * beatPulse((time * bpm) / 60, 5)));
             it.obj.children[0].material.opacity = clamp(s * 2.2) * out;
+          } else if (it.kind === 'shade') {
+            it.obj.material.opacity = smoothstep(0, 0.4, time - t0) * out;
           } else if (it.kind === 'bar') {
             const s = spring({ frame: l * fps, fps, stiffness: 150, damping: 18 });
             it.obj.scale.set(it.s * Math.max(1e-4, s), it.s, 1);
@@ -1320,6 +1385,202 @@ export function promo(spec) {
           logo.material.opacity = clamp(show * 1.5);
           logo.position.set(-aspect + m + (h * logo.geometry.parameters.width) / 2, 1 - m - h / 2, 0);
         }
+      };
+      // ── Işık sahnesi: fotoğraf stüdyosunda çekim ──
+      // Ürün yerinde durur, kamera gezer. Her sahnenin bir "çekimi" vardır: neye bakıldığı (ürünün tamamı, bir yeri ya da damlanın
+      // düştüğü yer), kameranın açısı ve yaklaşması, odağın nerede başlayıp nerede bittiği, ışığın dönüşü. Ürünün tamamını gösteren
+      // ardışık çekimler arasında kamera kayarak geçer; ötekiler vuruşta keser. Hepsi kare numarasının saf işlevidir.
+      const stageFilm = () => {
+        const R = product.real, H = R.height, big = Math.max(H, R.width), tanH = Math.tan(THREE.MathUtils.degToRad(FOV / 2)), RAD = Math.PI / 180, dark = ST.rig !== 'bright', tall = aspect < 0.9;
+        const stage = new Stage({ renderer, width, height, bloom: { strength: 0.2, radius: 0.7, threshold: 1.0 } });
+        const lens = lensBlur(stage, { taps: Q.name === 'draft' ? 32 : 96 }), grade = filmGrade(stage, ST.grade), exposure = (ST.grade.exposure ?? 1) * (ST.rig === 'bright' ? 0.7 : 1); // aydınlık düzende açık renkli ürün yanmasın
+        const glowPower = (ST.glow.power ?? 1) * (dark ? 0.62 : 0.3), glowSize = [tall ? 5.6 : 8.5, tall ? 3.4 : 4.6];
+        const studio = createLightStage({
+          renderer, width, height, scene, rig: ST.rig, quality: Q, floor: { kind: ST.floor, puddle: 0.46, ...(dark ? {} : { color: back[1], reflect: 0.12 }) },
+          backdrop: { top: back[0], horizon: back[1], glow: ST.glow.color ?? C.glow ?? mix(C.accent, '#ffffff', 0.25), glowPower }, shadow: { size: Math.max(0.16, big * 1.6), height: Math.min(0.06, H * 0.6) },
+        });
+        const V = (a) => new THREE.Vector3(a[0], a[1], a[2]), whole = V([0, H / 2, 0]), front = V([0, H * 0.52, R.depth / 2]);
+        const dirOf = (az, el) => new THREE.Vector3(Math.sin(az * RAD) * Math.cos(el * RAD), Math.sin(el * RAD), Math.cos(az * RAD) * Math.cos(el * RAD));
+        const SP = V([R.width * 0.5 + 0.026, 0, R.depth / 2 + 0.062]); // damlanın düştüğü yer: ürünün önünde, sağında (ürün kadrajın solunda, bulanık kalır)
+        let turn = 0;
+        const shots = blocks.map((b) => {
+          const P = b.layout.product, size = Math.min(P.size, ((aspect > 1.25 ? 0.33 : 0.84) * aspect * H) / R.width); // enli ürün kendi sütununa sığsın
+          const base = { b, sx: P.sx, sy: P.sy, c: whole, h: H, f0: front, f1: front, near: [1, 1], range: H * 1.3, blur: 5, exp: [1, 1], glow: [1, 1], env: [0, 0], whole: true };
+          if (b.type === 'reveal') return { ...base, az: [-26, -12], el: [2.5, 3], size: [size * 0.9, size], env: [70, 8], exp: [0.03, 1], glow: [0, 1], strip: [112, 8, 3.2] };
+          if (b.type === 'hero') return { ...base, az: [-12, 2], el: [3, 3.4], size: [size * 0.97, size], env: [8, -10] };
+          if (b.type === 'cta') return { ...base, az: [8, -5], el: [3.5, 3], size: [size, size * 1.03], env: [-14, 6] };
+          if (b.type === 'feature' || b.type === 'stat') { const s = turn++ % 2 ? -1 : 1; return { ...base, az: [18 * s, 8 * s], el: [4, 3.2], size: [size, size * 1.03], env: [-20 * s, 0] }; }
+          // Yalnızca yazı: ürün iyice bulanık ve kısık, yazının ardında ışık lekeleri olarak kalır.
+          if (b.type === 'text' || b.type === 'quote') return { ...base, az: [-8, 8], el: [3, 3], size: [size, size], near: [0.3, 0.3], range: H * 0.3, blur: 26, exp: [0.42, 0.42], whole: false };
+          if (b.type === 'detail') {
+            // Makro: kadraj ürünün bir yerini doldurur; odak "from" yerinden (yoksa öndeki boşluktan) oraya kayar, şerit ışık üstünden geçer.
+            const part = R.parts[b.part], from = b.from ? R.parts[b.from] : null, c = V(part.at), s = turn++ % 2 ? -1 : 1;
+            return { ...base, c, h: part.r * 2, az: [part.az - 5 * s, part.az + 5 * s], el: [part.el + 1, part.el], size: [P.size * 0.94, P.size], f0: from ? V(from.at) : c, f1: c, near: from ? [1, 1] : [0.78, 1], range: part.r * 2.4, blur: 16, env: [-16 * s, 14 * s], exp: part.el > 12 ? [0.4, 0.4] : [0.82, 0.82], whole: false, rack: true, strip: [part.az + 70 * s, part.az - 30 * s, part.el > 12 ? 0.15 : 0.8] };
+          }
+          // Damla: zemin hizasında, kamera tacın çevresinde döner; ürün arkada bulanık kalır.
+          const c = SP.clone().setY(0.008);
+          return { ...base, c, h: 0.046, az: [30, -4], el: [7, 5], size: [P.size * 0.9, P.size], f0: c, f1: c, range: 0.07, blur: 12, env: [-36, -4], whole: false, splash: true };
+        });
+        const poseOf = (S, time) => {
+          const u = clamp((time - S.b.t0) / (S.b.t1 - S.b.t0)), k = 1 - (1 - u) ** 1.5, rk = S.rack ? io((u - 0.1) / 0.5) : k, L = (p, q = k) => lerp(p[0], p[1], q);
+          return { c: S.c, f: S.f0.clone().lerp(S.f1, rk), near: L(S.near, rk), h: S.h, size: L(S.size), sx: S.sx, sy: S.sy, az: L(S.az), el: L(S.el), env: L(S.env), range: S.range, blur: S.blur, exp: L(S.exp, smoothstep(0.05, 0.8, u)), glow: L(S.glow, smoothstep(0.15, 0.9, u)) };
+        };
+        const blend = (A, B, k) => { const o = {}; for (const key in B) o[key] = B[key].isVector3 ? A[key].clone().lerp(B[key], k) : lerp(A[key], B[key], k); return o; };
+        // Kesmeler: ürünün tamamını gösteren iki çekim arasında kamera kayar; öteki sınırlar kesmedir (çevresinde kısa bir kararma).
+        const glides = shots.map((S, i) => i > 0 && S.whole && shots[i - 1].whole), cuts = blocks.map((b, i) => (i && !glides[i] ? Math.round(b.t0 * fps) : null)).filter((f) => f != null);
+        // Şerit ışık (yalnızca kullanan çekim varsa): açılışta ve makroda yüzeyin üstünden geçen parlama.
+        const strip = shots.some((S) => S.strip) ? studio.strip({ size: [0.03 * (H / 0.11), 0.42 * (H / 0.11)], color: '#ffeedd', power: 0 }) : null;
+        // Damla: tek bir sıçrama, her "splash" sahnesinde yeniden oynar. Zaman eğrisi: düşüş ağır çekimde, taç tepedeyken neredeyse
+        // durur, sahnenin sonunda çözülür (eğri ±3 karelik pencereyle yumuşatılır; yine de yalnız kare numarasına bağlıdır).
+        const splash = shots.some((S) => S.splash) ? createSplash({ seed: 8, radius: 0.017, height: 0.0135, lobes: 16 }) : null;
+        if (splash) { splash.group.position.copy(SP); scene.add(splash.group); }
+        const tauAt = (b, l) => {
+          const D = b.t1 - b.t0, h = b.hit, keys = [[0, -0.03], [h, 0], [h + 0.45, 0.019], [h + 0.7, 0.0255], [D - 0.5, 0.0305], [D - 0.15, 0.05], [D + 0.5, 0.12]];
+          const lin = (x) => { let i = 0; while (i < keys.length - 2 && x > keys[i + 1][0]) i++; const [a, va] = keys[i], [q, vq] = keys[i + 1]; return va + (vq - va) * clamp((x - a) / (q - a)); };
+          let sum = 0;
+          for (let n = -3; n <= 3; n++) sum += lin(l + n / fps);
+          return sum / 7;
+        };
+        const motes = ST.dust ? createMotes({ count: Math.round(420 * Q.detail), seed: 5, bounds: [[-3 * big, 0, -2.4 * big], [3 * big, 3 * H, 3 * big]], beam: { from: [-5 * big, 5 * H, 4 * big], to: [0.4 * big, 0.2 * H, -0.4 * big], radius: big }, height, color: '#ffe9cf' }) : null;
+        if (motes) { scene.add(motes); studio.exclude(motes); }
+        const caustic = R.liquid && HEX.test(R.liquid) ? { at: [0.002, R.depth / 2 + 0.016], radius: big * 0.3, power: 0.03, color: R.liquid } : null;
+        // Etiketin hedefi: ürünün adlandırılmış bir yeri ya da ön yüzünde [x, y].
+        const spot = (it) => {
+          const at = it.b.at, p = typeof at === 'string' ? R.parts[at].at : [(at[0] - 0.5) * R.width, (1 - at[1]) * R.height, R.depth / 2];
+          const q = new THREE.Vector3(p[0], p[1], p[2]).project(camera), e = new THREE.Vector3(it.side * (R.width / 2 + big * 0.03), p[1], 0).project(camera);
+          return [q.x * aspect, q.y, e.x * aspect];
+        };
+        const aim = new THREE.Vector3(), ax = new THREE.Vector3();
+        const update = ({ frame }) => {
+          const time = frame / fps;
+          let i = blocks.findIndex((b) => time < b.t1);
+          if (i < 0) i = blocks.length - 1;
+          const b = blocks[i], S = shots[i], local = time - b.t0, u = clamp(local / (b.t1 - b.t0));
+          const p = glides[i] ? blend(poseOf(shots[i - 1], time), poseOf(S, time), io(local / 0.9)) : poseOf(S, time);
+          const d = p.h / (2 * p.size * tanH);
+          camera.position.copy(p.c).addScaledVector(dirOf(p.az, p.el), d);
+          camera.position.y = Math.max(0.006, camera.position.y);
+          camera.lookAt(p.c);
+          // Bakılan şey kadrajın ortasından (sx, sy) kadar öteye düşsün diye kamera çevrilir. (Mercek kaydırma daha temiz olurdu,
+          // ama zemin aynasının kamerası simetrik bir kadraj bekler.)
+          camera.updateMatrixWorld();
+          aim.copy(p.c).addScaledVector(ax.setFromMatrixColumn(camera.matrixWorld, 0), -p.sx * d * tanH).addScaledVector(ax.setFromMatrixColumn(camera.matrixWorld, 1), -p.sy * d * tanH);
+          camera.lookAt(aim);
+          camera.updateMatrixWorld();
+          const focus = camera.position.distanceTo(p.f) * p.near;
+          lens.set(camera, { focus, range: p.range, max: p.blur * ST.dof });
+          if (strip) {
+            const on = S.strip ? Math.sin(Math.PI * clamp((u - 0.03) / 0.94)) : 0;
+            if (S.strip) { const a = lerp(S.strip[0], S.strip[1], io((u - 0.05) / 0.85)) * RAD, r = 0.3 * (H / 0.11); strip.position.set(Math.sin(a) * r, S.c.y + 0.1 * H, Math.cos(a) * r); strip.lookAt(0, S.c.y, 0); }
+            strip.intensity = S.strip ? S.strip[2] * on : 0;
+          }
+          const tau = S.splash ? tauAt(b, local) : -1;
+          if (splash) { splash.group.visible = !!S.splash; if (S.splash) splash.update(tau); }
+          product.update?.(time);
+          motes?.update(time, camera, { focus, range: p.range * 1.5, bokeh: p.blur * ST.dof, gain: 0.7 * p.exp });
+          studio.update(camera, { time, envRotation: p.env, glow: { at: [180 + p.az, 1.8], size: glowSize, power: glowPower * p.glow }, ripples: S.splash && tau > 0 && tau < 0.19 ? [splash.ripple(tau, 1.1)] : [], ...(caustic ? { caustic } : {}) });
+          grade.set({ exposure: exposure * p.exp });
+          animate(time, frame, b, spot);
+        };
+        stage.add({ scene, camera, update }, { from: 0, duration: durationInFrames });
+        stage.overlay = overlay;
+        return {
+          render(ctx) {
+            const f = ctx.frame;
+            let cut = 1;
+            for (const c of cuts) cut *= 0.3 + 0.7 * smoothstep(0, 3, Math.abs(f - c + 0.5));
+            stage.fx.aberration = 0.0005; stage.fx.vignette = 0.55; stage.fx.grain = 0.012; stage.fx.bloom = 0.13; stage.fx.flash = 0;
+            stage.fx.fade = Math.min(1, f / (fps * 0.4)) * clamp((durationInFrames - 1 - f) / (fps * 0.5)) * cut;
+            stage.render(ctx);
+          },
+        };
+      };
+      if (ST) return stageFilm();
+      const stage = new Stage({ renderer, width, height, bloom: { strength: 0.07, radius: 0.5, threshold: 1.1 } });
+      const poseAt = (i) => blocks[Math.max(0, i)].layout.product;
+      // Önce/sonra bloğunda telefon ekranı silme çizgisiyle birlikte değişir.
+      const screenOf = (blk, time) => (blk.type === 'compare' ? (time >= blk.tw + WIPE * 0.5 ? blk.after.screen : blk.before.screen) : null) ?? blk.screen ?? 0;
+      // Ekranda hangi bloğun ekranı var: geçişin ilk yarısında hâlâ önceki bloğunki (telefon dönerken değişir).
+      const shownAt = (time) => { let i = blocks.findIndex((b) => time < b.t1); if (i < 0) i = blocks.length - 1; return i && io((time - blocks[i].t0) / 0.7) <= 0.5 ? i - 1 : i; };
+      // Telefon ekranındaki video, ekran göründüğü andan başlar: aynı ekranı gösteren ardışık bloklar boyunca sürer.
+      const nScreens = Math.max(1, prod?.screens?.length ?? 1), scr = (blk, time) => clamp(Math.round(screenOf(blk, time)) || 0, 0, nScreens - 1);
+      const since = (j, time) => {
+        const blk = blocks[j], idx = scr(blk, time);
+        if (blk.type === 'compare' && time >= blk.tw + WIPE * 0.5 && scr(blk, blk.t0) !== idx) return blk.tw + WIPE * 0.5;
+        let k = j;
+        while (k > 0 && scr(blocks[k - 1], blocks[k - 1].t1) === idx) k--;
+        return k ? blocks[k].t0 + 0.35 : 0;
+      };
+      for (const c of product?.clips ?? []) clips.push({ clip: c.clip, at: c.screen == null ? (time) => time : (time) => { const j = shownAt(time); return scr(blocks[j], time) === c.screen ? Math.max(0, time - since(j, time)) + c.start : null; } });
+      // Kaymanın yatay ötelemesi (ekran birimi): sağdan girer, sola çıkar.
+      const swipeX = (blk, time) => ((blk.swipeIn ? 1 - io((time - blk.t0) / SWIPE) : 0) - (blk.swipeOut ? io((time - blk.t1) / SWIPE) : 0)) * (2 * aspect + 0.3);
+      // Ürünü yerine koyar. Dekupe görsel dönmez: hafifçe süzülür ve eğilir, gölgesi zeminde kalır.
+      const place = (p, pv, sx, sy, size, time, turn, amp) => {
+        const S = Math.max(1e-4, size * 2 * HALF);
+        pv.scale.setScalar(S);
+        pv.visible = size > 0.002;
+        if (p.flat) {
+          const lift = 0.5 + 0.5 * Math.sin(time * 1.6);
+          pv.position.set(sx * HALF, sy * HALF + (0.01 + 0.025 * lift) * S, 0);
+          pv.rotation.set(0.05 * Math.sin(time * 0.7), 0.22 * Math.sin(time * 0.9), 0.025 * Math.sin(time * 0.6 + 1));
+          if (p.ground) { p.ground.visible = pv.visible; p.ground.position.set(sx * HALF, sy * HALF, 0); p.ground.scale.setScalar(S); p.setLift(lift); }
+          return;
+        }
+        pv.position.set(sx * HALF, sy * HALF + 0.05 * Math.sin(time * 1.6), 0);
+        pv.rotation.set(0.1 + 0.04 * Math.sin(time * 0.9), p.sway ? amp * Math.sin(time * 0.9) + turn : time * 0.55 + turn, p.sway ? 0.05 * Math.sin(time * 0.7) : -0.12);
+      };
+      const swayOf = (blk) => (blk.type === 'step' || (blk.type === 'feature' && blk.callout) ? 0.16 : 0.42); // tur adımında telefon daha sakin: etiket okunur kalsın
+      const update = ({ frame }) => {
+        const time = frame / fps;
+        let i = blocks.findIndex((b) => time < b.t1);
+        if (i < 0) i = blocks.length - 1;
+        const b = blocks[i], local = time - b.t0, k = i ? io(local / 0.7) : 1;
+        const A = poseAt(i - 1), B = poseAt(i);
+        const enter = spring({ frame: frame - 2, fps, stiffness: 90, damping: 13 });
+
+        camera.position.set(0, 0, DIST - 0.35 * clamp(local / (b.t1 - b.t0)) + 0.12 * beatPulse((time * bpm) / 60, 7));
+        camera.lookAt(0, 0, 0);
+        bgMat.uniforms.uTime.value = time;
+        boost = shake = 0;
+        if (product) {
+          let sx = lerp(A.sx, B.sx, k), sy = lerp(A.sy, B.sy, k), size = lerp(A.size, B.size, k) * (i ? 1 : enter);
+          const rg = rigs.get(b);
+          if (rg?.pose) ({ sx, sy, size } = rg.pose(time, { sx, sy, size }));
+          // Sürekli dönüş + her blok geçişinde bir tur: geçiş, ürünün hareketiyle bağlanır.
+          const turn = (i + (i ? k : enter)) * Math.PI * 2;
+          place(product, pivot, sx, sy, size, time, turn, i ? lerp(swayOf(blocks[i - 1]), swayOf(b), k) : swayOf(b));
+          product.update?.(time); // gerçek malzemeli ürünler: kabarcıklar, süzülen damlalar
+          product.setScreen?.(screenOf(k > 0.5 ? b : blocks[Math.max(0, i - 1)], time));
+          bgMat.uniforms.uPos.value.set(0.5 + (sx / aspect) * 0.5, 0.5 + sy * 0.5);
+          bgMat.uniforms.uAmt.value = 0.16 * Math.min(1, size * 2.2);
+        } else bgMat.uniforms.uAmt.value = 0.08;
+        // Karusel görselleri: sayfasıyla birlikte kayar; ışık, ekrandaki görselin arkasına geçer.
+        for (const m of medias) {
+          const P = m.b.layout.media, last = m.b === blocks.at(-1), on = time >= m.b.t0 && (last || time < m.b.t1 + (m.b.swipeOut ? SWIPE : 0));
+          const dx = swipeX(m.b, time), pop = m.b.swipeIn ? 1 : spring({ frame: (time - m.b.t0) * fps - 2, fps, stiffness: 90, damping: 13 }), gone = m.b.swipeOut || last ? 1 : smoothstep(0, 0.28, m.b.t1 - time);
+          place(m.product, m.pivot, P.sx + dx, P.sy, on ? P.size * pop * gone : 0, time, 0, 0.3);
+          if (m.product.ground && !on) m.product.ground.visible = false;
+          if (on && Math.abs(dx) < aspect) { bgMat.uniforms.uPos.value.set(0.5 + ((P.sx + dx) / aspect) * 0.5, 0.5 + P.sy * 0.5); bgMat.uniforms.uAmt.value = 0.16 * Math.min(1, P.size * 2.2); }
+        }
+        // Sahne donanımları (kutu, tablo, fiyat): kendi parçalarını zamana göre yerleştirir; sarsıntı kamerayı kaydırır.
+        for (const r of rigs.values()) r.update(time);
+        camera.position.y += shake;
+        pivot.updateMatrixWorld(true);
+
+        const drift = (i + k) * 0.5, F = 1 / Math.tan((camera.fov * Math.PI) / 360);
+        camera.updateMatrixWorld();
+        for (const m of shapes.children) {
+          const u = m.userData;
+          m.position.set(u.x + Math.sin(time * u.sp + u.ph + drift) * 0.3, u.y + Math.cos(time * u.sp * 0.8 + u.ph + drift * 1.3) * 0.3, u.z);
+          m.rotation.set(time * u.sp * 0.7 + u.ph, time * u.sp * 0.5 + drift, u.ph);
+          // Yazının arkasına denk gelen şekil küçülür: açık renkli şekil üstünde yazı okunmaz.
+          const pr = m.position.clone().project(camera), sr = (u.s * 0.55 * F) / (camera.position.z - u.z);
+          const px = pr.x * aspect, py = pr.y;
+          const clear = lerp(i ? clearOf(blocks[i - 1], px, py, sr) : 1, clearOf(b, px, py, sr), i ? io(clamp(local / 0.45)) : 1);
+          m.scale.setScalar(Math.max(1e-4, u.s * clear * (0.6 + 0.4 * spring({ frame: frame - 4 - u.ph * 3, fps, stiffness: 80, damping: 12 }))));
+        }
+
+        animate(time, frame, b, spotOnPivot);
         // Blok başlarında kısa bir pozlama vuruşu.
         let flash = i ? 0.05 * Math.exp(-local * 9) : 0;
         if (b.type === 'countdown' && local >= b.per) flash = Math.max(flash, 0.05 * Math.exp(-(local % b.per) * 9));

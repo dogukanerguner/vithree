@@ -211,6 +211,64 @@ export default defineComposition({
   console.log(`✔ ${project === root ? 'src/compositions' : 'compositions'}/${name}/index.js\n\n  ${RUN} dev                 preview in the studio\n  ${RUN} render ${name}\n`);
 }
 
+// Ses yüksekliği: dosya ölçülür (EBU R128) ve yayın düzeyine getirilir; tepeler sınırlayıcıyla -1 dB'de tutulur.
+// render ve audio komutları aynı zinciri kullanır: `vithree audio` ile yazılan wav, mp4'e giren sesle aynıdır.
+function loudnessFilter(audioPath, opt, log = console.log) {
+  if (opt.loudness === 'off') return [];
+  const target = Number(opt.loudness ?? -14);
+  const m = spawnSync('ffmpeg', ['-hide_banner', '-nostats', '-i', audioPath, '-af', 'ebur128', '-f', 'null', '-'], { encoding: 'utf8' });
+  const I = Number(/I:\s+(-?[\d.]+) LUFS(?![\s\S]*I:\s+-?[\d.]+ LUFS)/.exec(m.stderr ?? '')?.[1]);
+  if (!(Number.isFinite(I) && Number.isFinite(target) && I > -60)) return [];
+  const gain = Math.max(-20, Math.min(14, target - I));
+  log(`▸ audio: ${I.toFixed(1)} LUFS → ${(I + gain).toFixed(1)} LUFS (${gain >= 0 ? '+' : ''}${gain.toFixed(1)} dB)`);
+  return ['-af', `volume=${gain.toFixed(2)}dB,alimiter=limit=0.891:attack=5:release=80:level=false`];
+}
+
+// vithree audio <kompozisyon…> [--out out/%s.wav] [--stem music|voice|sfx|all] [--loudness -14|off]
+// Yalnızca sesi üretir: kare çizilmez, kompozisyonun sahnesi kurulmaz. --loudness off motorun ham çıktısını (tepe
+// normalizasyonundan sonra) yazar; varsayılan, mp4'e giren sesin aynısıdır. --stem: yalnızca o kanal (ham, normalizasyonsuz).
+async function audioCommand(ids, opt) {
+  const stems = opt.stem === 'all' ? [null, 'music', 'voice', 'sfx'] : [opt.stem && opt.stem !== true ? opt.stem : null];
+  const server = await createServer({ root, logLevel: 'error', server: { port: 0, host: '127.0.0.1', hmr: false, watch: null } });
+  await server.listen();
+  const browser = await puppeteer.launch({ executablePath: findChrome(), headless: true, protocolTimeout: 0 });
+  let bad = null;
+  try {
+    const page = await browser.newPage();
+    page.on('pageerror', (e) => console.error('[page error]', e.message));
+    await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/render.html?comp=hello&scale=0.1`);
+    for (const id of ids) for (const stem of stems) {
+      const r = await page.evaluate(async (id, stem) => {
+        const { compositions } = await import('/src/compositions/index.js');
+        const { renderAudio, encodeWav } = await import('/src/core/index.js');
+        const c = compositions[id];
+        if (!c) return { missing: Object.keys(compositions) };
+        if (!c.audio) return { silent: true };
+        const { buffer } = await renderAudio(c, stem ? { stem, raw: true } : {});
+        const bytes = new Uint8Array(encodeWav(buffer));
+        let bin = '';
+        for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+        return { wav: btoa(bin), bpm: c.bpm ?? null, fps: c.fps, frames: c.durationInFrames, peak: c.peak ?? 0.89 };
+      }, id, stem);
+      if (r.missing) { bad = `No such composition: ${id} (available: ${r.missing.join(', ')})`; break; }
+      if (r.silent) { console.log(`${id}: no audio`); break; }
+      const name = stem ? `${id}.${stem}` : id;
+      const out = resolve(project, String(opt.out ?? 'out/%s.wav').replace('%s', name));
+      if (ids.length * stems.length > 1 && !String(opt.out ?? '%s').includes('%s')) { bad = 'With several compositions or stems, --out needs %s for the name (e.g. --out "out/%s.wav")'; break; }
+      mkdirSync(dirname(out), { recursive: true });
+      const wav = Buffer.from(r.wav, 'base64'), tmp = resolve(tmpdir(), `vithree-${process.pid}.wav`);
+      writeFileSync(tmp, wav);
+      const filter = stem ? [] : loudnessFilter(tmp, opt, () => {});
+      const ff = filter.length ? spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', tmp, ...filter, '-c:a', 'pcm_s16le', out], { encoding: 'utf8' }) : null;
+      if (!ff) writeFileSync(out, wav);
+      rmSync(tmp, { force: true });
+      if (ff && ff.status !== 0) { bad = `ffmpeg failed: ${ff.stderr}`; break; }
+      console.log(`${out}  (${(r.frames / r.fps).toFixed(2)} s${r.bpm ? ` · ${r.bpm} BPM` : ''}${stem ? ` · ${stem} stem, raw` : filter.length ? ` · ${filter[1].split(',')[0].replace('volume=', 'gain ')}` : ' · engine output'})`);
+    }
+  } finally { await browser.close(); await server.close(); }
+  if (bad) { console.error(`✖ ${bad}`); process.exit(1); }
+}
+
 async function main() {
   const { pos, opt } = parseArgs(process.argv.slice(2));
   const [cmd, compId = 'showreel'] = pos;
@@ -220,6 +278,11 @@ async function main() {
     const { tempo } = await import('./tempo.js');
     const r = tempo(resolve(process.cwd(), pos[1]));
     console.log(`${r.bpm} BPM · first beat at ${r.offset} s · ${r.duration} s analysed\n  "music": { "file": "${pos[1].split('/').pop()}", "bpm": ${Math.round(r.bpm * 100) / 100}, "offset": ${r.offset} }`);
+    process.exit(0);
+  }
+  if (cmd === 'audio') {
+    if (!pos[1]) { console.error('Usage: vithree audio <composition…> [--out "out/%s.wav"] [--stem music|voice|sfx|all] [--loudness -14|off]'); process.exit(1); }
+    await audioCommand(pos.slice(1), opt);
     process.exit(0);
   }
   if (cmd === 'info') {
@@ -308,7 +371,7 @@ async function main() {
     await new Promise(() => {});
   }
   if (!['render', 'still'].includes(cmd)) {
-    console.log('Usage:\n  vithree dev                           preview in the studio\n  vithree new <name> [--json | --template <t>]\n  vithree info <composition> [--json]   length and the timeline: step by step for screenplays, scene by scene for ads\n  vithree tempo <audio file>   measure BPM and the first beat of a track\n  vithree voice <film> [--provider elevenlabs|say] [--force]  record the dialogue with a TTS voice\n  vithree new <name> [--template product-launch|reel|app-promo|sale|testimonial|event|countdown|before-after|logo-sting|carousel|feature-tour|unboxing|comparison|price-drop] [--format wide|square|portrait|reel]\n  vithree new <name> [--json|--blank]  create a film: screenplay in JS (default), in JSON, or a blank composition\n  vithree render <composition> [--out f.mp4] [--scale 1] [--concurrency 4] [--frames a-b] [--crf 19] [--preset medium] [--debug]\n      --scale 0.5 is a quick draft · --debug prints where the time went\n      VITHREE_GL=software renders without a GPU · VITHREE_FEED=stdin pipes frames to ffmpeg through stdin instead of a local TCP socket\n  vithree still <composition> --frame N [--out f.png] [--scale 1]');
+    console.log('Usage:\n  vithree dev                           preview in the studio\n  vithree new <name> [--json | --template <t>]\n  vithree info <composition> [--json]   length and the timeline: step by step for screenplays, scene by scene for ads\n  vithree tempo <audio file>   measure BPM and the first beat of a track\n  vithree voice <film> [--provider elevenlabs|say] [--force]  record the dialogue with a TTS voice\n  vithree new <name> [--template product-launch|reel|app-promo|sale|testimonial|event|countdown|before-after|logo-sting|carousel|feature-tour|unboxing|comparison|price-drop|premium] [--format wide|square|portrait|reel]\n  vithree new <name> [--json|--blank]  create a film: screenplay in JS (default), in JSON, or a blank composition\n  vithree render <composition> [--out f.mp4] [--scale 1] [--concurrency 4] [--frames a-b] [--crf 19] [--preset medium] [--debug]\n      --scale 0.5 is a quick draft · --debug prints where the time went\n      VITHREE_GL=software renders without a GPU · VITHREE_FEED=stdin pipes frames to ffmpeg through stdin instead of a local TCP socket\n  vithree still <composition> --frame N [--out f.png] [--scale 1]\n  vithree audio <composition…> [--out "out/%s.wav"] [--stem music|voice|sfx|all] [--loudness -14|off]   the soundtrack alone, as it goes into the mp4');
     process.exit(cmd ? 1 : 0);
   }
   const scale = parseFloat(opt.scale ?? 1);
@@ -410,17 +473,7 @@ async function main() {
 
     // Ses yüksekliği: film ölçülür (EBU R128) ve yayın düzeyine getirilir; tepeler sınırlayıcıyla -1 dB'de tutulur.
     //   --loudness -14 (varsayılan, LUFS) · --loudness off
-    let audioFilter = [];
-    if (withAudio && opt.loudness !== 'off') {
-      const target = Number(opt.loudness ?? -14);
-      const m = spawnSync('ffmpeg', ['-hide_banner', '-nostats', '-i', audioPath, '-af', 'ebur128', '-f', 'null', '-'], { encoding: 'utf8' });
-      const I = Number(/I:\s+(-?[\d.]+) LUFS(?![\s\S]*I:\s+-?[\d.]+ LUFS)/.exec(m.stderr ?? '')?.[1]);
-      if (Number.isFinite(I) && Number.isFinite(target) && I > -60) {
-        const gain = Math.max(-20, Math.min(14, target - I));
-        audioFilter = ['-af', `volume=${gain.toFixed(2)}dB,alimiter=limit=0.891:attack=5:release=80:level=false`];
-        console.log(`▸ audio: ${I.toFixed(1)} LUFS → ${(I + gain).toFixed(1)} LUFS (${gain >= 0 ? '+' : ''}${gain.toFixed(1)} dB)`);
-      }
-    }
+    const audioFilter = withAudio ? loudnessFilter(audioPath, opt) : [];
 
     const feed = (await tcpFeed) ? createTcpServer() : null;
     if (feed) await new Promise((res, rej) => feed.once('error', rej).listen(0, '127.0.0.1', res));

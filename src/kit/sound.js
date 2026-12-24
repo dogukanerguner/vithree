@@ -15,12 +15,13 @@ export function createBand(ctx, { seed = 404, reverb: wet = 0.4 } = {}) {
   limiter.threshold.value = -8; limiter.ratio.value = 5; limiter.attack.value = 0.003; limiter.release.value = 0.14;
   limiter.connect(ctx.destination);
   const master = G(0.85, limiter);
-  const musicLevel = G(1, master); // diyalog sırasında kısılır
+  const tap = (name) => G(!ctx.vithreeStem || ctx.vithreeStem === name ? 1 : 0, master);
+  const musicLevel = G(1, tap('music')); // diyalog sırasında kısılır
   const duck = G(1, musicLevel);   // kick ile pompalanır
   const music = G(1, duck);
   const drums = G(0.9, musicLevel);
-  const voice = G(1, master);
-  const sfxBus = G(1, master);
+  const voice = G(1, tap('voice'));
+  const sfxBus = G(1, tap('sfx'));
 
   const noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
   { const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = rng() * 2 - 1; }

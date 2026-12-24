@@ -78,6 +78,12 @@ check('reklam: bilinmeyen brand.pattern, eksik logo ve karşılaştırma görsel
 check('reklam: model adresi, olmayan ekran numarası ve geçersiz renkler derlemede hata verir', N.late2, ['Promo, product: a "model" product needs "url": the a', 'Promo, scene 2: "screen" is 5, but the phone has 2 screens (0 to 1; the first is 0)', 'Promo, scene 1: "screen" is 1.5, but the phone has 1 screen (o', 'Promo, brand: "colors.accent" must be a colour like "#ffd23f", got "yelow"', 'Promo, brand: "colors.bg" must be a colo', 'Promo, brand: "colors.bg" must be one co', 'Promo, product: "color" must be a colour lik', 'Promo, scene 1: "box.lid" must be a colour l', 'Promo, product, screen 1: "bg" must be a col']);
 check('reklam: şablonun verdiği ekran numarası sığdırılır; CSS renk adları ve model adresi kabul edilir', N.late2Fine, ['', '0,1,1,1,0', '', '', '', '']);
 check('reklam: bilinen desenler, tohum, false ve marka kiti kabul edilir', N.patternsFine, ['', '', '', '', '', '']);
+const SG = pr.stage;
+check('reklam: premium ışık sahnesinde açılış, kahraman, makro, özellik, sıçrama ve çağrı üretir; her formatta aynı sürede', [SG.types, SG.formats], ['reveal,hero,detail,detail,feature,splash,cta', true]);
+check('reklam: sahne blokları ve damlanın düşüşü vuruşta; makro çekim yerini ve odağın başladığı yeri taşır', SG.timing, [true, true, true, 'cap', 'glass']);
+check('reklam: "stage" seçenekleri, sahnede bilinen sahneler ve gerçek malzemeli ürünler kabul edilir', SG.fine, ['', '', '', '', '']);
+check('reklam: ışık sahnesinin hataları sahne numarasıyla ve bilinenlerin listesiyle bildirilir', SG.errors, ['Promo, stage: unknown rig "softbx" (know', 'Promo, stage: unknown floor "ice" (known', 'Promo, stage: unknown option "lights" (known', 'Promo, scene 1: the stage needs a "product" ', 'Promo, scene 3: unknown part "lid" on a perfume (known: cap, label, liquid, glass, top, middle, ', 'Promo, scene 3: detail needs "',
+  'Promo, scene 2: a "versus" scene cannot be shot on the sta', 'Promo, scene 2: a "splash" scene is shot on the st', 'Promo, scene 1: "at": "cap" names a plac', 'Promo, product: "cap" must be ', 'Promo, product: "ice" must be ', 'Promo, product: "fill" must be']);
 const ids = await page.evaluate(async () => Object.keys((await import('/src/compositions/index.js')).compositions));
 check('promo: şablonlar ve format türevleri kayıtlı', ['product-launch', 'product-launch-reel', 'product-launch-square', 'reel', 'app-promo', 'sale', 'testimonial', 'event', 'event-wide'].every((i) => ids.includes(i)), true);
 
@@ -170,6 +176,19 @@ for (const [id, f] of [['unboxing', [70, 200]], ['comparison', [215, 100]], ['pr
   }
 }
 check('reklam: unboxing, comparison ve price-drop her sayfa yüklemesinde aynı pikselleri verir', Object.keys(adLoads).filter((id) => adLoads[id].some((u) => u !== adLoads[id][0])), []);
+// Işık sahnesindeki reklam da öyle (cam, sıvı, ayna zemin, alan derinliği, yazı). Ucuz tutulur: çeyrek boy, iki kare (camın
+// ardındaki etikete makro; sıçrama), üç yükleme. Yazılımsal GL'de sahne kendiliğinden taslak kaliteye iner.
+{
+  const stageLoads = [];
+  for (let n = 0; n < 3; n++) {
+    const p = await browser.newPage();
+    await p.goto(`http://127.0.0.1:${server.httpServer.address().port}/render.html?comp=premium-square&scale=0.25`);
+    stageLoads.push(await p.evaluate(async () => { await window.__vithree.ready; return [await window.__vithree.still(230), await window.__vithree.still(290)]; }));
+    await p.close();
+  }
+  check('reklam: premium (ışık sahnesi) her sayfa yüklemesinde aynı pikselleri verir', [230, 290].filter((_, i) => stageLoads.some((l) => l[i] !== stageLoads[0][i])), []);
+  check('reklam: premium kareleri boş değil ve birbirinden farklı', [stageLoads[0].every((u) => u.length > 5000), new Set(stageLoads[0]).size], [true, 2]);
+}
 
 // Film ve gösteri yazıları da öyle. Kök neden: GPU hızlandırmalı 2B tuvalde büyük harfler (ölçüm: 160 piksel kararlı, 170 ve
 // üstü değil; Skia bu boydan sonra harfi GPU'da yol olarak çizer) yüklemeden yüklemeye ±1-2 oynar. Başlıklar 200-240 piksel
@@ -331,6 +350,15 @@ check('render: aynı kare → aynı pikseller', same, true);
     // Bilinmeyen adlar açık hata verir.
     const err = (fn) => { try { fn(); return ''; } catch (e) { return e.message.slice(0, 34); } };
     out.errors = [err(() => K.metalMaterial({ finish: 'chrome' })), err(() => K.dropletLayout({})), err(() => K.createBubbles({}))];
+    out.stable = K.stableShaders();
+    // Eski izler yerinde durur, koşucular iner; damla biçimi örnek başına; sıvı kabın kutusunu bilir; cam içi yansıma ayrı program.
+    const wet = K.createDroplets({ ...opt, runners: 1, trails: 2 });
+    out.trails = [wet.runners.length, wet.runnerAt(1, 0.4) === wet.runnerAt(1, 7), wet.runnerAt(0, 0.4) > wet.runnerAt(0, 7), wet.count === wet.layout.count + 3 * 27, wet.geometry.attributes.aDrop.count === wet.count];
+    const lu = v.liquid.material.userData.uniforms, free = K.liquidMaterial().userData.uniforms;
+    out.liquid = [lu.uLiqHi.value.y === v.level && lu.uLiqLo.value.y === v.base && lu.uLiqHi.value.x === v.inner.x, 'uLiqLo' in free, K.glassMaterial().customProgramCacheKey() !== K.glassMaterial({ inner: 0.2 }).customProgramCacheKey()];
+    // Taç: parmaklar tohumla kararlı, tohumlar ayrışır; düzensizlikte aralıklar ve boylar eşit değil, 0'da eşit.
+    const fing = (o) => K.createSplash(o).fingers, gaps = (F) => F.map((f, i) => (F[(i + 1) % F.length].th - f.th + 2 * Math.PI) % (2 * Math.PI)), spread = (a) => Math.max(...a) - Math.min(...a);
+    out.fingers = [JSON.stringify(fing({ seed: 8 })) === JSON.stringify(fing({ seed: 8 })), JSON.stringify(fing({ seed: 8 })) !== JSON.stringify(fing({ seed: 9 })), spread(gaps(fing({ seed: 8 }))) > 0.05, spread(fing({ seed: 8 }).map((f) => f.amp)) > 0.3, spread(gaps(fing({ seed: 8, irregular: 0 }))) < 1e-9 && spread(fing({ seed: 8, irregular: 0 }).map((f) => f.amp)) < 1e-9];
     out.materials = [K.glassMaterial().transmission, K.liquidMaterial().transmission, K.metalMaterial().anisotropy > 0, K.lacquerMaterial().clearcoat, Object.keys(K.LIGHT_RIGS).join(), Object.keys(K.LIGHTSTAGE_QUALITY).join()];
     return out;
   });
@@ -340,31 +368,110 @@ check('render: aynı kare → aynı pikseller', same, true);
   check('ışık sahnesi: kabarcıklar sıvının içinde kalır ve saf', L.bubbles, [true, true, true]);
   check('ışık sahnesi: sıçrama kapalı biçimli (taç yükselip iner, damlacık kopar, durum tutulmaz)', L.splash, [true, true, true, true, true, 4]);
   check('ışık sahnesi: bilinmeyen yüzey ve eksik seçenekler açık hata verir', L.errors, ['Light stage: unknown metal finish ', 'Droplets: "place(a, b)" is require', 'Bubbles: "bounds" { x, z, y0, y1 }']);
+  check('ışık sahnesi: eski izler yerinde durur, koşucu iner; iz ve biçim örnekleri sayıca tam', L.trails, [3, true, true, true, true]);
+  check('ışık sahnesi: kabın sıvısı kutusunu bilir (düzey, taban, iç genişlik), serbest sıvı bilmez; cam içi yansıma ayrı program', L.liquid, [true, false, true]);
+  check('ışık sahnesi: taç parmakları tohumla kararlı ve düzensiz (aralık, boy); irregular 0 → eşit', L.fingers, [true, true, true, true, true]);
+  check('ışık sahnesi: three.js iletim parçasında isinf/isnan kalmadı (bütün iletimli malzemeler sayfa yüklemeleri arasında bayt-özdeş)', L.stable, { transmission: true });
   check('ışık sahnesi: cam iletimli, sıvı opak, metal anizotropik, lake vernikli; düzenler ve nitelik düzeyleri', L.materials, [1, 0, true, 1, 'softbox,strips,bright', 'draft,standard,high']);
 
   // Film: aynı kare, arada başka kareler çizilse de aynı; aynı sayfada yeniden kurulum ve taze sayfa da aynı pikselleri verir.
+  // Yazılımsal GL'de (CI) her kurulum pahalıdır (ortam küpü, onlarca gölgelendirici, işlemcide iletim geçişleri): orada tek sayfa,
+  // tek kurulum, küçük kare; yalnız "kare, araya başka kare girse de aynı" sınanır. Yeniden kurulum ve taze sayfa GPU'da sınanır.
+  const soft = process.env.VITHREE_GL === 'software', frames = soft ? [300, 60] : [60, 300, 440];
   const shots = [];
-  for (let i = 0; i < 2; i++) {
+  for (let i = 0; i < (soft ? 1 : 2); i++) {
     const p = await browser.newPage();
     await p.goto(`http://127.0.0.1:${server.httpServer.address().port}/render.html?comp=hello&scale=0.25`);
-    shots.push(await p.evaluate(async (again) => {
+    shots.push(await p.evaluate(async (again, frames, scale, revisit) => {
       const { compositions } = await import('/src/compositions/index.js');
       const { mount } = await import('/src/core/index.js');
-      const frames = [60, 300, 440], run = async (order) => {
-        const canvas = document.createElement('canvas'), inst = await mount(compositions['amber-light'], { canvas, scale: 0.25 }), out = {};
+      const run = async (order) => {
+        const canvas = document.createElement('canvas'), inst = await mount(compositions['amber-light'], { canvas, scale }), out = {};
+        let back = null;
         for (const f of order) { await inst.prepareFrame(f); inst.renderFrame(f); out[f] = canvas.toDataURL(); }
+        if (revisit) { await inst.prepareFrame(order[0]); inst.renderFrame(order[0]); back = canvas.toDataURL(); }
         inst.dispose(); inst.renderer.forceContextLoss();
-        return frames.map((f) => out[f]);
+        return [...frames.map((f) => out[f]), back];
       };
       const a = await run(frames);
       return again ? [a, await run([...frames].reverse())] : [a];
-    }, i === 0));
+    }, i === 0 && !soft, frames, soft ? 0.125 : 0.25, soft));
     await p.close();
   }
-  const [[first, second], [fresh]] = shots;
-  check('amber-light: yeniden kurulum (kareler ters sırayla) aynı pikselleri verir', [60, 300, 440].filter((_, i) => first[i] !== second[i]), []);
-  check('amber-light: aynı kare her sayfa yüklemesinde aynı pikselleri verir', [60, 300, 440].filter((_, i) => first[i] !== fresh[i]), []);
-  check('amber-light: kareler boş değil ve birbirinden farklı', [first.every((u) => u.length > 5000), new Set(first).size], [true, 3]);
+  const first = shots[0][0].slice(0, frames.length);
+  if (soft) check('amber-light: kare, araya başka kare girse de aynı pikselleri verir (yazılımsal GL: tek kurulum)', shots[0][0][frames.length] === first[0], true);
+  else {
+    const second = shots[0][1], fresh = shots[1][0];
+    check('amber-light: yeniden kurulum (kareler ters sırayla) aynı pikselleri verir', frames.filter((_, i) => first[i] !== second[i]), []);
+    check('amber-light: aynı kare her sayfa yüklemesinde aynı pikselleri verir', frames.filter((_, i) => first[i] !== fresh[i]), []);
+  }
+  check('amber-light: kareler boş değil ve birbirinden farklı', [first.every((u) => u.length > (soft ? 1500 : 5000)), new Set(first).size], [true, frames.length]);
+}
+
+// Gezegen: tarif ve yardımcılar saf ve tohumla kararlı; film aynı kareyi yeniden kurulumda ve taze sayfada aynı piksellerle verir.
+{
+  const page2 = await browser.newPage();
+  await page2.goto(`http://127.0.0.1:${server.httpServer.address().port}/render.html?comp=hello&scale=0.25`);
+  const P = await page2.evaluate(async () => {
+    const K = await import('/src/kit/index.js');
+    const out = {}, J = (v) => JSON.stringify(v);
+    const a = K.planetRecipe({ seed: 7 }), b = K.planetRecipe({ seed: 7 }), c = K.planetRecipe({ seed: 8 });
+    out.recipe = [J(a) === J(b), J(a) !== J(c), a.type, K.planetRecipe({ seed: 'x', type: 'any' }).type === K.planetRecipe({ seed: 'x', type: 'any' }).type, K.planetRecipe({ seed: 3, type: 'gas' }).rings !== null];
+    // Deniz düzeyi istenen kara oranını verir: küreye yayılmış örneklerin o kadarı suyun üstünde.
+    let land = 0; const N = 1500;
+    for (let i = 0; i < N; i++) { const y = 1 - (2 * (i + 0.5)) / N, r = Math.sqrt(1 - y * y), t = i * 2.399963229728653; if (K.planetHeight([Math.cos(t) * r, y, Math.sin(t) * r], a) > 0) land++; }
+    out.land = [Math.abs(land / N - a.terrain.land) < 0.04, K.planetHeight([0.3, 0.5, 0.2], a) === K.planetHeight([0.3, 0.5, 0.2], b), K.planetHeight([0.3, 0.5, 0.2], a) !== K.planetHeight([0.3, 0.5, 0.2], c)];
+    // Güneş ufka indikçe kızarır ve söner; gezegenin gölgesinde hiç ışık kalmaz.
+    const hi = K.sunTransmittance(1), lo = K.sunTransmittance(0.02), under = K.sunTransmittance(-0.3);
+    out.sun = [hi[0] > 0.9 && hi[2] > 0.7, lo[0] > lo[1] && lo[1] > lo[2], lo[0] < hi[0], under.every((v) => v < 1e-6), K.sunTransmittance(-0.05, 0.064)[0] > 0.5];
+    const s1 = K.starCatalog({ seed: 4, count: 500 }), s2 = K.starCatalog({ seed: 4, count: 500 }), s3 = K.starCatalog({ seed: 5, count: 500 });
+    let unit = true; for (let i = 0; i < 500; i++) unit = unit && Math.abs(Math.hypot(s1[i * 7], s1[i * 7 + 1], s1[i * 7 + 2]) - 1) < 1e-4;
+    out.stars = [s1.length, s1.join() === s2.join(), s1.join() !== s3.join(), unit];
+    const m = a.moons[0];
+    out.moon = [a.moons.length, Math.abs(Math.hypot(...K.moonPosition(m, 3)) - m.distance) < 1e-6, K.moonPosition(m, 3).join() === K.moonPosition(m, 3).join()];
+    const err = (fn) => { try { fn(); return ''; } catch (e) { return e.message.slice(0, 30); } };
+    out.errors = [err(() => K.planetRecipe({ type: 'lava' })), err(() => K.planetQuality(null, 'ultra')), err(() => K.createPlanet({}))];
+    out.names = [Object.keys(K.PLANET_TYPES).join(), Object.keys(K.PLANET_QUALITY).join(), K.planetQuality(null, 'draft').clouds < K.planetQuality(null, 'high').clouds];
+    return out;
+  });
+  await page2.close();
+  check('gezegen: tarif tohumla kararlı, tohumlar ayrışır; tür tohumdan seçilebilir; gaz devinin halkası var', P.recipe, [true, true, 'terran', true, true]);
+  check('gezegen: deniz düzeyi istenen kara oranını verir; yükseklik saf', P.land, [true, true, true]);
+  check('gezegen: güneş ufukta kızarır ve söner, gölgede kaybolur, yörüngeden ufkun altında da görünür', P.sun, [true, true, true, true, true]);
+  check('gezegen: yıldız kataloğu tohumla kararlı, yönler birim', P.stars, [3500, true, true, true]);
+  check('gezegen: ay yörüngesinde, konumu saf', P.moon, [1, true, true]);
+  check('gezegen: bilinmeyen tür, nitelik ve eksik renderer açık hata verir', P.errors, ['Planet: unknown type "lava" (k', 'Planet: unknown quality "ultra', 'Planet: "renderer" is required']);
+  check('gezegen: türler ve nitelik düzeyleri', P.names, ['terran,desert,ice,gas', 'draft,standard,high', true]);
+
+  // Film: yazılımsal GL'de (CI) tek sayfa, tek kurulum, küçük kare: "kare, araya başka kare girse de aynı". GPU'da yeniden kurulum ve taze sayfa da.
+  const soft = process.env.VITHREE_GL === 'software', frames = soft ? [250, 60] : [60, 250];
+  const shots = [];
+  for (let i = 0; i < (soft ? 1 : 2); i++) {
+    const p = await browser.newPage();
+    await p.goto(`http://127.0.0.1:${server.httpServer.address().port}/render.html?comp=hello&scale=0.25`);
+    shots.push(await p.evaluate(async (again, frames, scale, revisit) => {
+      const { compositions } = await import('/src/compositions/index.js');
+      const { mount } = await import('/src/core/index.js');
+      const run = async (order) => {
+        const canvas = document.createElement('canvas'), inst = await mount(compositions['orbital-dawn'], { canvas, scale }), out = {};
+        let back = null;
+        for (const f of order) { await inst.prepareFrame(f); inst.renderFrame(f); out[f] = canvas.toDataURL(); }
+        if (revisit) { await inst.prepareFrame(order[0]); inst.renderFrame(order[0]); back = canvas.toDataURL(); }
+        inst.dispose(); inst.renderer.forceContextLoss();
+        return [...frames.map((f) => out[f]), back];
+      };
+      const a = await run(frames);
+      return again ? [a, await run([...frames].reverse())] : [a];
+    }, i === 0 && !soft, frames, soft ? 0.125 : 0.25, soft));
+    await p.close();
+  }
+  const first = shots[0][0].slice(0, frames.length);
+  if (soft) check('orbital-dawn: kare, araya başka kare girse de aynı pikselleri verir (yazılımsal GL: tek kurulum)', shots[0][0][frames.length] === first[0], true);
+  else {
+    check('orbital-dawn: yeniden kurulum (kareler ters sırayla) aynı pikselleri verir', frames.filter((_, i) => first[i] !== shots[0][1][i]), []);
+    check('orbital-dawn: aynı kare her sayfa yüklemesinde aynı pikselleri verir', frames.filter((_, i) => first[i] !== shots[1][0][i]), []);
+  }
+  check('orbital-dawn: kareler boş değil ve birbirinden farklı', [first.every((u) => u.length > (soft ? 1200 : 5000)), new Set(first).size], [true, frames.length]);
 }
 
 await browser.close();

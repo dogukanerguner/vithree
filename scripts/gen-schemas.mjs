@@ -35,10 +35,14 @@ const TIMES = ['day', 'dusk', 'night', 'dawn'];
 const HORIZONS = ['hills', 'mountains', 'dunes', 'mesas', 'none'];
 const WEATHER = ['rain', 'snow', 'leaves', 'petals'];
 const SET_PROPS = ['tree', 'rock', 'mushroom', 'flower', 'bush'];
-const TEMPLATES = ['product-launch', 'reel', 'app-promo', 'testimonial', 'event', 'sale', 'countdown', 'before-after', 'logo-sting', 'carousel', 'feature-tour', 'unboxing', 'comparison', 'price-drop'];
-const SCENE_TYPES = ['hero', 'feature', 'text', 'stat', 'quote', 'cta', 'countdown', 'compare', 'logo', 'slide', 'step', 'unbox', 'versus', 'price'];
+const TEMPLATES = ['product-launch', 'reel', 'app-promo', 'testimonial', 'event', 'sale', 'countdown', 'before-after', 'logo-sting', 'carousel', 'feature-tour', 'unboxing', 'comparison', 'price-drop', 'premium'];
+const SCENE_TYPES = ['hero', 'feature', 'text', 'stat', 'quote', 'cta', 'countdown', 'compare', 'logo', 'slide', 'step', 'unbox', 'versus', 'price', 'detail', 'splash', 'reveal'];
 const FORMATS = ['wide', 'square', 'portrait', 'reel', 'story'];
-const PRODUCTS = ['can', 'bottle', 'box', 'phone', 'watch', 'speaker', 'image', 'video', 'model'];
+const PRODUCTS = ['can', 'bottle', 'box', 'phone', 'watch', 'speaker', 'image', 'video', 'model', 'perfume', 'tumbler', 'jar'];
+const STAGE_RIGS = ['softbox', 'strips', 'bright'];
+const STAGE_FLOORS = ['gloss', 'wet', 'seamless'];
+const STAGE_GRADES = ['neutral', 'warm', 'cool', 'rich', 'mono'];
+const CAP_METALS = ['gold', 'silver', 'rose', 'copper', 'steel', 'black'];
 const SHAPE_FAMILY = ['mixed', 'balls', 'rings', 'gems', 'soft', 'blocks', 'sharp', 'loops', 'toys'];
 const SHAPE_FINISH = ['glossy', 'matte', 'metal', 'candy'];
 
@@ -529,7 +533,7 @@ const stepFields = {
   video: str('This step\'s phone screen: a video in films/assets/.'), image: str('This step\'s phone screen: an image in films/assets/.'), loop: mediaFields.loop,
   for: null,
 };
-const calloutFields = { callout: str('A short label that points at the product (needs a product).'), at: { ...stepFields.at, description: 'Where the callout points: [x, y] on the product, 0…1, [0, 0] is its top-left corner (default [0.5, 0.36]).' }, side: { enum: ['left', 'right'], description: 'Which side of the product the callout label sits on (default: left when the product stands beside the text, else right).' } };
+const calloutFields = { callout: str('A short label that points at the product (needs a product).'), at: { description: 'Where the callout points: [x, y] on the product, 0…1, [0, 0] is its top-left corner (default [0.5, 0.36]). On the stage it can also be the name of a part of the product, e.g. "cap".', oneOf: [stepFields.at, { type: 'string' }] }, side: { enum: ['left', 'right'], description: 'Which side of the product the callout label sits on (default: left when the product stands beside the text, else right).' } };
 const boxField = {
   type: 'object', description: 'unboxing / unbox scene: the box the product comes out of.',
   properties: { color: color('The base of the box (default off-white).'), lid: color('The lid (default: the accent colour).'), accent: color('The small rule on the front (default: the brand accent).'), ink: color('Colour of the printed name.'), label: str('The name printed on the lid and the front (default: brand.name).'), sub: str('A small line under the name on the lid.') },
@@ -546,6 +550,31 @@ const priceFields = {
   timer: { type: 'string', pattern: '^\\d{1,2}(:[0-5]\\d){1,2}$', description: 'price-drop / price scene: a clock that counts down in real time, e.g. "11:59:59" or "09:59".' },
 };
 for (const o of [slideFields, stepFields]) { if ('title' in o) o.title = sceneFields.title; if ('screen' in o) o.screen = sceneFields.screen; o.for = sceneFields.for; }
+// Işık sahnesi (stage) ve makro çekimler.
+const partField = str('detail scene: the part of the product the macro shot fills the frame with. Every product has top, middle and base; perfume: cap, label, liquid, glass; tumbler: rim, ice, liquid; jar: lid, label; bottle: cap, neck, label, liquid; can: tab, label; watch: face, crown, strap; speaker: ring, grille; phone: screen; box: label.');
+const fromField = str('detail scene: the part the focus starts on before it racks to `part`.');
+const detailItem = { type: 'object', required: ['part'], properties: { part: partField, from: fromField, kicker: str('Small heading above the title.'), title: str(), body: str(), caption: str('Same as body.'), for: sceneFields.for }, additionalProperties: false };
+const stageField = {
+  description: 'Shoots the ad on a photographic light stage instead of the flat pattern background: studio lights, a reflecting floor, real glass and metal, depth of field and a film grade. true, a light rig, or an object. Needs a `product`. detail, splash and reveal scenes (and the premium template) turn it on by themselves.',
+  oneOf: [
+    { type: 'boolean' },
+    { enum: STAGE_RIGS },
+    {
+      type: 'object',
+      properties: {
+        rig: { enum: STAGE_RIGS, description: 'The lights. softbox: a dark field with one big soft key (default). strips: two narrow strip lights that draw the edges. bright: a light, even high-key set.' },
+        floor: { enum: STAGE_FLOORS, description: 'gloss: a polished mirror floor (default). wet: the mirror with a film of water on it. seamless: a matte sweep with a soft shadow (default with the bright rig).' },
+        backdrop: { description: 'The colour behind the product: one colour, or [top, horizon]. Default: a dark shade of brand.colors.bg (the colours themselves with the bright rig).', oneOf: [color(), { type: 'array', items: color(), minItems: 2, maxItems: 2 }] },
+        glow: { description: 'The pool of light on the backdrop behind the product: a colour (default brand.colors.glow), false for none, or { color, power }.', oneOf: [{ type: 'boolean' }, color(), { type: 'object', properties: { color: color(), power: { type: 'number', minimum: 0, description: '1 is the default strength.' } }, additionalProperties: false }] },
+        dof: { description: 'Depth of field: false for none, or a strength from 0 to 3 (default 1).', oneOf: [{ type: 'boolean' }, { type: 'number', minimum: 0, maximum: 3 }] },
+        grade: { description: 'The film grade: a name, or your own numbers.', oneOf: [{ enum: STAGE_GRADES }, { type: 'object', properties: { exposure: num(), contrast: num(), saturation: num(), lift: num(), shadows: color('Tint of the shadows.'), highlights: color('Tint of the highlights.') }, additionalProperties: false }] },
+        dust: bool('Slow dust motes in the light.'),
+        quality: { enum: ['auto', 'draft', 'standard', 'high'], description: 'auto (default): high on a GPU, draft on software GL (CI).' },
+      },
+      additionalProperties: false,
+    },
+  ],
+};
 const promoScene = {
   type: 'object', required: ['type'],
   properties: {
@@ -555,7 +584,8 @@ const promoScene = {
     every: num('countdown scene: seconds per number (default 1). versus scene: seconds per row (default two beats). Rounded to whole beats.'),
     before: { $ref: '#/$defs/before' },
     after: { $ref: '#/$defs/after' },
-    at: { description: 'compare scene: where in the scene the wipe starts, 0…1 (default 0.5); snapped to a beat. step, feature scene: where the callout points, [x, y] on the phone screen or the product, 0…1 from the top-left corner.', oneOf: [{ type: 'number', minimum: 0, maximum: 1 }, stepFields.at] },
+    at: { description: 'compare scene: where in the scene the wipe starts, 0…1 (default 0.5); snapped to a beat. step, feature scene: where the callout points, [x, y] on the phone screen or the product, 0…1 from the top-left corner; on the stage a feature scene can name a part of the product instead, e.g. "cap".', oneOf: [{ type: 'number', minimum: 0, maximum: 1 }, stepFields.at, { type: 'string' }] },
+    part: partField, from: fromField,
     caption: slideFields.caption,
     image: str('slide scene: a picture in films/assets/. step scene: this step\'s phone screen.'),
     video: str('slide scene: a video in films/assets/. step scene: this step\'s phone screen.'),
@@ -634,6 +664,13 @@ const promo = {
         video: str('kind video: a video file in films/assets/, shown as a framed card. On a phone with no `screens`: the screen.'),
         loop: mediaFields.loop, cutout: mediaFields.cutout, shadow: mediaFields.shadow, glow: mediaFields.glow,
         url: str('A glTF/GLB in public/, e.g. "/models/shoe.glb" (kind: model).'),
+        liquid: color('perfume, tumbler, bottle: the colour of the liquid.'),
+        glass: { description: 'perfume, tumbler, bottle: a colour tints the glass; true or nothing leaves it clear (a bottle on the stage takes `color`).', oneOf: [{ type: 'boolean' }, color()] },
+        cap: { description: 'perfume, jar, bottle: the metal of the cap or lid, a name or any colour.', oneOf: [{ enum: CAP_METALS }, color()] },
+        condensation: bool('Beads of water on the product, some running down (perfume, tumbler, jar; bottle and can on the stage).'),
+        bubbles: bool('tumbler: bubbles rise through the drink.'),
+        ice: { description: 'tumbler: ice cubes; true is three, or a number from 0 to 5.', oneOf: [{ type: 'boolean' }, { type: 'integer', minimum: 0, maximum: 5 }] },
+        fill: { type: 'number', minimum: 0, maximum: 1, description: 'perfume, tumbler, bottle: how full, 0 (empty) to 1.' },
         screens: {
           type: 'array', description: 'kind: phone — the app screens; scenes pick one with `screen`.',
           items: { $ref: '#/$defs/screen' },
@@ -650,12 +687,12 @@ const promo = {
     },
     peak: num('The finished mix is scaled so that its loudest sample reaches this level, 0…1 (default 0.75).'),
     sfxLevel: num('Volume of the sound effects (default 0.4).'),
-    headline: { ...text, description: 'The main title. A list is shown line by line where the template opens on a text scene. sale shows it as the line under the figure; reel uses it when there is no hook; in testimonial, before-after, carousel and feature-tour it is optional and adds an opening scene; unboxing shows it when the lid opens; comparison shows it beside the table; price-drop shows it above the prices.' },
-    tagline: str('product-launch, app-promo, event, countdown, logo-sting, feature-tour, unboxing: the line under the headline.'),
-    kicker: str('reel, testimonial, sale, countdown, before-after, carousel, comparison, price-drop: small heading above. feature-tour: the word before the step number (default "Step"). unboxing: the words shown before the box opens (default "Just landed").'),
+    headline: { ...text, description: 'The main title. A list is shown line by line where the template opens on a text scene. sale shows it as the line under the figure; reel uses it when there is no hook; in testimonial, before-after, carousel and feature-tour it is optional and adds an opening scene; unboxing shows it when the lid opens; comparison shows it beside the table; price-drop shows it above the prices; premium shows it beside the product after the reveal.' },
+    tagline: str('product-launch, app-promo, event, countdown, logo-sting, feature-tour, unboxing, premium: the line under the headline.'),
+    kicker: str('reel, testimonial, sale, countdown, before-after, carousel, comparison, price-drop: small heading above. feature-tour: the word before the step number (default "Step"). unboxing: the words shown before the box opens (default "Just landed"). premium: the small words over the opening light sweep.'),
     hook: { ...text, description: 'reel: the opening lines.' },
     points: { type: 'array', description: 'reel: one scene each.', items: item() },
-    features: { type: 'array', description: 'product-launch, app-promo, unboxing: one scene each. With a `callout`, a label points at the product.', items: item({ screen: sceneFields.screen, ...calloutFields }) },
+    features: { type: 'array', description: 'product-launch, app-promo, unboxing, premium: one scene each. With a `callout`, a label points at the product.', items: item({ screen: sceneFields.screen, ...calloutFields }) },
     quotes: { type: 'array', description: 'testimonial: one scene each.', items: { type: 'object', properties: { quote: str(), author: str(), role: str(), stars: sceneFields.stars, kicker: str(), for: sceneFields.for }, additionalProperties: false } },
     cta: { type: 'object', description: 'The closing call to action.', properties: { kicker: str(), title: sceneFields.title, body: str(), button: str(), handle: sceneFields.handle, screen: sceneFields.screen, for: sceneFields.for }, additionalProperties: false },
     discount: { type: ['string', 'number'], description: 'sale: the big figure, e.g. "-40%".' },
@@ -677,6 +714,9 @@ const promo = {
     before: { $ref: '#/$defs/before' },
     after: { $ref: '#/$defs/after' },
     for: num('logo-sting: length in seconds (default 3.2); rounded to whole beats.'),
+    stage: stageField,
+    details: { type: 'array', description: 'premium: one macro shot each, on a named part of the product.', items: detailItem },
+    splash: { description: 'premium: a drop falls beside the product and throws up a crown. true, or the words shown with it.', oneOf: [{ type: 'boolean' }, { type: 'object', properties: { kicker: str(), title: str(), body: str(), for: sceneFields.for }, additionalProperties: false }] },
     scenes: { type: 'array', minItems: 1, items: promoScene, description: 'Your own structure instead of a template.' },
   },
   additionalProperties: false,

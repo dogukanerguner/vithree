@@ -231,7 +231,12 @@ npm run render my-ad
 
 <p align="center"><img src="docs/media/ads-unboxing-comparison-price.jpg" width="100%" alt="An unboxing with confetti, an us-versus-them comparison table, and a price drop with a countdown" /></p>
 
-Templates: `product-launch`, `reel`, `app-promo`, `sale`, `testimonial`, `event`, `countdown`, `before-after`, `logo-sting`, `carousel`, `feature-tour`, `unboxing`, `comparison`, `price-drop`. Products: can, bottle, box, watch, speaker, phone with app screens (drawn, screenshots or screen recordings), your own image (a poster, or a product photo with a transparent background that stands as a cut-out), a video, or a glTF model. Add a logo with `brand.logo`, and share one brand between ads with a kit in `films/brands/`.
+`"template": "premium"` (or `"stage": true` on any ad with a product) shoots the same JSON on a photographic light
+stage: real glass with liquid, brushed metal, a mirror floor, macro details with a focus pull, a splash.
+
+<p align="center"><img src="docs/media/ads-premium.jpg" width="100%" alt="The premium template on the light stage: a perfume bottle beside its name, a macro of the brushed gold cap, a splash, and the call to action" /></p>
+
+Templates: `product-launch`, `reel`, `app-promo`, `sale`, `testimonial`, `event`, `countdown`, `before-after`, `logo-sting`, `carousel`, `feature-tour`, `unboxing`, `comparison`, `price-drop`, `premium`. Products: can, bottle, box, watch, speaker, perfume, tumbler, jar, phone with app screens (drawn, screenshots or screen recordings), your own image (a poster, or a product photo with a transparent background that stands as a cut-out), a video, or a glTF model. Add a logo with `brand.logo`, and share one brand between ads with a kit in `films/brands/`.
 The brands in the examples are made up. → **[Ads and social videos](docs/promo.md)**
 
 ## A different look every time
@@ -284,6 +289,17 @@ and no simulation: glass, liquid, droplets and the splash are functions of the f
 `createLightStage()` with its glass, liquid and metal materials (`npm run render amber-light`, about 16 seconds on an
 Apple M-series laptop).
 → [docs/api.md](docs/api.md#light-stage)
+
+## Orbital dawn
+
+<p align="center"><img src="docs/media/orbital-dawn.jpg" width="100%" alt="Orbital Dawn: a low orbit over broken cloud, the sun's glint on the ocean and the thin blue line of the atmosphere against space" /></p>
+
+`orbital-dawn` is sixteen seconds in orbit around a planet that does not exist: city lights and an aurora on the night
+side, the sun clearing the limb, a low pass over cloud and ocean glint, and the whole globe with its moon crossing in
+front. No textures and no data: continents, clouds, the atmosphere, the stars and the moon's craters all come from a seed
+and the frame number. `createPlanet()` makes other worlds the same way: desert, ice, or a banded gas giant with rings
+(`npm run render orbital-dawn`, about 17 seconds on an Apple M-series laptop).
+→ [docs/api.md](docs/api.md#planet)
 
 ## Open water
 

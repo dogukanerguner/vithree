@@ -1,5 +1,8 @@
 // Reklam ürünleri: createProduct({ kind, color, accent, label, sub, screens, url }) → { root, setScreen?(i), clips, ground? }
-// Türler: can, bottle, box, phone, watch (akıllı saat), speaker (kumaş kaplı hoparlör), image, video, model.
+// Türler: can, bottle, box, phone, watch (akıllı saat), speaker (kumaş kaplı hoparlör), image, video, model ve gerçek
+// malzemeli üçü: perfume (pahlı cam flakon, içinde sıvı), tumbler (buzlu içki bardağı), jar (lake kavanoz, metal kapak).
+// stage: true → ürün ışık sahnesi (lightstage.js) için kurulur: ölçüler metredir, taban y = 0'da durur; can ve bottle
+// gerçek metal ve cam olur, `condensation: true` yüzeyi buğuyla kaplar. Dönen `parts` ürünün adlandırılmış yerleridir.
 // Hepsi 1 birim yüksekliğe normalize edilir ve kendi merkezinde durur. Malzemeler PBR'dir
 // (sahnede bir ortam haritası bekler; promo() bunu kurar).
 // Video: telefon ekranı ({ video }) ya da çerçeveli kart (kind: 'video') bir klibi doku olarak gösterir; kareyi
@@ -7,11 +10,22 @@
 // Dekupe görsel: saydam arka planlı bir PNG/WebP/SVG kart yerine kesilmiş bir nesne gibi durur; `ground` grubu
 // (alfa kanalından türetilen zemin gölgesi) ürünle birlikte dönmesin diye ayrı verilir.
 import * as THREE from 'three';
-import { loadClip, context2d } from 'vithree';
+import { loadClip, context2d, textPlane, mulberry32 } from 'vithree';
+import { glassMaterial, liquidMaterial, metalMaterial, lacquerMaterial, foilLabel, createVessel, createDroplets, createBubbles } from './lightstage.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-export const PRODUCT_KINDS = ['can', 'bottle', 'box', 'phone', 'watch', 'speaker', 'image', 'video', 'model'];
+export const PRODUCT_KINDS = ['can', 'bottle', 'box', 'phone', 'watch', 'speaker', 'image', 'video', 'model', 'perfume', 'tumbler', 'jar'];
+/** Kapak ve metal parçaların hazır renkleri ("cap": "gold"); bir renk de yazılabilir. */
+export const CAP_METALS = { gold: '#e7c697', silver: '#e2e5ea', rose: '#e9b9a6', copper: '#cf9166', steel: '#aab1bb', black: '#2a2a30' };
+/**
+ * Ürünün adlandırılmış yerleri: detay çekimi ("part") ve etiket ("at") bunlara bakar. `top`, `middle` ve `base` her türde vardır
+ * (PRODUCT_ANY_PART); buradakiler türe özgüdür.
+ */
+export const PRODUCT_PARTS = { perfume: ['cap', 'label', 'liquid', 'glass'], tumbler: ['rim', 'ice', 'liquid'], jar: ['lid', 'label'], bottle: ['cap', 'neck', 'label', 'liquid'], can: ['tab', 'label'], watch: ['face', 'crown', 'strap'], speaker: ['ring', 'grille'], phone: ['screen'], box: ['label'] };
+export const PRODUCT_ANY_PART = ['top', 'middle', 'base'];
+// Işık sahnesinde eski türlerin gerçek boyu (metre) ve birim ölçüdeki eni, derinliği.
+const REAL = { box: [0.16, 0.62, 0.3], phone: [0.15, 0.49, 0.05], watch: [0.062, 0.42, 0.6], speaker: [0.15, 0.66, 0.66], image: [0.18, 0.8, 0.03], video: [0.18, 0.8, 0.03], model: [0.18, 0.8, 0.8] };
 
 // stable: true → tuval yazılımsal çizilir (bkz. core/text.js → context2d): etiket ve ekran yazıları sayfa
 // yüklemeleri arasında da aynı pikselleri verir (issue #10). promo() bunu her ürün için ister.
@@ -137,7 +151,18 @@ function silhouette(img, W, H, color, stable) {
   return c;
 }
 
-export async function createProduct({ kind = 'can', color = '#ff7a1a', accent = '#ffd23f', ink, label = 'BRAND', sub = '', screens = [], url, fps = 30, loop = true, cutout, shadow, glow, stable = true } = {}) {
+export async function createProduct({ kind = 'can', color: color0, accent = '#ffd23f', ink, label = 'BRAND', sub = '', screens = [], url, fps = 30, loop = true, cutout, shadow, glow, stable = true, stage = false, ...real } = {}) {
+  const color = color0 ?? '#ff7a1a';
+  // Gerçek malzemeli türler (ve ışık sahnesinde can ile bottle) metre ölçüsünde kurulur. Sahne dışında 1 birime getirilip ortalanır.
+  if (REAL_BUILD[kind] && (stage || !LEGACY.includes(kind))) {
+    const P = REAL_BUILD[kind]({ color: color0, accent, ink, label, sub, stable, ...real }), root = new THREE.Group();
+    const dews = P.dew && real.condensation ? P.dew(real.detail ?? 1) : [];
+    for (const d of dews) P.group.add(d);
+    root.add(P.group);
+    if (!stage) { const k = 1 / Math.max(P.height, P.width * 0.8); P.group.scale.setScalar(k); P.group.position.y = (-P.height * k) / 2; }
+    const update = (time) => { for (const d of dews) d.update(time); for (const u of P.updaters ?? []) u(time); };
+    return { root, kind, sway: false, setScreen: null, clips: [], flat: false, ground: null, setLift: null, front: 0, update, real: stage ? withAnyParts(P) : null };
+  }
   const root = new THREE.Group();
   const mesh = (geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); root.add(m); return m; };
   const metal = new THREE.MeshPhysicalMaterial({ color: '#d9dde6', metalness: 1, roughness: 0.22 });
@@ -359,5 +384,203 @@ export async function createProduct({ kind = 'can', color = '#ff7a1a', accent = 
     root.add(gltf.scene);
   } else throw new Error(`Unknown product kind "${kind}" (known: ${PRODUCT_KINDS.join(', ')})`);
   // front: ön yüzün z'si (etiketler oraya izdüşürülür: telefon ekranı, saat kadranı).
-  return { root, kind, sway, setScreen, clips, flat, ground, setLift, front: kind === 'phone' ? 0.027 : kind === 'watch' ? 0.34 : 0 };
+  const out = { root, kind, sway, setScreen, clips, flat, ground, setLift, front: kind === 'phone' ? 0.027 : kind === 'watch' ? 0.34 : 0 };
+  if (!stage) return out;
+  // Işık sahnesi: birim boydaki ürün gerçek boyuna getirilir ve zemine oturtulur (taban y = 0).
+  const [h, uw, ud] = REAL[kind] ?? REAL.model, wrap = new THREE.Group(), box = new THREE.Box3().setFromObject(root), y0 = Number.isFinite(box.min.y) ? box.min.y : -0.5;
+  root.scale.multiplyScalar(h); root.position.y = -y0 * h;
+  wrap.add(root);
+  const at = (x, y, z) => [x * h, (y - y0) * h, z * h], U = { watch: { face: { at: at(0, 0, 0.36), r: 0.3 * h, az: -14, el: 4 }, crown: { at: at(0.23, 0.09, 0.3), r: 0.16 * h, az: 38, el: 8 }, strap: { at: at(0, -0.4, 0.12), r: 0.22 * h, az: 20, el: 4 } },
+    speaker: { ring: { at: at(0, 0.49, 0), r: 0.3 * h, az: 20, el: 34 }, grille: { at: at(0, -0.02, 0.335), r: 0.26 * h, az: -18, el: 4 } }, phone: { screen: { at: at(0, 0.1, 0.027), r: 0.24 * h, az: -16, el: 3 } }, box: { label: { at: at(0, 0.1, 0.152), r: 0.24 * h, az: -16, el: 3 } } };
+  return { ...out, root: wrap, sway: false, flat: false, ground: null, real: withAnyParts({ height: (box.max.y - y0) * h || h, width: uw * h, depth: ud * h, parts: U[kind] ?? {} }) };
 }
+
+// ─────────────────────────────────────────── Gerçek malzemeli ürünler (ölçüler metre) ───────────────────────────────────────────
+
+const LEGACY = ['can', 'bottle']; // ışık sahnesi dışında eski (çizgi film) hâlleriyle kalan türler
+const V2 = (pts) => pts.map(([x, y]) => new THREE.Vector2(x, y));
+const mix1 = (a, b, t) => a + (b - a) * t;
+const hexMix = (a, b, t) => `#${new THREE.Color(a).lerp(new THREE.Color(b), t).getHexString()}`;
+const capColor = (cap, fallback) => (cap == null ? fallback : CAP_METALS[cap] ?? cap);
+/** Kapak metali: siyah eloksallıdır, ötekiler fırçalı. */
+const capMetal = (cap, o = {}) => metalMaterial({ color: capColor(cap, CAP_METALS.gold), finish: cap === 'black' ? 'anodised' : 'brushed', ...o });
+
+/** `top`, `middle`, `base`: her ürünün kutusundan türetilir; türe özgü yerler bunların üstüne yazılır. */
+function withAnyParts(P) {
+  const { height: H, depth: D } = P, r = Math.max(H, P.width) * 0.3;
+  return { ...P, parts: { top: { at: [0, H * 0.97, 0], r, az: 24, el: 16 }, middle: { at: [0, H * 0.5, D / 2], r, az: -16, el: 3 }, base: { at: [0, H * 0.08, D / 2], r: r * 0.85, az: 18, el: 3 }, ...P.parts } };
+}
+
+/** Bir silindire sarılı yaldız yazı (etiket): `foilLabel` ile aynı malzeme, yazı yazılımsal çizilir. Ortası +z'ye bakar. */
+function curvedLabel(text, { radius, y, maxArc = 1.5, color, ...opts }) {
+  const flat = foilLabel(text, { ...opts, ...(color ? { color } : {}) }), w0 = flat.userData.width, g = flat.geometry.parameters, k = Math.min(1, (maxArc * radius) / w0), w = w0 * k, h = g.height * k;
+  const geo = new THREE.CylinderGeometry(radius, radius, h, 64, 1, true, -(g.width * k) / (2 * radius), (g.width * k) / radius);
+  flat.geometry.dispose();
+  const m = new THREE.Mesh(geo, flat.material);
+  m.position.y = y; m.userData.width = w;
+  return m;
+}
+
+/** Sıvının kendi rengi (saçılma yerine): fon sıvının soğurduğu renkteyse (mavi ışık, kehribar içki) sıvı simsiyah kalmasın. */
+const body = (liq) => ({ emissive: liq, emissiveIntensity: 0.07 });
+
+/** Tırtıllı bilezik: yarıçapı açıyla dalgalanan kısa bir halka. */
+function knurled(r0, depth, ridges, y0, y1) {
+  const M = ridges * 6, rows = [[y0, -0.0006], [y0 + 0.0005, 0], [y1 - 0.0005, 0], [y1, -0.0006]], pos = [], uv = [], idx = [];
+  rows.forEach(([y, inset], j) => {
+    for (let i = 0; i <= M; i++) {
+      const th = (i / M) * Math.PI * 2, tri = Math.abs(((i / 6) % 1) - 0.5) * 2, r = r0 + inset + depth * (1 - tri) * (inset ? 0.3 : 1);
+      pos.push(Math.cos(th) * r, y, Math.sin(th) * r); uv.push(i / M, j / 3);
+    }
+    if (j) for (let i = 0; i < M; i++) { const a = (j - 1) * (M + 1) + i, b = a + M + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Kapak: pahlı kenarlı torna silindir (alt yüzü y = 0). */
+const capProfile = (R, CH, bv = 0.0011, e = 0.00012) => [[0.0001, 0], [R - bv - e, 0], [R - bv, 0], [R, bv], [R, bv + e], [R, CH - bv - e], [R, CH - bv], [R - bv, CH], [R - bv - e, CH], [0.0001, CH]];
+
+/**
+ * Dönel cam kap ve içindeki sıvı. outer: dış profil [[yarıçap, y], …], tabandan ağza. open: ağzı açık (bardak: iç cidar da örülür).
+ * Sıvı opaktır ve kendi kırılmasını hesaplar (bkz. lightstage.js → liquidMaterial); cam onu iletim tamponunda görür.
+ * → { glass, liquid, level, rAt(y), inner: { x, z, y0, y1 } }
+ */
+function turnedVessel({ outer, wall, base, fill, open = false, glass, liquid, top = null }) {
+  const rAt = (y) => { let i = 0; while (i < outer.length - 2 && y > outer[i + 1][1]) i++; const [r0, y0] = outer[i], [r1, y1] = outer[i + 1]; return mix1(r0, r1, Math.min(1, Math.max(0, (y - y0) / (y1 - y0 || 1)))); };
+  const H = outer.at(-1)[1], pts = [[0.0001, outer[0][1]], ...outer];
+  if (open) {
+    const R = outer.at(-1)[0];
+    pts.push([R - wall * 0.3, H + wall * 0.22], [R - wall * 0.7, H + wall * 0.22], [R - wall, H]);
+    for (let i = 1; i <= 8; i++) { const y = mix1(H, base + 0.003, i / 8); pts.push([rAt(y) - wall, y]); }
+    pts.push([rAt(base) - wall - 0.0025, base], [0.0001, base]);
+  } else pts.push([0.0001, H]);
+  const glassMesh = new THREE.Mesh(new THREE.LatheGeometry(V2(pts), 96), glass);
+  glassMesh.renderOrder = 1;
+  const yTop = top ?? H - wall * 2, level = mix1(base, yTop, fill), g = 0.00025, ri = (y) => Math.max(0.0005, rAt(y) - wall - g), L = [[0.0001, base + g], [ri(base) - 0.0025, base + g]];
+  for (let i = 0; i <= 14; i++) { const y = mix1(base + 0.003, level, i / 14); L.push([ri(y), y]); }
+  const rl = ri(level);
+  L.push([rl, level + 0.0009], [rl - 0.0007, level + 0.0004], [rl - 0.002, level + 0.0001], [rl * 0.6, level], [0.0001, level]);
+  const liquidMesh = fill > 0 ? new THREE.Mesh(new THREE.LatheGeometry(V2(L), 96), liquid) : null;
+  return { glass: glassMesh, liquid: liquidMesh, level, rAt, inner: { x: rl * 0.66, z: rl * 0.66, y0: base + 0.002, y1: level - 0.001 } };
+}
+
+/** Dönel yüzeyde buğu: ön taraftaki `arc` radyanlık yay, y0…y1 arası. */
+const turnedDew = (rAt, y0, y1, o = {}) => (detail) => [createDroplets({
+  place: (a, b) => { const th = (a - 0.5) * (o.arc ?? 4.2), y = mix1(y0, y1, b), r = rAt(y); return { position: [Math.sin(th) * r, y, Math.cos(th) * r], normal: [Math.sin(th), 0, Math.cos(th)] }; },
+  count: Math.round((o.count ?? 2600) * detail), seed: o.seed ?? 4, size: o.size ?? [0.00014, 0.0013], bias: 5, runners: o.runners ?? 3, runner: { pace: 0.3, start: [0.5, 0.85], size: (o.size?.[1] ?? 0.0013) * 1.3 }, density: o.density,
+})];
+
+/** Sıvının içinden görünen opak, kırıcı parça (buz): derinliği kameraya doğru çekilir, sıvının ön yüzünün önünde çizilir. */
+function pulled(material, pull, key) {
+  const inner = material.onBeforeCompile, u = { value: pull };
+  material.onBeforeCompile = (shader, renderer) => {
+    inner?.(shader, renderer);
+    shader.uniforms.uPull = u;
+    shader.vertexShader = shader.vertexShader.replace('void main() {', 'uniform float uPull;\nvoid main() {').replace('#include <project_vertex>', /* glsl */ `#include <project_vertex>
+      { float bd = length(mvPosition.xyz); vec4 bp = projectionMatrix * vec4(mvPosition.xyz * max(0.0, 1.0 - uPull / bd), 1.0); gl_Position.z = bp.z / bp.w * gl_Position.w; }`);
+  };
+  material.customProgramCacheKey = () => key;
+  return material;
+}
+
+const REAL_BUILD = {
+  // Parfüm: kalın tabanlı pahlı cam flakon, içinde sıvı; fırçalı metal kapak, tırtıllı bilezik, camın içinde yaldız ad.
+  perfume({ color, liquid, glass, cap, label, sub, fill = 0.82, font = (px) => `900 ${px}px Inter`, font2 = (px) => `700 ${px}px Inter`, ink }) {
+    const tint = glass && glass !== true ? { tint: glass, tintDistance: 0.03 } : {}, liq = liquid ?? color ?? '#f4b352';
+    const bottle = createVessel({ glass: glassMaterial({ thickness: 0.006, ior: 1.52, dispersion: 0, ...tint }), pillow: 0.3, fill, liquid: { color: liq, distance: 0.04, lens: 0.5, gain: 1.3, blur: 0, edge: 5 } });
+    const W = 0.029, D = 0.016, H = bottle.height, R = 0.0128, CH = 0.027, g = bottle.group;
+    const top = new THREE.Mesh(new THREE.LatheGeometry(V2([...capProfile(R, CH).slice(0, -1), [R - 0.0036, CH], [R - 0.0041, CH - 0.0006], [0.0001, CH - 0.0006]]), 128), capMetal(cap, { repeat: [5, 2.4], seed: 11 }));
+    top.position.y = H + 0.0062;
+    const polished = metalMaterial({ color: hexMix(capColor(cap, CAP_METALS.gold), '#ffffff', 0.25), finish: 'polished' });
+    const disc = new THREE.Mesh(new THREE.LatheGeometry(V2([[0.0001, 0], [R - 0.0042, 0]]), 96), polished);
+    disc.position.y = H + 0.0062 + CH - 0.00055;
+    g.add(top, new THREE.Mesh(knurled(0.0112, 0.00045, 56, H + 0.0018, H + 0.0062), polished), disc);
+    // Yazı camın İÇİNDE durur: cam onu iletim tamponundan kırarak gösterir (öne konursa iki kez görünür).
+    const foil = ink ? { color: ink } : {};
+    if (label) { const m = foilLabel(String(label), { font: font(150), size: 0.0068, letterSpacing: 0.3, ...foil }); m.scale.setScalar(Math.min(1, 0.04 / m.userData.width)); m.position.set(0.0068 * 0.15 * m.scale.x, 0.0375, D - 0.0003); g.add(m); }
+    if (sub) { const m = foilLabel(String(sub).toUpperCase(), { font: font2(90), size: 0.00185, letterSpacing: 0.5, ...foil }); m.scale.setScalar(Math.min(1, 0.04 / m.userData.width)); m.position.set(0.00185 * 0.25 * m.scale.x, 0.0322, D - 0.0003); g.add(m); }
+    const [f0, f1] = bottle.faces.front, onLabel = (a, b) => (Math.abs(a - 0.5) < 0.36 && b > 0.36 && b < 0.6 ? 0.3 : 1);
+    return {
+      group: g, height: H + 0.0062 + CH, width: 2 * W, depth: 2 * D, liquid: liq,
+      parts: { cap: { at: [0, H + 0.019, R * 0.6], r: 0.021, az: 32, el: 6 }, label: { at: [0, 0.036, D], r: 0.02, az: -16, el: 2 }, liquid: { at: [0.006, 0.05, D], r: 0.027, az: 22, el: 1 }, glass: { at: [W, 0.052, D], r: 0.022, az: 50, el: 5 } },
+      dew: (detail) => [
+        createDroplets({ place: (a, b) => bottle.surface(mix1(f1, f0, a), 0.04 + 0.95 * b), count: Math.round(3200 * detail), seed: 4, size: [0.0001, 0.001], bias: 6, density: onLabel, runners: 4, runner: { pace: 0.3, start: [0.5, 0.85], size: 0.0015 } }),
+        createDroplets({ place: (a, b) => bottle.surface(a < 0.5 ? mix1(f0, bottle.faces.right[0], a * 2) : mix1(bottle.faces.left[1], f1, (a - 0.5) * 2), 0.04 + 0.95 * b), count: Math.round(700 * detail), seed: 9, size: [0.00012, 0.001], bias: 5 }),
+      ],
+    };
+  },
+
+  // Bardak: kalın tabanlı içki bardağı; içinde sıvı, buz ve (istenirse) yükselen kabarcıklar.
+  tumbler({ color, liquid, glass, fill = 0.56, ice = true, bubbles = false, detail = 1 }) {
+    const liq = liquid ?? color ?? '#c8731a', H = 0.088, wall = 0.0028, base = 0.015, g = new THREE.Group(), updaters = [];
+    const outer = [[0.031, 0], [0.0348, 0.0012], [0.0362, 0.005], [0.0405, H]];
+    const V = turnedVessel({ outer, wall, base, fill, open: true, top: H - 0.01, glass: glassMaterial({ thickness: 0.007, ior: 1.52, ...(glass && glass !== true ? { tint: glass, tintDistance: 0.04 } : {}) }), liquid: liquidMaterial({ color: liq, distance: 0.05, thickness: 0.07, lens: 0.85, blur: 0.04, gain: 1.25, edge: 3, ...body(liq) }) });
+    if (V.liquid) g.add(V.liquid);
+    const n = ice === true ? 3 : Math.max(0, Math.min(5, Number(ice) || 0)), R = mulberry32(31), iceAt = [0, V.level, 0];
+    if (n && V.liquid) {
+      // Buz: sıvının rengini hafifçe alan, bulanık kırılmalı küpler; yarısı yüzeyin üstünde.
+      const mat = pulled(liquidMaterial({ color: hexMix(liq, '#ffffff', 0.5), distance: 0.04, thickness: 0.024, ior: 1.31, lens: 0.9, blur: 0.32, gain: 1.3, roughness: 0.06, emissive: hexMix(liq, '#ffffff', 0.4), emissiveIntensity: 0.022 }), 0.085, 'vithree-ice'), s = 0.0235;
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2 + R() * 0.9, rr = n > 1 ? 0.0135 + R() * 0.004 : 0, m = new THREE.Mesh(new RoundedBoxGeometry(s, s * (0.86 + R() * 0.2), s * (0.9 + R() * 0.2), 4, s * 0.16), mat);
+        m.position.set(Math.sin(a) * rr, V.level - s * (0.12 + 0.2 * R()), Math.cos(a) * rr); m.rotation.set(R() * 0.7 - 0.35, R() * 3, R() * 0.7 - 0.35);
+        g.add(m);
+        if (!i) iceAt.splice(0, 3, m.position.x, V.level + 0.004, m.position.z);
+      }
+    }
+    if (bubbles && V.liquid) { const b = createBubbles({ bounds: V.inner, count: Math.round(90 * detail), seed: 6, size: [0.0002, 0.0007], speed: [0.008, 0.024], color: hexMix(liq, '#ffffff', 0.6) }); g.add(b); updaters.push(b.update); }
+    g.add(V.glass);
+    return {
+      group: g, height: H, width: 0.081, depth: 0.081, liquid: liq, updaters,
+      parts: { rim: { at: [0, H, 0.03], r: 0.03, az: 26, el: 16 }, ice: { at: iceAt, r: 0.03, az: -20, el: 20 }, liquid: { at: [0, mix1(base, V.level, 0.55), 0.038], r: 0.03, az: 18, el: 2 } },
+      dew: turnedDew(V.rAt, 0.02, H - 0.006, { count: 2200, seed: 7 }),
+    };
+  },
+
+  // Kavanoz: lake gövde, tornadan çıkmış fırçalı metal kapak, gövdede yaldız ad.
+  jar({ color, cap, label, sub, ink, font = (px) => `900 ${px}px Inter`, font2 = (px) => `700 ${px}px Inter` }) {
+    const R = 0.034, Hb = 0.037, RL = R + 0.0012, CH = 0.021, y0 = Hb - 0.003, g = new THREE.Group(), body = color ?? '#1d2a44';
+    g.add(new THREE.Mesh(new THREE.LatheGeometry(V2([[0.0001, 0], [R - 0.004, 0], [R - 0.0012, 0.0008], [R, 0.0034], [R, Hb - 0.002], [R - 0.0012, Hb], [0.0001, Hb]]), 128), lacquerMaterial({ color: body, roughness: 0.42 })));
+    const lid = new THREE.Mesh(new THREE.LatheGeometry(V2(capProfile(RL, CH, 0.0016)), 128), capMetal(cap, { repeat: [7, 2], seed: 5 }));
+    lid.position.y = y0;
+    g.add(lid, new THREE.Mesh(knurled(RL + 0.0001, 0.00035, 96, y0 - 0.0016, y0), metalMaterial({ color: hexMix(capColor(cap, CAP_METALS.gold), '#ffffff', 0.25), finish: 'polished' })));
+    const foil = { color: ink ?? hexMix(capColor(cap, CAP_METALS.gold), '#ffffff', 0.2) };
+    if (label) g.add(curvedLabel(String(label), { radius: R + 0.00012, y: sub ? 0.021 : 0.018, maxArc: 1.3, font: font(150), size: 0.0085, letterSpacing: 0.22, ...foil }));
+    if (sub) g.add(curvedLabel(String(sub).toUpperCase(), { radius: R + 0.00012, y: 0.0115, maxArc: 1.3, font: font2(90), size: 0.0024, letterSpacing: 0.4, ...foil }));
+    return { group: g, height: y0 + CH, width: 2 * RL, depth: 2 * RL, parts: { lid: { at: [0, y0 + CH, RL * 0.5], r: 0.03, az: 24, el: 20 }, label: { at: [0, 0.018, R], r: 0.024, az: -14, el: 3 } }, dew: turnedDew(() => R, 0.004, Hb - 0.004, { count: 1500, seed: 3, size: [0.00012, 0.001] }) };
+  },
+
+  // Şişe (ışık sahnesinde): renkli gerçek cam, içinde sıvı, kâğıt etiket ve metal kapak. color: camın rengi.
+  bottle({ color, liquid, glass, cap, accent, ink, label, sub, stable, fill = 0.86 }) {
+    const tint = glass && glass !== true ? glass : color ?? '#6b3f12', liq = liquid ?? '#e9a521', H = 0.2, wall = 0.003, g = new THREE.Group();
+    const outer = [[0.026, 0], [0.0292, 0.0022], [0.03, 0.01], [0.03, 0.104], [0.0288, 0.118], [0.0235, 0.136], [0.0168, 0.154], [0.0136, 0.172], [0.013, 0.19], [0.0143, 0.193], [0.0143, 0.198], [0.012, H]];
+    const V = turnedVessel({ outer, wall, base: 0.006, fill, top: 0.172, glass: glassMaterial({ thickness: 0.007, ior: 1.52, tint, tintDistance: 0.02 }), liquid: liquidMaterial({ color: liq, distance: 0.05, thickness: 0.054, lens: 0.85, blur: 0.03, gain: 1.2, edge: 3, ...body(liq) }) });
+    if (V.liquid) g.add(V.liquid);
+    g.add(V.glass);
+    const paper = new THREE.Mesh(new THREE.CylinderGeometry(0.0303, 0.0303, 0.062, 96, 1, true), new THREE.MeshPhysicalMaterial({ map: wrapLabel({ color: '#ddd5c4', accent: accent ?? '#c9a45c', ink: ink ?? '#1f1d2b', label, sub, stable }), roughness: 0.62 }));
+    paper.position.y = 0.062; paper.rotation.y = -Math.PI / 2; // etiketin ön yazısı +z'ye baksın
+    const crown = new THREE.Mesh(new THREE.LatheGeometry(V2(capProfile(0.0152, 0.0072, 0.0018)), 96), capMetal(cap ?? accent, { repeat: [4, 1], seed: 9 }));
+    crown.position.y = H - 0.005;
+    g.add(paper, crown, new THREE.Mesh(knurled(0.0154, 0.0005, 21, H - 0.0062, H - 0.0036), capMetal(cap ?? accent, { seed: 9 })));
+    return {
+      group: g, height: H + 0.0022, width: 0.06, depth: 0.06, liquid: liq,
+      parts: { cap: { at: [0, H, 0.012], r: 0.022, az: 28, el: 10 }, neck: { at: [0, 0.15, 0.018], r: 0.034, az: 30, el: 3 }, label: { at: [0, 0.062, 0.03], r: 0.036, az: -16, el: 2 }, liquid: { at: [0, 0.118, 0.028], r: 0.03, az: 20, el: 1 } },
+      dew: (detail) => [...turnedDew(V.rAt, 0.1, 0.186, { count: 1700, seed: 4 })(detail), ...turnedDew(V.rAt, 0.006, 0.03, { count: 500, seed: 8, runners: 0 })(detail)],
+    };
+  },
+
+  // Kutu içecek (ışık sahnesinde): baskılı alüminyum gövde, tornalı metal üst ve alt, açma halkası.
+  can({ color, accent, ink, label, sub, stable }) {
+    const R = 0.033, H = 0.1225, g = new THREE.Group(), alu = metalMaterial({ color: '#dfe3ea', finish: 'brushed', repeat: [6, 2], seed: 3 }), y0 = 0.011, y1 = 0.108;
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(R, R, y1 - y0, 96, 1, true), new THREE.MeshPhysicalMaterial({ map: wrapLabel({ color: color ?? '#ff7a1a', accent, ink, label, sub, stable }), metalness: 0.8, roughness: 0.34, clearcoat: 0.6, clearcoatRoughness: 0.18 }));
+    body.position.y = (y0 + y1) / 2; body.rotation.y = -Math.PI / 2;
+    g.add(body, new THREE.Mesh(new THREE.LatheGeometry(V2([[0.0001, 0.003], [0.021, 0.003], [0.0235, 0], [0.026, 0.0006], [R, y0]]), 96), alu),
+      new THREE.Mesh(new THREE.LatheGeometry(V2([[R, y1], [0.0318, 0.1135], [0.0272, 0.1198], [0.0272, H - 0.0008], [0.0266, H], [0.026, H - 0.0008], [0.0256, H - 0.004], [0.0001, H - 0.004]]), 96), alu));
+    const tab = new THREE.Mesh(new RoundedBoxGeometry(0.0105, 0.0011, 0.02, 3, 0.0005), metalMaterial({ color: '#e6e9ee', finish: 'polished', roughness: 0.16 }));
+    tab.position.set(0, H - 0.0032, 0.008);
+    g.add(tab);
+    return { group: g, height: H, width: 2 * R, depth: 2 * R, parts: { tab: { at: [0, H, 0.012], r: 0.032, az: 22, el: 26 }, label: { at: [0, 0.06, R], r: 0.04, az: -16, el: 2 } }, dew: turnedDew(() => R, y0 + 0.002, y1 - 0.002, { count: 3000, seed: 4, size: [0.00016, 0.0015] }) };
+  },
+};

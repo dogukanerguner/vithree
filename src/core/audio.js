@@ -72,10 +72,15 @@ function orderedMixing(ctx) {
   });
 }
 
-export async function renderAudio(comp) {
+/**
+ * Kompozisyonun sesini render eder. stem: 'music' | 'voice' | 'sfx' → yalnızca o kanal (createBand'in kanalları; ölçüm
+ * içindir). raw: tepe normalizasyonu yapılmaz.
+ */
+export async function renderAudio(comp, { stem = null, raw = false } = {}) {
   const duration = comp.durationInFrames / comp.fps;
   const ctx = new OfflineAudioContext(2, Math.ceil(duration * SAMPLE_RATE), SAMPLE_RATE);
   orderedMixing(ctx);
+  if (stem) ctx.vithreeStem = stem;
   let buffer;
   try {
     await comp.audio(ctx, { duration, bpm: comp.bpm, fps: comp.fps });
@@ -83,7 +88,7 @@ export async function renderAudio(comp) {
   } finally {
     books.delete(ctx);
   }
-  normalize(buffer, comp.peak ?? 0.89);
+  if (!raw) normalize(buffer, comp.peak ?? 0.89);
   return { buffer, ...analyze(buffer, comp.fps, comp.durationInFrames) };
 }
 

@@ -38,12 +38,13 @@ a [screenplay](screenplay.md).
 | `unboxing` | a box lands, the lid flies off, the product rises out in light and confetti → features with call-outs → call to action | `kicker`, `headline`, `tagline`, `box: { color, lid, label }`, `features: [{ title, body, callout, at, side }]`, `cta`, a `product` |
 | `comparison` | "us vs them": rows tick or cross on the beat, the winning column lifts forward → claim → call to action | `kicker`, `headline`, `us`, `them`, `rows: [{ label, us, them }]`, `claim`, `every`, `cta` |
 | `price-drop` | the old price is struck through, the digits roll down to the new one and land on a beat; a saving sticker and a deadline → call to action | `kicker`, `headline`, `was`, `now`, `badge`, `ends`, `timer`, `cta` |
+| `premium` | a photographic light stage: a light sweeps over the product → its name → macro details with a focus pull → features → a splash → call to action | `kicker`, `headline`, `tagline`, `details: [{ part, from, kicker, title, body }]`, `features`, `splash: { kicker, title }`, `cta`, `stage`, a `product` |
 
 `cta` is `{ title, button, handle }` (also `kicker`, `body`, `for`, and `screen` for a phone). The entries of `features`,
 `points`, `quotes`, `items` and `steps` take `for` (seconds) to set the length of their scene. Each template is a
 complete, renderable example in `templates/`: `npm run render product-launch`, `reel`, `app-promo`, `sale`,
 `testimonial`, `event`, `countdown`, `before-after`, `logo-sting`, `carousel`, `feature-tour`, `unboxing`, `comparison`,
-`price-drop`.
+`price-drop`, `premium`.
 
 ### Countdown
 
@@ -188,6 +189,88 @@ give `ends` (a pill: `"Ends Sunday"`) or `timer` (`"11:59:59"` or `"09:59"`), a 
 while the video plays; with a timer, `ends` is the words before the clock (default `Ends in`). `headline` is the
 product's name above the prices. Without a `product` the prices stand alone in the middle.
 
+### Premium
+
+```json
+{ "template": "premium", "formats": ["wide", "square", "portrait", "reel"],
+  "stage": { "rig": "softbox", "floor": "wet", "grade": "warm" },
+  "brand": { "name": "VEYRA", "typeface": "cinzel",
+    "colors": { "bg": ["#1a120c", "#2a1a10"], "accent": "#e9c58f", "text": "#f6ead6", "glow": "#ffb27a", "buttonText": "#1a120c" } },
+  "product": { "kind": "perfume", "label": "VEYRA", "sub": "Eau de parfum", "liquid": "#f4b352", "cap": "gold" },
+  "kicker": "Introducing", "headline": "VEYRA", "tagline": "The amber hour, bottled.",
+  "details": [{ "part": "cap", "kicker": "Brushed gold", "title": "Turned by hand" },
+              { "part": "label", "from": "glass", "kicker": "No. 07", "title": "Amber and cedar" }],
+  "splash": { "kicker": "One drop", "title": "Lasts till dawn" },
+  "cta": { "title": "Find your hour", "button": "Discover", "handle": "veyra.example" },
+  "music": { "style": "gentle", "bpm": 100 } }
+```
+
+The ad opens in the dark: a strip light sweeps over the product while `kicker` fades in, then the camera glides to
+the product beside its `headline` and `tagline`. Each entry of `details` is a macro shot that fills the frame with one
+`part` of the product; with `from`, the focus starts on that part and racks to `part`. `features` are the usual
+feature scenes (a `callout` can point at a part: `"at": "cap"`), `splash: true` (or `{ kicker, title, body }`) drops
+water beside the product and throws up a crown, and `cta` closes. The template always shoots on the
+[light stage](#light-stage); `stage` only chooses its lights. It needs a `product`.
+
+## Light stage
+
+`"stage"` takes any ad that has a `product` off the flat pattern background and onto a photographic set: studio
+lights reflected in real glass and metal, a mirror floor, a pool of light on the backdrop in the brand's colour,
+depth of field and a film grade. The floating shapes and the background pattern are not drawn. Text stays a crisp
+overlay and is laid out where the picture is dark: beside the product in `wide`, above it in the other formats (with
+a soft veil behind it).
+
+```json
+"stage": true
+"stage": "strips"
+"stage": { "rig": "softbox", "floor": "wet", "backdrop": ["#020203", "#14101c"], "glow": "#ffb27a", "dof": 1, "grade": "warm" }
+```
+
+| Option | Values |
+| --- | --- |
+| `rig` | `softbox` (default: a dark field, one big soft key), `strips` (narrow strip lights that draw the edges), `bright` (a light, even high-key set) |
+| `floor` | `gloss` (default: a polished mirror), `wet` (the mirror under a film of water), `seamless` (a matte sweep with a soft shadow; default with `bright`) |
+| `backdrop` | one colour, or `[top, horizon]`. Default: a dark shade of `brand.colors.bg` (the colours themselves with `bright`) |
+| `glow` | the pool of light behind the product: a colour (default `brand.colors.glow`), `false`, or `{ "color", "power" }` |
+| `dof` | depth of field: `false`, or a strength from 0 to 3 (default 1) |
+| `grade` | `neutral` (default), `warm`, `cool`, `rich`, `mono`, or `{ exposure, contrast, saturation, lift, shadows, highlights }` |
+| `dust` | `true`: slow dust motes in the light |
+| `quality` | `auto` (default: `high` on a GPU, `draft` on software GL such as CI), `draft`, `standard`, `high` |
+
+On the stage the product stands still at its real size and the camera does the moving: it glides between shots of
+the whole product and cuts (on the beat, through a short dip) to and from the macro shots. The scenes that work there
+are `reveal`, `hero`, `detail`, `splash`, `feature`, `stat`, `text`, `quote` and `cta`; `detail`, `splash` and
+`reveal` exist only there and turn the stage on by themselves:
+
+```json
+"scenes": [
+  { "type": "reveal", "kicker": "Introducing" },
+  { "type": "hero", "title": "NORD", "tagline": "Made for the cold." },
+  { "type": "detail", "part": "ice", "kicker": "Slow ice", "title": "Clear for an hour" },
+  { "type": "detail", "part": "liquid", "from": "rim", "title": "Twelve years in oak", "body": "And not a day less." },
+  { "type": "feature", "title": "Cut by hand", "callout": "Thick base", "at": "base" },
+  { "type": "splash", "title": "Pour one" },
+  { "type": "cta", "title": "Find a bar", "button": "Open the map" }
+]
+```
+
+Every product has the parts `top`, `middle` and `base`. Its own are: `perfume` `cap`, `label`, `liquid`, `glass`;
+`tumbler` `rim`, `ice`, `liquid`; `jar` `lid`, `label`; `bottle` `cap`, `neck`, `label`, `liquid`; `can` `tab`,
+`label`; `watch` `face`, `crown`, `strap`; `speaker` `ring`, `grille`; `phone` `screen`; `box` `label`. A `splash`
+scene runs at least 1.7 seconds past the moment the drop lands (a shorter `for` is lengthened).
+
+Mistakes are reported when the film is compiled:
+
+```
+Promo, stage: unknown rig "softbx" (known: softbox, strips, bright)
+Promo, scene 3: unknown part "lid" on a perfume (known: cap, label, liquid, glass, top, middle, base)
+Promo, scene 2: a "versus" scene cannot be shot on the stage (scenes for the stage: reveal, hero, detail, splash, feature, stat, text, quote, cta); change the scene or remove "stage"
+```
+
+The stage costs more to draw than a flat ad: a 13.6-second `premium` renders in well under a minute at full size on a
+GPU; on software GL it drops to `draft` quality by itself. A dark stage wants light text (`brand.colors.text`) and a
+`glow` near the colour of the product; a liquid in front of a glow of the opposite colour (amber on blue) goes dark.
+
 ## Formats
 
 | `format` | Size | Use |
@@ -252,6 +335,14 @@ in the ad win, colour by colour. A kit that does not exist is an error that list
 | `image` | `image`: a file in `films/assets/` (PNG, JPG, SVG, WebP): a poster, a product photo, a cover |
 | `video` | `video`: a video file in `films/assets/`, shown as a framed card; `loop: false` holds the last frame |
 | `model` | `url` of your own glTF/GLB (put it in `public/`); it is scaled to fit |
+| `perfume` | a bevelled glass flacon with liquid inside, a brushed metal cap and a foil name: `label`, `sub`, `liquid` (colour), `glass` (tint), `cap` (`gold`, `silver`, `rose`, `copper`, `steel`, `black` or a colour), `fill` (0…1), `condensation` |
+| `tumbler` | a heavy glass with a drink: `liquid`, `ice` (`true`, or 0 to 5 cubes), `bubbles`, `glass`, `fill`, `condensation` |
+| `jar` | a lacquered cosmetic jar with a turned metal lid and a foil name: `label`, `sub`, `color` (lacquer), `cap`, `condensation` |
+
+`perfume`, `tumbler` and `jar` are built from real materials and are meant for the [light stage](#light-stage); off
+it they still work, lit by the ordinary ad lights. On the stage `bottle` becomes real coloured glass with a liquid
+inside (`color` is the glass, plus `liquid`, `cap`, `fill`), `can` becomes brushed aluminium, and both take
+`"condensation": true` for beads of water, some of them running down.
 
 Leave `product` out for a text-only video. Without `kind`, a product with `video` is a `video`, one with `image` is an
 `image`, and anything else is a `can`. `label` defaults to `brand.name`. `ink` sets the colour of the label text.
@@ -315,6 +406,9 @@ Skip the template and write the scenes yourself:
   { "type": "unbox", "kicker": "…", "title": "…", "tagline": "…", "box": { "lid": "#ffb561" } },
   { "type": "versus", "title": "…", "us": "…", "them": "…", "rows": [{ "label": "…" }, { "label": "…", "us": "5 min", "them": "5 days" }], "claim": "…" },
   { "type": "price", "kicker": "…", "title": "…", "was": "$129", "now": "$79", "ends": "Ends Sunday" },
+  { "type": "detail", "part": "cap", "from": "label", "kicker": "…", "title": "…" },
+  { "type": "splash", "title": "…" },
+  { "type": "reveal", "kicker": "…" },
   { "type": "cta", "title": "…", "button": "…", "handle": "…" }
 ]
 ```
@@ -323,7 +417,7 @@ Every scene takes `for` (seconds, rounded to whole beats; at least two beats). O
 by index, or is a screen written in place. In a `compare` scene `at` (0 to 1, default 0.5) is where the wipe starts.
 A `feature` scene takes `callout`, `at` and `side` (see [Unboxing](#unboxing)). `unbox` runs at least 2.4 seconds past the
 moment the lid opens, `versus` until its last row has landed, and `price` 2 seconds past the landing: a shorter `for`
-is lengthened.
+is lengthened. `detail`, `splash` and `reveal` are shot on the [light stage](#light-stage).
 
 In JavaScript, `promo()` returns a composition like any other, and `TEMPLATES` is an object you can add to:
 

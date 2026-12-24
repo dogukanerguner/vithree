@@ -21,6 +21,22 @@ const col = (c, k = 1) => new THREE.Color(c).multiplyScalar(k);
 /** [azimut°, yükseklik°] → birim yön. Azimut 0 = +z (kameranın durduğu ön taraf), 90 = +x, 180 = fon. */
 const dirOf = (az, el) => new THREE.Vector3(Math.sin(az * RAD) * Math.cos(el * RAD), Math.sin(el * RAD), Math.cos(az * RAD) * Math.cos(el * RAD));
 
+// ─────────────────────────────────────────── Kararlı gölgelendiriciler ───────────────────────────────────────────
+
+/**
+ * three.js'in iletim (transmission) kodundaki `isinf` çıkarılır. ANGLE (Metal), isinf/isnan içeren gölgelendiriciyi ilk derlemede hızlı
+ * matematik KAPALI derler, aynı programı süreç içi önbellekten yüklerken AÇIK: aynı kare, ilk sayfa yüklemesinde ve sonrakilerde birkaç
+ * pikselde 1 düzey ayrışır (çok sekmeli render'da bayt-özdeşlik bozulur). Sonsuz yerine "çok uzak" sınanır; sonuç aynıdır.
+ * Yama three.js'in ortak parçasına yapılır: sahnedeki HER iletimli MeshPhysicalMaterial (cam, su, ilanlardaki "candy" şekiller, glTF
+ * modelleri) düzelir. Kit yüklenirken bir kez çağrılır; yinelemek zararsızdır. → { transmission: yama yerinde mi }
+ */
+export function stableShaders() {
+  const C = THREE.ShaderChunk;
+  if (C.transmission_pars_fragment.includes('isinf( attenuationDistance )')) C.transmission_pars_fragment = C.transmission_pars_fragment.replace('isinf( attenuationDistance )', 'attenuationDistance > 1.0e9');
+  return { transmission: !/isinf|isnan/.test(C.transmission_pars_fragment) };
+}
+stableShaders();
+
 // ─────────────────────────────────────────── Nitelik düzeyleri ve ışık düzenleri ───────────────────────────────────────────
 
 /**
@@ -90,30 +106,25 @@ const NOISE = /* glsl */ `
 const DOME = /* glsl */ `
   uniform vec3 uTop, uHorizon, uGlow, uGlowDir;
   uniform vec2 uGlowSize;
-  vec3 lsDomeUp(vec3 d);
+  vec3 lsDomeUpWith(vec3 d, vec3 glow, vec3 glowDir, vec2 glowSize) {
+    vec3 c = mix(uHorizon, uTop, smoothstep(0.0, 0.5, clamp(d.y, 0.0, 1.0)));
+    float az = atan(d.x, d.z) - atan(glowDir.x, glowDir.z);
+    az = mod(az + 3.14159265, 6.2831853) - 3.14159265;
+    float el = asin(clamp(d.y, -1.0, 1.0)) - asin(clamp(glowDir.y, -1.0, 1.0));
+    vec2 q = vec2(az, el) / glowSize;
+    return c + glow * exp(-dot(q, q));
+  }
+  vec3 lsDomeUp(vec3 d) { return lsDomeUpWith(d, uGlow, uGlowDir, uGlowSize); }
   // Ufkun altı (yalnız ortam küpünde görünür): parlak zeminin göğü yansıtması. Sıvı ve cam aşağı bakan ışınlarda bunu görür.
   vec3 lsDome(vec3 d) { return d.y >= 0.0 ? lsDomeUp(d) : lsDomeUp(vec3(d.x, -d.y, d.z)) * (0.06 + 0.94 * pow(1.0 - min(1.0, -d.y), 5.0)); }
-  vec3 lsDomeUp(vec3 d) {
-    vec3 c = mix(uHorizon, uTop, smoothstep(0.0, 0.5, clamp(d.y, 0.0, 1.0)));
-    float az = atan(d.x, d.z) - atan(uGlowDir.x, uGlowDir.z);
-    az = mod(az + 3.14159265, 6.2831853) - 3.14159265;
-    float el = asin(clamp(d.y, -1.0, 1.0)) - asin(clamp(uGlowDir.y, -1.0, 1.0));
-    vec2 q = vec2(az, el) / uGlowSize;
-    return c + uGlow * exp(-dot(q, q));
-  }
 `;
-
-const FLOOR_FRAG = /* glsl */ `
-  uniform sampler2D tMirror, tShadow;
-  uniform mat4 uMirrorVP;
-  uniform vec3 uColor, uPoolColor, uCausticColor;
-  uniform vec4 uPool, uCaustic, uShadowBox;      // uPool: x, z, yarıçap · uCaustic: x, z, yarıçap, güç · uShadowBox: merkez x, z, yarı kenar, güç
-  uniform vec4 uRipple[4];                        // x, z, yaş (sn; < 0: yok), güç
-  uniform float uF0, uReflect, uRough, uWet, uTime, uFade0, uFade1, uPuddle, uRippleSpeed, uRippleLength;
-  varying vec3 vWorld;
-  ${NOISE}
-  ${DOME}
-  float caustic(vec2 p, float t) {
+// Kostik: zemindeki ışık havuzu. Yuvarlak (eski) ya da uzun: şişeden geçen anahtar ışığın zemine düşen, odaklanarak daralan lekesi.
+// uCaustic: x, z, yarıçap, güç · uCausticShape: ışığın zemindeki yönü (x, z), uzunluk (0: yuvarlak), -
+const CAUSTIC = /* glsl */ `
+  uniform vec4 uCaustic, uCausticShape;
+  uniform vec3 uCausticColor;
+  uniform float uTime;
+  float lsCausticNet(vec2 p, float t) {
     float c = 0.0;
     for (int i = 0; i < 3; i++) {
       float fi = float(i);
@@ -122,6 +133,37 @@ const FLOOR_FRAG = /* glsl */ `
     }
     return c / 3.0;
   }
+  vec3 lsCaustic(vec2 xz) {
+    vec2 cd = xz - uCaustic.xy;
+    if (uCausticShape.z <= 0.0) {
+      vec2 q = cd / uCaustic.z;
+      return uCausticColor * uCaustic.w * exp(-dot(q, q) * 1.6) * (0.25 + pow(lsCausticNet(xz / uCaustic.z * 5.0, uTime), 2.0));
+    }
+    // s: ışık yönünde 0 (şişenin dibi) … 1 (lekenin ucu) · w: enine, yarıçap biriminde. Leke uca doğru daralır (gövde mercek gibi toplar),
+    // kenarlarında ve ortasında parlak çizgiler (kostik kıvrımları) taşır; içi ağ desenle kıpırdar.
+    float s = dot(cd, uCausticShape.xy) / uCausticShape.z, w = dot(cd, vec2(-uCausticShape.y, uCausticShape.x)) / uCaustic.z;
+    float width = mix(1.0, 0.42, smoothstep(0.0, 1.0, s)), q = w / width;
+    float env = smoothstep(-0.22, 0.12, s) * (1.0 - smoothstep(0.5, 1.2, s));
+    float body = exp(-q * q * 2.2);
+    float wob = 0.05 * sin(s * 11.0 + 1.3) + 0.03 * sin(s * 23.0);
+    float edge = 0.05 / (0.05 + abs(abs(q + wob) - 0.8)) * smoothstep(1.25, 0.85, abs(q));
+    float mid = 0.035 / (0.035 + abs(q - 0.22 * sin(s * 5.0 + 0.6))) * smoothstep(0.1, 0.5, s);
+    float net = pow(lsCausticNet(vec2(w, s * uCausticShape.z / uCaustic.z) * 5.0, uTime), 2.0);
+    return uCausticColor * uCaustic.w * env * (body * (0.3 + 0.9 * net) + 0.8 * edge + 0.7 * mid) / (0.4 + 0.6 * width);
+  }
+`;
+
+const FLOOR_FRAG = /* glsl */ `
+  uniform sampler2D tMirror, tShadow;
+  uniform mat4 uMirrorVP;
+  uniform vec3 uColor, uPoolColor;
+  uniform vec4 uPool, uShadowBox;                 // uPool: x, z, yarıçap · uShadowBox: merkez x, z, yarı kenar, güç
+  uniform vec4 uRipple[4];                        // x, z, yaş (sn; < 0: yok), güç
+  uniform float uF0, uReflect, uRough, uWet, uFade0, uFade1, uPuddle, uRippleSpeed, uRippleLength;
+  varying vec3 vWorld;
+  ${NOISE}
+  ${DOME}
+  ${CAUSTIC}
   void main() {
     vec3 toCam = cameraPosition - vWorld; float dist = length(toCam); vec3 V = toCam / dist;
     vec2 xz = vWorld.xz;
@@ -157,8 +199,7 @@ const FLOOR_FRAG = /* glsl */ `
     float occ = clamp((0.75 * texture2D(tShadow, suv).r + 0.6 * textureLod(tShadow, suv, 2.5).r) * inBox * uShadowBox.w, 0.0, 1.0);
     vec2 pd = (xz - uPool.xy) / uPool.z;
     vec3 diffuse = (uColor * mix(1.0 + 0.5 * uWet, 0.55, pud * uWet) + uPoolColor * exp(-dot(pd, pd))) * (0.8 + 0.4 * lsFbm(xz * 60.0) * damp + 0.2 * (1.0 - uWet));
-    vec2 cd = (xz - uCaustic.xy) / uCaustic.z; float cm = exp(-dot(cd, cd) * 1.6);
-    diffuse += uCausticColor * uCaustic.w * cm * (0.25 + pow(caustic(xz / uCaustic.z * 5.0, uTime), 2.0));
+    diffuse += lsCaustic(xz) * (1.0 - 0.7 * occ);
     vec3 c = diffuse * (1.0 - F) * (1.0 - occ) + refl * F * uReflect * (1.0 - 0.4 * occ * (1.0 - pud * uWet));
     vec3 away = normalize(vec3(-V.x, 0.0, -V.z));
     c = mix(c, lsDome(away), smoothstep(uFade0, uFade1, length(xz)));
@@ -241,6 +282,7 @@ export function createLightStage({
     const rt = pm.fromScene(rigScene, 0, 0.05, 100, { size: Q.env });
     pm.dispose(); renderer.setRenderTarget(target);
     envRT?.dispose(); envRT = rt; current = R;
+    U.uBakedGlow.value.copy(domeU.uGlow.value); U.uBakedGlowDir.value.copy(domeU.uGlowDir.value); U.uBakedGlowSize.value.copy(domeU.uGlowSize.value);
     scene.environment = rt.texture;
     return api;
   };
@@ -258,7 +300,9 @@ export function createLightStage({
     uColor: { value: col(F.color) }, uF0: { value: F.f0 }, uReflect: { value: F.reflect }, uRough: { value: F.rough }, uWet: { value: F.wet },
     uPuddle: { value: F.puddle }, uTime: { value: 0 }, uFade0: { value: F.fade[0] }, uFade1: { value: F.fade[1] },
     uPool: { value: new THREE.Vector4(0, 0, 1, 0) }, uPoolColor: { value: col('#000000') },
-    uCaustic: { value: new THREE.Vector4(0, 0, 1, 0) }, uCausticColor: { value: col('#ffb060') },
+    uCaustic: { value: new THREE.Vector4(0, 0, 1, 0) }, uCausticColor: { value: col('#ffb060') }, uCausticShape: { value: new THREE.Vector4(1, 0, 0, 0) },
+    // Ortam küpüne pişen fon lekesi (relight anındaki değerler): sıvı, küpten softbox'ları ayıklarken bunu çıkarır.
+    uBakedGlow: { value: new THREE.Color() }, uBakedGlowDir: { value: new THREE.Vector3(0, 0, -1) }, uBakedGlowSize: { value: new THREE.Vector2(1, 1) },
     uShadowBox: { value: new THREE.Vector4(0, 0, S.size, S.strength) },
     uRipple: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, -1, 0)) }, uRippleSpeed: { value: 0.22 }, uRippleLength: { value: 0.004 },
   };
@@ -325,7 +369,11 @@ export function createLightStage({
       }
       if (envRotation != null) scene.environmentRotation.set(0, envRotation * RAD, 0);
       if (pool) { U.uPool.value.set(pool.at[0], pool.at[1], pool.radius ?? 0.3, 0); U.uPoolColor.value.copy(col(pool.color ?? '#ffffff', pool.power ?? 0.1)); }
-      if (caustic) { U.uCaustic.value.set(caustic.at[0], caustic.at[1], caustic.radius ?? 0.05, caustic.power ?? 1); U.uCausticColor.value.copy(col(caustic.color ?? '#ffb060')); }
+      if (caustic) {
+        U.uCaustic.value.set(caustic.at[0], caustic.at[1], caustic.radius ?? 0.05, caustic.power ?? 1); U.uCausticColor.value.copy(col(caustic.color ?? '#ffb060'));
+        // angle: ışığın zeminde ilerlediği yön (azimut°, dirOf ile aynı: 0 = +z, 90 = +x) · length: lekenin boyu (m; yoksa yuvarlak havuz)
+        const a = (caustic.angle ?? 0) * RAD; U.uCausticShape.value.set(Math.sin(a), Math.cos(a), caustic.length ?? 0, 0);
+      }
       for (let i = 0; i < 4; i++) { const r = ripples[i]; if (r) U.uRipple.value[i].set(r[0], r[1], r[2], r[3] ?? 1); else U.uRipple.value[i].set(0, 0, -1, 0); }
 
       camera.updateMatrixWorld();
@@ -379,17 +427,20 @@ export function createLightStage({
  * Gerçek cam: iletim (transmission), kalınlık, kırılma indisi, renk soğurması ve (three.js sürümü destekliyorsa) dağılma.
  * Çift yüzlüdür: arka yüzler iletim tamponuna da çizilir, kalın camın iç yansımalarını verir.
  */
-export function glassMaterial({ color = '#ffffff', ior = 1.52, thickness = 0.004, roughness = 0, dispersion = 0, tint = null, tintDistance = 0.05, side = THREE.DoubleSide, ...rest } = {}) {
+export function glassMaterial({ color = '#ffffff', ior = 1.52, thickness = 0.004, roughness = 0, dispersion = 0, tint = null, tintDistance = 0.05, inner = 1, side = THREE.DoubleSide, ...rest } = {}) {
   const m = new THREE.MeshPhysicalMaterial({
     color, metalness: 0, roughness, transmission: 1, ior, thickness, specularIntensity: 1, side,
     attenuationColor: tint ?? '#ffffff', attenuationDistance: tint ? tintDistance : 1e12, ...rest,
   });
   if ('dispersion' in m) m.dispersion = dispersion;
-  // three.js'in iletim kodundaki `isinf` çıkarılır. ANGLE (Metal), isinf/isnan içeren gölgelendiriciyi ilk derlemede hızlı
-  // matematik KAPALI derler, aynı programı süreç içi önbellekten yüklerken AÇIK: aynı kare, ilk kurulumda ve sonrakilerde
-  // birkaç pikselde 1 düzey ayrışır (çok sekmeli render'da bayt-özdeşlik bozulur). Sonsuz yerine büyük ama sonlu bir uzaklık.
-  m.onBeforeCompile = (shader) => { shader.fragmentShader = shader.fragmentShader.replace('#include <transmission_pars_fragment>', THREE.ShaderChunk.transmission_pars_fragment.replace('isinf( attenuationDistance )', 'attenuationDistance > 1.0e9')); };
-  m.customProgramCacheKey = () => 'lightstage-glass';
+  // (`isinf` yaması için bkz. stableShaders: three.js'in ortak parçasında, bütün iletimli malzemeler için.)
+  m.onBeforeCompile = (shader) => {
+    // inner < 1: arka yüzlerin (camın içinden görülen duvarlar ve taban) ayna yansıması kısılır. Ortam küpü örtmeyi bilmez: sıyırma
+    // açısında camın içi softbox'ı tam yansıtır (gerçekte orada sıvı, kapak ya da zemin görünürdü) ve pahta, tabanda bembeyaz şeritler
+    // çıkar. Arka yüz çiziminde three.js sarımı çevirir, gl_FrontFacing orada da doğrudur: ayırt eden FLIP_SIDED tanımıdır.
+    if (inner !== 1) shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n#ifdef FLIP_SIDED\n  reflectedLight.indirectSpecular *= ${inner.toFixed(4)}; reflectedLight.directSpecular *= ${inner.toFixed(4)};\n#endif\n`);
+  };
+  m.customProgramCacheKey = () => (inner !== 1 ? `lightstage-glass-inner${inner.toFixed(4)}` : 'lightstage-glass');
   return m;
 }
 
@@ -398,22 +449,108 @@ export const waterMaterial = (options = {}) => glassMaterial({ ior: 1.333, thick
 
 /**
  * Kabın içindeki sıvı. Bilerek opaktır: three.js'in iletimi ekran uzayındadır ve iletimli nesneler birbirini göremez; camın
- * ARDINDAKİ sıvı iletimli olsaydı görünmezdi. Bunun yerine sıvı kendi kırılmasını hesaplar: bakış ışını yüzeyde kırılır, gövdenin
- * içinden geçer (`lens` 0: düz levha, 1: küre/silindir, görüntü ters döner), karşıdan çıkar ve ortam küpünü örnekler; yol boyunca
- * Beer–Lambert soğurması rengi verir (kenarlar açık, orta koyu). Cam kabuk bu opak sıvıyı iletim tamponunda görür ve kırar.
- *   color: `distance` kadar yolda kalan renk · thickness: gövdenin kalınlığı (m) · blur: bulanıklık 0…1 · gain: parlaklık ·
- *   edge: yüzey bakıştan döndükçe yolun uzaması (bombeli gövdede kenarlar koyulaşır).
+ * ARDINDAKİ sıvı iletimli olsaydı görünmezdi. Bunun yerine sıvı kendi kırılmasını hesaplar; cam kabuk bu opak sıvıyı iletim
+ * tamponunda görür ve kırar.
+ *   bounds: { x, z, y0, y1 } verilirse (createVessel kendisi verir) bakış ışını yüzeyde kırılır ve sıvının KUTUSUNDA izlenir: yan
+ *     duvarlarda ve yüzeyin altında tam iç yansıma (en çok 4 sekme), gerçek yol uzunluğuyla Beer–Lambert soğurması, çıkışta
+ *     yeniden kırılma. Çıkan ışın fonu görür: `studio` (createLightStage'in döndürdüğü) verilmişse fonun o karedeki ışık lekesini,
+ *     zemini ve zemindeki kostik havuzu; verilmemişse yalnız ortam küpünü.
+ *   bounds yoksa (kabarcıklar, serbest biçimler) eski yaklaşım: küre varsayımıyla tek kırılma (`lens`, `thickness`, `edge`).
+ *   color: `distance` kadar yolda kalan renk · blur: bulanıklık 0…1 · gain: parlaklık · pillow: kutunun yüzlerinin bombesi
+ *   (çıkış normalini eğer; fon mercekten bakılmış gibi bükülür) · lens: bounds varken bombenin çarpanı.
  */
-export function liquidMaterial({ color = '#c8731a', distance = 0.03, thickness = 0.03, ior = 1.36, lens = 0.3, blur = 0.08, gain = 1, edge = 0, roughness = 0.02, ...rest } = {}) {
+export function liquidMaterial({ color = '#c8731a', distance = 0.03, thickness = 0.03, ior = 1.36, lens = 0.3, blur = 0.08, gain = 1, edge = 0, roughness = 0.02, bounds = null, pillow = 0.14, meniscus = 0.0012, scatter = 0, studio = null, ...rest } = {}) {
   const c = new THREE.Color(color), k = (v) => -Math.log(Math.max(1e-4, v)) / distance;
   const uniforms = {
     uLiqAbsorb: { value: new THREE.Vector3(k(c.r), k(c.g), k(c.b)) }, uLiqThick: { value: thickness }, uLiqIor: { value: ior },
     uLiqLens: { value: lens }, uLiqBlur: { value: blur }, uLiqGain: { value: gain }, uLiqEdge: { value: edge },
   };
+  const SU = studio?.uniforms ?? null;
+  if (bounds) {
+    uniforms.uLiqLo = { value: new THREE.Vector3(-bounds.x, bounds.y0, -bounds.z) }; uniforms.uLiqHi = { value: new THREE.Vector3(bounds.x, bounds.y1, bounds.z) };
+    uniforms.uLiqPillow = { value: pillow * (0.4 + 2 * lens) }; uniforms.uLiqMeniscus = { value: Math.max(1e-5, meniscus) }; uniforms.uLiqScatter = { value: scatter };
+    if (SU) for (const n of ['uTop', 'uHorizon', 'uGlow', 'uGlowDir', 'uGlowSize', 'uBakedGlow', 'uBakedGlowDir', 'uBakedGlowSize', 'uCaustic', 'uCausticShape', 'uCausticColor', 'uTime', 'uColor']) uniforms[n] = SU[n];
+  }
   const m = new THREE.MeshPhysicalMaterial({ color: '#000000', metalness: 0, roughness, ior, ...rest });
   m.userData.uniforms = uniforms;
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
+    if (bounds) {
+      shader.vertexShader = shader.vertexShader
+        .replace('void main() {', 'varying vec3 vLiqPos, vLiqEye, vLiqN;\nvoid main() {')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vLiqPos = position; vLiqN = normal; vLiqEye = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('void main() {', /* glsl */ `uniform vec3 uLiqAbsorb, uLiqLo, uLiqHi; uniform float uLiqIor, uLiqBlur, uLiqGain, uLiqPillow, uLiqMeniscus, uLiqScatter; uniform mat4 modelMatrix;
+          varying vec3 vLiqPos, vLiqEye, vLiqN;
+          #if defined( USE_ENVMAP ) && defined( ENVMAP_TYPE_PMREM )
+          ${SU ? `${DOME} ${CAUSTIC} uniform vec3 uColor, uBakedGlow, uBakedGlowDir; uniform vec2 uBakedGlowSize;` : ''}
+          // Sıvıdan çıkan ışının gördüğü: p (dünya) noktasından w yönünde.
+          vec3 lsLiquidBackdrop(vec3 p, vec3 w) {
+            vec3 q = envMapRotation * w;
+            vec3 env = textureLod(envMap, q, roughnessToMip(uLiqBlur)).rgb * envMapIntensity;
+            ${SU ? /* glsl */ `
+            // Küpte softbox'lar ve PİŞMİŞ fon var; fonun o karedeki hâli (leke yer değiştirir) işlevden, softbox'lar küpten gelir.
+            vec3 boxes = max(env - (q.y >= 0.0 ? lsDomeUpWith(q, uBakedGlow, uBakedGlowDir, uBakedGlowSize) : vec3(1e3)), 0.0);
+            boxes = boxes / (1.0 + boxes / 0.6);                         // sıvının ardındaki softbox: parlak kehribar bir pano, beyaz bir levha değil
+            if (w.y >= 0.0) return lsDomeUp(w) + boxes;
+            vec2 xz = p.xz + w.xz * (max(p.y, 0.0) / max(-w.y, 1e-3));
+            float fr = 0.04 + 0.96 * pow(1.0 - min(1.0, -w.y), 5.0);
+            return (uColor + lsCaustic(xz)) * (1.0 - fr) + lsDomeUp(vec3(w.x, -w.y, w.z)) * fr;` : /* glsl */ `
+            return env / (1.0 + env / 2.5);`}
+          }
+          #endif
+          void main() {`)
+        .replace('#include <emissivemap_fragment>', /* glsl */ `#include <emissivemap_fragment>
+          #if defined( USE_ENVMAP ) && defined( ENVMAP_TYPE_PMREM )
+          {
+            vec3 lI = normalize(vLiqPos - vLiqEye), lN = normalize(vLiqN);
+            if (dot(lN, lI) > 0.0) lN = -lN;
+            float lfin = 0.02 + 0.98 * pow(1.0 - clamp(-dot(lN, lI), 0.0, 1.0), 5.0);
+            vec3 ld = refract(lI, lN, 1.0 / uLiqIor);
+            if (dot(ld, ld) < 1e-4) ld = lI;
+            vec3 lp = clamp(vLiqPos, uLiqLo, uLiqHi), lout = ld;
+            float lpath = 0.0, lgate = 0.6;
+            for (int i = 0; i < 4; i++) {
+              vec3 sd = mix(vec3(-1.0), vec3(1.0), step(0.0, ld));
+              vec3 tt = max((mix(uLiqLo, uLiqHi, step(0.0, ld)) - lp) * sd / max(abs(ld), vec3(1e-6)), 0.0);
+              float t = min(tt.x, min(tt.y, tt.z));
+              lp += ld * t; lpath += t;
+              vec3 n;                                               // çıkış yüzünün dış normali; yan yüzler bombeli
+              if (tt.y <= t) n = vec3(0.0, sd.y, 0.0);
+              else {
+                float py = 0.5 * uLiqPillow * (2.0 * (lp.y - uLiqLo.y) / (uLiqHi.y - uLiqLo.y) - 1.0);
+                n = tt.x <= t ? vec3(sd.x, py, uLiqPillow * lp.z / uLiqHi.z) : vec3(uLiqPillow * lp.x / uLiqHi.x, py, sd.z);
+              }
+              n = normalize(n);
+              vec3 r = refract(ld, -n, uLiqIor);
+              if (dot(r, r) > 1e-4) { lout = r; lgate = 1.0 - (0.02 + 0.98 * pow(1.0 - clamp(dot(r, n), 0.0, 1.0), 5.0)); break; }
+              ld = reflect(ld, n); lout = ld;                       // tam iç yansıma: duvar ayna olur
+            }
+            vec3 lw = normalize(mat3(modelMatrix) * lout), lpw = (modelMatrix * vec4(lp, 1.0)).xyz;
+            vec3 ltr = exp(-uLiqAbsorb * lpath), lcol = lsLiquidBackdrop(lpw, lw) * ltr * lgate;
+            // Saçılma: sıvı, ortamın yaygın ışığını kendi renginde biraz geri verir; yol uzadıkça doyar. Karanlık fonun önünde
+            // (ya da yukarıdan dibe bakarken) sıvı kapkara kalmaz, derin kehribar görünür.
+            if (uLiqScatter > 0.0) {
+              vec3 amb = textureLod(envMap, envMapRotation * vec3(0.0, 1.0, 0.0), ENVMAP_MAX_LOD).rgb * envMapIntensity;
+              lcol += uLiqScatter * amb * exp(-uLiqAbsorb * 0.035) * (1.0 - exp(-lpath * 40.0)) * (0.3 + 0.7 * ltr);
+            }
+            // Menisküs: düzeyin üstünde cidara tırmanan ince kama. Dışarıdan bakınca içbükey yüzeyin ALTI görünür: tam iç yansımayla
+            // derindeki sıvıyı gösterir (koyu bir bant), en üstte kama incelir ve tepedeki ışığı geçirir (ince parlak çizgi).
+            float lmen = clamp((vLiqPos.y - uLiqHi.y) / uLiqMeniscus, 0.0, 1.0);
+            if (lmen > 0.0) {
+              vec3 up = textureLod(envMap, envMapRotation * normalize(vec3(lI.x, 2.5, lI.z)), roughnessToMip(0.3)).rgb * envMapIntensity;
+              up = up / (1.0 + up / 1.5) * exp(-uLiqAbsorb * uLiqMeniscus * 3.0);
+              lcol = mix(lcol * mix(1.0, 0.45, smoothstep(0.0, 0.3, lmen)), up, smoothstep(0.62, 0.95, lmen));
+            }
+            totalEmissiveRadiance += lcol * (1.0 - lfin) * uLiqGain;
+          }
+          #endif`)
+        // Yalnız serbest yüzey (üst) havaya bakar ve ayna gibi yansıtır. Yanlar ve dip cama yapışıktır (indisler yakın): yansıma
+        // yok denecek kadar azdır. Kısılmasa sıvının dibi, zemindeki yansımada softbox'ı bembeyaz gösterir.
+        .replace('#include <lights_fragment_end>', /* glsl */ `#include <lights_fragment_end>
+          { float lfree = mix(0.06, 1.0, smoothstep(0.5, 0.9, normalize(vLiqN).y)); reflectedLight.indirectSpecular *= lfree; reflectedLight.directSpecular *= lfree; }`);
+      return;
+    }
     shader.fragmentShader = shader.fragmentShader
       .replace('void main() {', /* glsl */ `uniform vec3 uLiqAbsorb; uniform float uLiqThick, uLiqIor, uLiqLens, uLiqBlur, uLiqGain, uLiqEdge;\nvoid main() {`)
       .replace('#include <emissivemap_fragment>', /* glsl */ `#include <emissivemap_fragment>
@@ -438,7 +575,7 @@ export function liquidMaterial({ color = '#c8731a', distance = 0.03, thickness =
         }
         #endif`);
   };
-  m.customProgramCacheKey = () => 'lightstage-liquid';
+  m.customProgramCacheKey = () => (bounds ? (SU ? 'lightstage-liquid-studio' : 'lightstage-liquid-box') : 'lightstage-liquid');
   return m;
 }
 
@@ -509,14 +646,20 @@ function sectionPoint(ring, face, t, out) {
   const C = [[a, -b + c], [a, b - c], [a - c, b], [-a + c, b], [-a, b - c], [-a, -b + c], [-a + c, -b], [a - c, -b]];
   const p = C[face], q = C[(face + 1) % 8];
   let x = lerp(p[0], q[0], t), z = lerp(p[1], q[1], t);
+  if (ring.arc && face % 2) {                       // yuvarlak köşe: pah yerine çeyrek yay (sıvının iç köşeleri)
+    const cx = Math.abs(p[0]) < Math.abs(q[0]) ? p[0] : q[0], cz = Math.abs(p[1]) < Math.abs(q[1]) ? p[1] : q[1], a = t * Math.PI / 2;
+    x = cx + (p[0] - cx) * Math.cos(a) + (q[0] - cx) * Math.sin(a); z = cz + (p[1] - cz) * Math.cos(a) + (q[1] - cz) * Math.sin(a);
+  }
   if (round > 0) { const ang = Math.atan2(z / b, x / a); x = lerp(x, a * Math.cos(ang), round); z = lerp(z, b * Math.sin(ang), round); }
   out[0] = x; out[1] = z;
   return out;
 }
-const FACE_SEGS = [12, 3, 14, 3, 12, 3, 14, 3];
+const FACE_SEGS_SHARP = [12, 3, 14, 3, 12, 3, 14, 3];
 
-/** Halkalardan gövde örer. Köşe çizgilerinde köşeler çiftlenir: yüzler kendi içinde yumuşak, pahlar keskin kalır. */
-function loft(rings) {
+const ROUND_SEGS = [12, 8, 14, 8, 12, 8, 14, 8];
+
+/** Halkalardan gövde örer. Köşe çizgilerinde köşeler çiftlenir: yüzler kendi içinde yumuşak, pahlar keskin kalır (smooth: çiftler birleşir). */
+function loft(rings, FACE_SEGS = FACE_SEGS_SHARP, smooth = false) {
   const pos = [], uv = [], idx = [], per = FACE_SEGS.reduce((s, n) => s + n + 1, 0), tmp = [0, 0];
   const y0 = rings[0].y, y1 = rings[rings.length - 1].y;
   rings.forEach((ring, j) => {
@@ -535,6 +678,23 @@ function loft(rings) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(idx); g.computeVertexNormals();
+  // Yüz sınırlarındaki çift köşelerin normalleri ortalanır: smooth → her halkada (köşe yumuşak döner), yoksa halkanın `soft` payı kadar
+  // (omuzda pah çizgisi erir: parlama yüzden paha kırılmadan geçer).
+  const n = g.attributes.normal.array;
+  for (let j = 0; j < rings.length; j++) {
+    const k = smooth ? 1 : rings[j].soft ?? 0;
+    if (k <= 0) continue;
+    let base = 0;
+    for (let f = 0; f < 8; f++) {
+      const a = (j * per + base + FACE_SEGS[f]) * 3, b = (j * per + (f === 7 ? 0 : base + FACE_SEGS[f] + 1)) * 3;
+      const x = n[a] + n[b], y = n[a + 1] + n[b + 1], z = n[a + 2] + n[b + 2], l = Math.hypot(x, y, z) || 1;
+      for (const o of [a, b]) {
+        const mx = lerp(n[o], x / l, k), my = lerp(n[o + 1], y / l, k), mz = lerp(n[o + 2], z / l, k), ml = Math.hypot(mx, my, mz) || 1;
+        n[o] = mx / ml; n[o + 1] = my / ml; n[o + 2] = mz / ml;
+      }
+      base += FACE_SEGS[f] + 1;
+    }
+  }
   return g;
 }
 
@@ -549,23 +709,27 @@ function loft(rings) {
  */
 export function createVessel({
   width = 0.058, depth = 0.032, height = 0.078, bevel = 0.0045, shoulder = 0.007, neck = [0.0085, 0.012],
-  wall = 0.0026, base = 0.011, fill = 0.82, meniscus = 0.0012, pillow = 0.14, glass = {}, liquid = {},
+  wall = 0.0026, base = 0.011, fill = 0.82, meniscus = 0.0012, pillow = 0.14, glass = {}, liquid = {}, studio = null,
 } = {}) {
   const W = width / 2, D = depth / 2, f = Math.min(0.0016, bevel), rings = [];
-  const body = (y, inset, round = 0) => rings.push({ y, hw: Math.max(1e-5, W - inset), hd: Math.max(1e-5, D - inset), c: Math.max(0, bevel * (1 - inset / Math.min(W, D))), round });
+  const body = (y, inset, round = 0, soft = 0) => rings.push({ y, hw: Math.max(1e-5, W - inset), hd: Math.max(1e-5, D - inset), c: Math.max(0, bevel * (1 - inset / Math.min(W, D))), round, soft });
   // Taban: ortadan dışa, hafif içbükey, sonra yuvarlatılmış kenar
   body(0.0006, Math.min(W, D) - 1e-5); body(0.0006, Math.min(W, D) * 0.5); body(0, f * 2.2);
   for (let i = 1; i <= 4; i++) { const a = (i / 4) * Math.PI / 2; body(f - f * Math.cos(a), f - f * Math.sin(a)); }
   const top = height - shoulder;
   for (let i = 1; i <= 6; i++) body(lerp(f, top, i / 6), 0);
   // Omuz: yuvarlak köşe, sonra boyna doğru hafif eğimli üst yüz
-  for (let i = 1; i <= 5; i++) { const a = (i / 5) * Math.PI / 2; body(top + shoulder * Math.sin(a), shoulder * (1 - Math.cos(a))); }
+  // Üst yüz boyna doğru hafifçe yükselir; omuz yayı tam yataya değil o eğime kadar döner, yoksa birleşimde teğet kırılır (kırık görünür).
+  let slope = 0;
+  if (neck) for (let k = 0; k < 3; k++) slope = Math.atan2(height + 0.0012 - (top + shoulder * Math.cos(slope)), Math.max(1e-6, W - shoulder * (1 - Math.sin(slope)) - neck[0] - 0.0015));
+  const sweep = Math.PI / 2 - Math.max(0, slope), endIn = shoulder * (1 - Math.cos(sweep)), endY = top + shoulder * Math.sin(sweep);
+  for (let i = 1; i <= 8; i++) { const a = (i / 8) * sweep; body(top + shoulder * Math.sin(a), shoulder * (1 - Math.cos(a)), 0, sstep(0, 0.6, i / 8)); }
   let lipY = height;
   if (neck) {
     const [nr, nh] = neck, n = 7;
     for (let i = 1; i <= n; i++) {
       const t = i / n, e = t * t * (3 - 2 * t);
-      rings.push({ y: height + 0.0012 * e, hw: lerp(W - shoulder, nr + 0.0015, e), hd: lerp(D - shoulder, nr + 0.0015, e), c: bevel * (1 - shoulder / Math.min(W, D)) * (1 - e), round: e * e });
+      rings.push({ y: lerp(endY, height + 0.0012, e), hw: lerp(W - endIn, nr + 0.0015, e), hd: lerp(D - endIn, nr + 0.0015, e), c: bevel * (1 - endIn / Math.min(W, D)) * (1 - e), round: e * e, soft: 1 });
     }
     for (let i = 1; i <= 3; i++) { const a = (i / 3) * Math.PI / 2; rings.push({ y: height + 0.0012 + 0.0015 * Math.sin(a), hw: nr + 0.0015 * (1 - Math.sin(a)) + 0.0000, hd: nr + 0.0015 * (1 - Math.sin(a)), c: 0, round: 1 }); }
     lipY = height + 0.0027 + nh;
@@ -582,13 +746,13 @@ export function createVessel({
   // Sıvı: cidar kadar içeride; üstte menisküs (kenarda cidara tırmanır, ortada düzleşir)
   const iw = W - wall, id = D - wall, ic = Math.max(0.0004, bevel - wall * 0.3), fi = 0.003, L = [];
   const level = lerp(base, (neck ? top : height) - wall, clamp(fill));
-  const lr = (y, inset) => L.push({ y, hw: Math.max(1e-5, iw - inset), hd: Math.max(1e-5, id - inset), c: Math.max(0, ic * (1 - inset / Math.min(iw, id))), round: pillow });
+  const lr = (y, inset) => L.push({ y, hw: Math.max(1e-5, iw - inset), hd: Math.max(1e-5, id - inset), c: Math.max(0, ic * (1 - inset / Math.min(iw, id))), round: pillow, arc: true });
   lr(base, Math.min(iw, id) - 1e-5); lr(base, Math.min(iw, id) * 0.5); lr(base, fi);
   for (let i = 1; i <= 4; i++) { const a = (i / 4) * Math.PI / 2; lr(base + fi - fi * Math.cos(a), fi - fi * Math.sin(a)); }
   for (let i = 1; i <= 5; i++) lr(lerp(base + fi, level + meniscus, i / 5), 0);
   for (const s of [0.0006, 0.0014, 0.0028, 0.006, 0.012]) if (s < Math.min(iw, id)) lr(level + meniscus * Math.exp(-s / 0.0011), s);
   lr(level, Math.min(iw, id) * 0.6); lr(level, Math.min(iw, id) - 1e-5);
-  const liquidMesh = fill > 0 ? new THREE.Mesh(loft(L), liquid.isMaterial ? liquid : liquidMaterial({ thickness: depth - 2 * wall, ...liquid })) : null;
+  const liquidMesh = fill > 0 ? new THREE.Mesh(loft(L, ROUND_SEGS, true), liquid.isMaterial ? liquid : liquidMaterial({ thickness: depth - 2 * wall, pillow, studio, bounds: { x: iw, z: id, y0: base, y1: level }, meniscus, ...liquid })) : null;
 
   const group = new THREE.Group();
   if (liquidMesh) group.add(liquidMesh);
@@ -677,37 +841,66 @@ export function runnerTravel(time, { start = 0, pace = 0.5, seed = 1 } = {}) {
   return s;
 }
 
+/** Damla malzemesini sarar: tabanın biçimi (loblar), yerçekimi sarkması ve normaller köşe gölgelendiricisinde, örnek başına `aDrop`'tan. */
+function dropShaped(material, contact) {
+  const inner = material.onBeforeCompile, key = material.customProgramCacheKey?.() ?? '', rho = 1 / Math.sin(contact);
+  material.onBeforeCompile = (shader, renderer) => {
+    inner?.(shader, renderer);
+    shader.vertexShader = shader.vertexShader
+      .replace('void main() {', /* glsl */ `attribute vec4 aDrop;      // 2. lob (cos, sin), 3. lob, sarkma
+        vec3 lsDrop(vec2 uv) {
+          float rr = min(dot(uv, uv), 1.0), th = atan(uv.y, uv.x + 1e-6);
+          float R = 1.0 + (aDrop.x * cos(2.0 * th) + aDrop.y * sin(2.0 * th) + aDrop.z * cos(3.0 * th + 40.0 * aDrop.x)) * smoothstep(0.0, 0.3, rr);
+          float h = sqrt(max(${(rho * rho).toFixed(6)} - rr, 0.0)) - ${(rho * Math.cos(contact)).toFixed(6)};
+          h *= (1.0 - aDrop.w * uv.y) * (1.0 - 0.35 * rr * rr);      // altta dolgun; kenara doğru incelen ıslak etek
+          return vec3(uv * R, max(h, 0.0));
+        }
+        void main() {`)
+      .replace('#include <beginnormal_vertex>', /* glsl */ `#include <beginnormal_vertex>
+        { vec2 e = vec2(0.03, 0.0); objectNormal = normalize(cross(lsDrop(position.xy + e.xy) - lsDrop(position.xy - e.xy), lsDrop(position.xy + e.yx) - lsDrop(position.xy - e.yx))); }`)
+      .replace('#include <begin_vertex>', /* glsl */ `#include <begin_vertex>
+        transformed = lsDrop(position.xy);`);
+  };
+  material.customProgramCacheKey = () => `${key}-drop${contact.toFixed(3)}`;
+  return material;
+}
+
 /**
- * Buğu: örneklenmiş damlalar (tek çizim çağrısı) ve yüzeyden aşağı süzülen koşucular. Koşucu, yolundaki damlaları toplar ve ardında
- * küçük boncuklar bırakır. update(time) saf: aynı zaman → aynı damlalar.
+ * Buğu: örneklenmiş damlalar (tek çizim çağrısı) ve yüzeyden aşağı süzülen koşucular. Damlalar camı ıslatır: basıktır, tabanları
+ * yuvarlak değildir (tohumlu loblar), irileri sarkar, birkaçı birleşmiş çift gibi uzar. Koşucu, yolundaki damlaları toplar ve ardında
+ * ince uzun bir iz bırakır. trails: çoktan inmiş, yarı yolda duran eski izler. update(time) saf: aynı zaman → aynı damlalar.
  *   place(a, b): yüzey · count, seed, size, bias: bkz. dropletLayout · runners: koşucu sayısı · runner: { size, pace, start: [ilk, aralık] } ·
- *   material: varsayılan su (iletimli).
+ *   trails: duran iz sayısı · merged: birleşmiş damlaların payı 0…1 · contact: temas açısı (°) · material: varsayılan su (iletimli).
  */
-export function createDroplets({ place, material = null, runners = 0, runner = {}, segments = 14, ...layoutOptions } = {}) {
+export function createDroplets({ place, material = null, runners = 0, runner = {}, trails = 0, merged = 0.12, contact = 52, segments = 16, ...layoutOptions } = {}) {
   const L = dropletLayout({ place, ...layoutOptions }), seed = layoutOptions.seed ?? 1, rng = mulberry32(seed * 7 + 13);
   const R = { size: (layoutOptions.size?.[1] ?? 0.002) * 1.25, pace: 0.5, start: [0.4, 1.1], beads: 26, ...runner };
   const runs = [];
-  for (let j = 0; j < runners; j++) {
-    const a0 = 0.12 + 0.76 * ((j + 0.2 + 0.6 * rng()) / runners), ph = rng() * TAU, ph2 = rng() * TAU;
+  for (let j = 0; j < runners + trails; j++) {
+    const moving = j < runners, n = moving ? runners : trails, jj = moving ? j : j - runners;
+    const a0 = moving ? 0.12 + 0.76 * ((jj + 0.2 + 0.6 * rng()) / n) : 0.06 + 0.88 * ((jj + rng()) / n), ph = rng() * TAU, ph2 = rng() * TAU;
     const path = (b) => a0 + 0.012 * Math.sin(b * 15 + ph) + 0.005 * Math.sin(b * 43 + ph2);
     const beads = [];
-    for (let i = 0; i < R.beads; i++) beads.push([1 - (i + 0.2 + 0.6 * rng()) / R.beads, (rng() - 0.5) * 0.004, 0.1 + 0.2 * rng() * rng()]);
-    runs.push({ a0, path, beads, seed: seed * 31 + j * 17 + 5, start: R.start[0] + j * R.start[1] * (0.7 + 0.6 * rng()), size: R.size * (0.85 + 0.3 * rng()) });
+    for (let i = 0; i < R.beads; i++) beads.push([1 - (i + 0.2 + 0.6 * rng()) / R.beads, (rng() - 0.5) * 0.003, 0.1 + 0.2 * rng() * rng(), 1.4 + 3.2 * rng() * rng(), rng()]);
+    runs.push({ a0, path, beads, seed: seed * 31 + j * 17 + 5, start: R.start[0] + jj * R.start[1] * (0.7 + 0.6 * rng()), size: R.size * (moving ? 0.85 + 0.3 * rng() : 0.55 + 0.4 * rng()), fixed: moving ? null : 0.12 + 0.6 * rng(), from: moving ? 1 : 0.55 + 0.45 * rng() });
   }
   // Koşucunun yolundaki damlalar: yola uzaklığı koşucunun yarıçapından küçükse, koşucu oraya vardığında yutulur.
   const eaten = [];
   for (let i = 0; i < L.count; i++) {
     const o = i * 10, b = L.data[o + 8];
     for (const [j, run] of runs.entries()) {
+      if (b > run.from) continue;
       const p = place(run.path(b), b).position;
       if (Math.hypot(p[0] - L.data[o], p[1] - L.data[o + 1], p[2] - L.data[o + 2]) < run.size * 1.05 + L.data[o + 6] * 0.6) { eaten.push([i, j]); break; }
     }
   }
   const total = L.count + runs.length * (1 + R.beads);
-  const mesh = new THREE.InstancedMesh(capGeometry(segments, Math.max(3, Math.round(segments / 2.4))), material ?? waterMaterial({ thickness: (layoutOptions.size?.[1] ?? 0.002) * 0.5 }), total);
+  const geo = capGeometry(segments, Math.max(4, Math.round(segments / 2.2)), contact * RAD), shape = new THREE.InstancedBufferAttribute(new Float32Array(total * 4), 4);
+  geo.setAttribute('aDrop', shape);
+  const mesh = new THREE.InstancedMesh(geo, dropShaped(material ?? waterMaterial({ thickness: (layoutOptions.size?.[1] ?? 0.002) * 0.5 }), contact * RAD), total);
   mesh.renderOrder = 2; mesh.frustumCulled = false;
   const M = new THREE.Matrix4(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), Pv = new THREE.Vector3();
-  const put = (index, p, n, r, stretch = 1, flat = 1, spin = 0, skew = 0) => {
+  const put = (index, p, n, r, stretch = 1, flat = 1, spin = 0, skew = 0, lobes = null) => {
     Z.set(n[0], n[1], n[2]).normalize();
     X.set(0, 1, 0).cross(Z); if (X.lengthSq() < 1e-6) X.set(1, 0, 0); X.normalize();
     Y.crossVectors(Z, X);                                           // dik yüzeyde yukarı bakar
@@ -716,24 +909,33 @@ export function createDroplets({ place, material = null, runners = 0, runner = {
     M.makeBasis(X.multiplyScalar(r * (1 + skew)), Y.multiplyScalar(r * (1 - skew) * (1 + (stretch - 1) * vertical)), Z.multiplyScalar(r * flat));
     Pv.set(p[0], p[1] - r * 0.12 * (stretch - 1) * vertical, p[2]); M.setPosition(Pv);
     mesh.setMatrixAt(index, M);
+    if (lobes) shape.array.set(lobes, index * 4);
   };
-  const rmax = layoutOptions.size?.[1] ?? 0.002;
-  const still = (i, on) => { const o = i * 10, d = L.data, r = d[o + 6], q = d[o + 9], big = r / rmax; put(i, [d[o], d[o + 1], d[o + 2]], [d[o + 3], d[o + 4], d[o + 5]], on ? r : 0, 1 + 0.3 * big, 0.55 + 0.3 * q, (q - 0.5) * 0.9 * big, 0.22 * big * Math.sin(q * 91)); };
+  const rmax = layoutOptions.size?.[1] ?? 0.002, frac = (x) => x - Math.floor(x);
+  // Durgun damla: küçükler yuvarlak ve bombeli, iriler basık, loblu ve sarkık; `merged` payı iki damlanın birleşmişi gibi uzun.
+  const still = (i, on) => {
+    const o = i * 10, d = L.data, r = d[o + 6], q = d[o + 9], big = Math.sqrt(r / rmax), q2 = frac(q * 57.31), q3 = frac(q * 113.7);
+    const twin = q3 < merged && big > 0.3, a2 = twin ? 0.2 + 0.12 * q2 : 0.16 * big * q2, ph = q * TAU * 3;
+    put(i, [d[o], d[o + 1], d[o + 2]], [d[o + 3], d[o + 4], d[o + 5]], on ? r : 0, 1 + 0.25 * big, lerp(0.8, 0.42, big) * (0.85 + 0.3 * q2),
+      twin ? (q2 - 0.5) * 2.4 : (q - 0.5) * 0.9 * big, twin ? 0.24 + 0.1 * q : 0.2 * big * Math.sin(q * 91),
+      [a2 * Math.cos(ph), a2 * Math.sin(ph), 0.1 * big * (q3 - 0.3), 0.45 * big * big]);
+  };
   for (let i = 0; i < L.count; i++) still(i, true);
   mesh.layout = L; mesh.runners = runs;
-  /** Koşucu j'nin t anındaki b konumu (1 = üst, 0 = alt). */
-  mesh.runnerAt = (j, time) => 1.02 - runnerTravel(time, { start: runs[j].start, pace: R.pace, seed: runs[j].seed });
+  /** Koşucu j'nin t anındaki b konumu (1 = üst, 0 = alt). Eski izler (trails) yerinde durur. */
+  mesh.runnerAt = (j, time) => runs[j].fixed ?? 1.02 - runnerTravel(time, { start: runs[j].start, pace: R.pace, seed: runs[j].seed });
   mesh.update = (time) => {
     const at = runs.map((_, j) => mesh.runnerAt(j, time));
     for (const [i, j] of eaten) still(i, L.data[i * 10 + 8] < at[j] - 0.004);
     let k = L.count;
     runs.forEach((run, j) => {
-      const b = at[j], on = b > -0.02 && b < 1.0, moving = runnerTravel(time + 0.05, { start: run.start, pace: R.pace, seed: run.seed }) - (1.02 - b);
+      const b = at[j], on = b > -0.02 && b < 1.0, moving = run.fixed != null ? 0 : runnerTravel(time + 0.05, { start: run.start, pace: R.pace, seed: run.seed }) - (1.02 - b);
       const s = place(run.path(clamp(b)), clamp(b));
-      put(k++, s.position, s.normal, on ? run.size * (0.9 + 0.25 * (1 - clamp(b))) : 0, 1.5 + 6 * Math.min(0.06, moving), 0.95);
-      for (const [bb, da, rr] of run.beads) {
-        const passed = bb > b + 0.012 && bb < 1.0, q = place(run.path(bb) + da, bb);
-        put(k++, q.position, q.normal, passed ? run.size * rr * (0.55 + 0.45 * Math.exp(-(bb - b) * 2.5)) : 0, 1.3, 0.8);
+      put(k++, s.position, s.normal, on ? run.size * (0.9 + 0.25 * (1 - clamp(b))) : 0, 1.45 + 6 * Math.min(0.06, moving), 0.8, 0, 0, [0.04, 0.02, 0.05, 0.6]);
+      // İz: başın ardında ince uzun boncuklar; başa yakınken bitişik bir şerit, uzaklaştıkça kopuk ve küçük.
+      for (const [bb, da, rr, len, rq] of run.beads) {
+        const passed = bb > b + 0.012 && bb < run.from, q = place(run.path(bb) + da, bb), near = Math.exp(-(bb - b) * 5);
+        put(k++, q.position, q.normal, passed ? run.size * rr * (0.5 + 0.5 * Math.exp(-(bb - b) * 2.5)) : 0, len * (1 + 1.2 * near), 0.5 + 0.25 * rq, (rq - 0.5) * 0.25, -0.12 - 0.2 * near, [0.1 * (rq - 0.5), 0.06, 0.04, 0.3]);
       }
     });
     mesh.instanceMatrix.needsUpdate = true;
@@ -799,16 +1001,30 @@ export function splashState(tau, { radius = 0.016, height = 0.013, duration = 0.
 /**
  * Ağır çekimde damla çarpması: düşen damla, yükselip parmaklanan taç, parmak uçlarından kopan damlacıklar. Benzetim yok: her şey
  * τ'nun (çarpmadan beri geçen gerçek saniye) kapalı biçimli işlevidir; zamanı siz yavaşlatır, dondurur ya da geri sararsınız.
- *   radius, height: tacın tepe anındaki yarıçapı ve boyu (m) · duration: ömrü (gerçek sn) · lobes: parmak sayısı · drop: damlanın yarıçapı.
- * Döner: { group, crown, drops, update(tau), state(tau), ripple(tau) → [x, z, yaş, güç] (zemindeki halka için) }.
+ *   radius, height: tacın tepe anındaki yarıçapı ve boyu (m) · duration: ömrü (gerçek sn) · lobes: parmak sayısı · drop: damlanın yarıçapı ·
+ *   irregular: parmakların düzensizliği 0…1 (aralık, boy, kalınlık, yatıklık; tohumlu) · tint, tintDistance: sıvının rengi (cam gibi
+ *   soğurur: kalın yerler koyu) · thickness: kırılmanın gücü (ince perde az büker, ardını gösterir).
+ * Döner: { group, crown, drops, fingers, update(tau), state(tau), ripple(tau) → [x, z, yaş, güç] (zemindeki halka için) }.
  */
-export function createSplash({ seed = 5, radius = 0.016, height = 0.013, duration = 0.1, lobes = 15, drop = 0.0028, speed = 2.6, spray = 26, material = null, segments = 144 } = {}) {
+export function createSplash({ seed = 5, radius = 0.016, height = 0.013, duration = 0.1, lobes = 15, drop = 0.0028, speed = 2.6, spray = 26, irregular = 0.7, tint = null, tintDistance = 0.01, thickness = null, material = null, segments = 192 } = {}) {
   const rng = mulberry32(seed), opt = { radius, height, duration, drop, speed };
-  const mat = material ?? waterMaterial({ thickness: radius * 0.3, side: THREE.DoubleSide }), dropMat = material ?? waterMaterial({ thickness: radius * 0.09 });
+  const water = tint ? { tint, tintDistance } : {};
+  const mat = material ?? waterMaterial({ thickness: thickness ?? radius * 0.3, side: THREE.DoubleSide, ...water }), dropMat = material ?? waterMaterial({ thickness: (thickness ?? radius * 0.3) * 0.3, ...water });
   const group = new THREE.Group();
-  const ph = rng() * TAU, irr = [rng() * TAU, rng() * TAU];
-  const lobeArg = (th) => lobes * th + ph + 0.55 * Math.sin(3 * th + irr[0]) + 0.35 * Math.sin(5 * th + irr[1]);
-  const wave = (th) => 0.5 + 0.5 * Math.cos(lobeArg(th)), lobe = (th) => Math.pow(wave(th), 7);            // dar parmaklar; aralarında alçak bir dalga
+  // Parmaklar: açıları eşit aralıktan sapar, boyları ve kalınlıkları ayrışır, birkaçı güdük kalır; komşusuna çok yaklaşan ikisi birleşir.
+  const fingers = [], step = TAU / lobes, ph = rng() * TAU;
+  for (let k = 0; k < lobes; k++) {
+    const stub = rng() < 0.22 * irregular;
+    fingers.push({ th: ph + (k + 0.5 + (rng() - 0.5) * 0.75 * irregular) * step, amp: stub ? 0.18 + 0.2 * rng() : 1 + (rng() - 0.45) * 0.9 * irregular, width: step * (0.2 + 0.16 * irregular * rng()), lean: (rng() - 0.3) * irregular, bend: (rng() - 0.5) * 0.6 * irregular });
+  }
+  const tilt = [0.16 * irregular * (0.5 + rng()), rng() * TAU, 0.07 * irregular * rng(), rng() * TAU, rng() * TAU];
+  const wrap = (d) => d - TAU * Math.round(d / TAU);
+  // lobe: dar parmaklar · wave: aralarındaki alçak dalga · lean: parmağın dışa yatması
+  const shape = (th) => {
+    let lobe = 0, wave = 0, lean = 0;
+    for (const F of fingers) { const d = wrap(th - F.th), g = F.amp * Math.exp(-(d * d) / (F.width * F.width)); lobe += g; lean += g * F.lean; wave += 0.5 * F.amp * Math.exp(-(d * d) / (step * step * 0.3)); }
+    return { lobe, wave: Math.min(1.2, wave), lean };
+  };
 
   // Taç: kapalı ince kabuk. Kesit: dış duvar (yukarı), yuvarlak ağız, iç duvar (aşağı).
   const KO = 16, KR = 7, row = KO + KR + KO + 1, M = segments;
@@ -818,30 +1034,34 @@ export function createSplash({ seed = 5, radius = 0.016, height = 0.013, duratio
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setIndex(idx);
   const crown = new THREE.Mesh(geo, mat); crown.frustumCulled = false; crown.renderOrder = 2;
   group.add(crown);
+  const ring = Array.from({ length: M }, (_, i) => shape((i / M) * TAU));
 
   // Düşen damla ve çarpma anında yassılması
   const ball = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), dropMat); ball.renderOrder = 2; group.add(ball);
 
-  // Damlacıklar: parmak uçlarından kopanlar (iri, yavaş) ve ilk andaki ince serpinti (küçük, hızlı, yatık).
+  // Damlacıklar: parmak uçlarından kopanlar (iri, yavaş; kimi parmak ardı ardına iki üç tane bırakır) ve ilk andaki ince serpinti
+  // (küçük, hızlı, yatık). Güdük parmaklar damla bırakmaz.
   const flights = [];
-  for (let k = 0; k < lobes; k++) {
-    let th = ((k + 0.5) / lobes) * TAU;                                  // parmağın tepesi: lobeArg(th) = 2πm
-    for (let it = 0; it < 6; it++) { const target = Math.round(lobeArg(th) / TAU) * TAU; th -= (lobeArg(th) - target) / lobes; }
-    const n = rng() < 0.6 ? 2 : 1;
-    for (let q = 0; q < n; q++) flights.push({ th: th + (rng() - 0.5) * 0.05, ue: 0.1 + 0.2 * rng() + 0.12 * q, vr: 0.28 + 0.4 * rng(), vy: 0.42 + 0.5 * rng() - 0.12 * q, r: radius * (0.035 + 0.05 * rng()) * (q ? 0.7 : 1), tip: true });
+  for (const F of fingers) {
+    if (F.amp < 0.6) continue;
+    const n = 1 + (rng() < 0.55 ? 1 : 0) + (rng() < 0.25 * irregular ? 1 : 0), ue = 0.1 + 0.2 * rng(), vr = 0.22 + 0.4 * rng() + 0.25 * Math.max(0, F.lean), vy = 0.38 + 0.5 * rng() * F.amp, size = 0.035 + 0.05 * rng() * rng() + 0.02 * F.amp;
+    for (let q = 0; q < n; q++) flights.push({ th: F.th + (rng() - 0.5) * 0.04 * (1 + q), ue: ue + 0.1 * q * (0.7 + 0.6 * rng()), vr: vr * (1 - 0.12 * q), vy: vy - 0.13 * q, r: radius * size * Math.pow(0.66, q) * (0.85 + 0.3 * rng()), tip: true });
   }
-  for (let k = 0; k < spray; k++) flights.push({ th: rng() * TAU, ue: 0.004 + 0.05 * rng(), vr: 0.7 + 1.3 * rng(), vy: 0.25 + 0.7 * rng(), r: radius * (0.012 + 0.022 * rng()), tip: false });
+  for (let k = 0; k < spray; k++) flights.push({ th: rng() * TAU, ue: 0.004 + 0.05 * rng(), vr: 0.7 + 1.3 * rng(), vy: 0.25 + 0.7 * rng(), r: radius * (0.008 + 0.03 * rng() * rng()), tip: false });
   const drops = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 18, 12), dropMat, flights.length);
   drops.frustumCulled = false; drops.renderOrder = 2; group.add(drops);
   const Mx = new THREE.Matrix4(), G = 9.81;
-  const rimOf = (S, th) => { const lb = lobe(th) * S.lobes, wv = wave(th) * S.lobes; return { r: S.radius * 1.06, y: S.height * (1 + 0.1 * wv + 0.5 * lb), bead: radius * (0.026 + 0.022 * S.u) * (1 + 0.5 * wv + 0.7 * lb) }; };
+  const rimOf = (S, th, Q = shape(th)) => {
+    const lb = Q.lobe * S.lobes, wv = Q.wave * S.lobes, skew = 1 + tilt[0] * Math.cos(th - tilt[1]);      // taç bir yana yüksek, hafif oval
+    return { r: S.radius * 1.06 * (1 + tilt[2] * Math.cos(2 * th - tilt[3]) + 0.02 * irregular * Math.cos(5 * th - tilt[4])), y: S.height * skew * (1 + 0.1 * wv + 0.5 * lb), bead: radius * (0.026 + 0.022 * S.u) * (1 + 0.5 * wv + 0.7 * Math.min(1.5, lb)), out: radius * 0.16 * Q.lean * S.lobes, lb };
+  };
 
   /** Damlacık k'nin τ anındaki [x, y, z, yarıçap]'ı (uçmuyorsa yarıçap 0). Saf. */
   const flight = (k, tau) => {
     const F = flights[k], te = F.ue * duration, dt = tau - te;
     if (dt <= 0) return [0, 0, 0, 0];
     const S0 = splashState(te, opt), R0 = rimOf(S0, F.th);
-    const r = (F.tip ? R0.r : S0.radius * 0.9) + F.vr * dt, y = (F.tip ? R0.y + R0.bead : S0.height * 0.5 + 0.0005) + F.vy * dt - 0.5 * G * dt * dt;
+    const r = (F.tip ? R0.r + R0.out : S0.radius * 0.9) + F.vr * dt, y = (F.tip ? R0.y + R0.bead : S0.height * 0.5 + 0.0005) + F.vy * dt - 0.5 * G * dt * dt;
     if (y < 0) return [0, 0, 0, 0];
     return [Math.cos(F.th) * r, y, Math.sin(F.th) * r, F.r * sstep(0, 0.004, dt)];
   };
@@ -859,9 +1079,9 @@ export function createSplash({ seed = 5, radius = 0.016, height = 0.013, duratio
     if (crown.visible) {
       const w0 = radius * 0.03 * (1 - 0.45 * u), foot = radius * 0.16;
       for (let i = 0; i < M; i++) {
-        const th = (i / M) * TAU, cs = Math.cos(th), sn = Math.sin(th), rim = rimOf(S, th), H = rim.y;
-        // Çökerken taç içe doğru devrilmez, olduğu yerde alçalır; duvar yukarı doğru dışa açılır.
-        const centre = (s) => S.radius * (0.8 + 0.26 * Math.pow(s, 1.5));
+        const th = (i / M) * TAU, cs = Math.cos(th), sn = Math.sin(th), rim = rimOf(S, th, ring[i]), H = rim.y, k = rim.r / (S.radius * 1.06);
+        // Çökerken taç içe doğru devrilmez, olduğu yerde alçalır; duvar yukarı doğru dışa açılır, parmaklar uçta dışa yatar.
+        const centre = (s) => S.radius * k * (0.8 + 0.26 * Math.pow(s, 1.5)) + rim.out * s * s * s;
         for (let j = 0; j < row; j++) {
           let r, y;
           if (j <= KO) { const s = j / KO, w = lerp(w0 * (1 - 0.6 * s), rim.bead, sstep(0.78, 1, s)); r = centre(s) + w + foot * Math.exp(-s / 0.07); y = H * s; }
@@ -879,7 +1099,7 @@ export function createSplash({ seed = 5, radius = 0.016, height = 0.013, duratio
   };
   update(-1);
   return {
-    group, crown, ball, drops, flights, update, flight,
+    group, crown, ball, drops, flights, fingers, update, flight,
     state: (tau) => splashState(tau, opt),
     /** Zemin halkası: createLightStage().update(camera, { ripples: [splash.ripple(tau)] }). */
     ripple: (tau, strength = 1) => [group.position.x, group.position.z, tau, strength],
@@ -947,14 +1167,14 @@ export function createMotes({ count = 500, seed = 2, bounds = [[-0.25, 0, -0.25]
 
 /**
  * Stage'in rötuşundan önce çalışan renk geçişi: kontrast (orta gri çevresinde), doygunluk, gölge ve parlak bölgeler için ayrı ton,
- * taban kaldırma ve koyu geçişlerde bantlanmayı kıran titreme. Döner: geçiş; `set({ … })` ile kareden kareye değiştirilebilir.
+ * taban kaldırma, parlak bölge yuvarlaması (rolloff) ve koyu geçişlerde bantlanmayı kıran titreme. Döner: geçiş; `set({ … })` ile kareden kareye değiştirilebilir.
  */
 export function filmGrade(stage, options = {}) {
   const pass = new ShaderPass({
-    uniforms: { tDiffuse: { value: null }, uExposure: { value: 1 }, uContrast: { value: 1.08 }, uSaturation: { value: 1 }, uShadows: { value: col('#ffffff') }, uHighlights: { value: col('#ffffff') }, uLift: { value: 0 }, uDither: { value: 1 } },
+    uniforms: { tDiffuse: { value: null }, uExposure: { value: 1 }, uContrast: { value: 1.08 }, uSaturation: { value: 1 }, uShadows: { value: col('#ffffff') }, uHighlights: { value: col('#ffffff') }, uLift: { value: 0 }, uDither: { value: 1 }, uKnee: { value: 0 }, uCeiling: { value: 3 } },
     vertexShader: /* glsl */ `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: /* glsl */ `
-      uniform sampler2D tDiffuse; uniform float uExposure, uContrast, uSaturation, uLift, uDither; uniform vec3 uShadows, uHighlights; varying vec2 vUv;
+      uniform sampler2D tDiffuse; uniform float uExposure, uContrast, uSaturation, uLift, uDither, uKnee, uCeiling; uniform vec3 uShadows, uHighlights; varying vec2 vUv;
       ${NOISE}
       void main() {
         vec3 c = max(texture2D(tDiffuse, vUv).rgb, 0.0) * uExposure;
@@ -963,12 +1183,22 @@ export function filmGrade(stage, options = {}) {
         c = 0.18 * pow(c / 0.18, vec3(uContrast));
         float l = dot(c, W), t = l / (l + 0.18);
         c = c * mix(uShadows, uHighlights, smoothstep(0.0, 1.0, t)) + uLift * (1.0 - t);
+        if (uKnee > 0.0) {
+          // Parlak bölge yuvarlaması: diz değerinin üstü tavana doğru üstel yaklaşır. Hiçbir alan ton eğrisinin düz beyazına
+          // varmaz, içindeki geçiş korunur; renk, en parlak kanalına göre ölçeklenir ve tepede hafifçe beyaza açılır.
+          float m = max(c.r, max(c.g, c.b));
+          if (m > uKnee) {
+            float span = uCeiling - uKnee, r = uKnee + span * (1.0 - exp(-(m - uKnee) / span));
+            c = mix(c * (r / m), vec3(r), 0.35 * smoothstep(uKnee, uCeiling * 2.0, m));
+          }
+        }
+        l = dot(c, W);
         float n = lsHash(gl_FragCoord.xy) + lsHash(gl_FragCoord.xy + 31.7) - 1.0;
         c += n * uDither * (1.6 / 255.0) * (0.004 + 1.4 * pow(max(l, 0.0), 0.6));
         gl_FragColor = vec4(max(c, 0.0), 1.0);
       }`,
   });
-  pass.set = ({ exposure, contrast, saturation, shadows, highlights, lift, dither } = {}) => {
+  pass.set = ({ exposure, contrast, saturation, shadows, highlights, lift, dither, rolloff } = {}) => {
     const u = pass.uniforms;
     if (exposure != null) u.uExposure.value = exposure;
     if (contrast != null) u.uContrast.value = contrast;
@@ -977,6 +1207,8 @@ export function filmGrade(stage, options = {}) {
     if (highlights != null) u.uHighlights.value.copy(col(highlights));
     if (lift != null) u.uLift.value = lift;
     if (dither != null) u.uDither.value = dither;
+    // rolloff: [diz, tavan] (doğrusal değer; ACES'te 1 ≈ %80 gri, 3 ≈ %96) ya da true → [1, 3]; false/0 kapatır
+    if (rolloff != null) { const [k, c] = rolloff === true ? [1, 3] : rolloff || [0, 3]; u.uKnee.value = k; u.uCeiling.value = Math.max(c, k + 1e-3); }
     return pass;
   };
   pass.set(options);
@@ -1011,7 +1243,9 @@ export function lensBlur(stage, { taps = 96 } = {}) {
           float rot = 6.2831853 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
           float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy + 47.0, vec2(0.00583715, 0.06711056))));
           for (int i = 0; i < ${taps}; i++) {
-            float fi = float(i) + jit, r = sqrt(fi / ${taps}.0) * uMax, a = float(i) * 2.39996323 + rot;
+            // Çift örnekler pikselin KENDİ dairesine, tekler en büyük daireye yayılır. Hepsi en büyük daireye yayılsaydı az bulanık
+            // bir pikselde yalnız birkaç örnek kabul edilir, merkez örnek baskın kalırdı: bulanık yazının içinde keskin bir hayalet.
+            float fi = float(i) + jit, r = sqrt(fi / ${taps}.0) * (mod(float(i), 2.0) < 0.5 ? max(c0, 1.0) : uMax), a = float(i) * 2.39996323 + rot;
             vec2 uv = vUv + vec2(cos(a), sin(a)) * r / uRes;
             float zs = dist(uv), lim = zs > z0 ? c0 : coc(zs);     // arkadaki örnek ancak bu piksel bulanıksa; öndeki örnek kendi dairesi kadar yayılır
             float k = smoothstep(r - 1.0, r + 1.0, lim + 0.5);
@@ -1025,7 +1259,7 @@ export function lensBlur(stage, { taps = 96 } = {}) {
     uniforms: uniforms(), vertexShader,
     fragmentShader: /* glsl */ `${common}
       void main() {
-        float c = coc(dist(vUv)), s = min(2.2, c * 0.3);
+        float c = coc(dist(vUv)), s = min(max(2.2, uMax * ${(0.6 * Math.sqrt(2 * Math.PI / taps)).toFixed(4)}), c * 0.3);      // örnek aralığı kadar: büyük dairede benek kalmaz
         vec3 sum = texture2D(tDiffuse, vUv).rgb * 4.0;
         if (s > 0.05) {
           vec2 p = s / uRes;

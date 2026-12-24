@@ -219,7 +219,12 @@ npm run render my-ad
 
 <p align="center"><img src="docs/media/ads-unboxing-comparison-price.jpg" width="100%" alt="Konfetili kutu açılışı, karşılaştırma tablosu ve geri sayımlı fiyat indirimi" /></p>
 
-Şablonlar: `product-launch`, `reel`, `app-promo`, `sale`, `testimonial`, `event`, `countdown`, `before-after`, `logo-sting`, `carousel`, `feature-tour`, `unboxing`, `comparison`, `price-drop`. Ürünler: kutu içecek, şişe, kutu, saat, hoparlör, uygulama ekranları olan telefon (çizilmiş ekranlar, ekran görüntüleri ya da ekran kayıtları), kendi görseliniz (bir afiş ya da saydam arka planlı, dekupe duran bir ürün fotoğrafı), bir video ya da bir glTF modeli. Logoyu `brand.logo` ile ekleyin; tek bir markayı `films/brands/` altındaki bir kitle birkaç reklam arasında paylaşın.
+`"template": "premium"` (ya da ürünü olan herhangi bir reklamda `"stage": true`) aynı JSON'u fotoğraf stüdyosu gibi bir
+ışık sahnesinde çeker: içinde sıvı olan gerçek cam, fırçalı metal, ayna zemin, odak kaydırmalı makro ayrıntılar, sıçrama.
+
+<p align="center"><img src="docs/media/ads-premium.jpg" width="100%" alt="Işık sahnesinde premium şablonu: adının yanında parfüm şişesi, fırçalı altın kapağın makrosu, sıçrama ve çağrı" /></p>
+
+Şablonlar: `product-launch`, `reel`, `app-promo`, `sale`, `testimonial`, `event`, `countdown`, `before-after`, `logo-sting`, `carousel`, `feature-tour`, `unboxing`, `comparison`, `price-drop`, `premium`. Ürünler: kutu içecek, şişe, kutu, saat, hoparlör, uygulama ekranları olan telefon (çizilmiş ekranlar, ekran görüntüleri ya da ekran kayıtları), kendi görseliniz (bir afiş ya da saydam arka planlı, dekupe duran bir ürün fotoğrafı), bir video ya da bir glTF modeli. Logoyu `brand.logo` ile ekleyin; tek bir markayı `films/brands/` altındaki bir kitle birkaç reklam arasında paylaşın.
 Örneklerdeki markalar uydurmadır. → **[Reklamlar ve sosyal medya videoları](docs/promo.md)**
 
 ## Her seferinde başka bir görünüm

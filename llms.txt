@@ -30,7 +30,7 @@
 
 ## What an ad can use
 
-- Templates: `product-launch`, `reel`, `app-promo`, `sale`, `testimonial`, `event`, `countdown`, `before-after`, `logo-sting`, `carousel`, `feature-tour`, `unboxing` (a box opens and the product rises out), `comparison` (us vs them, rows tick or cross on the beat), `price-drop` (old price struck through, digits roll down to the new one).
+- Templates: `product-launch`, `reel`, `app-promo`, `sale`, `testimonial`, `event`, `countdown`, `before-after`, `logo-sting`, `carousel`, `feature-tour`, `unboxing` (a box opens and the product rises out), `comparison` (us vs them, rows tick or cross on the beat), `price-drop` (old price struck through, digits roll down to the new one), `premium` (a photographic light stage: real glass, liquid and metal, macro `details` with a focus pull, a `splash`; `"stage": true` puts any ad with a product on it; products `perfume`, `tumbler`, `jar`).
 - Products: `can`, `bottle`, `box`, `phone` (drawn screens, screenshots, screen recordings), `image` (a transparent picture becomes a cut-out), `video`, `model`.
 - Formats: `wide`, `square`, `portrait`, `reel`, `story`; `"formats": [...]` renders several from one file.
 - Brand kits: `films/brands/<name>.json`, used with `"brand": "<name>"`.

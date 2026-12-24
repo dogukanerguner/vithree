@@ -19,7 +19,7 @@ Start from a working file instead of a blank one:
 npm run new <id> -- --json                       # screenplay
 npm run new <id> -- --template product-launch    # promo (also: reel, app-promo, sale, testimonial, event,
                                                  #   countdown, before-after, logo-sting, carousel, feature-tour,
-                                                 #   unboxing, comparison, price-drop)
+                                                 #   unboxing, comparison, price-drop, premium)
 ```
 
 In a folder that has vithree installed instead of a checkout (`node_modules/vithree`), the commands are
@@ -76,6 +76,7 @@ Screenplay mistakes are reported with the step they are in, e.g.
 - Only use actions, shots, kinds and sets that the reference lists. There is nothing hidden.
 - Keep `"$schema": "../docs/screenplay.schema.json"` (or `promo.schema.json`) as the first key: the schema lists every field and every allowed word, and the loader ignores the key.
 - Ads: `unboxing` drops a box, opens it and lifts the `product` out (`box`, `features` with a `callout` that points at the product); `comparison` is "us vs them" (`us`, `them`, 2 to 6 `rows: [{ label, us, them }]` that tick or cross on the beat, `claim`; do not name real competitors); `price-drop` strikes `was` and rolls the digits down to `now` (`badge`, `ends` or a ticking `timer`). Products also come as `watch` and `speaker`.
+- Ads, photoreal: `"template": "premium"` (or `"stage": true | "softbox" | "strips" | "bright"` on any ad with a `product`) shoots on a light stage with real glass, liquid and metal: `product.kind` `perfume`, `tumbler` (`ice`, `bubbles`), `jar`, and `bottle`, `can`, `watch`, `speaker` look right there (`liquid`, `glass`, `cap: "gold"`, `condensation: true`). `details: [{ part: "cap", from: "label", title }]` are macro shots with a focus pull, `splash` drops a crown of water; stage scenes are `reveal`, `hero`, `detail`, `splash`, `feature`, `stat`, `text`, `quote`, `cta` (docs/promo.md → Light stage). Fictional brands only.
 - Ads: `carousel` swipes through 2 to 8 `items` (an image, a video or a product, with `title` and `caption`); `feature-tour` walks a phone through 2 to 6 `steps` with a `callout` that points at `at: [x, y]` on the screen. Images and videos are files in `films/assets/`. A brand shared by several ads lives in `films/brands/<name>.json` and is used with `"brand": "<name>"`.
 - Characters speak in a synthesized voice by default, so a film works with no API key and no assets.
 

@@ -30,7 +30,7 @@ Run every command below from the checkout. Do not write into this skill's own di
 | The person wants | You write | Start from |
 | --- | --- | --- |
 | A cartoon: characters who walk, talk and react | `films/<id>.json`, a screenplay | `npm run new <id> -- --json` |
-| An ad, reel, app promo, sale post, testimonial, event teaser | `films/<id>.json`, a promo | `npm run new <id> -- --template product-launch` (also `reel`, `app-promo`, `sale`, `testimonial`, `event`, `countdown`, `before-after`, `logo-sting`, `carousel`, `feature-tour`, `unboxing`, `comparison`, `price-drop`) |
+| An ad, reel, app promo, sale post, testimonial, event teaser | `films/<id>.json`, a promo | `npm run new <id> -- --template product-launch` (also `reel`, `app-promo`, `sale`, `testimonial`, `event`, `countdown`, `before-after`, `logo-sting`, `carousel`, `feature-tour`, `unboxing`, `comparison`, `price-drop`, `premium`) |
 | Anything else three.js can draw | `src/compositions/<id>.js` (`compositions/<id>.js` in a project folder) | `docs/getting-started.md` |
 
 Read `AGENTS.md` in the checkout before writing: it is the short, current guide. The full references are

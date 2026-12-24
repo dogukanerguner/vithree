@@ -1056,13 +1056,15 @@ export interface PromoTemplates {
   comparison: true;
   /** The old price is struck through and the digits roll down to the new one. `kicker`, `headline`, `was`, `now`, `badge`, `ends`, `timer`, `cta`. */
   'price-drop': true;
+  /** A photographic light stage: light sweep → hero → macro details → features → splash → call to action. `kicker`, `headline`, `tagline`, `details`, `features`, `splash`, `cta`, `stage`. */
+  premium: true;
 }
 
 export type TemplateName = keyof PromoTemplates;
 /** `wide` 1920×1080 · `square` 1080×1080 · `portrait` 1080×1350 · `reel`, `story` 1080×1920. */
 export type FormatName = 'wide' | 'square' | 'portrait' | 'reel' | 'story';
-export type SceneType = 'hero' | 'feature' | 'text' | 'stat' | 'quote' | 'cta' | 'countdown' | 'compare' | 'logo' | 'slide' | 'step' | 'unbox' | 'versus' | 'price';
-export type ProductKind = 'can' | 'bottle' | 'box' | 'phone' | 'watch' | 'speaker' | 'image' | 'video' | 'model';
+export type SceneType = 'hero' | 'feature' | 'text' | 'stat' | 'quote' | 'cta' | 'countdown' | 'compare' | 'logo' | 'slide' | 'step' | 'unbox' | 'versus' | 'price' | 'detail' | 'splash' | 'reveal';
+export type ProductKind = 'can' | 'bottle' | 'box' | 'phone' | 'watch' | 'speaker' | 'image' | 'video' | 'model' | 'perfume' | 'tumbler' | 'jar';
 export type ShapeFamily = 'mixed' | 'balls' | 'rings' | 'gems' | 'soft' | 'blocks' | 'sharp' | 'loops' | 'toys';
 export type ShapeFinish = 'glossy' | 'matte' | 'metal' | 'candy';
 
@@ -1182,6 +1184,52 @@ export interface Product extends MediaOptions {
   url?: string;
   /** `kind: 'phone'`. */
   screens?: readonly PhoneScreen[];
+  /** `perfume`, `tumbler`, `bottle`: the colour of the liquid. */
+  liquid?: string;
+  /** `perfume`, `tumbler`, `bottle`: a colour tints the glass. */
+  glass?: boolean | string;
+  /** `perfume`, `jar`, `bottle`: the metal of the cap or lid, a name or any colour. */
+  cap?: CapMetal | (string & {});
+  /** Beads of water on the product (`perfume`, `tumbler`, `jar`; `bottle` and `can` on the stage). */
+  condensation?: boolean;
+  /** `tumbler`: bubbles rise through the drink. */
+  bubbles?: boolean;
+  /** `tumbler`: ice cubes; `true` is three, or 0 to 5. */
+  ice?: boolean | number;
+  /** `perfume`, `tumbler`, `bottle`: how full, 0…1. */
+  fill?: number;
+}
+
+export type CapMetal = 'gold' | 'silver' | 'rose' | 'copper' | 'steel' | 'black';
+export type StageRig = 'softbox' | 'strips' | 'bright';
+/** The light stage of an ad: studio lights, a reflecting floor, depth of field and a film grade. */
+export interface PromoStage {
+  /** Default `'softbox'`. */
+  rig?: StageRig;
+  /** Default `'gloss'` (`'seamless'` with the bright rig). */
+  floor?: 'gloss' | 'wet' | 'seamless';
+  /** One colour, or `[top, horizon]`. Default: a dark shade of `brand.colors.bg`. */
+  backdrop?: string | readonly [top: string, horizon: string];
+  /** The pool of light behind the product: a colour (default `brand.colors.glow`), `false`, or `{ color, power }`. */
+  glow?: boolean | string | { color?: string; power?: number };
+  /** Depth of field: `false`, or a strength 0…3. Default 1. */
+  dof?: boolean | number;
+  grade?: 'neutral' | 'warm' | 'cool' | 'rich' | 'mono' | { exposure?: number; contrast?: number; saturation?: number; lift?: number; shadows?: string; highlights?: string };
+  /** Slow dust motes in the light. */
+  dust?: boolean;
+  /** `'auto'` (default): high on a GPU, draft on software GL. */
+  quality?: 'auto' | 'draft' | 'standard' | 'high';
+}
+/** One macro shot of the `premium` template. */
+export interface PromoDetail {
+  /** The part of the product that fills the frame: `top`, `middle`, `base`, or one of `PRODUCT_PARTS[kind]`. */
+  part: string;
+  /** The part the focus starts on. */
+  from?: string;
+  kicker?: string;
+  title?: string;
+  body?: string;
+  for?: number;
 }
 
 export interface CallToAction {
@@ -1224,8 +1272,8 @@ export interface PromoFeature {
   screen?: number | PhoneScreen;
   /** A short label that points at the product. */
   callout?: string;
-  /** Where the callout points: `[x, y]`, each 0…1 from the top-left of the product. Default `[0.5, 0.36]`. */
-  at?: readonly [x: number, y: number];
+  /** Where the callout points: `[x, y]`, each 0…1 from the top-left of the product (default `[0.5, 0.36]`); on the stage also the name of a part. */
+  at?: readonly [x: number, y: number] | string;
   side?: 'left' | 'right';
   for?: number;
 }
@@ -1282,8 +1330,11 @@ export interface PromoScene extends MediaOptions {
   /** `compare`. */
   before?: CompareSide;
   after?: CompareSide;
-  /** `compare`: where the wipe starts, 0…1 through the scene. Default 0.5. `step`: the callout target `[x, y]`. */
-  at?: number | readonly [x: number, y: number];
+  /** `compare`: where the wipe starts, 0…1 through the scene. Default 0.5. `step`: the callout target `[x, y]`. `feature` on the stage: also the name of a part. */
+  at?: number | readonly [x: number, y: number] | string;
+  /** `detail`: the part of the product the macro shot fills the frame with, and the part the focus starts on. */
+  part?: string;
+  from?: string;
   /** `logo`: a file in `films/assets/`. */
   logo?: string;
   /** `unbox`. */
@@ -1365,6 +1416,12 @@ export interface Promo {
   timer?: string;
   /** Leave it out for a text-only video. */
   product?: Product;
+  /** Shoot the ad on a photographic light stage (needs a `product`). `detail`, `splash` and `reveal` scenes turn it on. */
+  stage?: boolean | StageRig | PromoStage;
+  /** `premium`: one macro shot each. */
+  details?: readonly PromoDetail[];
+  /** `premium`: a drop falls beside the product; `true`, or the words shown with it. */
+  splash?: boolean | { kicker?: string; title?: string; body?: string; for?: number };
   /** Default `'upbeat'`; `false` is silence. */
   music?: MusicStyle | false | PromoMusicOptions;
   /** Floating decorations: `false` removes them, a number sets how many. */
@@ -1460,7 +1517,21 @@ export const PRODUCT_KINDS: ProductKind[];
  * A 3D product, 1 unit tall. For `image` and `model`, `url` is the address of the file.
  * `stable: true` draws labels and screens with the software rasteriser: the same pixels on every page load (the default).
  */
-export function createProduct(options?: Omit<Product, 'image'> & { stable?: boolean }): Promise<{ root: THREE.Group; kind: ProductKind; sway: boolean; setScreen: ((index: number) => void) | null }>;
+export function createProduct(options?: Omit<Product, 'image'> & { stable?: boolean; stage?: boolean; detail?: number }): Promise<{
+  root: THREE.Group; kind: ProductKind; sway: boolean; setScreen: ((index: number) => void) | null;
+  /** Animated parts (bubbles, running drops). */
+  update?: (time: number) => void;
+  /** With `stage: true`: the product in metres, standing on y = 0, and its named parts. */
+  real?: { height: number; width: number; depth: number; liquid?: string; parts: Record<string, ProductPart> } | null;
+}>;
+/** A place on a product for a macro shot: where to look (metres), how big it is, and the angle it looks best from. */
+export interface ProductPart { at: [x: number, y: number, z: number]; r: number; az: number; el: number }
+/** Metals for `product.cap`. */
+export const CAP_METALS: Record<CapMetal, string>;
+/** The named parts of each product kind (for `detail` scenes and callouts on the stage). */
+export const PRODUCT_PARTS: Partial<Record<ProductKind, string[]>>;
+/** Parts every product has: `top`, `middle`, `base`. */
+export const PRODUCT_ANY_PART: string[];
 
 // ───────────────────────────────────────── Landscape ─────────────────────────────────────────
 
@@ -1778,6 +1849,11 @@ export function createForest(options: ForestOptions): Forest;
 // Light stage (src/kit/lightstage.js): a photographic studio for product shots. Units are metres.
 // ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
+/**
+ * Removes `isinf` from three.js's shared transmission shader chunk, so every transmissive `MeshPhysicalMaterial` gives the same
+ * bytes on every page load (ANGLE compiles that shader differently the first time). Runs once when the kit loads.
+ */
+export function stableShaders(): { transmission: boolean };
 export type LightStageQualityName = 'draft' | 'standard' | 'high';
 export interface LightStageQuality {
   /** Edge of the baked environment cube in pixels. */
@@ -1830,7 +1906,12 @@ export interface LightStageUpdate {
   envRotation?: number;
   /** A pool of light on the floor. */
   pool?: { at: readonly [number, number]; radius?: number; power?: number; color?: string } | null;
-  caustic?: { at: readonly [number, number]; radius?: number; power?: number; color?: string };
+  /**
+   * Light the product throws on the floor. With `length` it is the streak a bottle focuses behind itself: it starts at `at`, runs
+   * `length` metres towards `angle` (degrees, the way the key light travels over the floor: 0 = +z, 90 = +x) and narrows; without,
+   * a round pool.
+   */
+  caustic?: { at: readonly [number, number]; radius?: number; power?: number; color?: string; length?: number; angle?: number };
   shadows?: boolean; mirror?: boolean;
 }
 export interface LightStage {
@@ -1864,6 +1945,8 @@ export function createLightStage(options: LightStageOptions): LightStage;
 export interface GlassOptions extends THREE.MeshPhysicalMaterialParameters {
   /** A colour the glass takes on over `tintDistance` metres. */
   tint?: string | null; tintDistance?: number;
+  /** Mirror reflections on the faces seen from inside the glass, 0…1. Lower it when a chamfer or a thick base blows out. */
+  inner?: number;
 }
 /** Real glass: transmission, thickness, index of refraction, dispersion. Double-sided by default. */
 export function glassMaterial(options?: GlassOptions): THREE.MeshPhysicalMaterial;
@@ -1877,8 +1960,19 @@ export interface LiquidOptions extends Omit<THREE.MeshPhysicalMaterialParameters
   /** 0: a flat slab, 1: a sphere or cylinder (the image behind flips). */
   lens?: number;
   blur?: number; gain?: number;
-  /** How much longer the path gets where the surface turns away from the view. */
+  /** How much longer the path gets where the surface turns away from the view (without `bounds`). */
   edge?: number;
+  /**
+   * The box the liquid fills, in the mesh's own space (`createVessel` passes it). With it the view ray is traced through the box:
+   * total internal reflection on the walls and under the surface, Beer–Lambert over the real path, refraction on the way out.
+   */
+  bounds?: { x: number; z: number; y0: number; y1: number } | null;
+  /** Bulge of the box faces 0…1 (bends what is seen through the liquid) and the height of the meniscus band. */
+  pillow?: number; meniscus?: number;
+  /** Ambient light the liquid gives back in its own colour, so it is deep amber instead of black in front of a dark backdrop. */
+  scatter?: number;
+  /** The light stage, so the liquid shows this frame's backdrop glow, the floor and the caustic instead of the baked environment. */
+  studio?: LightStage | null;
 }
 /** The liquid inside a vessel. Opaque on purpose: it refracts the environment itself, so the glass around it can refract it. */
 export function liquidMaterial(options?: LiquidOptions): THREE.MeshPhysicalMaterial;
@@ -1908,6 +2002,8 @@ export interface VesselOptions {
   pillow?: number;
   glass?: THREE.Material | GlassOptions;
   liquid?: THREE.Material | LiquidOptions | false;
+  /** Passed on to the liquid: see `LiquidOptions.studio`. */
+  studio?: LightStage | null;
 }
 export interface Vessel {
   group: THREE.Group; glass: THREE.Mesh; liquid: THREE.Mesh | null;
@@ -1944,10 +2040,14 @@ export interface Droplets extends THREE.InstancedMesh {
   runnerAt(index: number, time: number): number;
   update(time: number): void;
 }
-/** Condensation on a surface, with `runners` droplets that slide down it. */
+/**
+ * Condensation on a surface: wetting drops with uneven outlines, `runners` that slide down and leave a streak, and `trails`,
+ * old runs that stopped half-way. `merged` is the share of drops that look like two run together, `contact` the contact angle in degrees.
+ */
 export function createDroplets(options: DropletLayoutOptions & {
   material?: THREE.Material | null; runners?: number;
   runner?: { pace?: number; start?: readonly [number, number]; size?: number };
+  trails?: number; merged?: number; contact?: number;
   segments?: number;
 }): Droplets;
 export interface Bubbles extends THREE.InstancedMesh {
@@ -1977,6 +2077,8 @@ export function splashState(tau: number, options?: SplashOptions): SplashState;
 export interface Splash {
   group: THREE.Group; crown: THREE.Mesh; ball: THREE.Mesh; drops: THREE.InstancedMesh;
   flights: readonly Record<string, any>[];
+  /** The fingers of the crown: angle, height factor, width, outward lean. Seeded. */
+  fingers: readonly { th: number; amp: number; width: number; lean: number; bend: number }[];
   update(tau: number): void;
   /** A satellite droplet: `[x, y, z, radius]`; radius 0 before it breaks off. */
   flight(index: number, tau: number): [number, number, number, number];
@@ -1985,7 +2087,13 @@ export interface Splash {
   ripple(tau: number, strength?: number): [number, number, number, number];
 }
 /** A slow-motion drop impact: falling drop, crown with fingers, satellite droplets. Drive it with any `tau`. */
-export function createSplash(options?: SplashOptions & { seed?: number; lobes?: number; spray?: number; material?: THREE.Material | null; segments?: number }): Splash;
+export function createSplash(options?: SplashOptions & {
+  seed?: number; lobes?: number; spray?: number; material?: THREE.Material | null; segments?: number;
+  /** 0…1: how uneven the fingers are (spacing, height, width, lean). */
+  irregular?: number;
+  /** Colour of the liquid (absorbed over `tintDistance` metres) and how strongly the sheet refracts. */
+  tint?: string | null; tintDistance?: number; thickness?: number | null;
+}): Splash;
 
 export interface Motes extends THREE.Points {
   update(time: number, camera: THREE.Camera, options?: { focus?: number; range?: number; bokeh?: number; gain?: number }): void;
@@ -2007,6 +2115,8 @@ export interface FilmGradeOptions {
   lift?: number;
   /** Noise of under one level against banding in dark gradients. */
   dither?: number;
+  /** Highlight roll-off: `[knee, ceiling]` in linear light (`true` is `[1, 3]`). Values above the knee approach the ceiling and never clip to flat white. */
+  rolloff?: readonly [number, number] | boolean;
 }
 /** A grading pass placed before the stage's final pass. */
 export function filmGrade(stage: import('./index.js').Stage, options?: FilmGradeOptions): { set(options: FilmGradeOptions): void; [member: string]: any };
@@ -2015,3 +2125,119 @@ export function lensBlur(stage: import('./index.js').Stage, options?: { taps?: n
   gather: any; fill: any;
   set(camera: THREE.PerspectiveCamera, options: { focus: number; range?: number; max?: number }): void;
 };
+
+// ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+// Planet (src/kit/planet.js)
+// ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+export type PlanetType = 'terran' | 'desert' | 'ice' | 'gas';
+export type PlanetQualityName = 'draft' | 'standard' | 'high';
+export interface PlanetQualityLevel {
+  /** Edge of the baked cube maps, edge of the 3D detail noise. */
+  cube: number; noise: number;
+  /** Scattering samples along the view ray, steps through the cloud layer, aurora curtains (up to 3). */
+  atmo: number; clouds: number; aurora: number;
+  /** Terrain octaves added on top of the cube map, star count, edge of the moon maps, Milky Way octaves. */
+  detail: number; stars: number; moon: number; milky: number;
+  name?: string;
+}
+export interface PlanetAtmosphere {
+  /** Scale height multiplier, and the strength of the two kinds of scattering. */
+  height?: number; rayleigh?: number; mie?: number; mieG?: number;
+  mieColor?: readonly [number, number, number]; ozone?: readonly [number, number, number];
+}
+export interface PlanetMoon {
+  /** In planet radii. `period` 0 keeps the moon where `phase` puts it. */
+  radius?: number; distance?: number; inclination?: number; phase?: number; period?: number;
+  seed?: number; color?: string; relief?: number;
+}
+export interface PlanetRings { inner?: number; outer?: number; opacity?: number; brightness?: number; color?: string; seed?: number }
+export interface PlanetWorldOptions {
+  seed?: number | string;
+  /** `'any'` picks a type from the seed. */
+  type?: PlanetType | 'any';
+  /** Fraction of the surface above sea level, 0…1. */
+  land?: number;
+  /** Climate shifts, about -1…1, and the height of the mountains, 0…1. */
+  temperature?: number; moisture?: number; mountains?: number;
+  /** Rotates the land and sea colours, in degrees. */
+  hue?: number;
+  palette?: Partial<Record<'deep' | 'shallow' | 'desert' | 'savanna' | 'jungle' | 'steppe' | 'grass' | 'forest' | 'taiga' | 'tundra' | 'rock' | 'snow' | 'ice', string>>;
+  atmosphere?: PlanetAtmosphere | false;
+  /** Cover 0…1, or the layer in detail. */
+  clouds?: number | false | { cover?: number; height?: number; speed?: number; density?: number; cirrus?: number };
+  cities?: number; aurora?: number;
+  /** Extra ice: moves the snow line towards the equator. */
+  ice?: number;
+  rings?: boolean | PlanetRings;
+  /** A count (up to 2) or the moons themselves. */
+  moons?: number | false | readonly PlanetMoon[];
+  storms?: number;
+}
+export interface PlanetRecipe {
+  seed: number; type: PlanetType; hue: number;
+  terrain: { freq: number; offset: number[]; warp: number; gain: number; mountains: number; land: number; sea: number };
+  palette: Record<string, number[]>;
+  climate: { temperature: number; moisture: number; snow: number; lapse: number };
+  atmosphere: Required<PlanetAtmosphere> | null;
+  clouds: { cover: number; offset: number[]; storms: Array<{ at: number[]; lat: number; lon: number; radius: number; twist: number; arms: number; density: number; eye: number }>; height: number; speed: number; shear: number; density: number; cirrus: number };
+  cities: number; aurora: number; magneticPole: number[];
+  rings: Required<PlanetRings> | null;
+  moons: Array<Required<PlanetMoon>>;
+  gas: { hue: number; bands: any[] };
+}
+export const PLANET_TYPES: Record<PlanetType, Record<string, any>>;
+export const PLANET_QUALITY: Record<PlanetQualityName, PlanetQualityLevel>;
+/** The quality level for this renderer: `'auto'` is `draft` under software GL and `high` on a GPU. An unknown name throws. */
+export function planetQuality(renderer: THREE.WebGLRenderer | null, quality?: PlanetQualityName | 'auto' | PlanetQualityLevel): PlanetQualityLevel;
+/** Everything that defines a world, from a seed. Pure: the same options give the same recipe. An unknown type throws. */
+export function planetRecipe(options?: PlanetWorldOptions): PlanetRecipe;
+/** Terrain height in a direction of the planet's own frame (north is +y): 0 is sea level, mountains reach about 1. */
+export function planetHeight(dir: readonly [number, number, number], recipe: PlanetRecipe): number;
+/** Sunlight left after the atmosphere, `[r, g, b]`: `mu` is the cosine of the sun's zenith angle, `altitude` in planet radii. */
+export function sunTransmittance(mu: number, altitude?: number, atmosphere?: PlanetAtmosphere): [number, number, number];
+/** Seeded stars, seven numbers each: direction (3), flux, colour (3). */
+export function starCatalog(options?: { seed?: number | string; count?: number }): Float32Array;
+/** A moon's position in planet radii at a time, in the planet's orbital frame. */
+export function moonPosition(moon: PlanetMoon, time?: number): [number, number, number];
+
+export interface PlanetUpdateOptions {
+  sun?: readonly [number, number, number];
+  /** Spin angle in radians (overrides `spin` and `day`). */
+  rotation?: number;
+  exposure?: number;
+  /** Clocks of the cloud drift, the aurora and a gas giant's jets; each defaults to `time`. */
+  cloudTime?: number; auroraTime?: number; zonal?: number;
+  /** World positions of the moons, to stage a transit; `null` keeps their orbits. */
+  moons?: ReadonlyArray<readonly [number, number, number]> | null;
+  flare?: number;
+}
+export interface Planet {
+  scene: THREE.Scene; mesh: THREE.Mesh; stars: THREE.Points | null;
+  uniforms: Record<string, { value: any }>;
+  recipe: PlanetRecipe; quality: PlanetQualityLevel; radius: number;
+  /** Call every frame after placing the camera. */
+  update(time: number, camera: THREE.PerspectiveCamera, options?: PlanetUpdateOptions): void;
+  /** A light meter: the exposure for what this camera sees. Pure; average it over a few past instants for a slow adaptation. */
+  exposure(camera: THREE.PerspectiveCamera, options?: { key?: number; min?: number; max?: number; sun?: readonly [number, number, number] }): number;
+  /** How much of the sun reaches the camera, `[r, g, b]`: red as it clears the horizon. */
+  sunVisibility(camera: THREE.Camera, sun?: readonly [number, number, number] | null): [number, number, number];
+  /** Latitude and longitude in degrees, altitude in planet radii. */
+  toWorld(lat: number, lon: number, altitude?: number, time?: number, rotation?: number | null): THREE.Vector3;
+  locate(position: THREE.Vector3 | readonly [number, number, number], time?: number, rotation?: number | null): { lat: number; lon: number; altitude: number };
+  moonWorld(index: number, time?: number): THREE.Vector3;
+  heightAt(lat: number, lon: number): number;
+  dispose(): void;
+}
+/** A procedural planet drawn by one full-screen pass: surface, ocean, clouds, atmosphere, night lights, aurora, moons, rings, stars. */
+export function createPlanet(options: PlanetWorldOptions & {
+  renderer: THREE.WebGLRenderer; width?: number; height?: number; scene?: THREE.Scene;
+  quality?: PlanetQualityName | 'auto' | PlanetQualityLevel;
+  radius?: number; position?: readonly [number, number, number];
+  /** The spin axis; without it the axis leans `tilt` degrees. `day` is one turn in seconds, `spin` the turn at time 0 in degrees. */
+  axis?: readonly [number, number, number] | null; tilt?: number; day?: number; spin?: number;
+  sun?: readonly [number, number, number]; sunColor?: string; sunPower?: number;
+  stars?: false | { seed?: number | string; count?: number; milkyWay?: number; brightness?: number; tilt?: readonly [number, number, number] };
+  flare?: number; airglow?: number; night?: number; relief?: number;
+  recipe?: PlanetRecipe | null;
+}): Planet;

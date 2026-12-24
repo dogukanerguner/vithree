@@ -24,7 +24,7 @@
       "description": "Composition id. Default: the file name."
     },
     "template": {
-      "description": "Which template turns the content fields into scenes. Built in: product-launch, reel, app-promo, testimonial, event, sale, countdown, before-after, logo-sting, carousel, feature-tour, unboxing, comparison, price-drop. Other names are accepted here because JavaScript can register more (TEMPLATES in vithree/kit); an unknown name is reported when the film is compiled.",
+      "description": "Which template turns the content fields into scenes. Built in: product-launch, reel, app-promo, testimonial, event, sale, countdown, before-after, logo-sting, carousel, feature-tour, unboxing, comparison, price-drop, premium. Other names are accepted here because JavaScript can register more (TEMPLATES in vithree/kit); an unknown name is reported when the film is compiled.",
       "anyOf": [
         {
           "enum": [
@@ -41,7 +41,8 @@
             "feature-tour",
             "unboxing",
             "comparison",
-            "price-drop"
+            "price-drop",
+            "premium"
           ]
         },
         {
@@ -311,7 +312,10 @@
             "speaker",
             "image",
             "video",
-            "model"
+            "model",
+            "perfume",
+            "tumbler",
+            "jar"
           ],
           "description": "Default: video when `video` is given, image when `image` is given, else can."
         },
@@ -368,6 +372,68 @@
         "url": {
           "type": "string",
           "description": "A glTF/GLB in public/, e.g. \"/models/shoe.glb\" (kind: model)."
+        },
+        "liquid": {
+          "type": "string",
+          "description": "perfume, tumbler, bottle: the colour of the liquid."
+        },
+        "glass": {
+          "description": "perfume, tumbler, bottle: a colour tints the glass; true or nothing leaves it clear (a bottle on the stage takes `color`).",
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string",
+              "description": "A CSS colour, e.g. \"#ff6a13\"."
+            }
+          ]
+        },
+        "cap": {
+          "description": "perfume, jar, bottle: the metal of the cap or lid, a name or any colour.",
+          "oneOf": [
+            {
+              "enum": [
+                "gold",
+                "silver",
+                "rose",
+                "copper",
+                "steel",
+                "black"
+              ]
+            },
+            {
+              "type": "string",
+              "description": "A CSS colour, e.g. \"#ff6a13\"."
+            }
+          ]
+        },
+        "condensation": {
+          "type": "boolean",
+          "description": "Beads of water on the product, some running down (perfume, tumbler, jar; bottle and can on the stage)."
+        },
+        "bubbles": {
+          "type": "boolean",
+          "description": "tumbler: bubbles rise through the drink."
+        },
+        "ice": {
+          "description": "tumbler: ice cubes; true is three, or a number from 0 to 5.",
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 5
+            }
+          ]
+        },
+        "fill": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "perfume, tumbler, bottle: how full, 0 (empty) to 1."
         },
         "screens": {
           "type": "array",
@@ -445,15 +511,15 @@
           }
         }
       ],
-      "description": "The main title. A list is shown line by line where the template opens on a text scene. sale shows it as the line under the figure; reel uses it when there is no hook; in testimonial, before-after, carousel and feature-tour it is optional and adds an opening scene; unboxing shows it when the lid opens; comparison shows it beside the table; price-drop shows it above the prices."
+      "description": "The main title. A list is shown line by line where the template opens on a text scene. sale shows it as the line under the figure; reel uses it when there is no hook; in testimonial, before-after, carousel and feature-tour it is optional and adds an opening scene; unboxing shows it when the lid opens; comparison shows it beside the table; price-drop shows it above the prices; premium shows it beside the product after the reveal."
     },
     "tagline": {
       "type": "string",
-      "description": "product-launch, app-promo, event, countdown, logo-sting, feature-tour, unboxing: the line under the headline."
+      "description": "product-launch, app-promo, event, countdown, logo-sting, feature-tour, unboxing, premium: the line under the headline."
     },
     "kicker": {
       "type": "string",
-      "description": "reel, testimonial, sale, countdown, before-after, carousel, comparison, price-drop: small heading above. feature-tour: the word before the step number (default \"Step\"). unboxing: the words shown before the box opens (default \"Just landed\")."
+      "description": "reel, testimonial, sale, countdown, before-after, carousel, comparison, price-drop: small heading above. feature-tour: the word before the step number (default \"Step\"). unboxing: the words shown before the box opens (default \"Just landed\"). premium: the small words over the opening light sweep."
     },
     "hook": {
       "oneOf": [
@@ -511,7 +577,7 @@
     },
     "features": {
       "type": "array",
-      "description": "product-launch, app-promo, unboxing: one scene each. With a `callout`, a label points at the product.",
+      "description": "product-launch, app-promo, unboxing, premium: one scene each. With a `callout`, a label points at the product.",
       "items": {
         "type": "object",
         "properties": {
@@ -562,15 +628,23 @@
             "description": "A short label that points at the product (needs a product)."
           },
           "at": {
-            "type": "array",
-            "items": {
-              "type": "number",
-              "minimum": 0,
-              "maximum": 1
-            },
-            "minItems": 2,
-            "maxItems": 2,
-            "description": "Where the callout points: [x, y] on the product, 0…1, [0, 0] is its top-left corner (default [0.5, 0.36])."
+            "description": "Where the callout points: [x, y] on the product, 0…1, [0, 0] is its top-left corner (default [0.5, 0.36]). On the stage it can also be the name of a part of the product, e.g. \"cap\".",
+            "oneOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "Where the callout points: [x, y] on the screen, 0…1, [0, 0] is the top-left corner. Default: three places in turn down the middle."
+              },
+              {
+                "type": "string"
+              }
+            ]
           },
           "side": {
             "enum": [
@@ -1042,6 +1116,220 @@
       "type": "number",
       "description": "logo-sting: length in seconds (default 3.2); rounded to whole beats."
     },
+    "stage": {
+      "description": "Shoots the ad on a photographic light stage instead of the flat pattern background: studio lights, a reflecting floor, real glass and metal, depth of field and a film grade. true, a light rig, or an object. Needs a `product`. detail, splash and reveal scenes (and the premium template) turn it on by themselves.",
+      "oneOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "enum": [
+            "softbox",
+            "strips",
+            "bright"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "rig": {
+              "enum": [
+                "softbox",
+                "strips",
+                "bright"
+              ],
+              "description": "The lights. softbox: a dark field with one big soft key (default). strips: two narrow strip lights that draw the edges. bright: a light, even high-key set."
+            },
+            "floor": {
+              "enum": [
+                "gloss",
+                "wet",
+                "seamless"
+              ],
+              "description": "gloss: a polished mirror floor (default). wet: the mirror with a film of water on it. seamless: a matte sweep with a soft shadow (default with the bright rig)."
+            },
+            "backdrop": {
+              "description": "The colour behind the product: one colour, or [top, horizon]. Default: a dark shade of brand.colors.bg (the colours themselves with the bright rig).",
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "A CSS colour, e.g. \"#ff6a13\"."
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "description": "A CSS colour, e.g. \"#ff6a13\"."
+                  },
+                  "minItems": 2,
+                  "maxItems": 2
+                }
+              ]
+            },
+            "glow": {
+              "description": "The pool of light on the backdrop behind the product: a colour (default brand.colors.glow), false for none, or { color, power }.",
+              "oneOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "string",
+                  "description": "A CSS colour, e.g. \"#ff6a13\"."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "color": {
+                      "type": "string",
+                      "description": "A CSS colour, e.g. \"#ff6a13\"."
+                    },
+                    "power": {
+                      "type": "number",
+                      "minimum": 0,
+                      "description": "1 is the default strength."
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "dof": {
+              "description": "Depth of field: false for none, or a strength from 0 to 3 (default 1).",
+              "oneOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 3
+                }
+              ]
+            },
+            "grade": {
+              "description": "The film grade: a name, or your own numbers.",
+              "oneOf": [
+                {
+                  "enum": [
+                    "neutral",
+                    "warm",
+                    "cool",
+                    "rich",
+                    "mono"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "exposure": {
+                      "type": "number"
+                    },
+                    "contrast": {
+                      "type": "number"
+                    },
+                    "saturation": {
+                      "type": "number"
+                    },
+                    "lift": {
+                      "type": "number"
+                    },
+                    "shadows": {
+                      "type": "string",
+                      "description": "Tint of the shadows."
+                    },
+                    "highlights": {
+                      "type": "string",
+                      "description": "Tint of the highlights."
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "dust": {
+              "type": "boolean",
+              "description": "Slow dust motes in the light."
+            },
+            "quality": {
+              "enum": [
+                "auto",
+                "draft",
+                "standard",
+                "high"
+              ],
+              "description": "auto (default): high on a GPU, draft on software GL (CI)."
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "details": {
+      "type": "array",
+      "description": "premium: one macro shot each, on a named part of the product.",
+      "items": {
+        "type": "object",
+        "required": [
+          "part"
+        ],
+        "properties": {
+          "part": {
+            "type": "string",
+            "description": "detail scene: the part of the product the macro shot fills the frame with. Every product has top, middle and base; perfume: cap, label, liquid, glass; tumbler: rim, ice, liquid; jar: lid, label; bottle: cap, neck, label, liquid; can: tab, label; watch: face, crown, strap; speaker: ring, grille; phone: screen; box: label."
+          },
+          "from": {
+            "type": "string",
+            "description": "detail scene: the part the focus starts on before it racks to `part`."
+          },
+          "kicker": {
+            "type": "string",
+            "description": "Small heading above the title."
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "caption": {
+            "type": "string",
+            "description": "Same as body."
+          },
+          "for": {
+            "type": "number",
+            "description": "Length in seconds; rounded to whole beats."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "splash": {
+      "description": "premium: a drop falls beside the product and throws up a crown. true, or the words shown with it.",
+      "oneOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kicker": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "body": {
+              "type": "string"
+            },
+            "for": {
+              "type": "number",
+              "description": "Length in seconds; rounded to whole beats."
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
     "scenes": {
       "type": "array",
       "minItems": 1,
@@ -1066,7 +1354,10 @@
               "step",
               "unbox",
               "versus",
-              "price"
+              "price",
+              "detail",
+              "splash",
+              "reveal"
             ]
           },
           "for": {
@@ -1183,7 +1474,7 @@
             "$ref": "#/$defs/after"
           },
           "at": {
-            "description": "compare scene: where in the scene the wipe starts, 0…1 (default 0.5); snapped to a beat. step, feature scene: where the callout points, [x, y] on the phone screen or the product, 0…1 from the top-left corner.",
+            "description": "compare scene: where in the scene the wipe starts, 0…1 (default 0.5); snapped to a beat. step, feature scene: where the callout points, [x, y] on the phone screen or the product, 0…1 from the top-left corner; on the stage a feature scene can name a part of the product instead, e.g. \"cap\".",
             "oneOf": [
               {
                 "type": "number",
@@ -1200,8 +1491,19 @@
                 "minItems": 2,
                 "maxItems": 2,
                 "description": "Where the callout points: [x, y] on the screen, 0…1, [0, 0] is the top-left corner. Default: three places in turn down the middle."
+              },
+              {
+                "type": "string"
               }
             ]
+          },
+          "part": {
+            "type": "string",
+            "description": "detail scene: the part of the product the macro shot fills the frame with. Every product has top, middle and base; perfume: cap, label, liquid, glass; tumbler: rim, ice, liquid; jar: lid, label; bottle: cap, neck, label, liquid; can: tab, label; watch: face, crown, strap; speaker: ring, grille; phone: screen; box: label."
+          },
+          "from": {
+            "type": "string",
+            "description": "detail scene: the part the focus starts on before it racks to `part`."
           },
           "caption": {
             "type": "string",

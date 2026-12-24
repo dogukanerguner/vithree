@@ -38,8 +38,21 @@ export function run() {
       fail({ template: 'feature-tour', product: undefined, steps: [{ title: 'A' }, { title: 'B' }] }), fail({ product: { kind: 'can', color: 'tomato', accent: 'rgb(255, 210, 63)' } }), fail({ product: { kind: 'model', url: '/models/shoe.glb' } }), fail({ brand: { name: 'X', colors: { bg: '#123', accent: '#FFD23F', shapes: ['#fff'] } } })],
     patternsFine: [fail({ brand: { name: 'X', pattern: 'memphis' } }), fail({ brand: { name: 'X', pattern: 'hero:topography' } }), fail({ brand: { name: 'X', pattern: 4821 } }), fail({ brand: { name: 'X', pattern: { use: 'icon:star,heart', amount: 0.2 } } }), fail({ brand: { name: 'X', pattern: false } }), fail({ brand: 'sprout' })],
   };
+  // Işık sahnesi: premium şablonu, "stage" alanı, makro/sıçrama/açılış sahneleri ve gerçek malzemeli ürünler.
+  const prem = { template: 'premium', product: { kind: 'perfume', liquid: '#f4b352', cap: 'gold' }, headline: 'V', details: [{ part: 'cap', title: 'A' }, { part: 'label', from: 'glass', title: 'B' }], features: [{ title: 'F', callout: 'x', at: 'cap' }], splash: { title: 'S' } };
+  const pm = mk(prem), S = pm.promo.blocks.find((x) => x.type === 'splash');
+  const stage = {
+    types: pm.promo.blocks.map((x) => x.type).join(),
+    timing: [pm.promo.blocks.every((x) => onBeat(x.t1 - x.t0)), onBeat(S.hit), S.t1 - S.t0 >= S.hit + 1.7, pm.promo.blocks[2].part, pm.promo.blocks[3].from],
+    formats: Object.keys(FORMATS).every((format) => mk({ ...prem, format }).durationInFrames === pm.durationInFrames),
+    fine: [errOf({ ...prem, stage: 'strips' }), errOf({ ...prem, stage: { rig: 'bright', floor: 'seamless', backdrop: '#ffffff', glow: false, dof: 0.5, grade: { contrast: 1.1 }, dust: true, quality: 'draft' } }), errOf({ scenes: [{ type: 'hero', title: 'A' }, { type: 'stat', value: '2×' }, { type: 'cta', title: 'B' }], stage: true, product: { kind: 'watch' } }),
+      errOf({ scenes: [{ type: 'detail', part: 'ice' }], product: { kind: 'tumbler', ice: 2, bubbles: true, condensation: true, fill: 0.5 } }), errOf({ template: 'product-launch', product: { kind: 'jar', cap: '#aabbcc' }, headline: 'A' })],
+    errors: [errOf({ ...prem, stage: 'softbx' }, 40), errOf({ ...prem, stage: { floor: 'ice' } }, 40), errOf({ ...prem, stage: { lights: 3 } }, 44), errOf({ ...prem, features: undefined, product: undefined }, 44), errOf({ ...prem, details: [{ part: 'lid' }] }, 96), errOf({ ...prem, details: [{ title: 'A' }] }, 30),
+      errOf({ scenes: [{ type: 'hero', title: 'A' }, { type: 'versus', rows }], stage: true, product: {} }, 58), errOf({ scenes: [{ type: 'hero', title: 'A' }, { type: 'splash' }], stage: false, product: {} }, 50), errOf({ scenes: [{ type: 'feature', title: 'A', callout: 'x', at: 'cap' }], product: { kind: 'perfume' } }, 40),
+      errOf({ ...prem, product: { kind: 'perfume', cap: 'wood!' } }, 30), errOf({ ...prem, product: { kind: 'tumbler', ice: 9 } }, 30), errOf({ ...prem, product: { kind: 'perfume', fill: 2 } }, 30)],
+  };
   return {
-    news,
+    news, stage,
     types: b.map((x) => x.type),
     onBeat: b.every((x) => Math.abs((x.t1 - x.t0) / 0.5 - Math.round((x.t1 - x.t0) / 0.5)) < 1e-9),
     contiguous: b.every((x, i) => i === 0 || x.t0 === b[i - 1].t1),

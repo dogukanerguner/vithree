@@ -17,7 +17,7 @@ const IMPACT = CUT2 + 22;                                          // damlanın 
 const ease = Easing.inOutCubic;
 
 // Sıçramanın zamanı (ms, çarpmaya göre): düşüş ağır çekimde, taç tepedeyken neredeyse durur, sonra çözülür.
-const TAU_KEYS = [[0, -30], [22, 0], [40, 19], [52, 25.5], [104, 30.5], [116, 41], [141, 104]];
+const TAU_KEYS = [[0, -19], [22, 0], [40, 19], [52, 25.5], [104, 30.5], [116, 41], [141, 104]];
 function tauAt(local) {
   // Parçalı doğrusal eğri, ±3 karelik pencereyle yumuşatılır: hız kesintisiz değişir, yine de yalnız kare numarasına bağlıdır.
   const lin = (x) => { let i = 0; while (i < TAU_KEYS.length - 2 && x > TAU_KEYS[i + 1][0]) i++; const [a, va] = TAU_KEYS[i], [b, vb] = TAU_KEYS[i + 1]; return va + (vb - va) * clamp((x - a) / (b - a)); };
@@ -77,8 +77,8 @@ export default defineComposition({
     const aspect = width / height;
     const stage = new Stage({ renderer, width, height, bloom: { strength: 0.22, radius: 0.7, threshold: 1.0 } });
     renderer.toneMappingExposure = 1.0;
-    const lens = lensBlur(stage, { taps: 96 });
-    const grade = filmGrade(stage, { contrast: 1.08, saturation: 1.04, shadows: '#eef2ff', highlights: '#fff6ea' });
+    const lens = lensBlur(stage, { taps: 128 });
+    const grade = filmGrade(stage, { contrast: 1.08, saturation: 1.04, shadows: '#eef2ff', highlights: '#fff6ea', rolloff: [0.8, 2.1] });
 
     const studio = createLightStage({
       renderer, width, height, rig: 'softbox', floor: { kind: 'wet', puddle: 0.46 },
@@ -88,7 +88,7 @@ export default defineComposition({
     const camera = new THREE.PerspectiveCamera(24, aspect, 0.01, 90);
 
     // ── Flakon: kalın tabanlı pahlı cam, içinde kehribar sıvı ──
-    const bottle = createVessel({ glass: glassMaterial({ thickness: 0.006, ior: 1.52, dispersion: 0.25 }), pillow: 0.3, liquid: { color: '#f4b352', distance: 0.04, lens: 0.5, gain: 1.3, blur: 0.0, edge: 5 } });
+    const bottle = createVessel({ studio, glass: glassMaterial({ thickness: 0.006, ior: 1.52, dispersion: 0.25, inner: 0.08 }), pillow: 0.3, liquid: { color: '#f2a23e', distance: 0.03, lens: 0.8, gain: 1.15, blur: 0.0, scatter: 0.07 } });
     scene.add(bottle.group);
     const D = 0.016, H = bottle.height;
     const gold = metalMaterial({ color: '#e7c697', finish: 'brushed', repeat: [5, 2.4], seed: 11 });
@@ -107,14 +107,14 @@ export default defineComposition({
 
     // ── Buğu: ön yüzde koşucularla, yan yüzlerde ve pahlarda durgun ──
     const [f0, f1] = bottle.faces.front, onLabel = (a, b) => (Math.abs(a - 0.5) < 0.36 && b > 0.36 && b < 0.6 ? 0.3 : 1);
-    const dew = createDroplets({ place: (a, b) => bottle.surface(lerp(f1, f0, a), 0.04 + 0.95 * b), count: Math.round(3200 * detail), seed: 4, size: [0.0001, 0.001], bias: 6, density: onLabel, runners: 4, runner: { pace: 0.3, start: [0.5, 0.85], size: 0.0015 } });
+    const dew = createDroplets({ place: (a, b) => bottle.surface(lerp(f1, f0, a), 0.04 + 0.95 * b), count: Math.round(3200 * detail), seed: 4, size: [0.0001, 0.001], bias: 6, density: onLabel, runners: 4, trails: 5, segments: 20, runner: { pace: 0.3, start: [0.5, 0.85], size: 0.0015 } });
     const sides = createDroplets({ place: (a, b) => bottle.surface(a < 0.5 ? lerp(f0, bottle.faces.right[0], a * 2) : lerp(bottle.faces.left[1], f1, (a - 0.5) * 2), 0.04 + 0.95 * b), count: Math.round(700 * detail), seed: 9, size: [0.00012, 0.001], bias: 5 });
     bottle.group.add(dew, sides);
     const bubbles = createBubbles({ bounds: bottle.inner, count: Math.round(70 * detail), seed: 6, size: [0.00016, 0.00055], speed: [0.004, 0.013] });
     bottle.group.add(bubbles);
 
     // ── Sıçrama, toz, şerit ışık ──
-    const splash = createSplash({ seed: 8, radius: 0.017, height: 0.0135, lobes: 16 });
+    const splash = createSplash({ seed: 8, radius: 0.017, height: 0.0135, lobes: 15, tint: '#f2a23e', tintDistance: 0.03, thickness: 0.0045 });
     splash.group.position.set(SPLASH[0], 0, SPLASH[1]);
     scene.add(splash.group);
     const motes = createMotes({ count: Math.round(520 * detail), seed: 5, bounds: [[-0.3, 0, -0.25], [0.3, 0.32, 0.3]], beam: { from: [-0.55, 0.5, 0.45], to: [0.05, 0.02, -0.05], radius: 0.1 }, height, color: '#ffe9cf' });
@@ -142,8 +142,8 @@ export default defineComposition({
           // 1 · Cama sıyırarak bakış: buğu damlaları, aralarından süzülen koşucular; odak yakından uzağa çekilir.
           const u = f / CUT1, k = ease(u);
           P.set(lerp(0.074, 0.064, u), lerp(0.046, 0.056, k), lerp(0.047, 0.041, u)); T.set(-0.012, lerp(0.043, 0.052, k), D);
-          focus = lerp(0.045, 0.078, ease(clamp((u - 0.3) / 0.5))); range = 0.03; blur = 15; fov = 22; env = lerp(-12, 2, u);
-          glow = { at: [247, 1], size: [13, 7], power: 0.9 };
+          focus = lerp(0.045, 0.078, ease(clamp((u - 0.3) / 0.5))); range = 0.03; blur = 30; fov = 22; env = lerp(-12, 2, u);
+          glow = { at: [247, 1], size: [14, 8], power: 1.25 };
         } else if (f < CUT2) {
           // 2 · Pahın önünden kapağa yükseliş: sıvıda kabarcıklar, şerit ışık pahın ve fırçalı metalin üstünden geçer.
           const u = (f - CUT1) / (CUT2 - CUT1), k = ease(u), az = lerp(44, 30, u) * Math.PI / 180;
@@ -151,14 +151,16 @@ export default defineComposition({
           focus = 0.17 - lerp(0.02, 0.0128, k); range = 0.04; blur = 11; fov = 24; env = lerp(24, -20, u);
           const a = lerp(96, 14, ease(clamp((u - 0.08) / 0.8))) * Math.PI / 180;
           strip.position.set(Math.sin(a) * 0.3, lerp(0.05, 0.11, k), Math.cos(a) * 0.3); strip.lookAt(0, lerp(0.05, 0.1, k), 0);
-          stripPower = 3 * Math.sin(Math.PI * clamp((u - 0.05) / 0.9));
+          stripPower = 1.2 * Math.sin(Math.PI * clamp((u - 0.05) / 0.9));
+          glow = { at: [180 + lerp(44, 30, u), 6], size: [20, 12], power: 0.55 };
         } else if (f < CUT3) {
           // 3 · Zemin hizasında: damla düşer, taç yükselir, zaman durur; kamera tacın çevresinde döner, sonra taç çözülür.
           const local = f - CUT2, u = local / (CUT3 - CUT2);
           tau = tauAt(local);
-          const a = lerp(-46, 34, ease(clamp((local - 14) / 112))) * Math.PI / 180, rad = lerp(0.125, 0.105, ease(u)), h = lerp(0.03, 0.021, ease(u));
+          const deg = lerp(1, 29, ease(clamp((local - 6) / 124))), a = deg * Math.PI / 180, rad = lerp(0.125, 0.105, ease(u)), h = lerp(0.03, 0.021, ease(u));
           P.set(SPLASH[0] + Math.sin(a) * rad, h, SPLASH[1] + Math.cos(a) * rad); T.set(SPLASH[0], lerp(0.012, 0.008, u), SPLASH[1]);
           focus = P.distanceTo(T); range = 0.085; blur = 13; fov = 26; env = lerp(40, 5, u); moteGain = 0.9;
+          glow = { at: [180 + deg, 2.5], size: [17, 6], power: 1.0 };        // karşı ışık: taç ve damlacıklar içinden ışır
         } else {
           // 4 · Kahraman karesi: geri çekilip durulur, ad belirir.
           const u = (f - CUT3) / (END - CUT3), k = Easing.outCubic(u);
@@ -176,7 +178,7 @@ export default defineComposition({
         studio.update(camera, {
           time: t, envRotation: env, glow,
           ripples: tau > 0 && tau < 0.19 ? [splash.ripple(tau, 1.1)] : [],
-          caustic: { at: [0.002, 0.032], radius: 0.03, power: 0.03, color: '#ff9a3a' },
+          caustic: { at: [0.012, -0.012], radius: 0.026, length: 0.11, angle: 132 + env, power: 1.2, color: '#ff9a3a' },
         });
       },
     }, { from: 0, duration: END });
