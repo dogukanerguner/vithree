@@ -40,7 +40,8 @@ and follows it with three cameras.
 ![Deep Forest: a push through the grass, shafts between the trunks, the valley from above](media/deep-forest.jpg)
 
 `deep-forest.js` is a forest at dawn with no downloaded assets: about 93,000 instanced trees of two species, undergrowth
-that sways in the wind, light shafts through the trunks, mist in the valley, pollen and a river.
+that sways in the wind, light shafts through the trunks and across the valley, mist in the river bends, meadows with shrubs,
+boulders and flower drifts, a river that reflects its banks, pollen and a flock of birds.
 
 ```js
 import { createForest, createFlock } from 'vithree/kit';
@@ -60,8 +61,16 @@ forest.update(t, camera, { sun: [7, 232], fog: { mist: 0.012 }, rays: { gain: 1.
 - `clearings` are ellipses `[x, z, rx, rz, degrees]` with no trees: use them to let the sun in and to clear a camera path.
 - `fog.mist` is the ground mist that carries the light shafts; `fog.haze` is the aerial perspective. `rays.far` is how far
   the shafts are marched: about 260 among the trunks, 2000+ for an aerial.
-- `shadow.span` is the width of the shadowed area in metres: about 170 at ground level, about 1000 from the air.
-  `shadow.reach` limits how far towards the sun casters are kept, so a ridge does not shade the whole valley.
+- `shadow.span` is the width of the shadowed area in metres: about 170 at ground level. From the air make it as wide as
+  `rays.far` (2800), so the shafts never run past the edge of the shadow map; `shadow.reach` is how far towards the sun
+  casters are kept (raise it to let a ridge shade the valley).
+- From the air, shafts need a taller medium and gaps in the light: `fog.veil` is a second, high layer of haze
+  (`veilFalloff`, `veilBase`), `fog.patchy` breaks the mist into banks, and `rays.shafts` (0…1) splits the sunlight into
+  beams `rays.shaftWidth` metres wide that also fall on the ground as pools of light. Keep `fog.tint` dark (about 0.2–0.4)
+  so the shafts stand out, and keep bloom low when the sun is in frame.
+- `sky: { rayleigh, mie, mieG, disc }` and `sunColor` grade the dawn; `clouds` (0…1) is the amount of cloud bands;
+  `scatter` (0…1) is the shrubs and boulders in the meadows. The aerial in `deep-forest.js` shows them together.
+- `createFlock({ color, size, from, velocity })`: pale birds against a dark canopy read better than dark ones against mist.
 - Level of detail, undergrowth placement, wind and fog depend only on `time` and the camera, so frames render in any order.
 - `forestLayout`, `forestHeight` and `forestCover` are pure helpers for placing your own objects in the same world.
 

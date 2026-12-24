@@ -1,5 +1,5 @@
 // DEEP FOREST — şafakta bir orman: on binlerce örneklenmiş ağaç, eğrelti ve ot, ağaçların arasından süzülen ışık huzmeleri,
-// vadide sis, polen ve bir kuş sürüsü. Hiçbir dış dosya yok; her şey kare numarasından türetilir. Parçalar vithree/kit içindeki forest.js'tedir.
+// vadide sis, sırtın ardından doğan güneşin vadiye uzanan ışık demetleri, polen ve bir kuş sürüsü. Hiçbir dış dosya yok; her şey kare numarasından türetilir. Parçalar vithree/kit içindeki forest.js'tedir.
 import * as THREE from 'three';
 import interBlack from '@fontsource/inter/files/inter-latin-900-normal.woff?url';
 import interBold from '@fontsource/inter/files/inter-latin-700-normal.woff?url';
@@ -9,6 +9,7 @@ import { createBand, autoScore, createForest, createFlock, fade } from 'vithree/
 const FPS = 30, SECONDS = 18;
 const CUT1 = 5.4, CUT2 = 10.4;                 // çekim sınırları (saniye): eğreltiler → huzme → yükseliş
 const SUN_AZ = 232;                            // güneşin azimutu: vadi eksenine yandan vurur
+const SUN_AIR = [8.5, 201];                    // havadan çekimde güneş: sol sırtın hemen üstünde, kadrajın içinde
 const GLADE = [-18, -31, 42, 125, SUN_AZ];     // güneşin ormana girdiği açıklık: [x, z, rx, rz, açı]
 const lerp = (a, b, t) => a + (b - a) * t;
 
@@ -46,9 +47,10 @@ export default defineComposition({
     const stage = new Stage({ renderer, width, height, bloom: { strength: 0.3, radius: 0.75, threshold: 1.0 } });
     renderer.toneMappingExposure = 0.5;
 
-    const forest = createForest({ renderer, width, height, seed: 4, clearings: [GLADE, [94, 57, 2.2, 9, SUN_AZ], [87.7, 39.7, 2.2, 5.5, SUN_AZ + 90]] }), scene = forest.scene;
+    const forest = createForest({ renderer, width, height, seed: 4, clouds: 0.55, rays: { steps: 80 }, clearings: [GLADE, [94, 57, 2.2, 9, SUN_AZ], [87.7, 39.7, 2.2, 5.5, SUN_AZ + 90]] }), scene = forest.scene;
     const camera = new THREE.PerspectiveCamera(40, aspect, 0.25, 40000);
-    const birds = createFlock({ count: 30, seed: 9, from: [-52, 80, -112], velocity: [10, 0.9, 3], spread: [40, 8, 30], size: 1.8, start: CUT2, fog: forest.uniforms });
+    // Kuşlar: ağaçların arasından havalanır, kamerayla birlikte yükselip derenin üstünden çapraz geçer.
+    const birds = createFlock({ count: 22, seed: 9, from: [95.2, 14.5, -35], velocity: [-8, 9.5, -20], spread: [34, 7, 24], size: 3.4, color: '#efe4d2', start: CUT2, fog: forest.uniforms });
     scene.add(birds);
     const ground = (x, z, up) => forest.heightAt(x, z) + up;
 
@@ -79,11 +81,17 @@ export default defineComposition({
           renderer.toneMappingExposure = 0.5; fov = 30; stage.fx.dof = { focus: 14, range: 40, max: 4 };
           opts = { sun: [7, SUN_AZ], shadow: { span: 170 }, fog: { mist: 0.013, falloff: 0.04, base: ground(x, z, 0) }, rays: { far: 260, gain: 1.8 } };
         } else {
-          // 3 · Taçların üstüne yükseliş: vadi, dere, sis ve sırtlar açılır; kuşlar geçer.
+          // 3 · Taçların üstüne yükseliş: güneş sol sırtın ardından çıkar, ışık demetleri vadiyi çapraz keser, dere kıvrımlarında sis parlar;
+          //     beyaz kuşlar koyu ormanın önünden geçer. Güneş kadrajda olduğu için diski kısılır (parlama görüntüyü yıkamasın).
           const u = (t - CUT2) / (SECONDS - CUT2), e = fade(u) * 0.7 + u * 0.3;
-          P.set(lerp(48, 80, e), ground(48, 18, 7) * (1 - e) + 118 * e, lerp(18, 34, e)); T.set(lerp(14, 30, e), lerp(16, 20, e), lerp(-110, -420, e)); roll = 0.01 * Math.sin(t * 0.5);
-          renderer.toneMappingExposure = 0.45; fov = 42; stage.fx.dof = null;
-          opts = { sun: [8.5, SUN_AZ], shadow: { span: 1100, focus: [40, 10, -260], reach: 420 }, fog: { haze: 0.0002, mist: 0.008, falloff: 0.075, base: 3, tint: [0.5, 0.4, 0.3] }, rays: { far: 2600, gain: 1.4 }, motes: 0 };
+          P.set(lerp(48, 80, e), ground(48, 18, 12) * (1 - e) + 118 * e, lerp(18, 34, e)); T.set(lerp(14, 30, e), lerp(16, 60, e), lerp(-110, -420, e)); roll = 0.01 * Math.sin(t * 0.5);
+          renderer.toneMappingExposure = 0.4; fov = 42; stage.fx.dof = null;
+          opts = {
+            sun: SUN_AIR, sunColor: '#ffb27a', sky: { rayleigh: 2.6, mie: 0.002, mieG: 0.94, disc: 0.08 }, motes: 0,
+            shadow: { span: 2800, focus: [40, 10, -900], reach: 2600 },                                  // gölge haritası huzmelerin yürüdüğü bütün vadiyi kaplar
+            fog: { haze: 0.00008, mist: 0.011, falloff: 0.1, base: 3, veil: 0.00013, veilFalloff: 0.012, veilBase: 0, patchy: 0.7, tint: [0.24, 0.29, 0.38], max: 0.8 },
+            rays: { far: 2800, gain: 4.6, forward: 0.6, haze: 0.3, shafts: 0.95, shaftWidth: 110, shaftCover: 0.3 },
+          };
         }
         camera.fov = fov; camera.updateProjectionMatrix();
         camera.position.copy(P); camera.lookAt(T); camera.rotateZ(roll);
@@ -97,7 +105,7 @@ export default defineComposition({
         const f = ctx.frame;
         title.material.opacity = smoothstep(402, 438, f) * (1 - smoothstep(508, 532, f));
         sub.material.opacity = smoothstep(424, 456, f) * (1 - smoothstep(508, 532, f)) * 0.85;
-        stage.fx.aberration = 0.0006; stage.fx.vignette = 0.55; stage.fx.grain = 0.012; stage.fx.bloom = 0.26;
+        stage.fx.aberration = 0.0006; stage.fx.vignette = 0.55; stage.fx.grain = 0.012; stage.fx.bloom = f < CUT2 * FPS ? 0.26 : 0.05;
         stage.fx.fade = Math.min(1, f / 24) * clamp((FPS * SECONDS - 2 - f) / 30);
         stage.render(ctx);
       },

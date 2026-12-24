@@ -1610,11 +1610,27 @@ export function createCity(options?: CityOptions): City;
 export type ForestClearing = readonly [x: number, z: number, rx: number, rz?: number, deg?: number];
 /** Per tree, `stride` floats: `[x, y, z, size, rot, species (0 conifer / 1 broadleaf), tone, rnd]`. The first `dynamic` trees are the inner zone. */
 export interface ForestLayout { count: number; dynamic: number; stride: 8; data: Float32Array; }
-export interface ForestFog { haze?: number; mist?: number; falloff?: number; base?: number; tint?: number | readonly [number, number, number]; max?: number; }
-export interface ForestRays { gain?: number; far?: number; steps?: number; }
+/**
+ * `haze` is uniform; `mist` hugs the ground above `base` and thins with `falloff`; `veil` is a second, taller layer (`veilFalloff`, `veilBase`)
+ * that carries shafts seen from the air. `patchy` (0…1) breaks the mist into banks. `tint` scales the horizon colour the fog takes; `max` clamps it.
+ */
+export interface ForestFog {
+  haze?: number; mist?: number; falloff?: number; base?: number; tint?: number | readonly [number, number, number]; max?: number;
+  veil?: number; veilFalloff?: number; veilBase?: number; patchy?: number;
+}
+/**
+ * `haze` weighs the uniform haze in the shafts and `forward` the glare towards the sun. `shafts` (0…1) splits the sunlight into beams
+ * `shaftWidth` metres wide that light `shaftCover` of the scene, in the air and on the ground. `steps` is fixed at creation.
+ */
+export interface ForestRays { gain?: number; far?: number; steps?: number; haze?: number; forward?: number; shafts?: number; shaftWidth?: number; shaftCover?: number; }
+/** The physical sky: Rayleigh and Mie scattering, the Mie lobe, and the brightness of the sun's disc (0…1). */
+export interface ForestSky { rayleigh?: number; mie?: number; mieG?: number; disc?: number; }
 export interface ForestUpdate {
   /** `[elevation, azimuth]` in degrees. */
   sun?: readonly [elevation: number, azimuth: number];
+  /** Overrides the colour of the sunlight and the shafts (otherwise it follows the elevation). */
+  sunColor?: THREE.ColorRepresentation | null;
+  sky?: ForestSky;
   fog?: ForestFog;
   rays?: ForestRays;
   shadow?: { span?: number; focus?: readonly [number, number, number]; reach?: number };
@@ -1625,8 +1641,12 @@ export interface ForestUpdate {
 export interface ForestOptions {
   renderer: THREE.WebGLRenderer; width: number; height: number; scene?: THREE.Scene; seed?: number;
   radius?: number; inner?: number; spacing?: number; farSpacing?: number; clearings?: readonly ForestClearing[]; segments?: number;
-  lod?: readonly [number, number, number, number]; sun?: readonly [number, number]; clouds?: number; fog?: ForestFog; rays?: ForestRays;
-  shadow?: { span?: number; size?: number; reach?: number }; wind?: readonly [number, number]; undergrowth?: number; motes?: number;
+  lod?: readonly [number, number, number, number]; sun?: readonly [number, number]; sunColor?: THREE.ColorRepresentation | null; sky?: ForestSky;
+  /** Cloud bands in the sky, 0…1. */
+  clouds?: number; fog?: ForestFog; rays?: ForestRays;
+  shadow?: { span?: number; size?: number; reach?: number }; wind?: readonly [number, number]; undergrowth?: number;
+  /** Shrubs and boulders in the meadows and along the forest edge, 0…1. */
+  scatter?: number; motes?: number;
 }
 export interface Forest {
   scene: THREE.Scene; layout: ForestLayout; uniforms: Record<string, { value: any }>;
