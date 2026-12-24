@@ -1,21 +1,20 @@
 #!/usr/bin/env node
 // Sınamaları başsız Chrome'da çalıştırır: npm test
-import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import puppeteer from 'puppeteer-core';
+import { findChrome, softwareGL, SOFTWARE_GL_ARGS } from '../cli/chrome.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const chrome = [process.env.CHROME_PATH, '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => p && existsSync(p));
-if (!chrome) throw new Error('Chrome bulunamadı. CHROME_PATH ayarlayın.');
+const chrome = findChrome();
 
 const server = await createServer({ root, logLevel: 'error', server: { port: 0, host: '127.0.0.1', hmr: false, watch: null } });
 await server.listen();
 const browser = await puppeteer.launch({
   executablePath: chrome, headless: true,
   // GPU'suz makinelerde (CI) yazılımsal GL
-  args: process.env.VITHREE_GL === 'software' ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] : [],
+  args: softwareGL() ? [...SOFTWARE_GL_ARGS, '--ignore-gpu-blocklist'] : [],
 });
 const page = await browser.newPage();
 await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/render.html?comp=hello&scale=0.25`);
