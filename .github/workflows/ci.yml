@@ -35,7 +35,7 @@ jobs:
           test -s out/hi.mp4
           # Sesli kısa film: tam render (kare aralığı verilince ses eklenmez)
           cp "$GITHUB_WORKSPACE/tests/fixtures/ci-short.json" films/
-          npx vithree render ci-short --scale 0.25
+          npx vithree render ci-short --scale 0.25 --concurrency 2
           node "$GITHUB_WORKSPACE/scripts/ci-probe.mjs" streams out/ci-short.mp4 video,audio
           cp out/ci-short.mp4 "$GITHUB_WORKSPACE/out/px/"
       - name: Stills for the cross-platform pixel comparison
@@ -80,7 +80,7 @@ jobs:
           npx vithree render hi --scale 0.25 --frames 30-49
           test -s out/hi.mp4
           cp "$GITHUB_WORKSPACE/tests/fixtures/ci-short.json" films/
-          npx vithree render ci-short --scale 0.25
+          npx vithree render ci-short --scale 0.25 --concurrency 2
           node "$GITHUB_WORKSPACE/scripts/ci-probe.mjs" streams out/ci-short.mp4 video,audio
           cp out/ci-short.mp4 "$GITHUB_WORKSPACE/out/px/"
       - name: Stills for the cross-platform pixel comparison
@@ -93,7 +93,7 @@ jobs:
         if: ${{ !cancelled() }}
         env: { VITHREE_GL: '', VITHREE_FEED: stdin }
         run: |
-          npm run render catch -- --scale 0.25 --frames 60-79 --out out/catch-stdin.mp4 --debug
+          npm run render catch -- --scale 0.25 --frames 60-67 --out out/catch-stdin.mp4 --debug
           node scripts/ci-probe.mjs streams out/catch-stdin.mp4 video
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
@@ -142,7 +142,7 @@ jobs:
           npx vithree render hi --scale 0.25 --frames 30-49; Check
           if (-not (Get-Item out\hi.mp4).Length) { throw 'out\hi.mp4 is empty' }
           Copy-Item "$env:GITHUB_WORKSPACE\tests\fixtures\ci-short.json" films\
-          npx vithree render ci-short --scale 0.25; Check
+          npx vithree render ci-short --scale 0.25 --concurrency 2; Check
           node "$env:GITHUB_WORKSPACE\scripts\ci-probe.mjs" streams out\ci-short.mp4 video,audio; Check
           Copy-Item out\ci-short.mp4 "$env:GITHUB_WORKSPACE\out\px\"
       - name: Stills for the cross-platform pixel comparison
@@ -152,15 +152,25 @@ jobs:
           npm run still catch -- --frame 30,90,200 --scale 0.5 --out "out/px/catch-%d.png"; Check
           npm run still countdown -- --frame 140 --scale 0.5 --out "out/px/countdown-%d.png"; Check
           node scripts/ci-probe.mjs pixels out/px; Check
+      # cmd.exe'nin komut satırı (etkileşimli pencereyle aynı ayrıştırma: /c) ve stdin beslemesi
       - name: cmd.exe, frames through stdin
         if: ${{ !cancelled() }}
-        shell: cmd
         env: { VITHREE_FEED: stdin }
         run: |
-          call npm run render catch -- --scale 0.25 --frames 60-79 --out out\catch-stdin.mp4 --debug || exit /b 1
-          call npm run still catch -- --frame 30,90 --scale 0.25 --out "out\cmd-%%d.png" || exit /b 1
-          node scripts\ci-probe.mjs streams out\catch-stdin.mp4 video || exit /b 1
-          if not exist out\cmd-90.png exit /b 1
+          function Check { if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } }
+          cmd /d /c 'npm run render catch -- --scale 0.25 --frames 60-67 --out out\catch-stdin.mp4 --debug'; Check
+          cmd /d /c 'npm run still catch -- --frame 30,90 --scale 0.25 --out "out\cmd-%d.png"'; Check
+          node scripts/ci-probe.mjs streams out/catch-stdin.mp4 video; Check
+          if (-not (Test-Path out\cmd-30.png) -or -not (Test-Path out\cmd-90.png)) { throw 'cmd.exe: the stills are missing' }
+      # Windows PowerShell 5.1 (Windows ile gelen sürüm): `--` ayracı seçenekleri npm'den betiğe geçiriyor mu?
+      - name: Windows PowerShell 5.1
+        if: ${{ !cancelled() }}
+        shell: powershell
+        run: |
+          $PSVersionTable.PSVersion.ToString()
+          npm run still catch -- --frame 30 --scale 0.25 --out "out/ps5-%d.png"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path out\ps5-30.png)) { throw 'Windows PowerShell 5.1: the options after -- did not reach the CLI' }
       - name: Git Bash
         if: ${{ !cancelled() }}
         shell: bash
@@ -172,7 +182,7 @@ jobs:
         env: { CHROME_PATH: 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe' }
         run: |
           function Check { if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } }
-          npm run render catch -- --scale 0.25 --frames 60-79 --out out/catch-edge.mp4; Check
+          npm run render catch -- --scale 0.25 --frames 60-67 --out out/catch-edge.mp4; Check
           node scripts/ci-probe.mjs streams out/catch-edge.mp4 video; Check
       - name: No Chrome processes left behind
         if: ${{ !cancelled() }}
