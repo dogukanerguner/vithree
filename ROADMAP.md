@@ -43,7 +43,7 @@ vithree is built in three layers. Each one is usable alone, and each higher laye
 **Engine**
 - npm package and `npm create vithree`; TypeScript types.
 - WebGPU / TSL renderer path; motion blur by sub-frame accumulation; alpha output (ProRes 4444, WebM).
-- Distributed rendering (frames are independent, so this is a scheduling problem) and a GitHub Action.
+- Distributed rendering (frames are independent, so this is a scheduling problem) (a Render workflow for GitHub Actions exists).
 - Verified Windows rendering and Linux with a GPU (software GL works today, slowly); faster readback under software GL.
 
 **Studio**

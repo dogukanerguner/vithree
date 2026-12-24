@@ -361,6 +361,12 @@ vithree still  <composition> --frame 0,60,120 --out "out/frame-%d.png"
 npm test                     # seek-accuracy and determinism checks in headless Chrome
 ```
 
+## Render in the cloud
+
+No Node, ffmpeg or Chrome at hand? Fork the repo, edit or add `films/<id>.json` in the browser, then open
+**Actions → Render → Run workflow** and type the film's id. The mp4 is attached to the run. Pull requests that
+change a film get a half-size draft the same way. (GitHub's runners have no GPU, so this is slower than a laptop.)
+
 ## Documentation
 
 - [Getting started](docs/getting-started.md) — your first composition, the studio, rendering

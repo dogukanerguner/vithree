@@ -1,0 +1,51 @@
+name: Render
+# Render a film in the cloud: Actions → Render → Run workflow. The mp4 is attached to the run as an artifact.
+# In a fork this needs nothing installed on your machine: edit films/<id>.json in the browser, then run this.
+# Pull requests that add or change films/*.json get a half-size draft of each one.
+on:
+  workflow_dispatch:
+    inputs:
+      film: { description: 'Composition id (a file in films/, templates/ or src/compositions/)', required: true, default: catch }
+      scale: { description: 'Size factor: 1 = full size, 0.5 = quick draft', required: false, default: '1' }
+      frames: { description: 'Optional frame range, for example 0-149', required: false, default: '' }
+  pull_request:
+    paths: ['films/*.json']
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env: { CHROME_PATH: /usr/bin/google-chrome, VITHREE_GL: software }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends ffmpeg
+        timeout-minutes: 6
+      - run: npm ci
+      - name: Render the requested film
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          FILM: ${{ inputs.film }}
+          SCALE: ${{ inputs.scale }}
+          FRAMES: ${{ inputs.frames }}
+        run: |
+          case "$FILM" in *[!A-Za-z0-9._-]*|'') echo "Film id may only contain letters, digits, dot, dash and underscore"; exit 1;; esac
+          case "$SCALE" in *[!0-9.]*|'') echo "scale must be a number"; exit 1;; esac
+          case "$FRAMES" in *[!0-9-]*) echo "frames must look like 0-149"; exit 1;; esac
+          npm run info "$FILM"
+          if [ -n "$FRAMES" ]; then npm run render "$FILM" -- --scale "$SCALE" --frames "$FRAMES"; else npm run render "$FILM" -- --scale "$SCALE"; fi
+      - name: Render drafts of the films this pull request changes
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git diff --name-only --diff-filter=AM "$BASE" HEAD -- 'films/*.json' | head -n 4 | while read -r f; do
+            id=$(basename "$f" .json)
+            case "$id" in *[!A-Za-z0-9._-]*) echo "skipping $f"; continue;; esac
+            npm run info "$id" && npm run render "$id" -- --scale 0.5
+          done
+      - uses: actions/upload-artifact@v4
+        with: { name: films, path: out/*.mp4, if-no-files-found: warn }
