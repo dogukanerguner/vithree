@@ -383,15 +383,16 @@ export interface TextOptions {
   hud?: boolean;
   /**
    * Draw the text with the software rasteriser, so the same frame has the same pixels on every page load
-   * (a GPU-accelerated canvas can move text edges by ±1). The anti-aliasing differs slightly from the default.
-   * `promo()` sets it for all of its text. Default `false`.
+   * (a GPU-accelerated canvas draws large glyphs as GPU paths, and their edges move by ±1-2 from load to load).
+   * Default `true`; `false` is the GPU canvas and is not bit-stable.
    */
   stable?: boolean;
 }
 
 /**
- * The 2D context of a canvas. With `stable: true` it is created with `willReadFrequently` (software rasterisation):
- * what is drawn has the same pixels on every page load. Only the first `getContext` call of a canvas decides this.
+ * The 2D context of a canvas. With `stable: true` (the default) it is created with `willReadFrequently` (software
+ * rasterisation): what is drawn has the same pixels on every page load. Only the first `getContext` call of a canvas
+ * decides this. Use it for every canvas that carries text into a render.
  */
 export function context2d(canvas: HTMLCanvasElement, stable?: boolean): CanvasRenderingContext2D;
 

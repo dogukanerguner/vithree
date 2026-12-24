@@ -11,7 +11,28 @@ export function run() {
   const fail = (o) => { try { promo({ ...base, ...o }); return ''; } catch (e) { return e.message; } };
   const vocab = [fail({ music: 'jazz' }), fail({ music: { style: 'jazz', bpm: 100 } }), fail({ music: { file: 'no-such-track.mp3' } }), fail({ shapeStyle: { family: 'cubes' } }), fail({ shapeStyle: { finish: 'chrome' } }), fail({ format: 'tall' })];
   const fine = [fail({ music: 'gentle' }), fail({ music: false }), fail({ music: { style: 'tense', bpm: 100 } }), fail({ shapeStyle: { family: 'soft', finish: 'matte' } }), fail({ design: 'neon' }), fail({ brand: { name: 'X', typeface: 'not-a-face' } })];
+  // Yeni şablonlar: kutu açılışı, karşılaştırma, fiyat düşüşü. Her biri her formatta derlenir; zamanlamaları vuruşa oturur.
+  const ad = { id: 'n', brand: { name: 'X' }, music: { bpm: 120 }, cta: { title: 'Go', button: 'Buy' } }, rows = [{ label: 'A' }, { label: 'B', us: '5 min', them: '5 days' }, { label: 'C', them: true }];
+  const mk = (o) => promo({ ...ad, ...o }), errOf = (o, n = 60) => { try { mk(o); return ''; } catch (e) { return e.message.slice(0, n); } }, onBeat = (v) => Math.abs(v / 0.5 - Math.round(v / 0.5)) < 1e-9;
+  const ub = mk({ template: 'unboxing', product: { kind: 'watch' }, headline: 'ONE', features: [{ title: 'A', callout: 'Here', at: [0.5, 0.3] }, { title: 'B' }] });
+  const vs = mk({ template: 'comparison', headline: 'Us vs them', them: 'Others Inc', rows, claim: 'We win' }), pd = mk({ template: 'price-drop', product: { kind: 'speaker' }, was: '$1,299.00', now: '$999', timer: '11:59:59' });
+  const U = ub.promo.blocks[0], V = vs.promo.blocks[0], P = pd.promo.blocks[0];
+  const unknownPattern = fail({ brand: { name: 'X', pattern: 'nope' } });
+  const news = {
+    types: [ub, vs, pd].map((c) => c.promo.blocks.map((x) => x.type).join()),
+    formats: Object.keys(FORMATS).every((format) => [mk({ template: 'unboxing', product: {}, format }), mk({ template: 'comparison', rows, format }), mk({ template: 'price-drop', was: 9, now: 5, format })].every((c) => c.durationInFrames > 0)),
+    unbox: [onBeat(U.open), U.t1 - U.t0 >= U.open + 2.4, ub.promo.blocks[1].at, ub.promo.blocks[1].kicker],
+    versus: [V.rows.map((r) => [r.us, r.them]), V.usName, V.themName, onBeat(V.lead) && onBeat(V.per), V.win === V.lead + 3 * V.per, V.t1 - V.t0 > V.win],
+    price: [P.badge, onBeat(P.strike) && onBeat(P.roll) && onBeat(P.land), P.strike < P.roll && P.roll < P.land && P.land < P.t1 - P.t0, mk({ template: 'price-drop', was: '79,90 €', now: '59,90 €' }).promo.blocks[0].badge, mk({ template: 'price-drop', was: 5, now: 9 }).promo.blocks[0].badge, mk({ template: 'price-drop', was: 9, now: 5, badge: 'SAVE 4' }).promo.blocks[0].badge],
+    errors: [errOf({ template: 'unboxing', headline: 'X' }), errOf({ template: 'unboxing', product: {}, box: 'red' }, 40), errOf({ template: 'comparison', rows: [{ label: 'A' }] }, 40), errOf({ template: 'comparison', rows: [{ label: 'A' }, { us: true }] }, 46), errOf({ template: 'comparison', rows: [{ label: 'A' }, { label: 'B', them: 3 }] }, 46),
+      errOf({ template: 'price-drop', was: '$9' }, 44), errOf({ template: 'price-drop', was: '$9', now: '$5', timer: 'soon' }, 40), errOf({ scenes: [{ type: 'feature', title: 'A', callout: 'x' }] }, 50), errOf({ scenes: [{ type: 'feature', title: 'A', callout: 'x', at: [2, 0] }], product: {} }, 40), errOf({ scenes: [{ type: 'unbox' }, { type: 'boom' }], product: {} }, 38)],
+    // Geç kalan hatalar artık derlemede: bilinmeyen desen, eksik logo ve karşılaştırma görseli.
+    late: [unknownPattern.slice(0, 52), unknownPattern.includes('known:') && unknownPattern.includes('memphis'), fail({ brand: { name: 'X', pattern: 'hero:nope' } }).slice(0, 44), fail({ brand: { name: 'X', pattern: 'weave:x' } }).slice(0, 38), fail({ brand: { name: 'X', pattern: 'icon:star,not-an-icon' } }).slice(0, 36), fail({ brand: { name: 'X', pattern: true } }).slice(0, 38),
+      fail({ brand: { name: 'X', logo: 'no-logo.svg' } }), fail({ brand: 7 }).slice(0, 30), errOf({ template: 'before-after', before: { title: 'a', image: 'nope-a.png' }, after: { title: 'b', image: 'nope-b.png' } }, 50)],
+    patternsFine: [fail({ brand: { name: 'X', pattern: 'memphis' } }), fail({ brand: { name: 'X', pattern: 'hero:topography' } }), fail({ brand: { name: 'X', pattern: 4821 } }), fail({ brand: { name: 'X', pattern: { use: 'icon:star,heart', amount: 0.2 } } }), fail({ brand: { name: 'X', pattern: false } }), fail({ brand: 'sprout' })],
+  };
   return {
+    news,
     types: b.map((x) => x.type),
     onBeat: b.every((x) => Math.abs((x.t1 - x.t0) / 0.5 - Math.round((x.t1 - x.t0) / 0.5)) < 1e-9),
     contiguous: b.every((x, i) => i === 0 || x.t0 === b[i - 1].t1),

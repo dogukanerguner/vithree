@@ -35,10 +35,10 @@ const TIMES = ['day', 'dusk', 'night', 'dawn'];
 const HORIZONS = ['hills', 'mountains', 'dunes', 'mesas', 'none'];
 const WEATHER = ['rain', 'snow', 'leaves', 'petals'];
 const SET_PROPS = ['tree', 'rock', 'mushroom', 'flower', 'bush'];
-const TEMPLATES = ['product-launch', 'reel', 'app-promo', 'testimonial', 'event', 'sale', 'countdown', 'before-after', 'logo-sting', 'carousel', 'feature-tour'];
-const SCENE_TYPES = ['hero', 'feature', 'text', 'stat', 'quote', 'cta', 'countdown', 'compare', 'logo', 'slide', 'step'];
+const TEMPLATES = ['product-launch', 'reel', 'app-promo', 'testimonial', 'event', 'sale', 'countdown', 'before-after', 'logo-sting', 'carousel', 'feature-tour', 'unboxing', 'comparison', 'price-drop'];
+const SCENE_TYPES = ['hero', 'feature', 'text', 'stat', 'quote', 'cta', 'countdown', 'compare', 'logo', 'slide', 'step', 'unbox', 'versus', 'price'];
 const FORMATS = ['wide', 'square', 'portrait', 'reel', 'story'];
-const PRODUCTS = ['can', 'bottle', 'box', 'phone', 'image', 'video', 'model'];
+const PRODUCTS = ['can', 'bottle', 'box', 'phone', 'watch', 'speaker', 'image', 'video', 'model'];
 const SHAPE_FAMILY = ['mixed', 'balls', 'rings', 'gems', 'soft', 'blocks', 'sharp', 'loops', 'toys'];
 const SHAPE_FINISH = ['glossy', 'matte', 'metal', 'candy'];
 
@@ -529,6 +529,22 @@ const stepFields = {
   video: str('This step\'s phone screen: a video in films/assets/.'), image: str('This step\'s phone screen: an image in films/assets/.'), loop: mediaFields.loop,
   for: null,
 };
+const calloutFields = { callout: str('A short label that points at the product (needs a product).'), at: { ...stepFields.at, description: 'Where the callout points: [x, y] on the product, 0…1, [0, 0] is its top-left corner (default [0.5, 0.36]).' }, side: { enum: ['left', 'right'], description: 'Which side of the product the callout label sits on (default: left when the product stands beside the text, else right).' } };
+const boxField = {
+  type: 'object', description: 'unboxing / unbox scene: the box the product comes out of.',
+  properties: { color: color('The base of the box (default off-white).'), lid: color('The lid (default: the accent colour).'), accent: color('The small rule on the front (default: the brand accent).'), ink: color('Colour of the printed name.'), label: str('The name printed on the lid and the front (default: brand.name).'), sub: str('A small line under the name on the lid.') },
+  additionalProperties: false,
+};
+const vsSide = (who, d) => ({ description: `comparison / versus scene: the name of ${who} column (default ${d}). A string, or { "name": … }.`, oneOf: [{ type: 'string' }, { type: 'object', properties: { name: str() }, additionalProperties: false }] });
+const vsCell = (d) => ({ type: ['boolean', 'string'], description: `true is a tick, false a cross, a short text ("2 days", "$0") is shown as written (default ${d}).` });
+const vsRows = { type: 'array', minItems: 2, maxItems: 6, description: 'comparison / versus scene: the rows, 2 to 6. Each appears on the beat: our mark first, then theirs.', items: { type: 'object', required: ['label'], properties: { label: str('What is compared, e.g. "Free delivery".'), us: vsCell('true'), them: vsCell('false') }, additionalProperties: false } };
+const priceFields = {
+  was: { type: ['string', 'number'], description: 'price-drop / price scene: the old price, e.g. "$129". It is struck through.' },
+  now: { type: ['string', 'number'], description: 'price-drop / price scene: the new price, e.g. "$79". Its digits roll down and land on a beat.' },
+  badge: { type: ['string', 'boolean'], description: 'price-drop / price scene: the sticker on the product. Default: the saving worked out from the two prices ("-39%"); false for none.' },
+  ends: str('price-drop / price scene: a pill under the price, e.g. "Ends Sunday". With `timer` it is the words before the clock (default "Ends in").'),
+  timer: { type: 'string', pattern: '^\\d{1,2}(:[0-5]\\d){1,2}$', description: 'price-drop / price scene: a clock that counts down in real time, e.g. "11:59:59" or "09:59".' },
+};
 for (const o of [slideFields, stepFields]) { if ('title' in o) o.title = sceneFields.title; if ('screen' in o) o.screen = sceneFields.screen; o.for = sceneFields.for; }
 const promoScene = {
   type: 'object', required: ['type'],
@@ -536,18 +552,22 @@ const promoScene = {
     type: { enum: SCENE_TYPES },
     ...sceneFields,
     count: { ...count, description: 'countdown scene: 3 counts 3, 2, 1; a list is shown as written.' },
-    every: num('countdown scene: seconds per number (default 1); rounded to whole beats.'),
+    every: num('countdown scene: seconds per number (default 1). versus scene: seconds per row (default two beats). Rounded to whole beats.'),
     before: { $ref: '#/$defs/before' },
     after: { $ref: '#/$defs/after' },
-    at: { description: 'compare scene: where in the scene the wipe starts, 0…1 (default 0.5); snapped to a beat. step scene: where the callout points, [x, y] on the phone screen, 0…1 from the top-left corner.', oneOf: [{ type: 'number', minimum: 0, maximum: 1 }, stepFields.at] },
+    at: { description: 'compare scene: where in the scene the wipe starts, 0…1 (default 0.5); snapped to a beat. step, feature scene: where the callout points, [x, y] on the phone screen or the product, 0…1 from the top-left corner.', oneOf: [{ type: 'number', minimum: 0, maximum: 1 }, stepFields.at] },
     caption: slideFields.caption,
     image: str('slide scene: a picture in films/assets/. step scene: this step\'s phone screen.'),
     video: str('slide scene: a video in films/assets/. step scene: this step\'s phone screen.'),
     loop: mediaFields.loop, cutout: mediaFields.cutout, shadow: mediaFields.shadow, glow: mediaFields.glow,
     product: slideFields.product,
-    callout: stepFields.callout,
-    side: stepFields.side,
+    callout: { ...stepFields.callout, description: 'step scene: a short label that points at a place on the phone screen. feature scene: a label that points at the product.' },
+    side: { enum: ['left', 'right'], description: 'step, feature: which side of the product the callout label sits on.' },
     logo: str('logo scene: an image in films/assets/ (default brand.logo).'),
+    box: boxField,
+    us: vsSide('our', 'brand.name'), them: vsSide('the other', '"Others"'), rows: vsRows,
+    claim: str('versus scene: replaces the heading when the winning column lifts forward.'),
+    ...priceFields,
   },
   additionalProperties: false,
 };
@@ -630,12 +650,12 @@ const promo = {
     },
     peak: num('The finished mix is scaled so that its loudest sample reaches this level, 0…1 (default 0.75).'),
     sfxLevel: num('Volume of the sound effects (default 0.4).'),
-    headline: { ...text, description: 'The main title. A list is shown line by line where the template opens on a text scene. sale shows it as the line under the figure; reel uses it when there is no hook; in testimonial, before-after, carousel and feature-tour it is optional and adds an opening scene.' },
-    tagline: str('product-launch, app-promo, event, countdown, logo-sting, feature-tour: the line under the headline.'),
-    kicker: str('reel, testimonial, sale, countdown, before-after, carousel: small heading above. feature-tour: the word before the step number (default "Step").'),
+    headline: { ...text, description: 'The main title. A list is shown line by line where the template opens on a text scene. sale shows it as the line under the figure; reel uses it when there is no hook; in testimonial, before-after, carousel and feature-tour it is optional and adds an opening scene; unboxing shows it when the lid opens; comparison shows it beside the table; price-drop shows it above the prices.' },
+    tagline: str('product-launch, app-promo, event, countdown, logo-sting, feature-tour, unboxing: the line under the headline.'),
+    kicker: str('reel, testimonial, sale, countdown, before-after, carousel, comparison, price-drop: small heading above. feature-tour: the word before the step number (default "Step"). unboxing: the words shown before the box opens (default "Just landed").'),
     hook: { ...text, description: 'reel: the opening lines.' },
     points: { type: 'array', description: 'reel: one scene each.', items: item() },
-    features: { type: 'array', description: 'product-launch, app-promo: one scene each.', items: item({ screen: sceneFields.screen }) },
+    features: { type: 'array', description: 'product-launch, app-promo, unboxing: one scene each. With a `callout`, a label points at the product.', items: item({ screen: sceneFields.screen, ...calloutFields }) },
     quotes: { type: 'array', description: 'testimonial: one scene each.', items: { type: 'object', properties: { quote: str(), author: str(), role: str(), stars: sceneFields.stars, kicker: str(), for: sceneFields.for }, additionalProperties: false } },
     cta: { type: 'object', description: 'The closing call to action.', properties: { kicker: str(), title: sceneFields.title, body: str(), button: str(), handle: sceneFields.handle, screen: sceneFields.screen, for: sceneFields.for }, additionalProperties: false },
     discount: { type: ['string', 'number'], description: 'sale: the big figure, e.g. "-40%".' },
@@ -646,10 +666,14 @@ const promo = {
     lineupTitle: str('event: heading of the line-up scene (default "Line-up").'),
     count: { ...count, description: 'countdown: 3 counts 3, 2, 1. A list is shown as written: ["3", "2", "1", "GO"]; one value (["3"] with label "days left") holds still.' },
     label: str('countdown: a line under the number, e.g. "days to go".'),
-    every: num('countdown: seconds per number (default 1). carousel: seconds per page (default 2.8). feature-tour: seconds per step (default 3.4). Rounded to whole beats.'),
+    every: num('countdown: seconds per number (default 1). carousel: seconds per page (default 2.8). feature-tour: seconds per step (default 3.4). comparison: seconds per row (default two beats). Rounded to whole beats.'),
     items: { type: 'array', minItems: 2, maxItems: 8, description: 'carousel: the pages, 2 to 8. Each has an image, a video or a product, or only text.', items: { type: 'object', properties: slideFields, additionalProperties: false } },
     steps: { type: 'array', minItems: 2, maxItems: 6, description: 'feature-tour: the steps, 2 to 6. Each needs a title or a callout. Step n shows phone screen n unless it names or carries its own.', items: { type: 'object', properties: stepFields, additionalProperties: false } },
     pager: { type: 'boolean', description: 'carousel, feature-tour: false hides the page dots / step bar.' },
+    box: boxField,
+    us: vsSide('our', 'brand.name'), them: vsSide('the other', '"Others"'), rows: vsRows,
+    claim: str('comparison: the line that replaces the headline when the winning column lifts forward, e.g. "Five out of five."'),
+    ...priceFields,
     before: { $ref: '#/$defs/before' },
     after: { $ref: '#/$defs/after' },
     for: num('logo-sting: length in seconds (default 3.2); rounded to whole beats.'),

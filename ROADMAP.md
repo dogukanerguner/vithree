@@ -22,8 +22,8 @@ vithree is built in three layers. Each one is usable alone, and each higher laye
 - A `vithree write "<idea>"` command that asks a language model for a screenplay and validates it against the schema.
 
 **Promo**
-- More templates: unboxing, comparison table, price drop. (Carousel, feature tour, video on any screen, cut-out photos and brand kits exist.)
-- Bit-stable canvas text across page loads for ads (films are already bit-identical on remount).
+- More templates. (Carousel, feature tour, unboxing, comparison, price drop, video on any screen, cut-out photos and brand kits exist.)
+- Hand-drawn canvases in older code compositions still use the GPU canvas; kit text is software-rasterised and bit-identical across page loads.
 - Brand kits (colours, fonts, logo) shared across videos.
 
 **Characters**

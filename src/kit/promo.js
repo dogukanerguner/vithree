@@ -6,7 +6,8 @@
 //           headline: 'MANGO FIZZ', tagline: 'Sparkling. Real fruit. Zero sugar.',
 //           features: [{ title: 'Real mango', body: 'Pressed, not flavoured.' }], cta: { title: 'Try it today', button: 'Shop now' } })
 //
-// Şablon, içerikten bir "blok" listesi üretir (hero, feature, text, stat, quote, cta, countdown, compare, logo, slide, step).
+// Şablon, içerikten bir "blok" listesi üretir (hero, feature, text, stat, quote, cta, countdown, compare, logo, slide, step,
+// unbox, versus, price).
 // `scenes` ile bloklar elle de yazılabilir.
 // Aynı içerik her formatta (wide 16:9, square 1:1, portrait 4:5, reel/story 9:16) yeniden yerleşir.
 import interBlack from '@fontsource/inter/files/inter-latin-900-normal.woff?url';
@@ -17,7 +18,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { defineComposition, Stage, loadFont, createOverlay, textLetters, textPlane, context2d, loadAudio, spring, clamp, lerp, smoothstep, Easing, mulberry32, beatPulse } from 'vithree';
 import { createProduct, PRODUCT_KINDS } from './products.js';
 import { createBand, autoScore, MUSIC_STYLES } from './sound.js';
-import { createPattern, patternsReady } from './patterns.js';
+import { createPattern, patternsReady, PATTERN_FAMILIES } from './patterns.js';
 import { palette as getPalette, mix, contrast, luma } from './palettes.js';
 import { typeface, loadTypeface } from './typefaces.js';
 
@@ -30,8 +31,8 @@ const asset = (name) => { const u = /^(https?:|\/|data:)/.test(name) ? name : by
 // Marka kitleri: films/brands/<ad>.json. "brand": "acme" ile anılır; birkaç reklam aynı markayı paylaşır.
 const BRANDS = { ...import.meta.glob('@project/films/brands/*.json', { eager: true, import: 'default' }), ...import.meta.glob('../../films/brands/*.json', { eager: true, import: 'default' }) };
 export const FORMATS = { wide: [1920, 1080], square: [1080, 1080], portrait: [1080, 1350], reel: [1080, 1920], story: [1080, 1920] };
-const DUR = { quote: 3.6, hero: 3.2, feature: 2.8, text: 2.4, stat: 2.8, cta: 3.4, compare: 5, logo: 3.2, slide: 2.8, step: 3.4 };
-const SCENE_TYPES = ['hero', 'feature', 'text', 'stat', 'quote', 'cta', 'countdown', 'compare', 'logo', 'slide', 'step'];
+const DUR = { quote: 3.6, hero: 3.2, feature: 2.8, text: 2.4, stat: 2.8, cta: 3.4, compare: 5, logo: 3.2, slide: 2.8, step: 3.4, unbox: 4.6, price: 5.6 };
+const SCENE_TYPES = ['hero', 'feature', 'text', 'stat', 'quote', 'cta', 'countdown', 'compare', 'logo', 'slide', 'step', 'unbox', 'versus', 'price'];
 // Süs şekilleri: aile → geometri adları, yüzey → malzeme ayarları. Bilinmeyen ad derlemede hata verir.
 const FAMILY = { mixed: ['ball', 'ring', 'gem', 'pill', 'knot'], balls: ['ball'], rings: ['ring', 'thin', 'ring'], gems: ['gem', 'octa', 'star'], soft: ['ball', 'pill', 'disc'], blocks: ['cube', 'bar', 'disc'], sharp: ['cone', 'octa', 'bar'], loops: ['thin', 'knot', 'ring'], toys: ['cube', 'ball', 'cone', 'ring'] };
 const FINISH = { glossy: { roughness: 0.25, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.15 }, matte: { roughness: 0.9, metalness: 0 }, metal: { roughness: 0.28, metalness: 0.9 }, candy: { roughness: 0.1, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.05, transmission: 0.35, thickness: 0.6 } };
@@ -40,6 +41,21 @@ const SWIPE = 0.5; // karusel sayfasının kayarak değişme süresi (sn)
 const CALL = 0.8; // tur adımında etiketin belirmesi: telefon dönüşünü bitirdikten sonra (sn)
 const list = (v, name, tpl, min, max, like) => { if (!Array.isArray(v) || v.length < min || v.length > max) throw new Error(`Promo: ${tpl} needs "${name}": a list of ${min} to ${max} entries like ${like}`); return v; };
 const io = (u) => Easing.inOutCubic(clamp(u));
+const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+// "$1,299.00" → 1299, "79,90 €" → 79.9: son ayraç, ardından bir ya da iki rakam geliyorsa ondalıktır.
+const amount = (v) => { const m = String(v).replace(/[^\d.,]/g, '').match(/^(.*?)(?:[.,](\d{1,2}))?$/); return m && /\d/.test(m[0]) ? parseFloat(`${m[1].replace(/[.,]/g, '') || 0}.${m[2] ?? 0}`) : NaN; };
+// brand.pattern derlemede denetlenir (kurulumu beklemeden): ad, 'aile:ad', sayı (tohum) ya da { use, … }.
+function checkPattern(v) {
+  const use = isObj(v) ? v.use ?? v.seed ?? 0 : v, makers = PATTERN_FAMILIES.make;
+  if (typeof use === 'number' || (typeof use === 'string' && (/^\d+$/.test(use) || use.startsWith('random')))) return;
+  if (typeof use !== 'string' || !use) throw new Error(`Promo: brand.pattern must be a pattern name, a number, false or an object like { "use": "memphis", "amount": 0.2 }, got ${JSON.stringify(v)}`);
+  const [family, ...rest] = use.split(':'), name = rest.join(':'), icons = (l) => l.split(',').map((k) => k.trim());
+  if (!rest.length) {
+    if (!makers.includes(use) && !PATTERN_FAMILIES.hero.includes(use) && !PATTERN_FAMILIES.geo.includes(use) && !icons(use).every((k) => PATTERN_FAMILIES.icon.includes(k))) throw new Error(`Promo: unknown brand.pattern "${use}" (known: ${makers.join(', ')}; or "hero:<name>", "geo:<name>", "icon:<phosphor-icon>", or a number)`);
+  } else if (!PATTERN_FAMILIES[family]) throw new Error(`Promo: unknown pattern family "${family}" in brand.pattern "${use}" (known: ${Object.keys(PATTERN_FAMILIES).join(', ')})`);
+  else if (family === 'icon') { const bad = icons(name).find((k) => !PATTERN_FAMILIES.icon.includes(k)); if (bad != null) throw new Error(`Promo: unknown icon "${bad}" in brand.pattern "${use}" (any Phosphor icon name, e.g. star, heart, leaf, lightning, paw-print)`); }
+  else if (!PATTERN_FAMILIES[family].includes(name)) throw new Error(`Promo: unknown brand.pattern "${use}" (known ${family} patterns: ${PATTERN_FAMILIES[family].join(', ')})`);
+}
 
 /** Şablonlar: içerik → blok listesi. */
 export const TEMPLATES = {
@@ -110,6 +126,22 @@ export const TEMPLATES = {
       { type: 'cta', screen: steps.at(-1).screen ?? steps.length - 1, ...s.cta },
     ];
   },
+  // Kutu açılışı: kutu düşer, kapak açılır, ürün ışık ve konfetiyle çıkar → ürünü gösteren etiketli özellikler → çağrı.
+  unboxing: (s) => [
+    { type: 'unbox', kicker: s.kicker ?? 'Just landed', title: s.headline ?? s.brand?.name, tagline: s.tagline, box: s.box },
+    ...(s.features ?? []).map((f, i) => ({ type: 'feature', kicker: String(i + 1).padStart(2, '0'), ...f })),
+    { type: 'cta', ...s.cta },
+  ],
+  // Karşılaştırma ("biz ve ötekiler"): satırlar vuruşla ✓ / ✕ alır, kazanan sütun öne çıkar → sav → çağrı.
+  comparison: (s) => [
+    { type: 'versus', kicker: s.kicker, title: s.headline, us: s.us, them: s.them, rows: list(s.rows, 'rows', 'comparison', 2, 6, '{ "label": "Free delivery", "us": true, "them": false }'), claim: s.claim, every: s.every },
+    { type: 'cta', ...s.cta },
+  ],
+  // Fiyat düşüşü: eski fiyatın üstü çizilir, rakamlar yeni fiyata döner ve yerine oturur; rozet ve bitiş etiketi → çağrı.
+  'price-drop': (s) => [
+    { type: 'price', kicker: s.kicker, title: s.headline, was: s.was, now: s.now, badge: s.badge, ends: s.ends, timer: s.timer },
+    { type: 'cta', ...s.cta },
+  ],
 };
 
 /** "brand": "acme" ya da { "kit": "acme", … } → films/brands/acme.json ile birleştirilir; reklamda yazılan alan kazanır. */
@@ -147,6 +179,8 @@ function layout(type, a, has) {
   const tall = a < 0.9, side = a > 1.25 && has;
   if (type === 'hero') return { product: { sx: 0, sy: tall ? -0.02 : -0.08, size: tall ? 0.4 : a > 1.25 ? 0.56 : 0.48 },
     title: { x: 0, y: tall ? 0.6 : 0.62, size: 0.25, align: 'center', maxW: a * 1.76 }, tagline: { x: 0, y: tall ? -0.6 : -0.78, size: tall ? 0.062 : 0.072, align: 'center', maxW: a * 1.7 } };
+  // Kutu açılışı: başlık ve slogan üstte, ürün ortada; kutu aşağıda kalır (bkz. buildUnbox).
+  if (type === 'unbox') { const ty = tall ? 0.63 : 0.67; return { product: { sx: 0, sy: tall ? -0.02 : -0.1, size: tall ? 0.36 : a > 1.25 ? 0.44 : 0.4 }, title: { x: 0, y: ty, size: 0.2, align: 'center', maxW: a * 1.7 }, tagline: { x: 0, y: ty - 0.135, size: tall ? 0.058 : 0.064, align: 'center', maxW: a * 1.7 } }; }
   // Logo jeneriği: ürün varsa üstte 3B amblem olur, yazılar altına dizilir.
   if (type === 'logo' && has) return { product: { sx: 0, sy: 0.36, size: 0.3 }, col: { x: 0, align: 'center', maxW: a * 1.6, mode: 'top', y: -0.02 } };
   // Tur adımı: telefon büyük durur; dikey formatlarda etikete yer açmak için biraz yana kayar.
@@ -192,6 +226,14 @@ const wrapText = (text, max) => {
   return out;
 };
 
+// Dengeli sarma: en çok `lines` satır (sığmıyorsa satırlar uzar), satırlar olabildiğince eşit uzunlukta; tek sözcük son satırda kalmaz.
+const balance = (text, max, lines = 9) => {
+  let out = wrapText(text, max);
+  for (let m = max + 1; out.length > lines && m < 240; m++) out = wrapText(text, m);
+  for (let k = Math.max(...out.map((l) => l.length), 0) - 1; out.length > 1 && k > 2; k--) { const t = wrapText(text, k); if (t.length !== out.length) break; out = t; }
+  return out;
+};
+
 /** Reklam için tek tohumdan görünüm: renkler, fon deseni, şekil ailesi ve yüzeyi. */
 export function promoDesign(seed) {
   const n = typeof seed === 'number' ? seed : [...String(seed)].reduce((h, ch) => Math.imul(h ^ ch.codePointAt(0), 16777619), 2166136261) >>> 0, R = mulberry32(n * 48271 + 11), pick = (l) => l[Math.floor(R() * l.length)];
@@ -214,7 +256,9 @@ export function promo(spec) {
   const [width, height] = spec.size ?? FORMATS[spec.format ?? 'wide'] ?? FORMATS.wide, fps = spec.fps ?? 30, aspect = width / height;
   const make = spec.scenes ? () => spec.scenes : TEMPLATES[spec.template ?? 'product-launch'];
   if (!make) throw new Error(`Promo: unknown template "${spec.template}" (known: ${Object.keys(TEMPLATES).join(', ')})`);
-  (spec.scenes ?? []).forEach((sc, i) => { if (!SCENE_TYPES.includes(sc.type)) throw new Error(`Promo, scene ${i + 1}: unknown type "${sc.type}" (known: ${SCENE_TYPES.join(', ')})`); });
+  if (spec.brand != null && !isObj(spec.brand)) throw new Error(`Promo: "brand" must be an object or the name of a kit in films/brands/, got ${JSON.stringify(spec.brand)}`);
+  if (spec.brand?.pattern != null && spec.brand.pattern !== false) checkPattern(spec.brand.pattern);
+  if (spec.brand?.colors != null && !isObj(spec.brand.colors)) throw new Error(`Promo: brand.colors must be an object like { "bg": ["#1b1140", "#3b1d8f"], "accent": "#ffd23f" }, got ${JSON.stringify(spec.brand.colors)}`);
   const music = spec.music === false ? null : typeof spec.music === 'string' ? { style: spec.music } : spec.music ?? { style: 'upbeat' };
   // Müzik erkenden denetlenir: bilinmeyen tarz sessizce varsayılana düşmesin, eksik dosya render'ı beklemesin.
   if (music?.file != null) { if (typeof music.file !== 'string' || !byTail(MUSIC_FILES, `/films/music/${music.file}`)) throw new Error(`Promo: films/music/${music.file} not found`); }
@@ -237,9 +281,12 @@ export function promo(spec) {
     if (kind === 'phone' && !p.screens?.length && (p.video != null || p.image != null)) return { ...p, kind, screens: [{ video: p.video, image: p.image, loop: p.loop }] };
     return { ...p, kind };
   };
+  if (spec.brand?.logo != null) fileOf(spec.brand.logo, 'Promo, brand', 'logo');
   const blocks = make(spec).filter(Boolean).map((b, i) => {
+    // Tür burada denetlenir: elle yazılan sahneler ve TEMPLATES'e sonradan eklenen şablonlar için de.
+    if (!SCENE_TYPES.includes(b.type)) throw new Error(`Promo, scene ${i + 1}: unknown type "${b.type}" (known: ${SCENE_TYPES.join(', ')})`);
     let secs = b.for ?? DUR[b.type] ?? 2.6;
-    const extra = {};
+    const extra = {}, at = `Promo, scene ${i + 1}`, beats = (v, min = 1) => Math.max(min, Math.round(v / beat)) * beat;
     if (b.type === 'countdown') {
       // Her rakam tam vuruş sürer; blok, rakam sayısı kadar uzar.
       extra.values = countValues(b.count ?? 3, i);
@@ -249,8 +296,37 @@ export function promo(spec) {
     if (b.type === 'compare') {
       for (const k of ['before', 'after']) if (!b[k] || typeof b[k] !== 'object') throw new Error(`Promo, scene ${i + 1}: compare needs "before" and "after", each like { "title": "…", "body": "…" }`);
       if (!b.before.image !== !b.after.image) throw new Error(`Promo, scene ${i + 1}: compare needs an image on both sides: "${b.before.image ? 'after' : 'before'}.image" is missing`);
+      for (const k of ['before', 'after']) if (b[k].image) fileOf(b[k].image, at, `${k}.image`);
     }
-    const at = `Promo, scene ${i + 1}`;
+    if (b.type === 'logo' && b.logo != null) fileOf(b.logo, at, 'logo');
+    if (b.type === 'unbox') {
+      if (b.box != null && !isObj(b.box)) throw new Error(`${at}: "box" must be an object like { "color": "#f5f2ec", "label": "…" }, got ${JSON.stringify(b.box)}`);
+      // Kapak bir vuruşta açılır; sonrasında ürünün yerine oturması için en az 2,4 sn kalır.
+      extra.open = beats(1.5, 2);
+      secs = Math.max(secs, extra.open + 2.4);
+    }
+    if (b.type === 'versus') {
+      if (!Array.isArray(b.rows) || b.rows.length < 2 || b.rows.length > 6) throw new Error(`${at}: versus needs "rows": a list of 2 to 6 entries like { "label": "Free delivery", "us": true, "them": false }`);
+      const cell = (v, j, k) => { if (typeof v !== 'boolean' && (typeof v !== 'string' || !v)) throw new Error(`${at}, row ${j + 1}: "${k}" must be true, false or a short text like "2 days", got ${JSON.stringify(v)}`); return v; };
+      extra.rows = b.rows.map((r, j) => { if (!isObj(r) || typeof r.label !== 'string' || !r.label) throw new Error(`${at}, row ${j + 1}: a row needs a "label", like { "label": "Free delivery", "us": true, "them": false }`); return { label: r.label, us: cell(r.us ?? true, j, 'us'), them: cell(r.them ?? false, j, 'them') }; });
+      const side = (k, d) => { const v = b[k]; if (v != null && typeof v !== 'string' && !isObj(v)) throw new Error(`${at}: "${k}" must be a name or an object like { "name": "…" }, got ${JSON.stringify(v)}`); return String((isObj(v) ? v.name : v) ?? d); };
+      extra.usName = side('us', spec.brand?.name ?? 'Us'); extra.themName = side('them', 'Others');
+      // Her satır `every` saniye (varsayılan iki vuruş): ilk vuruşta bizim işaret, ikincide ötekinin. Sonra kazanan öne çıkar.
+      extra.per = beats(b.every ?? 2 * beat); extra.lead = 2 * beat; extra.win = extra.lead + extra.rows.length * extra.per;
+      secs = Math.max(b.for ?? 0, extra.win + (b.for != null ? 2 : 4) * beat);
+    }
+    if (b.type === 'price') {
+      for (const k of ['was', 'now']) if ((typeof b[k] !== 'string' && typeof b[k] !== 'number') || !/\d/.test(String(b[k]))) throw new Error(`${at}: price needs "was" and "now", each a price like "$129", got "${k}": ${JSON.stringify(b[k])}`);
+      if (b.timer != null && (typeof b.timer !== 'string' || !/^\d{1,2}(:[0-5]\d){1,2}$/.test(b.timer))) throw new Error(`${at}: "timer" must be a clock like "11:59:59" or "09:59", got ${JSON.stringify(b.timer)}`);
+      if (b.badge != null && b.badge !== false && typeof b.badge !== 'string') throw new Error(`${at}: "badge" must be a short text like "-40%" or false, got ${JSON.stringify(b.badge)}`);
+      extra.was = String(b.was); extra.now = String(b.now);
+      // Rozet yazılmamışsa iki fiyattan hesaplanır.
+      const w = amount(b.was), n = amount(b.now);
+      extra.badge = b.badge === false ? null : b.badge ?? (w > n && n >= 0 ? `-${Math.round((1 - n / w) * 100)}%` : null);
+      // Çizgi, dönüşün başı ve rakamın yerine oturması vuruşlara denk gelir.
+      extra.strike = beats(1); extra.roll = extra.strike + beats(0.5); extra.land = extra.roll + beats(1.5, 2);
+      secs = Math.max(secs, extra.land + 2);
+    }
     if (b.type === 'slide') {
       // Sayfanın görseli: image / video / product; hiçbiri yoksa yalnızca yazı.
       const media = b.product ?? (b.video ? { kind: 'video', video: b.video, loop: b.loop } : b.image ? { kind: 'image', image: b.image, cutout: b.cutout, shadow: b.shadow, glow: b.glow } : null);
@@ -259,14 +335,14 @@ export function promo(spec) {
       if (media) extra.media = checkProduct(media, at);
       extra.body = b.caption ?? b.body;
     }
-    if (b.type === 'step') {
-      if (!b.title && !b.callout) throw new Error(`${at}: step needs a "title" or a "callout"`);
+    if (b.type === 'step' && !b.title && !b.callout) throw new Error(`${at}: step needs a "title" or a "callout"`);
+    if (b.type === 'step' || (b.type === 'feature' && b.callout != null)) {
       if (b.at != null && !(Array.isArray(b.at) && b.at.length === 2 && b.at.every((v) => typeof v === 'number' && v >= 0 && v <= 1))) throw new Error(`${at}: "at" must be [x, y] on the screen, each from 0 to 1 (0, 0 is the top-left corner), got ${JSON.stringify(b.at)}`);
       if (b.side != null && b.side !== 'left' && b.side !== 'right') throw new Error(`${at}: "side" must be "left" or "right", got ${JSON.stringify(b.side)}`);
       // Adımın ekranı doğrudan yazılabilir: "video" / "image" ya da "screen": { … }.
-      if (b.video || b.image) extra.screen = { video: b.video, image: b.image, loop: b.loop };
-      extra.at = b.at ?? [[0.5, 0.23], [0.5, 0.47], [0.5, 0.66]][steps % 3];
-      extra.index = steps++;
+      if (b.type === 'step' && (b.video || b.image)) extra.screen = { video: b.video, image: b.image, loop: b.loop };
+      extra.at = b.at ?? (b.type === 'feature' ? [0.5, 0.36] : [[0.5, 0.23], [0.5, 0.47], [0.5, 0.66]][steps % 3]);
+      if (b.type === 'step') extra.index = steps++;
     }
     if (b.type === 'slide') extra.index = slides++;
     // Marka kitindeki adres, kendi "handle"ı olmayan çağrı sahnesine yazılır.
@@ -286,6 +362,8 @@ export function promo(spec) {
     blocks.forEach((b, i) => { if (b.screen && typeof b.screen === 'object') { screens.push(checkScreen(b.screen, `Promo, scene ${i + 1}`)); b.screen = screens.length - 1; } });
     prod = { ...prod, screens };
   } else blocks.forEach((b, i) => { if (b.type === 'step' && b.screen && typeof b.screen === 'object') throw new Error(`Promo, scene ${i + 1}: a step with its own screen ("video", "image" or "screen": { … }) needs a phone product, got "${prod.kind}"`); });
+  blocks.forEach((b, i) => { if (b.type === 'feature' && b.callout != null && !prod) throw new Error(`Promo, scene ${i + 1}: a "callout" points at the product, and this ad has none: add a "product" or remove the callout`); });
+  blocks.forEach((b, i) => { if (b.type === 'unbox' && !prod) throw new Error(`Promo, scene ${i + 1}: unbox needs a "product" to take out of the box, like "product": { "kind": "watch" }`); });
   // Kayma: karusel sayfaları ve onlardan sonra gelen blok sağdan girer; sayfalar sola çıkar.
   blocks.forEach((b, i) => {
     const prev = blocks[i - 1];
@@ -326,7 +404,23 @@ export function promo(spec) {
         if (b.type === 'cta' || b.type === 'stat') band.sfx.sparkle(b.t0 + 0.3, 6, 0.5);
         if (b.type === 'countdown') b.values.forEach((_, j) => { const tj = b.t0 + j * b.per; band.sfx.thud(tj, 0.9); if (j) band.sfx.pop(tj + 0.02, 520 + j * 70, 0.8); });
         if (b.type === 'compare') { band.sfx.whoosh(b.tw - 0.05, b.tw + WIPE, 0.25, 600, 7000); band.sfx.sparkle(b.tw + WIPE * 0.6, 5, 0.4); }
-        if (b.type === 'step' && b.callout) band.sfx.pop(b.t0 + CALL, 940, 0.5);
+        if ((b.type === 'step' || b.type === 'feature') && b.callout) band.sfx.pop(b.t0 + CALL, 940, 0.5);
+        if (b.type === 'unbox') {
+          const o = b.t0 + b.open;
+          band.sfx.whoosh(b.t0, b.t0 + 0.4, 0.22, 2400, 300); band.sfx.impact(b.t0 + 0.42, 0.6);
+          for (const d of [0.62, 0.4, 0.2]) band.sfx.step(o - d, 0.7);
+          band.sfx.pop(o, 520, 1); band.sfx.whoosh(o, o + 0.5, 0.28, 500, 8000); band.sfx.sparkle(o + 0.08, 12, 1.2);
+        }
+        if (b.type === 'versus') {
+          b.rows.forEach((r, j) => { const tj = b.t0 + b.lead + j * b.per; band.sfx.pop(tj, r.us === false ? 360 : 820 + j * 40, 0.8); if (r.them === false) band.sfx.thud(tj + b.per / 2, 0.6); else band.sfx.pop(tj + b.per / 2, 520, 0.5); });
+          band.sfx.impact(b.t0 + b.win, 0.45); band.sfx.sparkle(b.t0 + b.win + 0.08, 10, 0.9);
+        }
+        if (b.type === 'price') {
+          band.sfx.whoosh(b.t0 + b.strike - 0.04, b.t0 + b.strike + 0.2, 0.25, 1800, 5200);
+          band.sfx.slide(b.t0 + b.roll, b.t0 + b.land, 1100, 240, 0.1);
+          band.sfx.impact(b.t0 + b.land, 0.7); band.sfx.sparkle(b.t0 + b.land + 0.05, 8, 0.7);
+          if (b.badge) band.sfx.pop(b.t0 + b.land + 0.18, 760, 0.8);
+        }
         if (b.type === 'logo') { band.sfx.impact(b.t0 + 0.1, 0.5); band.sfx.sparkle(b.t0 + 0.35, 8, 0.7); }
       }
     },
@@ -465,16 +559,402 @@ export function promo(spec) {
           if (c.author) add(textPlane(c.author, { font: F9(100), size: 0.06 * K, color: C.accent, align: col.align, ...hud }), 0.06 * K, 'plane', 0.3);
           if (c.role) add(textPlane(c.role, { font: F7(90), size: 0.046 * K, color: C.text, align: col.align, ...hud }), 0.046 * K, 'plane');
         }
-        const titleLines = type === 'text' ? [].concat(c.lines ?? []) : Array.isArray(c.title) ? c.title : c.title ? wrapText(c.title, chars(sT, 0.58)) : [];
+        const titleLines = type === 'text' ? [].concat(c.lines ?? []) : Array.isArray(c.title) ? c.title : c.title ? (c.balanced ? balance : wrapText)(c.title, chars(sT, 0.58)) : [];
         titleLines.forEach((ln, i) => add(textLetters(ln, { font: F9(220), size: sT, color: type === 'text' && i % 2 ? C.accent : C.text, align: col.align, letterSpacing: -0.01, ...hud }), sT, 'letters', i === titleLines.length - 1 ? 0.5 : 0.12));
         wrapText(c.body, chars(sB, 0.5)).slice(0, 4).forEach((ln) => add(textPlane(ln, { font: F7(90), size: sB, color: C.text, align: col.align, ...hud }), sB, 'plane', 0.45));
         if (c.button) { if (els.length) els.at(-1).gap += 0.5; add(buttonMesh(c.button, 0.078 * K, C.accent, C.buttonText ?? C.bg[1], col.align, face?.display.family, face?.display.weight), 0.078 * 1.9 * K, 'button', 0.5); }
         if (c.handle) add(textPlane(c.handle, { font: F7(90), size: 0.05 * K, color: C.text, align: col.align, ...hud }), 0.05 * K, 'plane');
         stack(b, els, col, extra);
       };
+      // ── Kutu açılışı, karşılaştırma ve fiyat sahnelerinin ortak parçaları ──
+      // Her sahne kendi "donanımını" kurar: update(time) her karede çağrılır, pose(time, P) ürünün duruşunu değiştirir.
+      // Hepsi zamanın saf işlevidir; tuvaller yazılımsal çizilir (stable), bu yüzden kareler yüklemeden yüklemeye aynıdır.
+      const rigs = new Map(), lastBlock = blocks.at(-1);
+      let boost = 0, shake = 0; // donanımların o karedeki pozlama vuruşu ve kamera sarsıntısı (bkz. update)
+      const glowC = C.glow ?? mix(C.accent, '#ffffff', 0.5), darkBg = (luma(C.bg[0]) + luma(C.bg[1])) / 2 < 0.3, onAccent = C.buttonText ?? C.bg[1];
+      const tex2d = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(context2d(c, true), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
+      const blobTex = tex2d(256, 256, (g, W) => { const r = g.createRadialGradient(W / 2, W / 2, 0, W / 2, W / 2, W / 2); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.4, 'rgba(255,255,255,0.32)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, W, W); });
+      // Işık: koyu fonda toplamalı (ışık gibi parlar), açık fonda beyaz bir örtü olarak harmanlanır.
+      const lightMat = (map, color = glowC) => new THREE.MeshBasicMaterial({ map, color: darkBg ? color : mix(color, '#ffffff', 0.7), transparent: true, depthWrite: false, toneMapped: false, blending: darkBg ? THREE.AdditiveBlending : THREE.NormalBlending });
+      const plate = (w, h, r, color, order) => { const m = flat(w, h, color, order); m.material.map = tex2d(Math.max(8, Math.round((w / h) * 128)), 128, (g, W, H) => { g.fillStyle = '#ffffff'; g.beginPath(); g.roundRect(0, 0, W, H, r * H); g.fill(); }); return m; };
+      // Konfeti: tek InstancedMesh. Her parçanın yolu kapalı biçimde (sürtünmeli atış + süzülme) patlamadan beri geçen süreden hesaplanır.
+      const confetti = (n, seed) => {
+        const R = mulberry32(seed), colors = [C.accent, ...(C.shapes ?? ['#ffffff', glowC])], P = [], d = new THREE.Object3D(), c = new THREE.Color();
+        const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 0.55), new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.4, metalness: 0.2 }), n);
+        for (let i = 0; i < n; i++) { const a = (R() - 0.5) * 1.5, v = 2.4 + R() * 4.4; P.push({ vx: Math.sin(a) * v, vy: Math.cos(a) * v, vz: (R() - 0.5) * 2.6, s: 0.085 + R() * 0.11, ph: R() * 6.28, sp: 3 + R() * 7, ax: R() * 6.28 }); mesh.setColorAt(i, c.set(colors[i % colors.length])); }
+        mesh.frustumCulled = false; mesh.visible = false;
+        scene.add(mesh);
+        // u: patlamadan beri saniye · (x0, y0): çıkış noktası (dünya birimi) · k: patlamanın büyüklüğü
+        return (u, x0, y0, k = 1) => {
+          mesh.visible = u > 0 && u < 7;
+          if (!mesh.visible) return;
+          const K = 1.7, G = 2.5, e = (1 - Math.exp(-K * u)) / K;
+          for (let i = 0; i < n; i++) {
+            const p = P[i], life = clamp(u * 14) * smoothstep(0, 0.6, 6.6 - u - p.ph * 0.15);
+            d.position.set(x0 + p.vx * e * k + 0.12 * Math.sin(u * 2.2 + p.ph), y0 + (p.vy * k + G / K) * e - (G * u) / K, p.vz * e * k);
+            d.rotation.set(p.ax + u * p.sp, p.ph + u * p.sp * 0.7, p.ph);
+            d.scale.setScalar(Math.max(1e-4, p.s * (0.6 + 0.4 * k) * life));
+            d.updateMatrix();
+            mesh.setMatrixAt(i, d.matrix);
+          }
+          mesh.instanceMatrix.needsUpdate = true;
+        };
+      };
+      // Rakam şeridi: 0–9 alt alta, eş genişlikte hücrelerde. Bir hane şeridin tek hücresini gösterir; doku kaydırılınca rakam döner.
+      const strips = new Map();
+      const strip = (font) => {
+        if (strips.has(font)) return strips.get(font);
+        const px = +font.match(/(\d+)px/)[1], probe = context2d(document.createElement('canvas'), true);
+        probe.font = font;
+        const adv = Math.max(...'0123456789'.split('').map((ch) => probe.measureText(ch).width)), cw = Math.ceil(adv + px * 0.16), ch = Math.round(px * 1.3), base = Math.round(px * 1.03);
+        const c = document.createElement('canvas');
+        c.width = cw; c.height = ch * 10;
+        const g = context2d(c, true);
+        g.font = font; g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+        for (let d = 0; d < 10; d++) g.fillText(String(d), cw / 2, d * ch + base);
+        const s = { canvas: c, px, adv, cw, ch, base };
+        strips.set(font, s);
+        return s;
+      };
+      /** Dönen rakamlı yazı ("$79", "11:59:59"): rakamlar şeritten, öteki karakterler düz yazı. set(i, v): i. hane v değerini (kesirli) gösterir. */
+      const odometer = (str, { font, size, color, align = 'center' }) => {
+        const st = strip(font), k = size / st.px, inner = new THREE.Group(), g = new THREE.Group(), digits = [];
+        let x = 0;
+        for (const ch of String(str)) {
+          if (ch === ' ') { x += size * 0.26; continue; }
+          if (/\d/.test(ch)) {
+            const tex = new THREE.CanvasTexture(st.canvas);
+            tex.colorSpace = THREE.SRGBColorSpace; tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(1, 0.1); tex.anisotropy = 8;
+            const m = new THREE.Mesh(new THREE.PlaneGeometry(st.cw * k, st.ch * k), new THREE.MeshBasicMaterial({ map: tex, color, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
+            m.position.set(x + (st.adv * k) / 2, (st.base - st.ch / 2) * k, 0);
+            m.renderOrder = 1000;
+            digits.push({ tex, d: +ch });
+            inner.add(m);
+            x += st.adv * k;
+          } else { const m = textPlane(ch, { font, size, color, align: 'left', ...hud }); m.position.x = x; inner.add(m); x += m.userData.width; }
+        }
+        inner.position.x = align === 'left' ? 0 : -x / 2;
+        g.add(inner);
+        g.userData = { width: x, digits, mats: inner.children.map((m) => m.material), set: (i, v) => { digits[i].tex.offset.y = 1 - ((((v % 10) + 10) % 10) + 1) / 10; } };
+        digits.forEach((_, i) => g.userData.set(i, digits[i].d));
+        return g;
+      };
+
+      // Kutu açılışı: kutu yukarıdan düşer, titrer, kapak vuruşla savrulur; içeriden ışık ve konfeti çıkar, ürün yükselir.
+      const buildUnbox = (b) => {
+        const L = b.layout, bx = b.box ?? {}, tall = aspect < 0.9, final = b === lastBlock;
+        // Renkler: gövde kırık beyaz, kapak marka vurgusunda (iki renkli kutu fonda daha iyi seçilir); hepsi "box" ile değişir.
+        const pick = (c) => (luma(c) > 0.4 ? '#1c1a24' : '#ffffff'), col = bx.color ?? '#e9e5dc', acc = bx.accent ?? C.accent, lidCol = bx.lid ?? acc, ink = bx.ink ?? pick(col), lidInk = bx.ink ?? (bx.lid ? pick(lidCol) : C.buttonText ?? pick(lidCol));
+        const W = 1, D = 0.8, H = 0.56, LH = 0.17, G = 0.012, bw = Math.min(0.74, aspect * 1.12), S = bw * HALF, yRest = -0.2, yLow = tall ? -0.78 : -0.99, TILT = 0.4, TD = 0.42;
+        const rig = new THREE.Group(), spin = new THREE.Group(), lid = new THREE.Group(), floor = new THREE.Group(), rays = new THREE.Group();
+        const paper = (o) => new THREE.MeshPhysicalMaterial({ roughness: 0.72, clearcoat: 0.12, clearcoatRoughness: 0.6, ...o });
+        const card = paper({ color: col }), lidCard = paper({ color: lidCol });
+        const liner = new THREE.MeshStandardMaterial({ color: mix(col, '#000000', 0.55), roughness: 0.9, emissive: glowC, emissiveIntensity: 0, side: THREE.BackSide });
+        const under = new THREE.MeshStandardMaterial({ color: mix(col, '#000000', 0.4), roughness: 0.9, side: THREE.BackSide }), none = new THREE.MeshBasicMaterial({ visible: false });
+        const inside = new THREE.Mesh(new THREE.BoxGeometry(W - 0.04, H - 0.02, D - 0.04), [liner, liner, none, liner, liner, liner]);
+        inside.position.y = 0.011;
+        const rs = new THREE.Shape().moveTo(-W / 2, -D / 2).lineTo(W / 2, -D / 2).lineTo(W / 2, D / 2).lineTo(-W / 2, D / 2).closePath();
+        rs.holes.push(new THREE.Path().moveTo(-W / 2 + 0.02, -D / 2 + 0.02).lineTo(-W / 2 + 0.02, D / 2 - 0.02).lineTo(W / 2 - 0.02, D / 2 - 0.02).lineTo(W / 2 - 0.02, -D / 2 + 0.02).closePath());
+        const rim = new THREE.Mesh(new THREE.ShapeGeometry(rs), card);
+        rim.rotation.x = -Math.PI / 2; rim.position.y = H / 2;
+        // Kapak: üstünde marka adı; alt kenarında vurgu renginde bir bant (açılmadan önce ışıması artar).
+        const label = String(bx.label ?? spec.brand?.name ?? '');
+        const name = (g, cx, cy, maxW, px, color) => { g.fillStyle = color; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = F9(px); const w = g.measureText(label).width; if (w > maxW) { px *= maxW / w; g.font = F9(px); } g.fillText(label, cx, cy); return px; };
+        const topTex = tex2d(1024, 820, (g, TW, TH) => {
+          g.fillStyle = lidCol; g.fillRect(0, 0, TW, TH);
+          g.strokeStyle = lidInk; g.globalAlpha = 0.22; g.lineWidth = 5; g.strokeRect(50, 50, TW - 100, TH - 100); g.globalAlpha = 1;
+          name(g, TW / 2, TH * (bx.sub ? 0.45 : 0.5), TW * 0.74, 250, lidInk);
+          if (bx.sub) { g.globalAlpha = 0.75; g.font = F7(46); g.fillText(String(bx.sub).toUpperCase(), TW / 2, TH * 0.7); g.globalAlpha = 1; }
+        });
+        // Gövdenin ön yüzü: küçük marka adı ve vurgu renginde bir çizgi.
+        const frontTex = tex2d(1024, 574, (g, TW, TH) => {
+          g.fillStyle = col; g.fillRect(0, 0, TW, TH);
+          const px = name(g, TW / 2, TH * 0.56, TW * 0.4, 84, ink);
+          g.fillStyle = acc; g.beginPath(); g.roundRect(TW / 2 - 44, TH * 0.56 + px * 0.78, 88, 10, 5); g.fill();
+        });
+        const lg = new THREE.BoxGeometry(W + 2 * G, LH, D + 2 * G), band = new THREE.Mesh(new THREE.BoxGeometry(W + 2 * G + 0.004, 0.014, D + 2 * G + 0.004), new THREE.MeshStandardMaterial({ color: mix(lidCol, '#ffffff', 0.5), roughness: 0.4, emissive: glowC, emissiveIntensity: 0 }));
+        band.position.y = -LH / 2 + 0.007;
+        lid.add(new THREE.Mesh(lg, [lidCard, lidCard, paper({ map: topTex }), none, lidCard, lidCard]), new THREE.Mesh(lg, [under, under, under, none, under, under]), band);
+        const lidY = H / 2 - LH / 2 + 0.014, lamp = new THREE.PointLight(glowC, 0, 0, 2);
+        lamp.position.y = 0.08;
+        spin.add(new THREE.Mesh(new THREE.BoxGeometry(W, H, D), [card, card, none, card, paper({ map: frontTex }), card]), inside, rim, lid, lamp);
+        rig.add(spin);
+        // Zemin gölgesi: kutu düşerken yerde bekler, kutu yaklaştıkça koyulaşır.
+        const shadow = new THREE.Mesh(new THREE.PlaneGeometry(W * 2.1, D * 2.3), new THREE.MeshBasicMaterial({ map: blobTex, color: '#000000', transparent: true, depthWrite: false, toneMapped: false }));
+        shadow.rotation.x = -Math.PI / 2; shadow.position.y = -H / 2 - 0.004;
+        floor.add(shadow);
+        floor.rotation.x = TILT;
+        // Işık huzmesi: iki katman, aşağıda dar yukarıda geniş; çizgileri tohumdan gelir.
+        const rayTex = (seed) => tex2d(256, 512, (g, TW, TH) => {
+          const R = mulberry32(seed), grad = g.createLinearGradient(0, TH, 0, 0);
+          grad.addColorStop(0, 'rgba(255,255,255,0.95)'); grad.addColorStop(0.4, 'rgba(255,255,255,0.36)'); grad.addColorStop(1, 'rgba(255,255,255,0)');
+          g.filter = 'blur(5px)'; g.fillStyle = grad;
+          const beam = (x0, w0, x1, w1, a) => { g.globalAlpha = a; g.beginPath(); g.moveTo(x0 - w0, TH); g.lineTo(x0 + w0, TH); g.lineTo(x1 + w1, 0); g.lineTo(x1 - w1, 0); g.closePath(); g.fill(); };
+          beam(TW / 2, TW * 0.2, TW / 2, TW * 0.44, 0.4);
+          for (let j = 0; j < 9; j++) { const u = R() - 0.5; beam(TW / 2 + u * TW * 0.36, TW * (0.012 + R() * 0.02), TW / 2 + u * TW * 0.84, TW * (0.03 + R() * 0.05), 0.22 + R() * 0.4); }
+        });
+        const ray = (seed) => { const geo = new THREE.PlaneGeometry(1, 1); geo.translate(0, 0.5, 0); const m = new THREE.Mesh(geo, lightMat(rayTex(seed))); m.renderOrder = 5; rays.add(m); return m; };
+        const rayA = ray(11), rayB = ray(29), halo = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), lightMat(blobTex));
+        halo.renderOrder = 5;
+        rays.add(halo);
+        scene.add(floor, rig, rays);
+        (b.rects ??= []).push([-bw * 0.62, bw * 0.62, yRest - bw * 0.42, yRest + bw * 0.42], [-L.product.size * 0.6, L.product.size * 0.6, L.product.sy - L.product.size, L.product.sy + L.product.size]);
+        const burst = confetti(110, (spec.seed ?? 21) + 77), rw = (bw * 0.8 * HALF) / 0.4, rh = (tall ? 1.25 : 1.5) * HALF;
+        // Yazılar: açılıştan önce küçük başlık; kapak açılınca ürün adı ve slogan.
+        const tOpen = b.t0 + b.open;
+        if (b.kicker) put(b, textLetters(String(b.kicker).toUpperCase(), { font: F9(160), size: 0.13, color: C.text, align: 'center', letterSpacing: 0.04, ...hud }), L.title, L.title.y - 0.02, 0.12, 'letters', { t1: tOpen + 0.04, fade: 0.14 });
+        if (b.title) put(b, textLetters(String(b.title), { font: F9(220), size: L.title.size, color: C.text, align: 'center', letterSpacing: -0.01, ...hud }), L.title, L.title.y, 0, 'letters', { t0: tOpen + 0.3 });
+        wrapText(b.tagline, Math.max(22, Math.round(aspect * 26))).forEach((ln, j) => put(b, textPlane(ln, { font: F7(90), size: L.tagline.size, color: C.text, align: 'center', ...hud }), L.tagline, L.tagline.y - j * L.tagline.size * 1.35, j * 0.1, 'plane', { t0: tOpen + 0.7 }));
+        // Kutunun durduğu yükseklik (ekran birimi): açılınca aşağı çekilir, sonraki sahnede kadrajdan çıkar.
+        const yBase = (time) => { const u = time - tOpen; let y = u > 0 ? lerp(yRest, yLow, io((u - 0.12) / 0.85)) : yRest; if (!final && time > b.t1) y -= io((time - b.t1) / 0.5) * 1.1; return y; };
+        const fall = (l) => (l < TD ? 2.3 * (1 - (l / TD) ** 2) : 0.09 * Math.abs(Math.sin((l - TD) * 10.5)) * Math.exp(-(l - TD) * 6));
+        rigs.set(b, {
+          pose(time) {
+            const u = time - tOpen, P = L.product;
+            if (u <= 0) return { sx: P.sx, sy: yRest, size: 0 };
+            const p = spring({ frame: u * fps, fps, stiffness: 55, damping: 11 });
+            return { sx: P.sx, sy: lerp(yBase(time) + 0.03, P.sy, p), size: P.size * lerp(0.3, 1, Math.min(p, 1.04)) };
+          },
+          update(time) {
+            const l = time - b.t0, u = time - tOpen, on = l >= 0 && (final || time < b.t1 + 0.55);
+            burst(u, 0, (yRest + bw * H * 0.35) * HALF);
+            rig.visible = floor.visible = on;
+            rays.visible = on && u > 0;
+            if (!on) return;
+            const h = fall(l), yb = yBase(time), pre = u < 0 ? clamp((l - (b.open - 0.8)) / 0.8) : 0; // pre: açılmadan önceki titreme
+            const sq = l > TD ? 0.16 * Math.exp(-(l - TD) * 13) * Math.cos((l - TD) * 20) : 0;
+            rig.position.set(0, (yb + h) * HALF, 0);
+            rig.scale.set(S * (1 + sq * 0.5), S * (1 - sq), S * (1 + sq * 0.5));
+            rig.rotation.set(TILT, 0, 0.05 * pre * pre * Math.sin(l * 41));
+            spin.rotation.y = -0.5 + 0.2 * Math.sin(time * 0.55) - (l < TD ? (1 - l / TD) * 0.9 : 0);
+            floor.position.set(0, yb * HALF, 0); floor.scale.setScalar(S);
+            shadow.material.opacity = 0.42 * (1 - clamp(h / 1.4)); shadow.scale.setScalar(1 + h * 0.6);
+            lid.visible = u < 1.1;
+            lid.position.set(u > 0 ? -0.5 * u : 0, lidY + (u > 0 ? 4.6 * u : 0.022 * pre * Math.abs(Math.sin(l * 33))), u > 0 ? -2.2 * u : 0);
+            lid.rotation.set(u > 0 ? -3.4 * u : 0, 0, u > 0 ? 1.3 * u : 0);
+            band.material.emissiveIntensity = u > 0 ? 1.4 : 1.4 * pre * pre;
+            liner.emissiveIntensity = u > 0 ? 0.8 + 0.6 * Math.exp(-u * 2) : 0;
+            lamp.intensity = u > 0 ? (1.5 + 4 * Math.exp(-u * 2.5)) * clamp(u / 0.08) : 0;
+            if (u > 0) {
+              const ra = clamp(u / 0.1) * (0.5 + 0.4 * Math.exp(-u * 1.2)) * (final || time < b.t1 ? 1 : 1 - io((time - b.t1) / 0.4)), grow = Easing.outCubic(clamp(u / 0.35));
+              rays.position.set(0, (yb + bw * H * 0.3) * HALF, 0);
+              rayA.scale.set(rw * (1 + 0.05 * Math.sin(time * 1.7)), rh * grow, 1); rayA.material.opacity = ra * (0.75 + 0.25 * Math.sin(time * 2.3));
+              rayB.scale.set(rw * (1.1 + 0.06 * Math.sin(time * 1.1 + 2)), rh * 0.84 * grow, 1); rayB.material.opacity = ra * (0.7 + 0.3 * Math.sin(time * 1.9 + 1));
+              halo.scale.setScalar(S * (1.5 + 0.6 * Math.exp(-u * 3))); halo.material.opacity = ra * 0.85;
+              boost = Math.max(boost, 0.16 * Math.exp(-u * 7));
+            }
+            if (l > TD) shake += 0.06 * Math.exp(-(l - TD) * 11) * Math.sin((l - TD) * 70);
+            // Fon ışığı açılıştan önce kutunun arkasındadır; sonra ürünü izler (bkz. update).
+            if (u <= 0.3) { bgMat.uniforms.uPos.value.set(0.5, 0.5 + (yb + 0.05) * 0.5); bgMat.uniforms.uAmt.value = Math.max(bgMat.uniforms.uAmt.value, 0.13 * clamp(l / 0.5) * (1 - clamp(u / 0.3))); }
+          },
+        });
+      };
+
+      // Karşılaştırma tablosu: solda satır adları, yanında "biz" ve "ötekiler" sütunları (3B levhalar). İşaretler vuruşla belirir;
+      // sonunda bizim sütun öne çıkar, öteki geri çekilip solar. Başlık o anda sava (claim) dönüşür.
+      const buildVersus = (b) => {
+        const n = b.rows.length, wide = aspect > 1.25, final = b === lastBlock, tWin = b.t0 + b.win;
+        const col = wide ? { x: -aspect * 0.86, align: 'left', maxW: aspect * 0.66, mode: 'center', y: 0.02, scale: 1.4 } : { x: 0, align: 'center', maxW: aspect * 1.7, mode: 'top', y: aspect < 0.7 ? 0.8 : 0.9 };
+        const head = { kicker: b.kicker ?? `${b.usName} vs ${b.themName}`, title: b.title, balanced: true };
+        if (b.claim) { flow(b, head, 'feature', col, { t1: tWin + 0.05, fade: 0.2 }); flow(b, { kicker: b.usName, title: b.claim, balanced: true }, 'feature', col, { t0: tWin + 0.2 }); } else flow(b, head, 'feature', col);
+        // Tablo: geniş formatta sağda, ötekilerde başlığın altında (başlığın bittiği yerden alt kenara kadar).
+        const Wt = wide ? Math.min(aspect * 0.98, 1.8) : Math.min(aspect * 1.8, 1.7), cx = wide ? aspect * 0.37 : 0, hh = 0.16, low = aspect < 0.7 ? -0.76 : -0.9;
+        const topY = wide ? null : Math.min(...b.rects.map((r) => r[2])) - 0.1, rh = wide ? Math.min(0.21, 1.34 / n) : Math.min(0.21, (topY - low - hh) / n), Ht = hh + n * rh, yc = wide ? -0.02 : topY - Ht / 2 - (topY - low - Ht) * 0.35; // az satırlı tablo boşluğun ortasına yakın durur
+        const cw = clamp(Wt * 0.2, 0.19, 0.3), gap = 0.028, lw = Wt - 2 * cw - 2 * gap, xl = -Wt / 2, xu = xl + lw + gap + cw / 2, xt = xu + cw + gap, yRow = (j) => Ht / 2 - hh - (j + 0.5) * rh;
+        const tbl = new THREE.Group(), usG = new THREE.Group(), themG = new THREE.Group(), themCol = mix(C.bg[1], C.text, 0.16), fade = [];
+        const usMat = new THREE.MeshPhysicalMaterial({ color: mix(C.accent, '#000000', 0.06), roughness: 0.6, clearcoat: 0.2, clearcoatRoughness: 0.6, envMapIntensity: 0.5 }), themMat = new THREE.MeshPhysicalMaterial({ color: themCol, roughness: 0.75, transparent: true });
+        const usSlab = new THREE.Mesh(new RoundedBoxGeometry(cw, Ht + 0.07, 0.05, 4, 0.025), usMat), themSlab = new THREE.Mesh(new RoundedBoxGeometry(cw, Ht, 0.05, 4, 0.025), themMat);
+        usG.position.x = xu; themG.position.x = xt;
+        usG.add(usSlab); themG.add(themSlab);
+        // Sütun adı: sığmıyorsa iki satıra bölünür.
+        const heading = (str, color, g) => {
+          const one = textPlane(str.toUpperCase(), { font: F9(90), size: 0.046, color, align: 'center', letterSpacing: 0.06, ...hud }), two = one.userData.width > cw * 1.1 && str.includes(' ');
+          const ms = two ? balance(str.toUpperCase(), Math.ceil(str.length / 2), 2).map((ln) => textPlane(ln, { font: F9(90), size: 0.038, color, align: 'center', letterSpacing: 0.05, ...hud })) : [one], k = Math.min(1, (cw * 0.84) / Math.max(...ms.map((m) => m.userData.width)));
+          ms.forEach((m, q) => { m.scale.setScalar(k); m.position.set(0, Ht / 2 - hh * 0.64 + (two ? (0.5 - q) * 0.046 : 0), 0.03); g.add(m); });
+          return ms.map((m) => m.material);
+        };
+        const usHead = heading(b.usName, onAccent, usG), themHead = heading(b.themName, C.text, themG);
+        // İşaretler gerçek 3B: iki kapsülden ✓ ya da ✕. Kısa metin ("2 days") düz yazıdır.
+        const bar = (x0, y0, x1, y1, mat) => { const m = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, Math.hypot(x1 - x0, y1 - y0), 6, 14), mat); m.position.set((x0 + x1) / 2, (y0 + y1) / 2, 0); m.rotation.z = Math.atan2(y1 - y0, x1 - x0) - Math.PI / 2; return m; };
+        // Yarı mat: ayna gibi parlak işaret, tablo salınırken ortam ışığını yansıtıp solgun görünür.
+        const gloss = (color, transparent = false) => new THREE.MeshPhysicalMaterial({ color, roughness: 0.55, clearcoat: 0.25, clearcoatRoughness: 0.5, envMapIntensity: 0.35, transparent });
+        const usInk = gloss(onAccent), themNo = gloss('#ff5a52', true), themYes = gloss(C.text, true), si = Math.min(cw, rh) * 0.5, sv = Math.min(0.062, rh * 0.36);
+        const cell = (v, ours, j) => {
+          let o;
+          if (typeof v === 'string') { o = fit(textPlane(v, { font: F9(120), size: sv, color: ours ? onAccent : C.text, align: 'center', ...hud }), cw * 0.72); o.position.set(0, yRow(j) - sv * 0.36, 0.04); o.userData.s = o.scale.x; if (!ours) fade.push(o.material); } else {
+            const mat = ours ? usInk : v ? themYes : themNo;
+            o = new THREE.Group();
+            if (v) o.add(bar(-0.4, 0.02, -0.12, -0.28, mat), bar(-0.12, -0.28, 0.42, 0.32, mat)); else o.add(bar(-0.3, -0.3, 0.3, 0.3, mat), bar(-0.3, 0.3, 0.3, -0.3, mat));
+            o.position.set(0, yRow(j), 0.06); o.userData.s = si; o.userData.mark = true;
+          }
+          (ours ? usG : themG).add(o);
+          return o;
+        };
+        const sL = clamp(rh * 0.34, 0.05, 0.066), rows = b.rows.map((r, j) => {
+          const pl = plate(lw, rh - 0.026, 0.22, C.text, 900), room = lw - 0.09, lines = balance(r.label, Math.max(8, Math.floor(room / (sL * 0.5))), 2), s = lines.length > 1 ? Math.min(sL, rh * 0.3) : sL;
+          pl.position.set(xl + lw / 2, yRow(j), 0);
+          const labels = lines.map((ln, q) => { const m = fit(textPlane(ln, { font: F7(90), size: s, color: C.text, align: 'left', ...hud }), room); m.position.set(xl + 0.045, yRow(j) - s * 0.36 + (lines.length > 1 ? (0.5 - q) * s * 1.2 : 0), 0.01); return m; });
+          tbl.add(pl, ...labels);
+          return { pl, labels, us: cell(r.us, true, j), them: cell(r.them, false, j) };
+        });
+        fade.push(themMat, themNo, themYes, ...themHead);
+        const halo = new THREE.Mesh(new THREE.PlaneGeometry(cw * 3.4, Ht * 1.6), lightMat(blobTex));
+        halo.position.set(xu, 0, -0.08); halo.renderOrder = -5;
+        tbl.add(halo, themG, usG);
+        scene.add(tbl);
+        (b.rects ??= []).push([cx - Wt / 2, cx + Wt / 2, yc - Ht / 2 - 0.04, yc + Ht / 2 + 0.04]);
+        const burst = confetti(60, (spec.seed ?? 21) + 131);
+        rigs.set(b, {
+          update(time) {
+            const l = time - b.t0, on = l >= 0 && (final || time < b.t1 + 0.45);
+            burst(time - tWin, (cx + xu) * HALF, (yc + Ht / 2) * HALF, 0.62);
+            tbl.visible = on;
+            if (!on) return;
+            const inn = spring({ frame: l * fps - 2, fps, stiffness: 120, damping: 16 }), w = spring({ frame: (time - tWin) * fps, fps, stiffness: 70, damping: 13 }), exit = final ? 0 : io((time - b.t1) / 0.32);
+            tbl.position.set((cx - exit * (aspect + Wt)) * HALF, (yc - (1 - inn) * 0.12) * HALF, 0);
+            tbl.rotation.set(0.035 * Math.sin(time * 0.5 + 1), 0.06 * Math.sin(time * 0.62) + 0.05 * w, 0);
+            tbl.scale.setScalar(HALF * (0.88 + 0.12 * inn));
+            // Sütunlar sırayla yükselir; satırlar kendi vuruşlarında gelir.
+            usSlab.scale.y = Math.max(1e-3, spring({ frame: (l - 0.1) * fps, fps, stiffness: 130, damping: 15 }));
+            themSlab.scale.y = Math.max(1e-3, spring({ frame: (l - 0.22) * fps, fps, stiffness: 130, damping: 15 }));
+            for (const m of usHead) m.opacity = clamp((l - 0.35) / 0.2);
+            let tick = 0; // son işaretten beri: bizim sütun her işarette hafifçe öne atar
+            rows.forEach((r, j) => {
+              const tj = b.lead + j * b.per, a = clamp((l - tj + 0.22) / 0.25);
+              r.pl.material.opacity = 0.085 * a;
+              for (const m of r.labels) { m.material.opacity = a; m.position.x = xl + 0.045 - (1 - Easing.outCubic(a)) * 0.07; }
+              for (const [o, t, ours] of [[r.us, tj, true], [r.them, tj + b.per / 2, false]]) {
+                const s = spring({ frame: (l - t) * fps, fps, stiffness: 240, damping: 13 }), hop = ours ? 0.22 * Math.exp(-Math.max(0, time - tWin - 0.1 - j * 0.07) * 7) * (time > tWin + 0.1 + j * 0.07 ? 1 : 0) : 0;
+                o.visible = l >= t;
+                o.scale.setScalar(Math.max(1e-4, o.userData.s * s * (1 + hop)));
+                if (o.userData.mark) o.rotation.y = (1 - Math.min(1, s)) * -2.4;
+                if (ours && l >= tj) tick = Math.exp(-(l - tj) * 9);
+              }
+            });
+            usG.position.set(xu - 0.012 * w, 0, 0.02 + 0.03 * tick + 0.15 * w); usG.scale.setScalar(1 + 0.03 * w);
+            themG.position.set(xt + 0.03 * w, 0, -0.14 * w);
+            const dim = (1 - 0.5 * clamp(w)) * clamp((l - 0.4) / 0.2);
+            for (const m of fade) m.opacity = m === themMat ? 1 - 0.5 * clamp(w) : dim;
+            halo.material.opacity = 0.26 * clamp(w); // güçlü ışık parlama (bloom) eşiğini aşıp işaretleri soldurur
+            bgMat.uniforms.uPos.value.set(0.5 + ((cx + xu) / aspect) * 0.5, 0.5 + yc * 0.5);
+            bgMat.uniforms.uAmt.value = 0.06 + 0.12 * clamp(w) * (1 - exit);
+            if (time > tWin) boost = Math.max(boost, 0.07 * Math.exp(-(time - tWin) * 8));
+          },
+        });
+      };
+
+      // Fiyat düşüşü: eski fiyatın üstü çizilir; yeni fiyatın rakamları aşağı doğru dönerek yerine oturur (vuruşla),
+      // ardından indirim rozeti ve bitiş etiketi (ya da geri sayan saat) gelir.
+      const buildPrice = (b) => {
+        const L = b.layout, col = L.col, final = b === lastBlock, K = col.scale ?? 1, left = col.align === 'left', P = L.media ?? L.product, ink = luma(C.text) >= 0.5 ? '#16141f' : '#ffffff';
+        const sK = 0.056 * K, sT = (left ? 0.1 : 0.105) * K, sW = (left ? 0.08 : 0.09) * K, sN0 = left ? 0.5 : 0.34, sP = 0.048 * (left ? 1.3 : 1);
+        const tl = Array.isArray(b.title) ? b.title : b.title ? balance(b.title, Math.max(7, Math.floor(col.maxW / (sT * 0.58)))) : [];
+        const now = odometer(b.now, { font: F9(400), size: sN0, color: C.accent, align: col.align }), fitN = Math.min(1, (col.maxW * (left ? 0.92 : 0.9)) / now.userData.width), sN = sN0 * fitN;
+        const hasEnd = b.timer != null || b.ends != null, els = [];
+        if (b.kicker) els.push({ k: 'kicker', size: sK, gap: 0.7 });
+        tl.forEach((ln, j) => els.push({ k: 'title', ln, size: sT, gap: j === tl.length - 1 ? 0.62 : 0.12 }));
+        els.push({ k: 'was', size: sW, gap: 0.34 }, { k: 'now', size: sN, gap: hasEnd ? 0.3 : 0 });
+        if (hasEnd) els.push({ k: 'end', size: sP * 1.9, gap: 0, box: true });
+        const total = els.reduce((h, e) => h + e.size * (1 + e.gap), 0);
+        let y = col.mode === 'top' ? col.y : col.y + total / 2;
+        for (const e of els) { e.y = e.box ? y - e.size / 2 : y - e.size * 0.86; y -= e.size * (1 + e.gap); }
+        const at = (k) => els.find((e) => e.k === k), tLand = b.t0 + b.land, own = [];
+        const add = (obj, x, yy) => { obj.position.set(x, yy, 0); overlay.add(obj, null); own.push(obj); return obj; };
+        els.forEach((e, j) => {
+          if (e.k === 'kicker') put(b, textPlane(String(b.kicker).toUpperCase(), { font: F9(90), size: sK, color: C.accent, align: col.align, letterSpacing: 0.12, ...hud }), col, e.y, 0.06, 'plane');
+          if (e.k === 'title') put(b, textLetters(e.ln, { font: F9(220), size: sT, color: C.text, align: col.align, letterSpacing: -0.01, ...hud }), col, e.y, 0.1 + j * 0.08, 'letters');
+        });
+        // Eski fiyat ve üstünü çizen çizgi.
+        const wasT = fit(textPlane(b.was, { font: F9(200), size: sW * 1.25, color: C.text, align: col.align, ...hud }), col.maxW), ww = wasT.userData.width * wasT.scale.x;
+        const line = flat(1, sW * 0.11, C.accent, 1001), wasG = add(new THREE.Group(), col.x, at('was').y);
+        line.geometry.translate(0.5, 0, 0);
+        line.position.set((left ? 0 : -ww / 2) - ww * 0.08, sW * 0.4, 0); line.rotation.z = -0.07;
+        wasG.add(wasT, line);
+        // Yeni fiyat: haneler eski fiyatın rakamlarından başlar, soldan sağa sırayla durur; sonuncusu vuruşta oturur.
+        const nowG = add(new THREE.Group(), col.x, at('now').y), D = now.userData.digits, wd = b.was.replace(/\D/g, '');
+        now.scale.setScalar(fitN);
+        nowG.add(now);
+        const ring = add(new THREE.Mesh(new THREE.RingGeometry(0.47, 0.5, 96), new THREE.MeshBasicMaterial({ color: C.accent, transparent: true, depthTest: false, depthWrite: false, toneMapped: false })), col.x + (left ? (now.userData.width * fitN) / 2 : 0), at('now').y + sN * 0.36);
+        ring.renderOrder = 990;
+        const nx0 = left ? col.x : col.x - (now.userData.width * fitN) / 2;
+        (b.rects ??= []).push([nx0, nx0 + now.userData.width * fitN, at('now').y - 0.05, at('was').y + sW + 0.04]);
+        // Rozet: tırtıklı bir çıkartma; ürünün sağ üstünde (ürün yoksa fiyatın yanında).
+        let badge = null;
+        if (b.badge) {
+          const r = left ? 0.2 : Math.min(0.17, aspect * 0.24), bl = String(b.badge).length > 6 ? balance(String(b.badge), Math.ceil(String(b.badge).length / 2), 2) : [String(b.badge)];
+          const m = flat(2 * r, 2 * r, '#ffffff', 1002);
+          m.material.map = tex2d(512, 512, (g, W) => {
+            g.translate(W / 2, W / 2);
+            g.fillStyle = C.accent; g.beginPath();
+            for (let q = 0; q <= 360; q++) { const th = (q / 360) * Math.PI * 2, rr = W * 0.46 * (1 + 0.035 * Math.cos(th * 20)); q ? g.lineTo(Math.cos(th) * rr, Math.sin(th) * rr) : g.moveTo(rr, 0); }
+            g.fill();
+            g.strokeStyle = onAccent; g.globalAlpha = 0.3; g.lineWidth = 5; g.setLineDash([3, 13]); g.beginPath(); g.arc(0, 0, W * 0.385, 0, 7); g.stroke(); g.globalAlpha = 1;
+            g.fillStyle = onAccent; g.textAlign = 'center'; g.textBaseline = 'middle';
+            let px = bl.length > 1 ? 120 : 170; g.font = F9(px);
+            const w = Math.max(...bl.map((t) => g.measureText(t).width));
+            if (w > W * 0.62) { px *= (W * 0.62) / w; g.font = F9(px); }
+            bl.forEach((t, q) => g.fillText(t, 0, (q - (bl.length - 1) / 2) * px * 1.02 + px * 0.04));
+          });
+          // Ürün yoksa yeni fiyatın sağında durur; oraya sığmıyorsa sütunun üstüne çıkar.
+          const lim = aspect - r - 0.05, beside = nx0 + now.userData.width * fitN + r * 1.15, top = els[0].y + els[0].size + r + 0.05;
+          const bx = P.size ? clamp(P.sx + P.size * (left ? 0.62 : 0.74), -lim, lim) : beside <= lim ? beside : left ? col.x + r : col.x, by = P.size ? P.sy + P.size * 0.62 : beside <= lim ? at('now').y + sN * 0.5 : top;
+          badge = add(m, bx, by);
+          b.rects.push([bx - r, bx + r, by - r, by + r]);
+        }
+        // Bitiş: düz etiket ("ENDS SUNDAY") ya da geri sayan saat ("ENDS IN 11:59:42").
+        let clock = null;
+        const tEnd = tLand + 0.5, e = at('end');
+        if (b.timer != null) {
+          const Fi = `900 120px Inter`, lab = textPlane(String(b.ends ?? 'Ends in').toUpperCase(), { font: Fi, size: sP, color: ink, align: 'left', letterSpacing: 0.04, ...hud }), odo = odometer(b.timer, { font: Fi, size: sP, color: ink, align: 'left' });
+          const pad = sP * 0.8, gp = sP * 0.45, Wp = lab.userData.width + gp + odo.userData.width + 2 * pad, x0 = left ? pad : -Wp / 2 + pad, bgp = plate(Wp, sP * 1.9, 0.5, C.text, 998), g = add(new THREE.Group(), col.x, e.y);
+          bgp.position.x = left ? Wp / 2 : 0; lab.position.set(x0, -sP * 0.36, 0); odo.position.set(x0 + lab.userData.width + gp, -sP * 0.36, 0);
+          g.add(bgp, lab, odo);
+          const parts = b.timer.split(':').map(Number), T0 = parts.reduce((s, v) => s * 60 + v, 0), widths = b.timer.split(':').map((p) => p.length);
+          const digitsAt = (T) => { const out = []; let rest = Math.max(0, T); for (let q = parts.length - 1; q >= 0; q--) { const v = q ? rest % 60 : rest; rest = Math.floor(rest / 60); out.unshift(String(v).padStart(widths[q], '0').slice(-widths[q])); } return out.join(''); };
+          clock = { g, odo, digitsAt, T0, mats: [bgp.material, lab.material, ...odo.userData.mats] };
+          b.rects.push([left ? col.x : col.x - Wp / 2, (left ? col.x : col.x - Wp / 2) + Wp, e.y - e.size / 2, e.y + e.size / 2]);
+        } else if (b.ends != null) put(b, buttonMesh(String(b.ends).toUpperCase(), sP, C.text, ink, col.align), col, e.y, 0, 'button', { t0: tEnd });
+        const nd = D.length, settle = D.map((_, q) => b.roll + (b.land - b.roll) * (nd > 1 ? 0.5 + (0.5 * q) / (nd - 1) : 1)), start = D.map((d, q) => +(wd[wd.length - nd + q] ?? 9));
+        rigs.set(b, {
+          // Rakam yerine oturunca ürün de hafifçe zıplar.
+          pose(time, p) { const x = time - tLand; return x > 0 && p.size ? { ...p, size: p.size * (1 + 0.09 * Math.exp(-x * 7) * Math.cos(x * 15)) } : p; },
+          update(time) {
+            const l = time - b.t0, x = time - tLand, on = l >= 0 && (final || time < b.t1), out = final ? 1 : smoothstep(0, 0.28, b.t1 - time);
+            for (const o of own) o.visible = on;
+            if (!on) return;
+            // Eski fiyat
+            const a = clamp((l - 0.3) / 0.25), st = Easing.outCubic(clamp((l - b.strike) / 0.22));
+            wasT.material.opacity = a * (1 - 0.28 * st) * out; wasG.position.y = at('was').y - (1 - Easing.outCubic(a)) * 0.05;
+            line.visible = st > 0; line.scale.x = Math.max(1e-4, ww * 1.16 * st); line.material.opacity = out;
+            // Yeni fiyat
+            nowG.visible = l >= b.roll - 0.02;
+            const na = clamp((l - b.roll) / 0.14) * out, punch = x > 0 ? 0.2 * Math.exp(-x * 8) * Math.cos(x * 17) : 0;
+            for (const m of now.userData.mats) m.opacity = na;
+            nowG.scale.setScalar((0.86 + 0.14 * clamp((l - b.roll) / 0.2)) * (1 + punch) * (1 + (x > 0 ? 0.02 * beatPulse((time * bpm) / 60, 5) : 0)));
+            D.forEach((d, q) => {
+              const u = clamp((l - b.roll) / (settle[q] - b.roll)), xs = l - settle[q], travel = 10 * (1 + q) + ((start[q] - d.d + 10) % 10);
+              now.userData.set(q, d.d + travel * (1 - Easing.outCubic(u)) + (xs > 0 ? 0.2 * Math.exp(-xs * 10) * Math.sin(xs * 26) : 0));
+            });
+            const ru = clamp(x / 0.7);
+            ring.visible = x > 0 && ru < 1; ring.scale.setScalar(sN * (1.6 + 2.4 * (1 - (1 - ru) ** 3))); ring.material.opacity = 0.5 * (1 - ru) * out;
+            if (badge) {
+              const s = spring({ frame: (x - 0.18) * fps, fps, stiffness: 260, damping: 12 });
+              badge.visible = x > 0.18; badge.scale.setScalar(Math.max(1e-4, s)); badge.rotation.z = 0.2 - (1 - Math.min(1, s)) * 1.3 + 0.04 * Math.sin(time * 2.4); badge.material.opacity = out;
+            }
+            if (clock) {
+              const lt = time - tEnd, s = spring({ frame: lt * fps, fps, stiffness: 170, damping: 15 }), sec = Math.max(0, Math.floor(lt)), cur = clock.digitsAt(clock.T0 - sec), prev = clock.digitsAt(clock.T0 - sec + 1), f = 1 - io((lt - sec) / 0.22);
+              clock.g.visible = lt > 0; clock.g.scale.setScalar(Math.max(1e-4, 0.7 + 0.3 * s));
+              for (const m of clock.mats) m.opacity = clamp(s * 1.5) * out;
+              for (let q = 0; q < cur.length; q++) clock.odo.userData.set(q, +cur[q] + (sec && cur[q] !== prev[q] ? f : 0));
+            }
+            if (x > 0) { boost = Math.max(boost, 0.11 * Math.exp(-x * 8)); shake += 0.035 * Math.exp(-x * 10) * Math.sin(x * 64); }
+          },
+        });
+      };
+
       blocks.forEach((b) => {
         const img = b.type === 'compare' && !!b.before.image, mark = b.type === 'logo' ? textures.get(b.logo ?? spec.brand?.logo) : null;
-        const Lb = layout(b.type === 'compare' || b.type === 'slide' ? 'feature' : b.type, aspect, b.type === 'logo' ? has && !mark : has || img || !!b.media);
+        const Lb = layout(b.type === 'compare' || b.type === 'slide' || b.type === 'price' ? 'feature' : b.type, aspect, b.type === 'logo' ? has && !mark : (has || img || !!b.media) && b.type !== 'versus');
         // Fotoğraflı karşılaştırmada ürünün yerini kart alır: ürün bu blokta küçülüp kaybolur. Karusel sayfasının kendi görseli de öyle.
         b.layout = img || b.media ? { ...Lb, product: { ...Lb.product, size: 0 }, media: Lb.product } : Lb;
         // Sayfanın görseli de süs şekillerini uzak tutar.
@@ -482,6 +962,14 @@ export function promo(spec) {
         if (b.media && Lb.col.mode === 'top' && medias.find((m) => m.b === b)?.product.ground) b.layout = { ...b.layout, col: { ...Lb.col, y: Lb.col.y - 0.045 } };
         else if (!b.media && product?.ground && Lb.col?.mode === 'top' && Lb.product.size) b.layout = { ...Lb, col: { ...Lb.col, y: Lb.col.y - 0.045 } };
         if (b.media) (b.rects ??= []).push([Lb.product.sx - Lb.product.size * 0.7, Lb.product.sx + Lb.product.size * 0.7, Lb.product.sy - Lb.product.size, Lb.product.sy + Lb.product.size]);
+        // Etiketli özellik (geniş format): etiket ürünün soluna gelir; ürün ve yazı ona yer açar.
+        // Öteki formatlarda ürün biraz sola kayar, etiket sağında durur.
+        if (b.type === 'feature' && b.callout && has) b.layout = Lb.col.align === 'left' ? { ...b.layout, product: { ...b.layout.product, sx: -0.34 * aspect }, col: { ...b.layout.col, x: 0.1 * aspect, maxW: aspect * 0.84 } } : { ...b.layout, product: { ...b.layout.product, sx: -0.3 * aspect } };
+        // Fiyat sahnesi (alt alta diziliş): fiyat sütunu uzundur; ürün küçülüp yukarı çıkar ki bitiş etiketi kadrajda kalsın.
+        if (b.type === 'price' && has && Lb.col.mode === 'top') b.layout = { ...Lb, product: { sx: 0, sy: 0.54, size: 0.28 }, col: { ...Lb.col, y: 0.14 } };
+        if (b.type === 'unbox') return buildUnbox(b);
+        if (b.type === 'versus') return buildVersus(b);
+        if (b.type === 'price') return buildPrice(b);
         if (b.type === 'hero') {
           if (b.title) put(b, textLetters(b.title, { font: F9(220), size: Lb.title.size, color: C.text, align: 'center', letterSpacing: -0.01, ...hud }), Lb.title, Lb.title.y, 0.1, 'letters');
           wrapText(b.tagline, Math.max(22, Math.round(aspect * 26))).forEach((ln, i) => put(b, textPlane(ln, { font: F7(90), size: Lb.tagline.size, color: C.text, align: 'center', ...hud }), Lb.tagline, Lb.tagline.y - i * Lb.tagline.size * 1.35, 0.55 + i * 0.1, 'plane'));
@@ -546,10 +1034,10 @@ export function promo(spec) {
           flow(b, { kicker: b.after.label ?? 'After', ...b.after }, 'feature', b.layout.col, { t0: b.tw + WIPE * 0.5 });
           return;
         }
-        if (b.type === 'step' && b.callout) {
+        if ((b.type === 'step' || b.type === 'feature') && b.callout && has) {
           // Etiket: ekrandaki bir noktaya değen halka + nokta, oradan etikete giden çizgi. Yeri her karede telefonun
           // o anki duruşundan hesaplanır (bkz. update), bu yüzden burada yalnızca parçalar kurulur.
-          const g = new THREE.Group(), K = aspect > 1.25 ? 1.2 : 1, ink = luma(C.text) >= 0.5 ? '#16141f' : '#ffffff';
+          const g = new THREE.Group(), K = (aspect > 1.25 ? 1.2 : 1) * (b.type === 'feature' ? 1.25 : 1), ink = luma(C.text) >= 0.5 ? '#16141f' : '#ffffff';
           const disc = (r, color, order) => { const m = new THREE.Mesh(new THREE.CircleGeometry(r, 40), new THREE.MeshBasicMaterial({ color, transparent: true, depthTest: false, depthWrite: false, toneMapped: false })); m.renderOrder = order; return m; };
           const ring = new THREE.Mesh(new THREE.RingGeometry(0.021, 0.026, 48), new THREE.MeshBasicMaterial({ color: C.text, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
           ring.renderOrder = 995;
@@ -559,7 +1047,7 @@ export function promo(spec) {
           label.renderOrder = 999;
           g.add(ring, line, disc(0.017, C.text, 997), disc(0.011, C.accent, 998), label);
           overlay.add(g, null);
-          items.push({ b, obj: g, kind: 'callout', delay: CALL, y: 0, s: 1, w: label.userData.width, h: 0.04 * K * 1.9 });
+          items.push({ b, obj: g, kind: 'callout', delay: CALL, y: 0, s: 1, w: label.userData.width, h: 0.04 * K * 1.9, side: b.side ? (b.side === 'left' ? -1 : 1) : b.type === 'feature' && aspect > 1.25 ? -1 : 1 });
         }
         flow(b, b, b.type === 'slide' || b.type === 'step' ? 'feature' : b.type, b.layout.col);
       });
@@ -633,7 +1121,7 @@ export function promo(spec) {
         pv.position.set(sx * HALF, sy * HALF + 0.05 * Math.sin(time * 1.6), 0);
         pv.rotation.set(0.1 + 0.04 * Math.sin(time * 0.9), p.sway ? amp * Math.sin(time * 0.9) + turn : time * 0.55 + turn, p.sway ? 0.05 * Math.sin(time * 0.7) : -0.12);
       };
-      const swayOf = (blk) => (blk.type === 'step' ? 0.16 : 0.42); // tur adımında telefon daha sakin: etiket okunur kalsın
+      const swayOf = (blk) => (blk.type === 'step' || (blk.type === 'feature' && blk.callout) ? 0.16 : 0.42); // tur adımında telefon daha sakin: etiket okunur kalsın
       const update = ({ frame }) => {
         const time = frame / fps;
         let i = blocks.findIndex((b) => time < b.t1);
@@ -645,8 +1133,11 @@ export function promo(spec) {
         camera.position.set(0, 0, DIST - 0.35 * clamp(local / (b.t1 - b.t0)) + 0.12 * beatPulse((time * bpm) / 60, 7));
         camera.lookAt(0, 0, 0);
         bgMat.uniforms.uTime.value = time;
+        boost = shake = 0;
         if (product) {
-          const sx = lerp(A.sx, B.sx, k), sy = lerp(A.sy, B.sy, k), size = lerp(A.size, B.size, k) * (i ? 1 : enter);
+          let sx = lerp(A.sx, B.sx, k), sy = lerp(A.sy, B.sy, k), size = lerp(A.size, B.size, k) * (i ? 1 : enter);
+          const rg = rigs.get(b);
+          if (rg?.pose) ({ sx, sy, size } = rg.pose(time, { sx, sy, size }));
           // Sürekli dönüş + her blok geçişinde bir tur: geçiş, ürünün hareketiyle bağlanır.
           const turn = (i + (i ? k : enter)) * Math.PI * 2;
           place(product, pivot, sx, sy, size, time, turn, i ? lerp(swayOf(blocks[i - 1]), swayOf(b), k) : swayOf(b));
@@ -662,6 +1153,9 @@ export function promo(spec) {
           if (m.product.ground && !on) m.product.ground.visible = false;
           if (on && Math.abs(dx) < aspect) { bgMat.uniforms.uPos.value.set(0.5 + ((P.sx + dx) / aspect) * 0.5, 0.5 + P.sy * 0.5); bgMat.uniforms.uAmt.value = 0.16 * Math.min(1, P.size * 2.2); }
         }
+        // Sahne donanımları (kutu, tablo, fiyat): kendi parçalarını zamana göre yerleştirir; sarsıntı kamerayı kaydırır.
+        for (const r of rigs.values()) r.update(time);
+        camera.position.y += shake;
         pivot.updateMatrixWorld(true);
 
         const drift = (i + k) * 0.5, F = 1 / Math.tan((camera.fov * Math.PI) / 360);
@@ -687,8 +1181,10 @@ export function promo(spec) {
           if ((it.b.swipeIn || it.b.swipeOut) && it.x != null) it.obj.position.x = it.x + swipeX(it.b, time);
           if (it.kind === 'callout') {
             // Hedef: ürünün üzerindeki nokta (telefonda ekranın [u, v] yeri) o anki duruşuyla ekrana izdüşürülür.
-            const [u, v] = it.b.at, W = product?.kind === 'phone' ? 0.455 : 0.5, H = product?.kind === 'phone' ? 0.96 : 0.9, side = it.b.side === 'left' ? -1 : 1;
-            const pt = (x, y) => { const q = pivot.localToWorld(new THREE.Vector3(x, y, product?.kind === 'phone' ? 0.027 : 0)).project(camera); return [q.x * aspect, q.y]; };
+            const [u, v] = it.b.at, W = product?.kind === 'phone' ? 0.455 : 0.5, H = product?.kind === 'phone' ? 0.96 : 0.9, side = it.side;
+            // Kendi ekseninde dönen ürünlerde (kutu, şişe, hoparlör) hedef dönmez: ürünün duruşundan yalnızca yeri ve ölçeği alınır.
+            const still = product && !product.sway && !product.flat;
+            const pt = (x, y) => { const q = (still ? new THREE.Vector3(pivot.position.x + x * pivot.scale.x, pivot.position.y + y * pivot.scale.y, 0) : pivot.localToWorld(new THREE.Vector3(x, y, product?.front ?? 0))).project(camera); return [q.x * aspect, q.y]; };
             const [tx, ty] = pt((u - 0.5) * W, (0.5 - v) * H), [ex] = pt(side * (W / 2 + 0.02), (0.5 - v) * H);
             const [ring, line, halo, dot, label] = it.obj.children, m = 0.05;
             // Etiket telefonun dışında, kenarına yakın durur; çerçeveye sığmıyorsa içeri (telefonun üstüne) kayar.
@@ -778,7 +1274,7 @@ export function promo(spec) {
         let flash = i ? 0.05 * Math.exp(-local * 9) : 0;
         if (b.type === 'countdown' && local >= b.per) flash = Math.max(flash, 0.05 * Math.exp(-(local % b.per) * 9));
         if (b.type === 'compare' && time >= b.tw) flash = Math.max(flash, 0.06 * Math.exp(-(time - b.tw) * 9));
-        stage.fx.flash = flash;
+        stage.fx.flash = Math.max(flash, boost);
       };
       stage.add({ scene, camera, update }, { from: 0, duration: durationInFrames });
       stage.overlay = overlay;

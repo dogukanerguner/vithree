@@ -24,7 +24,7 @@
       "description": "Composition id. Default: the file name."
     },
     "template": {
-      "description": "Which template turns the content fields into scenes. Built in: product-launch, reel, app-promo, testimonial, event, sale, countdown, before-after, logo-sting, carousel, feature-tour. Other names are accepted here because JavaScript can register more (TEMPLATES in vithree/kit); an unknown name is reported when the film is compiled.",
+      "description": "Which template turns the content fields into scenes. Built in: product-launch, reel, app-promo, testimonial, event, sale, countdown, before-after, logo-sting, carousel, feature-tour, unboxing, comparison, price-drop. Other names are accepted here because JavaScript can register more (TEMPLATES in vithree/kit); an unknown name is reported when the film is compiled.",
       "anyOf": [
         {
           "enum": [
@@ -38,7 +38,10 @@
             "before-after",
             "logo-sting",
             "carousel",
-            "feature-tour"
+            "feature-tour",
+            "unboxing",
+            "comparison",
+            "price-drop"
           ]
         },
         {
@@ -304,6 +307,8 @@
             "bottle",
             "box",
             "phone",
+            "watch",
+            "speaker",
             "image",
             "video",
             "model"
@@ -440,15 +445,15 @@
           }
         }
       ],
-      "description": "The main title. A list is shown line by line where the template opens on a text scene. sale shows it as the line under the figure; reel uses it when there is no hook; in testimonial, before-after, carousel and feature-tour it is optional and adds an opening scene."
+      "description": "The main title. A list is shown line by line where the template opens on a text scene. sale shows it as the line under the figure; reel uses it when there is no hook; in testimonial, before-after, carousel and feature-tour it is optional and adds an opening scene; unboxing shows it when the lid opens; comparison shows it beside the table; price-drop shows it above the prices."
     },
     "tagline": {
       "type": "string",
-      "description": "product-launch, app-promo, event, countdown, logo-sting, feature-tour: the line under the headline."
+      "description": "product-launch, app-promo, event, countdown, logo-sting, feature-tour, unboxing: the line under the headline."
     },
     "kicker": {
       "type": "string",
-      "description": "reel, testimonial, sale, countdown, before-after, carousel: small heading above. feature-tour: the word before the step number (default \"Step\")."
+      "description": "reel, testimonial, sale, countdown, before-after, carousel, comparison, price-drop: small heading above. feature-tour: the word before the step number (default \"Step\"). unboxing: the words shown before the box opens (default \"Just landed\")."
     },
     "hook": {
       "oneOf": [
@@ -506,7 +511,7 @@
     },
     "features": {
       "type": "array",
-      "description": "product-launch, app-promo: one scene each.",
+      "description": "product-launch, app-promo, unboxing: one scene each. With a `callout`, a label points at the product.",
       "items": {
         "type": "object",
         "properties": {
@@ -551,6 +556,28 @@
                 "$ref": "#/$defs/screen"
               }
             ]
+          },
+          "callout": {
+            "type": "string",
+            "description": "A short label that points at the product (needs a product)."
+          },
+          "at": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "Where the callout points: [x, y] on the product, 0…1, [0, 0] is its top-left corner (default [0.5, 0.36])."
+          },
+          "side": {
+            "enum": [
+              "left",
+              "right"
+            ],
+            "description": "Which side of the product the callout label sits on (default: left when the product stands beside the text, else right)."
           }
         },
         "additionalProperties": false
@@ -709,7 +736,7 @@
     },
     "every": {
       "type": "number",
-      "description": "countdown: seconds per number (default 1). carousel: seconds per page (default 2.8). feature-tour: seconds per step (default 3.4). Rounded to whole beats."
+      "description": "countdown: seconds per number (default 1). carousel: seconds per page (default 2.8). feature-tour: seconds per step (default 3.4). comparison: seconds per row (default two beats). Rounded to whole beats."
     },
     "items": {
       "type": "array",
@@ -873,6 +900,138 @@
       "type": "boolean",
       "description": "carousel, feature-tour: false hides the page dots / step bar."
     },
+    "box": {
+      "type": "object",
+      "description": "unboxing / unbox scene: the box the product comes out of.",
+      "properties": {
+        "color": {
+          "type": "string",
+          "description": "The base of the box (default off-white)."
+        },
+        "lid": {
+          "type": "string",
+          "description": "The lid (default: the accent colour)."
+        },
+        "accent": {
+          "type": "string",
+          "description": "The small rule on the front (default: the brand accent)."
+        },
+        "ink": {
+          "type": "string",
+          "description": "Colour of the printed name."
+        },
+        "label": {
+          "type": "string",
+          "description": "The name printed on the lid and the front (default: brand.name)."
+        },
+        "sub": {
+          "type": "string",
+          "description": "A small line under the name on the lid."
+        }
+      },
+      "additionalProperties": false
+    },
+    "us": {
+      "description": "comparison / versus scene: the name of our column (default brand.name). A string, or { \"name\": … }.",
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "them": {
+      "description": "comparison / versus scene: the name of the other column (default \"Others\"). A string, or { \"name\": … }.",
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "rows": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 6,
+      "description": "comparison / versus scene: the rows, 2 to 6. Each appears on the beat: our mark first, then theirs.",
+      "items": {
+        "type": "object",
+        "required": [
+          "label"
+        ],
+        "properties": {
+          "label": {
+            "type": "string",
+            "description": "What is compared, e.g. \"Free delivery\"."
+          },
+          "us": {
+            "type": [
+              "boolean",
+              "string"
+            ],
+            "description": "true is a tick, false a cross, a short text (\"2 days\", \"$0\") is shown as written (default true)."
+          },
+          "them": {
+            "type": [
+              "boolean",
+              "string"
+            ],
+            "description": "true is a tick, false a cross, a short text (\"2 days\", \"$0\") is shown as written (default false)."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "claim": {
+      "type": "string",
+      "description": "comparison: the line that replaces the headline when the winning column lifts forward, e.g. \"Five out of five.\""
+    },
+    "was": {
+      "type": [
+        "string",
+        "number"
+      ],
+      "description": "price-drop / price scene: the old price, e.g. \"$129\". It is struck through."
+    },
+    "now": {
+      "type": [
+        "string",
+        "number"
+      ],
+      "description": "price-drop / price scene: the new price, e.g. \"$79\". Its digits roll down and land on a beat."
+    },
+    "badge": {
+      "type": [
+        "string",
+        "boolean"
+      ],
+      "description": "price-drop / price scene: the sticker on the product. Default: the saving worked out from the two prices (\"-39%\"); false for none."
+    },
+    "ends": {
+      "type": "string",
+      "description": "price-drop / price scene: a pill under the price, e.g. \"Ends Sunday\". With `timer` it is the words before the clock (default \"Ends in\")."
+    },
+    "timer": {
+      "type": "string",
+      "pattern": "^\\d{1,2}(:[0-5]\\d){1,2}$",
+      "description": "price-drop / price scene: a clock that counts down in real time, e.g. \"11:59:59\" or \"09:59\"."
+    },
     "before": {
       "$ref": "#/$defs/before"
     },
@@ -904,7 +1063,10 @@
               "compare",
               "logo",
               "slide",
-              "step"
+              "step",
+              "unbox",
+              "versus",
+              "price"
             ]
           },
           "for": {
@@ -1012,7 +1174,7 @@
           },
           "every": {
             "type": "number",
-            "description": "countdown scene: seconds per number (default 1); rounded to whole beats."
+            "description": "countdown scene: seconds per number (default 1). versus scene: seconds per row (default two beats). Rounded to whole beats."
           },
           "before": {
             "$ref": "#/$defs/before"
@@ -1021,7 +1183,7 @@
             "$ref": "#/$defs/after"
           },
           "at": {
-            "description": "compare scene: where in the scene the wipe starts, 0…1 (default 0.5); snapped to a beat. step scene: where the callout points, [x, y] on the phone screen, 0…1 from the top-left corner.",
+            "description": "compare scene: where in the scene the wipe starts, 0…1 (default 0.5); snapped to a beat. step, feature scene: where the callout points, [x, y] on the phone screen or the product, 0…1 from the top-left corner.",
             "oneOf": [
               {
                 "type": "number",
@@ -1081,18 +1243,150 @@
           },
           "callout": {
             "type": "string",
-            "description": "A short label that points at a place on the phone screen."
+            "description": "step scene: a short label that points at a place on the phone screen. feature scene: a label that points at the product."
           },
           "side": {
             "enum": [
               "left",
               "right"
             ],
-            "description": "Which side of the phone the callout label sits on (default right)."
+            "description": "step, feature: which side of the product the callout label sits on."
           },
           "logo": {
             "type": "string",
             "description": "logo scene: an image in films/assets/ (default brand.logo)."
+          },
+          "box": {
+            "type": "object",
+            "description": "unboxing / unbox scene: the box the product comes out of.",
+            "properties": {
+              "color": {
+                "type": "string",
+                "description": "The base of the box (default off-white)."
+              },
+              "lid": {
+                "type": "string",
+                "description": "The lid (default: the accent colour)."
+              },
+              "accent": {
+                "type": "string",
+                "description": "The small rule on the front (default: the brand accent)."
+              },
+              "ink": {
+                "type": "string",
+                "description": "Colour of the printed name."
+              },
+              "label": {
+                "type": "string",
+                "description": "The name printed on the lid and the front (default: brand.name)."
+              },
+              "sub": {
+                "type": "string",
+                "description": "A small line under the name on the lid."
+              }
+            },
+            "additionalProperties": false
+          },
+          "us": {
+            "description": "comparison / versus scene: the name of our column (default brand.name). A string, or { \"name\": … }.",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              }
+            ]
+          },
+          "them": {
+            "description": "comparison / versus scene: the name of the other column (default \"Others\"). A string, or { \"name\": … }.",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              }
+            ]
+          },
+          "rows": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 6,
+            "description": "comparison / versus scene: the rows, 2 to 6. Each appears on the beat: our mark first, then theirs.",
+            "items": {
+              "type": "object",
+              "required": [
+                "label"
+              ],
+              "properties": {
+                "label": {
+                  "type": "string",
+                  "description": "What is compared, e.g. \"Free delivery\"."
+                },
+                "us": {
+                  "type": [
+                    "boolean",
+                    "string"
+                  ],
+                  "description": "true is a tick, false a cross, a short text (\"2 days\", \"$0\") is shown as written (default true)."
+                },
+                "them": {
+                  "type": [
+                    "boolean",
+                    "string"
+                  ],
+                  "description": "true is a tick, false a cross, a short text (\"2 days\", \"$0\") is shown as written (default false)."
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "claim": {
+            "type": "string",
+            "description": "versus scene: replaces the heading when the winning column lifts forward."
+          },
+          "was": {
+            "type": [
+              "string",
+              "number"
+            ],
+            "description": "price-drop / price scene: the old price, e.g. \"$129\". It is struck through."
+          },
+          "now": {
+            "type": [
+              "string",
+              "number"
+            ],
+            "description": "price-drop / price scene: the new price, e.g. \"$79\". Its digits roll down and land on a beat."
+          },
+          "badge": {
+            "type": [
+              "string",
+              "boolean"
+            ],
+            "description": "price-drop / price scene: the sticker on the product. Default: the saving worked out from the two prices (\"-39%\"); false for none."
+          },
+          "ends": {
+            "type": "string",
+            "description": "price-drop / price scene: a pill under the price, e.g. \"Ends Sunday\". With `timer` it is the words before the clock (default \"Ends in\")."
+          },
+          "timer": {
+            "type": "string",
+            "pattern": "^\\d{1,2}(:[0-5]\\d){1,2}$",
+            "description": "price-drop / price scene: a clock that counts down in real time, e.g. \"11:59:59\" or \"09:59\"."
           }
         },
         "additionalProperties": false

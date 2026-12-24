@@ -2,6 +2,7 @@
 // Koordinatlar: y ∈ [-1, 1], x ∈ [-aspect, aspect]. stage.overlay = overlay ile bağlanır.
 import * as THREE from 'three';
 import { clamp, smoothstep } from './anim.js';
+import { context2d } from './text.js';
 
 export function createOverlay(aspect) {
   const scene = new THREE.Scene();
@@ -56,7 +57,7 @@ export class Subtitles extends THREE.Mesh {
     this.renderOrder = 2000;
   }
   paint(line, canvas = this.canvas) {
-    const g = canvas.getContext('2d'), { width: W, height: H } = canvas;
+    const g = context2d(canvas), { width: W, height: H } = canvas; // yazılımsal çizim: her sayfa yüklemesinde aynı pikseller
     g.clearRect(0, 0, W, H);
     if (!line) return;
     g.font = line.italic ? `italic ${this.font}` : this.font;

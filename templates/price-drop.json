@@ -1,0 +1,25 @@
+{
+  "$schema": "../docs/promo.schema.json",
+  "template": "price-drop",
+  "formats": ["square", "reel", "wide", "portrait"],
+  "brand": {
+    "name": "HUMM",
+    "colors": {
+      "bg": ["#ffd84f", "#ffb01f"],
+      "accent": "#e3262e",
+      "text": "#1b1626",
+      "glow": "#fff3bf",
+      "shapes": ["#e3262e", "#1b1626", "#ffffff"],
+      "buttonText": "#ffffff"
+    }
+  },
+  "product": { "kind": "speaker", "label": "HUMM", "color": "#2c2e45", "accent": "#ff5a36" },
+  "kicker": "Price drop",
+  "headline": "HUMM Mini",
+  "was": "$129",
+  "now": "$79",
+  "ends": "Ends in",
+  "timer": "11:59:59",
+  "cta": { "title": "Big sound. Smaller price.", "button": "Grab the deal", "handle": "humm.example" },
+  "music": { "file": "fizz-pop.mp3", "bpm": 119.66, "offset": 20.36, "level": 0.8 }
+}

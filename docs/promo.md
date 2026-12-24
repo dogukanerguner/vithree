@@ -14,7 +14,7 @@ npm run render my-ad
 and a language model can be handed the schema with this page. Mistakes name what is wrong:
 
 ```
-Promo, scene 2: unknown type "hook" (known: hero, feature, text, stat, quote, cta, countdown, compare, logo, slide, step)
+Promo, scene 2: unknown type "hook" (known: hero, feature, text, stat, quote, cta, countdown, compare, logo, slide, step, unbox, versus, price)
 ```
 
 A file in `films/` is read as an ad when it has a `template`, or `scenes` whose first entry has a `type`; otherwise it is
@@ -35,11 +35,15 @@ a [screenplay](screenplay.md).
 | `logo-sting` | a 3–5 second brand ident: logo or name → tagline | `brand.logo`, `headline`, `tagline`, `for` |
 | `carousel` | 2 to 8 pages that swipe past, with page dots → call to action | `kicker`, `headline: [lines]`, `items: [{ image \| video \| product, kicker, title, caption }]`, `every`, `pager`, `cta` |
 | `feature-tour` | an app tour: the phone screen changes at each step and a label points at it → call to action | `headline`, `tagline`, `kicker`, `steps: [{ title, body, callout, at, side, screen \| video \| image }]`, `every`, `pager`, `cta` |
+| `unboxing` | a box lands, the lid flies off, the product rises out in light and confetti → features with call-outs → call to action | `kicker`, `headline`, `tagline`, `box: { color, lid, label }`, `features: [{ title, body, callout, at, side }]`, `cta`, a `product` |
+| `comparison` | "us vs them": rows tick or cross on the beat, the winning column lifts forward → claim → call to action | `kicker`, `headline`, `us`, `them`, `rows: [{ label, us, them }]`, `claim`, `every`, `cta` |
+| `price-drop` | the old price is struck through, the digits roll down to the new one and land on a beat; a saving sticker and a deadline → call to action | `kicker`, `headline`, `was`, `now`, `badge`, `ends`, `timer`, `cta` |
 
 `cta` is `{ title, button, handle }` (also `kicker`, `body`, `for`, and `screen` for a phone). The entries of `features`,
 `points`, `quotes`, `items` and `steps` take `for` (seconds) to set the length of their scene. Each template is a
 complete, renderable example in `templates/`: `npm run render product-launch`, `reel`, `app-promo`, `sale`,
-`testimonial`, `event`, `countdown`, `before-after`, `logo-sting`, `carousel`, `feature-tour`.
+`testimonial`, `event`, `countdown`, `before-after`, `logo-sting`, `carousel`, `feature-tour`, `unboxing`, `comparison`,
+`price-drop`.
 
 ### Countdown
 
@@ -120,6 +124,70 @@ has settled and points at `at`: `[x, y]` on the phone screen, each from 0 to 1, 
 (`"pager": false` hides it). A step lasts 3.4 seconds, or `every`, or its own `for`. The small heading reads
 `Step 01 / 03`; `kicker` replaces the word "Step". `headline` adds an opening scene.
 
+### Unboxing
+
+```json
+{ "template": "unboxing", "brand": { "name": "ZENTO" },
+  "product": { "kind": "watch", "label": "ZENTO", "color": "#ff7848" },
+  "kicker": "It's here", "headline": "ZENTO ONE", "tagline": "The watch that keeps up with you.",
+  "features": [
+    { "title": "Seven-day battery", "body": "Charge it on Sunday. Forget it all week.", "callout": "Always-on display", "at": [0.5, 0.3] },
+    { "title": "Swim-proof", "callout": "Sealed to 5 ATM", "at": [0.5, 0.62] }
+  ],
+  "cta": { "title": "Unbox yours", "button": "Order now" } }
+```
+
+A box drops in and lands, rattles, and on a beat (about 1.5 seconds in) the lid flies off: light and confetti come out
+and the `product` rises from inside while the box sinks to the bottom of the frame. `kicker` (default `Just landed`)
+is on screen until the lid opens; `headline` and `tagline` arrive with the product. The template needs a `product`.
+`box` dresses the box: `color` (the base, default off-white), `lid` (default the accent colour), `label` (printed on
+the lid and the front, default `brand.name`), `sub`, `ink` and `accent`. The box, the light and the confetti take
+their colours from the brand or the `design`.
+
+Each entry of `features` is a scene; with a `callout` a small label points at the product. `at` is `[x, y]` on the
+product, each from 0 to 1 from its top-left corner (default `[0.5, 0.36]`), and `side` (`left` or `right`) is the
+side the label stands on. Call-outs work in the `feature` scenes of any ad that has a product. Keep them short: about
+18 characters fit beside the product in a reel.
+
+### Comparison
+
+```json
+{ "template": "comparison", "brand": { "name": "Kivo" },
+  "kicker": "Time to switch", "headline": "Kivo vs. the big banks", "them": "Big banks",
+  "rows": [
+    { "label": "No monthly fees" },
+    { "label": "Instant transfers" },
+    { "label": "Opening an account", "us": "5 min", "them": "5 days" }
+  ],
+  "claim": "Three out of three. No contest.",
+  "cta": { "title": "Switch in five minutes", "button": "Open an account" } }
+```
+
+A table with 2 to 6 `rows`: the name of each row on the left, then your column and theirs. A row takes `us` and
+`them`: `true` is a tick, `false` a cross, and a short text (`"5 min"`, `"$0"`) is shown as written. The defaults are
+`us: true` and `them: false`, so a row that you win needs only its `label`. Rows arrive one by one, your mark on one
+beat and theirs on the next (`every` sets the seconds per row, default two beats). After the last row your column
+lifts forward and theirs falls back and dims; at that moment `claim`, if there is one, replaces the headline. `us`
+(default `brand.name`) and `them` (default `Others`) name the columns: a string, or `{ "name": "…" }`. Write a
+category for `them` ("Big banks", "Other meal kits"), not a real company: naming a competitor in an ad is regulated
+in most places and is your responsibility. A `product`, if the ad has one, waits for the call to action.
+
+### Price drop
+
+```json
+{ "template": "price-drop", "brand": { "name": "HUMM" }, "product": { "kind": "speaker", "label": "HUMM" },
+  "kicker": "Price drop", "headline": "HUMM Mini", "was": "$129", "now": "$79", "ends": "Ends Sunday",
+  "cta": { "title": "Big sound. Smaller price.", "button": "Grab the deal" } }
+```
+
+`was` appears first and is struck through on a beat; then the digits of `now` roll down and stop one after the
+other, the last one landing on a beat with a flash. Both are written as they should read (`"$1,299"`, `"79,90 €"`):
+every digit of `now` rolls, everything else stands still. `badge` is the sticker on the product: left out, it is the
+saving worked out from the two prices (`-39%`); write your own (`"SAVE $50"`) or `false` for none. For the deadline
+give `ends` (a pill: `"Ends Sunday"`) or `timer` (`"11:59:59"` or `"09:59"`), a clock that counts down in real time
+while the video plays; with a timer, `ends` is the words before the clock (default `Ends in`). `headline` is the
+product's name above the prices. Without a `product` the prices stand alone in the middle.
+
 ## Formats
 
 | `format` | Size | Use |
@@ -178,6 +246,8 @@ in the ad win, colour by colour. A kit that does not exist is an error that list
 | `can` | `label`, `sub`, `color`, `accent` |
 | `bottle` | `label`, `sub`, `color` (body), `accent` (cap) |
 | `box` | `label`, `sub`, `color`, `accent` |
+| `watch` | a smartwatch on its closed strap: `label`, `color` (strap), `accent` (rings on the face), `sub` (the time, e.g. `"9:41"`) |
+| `speaker` | a fabric speaker with a light ring: `label`, `color`, `accent` (ring) |
 | `phone` | `screens`: a list of drawn screens `{ title, value, note, heading, chart: [0..1], items: [[name, amount]], bg, accent, accent2 }`, screenshots `{ image }` and screen recordings `{ video, loop, start }` |
 | `image` | `image`: a file in `films/assets/` (PNG, JPG, SVG, WebP): a poster, a product photo, a cover |
 | `video` | `video`: a video file in `films/assets/`, shown as a framed card; `loop: false` holds the last frame |
@@ -232,12 +302,18 @@ Skip the template and write the scenes yourself:
   { "type": "logo", "title": "…", "tagline": "…", "logo": "fizz-logo.svg" },
   { "type": "slide", "image": "plant-fig.png", "title": "…", "caption": "…" },
   { "type": "step", "title": "…", "callout": "…", "at": [0.5, 0.3], "screen": 1 },
+  { "type": "unbox", "kicker": "…", "title": "…", "tagline": "…", "box": { "lid": "#ffb561" } },
+  { "type": "versus", "title": "…", "us": "…", "them": "…", "rows": [{ "label": "…" }, { "label": "…", "us": "5 min", "them": "5 days" }], "claim": "…" },
+  { "type": "price", "kicker": "…", "title": "…", "was": "$129", "now": "$79", "ends": "Ends Sunday" },
   { "type": "cta", "title": "…", "button": "…", "handle": "…" }
 ]
 ```
 
 Every scene takes `for` (seconds, rounded to whole beats; at least two beats). On a phone, `screen` picks the screen
 by index, or is a screen written in place. In a `compare` scene `at` (0 to 1, default 0.5) is where the wipe starts.
+A `feature` scene takes `callout`, `at` and `side` (see [Unboxing](#unboxing)). `unbox` runs at least 2.4 seconds past the
+moment the lid opens, `versus` until its last row has landed, and `price` 2 seconds past the landing: a shorter `for`
+is lengthened.
 
 In JavaScript, `promo()` returns a composition like any other, and `TEMPLATES` is an object you can add to:
 
@@ -261,7 +337,8 @@ style, so two ads from the same template do not look alike. `brand.typeface` and
 set those parts by hand. → [Designs](patterns.md#in-ads)
 
 An unknown `format`, `music` style, shape `family` or `finish`, or `brand.pattern` name is an error that lists the
-known ones. `brand.typeface` is the exception: a word that is not a typeface name is a seed that picks one.
+known ones, reported when the film is compiled (`Promo: unknown brand.pattern "memfis" (known: dots, rings, …)`). So
+is a `brand.logo`, a `logo` or a before/after `image` that is not in `films/assets/`. `brand.typeface` is the exception: a word that is not a typeface name is a seed that picks one.
 
 ## Checking an ad
 

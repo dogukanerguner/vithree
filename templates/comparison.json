@@ -1,0 +1,36 @@
+{
+  "$schema": "../docs/promo.schema.json",
+  "template": "comparison",
+  "formats": ["square", "reel", "wide", "portrait"],
+  "brand": {
+    "name": "Kivo",
+    "colors": {
+      "bg": ["#5a2ee0", "#220b6b"],
+      "accent": "#c8ff4d",
+      "text": "#ffffff",
+      "glow": "#b79bff",
+      "shapes": ["#c8ff4d", "#ff7ad9", "#ffffff"],
+      "buttonText": "#1d0a55"
+    }
+  },
+  "product": {
+    "kind": "phone",
+    "screens": [
+      { "title": "Balance", "value": "$2,480", "note": "No fees this month", "heading": "Today", "items": [["Coffee", "-$4.20"], ["Salary", "+$3,100"], ["Train", "-$12.00"]] }
+    ]
+  },
+  "kicker": "Time to switch",
+  "headline": "Kivo vs. the big banks",
+  "us": "Kivo",
+  "them": "Big banks",
+  "rows": [
+    { "label": "No monthly fees" },
+    { "label": "Instant transfers" },
+    { "label": "Free cards abroad" },
+    { "label": "Human support, 24/7" },
+    { "label": "Opening an account", "us": "5 min", "them": "5 days" }
+  ],
+  "claim": "Five out of five. No contest.",
+  "cta": { "title": "Switch in five minutes", "button": "Open an account", "handle": "kivo.example" },
+  "music": { "file": "fizz-pop.mp3", "bpm": 119.66, "offset": 4.311, "level": 0.8 }
+}

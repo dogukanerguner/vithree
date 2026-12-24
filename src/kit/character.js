@@ -182,7 +182,7 @@ function addHat(mesh, head, { hat, hatColor, accent, mWhite, w, y }) {
 export function emoteBubble(root) {
   const ec = document.createElement('canvas');
   ec.width = ec.height = 160;
-  const eg = ec.getContext('2d');
+  const eg = ec.getContext('2d', { willReadFrequently: true }); // yazılımsal çizim: yazı her sayfa yüklemesinde aynı pikselleri verir (bkz. core/text.js → context2d)
   const etex = new THREE.CanvasTexture(ec);
   etex.colorSpace = THREE.SRGBColorSpace;
   const bubble = new THREE.Sprite(new THREE.SpriteMaterial({ map: etex, depthTest: false, depthWrite: false, toneMapped: false }));
@@ -423,9 +423,10 @@ export function createCharacter(spec = {}) {
       rig.scale.set(inv, s, inv);
       rig.rotation.set(p.lean ?? 0, 0, (p.tilt ?? 0) + Math.sin(ph) * 0.05 * w);
       head.rotation.set(p.headPitch ?? 0, p.headYaw ?? 0, p.headTilt ?? 0);
-      const sw = 0.7 * w * (1 - (p.armLock ?? 0)); // armLock: kucakta eşya taşırken kollar yürüyüşle sallanmaz
-      armL.rotation.set((p.swingL ?? 0) - Math.sin(ph) * sw, 0, p.armL ?? 0.12);
-      armR.rotation.set((p.swingR ?? 0) + Math.sin(ph) * sw, 0, -(p.armR ?? 0.12));
+      // armLock: eşya tutan ya da kucakta taşıyan kollar yürüyüşle sallanmaz (ikisi birden); armLockL / armLockR: yalnız o kol (balon, şemsiye, tabela).
+      const sw = 0.7 * w, swL = sw * (1 - Math.max(p.armLock ?? 0, p.armLockL ?? 0)), swR = sw * (1 - Math.max(p.armLock ?? 0, p.armLockR ?? 0));
+      armL.rotation.set((p.swingL ?? 0) - Math.sin(ph) * swL, 0, p.armL ?? 0.12);
+      armR.rotation.set((p.swingR ?? 0) + Math.sin(ph) * swR, 0, -(p.armR ?? 0.12));
       const sit = p.sit ?? 0; // otururken bacaklar öne uzanır
       legL.rotation.x = Math.sin(ph) * 0.75 * w - 1.45 * sit;
       legR.rotation.x = -Math.sin(ph) * 0.75 * w - 1.45 * sit;

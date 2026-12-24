@@ -321,8 +321,13 @@ export interface Pose {
   topper?: number;
   bulb?: number;
   sit?: number;
-  /** 0…1: the arms stop swinging with the walk (a prop carried in both arms). */
+  /** 0…1: the arms stop swinging with the walk (a prop held or carried in both arms). */
   armLock?: number;
+  /** 0…1: the same for one arm (a balloon, an umbrella or a sign is held in the left hand). */
+  armLockL?: number;
+  armLockR?: number;
+  /** 0…1 while the character is saying a line (soft edges). Rigged models without a mouth act their speech with it. */
+  talk?: number;
   /** Props: size factor on top of the prop's own `scale` (the fit to a four-legged carrier). */
   scale?: number;
   /** Food props: how much has been eaten, 0…1. */
@@ -407,11 +412,16 @@ export interface ModelActorOptions {
   moods?: Partial<Record<Mood, string>>;
   height?: number;
   scale?: number;
+  /** A four-legged model: gestures are played with the head, a front paw, hops and the tail, and props are carried in the mouth. */
+  quad?: boolean;
 }
 
-export const MODEL_PRESETS: Record<ModelPreset, { url: string; height: number; clips: Record<string, string>; moods: Record<string, string> }>;
-/** A rigged glTF character with the same interface as `createCharacter`. */
-export function createModelActor(options?: ModelActorOptions): Promise<Performer & { model: LoadedModel }>;
+export const MODEL_PRESETS: Record<ModelPreset, { url: string; height: number; quad?: boolean; clips: Record<string, string>; moods: Record<string, string> }>;
+/**
+ * A rigged glTF character with the same interface as `createCharacter`. Actions with a clip play it; the others
+ * are layered on the playing clip by turning bones (arms, spine, head, tail). `anchor` is where a held prop sits.
+ */
+export function createModelActor(options?: ModelActorOptions): Promise<Performer & { model: LoadedModel; radius: number; quad: boolean; anchor(mode?: 'hands' | 'mouth' | 'back'): { x: number; y: number; z: number; rotY: number; size: number } | null }>;
 
 // ───────────────────────────────────────── Sets ─────────────────────────────────────────
 
@@ -982,6 +992,12 @@ export function splitGaze(target: number, base: number, options?: { limit?: numb
 /** Who a line is said to: explicit `to`, the previous speaker, the next speaker, the nearest character, else `'camera'`. */
 export function pickAddressee(talks: readonly { who: string; t0: number; t1: number; to?: string | null }[], index: number, actors: Record<string, TimelineActor>, options?: { link?: number; reach?: number }): string;
 /** An actor's pose at time `t`. Pure. `camera` is the camera position on that frame, for lines said to the camera. */
+/**
+ * The nearest camera distance, and the sideways shift of the look-at point, that fit a group in the frame horizontally.
+ * `subjects` are ground positions with a height and a half-width; `T` is tan(half the vertical field of view) × aspect × margin.
+ * A group that already fits at `dist` comes back unchanged (`shift` 0).
+ */
+export function fitGroup(subjects: { x: number; z: number; h: number; r: number }[], cx: number, cy: number, cz: number, az: number, el: number, dist: number, T: number): { dist: number; shift: number };
 export function poseOf(timeline: Timeline, name: string, t: number, bpm?: number, camera?: { x: number; y: number; z: number }): Pose;
 
 /** A composition made by `film()`. */
@@ -1034,13 +1050,19 @@ export interface PromoTemplates {
   'logo-sting': true;
   carousel: true;
   'feature-tour': true;
+  /** A box lands, the lid opens, the product rises out → features with call-outs → call to action. `kicker`, `headline`, `tagline`, `box`, `features`, `cta`. */
+  unboxing: true;
+  /** "Us vs them": rows tick or cross on the beat, the winning column lifts forward → claim → call to action. `kicker`, `headline`, `us`, `them`, `rows`, `claim`, `every`, `cta`. */
+  comparison: true;
+  /** The old price is struck through and the digits roll down to the new one. `kicker`, `headline`, `was`, `now`, `badge`, `ends`, `timer`, `cta`. */
+  'price-drop': true;
 }
 
 export type TemplateName = keyof PromoTemplates;
 /** `wide` 1920×1080 · `square` 1080×1080 · `portrait` 1080×1350 · `reel`, `story` 1080×1920. */
 export type FormatName = 'wide' | 'square' | 'portrait' | 'reel' | 'story';
-export type SceneType = 'hero' | 'feature' | 'text' | 'stat' | 'quote' | 'cta' | 'countdown' | 'compare' | 'logo' | 'slide' | 'step';
-export type ProductKind = 'can' | 'bottle' | 'box' | 'phone' | 'image' | 'video' | 'model';
+export type SceneType = 'hero' | 'feature' | 'text' | 'stat' | 'quote' | 'cta' | 'countdown' | 'compare' | 'logo' | 'slide' | 'step' | 'unbox' | 'versus' | 'price';
+export type ProductKind = 'can' | 'bottle' | 'box' | 'phone' | 'watch' | 'speaker' | 'image' | 'video' | 'model';
 export type ShapeFamily = 'mixed' | 'balls' | 'rings' | 'gems' | 'soft' | 'blocks' | 'sharp' | 'loops' | 'toys';
 export type ShapeFinish = 'glossy' | 'matte' | 'metal' | 'candy';
 
@@ -1168,7 +1190,47 @@ export interface CallToAction {
   handle?: string;
 }
 
-/** One side of a comparison. */
+/** The box of an `unboxing` ad. */
+export interface UnboxBox {
+  /** The base. Default off-white. */
+  color?: string;
+  /** The lid. Default: the accent colour. */
+  lid?: string;
+  accent?: string;
+  /** Colour of the printed name. */
+  ink?: string;
+  /** Printed on the lid and the front. Default: `brand.name`. */
+  label?: string;
+  sub?: string;
+}
+
+/** One row of a `comparison`: `true` is a tick, `false` a cross, a short text is shown as written. */
+export interface VersusRow {
+  label: string;
+  /** Default `true`. */
+  us?: boolean | string;
+  /** Default `false`. */
+  them?: boolean | string;
+}
+
+/** A column of a `comparison`: its name, or `{ name }`. */
+export type VersusSide = string | { name?: string };
+
+/** A feature scene of `product-launch`, `app-promo` or `unboxing`. */
+export interface PromoFeature {
+  kicker?: string;
+  title?: string | readonly string[];
+  body?: string;
+  screen?: number | PhoneScreen;
+  /** A short label that points at the product. */
+  callout?: string;
+  /** Where the callout points: `[x, y]`, each 0…1 from the top-left of the product. Default `[0.5, 0.36]`. */
+  at?: readonly [x: number, y: number];
+  side?: 'left' | 'right';
+  for?: number;
+}
+
+/** One side of a before/after comparison. */
 export interface CompareSide {
   /** The small heading. Default `Before` / `After`. */
   label?: string;
@@ -1189,7 +1251,7 @@ export interface PromoScene extends MediaOptions {
   /** `slide`. */
   product?: Product;
   caption?: string;
-  /** `step`. */
+  /** `step`, `feature`. */
   callout?: string;
   side?: 'left' | 'right';
   /** Length in seconds; rounded to whole beats. */
@@ -1224,6 +1286,19 @@ export interface PromoScene extends MediaOptions {
   at?: number | readonly [x: number, y: number];
   /** `logo`: a file in `films/assets/`. */
   logo?: string;
+  /** `unbox`. */
+  box?: UnboxBox;
+  /** `versus`. */
+  us?: VersusSide;
+  them?: VersusSide;
+  rows?: readonly VersusRow[];
+  claim?: string;
+  /** `price`. */
+  was?: string | number;
+  now?: string | number;
+  badge?: string | false;
+  ends?: string;
+  timer?: string;
 }
 
 export interface PromoMusicOptions {
@@ -1270,6 +1345,24 @@ export interface Promo {
   steps?: readonly TourStep[];
   /** `carousel`: `false` hides the page dots. */
   pager?: boolean;
+  /** `unboxing`: the box the product comes out of. */
+  box?: UnboxBox;
+  /** `comparison`: our column (default `brand.name`) and theirs (default `Others`). */
+  us?: VersusSide;
+  them?: VersusSide;
+  /** `comparison`: 2 to 6 rows. */
+  rows?: readonly VersusRow[];
+  /** `comparison`: replaces the headline when the winning column lifts forward. */
+  claim?: string;
+  /** `price-drop`: the old and the new price, e.g. `"$129"` and `"$79"`. */
+  was?: string | number;
+  now?: string | number;
+  /** `price-drop`: the sticker. Default: the saving worked out from the prices; `false` for none. */
+  badge?: string | false;
+  /** `price-drop`: a pill under the price (`"Ends Sunday"`), or the words before `timer`. */
+  ends?: string;
+  /** `price-drop`: a clock that counts down, e.g. `"11:59:59"`. */
+  timer?: string;
   /** Leave it out for a text-only video. */
   product?: Product;
   /** Default `'upbeat'`; `false` is silence. */
@@ -1308,8 +1401,8 @@ export interface Promo {
   points?: readonly { title?: string; body?: string }[];
   /** `sale`. */
   lines?: readonly string[];
-  /** `product-launch`, `app-promo`. */
-  features?: readonly { kicker?: string; title?: string; body?: string; screen?: number }[];
+  /** `product-launch`, `app-promo`, `unboxing`. */
+  features?: readonly PromoFeature[];
   /** `testimonial`. */
   quotes?: readonly { quote?: string; author?: string; role?: string; stars?: number }[];
   cta?: CallToAction;
@@ -1365,7 +1458,7 @@ export function promoDesign(seed: Seed): PromoDesign;
 export const PRODUCT_KINDS: ProductKind[];
 /**
  * A 3D product, 1 unit tall. For `image` and `model`, `url` is the address of the file.
- * `stable: true` draws labels and screens with the software rasteriser: the same pixels on every page load (`promo()` sets it).
+ * `stable: true` draws labels and screens with the software rasteriser: the same pixels on every page load (the default).
  */
 export function createProduct(options?: Omit<Product, 'image'> & { stable?: boolean }): Promise<{ root: THREE.Group; kind: ProductKind; sway: boolean; setScreen: ((index: number) => void) | null }>;
 

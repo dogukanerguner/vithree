@@ -263,6 +263,9 @@ the same step as the `say`. `"gaze": false` at the top level turns the automatic
 | `over:a,b` | over the shoulder: the camera stands behind `a` and looks at `b` — the classic dialogue shot |
 
 Every shot has a slow push-in, follows its subjects, and adapts its distance to the aspect ratio.
+Group shots (`wide`, `high`, `two`, `full`, `low`) fit the whole group: the camera backs away until every subject, measured by
+its real width, is inside the frame, and slides sideways if the group is lopsided. So a row of eight stays in frame in a square
+or a vertical film as well, only smaller; when that is too small, name fewer actors (`full:pip,bolt`) or stand them closer.
 For manual control pass an object: `{ type: 'full', on: ['pip'], az: 25, elev: 12, fov: 40, zoom: 0.9 }`.
 `zoom` scales the camera distance: above 1 pulls back, below 1 pushes in. `push` sets how far the camera moves in during the shot (default `0.045`; `0.2` is a noticeable dolly, `0` is locked off), `orbit` swings it around the subject by that many degrees, and `side: 'left'` flips an `over` shot to the other shoulder. `high` looks down, so the sky leaves the frame.
 
@@ -315,23 +318,30 @@ blended from the frame number; steps are tied to the distance covered, so feet d
 }
 ```
 
-Bundled: `robot` (idle, walk, run, wave, jump, cheer, dance, nod, shake, point, sit, and faces for `mood`) and `fox`
-(idle, walk, run). For your own model give `url` (a file in `public/`), `height`, and `clips` — which clip plays for
+Bundled: `robot` and `fox`. For your own model give `url` (a file in `public/`), `height`, and `clips` — which clip plays for
 `idle`, `walk`, `run` and each action: `"clips": { "idle": "Idle", "walk": "Walk", "wave": "Greeting" }`.
 `"moods": { "sad": "Sad" }` names the morph target that shows each mood.
 Example: `films/robot-and-fox.json`.
 
-Actions without a clip fall back to what the pose can do to a rigid body and a head bone:
+Every action shows on a model. An action with a clip plays the clip; the others are layered on whatever clip is playing by
+turning bones, found by name (`UpperArm`/`Arm` and the bone below it, `Spine`, `Neck`, `Head`, `Tail`):
 
-- **Work as they are:** `jump`, `hop`, `spin`, `cheer`, `surprise`, `dance` (the body hops, turns and sways), `bow`, `sad`
-  (it leans), `fall` (it tips over and lies on the ground, also on its back), `shiver`, `laugh`, the animal sounds,
-  `nod` and `shake` (the head bone), and `emote`, `surprise`, `sleep` (the bubble above the head).
-- **Only hinted at**, because they are arm gestures and the pose cannot reach a model's arms: `wave`, `clap`, `think`,
-  `shrug`, `facepalm`, `point`, `hug`, `eat`, `give`, `throw`, `catch`. The body leans in a little, the head tilts or drops
-  and the body pulses, so something visibly happens, but it does not read as the gesture. Map them to a clip
-  (`"clips": { "clap": "Clapping" }`) when the gesture matters.
-- `sit` without a sit clip is a small crouch. A held prop floats in front of the chest: hands do not close around it.
-- `mood` needs morph targets (`moods`); the mouth does not move with speech.
+| | `robot` (two-legged, with arms) | `fox` (four-legged) |
+| --- | --- | --- |
+| Clips | `walk`, `run`, `wave`, `jump`, `hop`, `surprise`, `cheer` (thumbs up), `dance`, `nod`, `shake`, `sit`, `fall` (falls, lies, gets up) | `walk`, `run` |
+| Arm gestures | `clap`, `point` (the arm reaches toward what it looks at), `shrug`, `facepalm`, `think`, `hug`, `eat`, `give`, `throw`, `catch`, `laugh`, `shiver`: shoulders and elbows are posed over the idle or walk clip | no arms: `wave` and `point` lift a front paw, `clap` is three hops in time with the sound, `cheer`, `laugh`, `hug` wag the tail, `think` and `shrug` tilt the head, `facepalm` and `sad` drop the head and tail, `bow` is a play bow, `eat` lowers the head to the ground, `give` and `throw` toss the head |
+| Whole body | `bow` and `sad` bend at the spine; `spin`, `sleep`, the animal sounds and `emote` as for every character | `jump`, `hop`, `spin`, `dance`, `fall`, `shiver` move the whole body; the tail also follows `mood` (happy wags, sad droops) |
+| `say` | no mouth: the head nods with each syllable and the hands gesture while it speaks | the head nods with each syllable and the tail wags |
+| `hold`, `carry` | both hands close on the prop and stay on it while walking | carried in the mouth (`gift`, `cake`, `cup` on the back), shrunk to fit |
+| `mood` | morph targets (`angry`, `wow`, `sad`) | tail only |
+
+- A clip wins over the bone layer: map an action to a clip (`"clips": { "clap": "Clapping" }`) when your model has one.
+- A model of your own gets the same layer when its bones are named in the usual way. Add `"quad": true` for a four-legged
+  one (the bundled fox has it set). Without arm bones the body leans and pulses instead, and a held prop floats in front
+  of the chest.
+- `sit` without a sit clip (the fox) is a small crouch.
+- Clips are sampled from the frame number and every animated bone is rewritten each frame, so the same frame gives the same
+  pixels whatever was drawn before it.
 
 ## Looks
 
@@ -368,7 +378,7 @@ Props join the cast with `kind: 'ball' | 'gift' | 'balloon' | 'umbrella' | 'sign
 
 | Action | Argument | |
 | --- | --- | --- |
-| `hold` | prop name | the prop glides into the actor's hands and follows them, held out in front (a balloon floats at their side) |
+| `hold` | prop name | the prop glides into the actor's hands and follows them, held out in front (a balloon floats at their side). The holding arms stay on the prop while the actor walks or runs; a balloon, umbrella or sign keeps one arm up and the other swings |
 | `carry` | prop name | the prop is hugged to the body in both arms and the arms stop swinging: the way to walk somewhere with a gift or a cake. `give`, `drop` and `throw` work from it; for animals it is the same as `hold` |
 | `give` | `{ prop, to }` | reach out; the prop passes to the other actor |
 | `drop` | prop name | put it on the ground beside them |

@@ -73,11 +73,11 @@ Scene sequencer and post pipeline (HDR targets → transition mix → depth of f
 | | |
 | --- | --- |
 | `loadFont(family, url, descriptors)` | registers a web font for canvas text and parses outlines for 3D text (woff/ttf/otf) |
-| `textPlane(str, { font, size, color, intensity, letterSpacing, align, hud, stable })` | canvas-textured text; origin on the baseline. `stable: true` draws it with the software rasteriser: the same pixels on every page load (a GPU canvas can move text edges by ±1); the anti-aliasing differs slightly, so it is off by default. `promo()` turns it on |
+| `textPlane(str, { font, size, color, intensity, letterSpacing, align, hud, stable })` | canvas-textured text; origin on the baseline. `stable` (default `true`) draws it with the software rasteriser: the same pixels on every page load. `stable: false` is the GPU canvas, which draws large glyphs as GPU paths whose edges move by ±1-2 from load to load |
 | `textLetters(str, opts)` | one mesh per glyph (`userData.i`) for staggered animation |
 | `text3d(font, str, material, { size, depth, bevel, curveSegments, letterSpacing })` | extruded 3D text, one mesh per glyph |
 | `sampleTextPoints(str, count, rand, { font })` | points inside text, for particle targets |
-| `context2d(canvas, stable)` | the canvas's 2D context; `stable: true` asks for software rasterisation (`willReadFrequently`) on the first call, for your own label canvases |
+| `context2d(canvas, stable = true)` | the canvas's 2D context; `stable` asks for software rasterisation (`willReadFrequently`) on the first call. Use it for your own label canvases: text on a GPU canvas is not bit-identical from one page load to the next |
 | `new Hud(camera, distance)` | camera-locked layer; call `.sync()` when the FOV changes |
 
 ## Audio

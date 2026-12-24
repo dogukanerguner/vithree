@@ -19,14 +19,15 @@ export async function loadFont(family, url, descriptors = {}) {
 const fontPx = (font) => parseFloat(/(\d+(?:\.\d+)?)px/.exec(font)[1]);
 
 /**
- * 2B tuval bağlamı. stable: true → yazılımsal çizim (`willReadFrequently`): GPU hızlandırmalı tuvalde yazının kenar
- * yumuşatması sayfa yüklemeleri arasında ±1 oynayabilir (issue #10); yazılımsal çizim her yüklemede aynı pikselleri verir.
- * Bayrak yalnızca tuvalin İLK getContext çağrısında dikkate alınır. Varsayılan (false) eski davranıştır: kenar
- * yumuşatması iki yolda birebir aynı olmadığı için mevcut filmlerin pikselleri değişmesin diye isteğe bağlıdır.
+ * 2B tuval bağlamı. stable: true (varsayılan) → yazılımsal çizim (`willReadFrequently`). GPU hızlandırmalı tuvalde yazı
+ * sayfa yüklemeleri arasında aynı pikselleri vermez (issue #10): büyük harfler (ölçüm: 160 piksel kararlı, 170 ve üstü
+ * değil; Skia bu boydan sonra harfi GPU'da yol olarak çizer) her yüklemede ±1-2 oynar (200 pikselde 250 yüklemede 86 ayrı
+ * sonuç). Küçük yazı, yollar ve gradyanlar ölçümlerde kararlıydı. Yazılımsal çizim her yüklemede aynı pikselleri verir.
+ * Bayrak yalnızca tuvalin İLK getContext çağrısında dikkate alınır. stable: false eski (GPU) yoludur; render'da kullanmayın.
  */
-export const context2d = (canvas, stable = false) => (stable ? canvas.getContext('2d', { willReadFrequently: true }) : canvas.getContext('2d'));
+export const context2d = (canvas, stable = true) => (stable ? canvas.getContext('2d', { willReadFrequently: true }) : canvas.getContext('2d'));
 
-function drawText(str, { font, letterSpacing = 0, stable = false }) {
+function drawText(str, { font, letterSpacing = 0, stable = true }) {
   const px = fontPx(font);
   const canvas = document.createElement('canvas');
   let c = context2d(canvas, stable);
@@ -51,9 +52,9 @@ function drawText(str, { font, letterSpacing = 0, stable = false }) {
 /**
  * Canvas dokulu düz yazı. size = dünya biriminde 1em yüksekliği.
  * intensity > 1 → HDR; bloom ile parlar.
- * stable: true → yazı yazılımsal çizilir; pikseller sayfa yüklemeleri arasında da aynıdır (bkz. context2d).
+ * stable (varsayılan true): yazı yazılımsal çizilir; pikseller sayfa yüklemeleri arasında da aynıdır (bkz. context2d).
  */
-export function textPlane(str, { font = '900 160px Inter', size = 1, color = '#ffffff', intensity = 1, letterSpacing = 0, align = 'center', hud = false, stable = false } = {}) {
+export function textPlane(str, { font = '900 160px Inter', size = 1, color = '#ffffff', intensity = 1, letterSpacing = 0, align = 'center', hud = false, stable = true } = {}) {
   const { tex, px, w, pad, canvas } = drawText(str, { font, letterSpacing, stable });
   const k = size / px;
   const geo = new THREE.PlaneGeometry(canvas.width * k, canvas.height * k);
@@ -146,7 +147,7 @@ export function text3d(fontHandle, str, material, { size = 1, depth = 0.25, beve
 }
 
 /** Bir yazının içini dolduran rastgele noktalar (parçacık hedefleri için). Dönen değerler: x∈[-0.5,0.5]·en-boy oranlı. */
-export function sampleTextPoints(str, count, rand, { font = '900 200px Inter', letterSpacing = 0, stable = false } = {}) {
+export function sampleTextPoints(str, count, rand, { font = '900 200px Inter', letterSpacing = 0, stable = true } = {}) {
   const { canvas, tex } = drawText(str, { font, letterSpacing, stable });
   tex.dispose();
   const { width: W, height: H } = canvas;

@@ -125,7 +125,7 @@ export function createProp({ kind = 'ball', color, accent, pattern, scale = 1, a
     height = H + 0.1;
   } else if (kind === 'sign') {
     // Tabela: çubuğun ucunda yazılı levha. Yazı tuvale çizilir; iki yüzü de okunur.
-    const lines = String(text || '!').split('\n').slice(0, 3), px = 120, c = document.createElement('canvas'), g = c.getContext('2d');
+    const lines = String(text || '!').split('\n').slice(0, 3), px = 120, c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true }); // yazılımsal çizim: bkz. core/text.js → context2d
     g.font = `900 ${px}px Inter, system-ui, sans-serif`;
     const tw = Math.max(...lines.map((l) => g.measureText(l).width)), W = Math.ceil(Math.max(tw + px * 0.9, px * 2.4)), Hc = Math.ceil(px * (lines.length * 1.15 + 0.7));
     c.width = W; c.height = Hc;

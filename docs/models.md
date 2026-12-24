@@ -19,6 +19,10 @@ re-rendering a single frame all give the same pixels. `height` scales the model 
 
 Bundled models (see `public/models/CREDITS.md` for authors and licences): `Fox.glb`, `RobotExpressive.glb`, `LittlestTokyo.glb`.
 
+In a screenplay a rigged model is a cast member (`"kind": "model"`): its clips are mapped to actions, and actions without a
+clip (clapping, pointing, holding a prop, talking) are layered on the playing clip by turning bones. See
+[screenplay.md → Rigged characters](screenplay.md#rigged-characters); in code that is `createModelActor`.
+
 ## A landscape in one call
 
 ```js

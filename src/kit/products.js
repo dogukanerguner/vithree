@@ -1,4 +1,5 @@
 // Reklam ürünleri: createProduct({ kind, color, accent, label, sub, screens, url }) → { root, setScreen?(i), clips, ground? }
+// Türler: can, bottle, box, phone, watch (akıllı saat), speaker (kumaş kaplı hoparlör), image, video, model.
 // Hepsi 1 birim yüksekliğe normalize edilir ve kendi merkezinde durur. Malzemeler PBR'dir
 // (sahnede bir ortam haritası bekler; promo() bunu kurar).
 // Video: telefon ekranı ({ video }) ya da çerçeveli kart (kind: 'video') bir klibi doku olarak gösterir; kareyi
@@ -10,11 +11,11 @@ import { loadClip, context2d } from 'vithree';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-export const PRODUCT_KINDS = ['can', 'bottle', 'box', 'phone', 'image', 'video', 'model'];
+export const PRODUCT_KINDS = ['can', 'bottle', 'box', 'phone', 'watch', 'speaker', 'image', 'video', 'model'];
 
 // stable: true → tuval yazılımsal çizilir (bkz. core/text.js → context2d): etiket ve ekran yazıları sayfa
 // yüklemeleri arasında da aynı pikselleri verir (issue #10). promo() bunu her ürün için ister.
-function canvasTex(w, h, draw, stable = false) {
+function canvasTex(w, h, draw, stable = true) {
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
   draw(context2d(c, stable), w, h);
@@ -136,7 +137,7 @@ function silhouette(img, W, H, color, stable) {
   return c;
 }
 
-export async function createProduct({ kind = 'can', color = '#ff7a1a', accent = '#ffd23f', ink, label = 'BRAND', sub = '', screens = [], url, fps = 30, loop = true, cutout, shadow, glow, stable = false } = {}) {
+export async function createProduct({ kind = 'can', color = '#ff7a1a', accent = '#ffd23f', ink, label = 'BRAND', sub = '', screens = [], url, fps = 30, loop = true, cutout, shadow, glow, stable = true } = {}) {
   const root = new THREE.Group();
   const mesh = (geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); root.add(m); return m; };
   const metal = new THREE.MeshPhysicalMaterial({ color: '#d9dde6', metalness: 1, roughness: 0.22 });
@@ -195,6 +196,64 @@ export async function createProduct({ kind = 'can', color = '#ff7a1a', accent = 
     setScreen = (i) => { const k = Math.max(0, Math.min(mats.length - 1, i)); screen.material = mats[k]; if (chrome) chrome.visible = !!list[k].video && list[k].chrome !== false; };
     setScreen(0);
     mesh(new RoundedBoxGeometry(0.16, 0.16, 0.02, 4, 0.04), new THREE.MeshPhysicalMaterial({ color: '#0c0d11', metalness: 0.9, roughness: 0.2 }), -0.12, 0.34, -0.03);
+  } else if (kind === 'watch') {
+    // Akıllı saat: kapalı kordonunun üstünde durur (vitrin duruşu); kadranı çizilir. color: kordon, accent: kadran halkaları.
+    sway = true;
+    const strap = new THREE.MeshPhysicalMaterial({ color, roughness: 0.62, sheen: 0.4, sheenRoughness: 0.6, clearcoat: 0.15, clearcoatRoughness: 0.6 });
+    const caseMat = new THREE.MeshPhysicalMaterial({ color: '#2a2b33', metalness: 0.95, roughness: 0.24 });
+    // Kordon: ince bir bandın (yuvarlatılmış dikdörtgen kesit) eksen çevresinde döndürülmesi; sonra elipse çekilir.
+    const R = 0.36, hw = 0.115, th = 0.016, prof = [[R - th, -hw + 0.02], [R - th, hw - 0.02], [R - th * 0.4, hw], [R + th * 0.4, hw], [R + th, hw - 0.02], [R + th, -hw + 0.02], [R + th * 0.4, -hw], [R - th * 0.4, -hw], [R - th, -hw + 0.02]].map(([x, y]) => new THREE.Vector2(x, y));
+    const band = mesh(new THREE.LatheGeometry(prof, 96), strap);
+    band.rotation.z = Math.PI / 2;
+    band.scale.set(1.3, 1, 0.78); // döndükten sonra: y yarıçapı 0,47 · z yarıçapı 0,28
+    const zf = R * 0.78;
+    mesh(new RoundedBoxGeometry(0.4, 0.47, 0.1, 6, 0.045), caseMat, 0, 0, zf);
+    mesh(new RoundedBoxGeometry(0.365, 0.435, 0.02, 4, 0.01), new THREE.MeshPhysicalMaterial({ color: '#050507', roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.03 }), 0, 0, zf + 0.043);
+    mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.03, 24), metal, 0.212, 0.09, zf).rotation.z = Math.PI / 2;
+    mesh(new RoundedBoxGeometry(0.014, 0.1, 0.03, 3, 0.006), caseMat, 0.203, -0.07, zf);
+    // Kadran: saat, üç etkinlik halkası, küçük bir satır.
+    const face = canvasTex(640, 760, (g, W, H) => {
+      g.clearRect(0, 0, W, H);
+      g.fillStyle = '#08090d'; g.beginPath(); g.roundRect(0, 0, W, H, 150); g.fill();
+      g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#ffffff';
+      g.font = '900 170px Inter, system-ui, sans-serif'; g.fillText(sub && /^\d{1,2}:\d\d$/.test(sub) ? sub : '10:09', W / 2, 190);
+      g.lineCap = 'round'; g.lineWidth = 40;
+      [[accent, 0.82], ['#ffffff', 0.6], [color, 0.44]].forEach(([c, f], i) => {
+        const r = 205 - i * 54;
+        g.globalAlpha = 0.2; g.strokeStyle = c; g.beginPath(); g.arc(W / 2, 480, r, 0, Math.PI * 2); g.stroke();
+        g.globalAlpha = 1; g.beginPath(); g.arc(W / 2, 480, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * f); g.stroke();
+      });
+      g.font = '700 36px Inter, system-ui, sans-serif'; g.globalAlpha = 0.7; g.fillStyle = '#ffffff'; g.fillText(String(label).toUpperCase(), W / 2, 716); g.globalAlpha = 1;
+    }, stable);
+    mesh(new THREE.PlaneGeometry(0.33, 0.39), new THREE.MeshBasicMaterial({ map: face, transparent: true, toneMapped: false }), 0, 0, zf + 0.0535);
+    root.scale.setScalar(1 / 0.96);
+  } else if (kind === 'speaker') {
+    // Kumaş kaplı hoparlör: gövde döndürme yüzeyi, kumaş dokusu çizilir (renk + kabartma), üstte ışıklı halka.
+    const cloth = canvasTex(512, 512, (g, W, H) => {
+      g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
+      g.fillStyle = '#8d8d8d';
+      for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) { g.beginPath(); g.arc(x * 8 + (y % 2 ? 6 : 2), y * 8 + 4, 2.3, 0, 7); g.fill(); }
+    }, stable);
+    cloth.wrapS = cloth.wrapT = THREE.RepeatWrapping; cloth.repeat.set(7, 3.4);
+    const bump = cloth.clone(); bump.colorSpace = THREE.NoColorSpace; bump.needsUpdate = true;
+    const pts = [[0, -0.5], [0.27, -0.5], [0.31, -0.47], [0.325, -0.4], [0.325, 0.38], [0.31, 0.455], [0.27, 0.49], [0, 0.49]].map(([x, y]) => new THREE.Vector2(x, y));
+    mesh(new THREE.LatheGeometry(new THREE.SplineCurve(pts).getPoints(80), 96), new THREE.MeshPhysicalMaterial({ color, map: cloth, bumpMap: bump, bumpScale: 0.6, roughness: 0.92, sheen: 0.6, sheenRoughness: 0.5, sheenColor: new THREE.Color(color).lerp(new THREE.Color('#ffffff'), 0.5) }));
+    mesh(new THREE.CylinderGeometry(0.262, 0.262, 0.02, 72), new THREE.MeshPhysicalMaterial({ color: '#0c0d11', roughness: 0.15, metalness: 0.4, clearcoat: 1 }), 0, 0.488, 0);
+    mesh(new THREE.TorusGeometry(0.215, 0.012, 12, 96), new THREE.MeshBasicMaterial({ color: accent }), 0, 0.5, 0).rotation.x = Math.PI / 2;
+    for (const [x, r] of [[-0.09, 0.016], [0, 0.022], [0.09, 0.016]]) mesh(new THREE.CylinderGeometry(r, r, 0.006, 24), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.55 }), x, 0.5, 0.02);
+    mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.022, 72), metal, 0, -0.5, 0);
+    // Marka etiketi: önde, gövdenin eğrisine oturan dar bir şerit.
+    const tag = canvasTex(512, 128, (g, W, H) => {
+      g.clearRect(0, 0, W, H);
+      g.fillStyle = ink ?? '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      let px = 84; g.font = `900 ${px}px Inter, system-ui, sans-serif`;
+      const w = g.measureText(label).width;
+      if (w > W * 0.92) { px *= (W * 0.92) / w; g.font = `900 ${px}px Inter, system-ui, sans-serif`; }
+      g.fillText(label, W / 2, H / 2);
+    }, stable);
+    const th = 1.0;
+    mesh(new THREE.TorusGeometry(0.3, 0.011, 12, 96), new THREE.MeshBasicMaterial({ color: accent }), 0, 0.452, 0).rotation.x = Math.PI / 2;
+    mesh(new THREE.CylinderGeometry(0.3265, 0.3265, (0.3265 * th) / 4, 32, 1, true, -th / 2, th), new THREE.MeshBasicMaterial({ map: tag, transparent: true, depthWrite: false, toneMapped: false, opacity: 0.92 }), 0, -0.2, 0);
   } else if (kind === 'image') {
     // Bir görsel (afiş, ürün fotoğrafı, kapak): köşeleri yuvarlatılmış, hafif kalınlığı olan bir kart.
     sway = true;
@@ -265,5 +324,6 @@ export async function createProduct({ kind = 'can', color = '#ff7a1a', accent = 
     gltf.scene.scale.setScalar(k);
     root.add(gltf.scene);
   } else throw new Error(`Unknown product kind "${kind}" (known: ${PRODUCT_KINDS.join(', ')})`);
-  return { root, kind, sway, setScreen, clips, flat, ground, setLift };
+  // front: ön yüzün z'si (etiketler oraya izdüşürülür: telefon ekranı, saat kadranı).
+  return { root, kind, sway, setScreen, clips, flat, ground, setLift, front: kind === 'phone' ? 0.027 : kind === 'watch' ? 0.34 : 0 };
 }

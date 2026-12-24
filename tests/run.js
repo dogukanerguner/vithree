@@ -68,6 +68,14 @@ check('promo: bilinmeyen şablon açık hata verir', pr.err, 'Promo: unknown tem
 check('promo: bilinmeyen müzik tarzı bilinenleri sayarak hata verir', pr.vocab.slice(0, 2), Array(2).fill('Promo: unknown music style "jazz" (known: playful, gentle, upbeat, sad, tense; or false for silence, or { "file": "<track in films/music/>" })'));
 check('promo: eksik müzik dosyası, bilinmeyen şekil ailesi, yüzey ve format hata verir', pr.vocab.slice(2).map((m) => m.slice(0, 34)), ['Promo: films/music/no-such-track.m', 'Promo: unknown shape family "cubes', 'Promo: unknown shape finish "chrom', 'Promo: unknown format "tall" (know']);
 check('promo: bilinen değerler ve tohum olarak yazı karakteri kabul edilir', pr.fine, ['', '', '', '', '', '']);
+const N = pr.news;
+check('reklam: unboxing, comparison ve price-drop sahneleri; her formatta derlenir', [N.types, N.formats], [['unbox,feature,feature,cta', 'versus,cta', 'price,cta'], true]);
+check('reklam: kutu vuruşta açılır; etiketli özellik ürünü gösterir', N.unbox, [true, true, [0.5, 0.3], '01']);
+check('reklam: karşılaştırma satırları varsayılanlarla dolar, adlar ve zamanlama vuruşta', N.versus, [[[true, false], ['5 min', '5 days'], [true, true]], 'X', 'Others Inc', true, true, true]);
+check('reklam: fiyat rozeti iki fiyattan hesaplanır; çizgi, dönüş ve oturma vuruşta ve sırayla', N.price, ['-23%', true, true, '-25%', null, 'SAVE 4']);
+check('reklam: yeni sahnelerin hataları sahne (ve satır) numarasıyla bildirilir', N.errors, ['Promo, scene 1: unbox needs a "product" to take out of the b', 'Promo, scene 1: "box" must be an object ', 'Promo: comparison needs "rows": a list o', 'Promo, scene 1, row 2: a row needs a "label", ', 'Promo, scene 1, row 2: "them" must be true, fa', 'Promo, scene 1: price needs "was" and "now",', 'Promo, scene 1: "timer" must be a clock ', 'Promo, scene 1: a "callout" points at the product,', 'Promo, scene 1: "at" must be [x, y] on t', 'Promo, scene 2: unknown type "boom" (k']);
+check('reklam: bilinmeyen brand.pattern, eksik logo ve karşılaştırma görseli derlemede hata verir', N.late, ['Promo: unknown brand.pattern "nope" (known: dots, ri', true, 'Promo: unknown brand.pattern "hero:nope" (kn', 'Promo: unknown pattern family "weave" ', 'Promo: unknown icon "not-an-icon" in', 'Promo: brand.pattern must be a pattern', 'Promo, brand: films/assets/no-logo.svg not found', 'Promo: "brand" must be an obje', 'Promo, scene 1: films/assets/nope-a.png not found']);
+check('reklam: bilinen desenler, tohum, false ve marka kiti kabul edilir', N.patternsFine, ['', '', '', '', '', '']);
 const ids = await page.evaluate(async () => Object.keys((await import('/src/compositions/index.js')).compositions));
 check('promo: şablonlar ve format türevleri kayıtlı', ['product-launch', 'product-launch-reel', 'product-launch-square', 'reel', 'app-promo', 'sale', 'testimonial', 'event', 'event-wide'].every((i) => ids.includes(i)), true);
 
@@ -135,6 +143,65 @@ for (let n = 0; n < 4; n++) {
   await p.close();
 }
 check('reklam: aynı kare her sayfa yüklemesinde aynı pikselleri verir', [45, 140, 250].filter((_, i) => loads.some((l) => l[i] !== loads[0][i])), []);
+// Yeni şablonlar da öyle: kutu (kapak açıldıktan sonra: ışık, konfeti, etiketler), tablo (kazanan öne çıkmış), fiyat (rakam oturmuş, saat işliyor).
+const adLoads = {};
+for (const [id, f] of [['unboxing', 70], ['comparison', 215], ['price-drop', 120]]) {
+  adLoads[id] = [];
+  for (let n = 0; n < 3; n++) {
+    const p = await browser.newPage();
+    await p.goto(`http://127.0.0.1:${server.httpServer.address().port}/render.html?comp=${id}&scale=0.5`);
+    adLoads[id].push(await p.evaluate(async (frame) => { await window.__vithree.ready; return window.__vithree.still(frame); }, f));
+    await p.close();
+  }
+}
+check('reklam: unboxing, comparison ve price-drop her sayfa yüklemesinde aynı pikselleri verir', Object.keys(adLoads).filter((id) => adLoads[id].some((u) => u !== adLoads[id][0])), []);
+
+// Film ve gösteri yazıları da öyle. Kök neden: GPU hızlandırmalı 2B tuvalde büyük harfler (ölçüm: 160 piksel kararlı, 170 ve
+// üstü değil; Skia bu boydan sonra harfi GPU'da yol olarak çizer) yüklemeden yüklemeye ±1-2 oynar. Başlıklar 200-240 piksel
+// yazılır, sonra küçültülür: karede birkaç piksellik 1-2 LSB fark kalır. Yazı tuvalleri artık yazılımsal çizilir
+// (core/text.js → context2d). Sekmeler bilerek birlikte açılır: fark en çok o zaman çıkar.
+const port = server.httpServer.address().port, soft = process.env.VITHREE_GL === 'software';
+const tabs = async (rounds, n, url, fn, arg) => {
+  const out = [];
+  for (let r = 0; r < rounds; r++) out.push(...await Promise.all(Array.from({ length: n }, async () => {
+    const p = await browser.newPage();
+    try { await p.goto(url); return await p.evaluate(fn, arg); } finally { await p.close(); }
+  })));
+  return out;
+};
+const differing = (names, runs) => names.filter((_, i) => runs.some((r) => r[i] !== runs[0][i]));
+// 1) Tuvalin kendisi: başlık (textPlane, textLetters), alt başlık, altyazı, tabela ve duygu balonu. Ucuzdur ve en duyarlısıdır
+//    (düzeltmeden önce her çalıştırmada yakalıyordu).
+const textNames = ['textPlane 240px', 'textPlane 80px', 'textLetters 240px', 'altyazı', 'tabela', 'duygu balonu'];
+const textRuns = await tabs(2, 4, `http://127.0.0.1:${port}/render.html?comp=hello&scale=0.1`, async () => {
+  await window.__vithree.ready;
+  const { textPlane, textLetters, Subtitles, loadFont } = await import('/src/core/index.js');
+  for (const w of ['900', '700']) await loadFont('Inter', (await import(`/node_modules/@fontsource/inter/files/inter-latin-${w}-normal.woff?url`)).default, { weight: w });
+  const { createProp, emoteBubble } = await import('/src/kit/index.js');
+  const url = (o) => o.material.map.image.toDataURL();
+  const subs = new Subtitles([{ from: 0, to: 10, text: 'Got it!', speaker: 'PLUM' }]);
+  subs.update({ frame: 3 });
+  const maps = [];
+  createProp({ kind: 'sign', text: 'ICE CREAM' }).root.traverse((o) => { if (o.material?.map?.image?.toDataURL) maps.push(o.material.map.image.toDataURL()); });
+  const held = [];
+  emoteBubble({ add: (o) => held.push(o) })({ char: '!', k: 1 }, 0, 1, 0);
+  return [
+    url(textPlane('OPEN WATER', { font: '900 240px Inter' })), url(textPlane('a film written as a JSON file', { font: '700 80px Inter' })),
+    textLetters('CATCH!', { font: '900 240px Inter' }).children.map(url).join(), subs.canvas.toDataURL(), maps[0] ?? null, url(held[0]),
+  ];
+});
+check('yazı: tuvaller her sayfa yüklemesinde aynı pikselleri verir (birlikte açılan sekmeler)', [differing(textNames, textRuns), textRuns[0].every((u) => typeof u === 'string' && u.length > 1000)], [[], true]);
+// 2) Bütün kare: bir gösteri (başlığı textPlane) ve bir senaryo filmi (başlık harfleri, tabela, altyazı). Yazılımsal GL'de
+//    (CI) sahneleri kurmak pahalıdır: orada yalnızca film, iki sekme ve küçük kare; asıl bekçi yukarıdaki tuval sınamasıdır.
+for (const [id, frames] of [['open-water', [30, 100]], ['beach-day', [45, 490]]].slice(soft ? 1 : 0)) {
+  const runs = await tabs(1, soft ? 2 : 4, `http://127.0.0.1:${port}/render.html?comp=${id}&scale=${soft ? 0.25 : 0.5}`, async (fr) => {
+    await window.__vithree.ready;
+    const out = [];
+    for (const f of fr) out.push(await window.__vithree.still(f));
+    return out;
+  }, frames);
+  check(`film: ${id} her sayfa yüklemesinde aynı pikselleri verir (birlikte açılan sekmeler)`, differing(frames, runs), []);
+}
 
 // Ses de saf olmalı: aynı grafik iki kez render edildiğinde örnekler bit bit aynı çıkar (sıralı toplama, bkz. core/audio.js).
 const audioSame = await page.evaluate(async () => {
@@ -156,6 +223,61 @@ const same = await page.evaluate(async () => {
   return a === (await window.__vithree.still(40));
 });
 check('render: aynı kare → aynı pikseller', same, true);
+
+// ───────────────────────── İskeletli model hareketleri · grup kadrajı · eşya tutarak yürüme ─────────────────────────
+{
+  const g = await page.evaluate(async () => {
+    const { compileScript, poseOf, fitGroup } = await import('/src/kit/film.js');
+    const out = {};
+    // Eşya tutan kollar yürürken kilitlenir: iki kol (hold, carry) ya da yalnız tutan kol (balon).
+    const C = compileScript({ cast: { a: { kind: 'kid', at: [-3, 0] }, gift: { kind: 'gift', heldBy: 'a' }, b: { kind: 'kid', at: [-3, 1] }, bal: { kind: 'balloon', heldBy: 'b' }, c: { kind: 'kid', at: [-3, -1] } },
+      script: [{ a: ['walk', { to: [3, 0] }], b: ['walk', { to: [3, 1] }], c: ['walk', { to: [3, -1] }] }, { a: ['carry', 'gift'] }, { a: ['run', { to: [-3, 0] }] }] });
+    const t1 = C.steps[0].t + 1.5, t3 = C.steps[2].t + 0.6, A = poseOf(C, 'a', t1), B = poseOf(C, 'b', t1), N = poseOf(C, 'c', t1), A3 = poseOf(C, 'a', t3);
+    out.locks = [A.walk.amount > 0.9, A.armLock, B.armLock ?? 0, B.armLockL, N.armLock ?? 0, N.armLockL ?? 0, A3.armLock];
+    out.talk = (() => { const T = compileScript({ cast: { a: { kind: 'model' } }, script: [{ a: ['say', 'Hello there, friend.'] }, { for: 1 }] }); const st = T.steps[0]; return [poseOf(T, 'a', (st.t + st.t1) / 2).talk, poseOf(T, 'a', st.t1 + 0.9).talk ?? 0]; })();
+    // Kadraj: sığan grup aynen kalır; sığmayan grupta herkes pay içinde kalır (yatay izdüşüm, kameraya yakınlık dahil).
+    const tan = Math.tan((30 * Math.PI) / 360), fits = [];
+    for (const n of [2, 5, 8]) for (const aspect of [16 / 9, 1, 9 / 16]) for (const az of [0, 0.6]) {
+      const P = Array.from({ length: n }, (_, i) => ({ x: i * 1.5 - (n - 1) * 0.75, z: (i % 2) * 0.8, h: 2, r: 0.6 }));
+      const cz = P.reduce((s, p) => s + p.z, 0) / n, T = tan * aspect * 0.94, d0 = 6;
+      const f = fitGroup(P, 0, 1.1, cz, az, 0.09, d0, T), el = 0.09;
+      const worst = Math.max(...P.flatMap((p) => [-1, 1].map((sd) => {
+        const a = p.x * Math.cos(az) - (p.z - cz) * Math.sin(az) + sd * p.r - f.shift, depth = f.dist - ((p.x * Math.sin(az) + (p.z - cz) * Math.cos(az)) * Math.cos(el) + p.r);
+        return Math.abs(a) / (depth * tan * aspect);
+      })));
+      fits.push(worst <= 0.9401 && f.dist >= d0);
+    }
+    out.fits = fits.every(Boolean);
+    const roomy = fitGroup([{ x: -0.8, z: 0, h: 2, r: 0.6 }, { x: 0.8, z: 0, h: 2, r: 0.6 }], 0, 1.1, 0, 0, 0.09, 12, tan * (16 / 9) * 0.94);
+    out.roomy = [roomy.dist, roomy.shift];
+    return out;
+  });
+  check('tutma: hold ve carry yürürken iki kolu, balon yalnız sol kolu kilitler; eli boş olan sallar', g.locks, [true, 1, 0, 1, 0, 0, 1]);
+  check('model: konuşma zarfı replik boyunca 1, sonrasında 0', g.talk, [1, 0]);
+  check('kadraj: 2, 5 ve 8 kişi her en-boyda (yatay, kare, dikey) ve yandan bakışta pay içinde kalır', g.fits, true);
+  check('kadraj: zaten sığan grup aynen kalır', g.roomy, [12, 0]);
+
+  // İskeletli model: kemik katmanı kareler arasında birikmez (aynı kare, arada başka kareler çizilse de aynı pikseller) ve
+  // sayfa yeniden yüklendiğinde de aynı çıkar. Kareler: yürüme, klipli el sallama, konuşma, klipsiz dans (tilki koşarken).
+  const shots = [];
+  for (let i = 0; i < 2; i++) {
+    const p = await browser.newPage();
+    await p.goto(`http://127.0.0.1:${server.httpServer.address().port}/render.html?comp=robot-and-fox&scale=0.25`);
+    shots.push(await p.evaluate(async (again) => {
+      await window.__vithree.ready;
+      const fr = [105, 148, 210, 440], a = [];
+      for (const f of fr) a.push(await window.__vithree.still(f));
+      if (!again) return a;
+      const b = [];
+      for (const f of [...fr].reverse()) b.unshift(await window.__vithree.still(f));
+      return [a, b];
+    }, i === 0));
+    await p.close();
+  }
+  const [[first, back], fresh] = shots;
+  check('model: aynı kare, arada başka kareler çizilse de aynı pikseller', [105, 148, 210, 440].filter((_, i) => first[i] !== back[i]), []);
+  check('model: aynı kare her sayfa yüklemesinde aynı pikseller', [105, 148, 210, 440].filter((_, i) => first[i] !== fresh[i]), []);
+}
 
 await browser.close();
 await server.close();
