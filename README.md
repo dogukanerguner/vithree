@@ -171,6 +171,11 @@ Films can span several locations and use props that characters pick up and hand 
 
 → **[Screenplay reference](docs/screenplay.md)**
 
+<p align="center"><img src="docs/media/beach-day.jpg" width="100%" alt="Beach Day: a robot shivers in the sun, gets an umbrella, and falls over by the ice cream sign" /></p>
+
+`films/beach-day.json` is thirteen steps: a `beach` set, an umbrella that changes hands, a sign with words on it, and
+the actions `shiver`, `think`, `clap`, `laugh`, `fall`, `facepalm` and `shrug`.
+
 ## Ads and social videos
 
 Product ads, Instagram reels, app promos and sale posts come from templates. Fill in a brand, a product and the copy;

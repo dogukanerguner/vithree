@@ -1,0 +1,153 @@
+{
+  "id": "beach-day",
+  "music": "playful",
+  "set": {
+    "preset": "beach",
+    "seed": "cove"
+  },
+  "cast": {
+    "mia": {
+      "kind": "kid",
+      "at": [
+        -1.6,
+        0
+      ],
+      "hair": "bun",
+      "color": "#ff7a59",
+      "seed": 4
+    },
+    "bolt": {
+      "kind": "robot",
+      "at": [
+        1.6,
+        0
+      ],
+      "color": "#35b8a6"
+    },
+    "brolly": {
+      "kind": "umbrella",
+      "color": "#ff5d73",
+      "accent": "#ffe27a",
+      "heldBy": "mia"
+    },
+    "sign": {
+      "kind": "sign",
+      "text": "ICE\nCREAM",
+      "color": "#2f7fe0",
+      "accent": "#ffe27a",
+      "at": [
+        4.6,
+        -1.2
+      ]
+    }
+  },
+  "script": [
+    {
+      "shot": "wide",
+      "title": "BEACH DAY",
+      "sub": "a very short holiday",
+      "for": 2.4
+    },
+    {
+      "shot": "two:mia,bolt",
+      "mia": [
+        "say",
+        "Sun, sand and a sea breeze."
+      ]
+    },
+    {
+      "bolt": [
+        "mood",
+        "sad"
+      ]
+    },
+    {
+      "shot": "close:bolt",
+      "bolt": [
+        "say",
+        "I am ninety percent metal."
+      ]
+    },
+    {
+      "shot": "two:mia,bolt",
+      "bolt": "shiver",
+      "mia": "think"
+    },
+    {
+      "shot": "two:mia,bolt",
+      "mia": [
+        "give",
+        {
+          "prop": "brolly",
+          "to": "bolt"
+        }
+      ],
+      "gap": 0.3
+    },
+    {
+      "bolt": [
+        "mood",
+        "happy"
+      ]
+    },
+    {
+      "shot": "close:bolt",
+      "bolt": [
+        "say",
+        "Shade! I love shade."
+      ]
+    },
+    {
+      "shot": "wide",
+      "mia": "clap",
+      "bolt": "laugh"
+    },
+    {
+      "shot": "wide",
+      "bolt": [
+        "walk",
+        {
+          "to": [
+            3.6,
+            -0.6
+          ],
+          "then": "sign"
+        }
+      ],
+      "mia": [
+        "look",
+        "sign"
+      ]
+    },
+    {
+      "shot": "two:bolt,sign",
+      "bolt": [
+        "point",
+        "sign"
+      ],
+      "for": 1.2
+    },
+    {
+      "shot": "close:mia",
+      "mia": [
+        "say",
+        "Robots can't eat ice cream."
+      ]
+    },
+    {
+      "shot": "two:bolt,sign",
+      "bolt": "fall",
+      "shake": 0.6
+    },
+    {
+      "shot": "close:mia",
+      "mia": "facepalm"
+    },
+    {
+      "shot": "wide",
+      "mia": "laugh",
+      "bolt": "shrug",
+      "for": 2.2
+    }
+  ]
+}

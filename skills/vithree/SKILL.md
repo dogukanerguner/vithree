@@ -47,7 +47,8 @@ Read `AGENTS.md` in the checkout before writing: it is the short, current guide.
   "script": [
     { "shot": "wide", "title": "THE IDEA", "sub": "a very short film", "for": 2.2 },
     { "shot": "two", "mia": ["say", "I have an idea."] },
-    { "shot": "close:bolt", "bolt": ["say", "Is it a good one?"], "bolt.mood": "happy" },
+    { "bolt": ["mood", "happy"] },
+    { "shot": "close:bolt", "bolt": ["say", "Is it a good one?"] },
     { "shot": "wide", "mia": "cheer", "bolt": "spin", "sfx": "sparkle", "for": 1.6 }
   ]
 }

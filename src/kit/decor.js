@@ -203,6 +203,14 @@ const FLORA = {
   cactus(g, T, leaf) { const h = T.r(0.9, 2.0); put(g, new THREE.CapsuleGeometry(0.22, h, 6, 14), leaf, 0, h / 2 + 0.2, 0); for (const s of [-1, 1]) if (T.chance(0.7)) { const y = T.r(0.5, h * 0.8); put(g, new THREE.CapsuleGeometry(0.11, 0.4, 4, 10), leaf, s * 0.42, y + 0.3, 0); put(g, new THREE.CapsuleGeometry(0.11, 0.2, 4, 10), leaf, s * 0.28, y, 0).rotation.z = Math.PI / 2; } if (T.chance(0.4)) put(g, G.sphere, T.mat('#ff8fb3'), 0, h + 0.5, 0, 0.1); },
   crystal(g, T, leaf) { for (let i = 0, n = T.int(2, 5); i < n; i++) { const s = T.r(0.25, 0.6), c = put(g, G.octa, leaf, T.r(-0.4, 0.4), s * 1.2, T.r(-0.3, 0.3), s * 0.5, s * 1.6, s * 0.5); c.rotation.set(T.r(-0.3, 0.3), T.r(0, 3), T.r(-0.3, 0.3)); } },
 };
+// Kumsala özgü örtü (COVER'a eklenmez: eski tohumların dünyaları değişmesin).
+const SHORE = {
+  shell(g, T, C) { const m = T.mat(T.pick(['#fff3e6', '#ffd9c7', '#f7c6d9', '#fbe7b5'])); const s = put(g, G.sphere, m, 0, 0.05, 0, 0.16, 0.07, 0.13); s.rotation.y = T.r(0, TAU); for (let i = -1; i <= 1; i++) put(g, G.cyl, T.mat('#e8b9a0'), i * 0.05, 0.09, 0, 0.008, 0.01, 0.1).userData.noOutline = true; void C; },
+  starfish(g, T, C) { const m = T.mat(T.pick(['#ff8a5c', '#ff6f91', '#ffb14d'])); for (let i = 0; i < 5; i++) { const a = (i / 5) * TAU, l = put(g, G.cone, m, Math.cos(a) * 0.12, 0.03, Math.sin(a) * 0.12, 0.06, 0.24, 0.03); l.rotation.set(Math.PI / 2, 0, a - Math.PI / 2, 'YXZ'); l.rotation.set(0, -a, -Math.PI / 2); l.scale.set(0.06, 0.24, 0.035); } put(g, G.sphere, m, 0, 0.03, 0, 0.07, 0.035, 0.07); void C; },
+  pebble(g, T) { put(g, G.sphere, T.mat(T.rock), 0, 0.05, 0, T.r(0.08, 0.16), 0.06, T.r(0.08, 0.14)); },
+  castle(g, T) { const m = T.mat('#e3c27f'); put(g, G.cyl, m, 0, 0.14, 0, 0.2, 0.28, 0.2); put(g, G.cone, m, 0, 0.36, 0, 0.2, 0.18, 0.2); for (const s of [-1, 1]) { put(g, G.cyl, m, s * 0.3, 0.09, 0, 0.11, 0.18, 0.11); put(g, G.cone, m, s * 0.3, 0.23, 0, 0.11, 0.1, 0.11); } },
+  tuft(g, T) { for (let i = 0; i < 4; i++) { const b = put(g, G.cone, T.mat('#9fbf6a'), T.r(-0.1, 0.1), 0.2, T.r(-0.08, 0.08), 0.03, T.r(0.3, 0.5), 0.03); b.rotation.z = T.r(-0.4, 0.4); b.userData.noOutline = true; } },
+};
 const COVER = {
   flower(g, T, C) { put(g, G.cyl, T.mat('#3fa873'), 0, 0.14, 0, 0.02, 0.28, 0.02).userData.noOutline = true; put(g, G.sphere, T.mat(C()), 0, 0.3, 0, 0.09); if (T.chance(0.4)) for (let i = 0; i < 5; i++) { const a = (i / 5) * TAU; put(g, G.sphere, T.mat(C()), Math.cos(a) * 0.1, 0.3, Math.sin(a) * 0.1, 0.07, 0.03, 0.07).userData.noOutline = true; } },
   rock(g, T) { const m = T.mat(T.rock); put(g, G.sphere, m, 0, 0.16, 0, T.r(0.3, 0.6), T.r(0.2, 0.4), T.r(0.3, 0.45)); if (T.chance(0.6)) put(g, G.sphere, m, 0.3, 0.1, 0.1, 0.22, 0.16, 0.2); },
@@ -253,7 +261,7 @@ export function worldPreset(seed = 0, o = {}) {
   T.rock = T.night ? '#6a6f95' : T.pick(['#9aa0c0', '#b9b2a6', '#8d8a96', mix(g0, '#555555', 0.5)]);
   T.grass = mix(g0, '#1f5f3a', 0.35);
   const treeKinds = o.trees ?? Array.from({ length: T.int(1, 3) }, () => T.pick(Object.keys(FLORA)));
-  const coverKinds = Array.from({ length: T.int(2, 4) }, () => T.pick(Object.keys(COVER)));
+  const coverKinds = o.cover ?? Array.from({ length: T.int(2, 4) }, () => T.pick(Object.keys(COVER)));
   const horizon = o.horizon ?? T.pick(['hills', 'mountains', 'dunes', 'mesas', 'none', 'hills']);
   const density = o.density ?? T.r(0.5, 1.3), houses = o.houses ?? (T.chance(0.45) ? T.int(1, 3) : 0), pond = T.chance(0.3), fence = T.chance(0.3), path = T.chance(0.35);
   const sunX = T.pick([-1, 1]) * T.r(3, 7), far = mix(g0, hx(SKY[1]), 0.45);
@@ -276,13 +284,14 @@ export function worldPreset(seed = 0, o = {}) {
       for (let i = 0, n = Math.round(18 * density); i < n; i++) {
         const a = -Math.PI * 0.5 + (i / Math.max(1, n - 1) - 0.5) * Math.PI * 1.55 + T.r(-0.08, 0.08), rr = T.r(6.5, 13.5), x = Math.cos(a) * rr * 1.25, z = Math.sin(a) * rr;
         if (!clear(x, z, 2.4)) continue;
+        if (o.sea && z < -7.2) continue; // deniz tarafına ağaç dikilmez
         const k = T.pick(treeKinds); place(FLORA[k], x, z, T.r(0.9, 1.7), T.mat(T.leafOf()), trunk);
       }
       // Örtü: çiçek, taş, ot…
       for (let i = 0, n = Math.round(50 * density); i < n; i++) {
         const a = T.r(0, TAU), rr = T.r(3.6, 11), x = Math.cos(a) * rr * 1.2, z = Math.sin(a) * rr;
-        if (!free(x, z) || !clear(x, z, 0.9)) continue;
-        place(COVER[T.pick(coverKinds)], x, z, T.r(0.8, 1.5), C);
+        if (!free(x, z) || !clear(x, z, 0.9) || (o.sea && z < -6.6)) continue;
+        const ck = T.pick(coverKinds); place(COVER[ck] ?? SHORE[ck], x, z, T.r(0.8, 1.5), C);
       }
       if (pond) { const m = put(scene, new THREE.CircleGeometry(1, 40), new THREE.MeshBasicMaterial({ color: mix(hx(SKY[1]), '#3f8fd0', 0.4), toneMapped: false }), T.pick([-1, 1]) * T.r(5, 7), 0.015, T.r(-4.5, -3), T.r(1.8, 2.8), T.r(1.2, 1.8), 1); m.rotation.x = -Math.PI / 2; m.castShadow = false; m.userData.noOutline = true; }
       if (path) { const pat = createPattern({ use: T.pick(['bricks', 'cells', 'herringbone', 'basket']), seed: T.int(0, 1e6), colors: [mix(g0, '#6b5a4a', 0.5), mix(g0, '#d9c7a8', 0.6), mix(g0, '#b8a888', 0.6)] }); const m = put(scene, new THREE.PlaneGeometry(2.2, 40), toon('#ffffff', { map: pat.cover(2.2, 40, 1.6) }), 0, 0.012, -14, 1, 1, 1); m.rotation.x = -Math.PI / 2; m.rotation.z = T.r(-0.25, 0.25); m.castShadow = false; m.receiveShadow = true; m.userData.noOutline = true; }
@@ -298,7 +307,32 @@ export function worldPreset(seed = 0, o = {}) {
         if (horizon === 'mountains') { const h = T.r(12, 22), w = T.r(8, 13); m = put(scene, G.cone6, fm, x, h / 2 - 1, z, w, h, w); const cap = put(scene, G.cone6, sm, x, h - 1 - h * 0.11, z, w * 0.23, h * 0.22, w * 0.23); cap.castShadow = false; cap.userData.noOutline = true; }
         if (m) { m.castShadow = false; m.userData.noOutline = true; }
       }
-      return null;
+      if (!o.sea) return null;
+      // Deniz: arkada kıyı. Kapalı biçimli dalga: su çizgisi gelgitle ileri geri gider, köpük şeritleri kıyıya yürür.
+      const Z0 = -8.6, water = mix(hx(SKY[1]), T.night ? '#16306a' : '#1f9bd1', 0.62), deep = mix(water, T.night ? '#0a1440' : '#0f5fae', 0.6);
+      const flat = (w, d, c, op = 1) => { const g = new THREE.PlaneGeometry(w, d); g.rotateX(-Math.PI / 2); const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: c, toneMapped: false, transparent: op < 1, opacity: op, depthWrite: op >= 1 })); m.userData.noOutline = true; scene.add(m); return m; };
+      const wet = flat(260, 3.2, mix(g0, '#6b5a3a', 0.3)); wet.position.set(0, 0.012, Z0 + 1.2);
+      const sea = flat(260, 90, water); sea.position.set(0, 0.03, Z0 - 45);
+      const far2 = flat(260, 60, deep); far2.position.set(0, 0.035, Z0 - 50);
+      const foam = Array.from({ length: 5 }, (_, k) => { const m = flat(260, k ? 0.28 : 0.5, '#ffffff', 0.9); m.userData.k = k; return m; });
+      // Uzakta bir ada ve bir yelkenli.
+      const isle = put(scene, G.sphere, toon(mix(far, '#2f7f5a', 0.35)), T.r(-26, 26), -0.6, Z0 - 44, T.r(7, 11), T.r(2.2, 3.6), 4); isle.castShadow = false; isle.userData.noOutline = true;
+      const boat = new THREE.Group(), bx = T.r(-14, 14), bdir = T.pick([-1, 1]);
+      put(boat, G.box, toon('#f6efe2'), 0, 0.14, 0, 1.3, 0.26, 0.42); put(boat, G.cyl, toon('#7a5a44'), 0, 0.95, 0, 0.03, 1.4, 0.03);
+      const sail = put(boat, G.cone4, toon(C()), 0.02, 1.0, 0, 0.5, 1.2, 0.05); sail.rotation.y = Math.PI / 4;
+      boat.traverse((m) => { m.castShadow = false; m.userData.noOutline = true; });
+      scene.add(boat);
+      return (time) => {
+        const tide = 0.55 * Math.sin(time * 0.7) + 0.2 * Math.sin(time * 1.9 + 1);
+        sea.position.z = Z0 - 45 + tide;
+        foam.forEach((m) => {
+          const k = m.userData.k;
+          if (!k) { m.position.set(0, 0.04, Z0 + tide); m.material.opacity = 0.9; return; }
+          const ph = (time * 0.085 + k / 4) % 1; // açıktan kıyıya
+          m.position.set(0, 0.04, Z0 - 0.4 - (1 - ph) * 16 + tide); m.material.opacity = 0.75 * Math.sin(ph * Math.PI) ** 1.5;
+        });
+        boat.position.set(bx + bdir * time * 0.35, 0.05 + 0.06 * Math.sin(time * 1.3), Z0 - 26); boat.rotation.z = 0.04 * Math.sin(time * 1.1);
+      };
     },
   };
 }

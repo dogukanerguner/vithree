@@ -70,6 +70,8 @@ or exactly `for` seconds if you set it. Everything inside one step starts at the
 | `jump`, `hop` | height (optional) | anticipation, squash and stretch, landing |
 | `wave`, `nod`, `shake`, `bow`, `spin` | — | |
 | `cheer`, `surprise`, `sad` | — | compound reactions with their own sound |
+| `clap`, `laugh`, `think`, `shrug`, `shiver`, `facepalm` | — | `clap` makes a sound on each of its three claps |
+| `fall` | `'left'`, `'right'`, `'back'` (optional) | tips over with a thud, lies there, gets up; picks the side with room by default |
 | `dance` | `{ for: seconds }` | on the beat of the music |
 | `sit`, `stand` | — | sitting lasts until `stand` |
 | `point` | target (optional) | turns toward it and points |
@@ -120,7 +122,9 @@ Every shot has a slow push-in, follows its subjects, and adapts its distance to 
 For manual control pass an object: `{ type: 'full', on: ['pip'], az: 25, elev: 12, fov: 40, zoom: 0.9 }`.
 `zoom` scales the camera distance: above 1 pulls back, below 1 pushes in. `push` sets how far the camera moves in during the shot (default `0.045`; `0.2` is a noticeable dolly, `0` is locked off), `orbit` swings it around the subject by that many degrees, and `side: 'left'` flips an `over` shot to the other shoulder. `high` looks down, so the sky leaves the frame.
 
-Sets: `'meadow'`, `'night'`, `'studio'`. Each preset is already dressed with trees, rocks and flowers.
+Sets: `'meadow'`, `'night'`, `'studio'`, `'beach'` (sand, palms, shells, a sea with a tide and a sailing boat; `{ preset: 'beach', seed, time: 'dusk' }` for another shore), and `'world'` for a generated one. Each preset is already dressed.
+
+A title gets a soft band behind it so it stays readable over a busy wall or a pale sky; `titleScrim: false` on the film turns it off.
 
 ## Depth of field
 
@@ -175,7 +179,7 @@ by one: `set: { preset: 'studio', wall: 'hero:topography', floor: 'checker' }`, 
 
 ## Props
 
-Props join the cast with `kind: 'ball' | 'gift' | 'balloon'`. They can `walk` (a ball rolls), `jump`, `spin`, `show` and `hide` like anyone else, and actors can handle them:
+Props join the cast with `kind: 'ball' | 'gift' | 'balloon' | 'umbrella' | 'sign'`. A sign carries words: `{ kind: 'sign', text: 'SALE\n50%', color: '#ff5d73' }`. An umbrella or sign is held up in one hand, and stands planted where it is dropped. They can `walk` (a ball rolls), `jump`, `spin`, `show` and `hide` like anyone else, and actors can handle them:
 
 | Action | Argument | |
 | --- | --- | --- |

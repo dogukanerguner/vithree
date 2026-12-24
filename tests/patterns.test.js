@@ -22,7 +22,12 @@ export async function run() {
   const tf = typeface('bebas'), fonts = await loadTypeface(typeface('abril')).then((l) => l.length, (e) => e.message);
   const allFaces = await Promise.all(TYPEFACE_NAMES.map((n) => loadTypeface(typeface(n)).then(() => true, () => n)));
   const pd = promoDesign('neon'), ad = promo({ id: 'pd', template: 'product-launch', design: 'neon', brand: { name: 'X' }, product: { kind: 'can' }, headline: 'HI', features: [{ title: 'A' }], cta: { title: 'Go' } });
+  const beach = createSet('beach'), nb = (() => { let n = 0; beach.scene.traverse((o) => { if (o.isMesh) n++; }); return n; })();
+  beach.update(1); const z1 = beach.scene.children.map((c) => c.position.z).join(); beach.update(2); const z2 = beach.scene.children.map((c) => c.position.z).join(); beach.update(1);
+  const acts = film({ id: 'ta', music: false, cast: { a: { kind: 'kid', at: [-1, 0] }, b: { kind: 'robot', at: [1, 0] }, u: { kind: 'umbrella', heldBy: 'a' }, s: { kind: 'sign', text: 'HI', heldBy: 'b' } }, script: [{ a: 'clap', b: 'fall' }, { a: 'laugh', b: 'think' }, { a: 'shrug', b: 'shiver' }, { a: 'facepalm' }] }).screenplay.scenes[0];
   return {
+    beach: [nb > 40, z1 !== z2, z1 === beach.scene.children.map((c) => c.position.z).join()],
+    acts: [acts.sfx.filter((x) => x.type === 'clap').length, acts.actors.b.acts[0].arg, acts.actors.u.isProp && acts.actors.s.isProp],
     type: [tf.title(100), typeface(5).id === typeface(5).id, new Set(Array.from({ length: 40 }, (_, i) => typeface(i).id)).size > 12, fonts >= 2, allFaces.every((x) => x === true) || allFaces.filter((x) => x !== true)],
     promoDesign: [JSON.stringify(pd) === JSON.stringify(promoDesign('neon')), pd.colors.bg.length, !!pd.shapes.family, ad.durationInFrames > 0],
     variety: [JSON.stringify(va) === JSON.stringify(vb), JSON.stringify(va) !== JSON.stringify(vc), ch.height > 0.5 && ch.height !== plain.height, tri(ch.root) > 10],

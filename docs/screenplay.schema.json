@@ -36,7 +36,8 @@
             "composition",
             "gold-leaf",
             "water-lilies",
-            "world"
+            "world",
+            "beach"
           ]
         },
         {
@@ -52,7 +53,8 @@
                 "composition",
                 "gold-leaf",
                 "water-lilies",
-                "world"
+                "world",
+                "beach"
               ]
             },
             "props": {
@@ -251,7 +253,8 @@
                   "composition",
                   "gold-leaf",
                   "water-lilies",
-                  "world"
+                  "world",
+                  "beach"
                 ]
               },
               {
@@ -267,7 +270,8 @@
                       "composition",
                       "gold-leaf",
                       "water-lilies",
-                      "world"
+                      "world",
+                      "beach"
                     ]
                   },
                   "props": {
@@ -579,7 +583,14 @@
             "point",
             "hug",
             "sleep",
-            "pause"
+            "pause",
+            "clap",
+            "laugh",
+            "think",
+            "shrug",
+            "fall",
+            "shiver",
+            "facepalm"
           ]
         },
         {
@@ -617,7 +628,14 @@
                 "point",
                 "hug",
                 "sleep",
-                "pause"
+                "pause",
+                "clap",
+                "laugh",
+                "think",
+                "shrug",
+                "fall",
+                "shiver",
+                "facepalm"
               ]
             },
             {
@@ -718,6 +736,8 @@
             "ball",
             "gift",
             "balloon",
+            "umbrella",
+            "sign",
             "creature"
           ]
         },

@@ -47,10 +47,11 @@ Screenplay mistakes are reported with the step they are in, e.g.
 - One idea per step. A step lasts as long as its longest action; use `for` to hold a beat and `gap` to pause after it.
 - Change the `shot` when the subject changes: `wide` to establish, `two` or `over:<listener>,<speaker>` for dialogue, `close:<actor>` for a reaction.
 - For a landing or a crash, add `"shake": true` and `"sfx": "impact"` to the step.
-- Keep lines short (under ~8 words). Let actions carry the story: `look`, `mood`, `emote`, `surprise`, `cheer`.
+- Keep lines short (under ~8 words). Let actions carry the story: `look`, `mood`, `emote`, `surprise`, `cheer`, `laugh`, `think`, `shrug`, `clap`, `facepalm`, `fall`, `shiver`.
+- Props: `ball`, `gift`, `balloon`, `umbrella`, and `sign` with `"text"` for words a character holds up.
 - Gaze is automatic: speakers look at who they talk to (the previous or next speaker, or the nearest character), and listeners look at the speaker. You do not need `look` in a conversation. For a line to the audience, write `["say", { "text": "…", "to": "camera" }]`. The speaker then follows the camera through moves and cuts. A `look` in the same step as a `say` wins.
 - Open with a title card (`title`, `sub`, `for`) and close on a `wide` shot.
-- Sets: `meadow`, `night`, `studio`. They come fully dressed (trees, rocks, flowers); extra `props` are rarely needed.
+- Sets: `meadow`, `night`, `studio`, `beach`. They come fully dressed (trees, rocks, flowers); extra `props` are rarely needed.
 - Group shots (`wide`, `two`, `full`) frame the characters and any prop lying on the ground. To choose exactly who is in frame, name them: `two:bolt,balloon`.
 - In an object shot, `zoom` above 1 pulls the camera back, below 1 pushes in.
 - Titles sit at the top centre. Use a `wide` shot under a title so it does not cover a face; a held balloon floats above head height.

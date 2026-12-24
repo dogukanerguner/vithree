@@ -80,6 +80,8 @@ check('dekor: dünya tohumu kararlı ve çeşitli; oda döşenir', pt.worlds, [t
 check('design: kimlik sahneler arasında sabit, görünüm değişir', pt.identity, [true, true]);
 check('yazı: ad ve tohum çözülür, bütün yazı karakterleri yüklenir', pt.type, ['400 100px "Bebas Neue"', true, true, true, true]);
 check('promo: design tohumu kararlı; renk, şekil ailesi ve film üretir', pt.promoDesign, [true, 2, true, true]);
+check('set: kumsal kurulur, deniz zamana bağlı ve saf', pt.beach, [true, true, true]);
+check('eylem: clap üç ses verir, fall boş tarafa düşer, şemsiye ve tabela eşyadır', pt.acts, [3, 'right', true]);
 check('desen: bilinmeyen adlar açık hata verir', pt.errors, ['Unknown pattern "nope" (', 'Unknown pattern "hero:no', 'Unknown palette "nope" (', 'Unknown icon "not-an-ico']);
 
 // Aynı film, baştan kurulduğunda da aynı kareyi vermeli (senaryo → poz saf olmalı).

@@ -61,16 +61,19 @@ const PRESETS = {
     style: { steps: 5, floor: 0.58, outline: false },
   },
 };
-export const SET_NAMES = [...Object.keys(PRESETS), 'world'];
+export const SET_NAMES = [...Object.keys(PRESETS), 'world', 'beach'];
+// 'beach': deniz kıyısı — üretilen dünyanın sabitlenmiş bir hâli (kum, palmiye, deniz); kalanı tohumdan.
+const BEACH = { climate: 'sand', trees: ['palm'], horizon: 'none', houses: 0, sea: true, time: 'day', cover: ['shell', 'starfish', 'pebble', 'castle', 'tuft', 'rock', 'shell'] };
 
 export function createSet(spec = 'meadow', { aspect = 16 / 9, seed = 11 } = {}) {
   const o = typeof spec === 'string' ? { preset: spec } : spec;
   // 'world': tohumdan üretilen dış mekân (decor.js). Her tohum başka bir iklim, saat, bitki örtüsü ve ufuk.
-  const base = o.preset === 'world' ? worldPreset(o.seed ?? seed, o) : PRESETS[o.preset ?? 'meadow'];
+  const base = o.preset === 'beach' ? worldPreset(o.seed ?? seed, { ...BEACH, ...o }) : o.preset === 'world' ? worldPreset(o.seed ?? seed, o) : PRESETS[o.preset ?? 'meadow'];
   if (!base) throw new Error(`Unknown set "${o.preset}" (known: ${SET_NAMES.join(', ')})`);
   const light = o.light ?? base.light;
   if (base.lights && !base.lights[light]) throw new Error(`Set "${o.preset}": unknown light "${light}" (known: ${Object.keys(base.lights).join(', ')})`);
   const P = { ...base, ...base.lights?.[light], ...o };
+  if (o.preset === 'world' || o.preset === 'beach') P.trees = []; // burada "trees" tür adlarıdır (decor.js), yaprak rengi değil
   const rand = mulberry32(P.seed ?? seed);
   const scene = new THREE.Scene();
   const sky = P.sky ? paintedSky(P.sky) : skyDome({ top: P.skyTop, bottom: P.skyBottom, glow: P.glow, glowPow: 5, stars: P.stars });

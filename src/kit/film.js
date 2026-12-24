@@ -23,7 +23,7 @@ import { createSet } from './sets.js';
 import { LOOKS, LOOK_NAMES } from './looks.js';
 import { createBand, autoScore } from './sound.js';
 import { design, patternsReady } from './patterns.js';
-import { mix } from './palettes.js';
+import { mix, luma } from './palettes.js';
 import { typeface, loadTypeface } from './typefaces.js';
 
 // Kayıtlı sesler ve müzik dosyaları: films/voices/<film>/ ve films/music/ altından otomatik bulunur.
@@ -41,8 +41,8 @@ const voiceBank = (id) => {
 const WALK_SPEED = 1.7; // birim/sn
 const STRIDE = 3.4; // radyan/birim
 const STEP_KEYS = new Set(['shot', 'via', 'title', 'sub', 'for', 'gap', 'sfx', 'mark', 'note', 'shake']);
-const ACTIONS = new Set(['say', 'walk', 'run', 'look', 'mood', 'jump', 'hop', 'wave', 'nod', 'shake', 'bow', 'spin', 'cheer', 'surprise', 'sad', 'dance', 'emote', 'show', 'hide', 'hold', 'give', 'drop', 'throw', 'sit', 'stand', 'point', 'hug', 'sleep', 'pause']);
-const DUR = { point: 1.3, hug: 1.9, sleep: 2.6, catch: 0.5, jump: 0.85, hop: 0.45, wave: 1.4, nod: 0.9, shake: 1.0, spin: 0.9, cheer: 1.5, emote: 1.3, surprise: 1.0, dance: 2.4, sad: 1.6, bow: 1.2, look: 0, mood: 0, face: 0, hide: 0, show: 0, pause: 0.5 };
+const ACTIONS = new Set(['say', 'walk', 'run', 'look', 'mood', 'jump', 'hop', 'wave', 'nod', 'shake', 'bow', 'spin', 'cheer', 'surprise', 'sad', 'dance', 'emote', 'show', 'hide', 'hold', 'give', 'drop', 'throw', 'sit', 'stand', 'point', 'hug', 'sleep', 'pause', 'clap', 'laugh', 'think', 'shrug', 'fall', 'shiver', 'facepalm']);
+const DUR = { clap: 1.3, laugh: 1.6, think: 1.8, shrug: 1.1, fall: 2.4, shiver: 1.6, facepalm: 1.5, point: 1.3, hug: 1.9, sleep: 2.6, catch: 0.5, jump: 0.85, hop: 0.45, wave: 1.4, nod: 0.9, shake: 1.0, spin: 0.9, cheer: 1.5, emote: 1.3, surprise: 1.0, dance: 2.4, sad: 1.6, bow: 1.2, look: 0, mood: 0, face: 0, hide: 0, show: 0, pause: 0.5 };
 const INSTANT = new Set(['look', 'mood', 'face', 'hide', 'show']);
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const bump = (u) => Math.sin(Math.PI * clamp(u)); // 0→1→0
@@ -153,12 +153,21 @@ export function compileScript(spec) {
         const len = (typeof arg === 'object' && arg?.for) || DUR[type] || 1;
         if (type === 'point' && arg != null) { a.faces.push({ t, ...faceEvent(arg) }); looks.push({ who: n, t, step: si, to: lookTarget(arg) }); }
         if (type === 'hug') { a.faces.push({ t, ...faceEvent(arg) }); A[arg].faces.push({ t, ...faceEvent(n) }); looks.push({ who: n, t, step: si, to: arg }, { who: arg, t, step: si, to: n }); A[arg].acts.push({ t0: t, t1: t + len, type: 'hug' }); sfx.push({ t: t + 0.3, type: 'sparkle' }); }
-        a.acts.push({ t0: t, t1: t + len, type, arg });
+        let arg2 = arg;
+        if (type === 'fall' && arg !== 'left' && arg !== 'right' && arg !== 'back') { // boş tarafa devrilir: en yakın oyuncunun tersine
+          const near = names.filter((m) => m !== n && !A[m].isProp && A[m].pos).sort((p, q) => Math.abs(A[p].pos[0] - a.pos[0]) - Math.abs(A[q].pos[0] - a.pos[0]))[0];
+          const gap = (dir) => Math.min(9, ...names.filter((m) => m !== n && !A[m].isProp && A[m].pos && (A[m].pos[0] - a.pos[0]) * dir > 0).map((m) => Math.abs(A[m].pos[0] - a.pos[0])));
+          arg2 = Math.max(gap(1), gap(-1)) < 2.6 ? 'back' : gap(-1) >= gap(1) ? 'left' : 'right'; void near;
+        }
+        a.acts.push({ t0: t, t1: t + len, type, arg: arg2 });
         if (type === 'jump') sfx.push({ t: t + len * 0.2, type: 'boing' }, { t: t + len * 0.84, type: 'thud' });
         if (type === 'hop') sfx.push({ t: t + 0.05, type: 'boing', hi: 1 });
         if (type === 'emote' || type === 'surprise') sfx.push({ t: t + 0.04, type: 'pop' });
         if (type === 'spin') sfx.push({ t, type: 'whoosh', len });
         if (type === 'cheer') sfx.push({ t: t + 0.1, type: 'sparkle' });
+        if (type === 'clap') for (let k = 0; k < 3; k++) sfx.push({ t: t + (len * (k + 0.5)) / 3, type: 'clap' }); // her temas anında
+        if (type === 'fall') sfx.push({ t, type: 'whoosh', len: len * 0.16 }, { t: t + len * 0.17, type: 'thud' });
+        if (type === 'facepalm') sfx.push({ t: t + len * 0.16, type: 'step' });
         if (type === 'sad') sfx.push({ t: t + 0.1, type: 'slide', len: Math.min(len, 1.1) });
         dur = Math.max(dur, len);
       }
@@ -377,6 +386,7 @@ export function poseOf(C, n, t, bpm, cam) {
   let holding = null;
   for (const [ht, h] of a.holds) if (t >= ht) holding = h;
   if (holding && C.actors[holding].spec.kind === 'balloon') p.armL = 1.75; // balon yanda, kol havada
+  else if (holding && RAISED.has(C.actors[holding].spec.kind)) { p.swingL = -1.25; p.armL = 0.22; } // şemsiye ve tabela tek elde, yukarıda
   else if (holding) { p.swingL = p.swingR = -1.15; p.armL = p.armR = 0.3; }
 
   for (const act of a.acts) {
@@ -420,6 +430,27 @@ export function poseOf(C, n, t, bpm, cam) {
         p.emote = { char: 'z', k: env * (0.8 + 0.2 * Math.sin(t * 3)) }; break;
       case 'give': p.swingL = p.swingR = -1.15 - 0.35 * bump(u); p.armL = p.armR = 0.3; p.lean += 0.12 * bump(u); break;
       case 'bow': p.lean += 0.32 * bump(u); p.headPitch += 0.5 * bump(u); p.armL = p.armR = 0.05; break;
+      case 'clap': { // üç çırpış: eller önde buluşur (temas anları derleyicideki seslerle aynı)
+        const open = 0.5 + 0.5 * Math.cos(u * Math.PI * 6);
+        p.swingL = p.swingR = -1.2 * env; p.armL = p.armR = 0.12 + env * (-0.44 + 0.34 * open); p.squash *= 1 + 0.03 * (1 - open) * env; p.face.mood = 'happy';
+        break;
+      }
+      case 'laugh': {
+        const b = Math.abs(Math.sin(u * Math.PI * 7));
+        p.y += 0.07 * b * env; p.squash *= 1 + 0.07 * b * env; p.headPitch -= 0.24 * env; p.lean -= 0.07 * env; p.armL = p.armR = 0.12 + 0.3 * env;
+        p.face.mood = 'happy'; p.face.blink = Math.max(p.face.blink, env); p.face.mouth = Math.max(p.face.mouth, 0.5 * b * env);
+        break;
+      }
+      case 'think': p.swingR = -2.0 * env; p.armR = 0.12 - 0.3 * env; p.headTilt += 0.17 * env; p.face.lookY = -0.8 * env; p.face.lookX = 0.5 * env; break;
+      case 'shrug': { const s = bump(u); p.armL = p.armR = 0.12 + 0.8 * s; p.swingL = p.swingR = -0.55 * s; p.squash *= 1 + 0.05 * s; p.headTilt += 0.2 * s; break; }
+      case 'fall': { // devrilir (0–%17), yerde kalır, son çeyrekte doğrulur
+        const k = smoothstep(0, 0.17, u) * (1 - smoothstep(0.74, 1, u)), side = arg === 'right' ? -1 : arg === 'back' ? 0 : 1;
+        p.tilt += 1.5 * k * side; if (!side) p.lean -= 1.45 * k; p.armL = p.armR = 0.12 + 1.7 * k; p.squash *= 1 - 0.14 * bump(clamp((u - 0.17) / 0.1));
+        p.face.mood = u < 0.3 ? 'wow' : u < 0.8 ? 'sad' : p.face.mood; p.walk.amount = 0;
+        break;
+      }
+      case 'shiver': p.x += Math.sin(t * 46) * 0.018 * env; p.swingL = p.swingR = -0.95 * env; p.armL = p.armR = 0.12 - 0.42 * env; p.squash *= 1 - 0.04 * env; p.headPitch += 0.1 * env; break;
+      case 'facepalm': p.swingR = -2.35 * env; p.armR = 0.12 - 0.34 * env; p.headPitch += 0.3 * env; p.face.blink = Math.max(p.face.blink, env); break;
       case 'dance': {
         const b = (t * (bpm ?? 112)) / 60, s = Math.sin(b * Math.PI);
         p.rotY *= 1 - env; p.headYaw *= 1 - env;
@@ -441,6 +472,13 @@ export function poseOf(C, n, t, bpm, cam) {
       if (a.spec.kind === 'balloon') { // sol elin ucunda, yüzü kapatmadan
         tx = h.x + Math.cos(h.rotY) * 0.98 * sc; tz = h.z - Math.sin(h.rotY) * 0.98 * sc; ty = h.y + 1.42 * sc;
       }
+      if (RAISED.has(a.spec.kind)) { // sol elde, önde: sap elin hizasında, tepesi başın üstünde kalır
+        const side = 0.5 * sc, fwd = 0.42 * sc;
+        tx = h.x + Math.cos(h.rotY) * side + Math.sin(h.rotY) * fwd; tz = h.z - Math.sin(h.rotY) * side + Math.cos(h.rotY) * fwd;
+        ty = h.y + Math.max(0.7 * sc, (C.heights?.[e.to] ?? 1.8) - (a.spec.kind === 'umbrella' ? 1.0 : 1.25));
+        ty *= 1 - Math.min(1, Math.abs(h.tilt ?? 0) / 1.5 + Math.max(0, -(h.lean ?? 0)) / 1.45) * 0.85; // taşıyan düşerse eşya da iner
+        p.rotY = h.rotY;
+      }
       if (!h.visible) p.visible = false;
     } else { tx = e.at[0]; ty = 0; tz = e.at[1]; }
     const k = e.flight ? clamp((t - e.t) / e.flight) : io((t - e.t) / 0.35);
@@ -450,6 +488,8 @@ export function poseOf(C, n, t, bpm, cam) {
   }
   return p;
 }
+
+const RAISED = new Set(['umbrella', 'sign']); // tek elde yukarıda taşınan eşyalar
 
 // ── Kamera ──
 const SHOTS = {
@@ -617,6 +657,7 @@ export function film(spec) {
           if (s.type === 'step') band.sfx.step(s.t, 0.8);
           else if (s.type === 'boing') band.sfx.boing(s.t, s.hi ? 420 : 260, s.hi ? 760 : 640, s.hi ? 0.2 : 0.34);
           else if (s.type === 'thud') band.sfx.thud(s.t);
+          else if (s.type === 'clap') band.clap(s.t, 0.55);
           else if (s.type === 'pop') band.sfx.pop(s.t);
           else if (s.type === 'whoosh') band.sfx.whoosh(s.t, s.t + (s.len ?? 0.6), 0.25);
           else if (s.type === 'sparkle') band.sfx.sparkle(s.t, 8, 0.6);
@@ -693,8 +734,17 @@ export function film(spec) {
       const DT = D && D.place !== 'world' ? { color: D.palette.dark ? '#ffffff' : D.ink, ink: D.palette.dark ? D.ink : D.cast[0].color } : null;
       const TS = { font: '900 240px Inter', color: '#ffffff', ink: '#2b1b3a', spacing: 0.03, intensity: 0.98, ...DT, ...look?.title, ...(typo && { font: typo.title(240), spacing: typo.spacing }) }, SS = { font: '700 80px Inter', color: '#ffffff', ink: '#2b1b3a', ...DT, ...look?.sub, ...(typo && { font: typo.text(80) }) };
       const hud = { depthTest: false, hud: true }, narrow = Math.min(1, aspect / 1.2);
+      // Başlık perdesi: döşenmiş odalarda başlık duvardaki tabloların üstüne biner; arkasına yumuşak kenarlı bir bant girer.
+      const scrimTex = (() => { const c = document.createElement('canvas'); c.width = 8; c.height = 128; const g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 128); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.3, 'rgba(255,255,255,1)'); gr.addColorStop(0.7, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 8, 128); return new THREE.CanvasTexture(c); })();
+      const scrimOn = spec.titleScrim ?? true, scrimK = DT ? 0.7 : 0.34, scrimC = luma(TS.color) > 0.5 ? (DT ? mix(TS.ink, '#000000', 0.45) : TS.ink) : '#ffffff'; // yazının tersine: koyu yazıya açık bant
       for (const T of parts.flatMap((C) => C.titles)) {
         const f0 = T.t * fps, f1 = (T.t + T.dur) * fps;
+        if (scrimOn) {
+          const sz = Math.min(0.3, (aspect * 1.7) / Math.max(4, T.text.length)), hh = sz * 1.7;
+          const band = new THREE.Mesh(new THREE.PlaneGeometry(aspect * 2.2, hh), new THREE.MeshBasicMaterial({ map: scrimTex, color: scrimC, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
+          band.position.set(0, 0.6 + sz * 0.36, -2);
+          overlay.add(band, ({ frame }) => { band.visible = frame >= f0 - 1 && frame <= f1; band.material.opacity = scrimK * smoothstep(f0, f0 + fps * 0.35, frame) * (1 - smoothstep(f1 - fps * 0.4, f1, frame)); });
+        }
         const size = Math.min(0.3, (aspect * 1.7) / Math.max(4, T.text.length));
         const ink = overlay.add(textLetters(T.text, { font: TS.font, size, letterSpacing: TS.spacing, color: TS.ink, ...hud }), null);
         ink.position.set(size * 0.045, 0.6 - size * 0.06, -1);
