@@ -1,6 +1,6 @@
 {
   "name": "vithree",
-  "version": "0.19.0",
+  "version": "0.20.0",
   "description": "Code-driven, frame-accurate 3D video and cartoons with three.js.",
   "keywords": [
     "three.js",

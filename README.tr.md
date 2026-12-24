@@ -215,6 +215,8 @@ npm run render my-ad
 
 <p align="center"><img src="docs/media/promo-stills.jpg" width="100%" alt="Şablonlar: ürün lansmanı (yatay ve reel), uygulama tanıtımı, etkinlik, müşteri yorumu, indirim" /></p>
 
+<p align="center"><img src="docs/media/ads-carousel-tour.jpg" width="100%" alt="Kesilmiş ürün fotoğraflı carousel ve telefon ekranında işaretli özellik turu" /></p>
+
 Şablonlar: `product-launch`, `reel`, `app-promo`, `sale`, `testimonial`, `event`, `countdown`, `before-after`, `logo-sting`, `carousel`, `feature-tour`. Ürünler: kutu içecek, şişe, kutu, uygulama ekranları olan telefon (çizilmiş ekranlar, ekran görüntüleri ya da ekran kayıtları), kendi görseliniz (bir afiş ya da saydam arka planlı, dekupe duran bir ürün fotoğrafı), bir video ya da bir glTF modeli. Logoyu `brand.logo` ile ekleyin; tek bir markayı `films/brands/` altındaki bir kitle birkaç reklam arasında paylaşın.
 Örneklerdeki markalar uydurmadır. → **[Reklamlar ve sosyal medya videoları](docs/promo.md)**
 

@@ -215,6 +215,8 @@ npm run render my-ad
 
 <p align="center"><img src="docs/media/promo-stills.jpg" width="100%" alt="Templates: product launch (wide and reel), app promo, event, testimonial, sale" /></p>
 
+<p align="center"><img src="docs/media/ads-carousel-tour.jpg" width="100%" alt="Carousel with cut-out product photos, and a feature tour with callouts on a phone screen" /></p>
+
 Templates: `product-launch`, `reel`, `app-promo`, `sale`, `testimonial`, `event`, `countdown`, `before-after`, `logo-sting`, `carousel`, `feature-tour`. Products: can, bottle, box, phone with app screens (drawn, screenshots or screen recordings), your own image (a poster, or a product photo with a transparent background that stands as a cut-out), a video, or a glTF model. Add a logo with `brand.logo`, and share one brand between ads with a kit in `films/brands/`.
 The brands in the examples are made up. → **[Ads and social videos](docs/promo.md)**
 
