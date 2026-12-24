@@ -16,7 +16,7 @@ import interBlack from '@fontsource/inter/files/inter-latin-900-normal.woff?url'
 import interBold from '@fontsource/inter/files/inter-latin-700-normal.woff?url';
 import * as THREE from 'three';
 import { defineComposition, Stage, restyle, loadFont, createOverlay, Subtitles, textLetters, textPlane, speech, recorded, loadAudio, spring, clamp, lerp, smoothstep, Easing, hash1 } from 'vithree';
-import { createCharacter, QUAD_KINDS, animalSpecies } from './character.js';
+import { createCharacter, CHARACTER_KINDS, QUAD_KINDS, animalSpecies } from './character.js';
 import { createProp, PROP_KINDS } from './props.js';
 import { createModelActor } from './modelactor.js';
 import { createSet } from './sets.js';
@@ -101,6 +101,7 @@ export function compileScript(spec) {
   const A = {};
   names.forEach((n, i) => {
     const c = spec.cast[n];
+    if (c.kind != null && c.kind !== 'model' && !PROP_KINDS.includes(c.kind) && !CHARACTER_KINDS.includes(c.kind)) throw new Error(`Screenplay: unknown kind "${c.kind}" for ${n} (known: ${[...CHARACTER_KINDS, 'model', ...PROP_KINDS].join(', ')})`);
     A[n] = { name: n, spec: c, seed: i * 1.7 + 0.3, start: c.at ?? [i * 1.5 - (names.length - 1) * 0.75, 0], moves: [], faces: [], moods: [[0, c.mood ?? 'normal']], acts: [], lines: [], vis: [[0, c.hidden ? 0 : 1]], pos: null, isProp: PROP_KINDS.includes(c.kind), attach: [], holds: [], sits: [] };
     A[n].pos = [...A[n].start];
     if (c.facing != null) A[n].faces.push({ t: 0, kind: 'angle', value: c.facing, body: 1 });

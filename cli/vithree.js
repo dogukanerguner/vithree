@@ -208,7 +208,7 @@ async function main() {
     if (info.steps) {
       console.log(`\n  step   time      frames       shot                what`);
       for (const st of info.steps) {
-        const f0 = Math.round(st.t * info.fps), f1 = Math.round(st.t1 * info.fps) - 1;
+        const f0 = Math.ceil(st.t * info.fps - 1e-6), f1 = Math.ceil(st.t1 * info.fps - 1e-6) - 1; // adımın gerçekten etkin olduğu ilk ve son kare (stüdyoyla aynı)
         const tag = info.scenes > 1 ? `${st.scene}.${st.index}` : String(st.index);
         console.log(`  ${tag.padEnd(5)}  ${st.t.toFixed(2).padStart(6)} s  ${`${f0}–${f1}`.padEnd(11)}  ${(st.shot ?? '').padEnd(18)}  ${st.label}`);
       }
