@@ -48,7 +48,7 @@ npm run dev                    # studio: scrub the timeline, play with audio
 npm run render little-bot      # → out/little-bot.mp4  (1920×1080, 60 fps, with sound)
 ```
 
-Requirements: Node 20+, `ffmpeg` on your PATH, and Chrome or Chromium installed (set `CHROME_PATH` if it lives somewhere unusual).
+Requirements: Node 20+, `ffmpeg` on your PATH, and Chrome or Chromium installed (set `CHROME_PATH` if it lives somewhere unusual; on Windows, Edge is used when there is no Chrome). Linux, macOS and Windows are tested in CI: [Windows setup](docs/getting-started.md#windows).
 
 | | vithree | Remotion | Hyperframes |
 | --- | --- | --- | --- |
@@ -476,9 +476,9 @@ vithree is young (v0.19). What is true today:
 - Only the WebGL canvas is captured. There is no HTML/CSS layer; text is a canvas texture or real 3D geometry.
 - It is not on the npm registry yet: clone this repo, or install it from GitHub into a folder of your own (see above).
 - Plain JavaScript. Type declarations for editors ship in `types/`; nothing is compiled.
-- Pixel-exact reproducibility holds on the same machine and GPU driver.
+- Pixel-exact reproducibility holds on the same machine and GPU driver. Across operating systems it does not, even with the same software renderer: in CI the same four stills from Linux, Windows and macOS differ in 0.07% to 3.4% of their pixels (PSNR 44 to 85 dB), all of them on the edges of text and of small drawn details such as the characters' faces; the rest of the picture is identical.
 - Effects that accumulate state (`AfterimagePass`, physics simulations) do not survive seeking. Use closed-form functions of `frame` instead.
-- Rendering is verified on macOS (Apple Silicon) and, with software GL, in Linux CI (`VITHREE_GL=software` for machines without a GPU; it works, at several seconds per frame). Windows is untested: [reports welcome](https://github.com/dogukanerguner/vithree/issues/5).
+- Rendering is verified on macOS (Apple Silicon) with a GPU, and on every change in CI on Linux, Windows and macOS with software GL (`VITHREE_GL=software` for machines without a GPU; it works, at several seconds per frame). A Windows graphics card has not been tried: [reports welcome](https://github.com/dogukanerguner/vithree/issues/5).
 - Source comments are currently in Turkish.
 
 See the [roadmap](ROADMAP.md) for what comes next.

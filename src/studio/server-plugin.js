@@ -17,6 +17,9 @@ export const STUDIO_HEADER = 'x-vithree-studio';
 const PREFIX = '/__studio/';
 const MAX_BODY = 2 * 1024 * 1024; // 2 MB: en büyük film dosyasının yüzlerce katı
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*\.json$/; // yalın dosya adı; nokta ile başlayamaz
+// Windows'un aygıt adları (CON, NUL, COM1…): uzantı eklense de dosya değil aygıt açılır. Her işletim sisteminde reddedilir
+// (film klasörü başka bir makineye taşınabilir kalsın).
+const DEVICE = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\.|$)/i;
 const FORMATS_FALLBACK = ['wide'];
 
 class Refuse extends Error {
@@ -72,7 +75,7 @@ const exists = (p) => fs.lstat(p).then((s) => s, () => null);
  * mustExist: dosya yoksa 404. Dönen: { path, real, found }.
  */
 async function locate(dir, name, { mustExist }) {
-  if (typeof name !== 'string' || !NAME.test(name) || name.includes('..')) throw new Refuse(400, 'The file must be a plain name like "my-film.json" (letters, digits, dashes, dots)');
+  if (typeof name !== 'string' || !NAME.test(name) || name.includes('..') || DEVICE.test(name)) throw new Refuse(400, 'The file must be a plain name like "my-film.json" (letters, digits, dashes, dots)');
   const realDir = await fs.realpath(dir).catch(() => null);
   const path = join(realDir ?? dir, name);
   const stat = realDir ? await exists(path) : null;

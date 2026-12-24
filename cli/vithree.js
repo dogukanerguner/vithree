@@ -6,20 +6,23 @@
 //   vithree still  <kompozisyon> --frame 120 [--out out/x.png] [--scale 1]
 
 import { spawn, spawnSync, execFile } from 'node:child_process';
-import { existsSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { basename, dirname, isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { createServer as createTcpServer } from 'node:net';
 import { WebSocketServer } from 'ws';
 import { createServer } from 'vite';
 import puppeteer from 'puppeteer-core';
+import { findChrome, softwareGL, SOFTWARE_GL_ARGS } from './chrome.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 // Proje klasörü: filmler (films/), kendi kompozisyonların (compositions/) ve çıktı (out/). Depo içinde deponun kendisi;
 // `npx vithree …` başka bir klasörden çağrılınca o klasör. Motor (src/, templates/) her zaman paketten gelir.
 const cwd = process.cwd();
-const project = process.env.VITHREE_PROJECT ? resolve(process.env.VITHREE_PROJECT) : cwd === root || cwd.startsWith(root + '/') || cwd.startsWith(root + '\\') ? root : cwd;
+// "İçinde mi?" sorusu path.relative ile sorulur: Windows'ta sürücü harfinin büyük/küçük yazımı (c:\ ile C:\) fark etmez.
+const fromRoot = relative(root, cwd);
+const project = process.env.VITHREE_PROJECT ? resolve(process.env.VITHREE_PROJECT) : fromRoot === '' || (!fromRoot.startsWith('..') && !isAbsolute(fromRoot)) ? root : cwd;
 process.env.VITHREE_PROJECT = project;
 const RUN = project === root ? 'npm run' : 'npx vithree'; // önerilen komutların öneki
 
@@ -33,21 +36,6 @@ function parseArgs(argv) {
     } else pos.push(a);
   }
   return { pos, opt };
-}
-
-function findChrome() {
-  const candidates = [
-    process.env.CHROME_PATH,
-    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-    '/Applications/Chromium.app/Contents/MacOS/Chromium',
-    '/usr/bin/google-chrome',
-    '/usr/bin/chromium',
-    '/usr/bin/chromium-browser',
-    'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
-  ].filter(Boolean);
-  const found = candidates.find((p) => existsSync(p));
-  if (!found) throw new Error('Chrome not found. Set the CHROME_PATH environment variable.');
-  return found;
 }
 
 /** Kareler sırasız gelir (paralel sekmeler); ffmpeg'e sırayla yazılır, öne kaçan sekme bekletilir. */
@@ -277,7 +265,7 @@ async function main() {
     if (!pos[1]) { console.error('Usage: vithree tempo <audio file>'); process.exit(1); }
     const { tempo } = await import('./tempo.js');
     const r = tempo(resolve(process.cwd(), pos[1]));
-    console.log(`${r.bpm} BPM · first beat at ${r.offset} s · ${r.duration} s analysed\n  "music": { "file": "${pos[1].split('/').pop()}", "bpm": ${Math.round(r.bpm * 100) / 100}, "offset": ${r.offset} }`);
+    console.log(`${r.bpm} BPM · first beat at ${r.offset} s · ${r.duration} s analysed\n  "music": { "file": "${basename(pos[1])}", "bpm": ${Math.round(r.bpm * 100) / 100}, "offset": ${r.offset} }`);
     process.exit(0);
   }
   if (cmd === 'audio') {
@@ -434,7 +422,7 @@ async function main() {
     args: [
       '--enable-gpu', '--ignore-gpu-blocklist', '--enable-webgl',
       // GPU'suz makinelerde (CI, sunucu) yazılımsal GL: VITHREE_GL=software
-      ...(process.env.VITHREE_GL === 'software' ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']
+      ...(softwareGL() ? SOFTWARE_GL_ARGS
         : process.platform === 'darwin' ? ['--use-angle=metal'] : ['--use-angle=default']),
       '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
       '--autoplay-policy=no-user-gesture-required', '--hide-scrollbars', '--mute-audio',

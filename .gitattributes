@@ -1,0 +1,13 @@
+# Metin dosyaları her işletim sisteminde LF ile çıkar: Windows'ta git'in CRLF çevirisi şema denetimini
+# (docs/*.schema.json bayt bayt karşılaştırılır) ve film JSON'larının biçimini bozuyordu.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.mp3 binary
+*.wav binary
+*.mp4 binary
+*.glb binary
+*.woff binary
+*.woff2 binary
+*.wasm binary
+*.gif binary

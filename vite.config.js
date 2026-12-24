@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite';
+import { defineConfig, normalizePath } from 'vite';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
@@ -20,8 +20,9 @@ export default defineConfig({
     alias: [
       { find: /^vithree\/kit$/, replacement: resolve(here, 'src/kit/index.js') },
       { find: /^vithree$/, replacement: resolve(here, 'src/core/index.js') },
-      { find: /^@project\//, replacement: project + '/' },
-      { find: /^@deps\//, replacement: deps + '/' },
+      // Takma adın karşılığı ileri eğik çizgiyle yazılır: Windows yolundaki ters eğik çizgiler glob deseninde kaçış sayılır.
+      { find: /^@project\//, replacement: normalizePath(project) + '/' },
+      { find: /^@deps\//, replacement: normalizePath(deps) + '/' },
     ],
     dedupe: ['three'], // proje klasöründeki kompozisyonlar da aynı three kopyasını kullanır
   },
