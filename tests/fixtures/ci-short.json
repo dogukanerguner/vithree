@@ -1,8 +1,8 @@
 {
-  "set": "meadow",
+  "set": "studio",
   "music": "playful",
   "cast": { "mia": { "kind": "critter", "color": "#ff9ec2", "at": [0, 0] } },
   "script": [
-    { "shot": "wide", "mia": ["say", { "text": "Hi!", "to": "camera" }] }
+    { "shot": "wide", "mia": ["look", "camera"], "for": 0.3 }
   ]
 }

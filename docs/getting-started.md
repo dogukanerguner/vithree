@@ -8,6 +8,7 @@ npm install
 ```
 
 You also need Node 20 or newer, `ffmpeg` on your PATH and Chrome or Chromium installed. If Chrome is not in a standard location, set `CHROME_PATH`.
+Linux, macOS and Windows are all checked by CI on every change; [Windows](#windows) has its own notes below.
 
 **Or in a folder of your own.** vithree is not on the npm registry yet, but it installs from GitHub into any project:
 
@@ -20,6 +21,36 @@ npx vithree render my-film              # out/my-film.mp4
 
 There, films live in `films/*.json` (with `films/music`, `films/assets`, `films/voices`), code compositions in
 `compositions/*.js`, and every `npm run <command> -- <options>` on this page becomes `npx vithree <command> <options>`.
+
+### Windows
+
+CI runs the whole test suite, a render and the installed-package flow on `windows-latest` (Windows Server, no GPU, so
+with `VITHREE_GL=software`). This is the setup it checks:
+
+- **Node 22** and **ffmpeg** from Chocolatey: `choco install ffmpeg` (the gyan.dev build; `winget install Gyan.FFmpeg`
+  gets a build from the same source, but CI does not use winget). `ffmpeg` must be on the `PATH`: open a new terminal
+  after installing and try `ffmpeg -version`.
+- **Chrome** is found by itself in `Program Files`, `Program Files (x86)` and `%LOCALAPPDATA%`. Without Chrome,
+  **Microsoft Edge** (it comes with Windows) is used and renders the same way. For a browser somewhere else:
+
+  ```powershell
+  $env:CHROME_PATH = "D:\Tools\chrome-win\chrome.exe"     # cmd.exe: set CHROME_PATH=D:\Tools\chrome-win\chrome.exe
+  ```
+
+- **The commands on this page work as written** in PowerShell 7, Windows PowerShell 5.1, `cmd.exe` and Git Bash,
+  including the `--` between npm's options and vithree's:
+
+  ```powershell
+  npm run render catch -- --scale 0.5 --frames 60-119
+  npm run still catch -- --frame 30,90 --out "out/catch-%d.png"
+  $env:VITHREE_GL = "software"; npm run render catch        # on a machine without a GPU
+  ```
+
+  Inside a batch file (`.bat`), `%d` has to be written `%%d`.
+- The repository checks out with LF line endings on every system (`.gitattributes`), whatever git's `core.autocrlf` says.
+
+CI cannot check a Windows graphics card (ANGLE's D3D11 backend, which is what you get without `VITHREE_GL=software`):
+[reports are welcome](https://github.com/dogukanerguner/vithree/issues/5).
 
 ## The studio
 

@@ -87,4 +87,4 @@ Screenplay mistakes are reported with the step they are in, e.g.
 
 ## Requirements
 
-Node 20+, `ffmpeg` on the PATH, Chrome or Chromium (`CHROME_PATH` if it is somewhere unusual).
+Node 20+, `ffmpeg` on the PATH, Chrome or Chromium (`CHROME_PATH` if it is somewhere unusual). Linux, macOS and Windows; the commands are the same in PowerShell and `cmd.exe`.

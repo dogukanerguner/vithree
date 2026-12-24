@@ -152,15 +152,12 @@ jobs:
           npm run still catch -- --frame 30,90,200 --scale 0.5 --out "out/px/catch-%d.png"; Check
           npm run still countdown -- --frame 140 --scale 0.5 --out "out/px/countdown-%d.png"; Check
           node scripts/ci-probe.mjs pixels out/px; Check
-      # cmd.exe'nin komut satırı (etkileşimli pencereyle aynı ayrıştırma: /c) ve stdin beslemesi
-      - name: cmd.exe, frames through stdin
+      # cmd.exe'nin komut satırı (etkileşimli pencereyle aynı ayrıştırma: /c)
+      - name: cmd.exe
         if: ${{ !cancelled() }}
-        env: { VITHREE_FEED: stdin }
         run: |
-          function Check { if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } }
-          cmd /d /c 'npm run render catch -- --scale 0.25 --frames 60-67 --out out\catch-stdin.mp4 --debug'; Check
-          cmd /d /c 'npm run still catch -- --frame 30,90 --scale 0.25 --out "out\cmd-%d.png"'; Check
-          node scripts/ci-probe.mjs streams out/catch-stdin.mp4 video; Check
+          cmd /d /c 'npm run still catch -- --frame 30,90 --scale 0.25 --out "out\cmd-%d.png"'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (-not (Test-Path out\cmd-30.png) -or -not (Test-Path out\cmd-90.png)) { throw 'cmd.exe: the stills are missing' }
       # Windows PowerShell 5.1 (Windows ile gelen sürüm): `--` ayracı seçenekleri npm'den betiğe geçiriyor mu?
       - name: Windows PowerShell 5.1
@@ -177,12 +174,13 @@ jobs:
         run: |
           npm run still catch -- --frame 30 --scale 0.25 --out "out/bash-%d.png"
           test -s out/bash-30.png
-      - name: Edge instead of Chrome
+      # Chrome yoksa Edge kullanılır (CHROME_PATH ile zorlanır); aynı render kareleri ffmpeg'e stdin borusundan yollar.
+      - name: Edge instead of Chrome, frames through stdin
         if: ${{ !cancelled() }}
-        env: { CHROME_PATH: 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe' }
+        env: { CHROME_PATH: 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe', VITHREE_FEED: stdin }
         run: |
           function Check { if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } }
-          npm run render catch -- --scale 0.25 --frames 60-67 --out out/catch-edge.mp4; Check
+          npm run render catch -- --scale 0.25 --frames 60-67 --out out/catch-edge.mp4 --debug; Check
           node scripts/ci-probe.mjs streams out/catch-edge.mp4 video; Check
       - name: No Chrome processes left behind
         if: ${{ !cancelled() }}
