@@ -15,3 +15,4 @@ export * from './decor.js';
 export * from './typefaces.js';
 export * from './ocean.js';
 export * from './city.js';
+export * from './forest.js';

@@ -35,6 +35,36 @@ terrainHeight(x, z);                                     // stand anything on th
 `src/compositions/first-light.js` flies a camera through it; `src/compositions/fox-run.js` puts a rigged animal in it
 and follows it with three cameras.
 
+## A forest (`createForest`)
+
+![Deep Forest: a push through the grass, shafts between the trunks, the valley from above](media/deep-forest.jpg)
+
+`deep-forest.js` is a forest at dawn with no downloaded assets: about 93,000 instanced trees of two species, undergrowth
+that sways in the wind, light shafts through the trunks, mist in the valley, pollen and a river.
+
+```js
+import { createForest, createFlock } from 'vithree/kit';
+
+const forest = createForest({ renderer, width, height, seed: 4, clearings: [[-18, -31, 42, 125, 232]] });
+const scene = forest.scene;                         // sky, sun, shadows and fog are already in it
+const birds = createFlock({ count: 30, from: [-50, 80, -110], velocity: [10, 1, 3], fog: forest.uniforms });
+scene.add(birds);
+
+// every frame, after placing the camera:
+camera.position.set(x, forest.heightAt(x, z) + 1.6, z);
+birds.update(t);
+forest.update(t, camera, { sun: [7, 232], fog: { mist: 0.012 }, rays: { gain: 1.5 } });
+```
+
+- `sun` is `[elevation, azimuth]` in degrees. Keep it low (6–10°) and off to the side of the lens for shafts.
+- `clearings` are ellipses `[x, z, rx, rz, degrees]` with no trees: use them to let the sun in and to clear a camera path.
+- `fog.mist` is the ground mist that carries the light shafts; `fog.haze` is the aerial perspective. `rays.far` is how far
+  the shafts are marched: about 260 among the trunks, 2000+ for an aerial.
+- `shadow.span` is the width of the shadowed area in metres: about 170 at ground level, about 1000 from the air.
+  `shadow.reach` limits how far towards the sun casters are kept, so a ridge does not shade the whole valley.
+- Level of detail, undergrowth placement, wind and fog depend only on `time` and the camera, so frames render in any order.
+- `forestLayout`, `forestHeight` and `forestCover` are pure helpers for placing your own objects in the same world.
+
 ## Open water
 
 ![Open water: a skim towards the sun, a buoy riding the swell, the reveal](media/open-water.jpg)

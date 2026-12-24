@@ -1,5 +1,5 @@
 // Desen, palet ve tasarım sınaması (tarayıcıda çalışır).
-import { createPattern, patternsReady, palette, design, film, variant, createCharacter, createSet, worldPreset, typeface, loadTypeface, oceanWaves, createOcean, cityLayout, lightningFlash, promo, promoDesign, TYPEFACE_NAMES, MAKER_NAMES, HERO_NAMES, GEO_NAMES, ICON_NAMES, PALETTE_COUNT } from 'vithree/kit';
+import { createPattern, patternsReady, palette, design, film, variant, createCharacter, createSet, worldPreset, typeface, loadTypeface, oceanWaves, createOcean, forestLayout, forestHeight, forestCover, cityLayout, lightningFlash, promo, promoDesign, TYPEFACE_NAMES, MAKER_NAMES, HERO_NAMES, GEO_NAMES, ICON_NAMES, PALETTE_COUNT } from 'vithree/kit';
 
 const sum = (canvas) => { const d = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data; let h = 0; for (let i = 0; i < d.length; i += 97) h = (Math.imul(h, 31) + d[i]) >>> 0; return h; };
 
@@ -46,7 +46,13 @@ export async function run() {
   const cerr = (f) => { try { f(); return ''; } catch (e) { return e.message.slice(0, 28); } };
   const food = film({ id: 'tf', music: false, cast: { k: { kind: 'kid' }, d: { kind: 'dog', at: [2, 0] }, apple: { kind: 'apple', heldBy: 'k' } }, script: [{ k: 'eat' }, { k: ['eat', { finish: true }] }] }).screenplay.scenes[0];
   const extras = [cerr(() => createCharacter({ kind: 'kid', accessories: ['monocle'] })), cerr(() => createCharacter({ kind: 'dog', hat: 'fez' })), serr2([{ a: ['carry', 'b'] }]), food.duration > 0];
+  const fl = forestLayout({ seed: 4, radius: 600, inner: 200 }), fl2 = forestLayout({ seed: 4, radius: 600, inner: 200 }), fl3 = forestLayout({ seed: 5, radius: 600, inner: 200 });
+  let flOk = fl.data.length === fl.count * 8 && fl.dynamic > 0 && fl.dynamic < fl.count;
+  for (let i = 0; i < fl.count; i++) { const o = i * 8, sp = fl.data[o + 5]; if (!(fl.data[o + 3] > 0) || (sp !== 0 && sp !== 1) || Math.hypot(fl.data[o], fl.data[o + 2]) > 601) flOk = false; }
+  const cov = forestCover(0, 0, { seed: 4, clearings: [[0, 0, 40]] });
+  const forest = [fl.count > 100, flOk, fl.data.every((v, i) => v === fl2.data[i]), fl.count !== fl3.count || fl.data.some((v, i) => v !== fl3.data[i]), cov < 0.05, Number.isFinite(forestHeight(12, -30, 4)) && forestHeight(12, -30, 4) === forestHeight(12, -30, 4)];
   return {
+    forest,
     ads, guards, extras,
     story,
     quad,

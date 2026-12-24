@@ -1,0 +1,952 @@
+// Şafakta orman: yordamsal arazi ve dere, on binlerce örneklenmiş ağaç (iğne yapraklı + geniş yapraklı, üç ayrıntı düzeyi),
+// eğrelti, ot ve kayalardan orman altı, ağaçların arasından süzülen hacimsel ışık huzmeleri, vadilerde sis, polen ve kuşlar.
+//   const forest = createForest({ renderer, width, height, seed: 4 });   // sahne, gökyüzü, güneş, gölgeler
+//   scene = forest.scene;
+//   forest.heightAt(x, z)                                 // kamerayı ya da bir nesneyi zemine oturt
+//   forest.update(time, camera, { sun: [9, 172] });       // her karede, kamerayı yerleştirdikten sonra
+//   const birds = createFlock({ count: 30, from: [0, 90, 0], velocity: [9, 0, -3], fog: forest.uniforms });
+// Hiçbir parça durum tutmaz: ağaçların ayrıntı düzeyi, orman altının yerleşimi, rüzgâr, sis ve huzmeler yalnızca verilen
+// zamandan ve kameranın o anki konumundan türetilir. Dış dosya yoktur; yaprak dokuları kurulumda tohumlu olarak tuvale çizilir, kabuk gölgelendiricide üretilir.
+import * as THREE from 'three';
+import { Sky } from 'three/addons/objects/Sky.js';
+import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { mulberry32 } from 'vithree';
+import { fbm, sstep } from './landscape.js';
+
+const RAD = Math.PI / 180, TAU = Math.PI * 2;
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, t) => a + (b - a) * t;
+const ihash = (x, y, s = 0) => { let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(s | 0, 974634777)) ^ 0x5bd1e995; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+const lin = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
+
+// ─────────────────────────────────────────── Arazi ve yerleşim (saf işlevler) ───────────────────────────────────────────
+
+/** Derenin ekseni: z boyunca kıvrılarak akar. */
+const riverX = (z, o) => 95 * Math.sin(z * 0.0021 + 1 + o) + 38 * Math.sin(z * 0.0057 + 2.3 * o);
+
+/**
+ * Arazi yüksekliği (metre): z ekseni boyunca uzanan, içinden dere geçen bir vadi; iki yanında uzaklaştıkça yükselen sırtlar.
+ * Su düzeyi y = 0. Aynı tohum her zaman aynı araziyi verir.
+ */
+export function forestHeight(x, z, seed = 1) {
+  const o = seed * 3.71, dv = Math.abs(x - riverX(z, o));
+  const side = sstep(30, 1000, dv);
+  const hills = fbm(x * 0.0016 + o, z * 0.0016 - o, 5);
+  const ridged = 1 - Math.abs(2 * fbm(x * 0.0009 + 40 + o, z * 0.0009 + 17, 5) - 1);
+  let h = 3.2 + side * (34 + 460 * hills * (0.3 + 0.7 * ridged * ridged));
+  h += (fbm(x * 0.011 + 5, z * 0.011 + o, 4) - 0.5) * 16 * (0.25 + side) + (fbm(x * 0.07, z * 0.07 + o, 2) - 0.5) * 1.5;
+  h -= 8.2 * (1 - sstep(5, 30, dv * (0.75 + 0.6 * fbm(z * 0.012 + o, 3.3, 2))));      // dere yatağı
+  return h;
+}
+
+/**
+ * Orman örtüsü 0…1: bir noktada ağaç bulunma olasılığı. Gürültü açıklıkları (çayırları) belirler;
+ * `clearings: [[x, z, rx, rz, açı°], …]` elle açılmış elips açıklıklardır (çekim kurmak için); açı, rz ekseninin baktığı azimuttur (0 = +z).
+ */
+export function forestCover(x, z, { seed = 1, clearings = [] } = {}) {
+  const o = seed * 13.7;
+  let c = sstep(0.33, 0.5, fbm(x * 0.0042 + 70 + o, z * 0.0042 + 30 - o, 4));
+  for (const [cx, cz, rx, rz = rx, deg = 0] of clearings) { const a = deg * RAD, ca = Math.cos(a), sa = Math.sin(a), dx = x - cx, dz = z - cz; c *= sstep(0.72, 1.18, Math.hypot((dx * ca - dz * sa) / rx, (dx * sa + dz * ca) / rz)); }
+  return c;
+}
+
+/**
+ * Ağaçların yerleşimi, düz veri olarak. Sarsılmış bir ızgaradan seçilir (ağaçlar üst üste binmez); örtü, eğim ve su
+ * kurallarına uyar. İç bölge (`inner` yarıçapı) sık ve kameraya göre ayrıntı düzeyi değiştirir, dış halka seyrek ve sabittir.
+ * → { count, dynamic, stride: 8, data }: her ağaç [x, y, z, boy çarpanı, dönüş, tür (0 iğne · 1 geniş yaprak), ton, rastgele].
+ * İlk `dynamic` ağaç iç bölgededir.
+ */
+export function forestLayout({ seed = 1, radius = 2400, inner = 650, spacing = 5.6, farSpacing = 12.5, clearings = [], water = 0.8, height = null, cover = null } = {}) {
+  const H = height ?? ((x, z) => forestHeight(x, z, seed)), C = cover ?? ((x, z) => forestCover(x, z, { seed, clearings }));
+  const out = [];
+  const zone = (cell, r0, r1, far) => {
+    const n = Math.ceil(r1 / cell), s = seed * 16 + far * 8;
+    for (let j = -n; j < n; j++) for (let i = -n; i < n; i++) {
+      const x = (i + 0.15 + 0.7 * ihash(i, j, s + 1)) * cell, z = (j + 0.15 + 0.7 * ihash(i, j, s + 2)) * cell, r = Math.hypot(x, z);
+      if (r < r0 || r >= r1) continue;
+      const c = C(x, z);
+      const lone = ihash(i, j, s + 3) < 0.035 && c < 0.3;                                   // çayırda tek tük fidan ve genç ağaç
+      if (!lone && ihash(i, j, s + 3) > c * 0.9) continue;
+      const y = H(x, z);
+      if (y < water) continue;
+      if (Math.hypot(H(x + 1.5, z) - y, H(x, z + 1.5) - y) / 1.5 > 0.85) continue;
+      const u = ihash(i, j, s + 4), v = ihash(i, j, s + 5), w = ihash(i, j, s + 6);
+      // Tür: alçakta ve dere boyunda geniş yapraklılar, yükseldikçe iğne yapraklılar; gürültü öbekler oluşturur.
+      const conifer = u < clamp(0.34 + 0.5 * sstep(4, 80, y) + (fbm(x * 0.006 + 9 + seed, z * 0.006 + 2, 2) - 0.5) * 1.7, 0.07, 0.96);
+      // Boy: açıklık kenarında genç ağaçlar, arada bir yaşlı dev.
+      const size = (0.66 + 0.5 * v + (w > 0.94 ? 0.28 : 0)) * (lone ? 0.3 + 0.35 * u : 0.5 + 0.5 * sstep(0.15, 0.8, c)) * (far ? 1.22 : 1);
+      out.push(x, y - 0.25, z, size, w * TAU, conifer ? 0 : 1, ihash(i, j, s + 7), v);
+    }
+  };
+  zone(spacing, 0, inner, 0);
+  const dynamic = out.length / 8;
+  zone(farSpacing, inner, radius, 1);
+  return { count: out.length / 8, dynamic, stride: 8, data: new Float32Array(out) };
+}
+
+// ─────────────────────────────────────────── Geometri kurucuları ───────────────────────────────────────────
+// Her köşe: konum, (aydınlatma için uydurulmuş) normal, kart koordinatı, renk ve aData = [tür, esneklik (m), rastgele, parametre].
+// Tür: 0 kabuk/kaya · 1 dal/eğrelti kartı (kesim gölgelendiricide) · 2 yaprak öbeği kartı · 3 dolu yaprak kütlesi (uzak düzey, ot).
+
+function builder() {
+  const P = [], N = [], UV = [], C = [], D = [], I = [];
+  return {
+    v(p, n, u, v, c, kind, sway, rnd = 0, par = 0) { P.push(p[0], p[1], p[2]); N.push(n[0], n[1], n[2]); UV.push(u, v); C.push(c[0], c[1], c[2]); D.push(kind, sway, rnd, par); return P.length / 3 - 1; },
+    quad(a, b, c, d) { I.push(a, b, c, a, c, d); },
+    tri(a, b, c) { I.push(a, b, c); },
+    geometry() {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2)); g.setAttribute('aCol', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('aData', new THREE.Float32BufferAttribute(D, 4));
+      g.setIndex(I);
+      return g;
+    },
+  };
+}
+const norm = (v) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+const mul = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
+const mix3 = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+
+/** Bir yol boyunca boru (gövde, dal). pts: [[x, y, z], …], rad: yarıçaplar. Kart koordinatı: (çevre 0…1, metre cinsinden yol). */
+function tube(b, pts, rad, sides, col, sway, par = 0) {
+  let prev = null, len = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i], a = pts[Math.max(0, i - 1)], c = pts[Math.min(pts.length - 1, i + 1)];
+    const t = norm([c[0] - a[0], c[1] - a[1], c[2] - a[2]]);
+    const ref = Math.abs(t[1]) > 0.95 ? [1, 0, 0] : [0, 1, 0];
+    const s1 = norm([t[1] * ref[2] - t[2] * ref[1], t[2] * ref[0] - t[0] * ref[2], t[0] * ref[1] - t[1] * ref[0]]);
+    const s2 = [t[1] * s1[2] - t[2] * s1[1], t[2] * s1[0] - t[0] * s1[2], t[0] * s1[1] - t[1] * s1[0]];
+    if (i) len += Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1], p[2] - pts[i - 1][2]);
+    const ring = [];
+    for (let k = 0; k <= sides; k++) {
+      const an = (k / sides) * TAU, cs = Math.cos(an), sn = Math.sin(an), n = [s1[0] * cs + s2[0] * sn, s1[1] * cs + s2[1] * sn, s1[2] * cs + s2[2] * sn];
+      ring.push(b.v([p[0] + n[0] * rad[i], p[1] + n[1] * rad[i], p[2] + n[2] * rad[i]], n, k / sides, len, col, 0, sway(p), 0, par));
+    }
+    if (prev) for (let k = 0; k < sides; k++) b.quad(prev[k], prev[k + 1], ring[k + 1], ring[k]);
+    prev = ring;
+  }
+}
+
+const ONE = [1, 1, 1], BARK_C = lin('#4a3c30'), BARK_B = lin('#6f6a5e');
+const H_CON = 24, H_BRO = 17;
+
+/**
+ * Uzak düzey: gövdede kesişen dikey kartlar; üstlerinde ağacın yandan çizilmiş görüntüsü (tex: 3 iğne yapraklı · 4 geniş yapraklı).
+ * Kartın kendisi de ağaç biçimindedir: çok uzakta doku tek renge eridiğinde bile siluet dikdörtgene dönmez.
+ */
+const OUTLINE = { 3: [[0.3, 0], [0.96, 0.17], [0.66, 0.53], [0.22, 0.9], [0, 1]], 4: [[0.1, 0], [0.12, 0.27], [0.8, 0.31], [1, 0.6], [0.78, 0.9], [0.3, 1], [0, 1]] };
+function cross(b, n, half, top, tex, bend, seed) {
+  const o = OUTLINE[tex], pts = [...o, ...o.slice(0, -1).reverse().map(([x, y]) => [-x, y])];
+  for (let k = 0; k < n; k++) {
+    const a = (k / n) * Math.PI + seed, ca = Math.cos(a), sa = Math.sin(a), rnd = k / n;
+    const v = (u, w) => b.v([ca * u * half, w * top, sa * u * half], norm([ca * u * 0.9, 0.42, sa * u * 0.9]), u * 0.5 + 0.5, w, ONE, 1, bend(w * top) + 0.1 * w, rnd, tex);
+    const c = v(0, 0.5), ring = pts.map(([x, y]) => v(x, y));
+    for (let i = 0; i < ring.length; i++) b.tri(c, ring[i], ring[(i + 1) % ring.length]);
+  }
+}
+
+/** İğne yapraklı (ladin): gövde ve sarkan dal katları. lod 0 yakın, 1 orta, 2 uzak (koni yığını), 3 en uzak. */
+function coniferGeometry(seed, lod) {
+  const R = mulberry32(seed), b = builder(), H = H_CON, bend = (y) => 0.42 * (y / H) ** 2;
+  if (lod >= 2) { cross(b, lod === 2 ? 3 : 2, 5.4, H * 1.02, 3, bend, seed); return b.geometry(); }
+  // Gövde: dibe doğru sık halkalar (kök yayılımı için).
+  const n = lod === 0 ? 9 : 3, pts = [], rad = [];
+  for (let i = 0; i <= n; i++) { const t = (i / n) ** 1.7, y = t * H * 0.985; pts.push([0, y, 0]); rad.push(0.36 * (1 - t) ** 1.25 + 0.022 + (lod === 0 ? 0.26 * Math.max(0, 1 - y / 1.5) ** 2 : 0)); }
+  tube(b, pts, rad, lod === 0 ? 12 : 5, BARK_C, (p) => bend(p[1]));
+  // Dallar: gövdeye sarmal dizilir (altın açı), aşağıdakiler uzun ve sarkık, tepedekiler kısa ve dik; her biri hafifçe burulur.
+  const NB = lod === 0 ? 300 : 72, segs = lod === 0 ? 4 : 2;
+  for (let w = 0; w < NB; w++) {
+    const t = (w + R()) / NB, y0 = H * (0.19 + 0.8 * t ** 0.85);
+    const len = ((1 - t) ** 0.72 * 4.4 + 0.45) * (0.68 + 0.52 * R()), az = w * 2.39996 + R() * 0.9, ca = Math.cos(az), sa = Math.sin(az);
+    const pitch = lerp(-0.12, 0.5, t) + (R() - 0.5) * 0.25, droop = lerp(0.62, 0.12, t), lift = lerp(0.36, 0.05, t), rnd = R(), roll = (R() - 0.5) * 1.5;
+    const wd = len * (lod === 0 ? 0.13 : 0.25), nrm = norm([ca * 0.85, 0.5, sa * 0.85]);
+    const at = (u) => { const r = 0.12 + u * len * Math.cos(pitch * 0.6); return [ca * r, y0 + len * (Math.sin(pitch) * u - droop * u * u + lift * u * u * u), sa * r]; };
+    const col = (u) => mix3(mul(ONE, lerp(0.3, 1, u ** 0.7) * lerp(0.7, 1.12, t)), [1.12, 1.2, 0.92], 0.4 * sstep(0.7, 1, u));
+    let prev = null, prevH = null;
+    for (let s = 0; s <= segs; s++) {
+      const u = s / segs, p = at(u), sw = bend(p[1]) + 0.22 * u * u * (len / 4.5), c = col(u), ph = roll * u, cx = Math.cos(ph) * wd, cy = Math.sin(ph) * wd, sag = wd * 0.4;
+      // Kesit düz değil, ortası yüksek bir çatı: dal yandan da görünür.
+      const row = [b.v([p[0] + sa * cx, p[1] + cy - sag, p[2] - ca * cx], nrm, u, 0, c, 1, sw, rnd, 0)];
+      if (lod === 0) row.push(b.v(p, nrm, u, 0.5, c, 1, sw, rnd, 0));
+      row.push(b.v([p[0] - sa * cx, p[1] - cy - sag, p[2] + ca * cx], nrm, u, 1, c, 1, sw, rnd, 0));
+      if (prev) for (let k = 0; k < row.length - 1; k++) b.quad(prev[k], prev[k + 1], row[k + 1], row[k]);
+      prev = row;
+      if (lod === 0 && t < 0.8 && w % 2 === 0) {
+        // Dalın altından sarkan perde: ladinin o dökümlü görüntüsü.
+        const hang = len * 0.2 * (1 - 0.5 * u), rowH = [b.v(p, nrm, u, 0.5, c, 1, sw, rnd + 0.37, 0), b.v([p[0], p[1] - hang, p[2]], nrm, u, 1, mul(c, 0.7), 1, sw + 0.05, rnd + 0.37, 0)];
+        if (prevH) b.quad(prevH[0], prevH[1], rowH[1], rowH[0]);
+        prevH = rowH;
+      }
+    }
+  }
+  return b.geometry();
+}
+
+/** Geniş yapraklı (kayın/meşe): gövde, ana dallar ve yaprak öbeklerinden bir taç. */
+function broadleafGeometry(seed, lod) {
+  const R = mulberry32(seed), b = builder(), H = H_BRO, bend = (y) => 0.3 * (y / H) ** 2;
+  const C = [0, 11.8, 0], rad = [5.3 * (0.9 + 0.2 * R()), 4.7, 5.3 * (0.9 + 0.2 * R())];
+  const crownN = (p) => norm([(p[0] - C[0]) / rad[0], (p[1] - C[1]) / rad[1], (p[2] - C[2]) / rad[2]]);
+  const fork = [0.35 * (R() - 0.5), 6.4, 0.35 * (R() - 0.5)];
+  if (lod >= 2) { cross(b, lod === 2 ? 3 : 2, 6.6, H * 1.0, 4, bend, seed); return b.geometry(); }
+  // Gövde tepeye kadar incelerek sürer; ana dallar ondan farklı yüksekliklerde ayrılır, kavislenir ve (yakın düzeyde) çatallanır.
+  const n = lod === 0 ? 10 : 3, pts = [], rr = [], top = 11.5, lean = [0.9 * (R() - 0.5), 0.9 * (R() - 0.5)];
+  const spine = (y) => { const t = y / top; return [fork[0] * t * t + lean[0] * Math.sin(t * 2.4), y, fork[2] * t * t + lean[1] * Math.sin(t * 2.9 + 1)]; };
+  for (let i = 0; i <= n; i++) { const t = (i / n) ** 1.5, y = t * top; pts.push(spine(y)); rr.push(lerp(0.42, 0.05, t ** 0.8) + (lod === 0 ? 0.3 * Math.max(0, 1 - y / 1.3) ** 2 : 0)); }
+  tube(b, pts, rr, lod === 0 ? 12 : 5, BARK_B, (p) => bend(p[1]), 1);
+  const limbs = lod === 0 ? 6 : 3;
+  const limb = (from, az, up, out, r0, depth) => {
+    const lp = [], lr = [], ls = lod === 0 ? 4 : 2, curl = (R() - 0.5) * 0.9;
+    for (let s = 0; s <= ls; s++) { const u = s / ls, a = az + curl * u; lp.push([from[0] + Math.cos(a) * out * u ** 0.85, from[1] + up * u ** 1.5, from[2] + Math.sin(a) * out * u ** 0.85]); lr.push(lerp(r0, r0 * 0.3, u)); }
+    tube(b, lp, lr, lod === 0 ? 6 : 3, mul(BARK_B, 0.85), (p) => bend(p[1]) + 0.04, 1);
+    if (lod === 0 && depth < 1) for (const sgn of [-1, 1]) limb(lp[2], az + sgn * (0.5 + 0.5 * R()), up * 0.55, out * 0.6, r0 * 0.5, depth + 1);
+  };
+  for (let k = 0; k < limbs; k++) limb(spine(lerp(5.4, 9.4, (k + R() * 0.7) / limbs)), k * 2.39996 + R() * 0.8, 2.6 + 2.4 * R(), 1.8 + 2 * R(), 0.09 + 0.05 * R(), 0);
+  // Taç: elipsoidin kabuğuna dağılmış öbekler; her öbek dışa bakan yaprak kartlarından oluşur.
+  const puffs = lod === 0 ? 24 : 10, cards = lod === 0 ? 20 : 9;
+  for (let i = 0; i < puffs; i++) {
+    const a = R() * TAU, yy = lerp(-0.42, 1, R()), rh = Math.sqrt(Math.max(0, 1 - yy * yy * 0.8)), rrad = lerp(0.5, 0.92, Math.sqrt(R()));
+    const pc = [C[0] + Math.cos(a) * rh * rad[0] * rrad, C[1] + yy * rad[1] * rrad, C[2] + Math.sin(a) * rh * rad[2] * rrad], pr = (lod === 0 ? 1.7 : 2.4) + 0.8 * R();
+    for (let j = 0; j < cards; j++) {
+      const z = R() * 2 - 1, th = R() * TAU, s = Math.sqrt(1 - z * z), d = [s * Math.cos(th), z, s * Math.sin(th)], off = pr * lerp(0.45, 1, R());
+      const c = [pc[0] + d[0] * off, pc[1] + d[1] * off * 0.8, pc[2] + d[2] * off];
+      const cn = crownN(c), nrm = norm([cn[0] * 0.8 + d[0] * 0.45, cn[1] * 0.8 + d[1] * 0.45 + 0.15, cn[2] * 0.8 + d[2] * 0.45]);
+      const f = norm([d[0] + (R() - 0.5) * 0.9, d[1] + (R() - 0.5) * 0.9, d[2] + (R() - 0.5) * 0.9]), ref = Math.abs(f[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
+      const t1 = norm([f[1] * ref[2] - f[2] * ref[1], f[2] * ref[0] - f[0] * ref[2], f[0] * ref[1] - f[1] * ref[0]]), t2 = [f[1] * t1[2] - f[2] * t1[1], f[2] * t1[0] - f[0] * t1[2], f[0] * t1[1] - f[1] * t1[0]];
+      const size = (lod === 0 ? 0.95 : 1.75) * (0.8 + 0.5 * R()), rel = Math.hypot((c[0] - C[0]) / rad[0], (c[1] - C[1]) / rad[1], (c[2] - C[2]) / rad[2]), ny = (c[1] - C[1]) / rad[1];
+      const col = mix3([0.42, 0.5, 0.4], ONE, clamp(rel * 1.05 - 0.2)).map((v) => v * (0.62 + 0.42 * clamp(ny + 0.55)) * (0.85 + 0.3 * R())), rnd = R(), sw = bend(c[1]) + 0.2;
+      const q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => b.v([c[0] + (t1[0] * u + t2[0] * v) * size, c[1] + (t1[1] * u + t2[1] * v) * size, c[2] + (t1[2] * u + t2[2] * v) * size], nrm, u * 0.5 + 0.5, v * 0.5 + 0.5, col, 1, sw, rnd, 2));
+      b.quad(q[0], q[1], q[2], q[3]);
+    }
+  }
+  return b.geometry();
+}
+
+/** Eğrelti: ortadan çıkıp kavislenen yaprak kartları. */
+function fernGeometry(seed) {
+  const R = mulberry32(seed), b = builder(), G = ONE, n = 9;
+  for (let k = 0; k < n; k++) {
+    const az = ((k + R() * 0.6) / n) * TAU, ca = Math.cos(az), sa = Math.sin(az), len = 0.75 + 0.5 * R(), wd = len * 0.17, rnd = R(), th0 = 1.15 - 0.3 * R();
+    let p = [ca * 0.03, 0.02, sa * 0.03], prev = null;
+    for (let s = 0; s <= 5; s++) {
+      const u = s / 5, th = th0 - 1.65 * u, c = mul(G, lerp(0.4, 1.05, u ** 0.6)), nrm = norm([ca * 0.45, 0.85, sa * 0.45]);
+      const row = [b.v([p[0] + sa * wd, p[1], p[2] - ca * wd], nrm, u, 0, c, 1, 0.07 * u * u, rnd, 1), b.v([p[0] - sa * wd, p[1], p[2] + ca * wd], nrm, u, 1, c, 1, 0.07 * u * u, rnd, 1)];
+      if (prev) b.quad(prev[0], prev[1], row[1], row[0]);
+      prev = row;
+      p = [p[0] + ca * Math.cos(th) * len / 5, p[1] + Math.sin(th) * len / 5, p[2] + sa * Math.cos(th) * len / 5];
+    }
+  }
+  return b.geometry();
+}
+
+/** Ot öbeği: uca doğru incelen, dışa eğilen yapraklar. */
+function grassGeometry(seed) {
+  const R = mulberry32(seed), b = builder(), G0 = lin('#2c4a1a'), G1 = lin('#7c9a3a'), n = 18;
+  for (let k = 0; k < n; k++) {
+    const az = R() * TAU, ca = Math.cos(az), sa = Math.sin(az), h = 0.26 + 0.44 * R(), lean = 0.12 + 0.6 * R(), w = 0.006 + 0.007 * R(), r0 = 0.16 * Math.sqrt(R()), a0 = R() * TAU, rnd = R();
+    const base = [Math.cos(a0) * r0, 0, Math.sin(a0) * r0];
+    let prev = null;
+    for (let s = 0; s <= 3; s++) {
+      const u = s / 3, p = [base[0] + ca * lean * h * u * u, h * u * (1 - 0.18 * u * lean), base[2] + sa * lean * h * u * u], ww = w * (1 - u * 0.92), c = mix3(G0, G1, u ** 0.8), nrm = norm([ca * 0.3, 0.95, sa * 0.3]);
+      const row = [b.v([p[0] + sa * ww, p[1], p[2] - ca * ww], nrm, u, 0, c, 3, 0.16 * u * u, rnd, 0), b.v([p[0] - sa * ww, p[1], p[2] + ca * ww], nrm, u, 1, c, 3, 0.16 * u * u, rnd, 0)];
+      if (prev) b.quad(prev[0], prev[1], row[1], row[0]);
+      prev = row;
+    }
+  }
+  return b.geometry();
+}
+
+/** Kaya: gürültüyle yontulmuş, üstü yosun tutmuş bir küre. */
+function rockGeometry(seed) {
+  const b = builder(), ico = new THREE.IcosahedronGeometry(1, 3), p = ico.attributes.position, G = lin('#6a6862'), M = lin('#4a6424'), ids = new Map(), idx = [], pos = [];
+  for (let i = 0; i < p.count; i++) {
+    const d = [p.getX(i), p.getY(i), p.getZ(i)], key = d.map((v) => Math.round(v * 1e3)).join(',');
+    if (!ids.has(key)) {
+      const k = 0.7 + 0.5 * fbm(d[0] * 1.3 + seed, d[1] * 1.3 + d[2] * 1.7 + seed, 3) + 0.12 * fbm(d[0] * 5 + d[2] * 4, d[1] * 5 - d[2] * 3, 2);
+      ids.set(key, pos.length); pos.push([d[0] * k, d[1] * k * 0.62, d[2] * k * 0.85, d]);
+    }
+    idx.push(ids.get(key));
+  }
+  // Normaller yüzlerden toplanır; yosun yukarı bakan yüzlerde.
+  const nr = pos.map(() => [0, 0, 0]);
+  for (let i = 0; i < idx.length; i += 3) {
+    const A = pos[idx[i]], B = pos[idx[i + 1]], Cc = pos[idx[i + 2]], e1 = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], e2 = [Cc[0] - A[0], Cc[1] - A[1], Cc[2] - A[2]];
+    const fn = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+    for (const k of [idx[i], idx[i + 1], idx[i + 2]]) { nr[k][0] += fn[0]; nr[k][1] += fn[1]; nr[k][2] += fn[2]; }
+  }
+  const vid = pos.map((q, i) => { const nn = norm(nr[i]), moss = sstep(0.35, 0.8, nn[1] + (fbm(q[0] * 2 + seed, q[2] * 2, 2) - 0.5) * 0.9); return b.v([q[0], q[1] + 0.18, q[2]], nn, 0, 0, mix3(mul(G, 0.6 + 0.5 * fbm(q[0] * 3, q[1] * 3 + q[2] * 3, 2)), M, moss * 0.85), 0, 0, 0, 2); });
+  for (let i = 0; i < idx.length; i += 3) b.tri(vid[idx[i]], vid[idx[i + 1]], vid[idx[i + 2]]);
+  return b.geometry();
+}
+
+// ─────────────────────────────────────────── Gölgelendirici parçaları ───────────────────────────────────────────
+
+const NOISE = /* glsl */ `
+  float fHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+  float fNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(fHash(i), fHash(i + vec2(1, 0)), f.x), mix(fHash(i + vec2(0, 1)), fHash(i + vec2(1, 1)), f.x), f.y); }
+  float fNoiseP(vec2 p, float per) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); float x0 = mod(i.x, per), x1 = mod(i.x + 1.0, per);
+    return mix(mix(fHash(vec2(x0, i.y)), fHash(vec2(x1, i.y)), f.x), mix(fHash(vec2(x0, i.y + 1.0)), fHash(vec2(x1, i.y + 1.0)), f.x), f.y); }
+  float fIgn(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }`;
+
+// Sis: tekdüze pus + yere çöken, yükseklikle üstel azalan sis (ışın boyunca kapalı biçimde tümlenir). Rengi o yöndeki
+// ufkun rengidir (gökyüzü küpünden): uzak sırtlar dikişsiz biçimde göğe karışır, güneş yönünde sis ısınır.
+const FOG = /* glsl */ `
+  uniform samplerCube uSkyCube; uniform vec4 uFogP; uniform vec3 uFogTint; uniform float uFogTime, uFogMax;
+  float fMist(vec2 xz) { return 0.45 + 1.1 * fNoise(xz * 0.0045 + uFogTime * vec2(0.012, 0.005)) * (0.6 + 0.8 * fNoise(xz * 0.021 - uFogTime * vec2(0.01, 0.02))); }
+  float fFogTau(vec3 ro, vec3 rd, float d, vec2 mistAt) {
+    float k = uFogP.z, c = uFogP.y * exp(-k * clamp(ro.y - uFogP.w, -30.0, 4000.0)), e = k * rd.y * d;
+    float hf = c * d * (abs(e) > 1e-3 ? (1.0 - exp(-e)) / e : 1.0 - 0.5 * e);
+    return uFogP.x * d + hf * fMist(mistAt);
+  }
+  vec3 fFog(vec3 col, vec3 wp) {
+    vec3 rd = wp - cameraPosition; float d = length(rd); rd /= max(d, 1e-4);
+    float f = 1.0 - exp(-fFogTau(cameraPosition, rd, d, mix(cameraPosition.xz, wp.xz, 0.7)));
+    vec3 sky = min(textureLod(uSkyCube, normalize(vec3(rd.x, 0.04 + 0.3 * max(rd.y, 0.0), rd.z)), 3.0).rgb, vec3(uFogMax));
+    return mix(col, sky * uFogTint, f);
+  }`;
+
+// Rüzgâr: esneklik (metre) köşe verisinden gelir; büyük ölçekli bir sağanak dalgası ormanın üstünden geçer.
+const WIND = /* glsl */ `
+  uniform float uTime; uniform vec3 uWind;
+  vec3 fWind(vec3 wp, vec3 origin, float w) {
+    float ph = origin.x * 0.31 + origin.z * 0.47;
+    float gust = 0.55 + 0.45 * sin(uTime * 0.55 - dot(wp.xz, uWind.xz) * 0.03 + 2.0 * sin(wp.x * 0.011 + wp.z * 0.007));
+    float s = sin(uTime * 1.25 + ph) * 0.6 + sin(uTime * 2.6 + ph * 1.7 + wp.y * 0.35) * 0.3;
+    vec3 off = vec3(uWind.x, 0.0, uWind.z) * (w * uWind.y * gust * (0.45 + 0.55 * s));
+    off.y = w * uWind.y * gust * 0.22 * sin(uTime * 3.1 + ph * 2.3 + wp.x * 0.9 + wp.z * 0.7);
+    return off;
+  }`;
+
+// Kart dokuları: dal, yaprak öbeği ve eğrelti tuvale çizilir (renk ve örtü ayrı tuvallerde: kenarlarda koyu saçak olmaz).
+function plantTextures(seed) {
+  const R = mulberry32(seed * 5 + 3), rr = (a, b) => a + (b - a) * R();
+  const sprite = (w0, h0, bg, draw, k = 1) => {
+    const w = w0 * k, h = h0 * k;
+    const mk = () => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d', { willReadFrequently: true }); x.scale(k, k); return x; };
+    const col = mk(), msk = mk();
+    col.fillStyle = bg; col.fillRect(0, 0, w0, h0); msk.fillStyle = '#000'; msk.fillRect(0, 0, w0, h0);
+    const both = (color, fn) => { for (const [c, s] of [[col, color], [msk, '#fff']]) { c.strokeStyle = c.fillStyle = s; c.lineCap = 'round'; c.beginPath(); fn(c); } };
+    draw({
+      line: (x0, y0, x1, y1, width, color) => both(color, (c) => { c.lineWidth = width; c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke(); }),
+      // Sivri uçlu yaprak: (x, y) sapı, a yönü, l boyu, k eni.
+      leaf: (x, y, a, l, k, color) => both(color, (c) => { const ca = Math.cos(a), sa = Math.sin(a), mx = x + ca * l * 0.45, my = y + sa * l * 0.45, ex = x + ca * l, ey = y + sa * l; c.moveTo(x, y); c.quadraticCurveTo(mx - sa * l * k, my + ca * l * k, ex, ey); c.quadraticCurveTo(mx + sa * l * k, my - ca * l * k, x, y); c.fill(); }),
+      tint: (color, alpha, fn) => { col.strokeStyle = color; col.globalAlpha = alpha; col.beginPath(); fn(col); col.stroke(); col.globalAlpha = 1; },
+    });
+    const a = col.getImageData(0, 0, w, h).data, m = msk.getImageData(0, 0, w, h).data, out = new Uint8Array(w * h * 4);
+    for (let i = 0; i < w * h; i++) { out[i * 4] = a[i * 4]; out[i * 4 + 1] = a[i * 4 + 1]; out[i * 4 + 2] = a[i * 4 + 2]; out[i * 4 + 3] = m[i * 4]; }
+    const t = new THREE.DataTexture(out, w, h, THREE.RGBAFormat);
+    t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 8; t.needsUpdate = true;
+    return t;
+  };
+  const hsl = (h, s, l) => `hsl(${h.toFixed(0)},${s.toFixed(0)}%,${l.toFixed(0)}%)`;
+  // Ladin dalı: ana sürgün, öne eğik yan sürgünler, hepsinin üstünde sık iğneler; uçlar taze ve açık.
+  const frond = sprite(1024, 512, '#24452a', ({ line }) => {
+    const needles = (x0, y0, x1, y1, len, fresh) => {
+      const L = Math.hypot(x1 - x0, y1 - y0), a = Math.atan2(y1 - y0, x1 - x0), n = Math.ceil(L / 4);
+      for (let i = 0; i <= n; i++) for (const s of [-1, 1]) {
+        const u = i / n, x = lerp(x0, x1, u), y = lerp(y0, y1, u), na = a + s * rr(0.75, 1.2), l = len * rr(0.7, 1.15) * (1 - 0.35 * u), k = clamp(fresh * (u * 1.3 - 0.35) + rr(-0.15, 0.15));
+        line(x, y, x + Math.cos(na) * l, y + Math.sin(na) * l, 2.6, hsl(lerp(146, 104, k), lerp(46, 58, k), lerp(13, 33, k) + rr(-3, 4)));
+      }
+    };
+    const twig = (x, y, a, len, depth) => {
+      const ex = x + Math.cos(a) * len, ey = y + Math.sin(a) * len;
+      if (depth < 2 && len > 60) for (let d = 0.25 + R() * 0.15; d < 0.85; d += rr(0.16, 0.26)) for (const s of [-1, 1]) if (R() < 0.8) twig(lerp(x, ex, d), lerp(y, ey, d), a + s * rr(0.5, 0.8), len * (1 - d) * rr(0.45, 0.7), depth + 1);
+      needles(x, y, ex, ey, depth ? 12 : 14, depth ? 1 : 0.6);
+      line(x, y, ex, ey, depth ? 2.2 : 4.5, '#3c2c1e');
+    };
+    for (let x = 28; x < 960; x += rr(44, 68)) for (const s of [-1, 1]) {
+      const env = 205 * (0.22 + 0.78 * (1 - x / 1024) ** 0.62) * sstep(0, 150, x), a = s * rr(0.62, 0.9), len = (env / Math.sin(Math.abs(a))) * rr(0.78, 1) - 12;
+      if (len > 22) twig(x + rr(-8, 8), 256, a, len, 1);
+    }
+    twig(0, 256, 0, 1000, 0);
+  }, 2);
+  // Yaprak öbeği: bir sürgünün çevresine dizilmiş, üst üste binen yapraklar; alttakiler koyu.
+  const leaf = sprite(512, 512, '#2c4d1c', ({ leaf: lf, tint }) => {
+    const leaves = [];
+    for (let i = 0; i < 210; i++) { const a = i * 2.39996 + rr(-0.4, 0.4), r = 232 * Math.sqrt((i + 0.5) / 210) * rr(0.82, 1); leaves.push([256 + Math.cos(a) * r * 0.84, 256 + Math.sin(a) * r * 0.84, a + rr(-1.1, 1.1), rr(38, 60), R()]); }
+    leaves.sort((p, q) => p[4] - q[4]);
+    for (const [x, y, a, l, k] of leaves) {
+      lf(x - Math.cos(a) * l * 0.5, y - Math.sin(a) * l * 0.5, a, l, rr(0.26, 0.36), hsl(lerp(124, 92, k) + rr(-6, 6), lerp(44, 54, k), lerp(9, 24, k)));
+      tint(hsl(84, 42, lerp(22, 38, k)), 0.5, (c) => { c.lineWidth = 1.4; c.moveTo(x - Math.cos(a) * l * 0.45, y - Math.sin(a) * l * 0.45); c.lineTo(x + Math.cos(a) * l * 0.42, y + Math.sin(a) * l * 0.42); });
+    }
+  });
+  // Eğrelti yaprağı: orta damar, iki yanında uca doğru kısalan yaprakçıklar, her birinin kenarı dişli.
+  const fern = sprite(1024, 256, '#4a7a2a', ({ line, leaf: lf }) => {
+    for (let x = 60; x < 1000; x += 21) for (const s of [-1, 1]) {
+      const u = x / 1024, len = 118 * Math.sin(Math.PI * Math.min(1, 0.12 + u * 0.95) ** 0.8) * rr(0.9, 1) * (1 - 0.25 * u), a = s * rr(1.1, 1.3), ca = Math.cos(a), sa = Math.sin(a), k = R();
+      const c = hsl(lerp(104, 84, k), lerp(50, 62, k), lerp(24, 40, k));
+      for (let d = 8; d < len; d += 7) { const w = 12 * (1 - 0.75 * d / len); for (const q of [-1, 1]) lf(x + ca * d, 128 + sa * d, a + q * 1.0, w, 0.42, c); }
+      line(x, 128, x + ca * len, 128 + sa * len, 2.2, c);
+    }
+    line(0, 128, 1010, 128, 3.5, '#5d6a2c');
+  });
+  // Uzak ağaçların yandan görünüşü. Ladin: sarkan dallar ve iğne püskülleri.
+  const conifer = sprite(256, 512, '#1c3a22', ({ line }) => {
+    line(128, 508, 128, 30, 5, '#33271c');
+    for (let i = 0; i < 150; i++) {
+      const t = (i + R()) / 150, y = lerp(410, 16, t ** 0.85), len = ((1 - t) ** 0.72 * 98 + 9) * rr(0.62, 1.08), s = i % 2 ? 1 : -1, droop = lerp(0.5, -0.25, t) + rr(-0.12, 0.12), k = R();
+      let px = 128, py = y;
+      for (let j = 1; j <= 6; j++) {
+        const u = j / 6, x = 128 + s * len * u, yy = y + len * (droop * u * u + 0.1 * u), c = hsl(lerp(146, 112, k * u), 48, lerp(9, 24, k) + 9 * u * u);
+        line(px, py, x, yy, lerp(7, 2.5, u), c);
+        for (let n = 0; n < 3; n++) { const fx = lerp(px, x, R()), fy = lerp(py, yy, R()); line(fx, fy, fx + s * rr(-2, 5), fy + rr(4, 13) * (1 - 0.4 * u), 2, hsl(142, 46, lerp(8, 20, R()))); }
+        px = x; py = yy;
+      }
+    }
+  });
+  // Geniş yapraklı: gövde, çatallanan dallar ve yaprak öbeklerinden yuvarlak bir taç; altı ve içi koyu.
+  const broad = sprite(512, 512, '#294a1c', ({ line, leaf: lf }) => {
+    line(256, 510, 254, 300, 22, '#4a463c');
+    for (let i = 0; i < 7; i++) { const a = -Math.PI / 2 + (i - 3) * 0.33 + rr(-0.1, 0.1), l = rr(110, 190); line(255, 330, 255 + Math.cos(a) * l, 330 + Math.sin(a) * l, 8, '#3f3b32'); }
+    const blobs = [];
+    for (let i = 0; i < 420; i++) { const a = R() * TAU, r = Math.sqrt(R()), x = 256 + Math.cos(a) * r * 238 * (0.9 + 0.1 * Math.sin(a * 5 + seed)), y = 196 + Math.sin(a) * r * 178; blobs.push([x, y, clamp(0.25 + 0.75 * r, 0, 1) * clamp(1.15 - (y - 20) / 420, 0.25, 1) * rr(0.6, 1)]); }
+    blobs.sort((p, q) => p[2] - q[2]);
+    for (const [x, y, k] of blobs) for (let j = 0; j < 7; j++) lf(x + rr(-15, 15), y + rr(-13, 13), R() * TAU, rr(13, 22), 0.34, hsl(lerp(124, 90, k) + rr(-5, 5), lerp(44, 54, k), lerp(7, 27, k) + rr(-2, 3)));
+  });
+  return { frond, leaf, fern, conifer, broad };
+}
+
+const PLANT_PARS_V = /* glsl */ `
+  attribute vec4 aData; attribute vec3 aCol; attribute vec4 aInst;
+  varying vec2 vCard; varying vec4 vData; varying vec3 vCol; varying vec3 vFW; varying vec3 vObj; varying float vFade;
+  ${WIND}`;
+const PLANT_PROJECT = /* glsl */ `
+  vec4 mvPosition = vec4(transformed, 1.0);
+  #ifdef USE_INSTANCING
+    mvPosition = instanceMatrix * mvPosition;
+    vec3 fOrigin = (modelMatrix * instanceMatrix[3]).xyz; float fScale = length(instanceMatrix[0].xyz);
+  #else
+    vec3 fOrigin = modelMatrix[3].xyz; float fScale = 1.0;
+  #endif
+  vec4 fW = modelMatrix * mvPosition;
+  fW.xyz += fWind(fW.xyz, fOrigin, aData.y * fScale);
+  vFW = fW.xyz; vCard = uv; vData = aData; vObj = position * fScale; vFade = aInst.a;
+  vCol = aCol * mix(vec3(1.0), aInst.rgb, step(0.5, aData.x));
+  mvPosition = viewMatrix * fW;
+  gl_Position = projectionMatrix * mvPosition;`;
+const PLANT_PARS_F = /* glsl */ `
+  varying vec2 vCard; varying vec4 vData; varying vec3 vCol; varying vec3 vFW; varying vec3 vObj; varying float vFade;
+  uniform float uTransl; uniform sampler2D tFrond, tLeaf, tFern, tConifer, tBroad;
+  ${NOISE}`;
+// Ayrıntı düzeyleri arasında geçiş: iki düzey birbirini tamamlayan noktalı desenlerle aynı anda çizilir.
+const PLANT_CUT = /* glsl */ `
+  float fKind = floor(vData.x + 0.5), fN = fHash(gl_FragCoord.xy + 37.0 * vData.z), fA = 1.0, fCut = 0.5; vec4 fTex = vec4(1.0);
+  if (vFade >= 0.0 ? fN >= vFade : fN < 1.0 + vFade) discard;
+  vec2 fDx = dFdx(vCard), fDy = dFdy(vCard);
+  if (fKind == 1.0) {
+    if (vData.w < 0.5) fTex = textureGrad(tFrond, vCard, fDx, fDy); else if (vData.w < 1.5) fTex = textureGrad(tFern, vCard, fDx, fDy); else if (vData.w < 2.5) fTex = textureGrad(tLeaf, vCard, fDx, fDy);
+    else if (vData.w < 3.5) fTex = textureGrad(tConifer, vCard, fDx, fDy); else fTex = textureGrad(tBroad, vCard, fDx, fDy);
+    // Uzakta doku bulanır, örtü erir: eşiği düşürerek kütleyi koru (dallar incelip kaybolmaz).
+    fCut = mix(0.5, vData.w > 2.5 ? 0.1 : 0.22, smoothstep(0.003, 0.03, length(fDx) + length(fDy)));
+    fA = clamp((fTex.a - fCut) / max(fwidth(fTex.a) * 1.4, 0.03) + 0.5, 0.0, 1.0);
+  }`;
+
+// ─────────────────────────────────────────── Kuş sürüsü ───────────────────────────────────────────
+
+/**
+ * Kanat çırpan bir kuş sürüsü. Her kuşun yolu kapalı biçimlidir: sürü `from` noktasından `velocity` hızıyla geçer, kuşlar
+ * çevresinde kendi küçük yörüngelerinde süzülür. Durum tutulmaz.
+ * createFlock({ count, seed, from, velocity, spread: [x, y, z], size (kanat açıklığı, m), start (sn), color, fog }) → mesh; mesh.update(time).
+ * fog: createForest'in `uniforms` nesnesi verilirse kuşlar ormanın sisine karışır.
+ */
+export function createFlock({ count = 24, seed = 3, from = [0, 60, 0], velocity = [8, 0, 0], spread = [26, 7, 30], size = 1.15, start = 0, color = '#0b0d10', fog = null } = {}) {
+  const R = mulberry32(seed), geo = new THREE.InstancedBufferGeometry();
+  // Gövde: ince bir sekizyüzlü; kanatlar: gövdeden uca iki üçgen. aWing: kanat boyunca 0 → 1 (işaret: hangi kanat).
+  const P = [], W = [], I = [];
+  const v = (x, y, z, w = 0) => { P.push(x, y, z); W.push(w); return P.length / 3 - 1; };
+  const nose = v(0, 0, 0.42), tail = v(0, 0.01, -0.5), top = v(0, 0.06, 0), bot = v(0, -0.07, 0), l = v(-0.07, 0, 0), r = v(0.07, 0, 0);
+  I.push(nose, top, r, nose, r, bot, nose, bot, l, nose, l, top, tail, r, top, tail, bot, r, tail, l, bot, tail, top, l);
+  for (const s of [-1, 1]) { const a = v(0.05 * s, 0, 0.2, 0), bb = v(0.05 * s, 0, -0.16, 0), c = v(0.5 * s, 0, 0.1, 0.55 * s), d = v(0.5 * s, 0, -0.2, 0.55 * s), e = v(1.0 * s, 0, -0.14, s); I.push(a, c, bb, bb, c, d, c, e, d); }
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute('aWing', new THREE.Float32BufferAttribute(W, 1)); geo.setIndex(I);
+  const seeds = new Float32Array(count * 4);
+  for (let i = 0; i < seeds.length; i++) seeds[i] = R();
+  geo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seeds, 4));
+  geo.instanceCount = count;
+  const mat = new THREE.ShaderMaterial({
+    side: THREE.DoubleSide, defines: fog ? { F_FOG: 1 } : {},
+    uniforms: { ...(fog ?? {}), uT: { value: 0 }, uFrom: { value: new THREE.Vector3(...from) }, uVel: { value: new THREE.Vector3(...velocity) }, uSpread: { value: new THREE.Vector3(...spread) }, uSize: { value: size / 2 }, uColor: { value: new THREE.Color(color) } },
+    vertexShader: /* glsl */ `
+      attribute float aWing; attribute vec4 aSeed; uniform float uT, uSize; uniform vec3 uFrom, uVel, uSpread; varying vec3 vFW; varying float vShade;
+      void main() {
+        float ph = aSeed.w * 6.2832, sp = 0.7 + 0.6 * aSeed.x;
+        // Sürü içindeki yer + yavaş bir gezinme; hız türevden gelir, kuş gittiği yöne bakar.
+        vec3 off = (aSeed.xyz - 0.5) * uSpread, wob = vec3(sin(uT * 0.31 * sp + ph), 0.35 * sin(uT * 0.47 * sp + ph * 1.7), cos(uT * 0.27 * sp + ph * 2.3)) * uSpread * 0.16;
+        vec3 dw = vec3(0.31 * sp * cos(uT * 0.31 * sp + ph), 0.35 * 0.47 * sp * cos(uT * 0.47 * sp + ph * 1.7), -0.27 * sp * sin(uT * 0.27 * sp + ph * 2.3)) * uSpread * 0.16;
+        vec3 c = uFrom + uVel * uT + off + wob, fwd = normalize(uVel + dw), rt = normalize(cross(fwd, vec3(0.0, 1.0, 0.0))), up = cross(rt, fwd);
+        // Kanat: çırpma ve arada süzülme.
+        float cyc = uT * (5.2 + 2.0 * aSeed.y) + ph * 3.0, glide = smoothstep(0.55, 0.8, sin(uT * 0.4 * sp + ph * 5.0)), flap = sin(cyc) * (1.0 - glide) + 0.25 * glide;
+        vec3 p = position; float a = abs(aWing);
+        p.y += a * flap * 0.62 + a * a * 0.25 * sin(cyc - 0.9) * (1.0 - glide); p.x *= 1.0 - 0.16 * a * abs(flap);
+        vec3 w = c + (rt * p.x + up * (p.y - 0.12 * flap) + fwd * p.z) * uSize * (0.8 + 0.4 * aSeed.z);
+        vFW = w; vShade = 1.0 + 1.6 * a * max(flap, 0.0);
+        gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uColor; varying vec3 vFW; varying float vShade;
+      #ifdef F_FOG
+        ${NOISE}
+        ${FOG}
+      #endif
+      void main() {
+        vec3 col = uColor * vShade;
+        #ifdef F_FOG
+          col = fFog(col, vFW);
+        #endif
+        gl_FragColor = vec4(col, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.frustumCulled = false; mesh.userData.noOutline = true;
+  mesh.update = (time) => { mat.uniforms.uT.value = time - start; };
+  return mesh;
+}
+
+// ─────────────────────────────────────────── Orman ───────────────────────────────────────────
+
+/**
+ * Ormanı kurar: arazi ve dere, ağaçlar, orman altı, fiziksel gökyüzü, gölge düşüren güneş, sis, ışık huzmeleri ve polen.
+ *   renderer, width, height (çıktı boyutu, piksel) · seed · radius (dünyanın yarıçapı, m) · inner (ayrıntılı iç bölge) ·
+ *   spacing / farSpacing (ağaç aralığı) · clearings: [[x, z, rx, rz], …] · lod: [a0, a1, b0, b1] geçiş uzaklıkları ·
+ *   sun: [yükseklik°, azimut°] · clouds (0…1) · fog: { haze, mist, falloff, base, tint } · rays: { gain, far, steps } ·
+ *   shadow: { span, size, reach (güneş yönünde gölge düşürenlerin en çok uzaklığı, m) } · wind: [yön°, şiddet] · undergrowth (0…1) · motes (adet) · segments (arazi ızgarası).
+ * Dönen: { scene, layout, uniforms, sun, sunDir, sky, terrain, water, heightAt, coverAt, update(time, camera, opts), dispose }.
+ * update'in seçenekleri (hepsi isteğe bağlı, çekimden çekime değişebilir): sun, fog, rays, shadow: { span, focus: [x, y, z] }, wind, motes (0…1).
+ */
+export function createForest({
+  renderer, width = 1920, height = 1080, scene = new THREE.Scene(), seed = 1, radius = 2600, inner = 650, spacing = 5.6, farSpacing = 12.5, clearings = [], segments = 640,
+  lod = [40, 56, 420, 520], sun: sun0 = [9, 172], clouds = 0.3, fog: fog0 = {}, rays: rays0 = {}, shadow: shadow0 = {}, wind: wind0 = [70, 1], undergrowth = 1, motes: moteCount = 7000,
+} = {}) {
+  const FOGD = { haze: 0.00026, mist: 0.008, falloff: 0.05, base: 2, tint: 0.45, max: 1.6, ...fog0 }, RAYD = { gain: 1, far: 300, steps: 56, ...rays0 }, SHD = { span: 170, size: 4096, ...shadow0 };
+
+  // ── Arazi ızgarası: ortada sık, kenarda seyrek (sinh eşlemesi). Yükseklik ve örtü bir kez hesaplanır, sonra ikili aradeğerle okunur. ──
+  const N = segments, K = 3.5, SK = Math.sinh(K), M = N + 1;
+  const g2w = (s) => radius * Math.sinh(K * s) / SK, w2g = (x) => Math.asinh(x * SK / radius) / K;
+  const axis = Float32Array.from({ length: M }, (_, i) => g2w(-1 + (2 * i) / N));
+  const hs = new Float32Array(M * M), cs = new Float32Array(M * M);
+  for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { hs[j * M + i] = forestHeight(axis[i], axis[j], seed); cs[j * M + i] = forestCover(axis[i], axis[j], { seed, clearings }); }
+  const grid = (a) => (x, z) => {
+    const u = clamp((w2g(x) + 1) * 0.5 * N, 0, N - 1e-4), v = clamp((w2g(z) + 1) * 0.5 * N, 0, N - 1e-4), i = Math.floor(u), j = Math.floor(v);
+    const fx = (x - axis[i]) / (axis[i + 1] - axis[i]), fz = (z - axis[j]) / (axis[j + 1] - axis[j]), k = j * M + i;
+    return lerp(lerp(a[k], a[k + 1], fx), lerp(a[k + M], a[k + M + 1], fx), fz);
+  };
+  const heightAt = grid(hs), coverAt = grid(cs);
+  const layout = forestLayout({ seed, radius: radius * 0.93, inner, spacing, farSpacing, clearings, height: heightAt, cover: coverAt });
+
+  // ── Paylaşılan uniform'lar: bütün malzemeler aynı nesnelere bakar ──
+  const cubeRT = new THREE.WebGLCubeRenderTarget(128, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+  const sunDir = new THREE.Vector3(), sunCol = new THREE.Color(), tmp = new THREE.Color();
+  const U = {
+    uTime: { value: 0 }, uWind: { value: new THREE.Vector3(1, 1, 0) }, uTransl: { value: 0.9 },
+    uSkyCube: { value: cubeRT.texture }, uFogP: { value: new THREE.Vector4() }, uFogTint: { value: new THREE.Vector3(1, 1, 1) }, uFogTime: { value: 0 }, uFogMax: { value: 9 },
+    uShadowC: { value: new THREE.Vector3(0, 0, 100) },
+  };
+  const tex = plantTextures(seed);
+  Object.assign(U, { tFrond: { value: tex.frond }, tLeaf: { value: tex.leaf }, tFern: { value: tex.fern }, tConifer: { value: tex.conifer }, tBroad: { value: tex.broad } });
+  const share = (sh) => { for (const k in U) sh.uniforms[k] = U[k]; };
+
+  // ── Gökyüzü, güneş, ortam ışığı ──
+  const mkSky = (disc) => {
+    const s = new Sky(); s.scale.setScalar(20000); const u = s.material.uniforms;
+    u.rayleigh.value = 1.9; u.mieCoefficient.value = 0.0042; u.mieDirectionalG.value = 0.9; u.cloudCoverage.value = clouds; u.showSunDisc.value = disc;
+    u.cloudScale.value = 0.00026; u.cloudDensity.value = 0.42; u.cloudElevation.value = 0.5;
+    return s;
+  };
+  const sky = mkSky(1), envSky = mkSky(0), envScene = new THREE.Scene();
+  envScene.add(envSky); scene.add(sky);
+  const cubeCam = new THREE.CubeCamera(1, 50000, cubeRT), pmrem = renderer ? new THREE.PMREMGenerator(renderer) : null;
+  let envRT = null;
+  const sun = new THREE.DirectionalLight('#ffffff', 3), hemi = new THREE.HemisphereLight('#a8c0e8', '#2a2a1c', 0.3);
+  sun.castShadow = true; sun.shadow.mapSize.set(SHD.size, SHD.size); sun.shadow.radius = 2.2;
+  scene.add(sun, sun.target, hemi);
+  if (renderer) renderer.shadowMap.enabled = true;
+
+  // ── Bitki malzemesi: tek bir standart malzeme; kesim, kabuk, rüzgâr, ışık geçirgenliği ve sis içine yamanır ──
+  const plantMat = new THREE.MeshStandardMaterial({ roughness: 0.82, metalness: 0, side: THREE.DoubleSide, alphaToCoverage: true, envMapIntensity: 0.55 });
+  plantMat.onBeforeCompile = (sh) => {
+    share(sh);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${PLANT_PARS_V}`).replace('#include <project_vertex>', PLANT_PROJECT);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${PLANT_PARS_F}\n${FOG}`)
+      .replace('#include <map_fragment>', `${PLANT_CUT}
+        if (fA < 0.04) discard;
+        diffuseColor.a = fA;
+        float fBump = 0.0;
+        if (fKind == 0.0) {
+          // Kabuk: gövdenin çevresinde dönen dikey yarıklar (çevre yönünde periyodik gürültü). Kaya: iri lekeler.
+          if (vData.w < 1.5) { float q = vData.w < 0.5 ? 1.0 : 0.45; vec2 bp = vec2(vCard.x, vCard.y * 0.55);
+            float f1 = 1.0 - abs(2.0 * fNoiseP(bp * vec2(13.0, q) + vec2(0.0, 0.6 * fNoiseP(bp * vec2(5.0, 2.0), 5.0)), 13.0) - 1.0), f2 = fNoiseP(bp * vec2(31.0, 6.0 * q), 31.0);
+            fBump = f1 * 0.7 + f2 * 0.3; diffuseColor.rgb = vCol * (0.16 + 1.5 * fBump * fBump) * mix(vec3(1.0), vec3(0.55, 0.85, 0.35), (1.0 - q) * smoothstep(0.5, 0.75, fNoiseP(bp * vec2(4.0, 0.7) + 3.0, 4.0)) * 0.8); }
+          else { fBump = fNoise(vObj.xz * 5.0 + vObj.y * 3.0) * 0.6 + fNoise(vObj.xy * 17.0 + vObj.z * 11.0) * 0.4; diffuseColor.rgb = vCol * (0.6 + 0.7 * fBump); }
+        } else diffuseColor.rgb = vCol * (fKind == 3.0 ? vec3(1.0) : fTex.rgb);`)
+      .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+        normal = normalize(vNormal);
+        if (fKind == 0.0) { vec2 g = vec2(dFdx(fBump), dFdy(fBump)) / (length(dFdx(vFW)) + length(dFdy(vFW)) + 1e-5); normal = normalize(normal - 0.035 * vec3(g, 0.0)); }
+        nonPerturbedNormal = normal;`)
+      .replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>
+        #if NUM_DIR_LIGHTS > 0
+          // Yaprak ışığı geçirir: güneşe karşı bakarken taçlar içten aydınlanır.
+          if (fKind >= 1.0) reflectedLight.directDiffuse += directLight.color * material.diffuseColor * vec3(1.5, 1.3, 0.4) * (fKind == 3.0 ? 0.5 : vData.w > 2.5 ? 0.35 : 1.0) * (0.1 + uTransl * pow(max(-dot(geometryViewDir, directLight.direction), 0.0), 2.5));
+        #endif`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        if (fKind >= 1.0) { reflectedLight.directSpecular *= 0.12; reflectedLight.indirectSpecular *= 0.3; }                 // yaprak ayna değildir: sıyıran ışıkta ağarmasın`)
+      .replace('#include <fog_fragment>', 'gl_FragColor.rgb = fFog(gl_FragColor.rgb, vFW);');
+  };
+  plantMat.customProgramCacheKey = () => 'forest-plant';
+  const plantDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
+  plantDepth.onBeforeCompile = (sh) => {
+    share(sh);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${PLANT_PARS_V}`).replace('#include <project_vertex>', PLANT_PROJECT);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${PLANT_PARS_F}`).replace('#include <map_fragment>', `${PLANT_CUT}\n if (fTex.a < fCut) discard;`);
+  };
+  plantDepth.customProgramCacheKey = () => 'forest-plant-depth';
+
+  const meshes = [];                                             // ön geçişte derinlik malzemesine geçecek her şey: [mesh, asıl malzeme, derinlik malzemesi]
+  const instanced = (geo, cap, { cast = true, receive = true } = {}) => {
+    const g = geo.clone ? geo : geo;
+    g.setAttribute('aInst', new THREE.InstancedBufferAttribute(new Float32Array(cap * 4).fill(1), 4));
+    const m = new THREE.InstancedMesh(g, plantMat, cap);
+    m.customDepthMaterial = plantDepth; m.castShadow = cast; m.receiveShadow = receive; m.frustumCulled = false; m.count = 0; m.userData.noOutline = true;
+    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); g.attributes.aInst.setUsage(THREE.DynamicDrawUsage);
+    scene.add(m); meshes.push([m, plantMat, plantDepth]);
+    return m;
+  };
+
+  // ── Arazi ──
+  const terrainGeo = new THREE.BufferGeometry();
+  {
+    const pos = new Float32Array(M * M * 3), col = new Float32Array(M * M * 3), cov = new Float32Array(M * M), idx = new Uint32Array(N * N * 6);
+    const floor = lin('#3b2c1c'), moss = lin('#33421c'), meadow = lin('#5d7a2c'), dry = lin('#8c8742'), wet = lin('#231d14'), rock = lin('#5a554e'), canopy = lin('#1c3a20');
+    for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const k = j * M + i; pos[k * 3] = axis[i]; pos[k * 3 + 1] = hs[k]; pos[k * 3 + 2] = axis[j]; }
+    for (let j = 0, n = 0; j < N; j++) for (let i = 0; i < N; i++, n += 6) { const a = j * M + i, b2 = a + 1, c = a + M, d = c + 1; idx.set([a, c, b2, b2, c, d], n); }
+    terrainGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); terrainGeo.setIndex(new THREE.BufferAttribute(idx, 1)); terrainGeo.computeVertexNormals();
+    const nor = terrainGeo.attributes.normal;
+    for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
+      const k = j * M + i, x = axis[i], z = axis[j], y = hs[k], c = cs[k], r = Math.hypot(x, z), n1 = fbm(x * 0.05 + 3, z * 0.05, 3), n2 = fbm(x * 0.013 + 9, z * 0.013 + 4, 3);
+      let cc = mix3(mix3(meadow, dry, sstep(0.4, 0.7, n2)), mix3(floor, moss, sstep(0.42, 0.62, n1)), sstep(0.25, 0.7, c));
+      cc = mix3(cc, canopy, sstep(inner * 0.9, inner * 1.3, r) * sstep(0.3, 0.6, c) * 0.9);          // uzakta zemin taçların rengine döner
+      cc = mix3(cc, rock, sstep(0.82, 0.62, nor.getY(k) + (n1 - 0.5) * 0.15));
+      cc = mix3(cc, wet, sstep(1.6, 0.2, y));
+      col.set(mul(cc, 0.85 + 0.3 * n1), k * 3); cov[k] = c;
+    }
+    terrainGeo.setAttribute('color', new THREE.BufferAttribute(col, 3)); terrainGeo.setAttribute('aCover', new THREE.BufferAttribute(cov, 1));
+  }
+  const terrainMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0, envMapIntensity: 0.5 });
+  terrainMat.onBeforeCompile = (sh) => {
+    share(sh);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aCover; varying float vCover; varying vec3 vFW;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvFW = (modelMatrix * vec4(transformed, 1.0)).xyz; vCover = aCover;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vCover; varying vec3 vFW; uniform vec3 uShadowC;\n${NOISE}\n${FOG}`)
+      .replace('#include <map_fragment>', `
+        float fD = length(vFW - cameraPosition), fNear = 1.0 - smoothstep(14.0, 70.0, fD), fClose = 1.0 - smoothstep(2.5, 16.0, fD);
+        float n1 = fNoise(vFW.xz * 0.8), n2 = fNoise(vFW.xz * 0.09 + 7.0) * 0.6 + fNoise(vFW.xz * 0.27 + 3.0) * 0.4, n4 = fNoise(vFW.xz * 0.023 + 11.0), n3 = fNoise(vFW.xz * 6.1) * 0.6 + fNoise(vFW.xz * 19.0) * 0.4;
+        float fPx = length(dFdx(vFW.xz)) + length(dFdy(vFW.xz)), n5 = 0.0, fW5 = 0.0;
+        for (int i = 0; i < 4; i++) { float fq = 0.045 * pow(2.6, float(i)), k = 1.0 - smoothstep(0.2, 0.8, fq * fPx); n5 += k * fNoise(vFW.xz * fq + float(i) * 17.3); fW5 += k; }   // pikselden küçük ölçekler söner
+        n5 = fW5 > 0.0 ? n5 / fW5 : 0.5;
+        float n6 = fNoise(vFW.xz * vec2(2.3, 2.9)) * (1.0 - smoothstep(30.0, 140.0, fD)), fBump = n1 * fNear + n3 * 0.22 * fClose + n6 * 0.5;
+        diffuseColor.rgb *= mix(1.0, 0.62 + 0.76 * n1, fNear) * (1.0 - 0.45 * n6 * (1.0 - vCover)) * (0.6 + 0.8 * n2) * (0.72 + 0.56 * n4) * mix(1.0, 0.45 + 1.1 * n5, min(fW5, 1.0) * (1.0 - 0.6 * vCover)) * mix(1.0, 0.6 + 0.8 * n3, fClose);
+        // Gölge haritasının dışında taçların gölgesi yoktur: zemini örtüye göre karart.
+        diffuseColor.rgb *= mix(1.0, 1.0 - 0.6 * vCover, smoothstep(0.7, 1.0, length(vFW.xz - uShadowC.xy) / uShadowC.z));`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        { vec2 g = vec2(dFdx(fBump), dFdy(fBump)) / (length(dFdx(vFW)) + length(dFdy(vFW)) + 1e-5); normal = normalize(normal - 0.22 * vec3(g, 0.0)); }`)
+      .replace('#include <fog_fragment>', 'gl_FragColor.rgb = fFog(gl_FragColor.rgb, vFW);');
+  };
+  terrainMat.customProgramCacheKey = () => 'forest-terrain';
+  const terrain = new THREE.Mesh(terrainGeo, terrainMat);
+  terrain.receiveShadow = terrain.castShadow = true; terrain.frustumCulled = false; terrain.userData.noOutline = true;
+  const depthOnly = new THREE.MeshBasicMaterial({ colorWrite: false });
+  scene.add(terrain); meshes.push([terrain, terrainMat, depthOnly]);
+
+  const hTex = new THREE.DataTexture(Uint16Array.from(hs, (v) => THREE.DataUtils.toHalfFloat(clamp(v, -60, 6e4))), M, M, THREE.RedFormat, THREE.HalfFloatType);
+  hTex.minFilter = hTex.magFilter = THREE.LinearFilter; hTex.needsUpdate = true;
+  // ── Dere: gökyüzünü yansıtan durgun su; alçak açılarda kıyıdaki ağaçların karanlığı yansır ──
+  const waterMat = new THREE.ShaderMaterial({
+    uniforms: { ...U, uSunDir: { value: sunDir }, uSunColor: { value: new THREE.Color() }, tHeight: { value: hTex }, uGrid: { value: new THREE.Vector3(radius, K, SK) } },
+    vertexShader: /* glsl */ `varying vec3 vFW; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vFW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: /* glsl */ `
+      varying vec3 vFW; uniform float uTime; uniform vec3 uSunDir, uSunColor, uGrid; uniform sampler2D tHeight;
+      ${NOISE}
+      ${FOG}
+      void main() {
+        vec3 V = normalize(cameraPosition - vFW); float d = length(cameraPosition - vFW), fade = 1.0 - smoothstep(30.0, 260.0, d);
+        float depth = -texture2D(tHeight, asinh(vFW.xz * uGrid.z / uGrid.x) / uGrid.y * 0.5 + 0.5).r;                // arazi dokusundan su derinliği
+        if (depth < -0.3) discard;
+        vec2 p = vFW.xz, e = vec2(0.35, 0.0);
+        float h0 = fNoise(p * 1.7 + uTime * vec2(0.22, 0.1)) + 0.5 * fNoise(p * 4.3 - uTime * vec2(0.15, 0.3));
+        vec2 g = vec2(fNoise((p + e.xy) * 1.7 + uTime * vec2(0.22, 0.1)) + 0.5 * fNoise((p + e.xy) * 4.3 - uTime * vec2(0.15, 0.3)) - h0, fNoise((p + e.yx) * 1.7 + uTime * vec2(0.22, 0.1)) + 0.5 * fNoise((p + e.yx) * 4.3 - uTime * vec2(0.15, 0.3)) - h0);
+        vec3 N = normalize(vec3(-g.x * 0.09 * fade, 1.0, -g.y * 0.09 * fade)), R = reflect(-V, N); R.y = abs(R.y);
+        float F = 0.03 + 0.97 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
+        vec3 refl = textureLod(uSkyCube, R, 1.0).rgb;
+        refl = mix(refl, vec3(0.012, 0.022, 0.014) * (1.0 + 2.0 * uSunColor), 0.88 * smoothstep(0.3, 0.1, R.y));     // kıyı ağaçlarının yansıması
+        refl *= mix(0.3, 1.0, smoothstep(0.2, 3.2, depth + 0.8 * fNoise(p * 0.2)));                                    // kıyıya sarkan ağaçların gölgesi
+        vec3 col = mix(mix(vec3(0.05, 0.045, 0.03), vec3(0.012, 0.02, 0.016), smoothstep(0.0, 1.5, depth)), refl, F);
+        col += uSunColor * pow(max(dot(R, uSunDir), 0.0), 900.0) * 6.0;
+        gl_FragColor = vec4(fFog(col, vFW), 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(radius * 2, radius * 2).rotateX(-Math.PI / 2), waterMat);
+  water.frustumCulled = false; water.userData.noOutline = true;
+  scene.add(water); meshes.push([water, waterMat, depthOnly]);
+
+  // ── Ağaçlar: tür × ayrıntı düzeyi başına bir örneklenmiş ağ. İç bölgedeki ağaçlar her karede kameraya göre dağıtılır. ──
+  const D = layout.data, ND = layout.dynamic, NT = layout.count, NS = NT - ND;
+  const GEO = [[0, 1, 2, 3].map((l) => coniferGeometry(seed * 7 + 11, l)), [0, 1, 2, 3].map((l) => broadleafGeometry(seed * 7 + 23, l))], TH = [H_CON, H_BRO];
+  const mats = new Float32Array(NT * 16), tints = new Float32Array(NT * 3), bySpecies = [0, 0], bySpeciesFar = [0, 0];
+  for (let i = 0; i < NT; i++) {
+    const o = i * 8, x = D[o], y = D[o + 1], z = D[o + 2], s = D[o + 3], a = D[o + 4], sp = D[o + 5], tone = D[o + 6], v = D[o + 7], c = Math.cos(a) * s, sn = Math.sin(a) * s, sy = s * (0.92 + 0.2 * v);
+    mats.set([c, 0, -sn, 0, 0, sy, 0, 0, sn, 0, c, 0, x, y, z, 1], i * 16);
+    const lum = 0.72 + 0.5 * v, t = sp ? (tone > 0.965 ? [2.3 * lum, 1.25 * lum, 0.5 * lum] : mix3([0.82, 1, 0.9], [1.2, 1.06, 0.66], tone).map((q) => q * lum)) : mix3([0.78, 0.94, 1.08], [1.2, 1.06, 0.74], tone).map((q) => q * lum);
+    tints.set(t, i * 3);
+    (i < ND ? bySpecies : bySpeciesFar)[sp]++;
+  }
+  const caps = [600, 1e9];
+  const tree = [0, 1].map((sp) => [instanced(GEO[sp][0], Math.min(caps[0], bySpecies[sp])), instanced(GEO[sp][1], Math.min(caps[1], bySpecies[sp])), instanced(GEO[sp][2], Math.max(1, bySpecies[sp]))]);
+  // Dış halka: hiç değişmez; gölge düşürmez.
+  const farTrees = [0, 1].map((sp) => instanced(GEO[sp][3], Math.max(1, bySpeciesFar[sp]), { cast: false, receive: false }));
+  for (let i = ND, n = [0, 0]; i < NT; i++) {
+    const sp = D[i * 8 + 5], m = farTrees[sp], k = n[sp]++;
+    m.instanceMatrix.array.set(mats.subarray(i * 16, i * 16 + 16), k * 16); m.geometry.attributes.aInst.array.set([tints[i * 3], tints[i * 3 + 1], tints[i * 3 + 2], 1], k * 4);
+    m.count = n[sp];
+  }
+  for (const m of farTrees) { m.instanceMatrix.setUsage(THREE.StaticDrawUsage); m.geometry.attributes.aInst.setUsage(THREE.StaticDrawUsage); }
+
+  // ── Orman altı: dünyaya çakılı hücreler; kameranın çevresindekiler her karede doldurulur, kenarda küçülerek kaybolur ──
+  const layers = undergrowth > 0 ? [
+    { mesh: instanced(grassGeometry(seed + 31), 26000, { cast: false }), cell: 0.36, radius: 24, s: 101, prob: (c, y) => (y < 0.25 ? 0 : (0.95 - 0.55 * c) * undergrowth), size: [0.7, 1.4], keep: 3 },
+    { mesh: instanced(grassGeometry(seed + 33), 22000, { cast: false }), cell: 1.15, radius: 95, s: 404, prob: (c, y) => (y < 0.25 ? 0 : (0.95 - 0.6 * c) * undergrowth), size: [1.7, 3.1], keep: 0, inner: [13, 23] },
+    { mesh: instanced(fernGeometry(seed + 41), 9000), cell: 1.25, radius: 58, s: 202, prob: (c, y) => (y < 0.5 ? 0 : (0.1 + 0.62 * c) * undergrowth), size: [0.65, 1.5], keep: 8 },
+    { mesh: instanced(rockGeometry(seed + 51), 1500), cell: 4.5, radius: 110, s: 303, prob: (c, y) => (y < 1.2 ? 0.3 : 0.07), size: [0.25, 1.5], keep: 12, rock: true },
+  ] : [];
+
+  // ── Polen ve toz: kameranın çevresindeki bir kutuda sarılır; yalnızca güneş huzmesinin içindekiler parlar (gölge haritasına bakar) ──
+  const moteGeo = new THREE.InstancedBufferGeometry();
+  moteGeo.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0], 3)); moteGeo.setIndex([0, 1, 2, 2, 1, 3]);
+  { const R = mulberry32(seed * 3 + 5), s = new Float32Array(Math.max(1, moteCount) * 4); for (let i = 0; i < s.length; i++) s[i] = R(); moteGeo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(s, 4)); moteGeo.instanceCount = moteCount; }
+  const VU = { tShadow: { value: null }, uShadowM: { value: sun.shadow.matrix }, uSunDir: { value: sunDir }, uSunColor: { value: new THREE.Color() } };
+  const moteMat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { ...VU, uTime: U.uTime, uWind: U.uWind, uBox: { value: new THREE.Vector3(34, 16, 34) }, uPx: { value: 1000 }, uGain: { value: 1 } },
+    vertexShader: /* glsl */ `
+      attribute vec4 aSeed; uniform float uTime, uPx, uGain; uniform vec3 uBox, uWind, uSunDir; uniform mat4 uShadowM; uniform sampler2DShadow tShadow; varying vec2 vQ; varying float vA;
+      void main() {
+        float ph = aSeed.w * 6.2832;
+        vec3 p = aSeed.xyz * uBox + vec3(uWind.x, 0.0, uWind.z) * uTime * 0.12 * uWind.y;
+        p += vec3(sin(uTime * 0.23 + ph * 7.0) * 0.5, uTime * (0.015 + 0.04 * aSeed.w) + sin(uTime * 0.31 + ph * 3.0) * 0.25, cos(uTime * 0.19 + ph * 5.0) * 0.5);
+        vec3 rel = mod(p - cameraPosition + uBox * 0.5, uBox) - uBox * 0.5; p = cameraPosition + rel;
+        vec4 sc = uShadowM * vec4(p, 1.0);
+        float vis = all(greaterThan(sc.xy, vec2(0.0))) && all(lessThan(sc.xy, vec2(1.0))) ? texture(tShadow, vec3(sc.xy, sc.z - 0.0015)) : 0.0;
+        vec4 mv = viewMatrix * vec4(p, 1.0); float dist = max(-mv.z, 0.01);
+        float size = 0.005 + 0.012 * aSeed.y * aSeed.y, px = size * uPx / dist, k = max(px, 1.1) / px;
+        vec3 e = abs(rel) / (uBox * 0.5), toCam = normalize(-rel);
+        float edge = (1.0 - smoothstep(0.7, 1.0, max(e.x, max(e.y, e.z)))) * smoothstep(0.25, 1.2, dist);
+        float fwd = 0.35 + 2.2 * pow(max(dot(-toCam, uSunDir), 0.0), 5.0);                              // güneşe karşı bakarken parlar
+        vA = vis * edge * fwd * uGain * min(1.0, px / 1.1) * (0.45 + 0.55 * sin(uTime * (1.5 + 3.0 * aSeed.x) + ph * 11.0));
+        vQ = position.xy; mv.xy += position.xy * size * k;
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uSunColor; varying vec2 vQ; varying float vA;
+      void main() {
+        float r = length(vQ); if (r > 1.0 || vA < 0.002) discard;
+        gl_FragColor = vec4(uSunColor * vA * smoothstep(1.0, 0.15, r), 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  const motes = new THREE.Mesh(moteGeo, moteMat);
+  motes.frustumCulled = false; motes.renderOrder = 20; motes.visible = moteCount > 0; motes.userData.noOutline = true;
+  scene.add(motes);
+
+  // ── Işık huzmeleri: yarı çözünürlükte bir derinlik ön geçişi, gölge haritasında yürüyen bir ışın, bulanıklaştırma, sahneye ekleme ──
+  const hw = Math.max(2, Math.round(width / 2)), hh = Math.max(2, Math.round(height / 2));
+  const depthRT = new THREE.WebGLRenderTarget(hw, hh, { depthBuffer: true });
+  depthRT.depthTexture = new THREE.DepthTexture(hw, hh); depthRT.texture.minFilter = depthRT.texture.magFilter = THREE.NearestFilter;
+  const volRT = () => { const t = new THREE.WebGLRenderTarget(hw, hh, { type: THREE.HalfFloatType, depthBuffer: false }); t.texture.minFilter = t.texture.magFilter = THREE.LinearFilter; return t; };
+  const volA = volRT(), volB = volRT();
+  const QUAD_V = /* glsl */ `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
+  const volMat = new THREE.ShaderMaterial({
+    defines: { STEPS: RAYD.steps }, depthTest: false, depthWrite: false,
+    uniforms: { ...VU, tDepth: { value: depthRT.depthTexture }, uProjInv: { value: new THREE.Matrix4() }, uCamW: { value: new THREE.Matrix4() }, uFar: { value: 300 }, uFogP: U.uFogP, uFogTime: U.uFogTime, uShadowC: U.uShadowC },
+    vertexShader: QUAD_V,
+    fragmentShader: /* glsl */ `
+      varying vec2 vUv; uniform sampler2D tDepth; uniform sampler2DShadow tShadow; uniform mat4 uProjInv, uCamW, uShadowM; uniform vec3 uSunDir, uShadowC; uniform float uFar;
+      ${NOISE}
+      uniform vec4 uFogP; uniform float uFogTime;
+      float fMist(vec2 xz) { return 0.45 + 1.1 * fNoise(xz * 0.0045 + uFogTime * vec2(0.012, 0.005)) * (0.6 + 0.8 * fNoise(xz * 0.021 - uFogTime * vec2(0.01, 0.02))); }
+      void main() {
+        float z = texture2D(tDepth, vUv).x;
+        vec4 h = uProjInv * vec4(vUv * 2.0 - 1.0, z * 2.0 - 1.0, 1.0); vec3 vp = h.xyz / h.w;
+        vec3 ro = uCamW[3].xyz, rd = mat3(uCamW) * vp; float dist = length(rd); rd /= dist;
+        float tmax = min(dist, uFar), jit = fIgn(gl_FragCoord.xy), L = 0.0, T = 1.0, tp = 0.0;
+        for (int i = 0; i < STEPS; i++) {
+          // Adımlar kameraya yakın sık: yakındaki ince huzmeler kaçmaz.
+          float u = (float(i) + jit) / float(STEPS), t = tmax * u * (0.3 + 0.7 * u), ds = t - tp; tp = t;
+          vec3 p = ro + rd * t;
+          float mist = uFogP.y * exp(-uFogP.z * clamp(p.y - uFogP.w, -30.0, 4000.0)) * fMist(p.xz), dens = uFogP.x + mist;
+          vec4 sc = uShadowM * vec4(p, 1.0);
+          float inside = step(0.0, sc.x) * step(sc.x, 1.0) * step(0.0, sc.y) * step(sc.y, 1.0) * step(sc.z, 1.0);
+          float vis = mix(0.55, texture(tShadow, vec3(sc.xy, sc.z - 0.001)), inside * (1.0 - smoothstep(0.8, 1.0, length(p.xz - uShadowC.xy) / uShadowC.z)));
+          L += T * (mist + 0.15 * uFogP.x) * vis * ds; T *= exp(-dens * ds);                                 // güneşi asıl saçan yere çöken sistir
+        }
+        float mu = max(dot(rd, uSunDir), 0.0);
+        gl_FragColor = vec4(vec3(L * (0.42 + 0.5 * pow(mu, 2.0) + 1.0 * pow(mu, 10.0))), 1.0);                  // ileri saçılma: güneşe bakınca parlak
+      }`,
+  });
+  const blurMat = new THREE.ShaderMaterial({
+    depthTest: false, depthWrite: false,
+    uniforms: { tMap: { value: null }, tDepth: { value: depthRT.depthTexture }, uDir: { value: new THREE.Vector2() }, uNF: { value: new THREE.Vector2(0.3, 30000) } },
+    vertexShader: QUAD_V,
+    fragmentShader: /* glsl */ `
+      varying vec2 vUv; uniform sampler2D tMap, tDepth; uniform vec2 uDir, uNF;
+      float lz(vec2 uv) { float d = texture2D(tDepth, uv).x; return uNF.x * uNF.y / (uNF.y - d * (uNF.y - uNF.x)); }
+      void main() {
+        float z0 = lz(vUv), w = 0.0; vec3 s = vec3(0.0);
+        for (int i = -4; i <= 4; i++) {
+          vec2 uv = vUv + uDir * float(i); float zi = lz(uv), k = exp(-float(i * i) / 9.0) / (1.0 + 14.0 * abs(zi - z0) / z0);
+          s += texture2D(tMap, uv).rgb * k; w += k;
+        }
+        gl_FragColor = vec4(s / w, 1.0);
+      }`,
+  });
+  const fsq = new FullScreenQuad(volMat);
+  const rayMat = new THREE.ShaderMaterial({
+    transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+    uniforms: { tMap: { value: volA.texture }, uColor: { value: new THREE.Color() } },
+    vertexShader: QUAD_V,
+    fragmentShader: /* glsl */ `
+      varying vec2 vUv; uniform sampler2D tMap; uniform vec3 uColor;
+      void main() {
+        gl_FragColor = vec4(texture2D(tMap, vUv).rgb * uColor, 0.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  const rays = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), rayMat);
+  rays.frustumCulled = false; rays.renderOrder = 10; rays.userData.noOutline = true;
+  scene.add(rays);
+
+  // ── Her kare ──
+  const frustum = new THREE.Frustum(), pv = new THREE.Matrix4(), sph = new THREE.Sphere(), right = new THREE.Vector3(), upL = new THREE.Vector3(), foc = new THREE.Vector3(), camPos = new THREE.Vector3();
+  const lists = [0, 1].map(() => [[], [], []]);
+  const put = (m, n, i, fade) => { m.instanceMatrix.array.set(mats.subarray(i * 16, i * 16 + 16), n * 16); const a = m.geometry.attributes.aInst.array, k = n * 4; a[k] = tints[i * 3]; a[k + 1] = tints[i * 3 + 1]; a[k + 2] = tints[i * 3 + 2]; a[k + 3] = fade; };
+  let prepass = false, autoShadow = true;
+  scene.onAfterRender = () => { if (!prepass && renderer) renderer.shadowMap.autoUpdate = autoShadow; };
+
+  function update(time, camera, { sun: s = sun0, fog = {}, rays: rayOpt = {}, shadow = {}, wind = wind0, motes: moteGain = 1 } = {}) {
+    const F = { ...FOGD, ...fog }, RY = { ...RAYD, ...rayOpt }, SH = { ...SHD, ...shadow };
+    camera.updateMatrixWorld(); camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
+    camPos.setFromMatrixPosition(camera.matrixWorld);
+    const cx = camPos.x, cy = camPos.y, cz = camPos.z;
+
+    // Güneş, gökyüzü, ışık rengi
+    const elev = s[0] * RAD, az = s[1] * RAD;
+    sunDir.set(Math.cos(elev) * Math.sin(az), Math.sin(elev), Math.cos(elev) * Math.cos(az));
+    for (const k of [sky, envSky]) { k.material.uniforms.sunPosition.value.copy(sunDir); k.material.uniforms.time.value = time; }
+    const day = sstep(-0.02, 0.3, Math.sin(elev)), lift = sstep(-0.03, 0.2, Math.sin(elev));
+    sunCol.set('#ffbc86').lerp(tmp.set('#fff2e0'), day);
+    sun.color.copy(sunCol); sun.intensity = 0.5 + 5.2 * lift; hemi.intensity = 0.16 + 0.3 * day;
+    sky.position.set(cx, 0, cz);
+    U.uTime.value = time; U.uFogTime.value = time; U.uWind.value.set(Math.sin(wind[0] * RAD), wind[1], Math.cos(wind[0] * RAD));
+    U.uFogP.value.set(F.haze, F.mist, F.falloff, F.base); if (Array.isArray(F.tint)) U.uFogTint.value.fromArray(F.tint); else U.uFogTint.value.setScalar(F.tint); U.uFogMax.value = F.max;
+    VU.uSunColor.value.copy(sunCol).multiplyScalar(sun.intensity);
+    waterMat.uniforms.uSunColor.value.copy(sunCol).multiplyScalar(0.3 + lift);
+
+    // Gölge kamerası: odak noktasının çevresinde `span` metrelik bir kutu; doku ızgarasına oturtulur (kenarlar kıpırdamaz).
+    const span = SH.span, texel = span / SH.size;
+    if (SH.focus) foc.fromArray(SH.focus); else { foc.set(-camera.matrixWorld.elements[8], 0, -camera.matrixWorld.elements[10]).normalize().multiplyScalar(span * 0.32).add(camPos); foc.y = heightAt(foc.x, foc.z); }
+    right.set(0, 1, 0).cross(sunDir).normalize(); upL.copy(sunDir).cross(right);
+    foc.addScaledVector(right, Math.round(foc.dot(right) / texel) * texel - foc.dot(right)).addScaledVector(upL, Math.round(foc.dot(upL) / texel) * texel - foc.dot(upL));
+    sun.target.position.copy(foc); sun.position.copy(foc).addScaledVector(sunDir, span * 2.2);
+    Object.assign(sun.shadow.camera, { left: -span / 2, right: span / 2, top: span / 2, bottom: -span / 2, near: span * 2.2 - (SH.reach ?? span * 2), far: span * 4.2 });
+    sun.shadow.camera.updateProjectionMatrix(); sun.shadow.bias = -0.00025; sun.shadow.normalBias = texel * 1.6;
+    U.uShadowC.value.set(foc.x, foc.z, span * 0.5);
+
+    // Ağaçlar: uzaklığa göre düzey; geçiş bandında iki düzey birden (tamamlayan noktalı desenle).
+    frustum.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const [a0, a1, b0, b1] = lod, am = (a0 + a1) / 2, bm = (b0 + b1) / 2, castR = span * 0.62;
+    for (const sp of lists) for (const l of sp) l.length = 0;
+    for (let i = 0; i < ND; i++) {
+      const o = i * 8, x = D[o], y = D[o + 1], z = D[o + 2], sc = D[o + 3], sp = D[o + 5], h = TH[sp] * sc, d = Math.hypot(x - cx, y + h * 0.5 - cy, z - cz);
+      if (d > castR) { sph.center.set(x, y + h * 0.5, z); sph.radius = h * 0.75; if (!frustum.intersectsSphere(sph)) continue; }
+      const L = lists[sp];
+      // Geçiş bandının ilk yarısında uzak düzey belirir, ikinci yarısında yakın düzey söner: arada delik açılmaz.
+      if (d < a1) L[0].push(i, d, d < am ? 1 : (a1 - d) / (a1 - am));
+      if (d >= a0 && d < b1) L[1].push(i, d, d < am ? -Math.max(0.001, (d - a0) / (am - a0)) : d < bm ? 1 : (b1 - d) / (b1 - bm));
+      if (d >= b0) L[2].push(i, d, d < bm ? -Math.max(0.001, (d - b0) / (bm - b0)) : 1);
+    }
+    for (let sp = 0; sp < 2; sp++) for (let l = 0; l < 3; l++) {
+      const L = lists[sp][l], m = tree[sp][l], cap = m.instanceMatrix.count;
+      let order = null;
+      if (l < 2) { order = Array.from({ length: L.length / 3 }, (_, k) => k); order.sort((p, q) => L[p * 3 + 1] - L[q * 3 + 1] || p - q); }     // önden arkaya: erken derinlik reddi
+      const n = Math.min(cap, L.length / 3);
+      for (let k = 0; k < n; k++) { const e = (order ? order[k] : k) * 3; put(m, k, L[e], L[e + 2]); }
+      m.count = n; m.instanceMatrix.needsUpdate = true; m.geometry.attributes.aInst.needsUpdate = true;
+    }
+
+    // Orman altı
+    for (const ly of layers) {
+      const { mesh: m, cell, radius: R } = ly, A = m.instanceMatrix.array, T = m.geometry.attributes.aInst.array, cap = m.instanceMatrix.count;
+      const i0 = Math.floor((cx - R) / cell), i1 = Math.ceil((cx + R) / cell), j0 = Math.floor((cz - R) / cell), j1 = Math.ceil((cz + R) / cell);
+      let n = 0;
+      for (let j = j0; j <= j1 && n < cap; j++) for (let i = i0; i <= i1 && n < cap; i++) {
+        const x = (i + ihash(i, j, ly.s + 1)) * cell, z = (j + ihash(i, j, ly.s + 2)) * cell, d = Math.hypot(x - cx, z - cz);
+        if (d > R || (ly.inner && d < ly.inner[0])) continue;
+        const y = heightAt(x, z), near = ly.rock ? 1 : sstep(0.3, 1.0, Math.hypot(d, cy - y - 0.3));   // merceğe değecek kadar yakın olanlar küçülür
+        if (d > ly.keep) { sph.center.set(x, y + 0.4, z); sph.radius = 1.6; if (!frustum.intersectsSphere(sph)) continue; }
+        if (ihash(i, j, ly.s + 3) > ly.prob(coverAt(x, z), y)) continue;
+        const u = ihash(i, j, ly.s + 4), v = ihash(i, j, ly.s + 5), sz = lerp(ly.size[0], ly.size[1], u * u) * sstep(R, R * 0.68, d) * near * (ly.inner ? sstep(ly.inner[0], ly.inner[1], d) : 1), a = v * TAU, c = Math.cos(a) * sz, sn = Math.sin(a) * sz, k = n * 16;
+        A[k] = c; A[k + 1] = 0; A[k + 2] = -sn; A[k + 3] = 0; A[k + 4] = 0; A[k + 5] = sz * (ly.rock ? 1 : 0.8 + 0.5 * v); A[k + 6] = 0; A[k + 7] = 0; A[k + 8] = sn; A[k + 9] = 0; A[k + 10] = c; A[k + 11] = 0; A[k + 12] = x; A[k + 13] = y - (ly.rock ? 0.25 * sz : 0.02); A[k + 14] = z; A[k + 15] = 1;
+        const lum = 0.75 + 0.5 * ihash(i, j, ly.s + 6), warm = ihash(i, j, ly.s + 7);
+        T[n * 4] = lum * (0.9 + 0.35 * warm); T[n * 4 + 1] = lum; T[n * 4 + 2] = lum * (1 - 0.3 * warm); T[n * 4 + 3] = 1;
+        n++;
+      }
+      m.count = n; m.instanceMatrix.needsUpdate = true; m.geometry.attributes.aInst.needsUpdate = true;
+    }
+
+    if (!renderer) return;
+    const target = renderer.getRenderTarget();
+    // Gökyüzü küpü: sisin rengi ve ortam ışığı buradan gelir.
+    cubeCam.position.set(0, 2, 0); cubeCam.update(renderer, envScene);
+    envRT?.dispose(); envRT = pmrem.fromCubemap(cubeRT.texture); scene.environment = envRT.texture;
+
+    // Derinlik ön geçişi (gölge haritası da burada, karede bir kez çizilir).
+    const sm = renderer.shadowMap;
+    autoShadow = sm.autoUpdate || autoShadow; sm.autoUpdate = false; sm.needsUpdate = true; prepass = true;
+    for (const [m, , dm] of meshes) m.material = dm;
+    sky.visible = motes.visible = rays.visible = false;
+    const hidden = scene.children.filter((c) => c.visible && c.userData.forestSkipDepth); for (const c of hidden) c.visible = false;
+    renderer.setRenderTarget(depthRT); renderer.clear(); renderer.render(scene, camera);
+    for (const c of hidden) c.visible = true;
+    for (const [m, mm] of meshes) m.material = mm;
+    sky.visible = true; motes.visible = moteCount > 0 && moteGain > 0; rays.visible = RY.gain > 0;
+    prepass = false;
+
+    // Huzmeler
+    VU.tShadow.value = sun.shadow.map?.depthTexture ?? null;
+    if (VU.tShadow.value && RY.gain > 0) {
+      const vu = volMat.uniforms;
+      vu.uProjInv.value.copy(camera.projectionMatrixInverse); vu.uCamW.value.copy(camera.matrixWorld); vu.uFar.value = RY.far;
+      fsq.material = volMat; renderer.setRenderTarget(volA); fsq.render(renderer);
+      blurMat.uniforms.uNF.value.set(camera.near, camera.far);
+      fsq.material = blurMat; blurMat.uniforms.tMap.value = volA.texture; blurMat.uniforms.uDir.value.set(1.3 / hw, 0); renderer.setRenderTarget(volB); fsq.render(renderer);
+      blurMat.uniforms.tMap.value = volB.texture; blurMat.uniforms.uDir.value.set(0, 1.3 / hh); renderer.setRenderTarget(volA); fsq.render(renderer);
+      rayMat.uniforms.uColor.value.copy(sunCol).multiplyScalar(sun.intensity * RY.gain * 0.085);
+    } else rays.visible = false;
+    moteMat.uniforms.uPx.value = camera.projectionMatrix.elements[5] * height * 0.5; moteMat.uniforms.uGain.value = moteGain * 2.6;
+    renderer.setRenderTarget(target);
+  }
+
+  return {
+    scene, layout, uniforms: U, sun, hemi, sunDir, sky, terrain, water, motes, heightAt, coverAt, update,
+    dispose() {
+      for (const [m] of meshes) m.geometry.dispose();
+      for (const m of [plantMat, plantDepth, terrainMat, depthOnly, waterMat, moteMat, volMat, blurMat, rayMat]) m.dispose();
+      moteGeo.dispose(); rays.geometry.dispose(); for (const k in tex) tex[k].dispose(); fsq.dispose(); sky.dispose?.(); envSky.dispose?.();
+      for (const t of [cubeRT, depthRT, volA, volB, hTex]) t.dispose();
+      envRT?.dispose(); pmrem?.dispose();
+    },
+  };
+}

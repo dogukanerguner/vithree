@@ -257,6 +257,14 @@ Ads take a design too (palette, background pattern, floating-shape style), and b
 
 → **[Designs: patterns, palettes, characters and places](docs/patterns.md)**
 
+## Deep forest
+
+<p align="center"><img src="docs/media/deep-forest.jpg" width="100%" alt="Deep Forest: backlit conifers over tall grass, light shafts between trunks, a misty valley from above" /></p>
+
+`deep-forest` is eighteen seconds of a forest at dawn: 93,000 procedurally built trees, wind-blown ferns and grass, light
+shafts through the mist, pollen and a river, all computed from the frame number with no assets. The kit behind it is
+`createForest` (`npm run render deep-forest`, about a minute on an Apple M-series laptop).
+
 ## Open water
 
 <p align="center"><img src="docs/media/open-water.jpg" width="100%" alt="Open Water: dawn over a rolling sea, a navigation buoy, a sailing boat in the sun's glitter path" /></p>

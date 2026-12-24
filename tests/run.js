@@ -90,6 +90,7 @@ check('senaryo: eksik hug/throw, bilinmeyen ifade ve çekim türü adımıyla bi
 check('hikâye: anlatım, kart, üç havlama; bilinmeyen sahne müziği ve efekt hata verir', pt.story, [1, true, 1, 3, true, 'Screenplay, step 1: un']);
 check('hayvan: tohum kararlı, köpek kediden uzun, tasarım postu değiştirmez, bilinmeyen tür hata verir', pt.quad, [true, true, true, true, 'Character: unknown species']);
 check('şehir: yerleşim tohumla kararlı ve çeşitli; şimşek zarfı saf', pt.city, [true, true, true, true, 0, true]);
+check('orman: yerleşim tohumla kararlı, alan içinde, açıklıkta ağaç yok', pt.forest, [true, true, true, true, true, true]);
 check('okyanus: dalga tablosu tohumlu, örnekleme saf, normal birim', pt.ocean, [true, true, true, true, true]);
 check('set: hava dört türde zamana bağlı ve saf; bilinmeyen tür hata verir', pt.weather, [[true, true, true, true], 'Set: unknown weather "frog'], );
 check('set: kumsal kurulur, deniz zamana bağlı ve saf', pt.beach, [true, true, true]);

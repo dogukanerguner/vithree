@@ -1603,3 +1603,60 @@ export interface City {
  */
 export function createCity(options?: CityOptions): City;
 
+
+// ───────────────────────────────────────── Forest ─────────────────────────────────────────
+
+/** An ellipse with no trees: `[x, z, rx, rz = rx, degrees = 0]`. */
+export type ForestClearing = readonly [x: number, z: number, rx: number, rz?: number, deg?: number];
+/** Per tree, `stride` floats: `[x, y, z, size, rot, species (0 conifer / 1 broadleaf), tone, rnd]`. The first `dynamic` trees are the inner zone. */
+export interface ForestLayout { count: number; dynamic: number; stride: 8; data: Float32Array; }
+export interface ForestFog { haze?: number; mist?: number; falloff?: number; base?: number; tint?: number | readonly [number, number, number]; max?: number; }
+export interface ForestRays { gain?: number; far?: number; steps?: number; }
+export interface ForestUpdate {
+  /** `[elevation, azimuth]` in degrees. */
+  sun?: readonly [elevation: number, azimuth: number];
+  fog?: ForestFog;
+  rays?: ForestRays;
+  shadow?: { span?: number; focus?: readonly [number, number, number]; reach?: number };
+  /** `[direction in degrees, strength]`. */
+  wind?: readonly [direction: number, strength: number];
+  motes?: number;
+}
+export interface ForestOptions {
+  renderer: THREE.WebGLRenderer; width: number; height: number; scene?: THREE.Scene; seed?: number;
+  radius?: number; inner?: number; spacing?: number; farSpacing?: number; clearings?: readonly ForestClearing[]; segments?: number;
+  lod?: readonly [number, number, number, number]; sun?: readonly [number, number]; clouds?: number; fog?: ForestFog; rays?: ForestRays;
+  shadow?: { span?: number; size?: number; reach?: number }; wind?: readonly [number, number]; undergrowth?: number; motes?: number;
+}
+export interface Forest {
+  scene: THREE.Scene; layout: ForestLayout; uniforms: Record<string, { value: any }>;
+  sun: THREE.DirectionalLight; hemi: THREE.HemisphereLight; sunDir: THREE.Vector3; sky: THREE.Mesh;
+  terrain: THREE.Mesh; water: THREE.Mesh; motes: THREE.Points;
+  heightAt(x: number, z: number): number;
+  coverAt(x: number, z: number): number;
+  /** Call every frame after placing the camera; depends only on `time` and the camera. */
+  update(time: number, camera: THREE.Camera, options?: ForestUpdate): void;
+  dispose(): void;
+}
+/** Terrain height in metres; the river's water level is `y = 0`. */
+export function forestHeight(x: number, z: number, seed?: number): number;
+/** Tree density 0…1 at a point. */
+export function forestCover(x: number, z: number, options?: { seed?: number; clearings?: readonly ForestClearing[] }): number;
+/** Seeded tree placement, usable on its own to put your objects in the same world. */
+export function forestLayout(options?: {
+  seed?: number; radius?: number; inner?: number; spacing?: number; farSpacing?: number; clearings?: readonly ForestClearing[];
+  water?: number; height?: ((x: number, z: number) => number) | null; cover?: ((x: number, z: number) => number) | null;
+}): ForestLayout;
+/** A flock of birds on analytic paths. */
+export function createFlock(options?: {
+  count?: number; seed?: number; from?: readonly [number, number, number]; velocity?: readonly [number, number, number];
+  spread?: readonly [number, number, number]; size?: number; start?: number; color?: string; fog?: Record<string, { value: any }> | null;
+}): THREE.Mesh & { update(time: number): void };
+/**
+ * A forest with no assets: instanced trees with level of detail, undergrowth in the wind, light shafts, mist, a river.
+ *
+ * @example
+ * const forest = createForest({ renderer, width, height, seed: 4 });
+ * forest.update(t, camera, { sun: [7, 232] });
+ */
+export function createForest(options: ForestOptions): Forest;

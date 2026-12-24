@@ -301,5 +301,6 @@ Every name exported by the two entry points, in source order. "→" says where i
 | `createLandscape(options)`, `terrainHeight(x, z)` | terrain, lake, sky, forest and sun in one call; the terrain height at a point (water is y = 0) | [models.md](models.md) |
 | `fbm(x, y, octaves, period)`, `fade(t)`, `sstep(a, b, x)` | seeded fractal noise 0…1 and two smoothsteps, as used by the landscape | — |
 | `createOcean(options)`, `oceanWaves(options)` | open water; its wave table | [Ocean](#ocean) |
+| `createForest(options)`, `forestLayout(options)`, `forestHeight(x, z, seed)`, `forestCover(x, z, options)`, `createFlock(options)` | a forest at dawn; its tree placement, terrain and density as pure helpers; a flock of birds | [models.md](models.md#a-forest-createforest) |
 | `createCity(options)`, `cityLayout(options)` | a rainy night city; its plan as plain data | [models.md](models.md) |
 | `createRain`, `createLightCones`, `createLightCone`, `createLightning`, `lightningFlash(dt)`, `createStormSky`, `neonColor(t)`, `CITY_FX_LAYER` | the city's weather and lights on their own | [models.md](models.md) |
