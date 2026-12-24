@@ -149,7 +149,7 @@ function covers(have, need, message) {
 }
 
 const film = 'src/kit/film.js', character = 'src/kit/character.js', sets = 'src/kit/sets.js', decor = 'src/kit/decor.js', promo = 'src/kit/promo.js';
-const MUSIC = () => objectKeys('src/kit/sound.js', 'PROGS');
+const MUSIC = () => objectKeys('src/kit/sound.js', 'STYLES');
 const TYPEFACES = () => objectKeys('src/kit/typefaces.js', 'TABLE');
 /** QUAD_PARTS içindeki bir listenin (ears, tail, snout, markings) adları. */
 const QUAD = (part) => () => {
@@ -175,10 +175,10 @@ same('screenplay', () => argOf('sound').anyOf[0].enum, () => objectKeys(film, 'C
 same('screenplay', () => props('screenplay', `${SP}.narrator`), () => stringList(film, 'NARRATOR_KEYS'), 'NARRATOR_KEYS in src/kit/film.js — properties.narrator');
 same('screenplay', () => Object.keys(at('screenplay', `${STEP}.card.oneOf.1.properties`)), () => stringList(film, 'CARD_KEYS'), 'CARD_KEYS in src/kit/film.js — the card object');
 for (const path of [`${STEP}.via.enum`, '$defs.scene.properties.via.enum']) same('screenplay', path, () => objectKeys('src/core/stage.js', 'TYPES'), 'TYPES in src/core/stage.js');
-same('screenplay', `${SP}.music.oneOf.0.enum`, MUSIC, 'PROGS in src/kit/sound.js', { extra: ['false'] });
-same('screenplay', `${SP}.music.oneOf.1.properties.style.enum`, MUSIC, 'PROGS in src/kit/sound.js');
-same('screenplay', '$defs.scene.properties.music.oneOf.0.enum', MUSIC, 'PROGS in src/kit/sound.js', { extra: ['false'] });
-same('screenplay', '$defs.scene.properties.music.oneOf.1.properties.style.enum', MUSIC, 'PROGS in src/kit/sound.js');
+same('screenplay', `${SP}.music.oneOf.0.enum`, MUSIC, 'STYLES in src/kit/sound.js', { extra: ['false'] });
+same('screenplay', `${SP}.music.oneOf.1.properties.style.enum`, MUSIC, 'STYLES in src/kit/sound.js');
+same('screenplay', '$defs.scene.properties.music.oneOf.0.enum', MUSIC, 'STYLES in src/kit/sound.js', { extra: ['false'] });
+same('screenplay', '$defs.scene.properties.music.oneOf.1.properties.style.enum', MUSIC, 'STYLES in src/kit/sound.js');
 same('screenplay', `${SP}.look.enum`, () => objectKeys('src/kit/looks.js', 'LOOKS'), 'LOOKS in src/kit/looks.js');
 same('screenplay', `${SP}.typeface.examples`, TYPEFACES, 'TABLE in src/kit/typefaces.js');
 // Kadro
@@ -216,8 +216,8 @@ for (const path of [`${SP}.format.enum`, `${SP}.formats.items.enum`]) same('prom
 same('promo', `${SP}.product.properties.kind.enum`, () => stringList('src/kit/products.js', 'PRODUCT_KINDS'), 'PRODUCT_KINDS in src/kit/products.js');
 same('promo', `${SP}.shapeStyle.properties.family.enum`, () => objectKeys(promo, 'FAMILY'), 'FAMILY in src/kit/promo.js');
 same('promo', `${SP}.shapeStyle.properties.finish.enum`, () => objectKeys(promo, 'FINISH'), 'FINISH in src/kit/promo.js');
-same('promo', `${SP}.music.oneOf.0.enum`, MUSIC, 'PROGS in src/kit/sound.js', { extra: ['false'] });
-same('promo', `${SP}.music.oneOf.1.properties.style.enum`, MUSIC, 'PROGS in src/kit/sound.js');
+same('promo', `${SP}.music.oneOf.0.enum`, MUSIC, 'STYLES in src/kit/sound.js', { extra: ['false'] });
+same('promo', `${SP}.music.oneOf.1.properties.style.enum`, MUSIC, 'STYLES in src/kit/sound.js');
 same('promo', `${SP}.brand.properties.typeface.examples`, TYPEFACES, 'TABLE in src/kit/typefaces.js');
 summary.push(`vocabularies  ${enums} lists checked against the source (${names} names)`);
 

@@ -718,3 +718,6 @@ export interface VideoClip {
  * return { async prepare(ctx) { await clip.seek(ctx.time); }, render(ctx) { renderer.render(scene, camera); } };
  */
 export function loadClip(url: string, options?: { fps?: number; loop?: boolean }): Promise<VideoClip>;
+
+/** Integrated loudness of a buffer in LUFS (ITU-R BS.1770: K-weighting, 400 ms blocks, absolute and relative gates). */
+export function loudness(buffer: AudioBuffer): number;

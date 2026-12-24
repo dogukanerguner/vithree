@@ -119,6 +119,10 @@
             "upbeat",
             "sad",
             "tense",
+            "cinematic",
+            "lofi",
+            "corporate",
+            "electronic",
             false
           ]
         },
@@ -131,7 +135,11 @@
                 "gentle",
                 "upbeat",
                 "sad",
-                "tense"
+                "tense",
+                "cinematic",
+                "lofi",
+                "corporate",
+                "electronic"
               ]
             },
             "file": {
@@ -336,6 +344,18 @@
         "then": {
           "$ref": "#/$defs/target",
           "description": "Where to face on arrival (default: the camera)."
+        },
+        "gait": {
+          "enum": [
+            "bouncy",
+            "skip",
+            "shuffle",
+            "tired",
+            "sneak",
+            "march",
+            "stomp"
+          ],
+          "description": "How the character moves. Without it the mood picks: happy skips along, sad shuffles."
         }
       },
       "additionalProperties": false
@@ -358,7 +378,7 @@
       "additionalProperties": false
     },
     "action": {
-      "description": "An action: \"name\" or [\"name\", argument]. say takes the line as text, or { \"text\": …, \"to\": actor | \"camera\" }. walk and run take { \"to\": [x, z] }. Timed actions take { \"for\": seconds }. Animal sounds: \"sound\" picks the species' own, or name one (bark, meow, purr, growl, moo, oink, squeak, baa, chirp); a number repeats short ones ([\"bark\", 3]). eat takes { for, finish }.",
+      "description": "An action: \"name\" or [\"name\", argument]. say and whisper take the line as text, or { \"text\": …, \"to\": actor | \"camera\" }. walk and run take { \"to\": [x, z], \"gait\": … }. Timed actions take { \"for\": seconds }. Animal sounds: \"sound\" picks the species' own, or name one (bark, meow, purr, growl, moo, oink, squeak, baa, chirp); a number repeats short ones ([\"bark\", 3]). eat takes { for, finish }.",
       "oneOf": [
         {
           "enum": [
@@ -390,6 +410,8 @@
             "shiver",
             "facepalm",
             "eat",
+            "yawn",
+            "stretch",
             "sound",
             "bark",
             "meow",
@@ -448,6 +470,9 @@
                 "shiver",
                 "facepalm",
                 "eat",
+                "whisper",
+                "yawn",
+                "stretch",
                 "sound",
                 "bark",
                 "meow",
@@ -471,6 +496,7 @@
                   {
                     "enum": [
                       "say",
+                      "whisper",
                       "walk",
                       "run",
                       "mood",
@@ -501,6 +527,31 @@
                   true,
                   {
                     "description": "The line, or { text, to }.",
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "$ref": "#/$defs/line"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "if": {
+                "prefixItems": [
+                  {
+                    "const": "whisper"
+                  }
+                ]
+              },
+              "then": {
+                "prefixItems": [
+                  true,
+                  {
+                    "description": "The line, or { text, to }: said quietly, leaning in with a hand by the mouth.",
                     "anyOf": [
                       {
                         "type": "string"
@@ -960,7 +1011,9 @@
                       "think",
                       "shrug",
                       "shiver",
-                      "facepalm"
+                      "facepalm",
+                      "yawn",
+                      "stretch"
                     ]
                   }
                 ]
@@ -2152,6 +2205,10 @@
                 "upbeat",
                 "sad",
                 "tense",
+                "cinematic",
+                "lofi",
+                "corporate",
+                "electronic",
                 false
               ]
             },
@@ -2167,7 +2224,11 @@
                     "gentle",
                     "upbeat",
                     "sad",
-                    "tense"
+                    "tense",
+                    "cinematic",
+                    "lofi",
+                    "corporate",
+                    "electronic"
                   ]
                 }
               },

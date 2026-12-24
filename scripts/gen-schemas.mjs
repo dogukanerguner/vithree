@@ -11,14 +11,15 @@ const color = (description) => ({ type: 'string', description: description ?? 'A
 const seed = (description) => ({ type: ['string', 'number'], ...(description && { description }) });
 
 // ── Vocabularies (checked against the source by scripts/check-schemas.mjs) ──
-const ACTIONS = ['say', 'walk', 'run', 'look', 'mood', 'jump', 'hop', 'wave', 'nod', 'shake', 'bow', 'spin', 'cheer', 'surprise', 'sad', 'dance', 'emote', 'show', 'hide', 'hold', 'carry', 'give', 'drop', 'throw', 'sit', 'stand', 'point', 'hug', 'sleep', 'pause', 'clap', 'laugh', 'think', 'shrug', 'fall', 'shiver', 'facepalm', 'eat', 'sound', 'bark', 'meow', 'purr', 'growl', 'moo', 'oink', 'squeak', 'baa', 'chirp'];
+const ACTIONS = ['say', 'walk', 'run', 'look', 'mood', 'jump', 'hop', 'wave', 'nod', 'shake', 'bow', 'spin', 'cheer', 'surprise', 'sad', 'dance', 'emote', 'show', 'hide', 'hold', 'carry', 'give', 'drop', 'throw', 'sit', 'stand', 'point', 'hug', 'sleep', 'pause', 'clap', 'laugh', 'think', 'shrug', 'fall', 'shiver', 'facepalm', 'eat', 'whisper', 'yawn', 'stretch', 'sound', 'bark', 'meow', 'purr', 'growl', 'moo', 'oink', 'squeak', 'baa', 'chirp'];
 const CRIES = ['bark', 'oink', 'squeak', 'chirp', 'meow', 'moo', 'baa', 'purr', 'growl'];
-const NEEDS_ARG = ['say', 'walk', 'run', 'mood', 'hold', 'carry', 'give', 'drop', 'throw', 'hug'];
+const NEEDS_ARG = ['say', 'whisper', 'walk', 'run', 'mood', 'hold', 'carry', 'give', 'drop', 'throw', 'hug'];
+const GAITS = ['bouncy', 'skip', 'shuffle', 'tired', 'sneak', 'march', 'stomp'];
 const SHOTS = ['wide', 'high', 'two', 'full', 'medium', 'close', 'low', 'over'];
 const SFX = ['sparkle', 'pop', 'impact', 'whoosh', 'thud', 'boing', 'step', 'clap', 'slide', 'bark', 'meow', 'purr', 'growl', 'moo', 'oink', 'squeak', 'baa', 'chirp', 'munch'];
 const VIA = ['fade', 'glitch', 'zoom'];
 const MOODS = ['normal', 'happy', 'sad', 'wow', 'angry'];
-const MUSIC = ['playful', 'gentle', 'upbeat', 'sad', 'tense'];
+const MUSIC = ['playful', 'gentle', 'upbeat', 'sad', 'tense', 'cinematic', 'lofi', 'corporate', 'electronic'];
 const WAVES = ['sine', 'triangle', 'square', 'sawtooth'];
 const SETS = ['meadow', 'night', 'studio', 'starry-night', 'great-wave', 'composition', 'gold-leaf', 'water-lilies', 'world', 'beach'];
 const LOOKS = ['starry-night', 'great-wave', 'composition', 'gold-leaf', 'water-lilies'];
@@ -38,7 +39,7 @@ const SET_PROPS = ['tree', 'rock', 'mushroom', 'flower', 'bush'];
 const TEMPLATES = ['product-launch', 'reel', 'app-promo', 'testimonial', 'event', 'sale', 'countdown', 'before-after', 'logo-sting', 'carousel', 'feature-tour', 'unboxing', 'comparison', 'price-drop', 'premium'];
 const SCENE_TYPES = ['hero', 'feature', 'text', 'stat', 'quote', 'cta', 'countdown', 'compare', 'logo', 'slide', 'step', 'unbox', 'versus', 'price', 'detail', 'splash', 'reveal'];
 const FORMATS = ['wide', 'square', 'portrait', 'reel', 'story'];
-const PRODUCTS = ['can', 'bottle', 'box', 'phone', 'watch', 'speaker', 'image', 'video', 'model', 'perfume', 'tumbler', 'jar'];
+const PRODUCTS = ['can', 'bottle', 'box', 'phone', 'watch', 'speaker', 'image', 'video', 'model', 'perfume', 'tumbler', 'jar', 'flacon', 'lipstick', 'serum', 'wine', 'coffee', 'earbuds'];
 const STAGE_RIGS = ['softbox', 'strips', 'bright'];
 const STAGE_FLOORS = ['gloss', 'wet', 'seamless'];
 const STAGE_GRADES = ['neutral', 'warm', 'cool', 'rich', 'mono'];
@@ -94,6 +95,7 @@ const cry = {
 };
 const argOf = {
   say: { description: 'The line, or { text, to }.', anyOf: [{ type: 'string' }, { $ref: '#/$defs/line' }] },
+  whisper: { description: 'The line, or { text, to }: said quietly, leaning in with a hand by the mouth.', anyOf: [{ type: 'string' }, { $ref: '#/$defs/line' }] },
   walk: { $ref: '#/$defs/move' },
   run: { $ref: '#/$defs/move' },
   look: { $ref: '#/$defs/target' },
@@ -119,7 +121,7 @@ for (const c of CRIES) argOf[c] = { $ref: '#/$defs/cry' };
 for (const a of ACTIONS) if (!argOf[a] && !['show', 'hide', 'sit', 'stand'].includes(a)) argOf[a] = { $ref: '#/$defs/hold' };
 
 const action = {
-  description: 'An action: "name" or ["name", argument]. say takes the line as text, or { "text": …, "to": actor | "camera" }. walk and run take { "to": [x, z] }. Timed actions take { "for": seconds }. Animal sounds: "sound" picks the species\' own, or name one (bark, meow, purr, growl, moo, oink, squeak, baa, chirp); a number repeats short ones (["bark", 3]). eat takes { for, finish }.',
+  description: 'An action: "name" or ["name", argument]. say and whisper take the line as text, or { "text": …, "to": actor | "camera" }. walk and run take { "to": [x, z], "gait": … }. Timed actions take { "for": seconds }. Animal sounds: "sound" picks the species\' own, or name one (bark, meow, purr, growl, moo, oink, squeak, baa, chirp); a number repeats short ones (["bark", 3]). eat takes { for, finish }.',
   oneOf: [
     { enum: ACTIONS.filter((a) => !NEEDS_ARG.includes(a)), description: 'Actions that work without an argument.' },
     {
@@ -466,7 +468,7 @@ const screenplay = {
     point, target, hold, cry,
     move: {
       type: 'object', required: ['to'],
-      properties: { to: { $ref: '#/$defs/point' }, for: num('Seconds the move takes; without it the distance sets it.'), then: { $ref: '#/$defs/target', description: 'Where to face on arrival (default: the camera).' } },
+      properties: { to: { $ref: '#/$defs/point' }, for: num('Seconds the move takes; without it the distance sets it.'), then: { $ref: '#/$defs/target', description: 'Where to face on arrival (default: the camera).' }, gait: { enum: GAITS, description: 'How the character moves. Without it the mood picks: happy skips along, sad shuffles.' } },
       additionalProperties: false,
     },
     line: {

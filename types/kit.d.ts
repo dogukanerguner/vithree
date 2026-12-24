@@ -317,7 +317,8 @@ export interface Pose {
   armR?: number;
   swingL?: number;
   swingR?: number;
-  walk?: { phase?: number; amount?: number; run?: boolean };
+  /** `phase` advances π per step (2π per stride for four legs). With `F` (foot travel per step, in character units) the stance foot stays put. */
+  walk?: { phase?: number; amount?: number; run?: boolean; gait?: string; F?: number; duty?: number; dir?: number; quadGait?: 'walk' | 'trot' | 'gallop'; lean?: number; bank?: number };
   topper?: number;
   bulb?: number;
   sit?: number;
@@ -381,6 +382,8 @@ export const CHARACTER_KINDS: CharacterKind[];
 export const QUAD_KINDS: QuadKind[];
 export const ANIMAL_SPECIES: AnimalSpecies[];
 /** What animal a cast member is: `'dog'`, `'cat'`, the species of an `animal` (written or picked by its seed), else `null`. */
+/** Leg measure of a character: hip-to-foot length, how far the hip shifts with a step, four-legged or not, and its scale. Stride length follows from it. */
+export function legOf(spec?: CharacterOptions): { len: number; hip: number; quad: boolean; scale: number };
 export function animalSpecies(spec?: CharacterOptions | { kind?: string; species?: string; seed?: Seed | false }): 'dog' | 'cat' | AnimalSpecies | null;
 
 export interface PropOptions {
@@ -549,7 +552,7 @@ export const LOOK_NAMES: LookName[];
 // ───────────────────────────────────────── Sound ─────────────────────────────────────────
 
 /** Styles of the generated score. */
-export type MusicStyle = 'playful' | 'gentle' | 'upbeat' | 'sad' | 'tense';
+export type MusicStyle = 'playful' | 'gentle' | 'upbeat' | 'sad' | 'tense' | 'cinematic' | 'lofi' | 'corporate' | 'electronic';
 /** Animal sounds: the `sound` action, the actions of the same name, and `sfx` on a step. */
 export type CryName = 'bark' | 'oink' | 'squeak' | 'chirp' | 'meow' | 'moo' | 'baa' | 'purr' | 'growl';
 
@@ -618,10 +621,13 @@ export function autoScore(band: Band, options: { style?: MusicStyle; bpm?: numbe
 export type ActionName =
   | 'say' | 'walk' | 'run' | 'look' | 'mood' | 'jump' | 'hop' | 'wave' | 'nod' | 'shake' | 'bow' | 'spin' | 'cheer' | 'surprise'
   | 'sad' | 'dance' | 'emote' | 'show' | 'hide' | 'hold' | 'carry' | 'give' | 'drop' | 'throw' | 'sit' | 'stand' | 'point' | 'hug' | 'sleep'
-  | 'pause' | 'clap' | 'laugh' | 'think' | 'shrug' | 'fall' | 'shiver' | 'facepalm' | 'eat' | 'sound' | CryName;
+  | 'pause' | 'clap' | 'laugh' | 'think' | 'shrug' | 'fall' | 'shiver' | 'facepalm' | 'eat' | 'whisper' | 'yawn' | 'stretch' | 'sound' | CryName;
+
+/** How a character walks or runs. Without one the mood picks: happy is `bouncy`, sad is `shuffle`. */
+export type GaitName = 'bouncy' | 'skip' | 'shuffle' | 'tired' | 'sneak' | 'march' | 'stomp';
 
 /** Actions that can be written as a bare name: `pip: 'wave'`. */
-export type SimpleAction = Exclude<ActionName, 'say' | 'walk' | 'run' | 'mood' | 'emote' | 'hold' | 'carry' | 'give' | 'drop' | 'throw' | 'hug'>;
+export type SimpleAction = Exclude<ActionName, 'say' | 'whisper' | 'walk' | 'run' | 'mood' | 'emote' | 'hold' | 'carry' | 'give' | 'drop' | 'throw' | 'hug'>;
 
 /** What `look`, `point` and `then` can aim at: a cast member or prop, the camera, a point on the ground, or an angle in radians. */
 export type LookTarget<C extends string = string> = C | 'camera' | GroundPoint | number;
@@ -644,8 +650,10 @@ export type Action<C extends string = string> =
   | SimpleAction
   /** Synthesized voice, lip sync and a subtitle; the step waits for the line to finish. Keep lines under about 8 words. */
   | readonly ['say', string | Line<C>]
-  /** Footsteps included; afterwards the actor turns to the camera, or to `then`. */
-  | readonly ['walk' | 'run', { to: GroundPoint; for?: number; then?: LookTarget<C> }]
+  /** A line said quietly: the speaker leans in with a hand by the mouth. Same timing as `say`. */
+  | readonly ['whisper', string | Line<C>]
+  /** Footsteps land where the feet do; afterwards the actor turns to the camera, or to `then`. `gait` picks the manner. */
+  | readonly ['walk' | 'run', { to: GroundPoint; for?: number; then?: LookTarget<C>; gait?: GaitName }]
   | readonly ['look', LookTarget<C>?]
   | readonly ['point', LookTarget<C>?]
   /** Stays until changed. */
@@ -1064,7 +1072,7 @@ export type TemplateName = keyof PromoTemplates;
 /** `wide` 1920×1080 · `square` 1080×1080 · `portrait` 1080×1350 · `reel`, `story` 1080×1920. */
 export type FormatName = 'wide' | 'square' | 'portrait' | 'reel' | 'story';
 export type SceneType = 'hero' | 'feature' | 'text' | 'stat' | 'quote' | 'cta' | 'countdown' | 'compare' | 'logo' | 'slide' | 'step' | 'unbox' | 'versus' | 'price' | 'detail' | 'splash' | 'reveal';
-export type ProductKind = 'can' | 'bottle' | 'box' | 'phone' | 'watch' | 'speaker' | 'image' | 'video' | 'model' | 'perfume' | 'tumbler' | 'jar';
+export type ProductKind = 'can' | 'bottle' | 'box' | 'phone' | 'watch' | 'speaker' | 'image' | 'video' | 'model' | 'perfume' | 'tumbler' | 'jar' | 'flacon' | 'lipstick' | 'serum' | 'wine' | 'coffee' | 'earbuds';
 export type ShapeFamily = 'mixed' | 'balls' | 'rings' | 'gems' | 'soft' | 'blocks' | 'sharp' | 'loops' | 'toys';
 export type ShapeFinish = 'glossy' | 'matte' | 'metal' | 'candy';
 

@@ -166,7 +166,7 @@ export function planetRecipe({ seed = 1, type = 'terran', land = null, temperatu
   // Fırtınalar: orta enlem siklonları (virgül biçimli, geniş) ve birkaç tropik kasırga (küçük, gözlü, iki kollu).
   const stormList = [], cover = clouds === false ? 0 : (typeof clouds === 'number' ? clouds : clouds?.cover ?? base.clouds);
   const nStorm = storms ?? (type === 'gas' ? 7 : 12);
-  const stormGain = type === 'gas' ? 1 : clamp(cover / 0.4, 0, 1);   // kuru dünyada fırtına da cılızdır
+  const stormGain = type === 'gas' ? 1 : clamp((cover - 0.12) / 0.28, 0, 1);   // kuru dünyada fırtına sistemi yoktur
   for (let i = 0; i < nStorm; i++) {
     const tropical = type !== 'gas' && i % 4 === 3, south = rng() < 0.5 ? -1 : 1;
     const lat = type === 'gas' ? (8 + 62 * rng()) * south : (tropical ? 9 + 14 * rng() : 34 + 28 * rng()) * south, lon = rng() * 360;
@@ -282,7 +282,8 @@ function detailNoise(S, seed) {
     data[o] = Math.round(255 * clamp((pf - (1 - wl) * 0.75) / (1 - (1 - wl) * 0.75)));
     data[o + 1] = Math.round(255 * wh); data[o + 2] = Math.round(255 * (w[2] * 0.55 + w[3] * 0.45)); data[o + 3] = Math.round(255 * pf);
   }
-  const tex = new THREE.Data3DTexture(data, S, S, S);
+  const mean = [0, 0, 0, 0]; for (let i = 0; i < data.length; i++) mean[i & 3] += data[i]; for (let k = 0; k < 4; k++) mean[k] /= 255 * S * S * S;
+  const tex = new THREE.Data3DTexture(data, S, S, S); tex.userData.mean = mean;
   tex.format = THREE.RGBAFormat; tex.type = THREE.UnsignedByteType; tex.wrapS = tex.wrapT = tex.wrapR = THREE.RepeatWrapping;
   tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.generateMipmaps = true; tex.unpackAlignment = 1; tex.needsUpdate = true;
   return tex;
@@ -325,7 +326,7 @@ const BAKE_VERT = /* glsl */ `varying vec2 vUv; void main() { vUv = uv; gl_Posit
 const BAKE_HEAD = /* glsl */ `precision highp float; varying vec2 vUv; uniform vec3 uFx, uFy, uFz; ${NOISE}
 vec3 faceDir() { vec2 st = vUv * 2.0 - 1.0; return normalize(uFz + uFx * st.x + uFy * st.y); }`;
 
-// Yüzey: R yükseklik (deniz 0) · G nem · B sıcaklık (ekvator 1, kutup 0) · A yerleşim yoğunluğu.
+// Yüzey: R yükseklik (deniz 0) · G nem · B sıcaklık (ekvator 1, kutup 0) · A nehir vadisi (0…1).
 // Gaz devi: R kuşak koordinatı · G fırtına lekesi · B türbülans · A parlaklık.
 const SURFACE_BAKE = /* glsl */ `${BAKE_HEAD}
 uniform vec4 uTerr;   // freq, warp, gain, mountains
@@ -366,31 +367,60 @@ void main() {
   float clim = 0.2 * cos(al * 7.2);                                              // ıslak ekvator, kuru dönenceler, ıslak orta kuşak, kuru kutup
   float m = clamp(0.5 + 0.95 * fbm(p * 1.6 + vec3(3.1, 47.0, 9.9), 5, 0.55) + clim + uClim.z - 0.25 * max(h, 0.0), 0.0, 1.0);
   float T = pow(max(cos(al), 0.0), 1.35) * 1.06 + 0.16 * fbm(p * 1.3 + vec3(27.0, 1.9, 33.0), 4, 0.5) + uClim.y;
-  float pop = fbm(p * 5.5 + vec3(8.8, 14.1, 2.6), 5, 0.6), pop2 = fbm(p * 22.0 + vec3(1.7, 6.1, 12.6), 4, 0.6);
-  float city = smoothstep(0.0, 0.012, h) * rstep(0.1, 0.34, h) * smoothstep(0.15, 0.36, T - 0.9 * max(h, 0.0)) * smoothstep(0.1, 0.32, m);
-  city *= (0.3 + 0.7 * exp(-max(h, 0.0) / 0.04)) * smoothstep(-0.08, 0.3, pop + 0.35 * pop2) * uClim.w;
-  gl_FragColor = vec4(h, m, T, city);
+  gl_FragColor = vec4(h, m, T, 0.5 + fbm(p * 8.3 + vec3(29.0, 3.0, 66.0), 5, 0.58));
 #endif
 }`;
 
-// Bulutlar: R alçak/orta bulut kalınlığı · G sirüs · B aşındırma çeşitlemesi · A tepe yüksekliği.
+// Yüzey 2: R yerleşim yoğunluğu (kıyılarda ve nehir boylarında yığılır) · G jeoloji çeşitlemesi · B kıta sahanlığının genişliği · A nehir vadisi.
+const SURFACE2_BAKE = /* glsl */ `${BAKE_HEAD}
+uniform samplerCube tSurf; uniform vec4 uTerr, uClim; uniform vec3 uOff; uniform float uTexel;
+void main() {
+  vec3 d = faceDir(), p = d * uTerr.x + uOff; vec4 sf = texture(tSurf, d);
+  float h = sf.r, m = sf.g, T = sf.b;
+  // Nehir vadileri: bükülmüş gürültünün sıfır eğrileri (iki ölçek: ana nehirler ve kolları). Eğriye uzaklık = |n| / |∇n|: çizgi her yerde
+  // aynı kalınlıkta kalır. Eğrinin yalnızca yokuş aşağı inen parçaları tutulur (eş yükselti boyunca dolanan halkalar değil).
+  vec3 t1 = normalize(cross(abs(d.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0), d)), t2 = cross(d, t1); float e = uTexel * 3.0 / uTerr.x;
+  vec3 gh = t1 * (texture(tSurf, normalize(d + t1 * e)).r - h) + t2 * (texture(tSurf, normalize(d + t2 * e)).r - h);
+  vec3 rw = 0.3 * vec3(fbm(p * 2.3 + vec3(61.0, 4.0, 9.0), 4, 0.55), fbm(p * 2.3 + vec3(5.0, 83.0, 2.0), 4, 0.55), fbm(p * 2.3 + vec3(17.0, 9.0, 55.0), 4, 0.55));
+  float wv = max(0.008, uTexel * 1.2), river = 0.0;
+  for (int k = 0; k < 2; k++) {
+    float f = k == 0 ? 2.4 : 6.1; vec4 g = gnoised(p * f + rw * (k == 0 ? 1.0 : 2.0) + (k == 0 ? vec3(71.3, 2.9, 40.1) : vec3(13.9, 57.2, 8.8)));
+    vec3 gt = g.yzw - d * dot(g.yzw, d), along = cross(d, gt);
+    float down = abs(dot(along, gh)) / max(length(along) * length(gh), 1e-6);
+    river = max(river, rstep(0.0, k == 0 ? wv : wv * 0.6, abs(g.x) / max(length(gt), 0.1) / f) * smoothstep(0.45, 0.85, down) * (k == 0 ? 1.0 : 0.6));
+  }
+  river *= smoothstep(0.0, 0.012, h) * rstep(0.2, 0.4, h) * smoothstep(0.12, 0.3, T - 0.9 * max(h, 0.0));
+  float pop = fbm(p * 5.5 + vec3(8.8, 14.1, 2.6), 5, 0.6), pop2 = fbm(p * 22.0 + vec3(1.7, 6.1, 12.6), 4, 0.6);
+  float coast = exp(-max(h, 0.0) / 0.022);
+  float hab = smoothstep(0.0, 0.012, h) * rstep(0.1, 0.34, h) * smoothstep(0.15, 0.36, T - 0.9 * max(h, 0.0)) * smoothstep(0.06, 0.3, m + 0.35 * river);
+  float city = hab * (0.1 + 0.75 * coast + 0.7 * river) * smoothstep(-0.16, 0.26, pop + 0.35 * pop2 + 0.16 * coast + 0.14 * river) * uClim.w;
+  gl_FragColor = vec4(clamp(city, 0.0, 1.0), 0.5 + 0.85 * fbm(p * 2.7 + vec3(91.0, 17.0, 5.0), 5, 0.55), 0.5 + 0.95 * fbm(p * 2.1 + vec3(3.0, 77.0, 41.0), 4, 0.5), river);
+}`;
+
+// Bulutlar: R sistemlerin kalınlığı · G sirüs · B küçük bulut tarlalarının olasılığı · A konveksiyon (0 alçak, düz tabaka … 1 yüksek kuleler).
 const CLOUD_BAKE = /* glsl */ `${BAKE_HEAD}
 uniform samplerCube tSurf; uniform vec3 uOff; uniform vec4 uCov;   // cover, cirrus, land fraction, -
 uniform vec4 uStorm[NS]; uniform vec4 uStormP[NS];
 void main() {
   vec3 d = faceDir(); vec4 sf = texture(tSurf, d);
   float al = abs(asin(clamp(d.y, -1.0, 1.0)));
-  vec3 p = d; float sys = 0.0;
+  vec3 p = d; float sys = 0.0, core = 0.0;
+  // Fırtınalar: düzgün bir sarmal değil. Kolların açısı ve yarıçapı gürültüyle oynar, kollar yer yer kopar, dış sınır girintilidir;
+  // çevredeki bütün bulut alanı da merkezin çevresinde sarılır (asıl sarmal görüntü buradan gelir).
   for (int i = 0; i < NS; i++) {
     vec3 c = uStorm[i].xyz; float rr = acos(clamp(dot(p, c), -1.0, 1.0)) / uStorm[i].w;
-    if (rr > 3.2) continue;
+    if (rr > 3.6) continue;
     vec3 e1 = normalize(cross(vec3(0.0, 1.0, 0.0), c)), e2 = cross(c, e1);
-    float th = atan(dot(p, e2), dot(p, e1)), tw = uStormP[i].x;
-    float na = fbm(d * 7.0 + c * 5.0, 4, 0.55), nb = fbm(d * 3.0 + c * 9.0, 3, 0.5);
-    float arm = 0.5 + 0.5 * sin(th * uStormP[i].y - sign(tw) * 4.2 * log(rr + 0.07) + 2.4 * na);
-    float env = exp(-rr * rr * 1.25) * (0.75 + 1.2 * nb), core = exp(-rr * rr * 16.0), eye = clamp(rr / max(uStormP[i].w, 1e-4), 0.0, 1.0);
-    sys += uStormP[i].z * (env * smoothstep(0.42, 0.95, arm) * 0.95 + core * 0.9) * eye * eye;
-    p = rotAxis(p, c, tw * 1.15 * exp(-rr * rr * 1.5));                           // çevredeki alanı da sar
+    float tw = uStormP[i].x, eyeR = uStormP[i].w;
+    float na = fbm(d * 6.0 + c * 5.0, 4, 0.55), nb = fbm(d * 2.6 + c * 9.0, 3, 0.5), nc = fbm(d * 17.0 + c * 3.0, 4, 0.6);
+    float r2 = rr * (1.0 + 0.9 * nb);
+    float ph = atan(dot(p, e2), dot(p, e1) + 1e-7) * uStormP[i].y - sign(tw) * (3.2 + 2.0 * nb) * log(r2 + 0.08) + 3.5 * na;
+    float arm = smoothstep(0.25, 0.95, 0.5 + 0.5 * sin(ph) + 0.9 * nc);
+    float gap = smoothstep(-0.25, 0.15, fbm(d * 4.3 + c * 13.0, 3, 0.5) + 0.2);
+    float cdo = exp(-r2 * r2 * (eyeR > 0.0 ? 7.0 : 14.0)), eye = eyeR > 0.0 ? smoothstep(eyeR * 0.5, eyeR * 1.7, rr * (1.0 + 0.5 * na)) : 1.0;
+    sys += uStormP[i].z * (exp(-r2 * r2 * 1.1) * arm * gap * 0.9 + cdo * (0.7 + 0.7 * na)) * eye;
+    core = max(core, uStormP[i].z * cdo * eye);
+    p = rotAxis(p, c, tw * 1.25 * exp(-rr * rr * 1.3) * (1.0 + 0.4 * nb));
   }
   vec3 q = p + uOff;
   // İki kat alan bükmesi: bulutlar lif lif uzar, kıvrılır.
@@ -398,19 +428,28 @@ void main() {
   vec3 q1 = q + 0.55 * w;
   vec3 w2 = vec3(fbm(q1 * 4.6 + 1.7, 4, 0.55), fbm(q1 * 4.6 + 9.2, 4, 0.55), fbm(q1 * 4.6 + 23.4, 4, 0.55));
   vec3 q2 = q1 + 0.16 * w2;
-  float n1 = fbm(q2 * 2.2, 5, 0.52), n2 = fbm(q2 * 7.5 + 5.0, 5, 0.58), n3 = fbm(q2 * 30.0 + 9.0, 4, 0.6);
+  // İnce doku sarılmamış koordinatta kalır: fırtınanın çevresinde boyanmış gibi çizgi çizgi uzamaz, tane tane kalır.
+  vec3 qf = d + uOff + 0.25 * w + 0.08 * w2;
+  float n1 = fbm(q2 * 2.2, 5, 0.52), n2 = fbm(q2 * 7.5 + 5.0, 4, 0.58), n3 = fbm(qf * 30.0 + 9.0, 5, 0.6);
+  // Cepheler: orta enlemlerde binlerce kilometre uzunluğunda, ince, kıvrık bulut şeritleri (bükülmüş gürültünün sıfır eğrileri).
+  float fmask = smoothstep(0.3, 0.62, al) * rstep(1.0, 1.3, al) * smoothstep(-0.12, 0.2, fbm(q * 1.1 + 77.0, 3, 0.5) + 0.08);
+  float front = rstep(0.0, 0.1, abs(gnoise(q1 * 2.9 + vec3(40.0, 7.0, 19.0)))) * fmask;
   // İklim kuşakları: ekvatorda yağış kuşağı, dönencelerde açık gökyüzü, orta enlemlerde fırtına yolları.
   float band = 0.24 * exp(-sq(al / 0.13)) - 0.26 * exp(-sq((al - 0.44) / 0.17)) + 0.2 * exp(-sq((al - 0.95) / 0.27)) + 0.1 * smoothstep(1.15, 1.5, al);
   float land = smoothstep(-0.01, 0.02, sf.r), dry = land * rstep(0.18, 0.4, sf.g);
-  float cov = band + 1.45 * n1 + 0.6 * n2 + 0.26 * n3 + sys - 0.4 * dry + 0.2 * land * smoothstep(0.2, 0.6, sf.r);
-  float th = 0.3 - 1.0 * uCov.x;
-  float low = smoothstep(th, th + 0.85, cov);
-  low = max(low, sys * 0.85 * smoothstep(th - 0.3, th + 0.2, cov));
+  float n4 = fbm(qf * 110.0 + 3.0, 4, 0.6);
+  float cov = band + 1.3 * n1 + 0.62 * n2 + 0.34 * n3 + 0.2 * n4 + sys + 0.5 * front * (0.6 + 1.2 * n2 + 0.4) - 0.4 * dry + 0.2 * land * smoothstep(0.2, 0.6, sf.r);
+  float th = 0.38 - 1.0 * uCov.x;
+  float low = smoothstep(th, th + 0.4, cov);
+  low = max(low, clamp(sys * 0.9, 0.0, 1.0) * smoothstep(th - 0.35, th + 0.15, cov));
+  // Kalınlık örtünün içinde de değişir: kapalı gökyüzü düz beyaz bir leke değildir.
+  float thick = low * (0.42 + 0.58 * smoothstep(-0.15, 0.45, cov - th - 0.45 + 0.6 * n2 + 0.5 * n3 + 0.45 * n4));
+  float conv = smoothstep(-0.28, 0.3, 0.9 * n2 + 0.5 * fbm(q1 * 4.1 + 31.0, 4, 0.55) + 0.7 * core + 0.3 * exp(-sq(al / 0.16)) + 0.2 * front - 0.3 * smoothstep(1.0, 1.4, al) + 0.08);
   vec3 qc = (p + 0.12 * w) * vec3(1.5, 5.5, 1.5) + uOff * 1.7;
-  float ci = fbm(qc * 2.0, 5, 0.55) + 0.5 * fbm(q * 1.4 + 40.0, 3, 0.5) + 0.22 * sys;
+  float ci = fbm(qc * 2.0 + 0.3 * w2, 5, 0.55) + 0.5 * fbm(q * 1.4 + 40.0, 3, 0.5) + 0.22 * sys + 0.25 * front;
   // Açık hava kümülüsleri: geniş alanlara serpilmiş küçük bulutların olasılığı (kuru karada ve kalın sistemlerin altında yok).
   float field = smoothstep(-0.12, 0.3, fbm(q1 * 3.1 + 51.0, 5, 0.55) + 0.35 * n2 + 0.5 * (uCov.x - 0.5)) * (1.0 - 0.85 * dry) * (0.45 + 0.55 * rstep(0.9, 1.35, al));
-  gl_FragColor = vec4(low, smoothstep(0.12, 0.6, ci + 0.25 * (uCov.x - 0.5)) * uCov.y, field, clamp(0.42 + 0.45 * sys + 0.8 * n1 + 0.3 * n2, 0.0, 1.0));
+  gl_FragColor = vec4(thick, smoothstep(0.12, 0.6, ci + 0.25 * (uCov.x - 0.5)) * uCov.y, field, clamp(conv, 0.0, 1.0));
 }`;
 
 // Ay: R yükseklik (kraterler) · G yansıtırlık (koyu denizler) · B ince pürüz.
@@ -450,7 +489,7 @@ uniform vec3 uCam, uSun, uSunCol, uAxis;
 uniform mat3 uRot, uMag, uGal;
 uniform vec4 uView;                 // piksel açısı, en/boy, pozlama, zaman
 uniform vec2 uRes;
-uniform samplerCube tSurf, tCloud; uniform sampler3D tNoise; uniform sampler2D tRing, tBands;
+uniform samplerCube tSurf, tSurf2, tCloud; uniform sampler3D tNoise; uniform sampler2D tRing, tBands;
 uniform samplerCube tMoon0, tMoon1;
 uniform vec3 uPal[13];
 uniform vec3 uTauR, uTauO, uTauMs, uNight, uCityCol, uSkyAmb;
@@ -469,9 +508,11 @@ uniform vec4 uSky;                  // Samanyolu, güneş diski, parlama, hava �
 uniform vec3 uSunScr, uSunVis;
 uniform vec4 uGas;                  // jet açısı, fırtına rengi karışımı, -, -
 uniform vec3 uSpot;
+uniform vec4 uNoiseMean;
+uniform float uSil, uLightning;
 ${NOISE}
 const float PI = 3.14159265;
-float pixA; vec3 gX, gY; vec2 cloudCS; vec3 sunCloud;
+float pixA, cloudAlb, cloudThick; vec3 gX, gY; vec2 cloudCS; vec3 sunCloud;
 
 float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 float chapman(float r, float mu, float H) {
@@ -521,14 +562,20 @@ float cloudDensity(vec3 pl, float lodA, float lodB, int level) {
   float r = length(pl), a = (r - uCloud.x) / (uCloud.y - uCloud.x);
   if (a < 0.0 || a > 1.0) return 0.0;
   vec4 cm = textureGrad(tCloud, pl, gX, gY);
-  vec4 n1 = textureLod(tNoise, pl * 23.0, lodA), n2 = n1; float e = n1.r, e2 = e;
-  if (level > 0) { n2 = textureLod(tNoise, pl * 151.0 + 0.37, lodB); e2 = e * 0.55 + 0.45 * n2.g; }
-  if (level > 1) e2 = e2 * 0.86 + 0.14 * textureLod(tNoise, pl * 1030.0 + 0.11, lodB + 2.77).b;
-  // Tepe yüksekliği üç ölçekte oynar: yüzlerce kilometrelik kabarmalar, onların üstünde hücreler, en üstte taneler.
+  // Gürültüler ortalamalarından ölçülür (uNoiseMean): uzaktan bakınca doku ortalamaya iner ve örtü oranı yakındakiyle aynı kalır.
+  vec4 n1 = textureLod(tNoise, pl * 23.0, lodA), n2 = n1; float e = n1.r, e2 = e - uNoiseMean.r;
+  if (level > 0) { n2 = textureLod(tNoise, pl * 151.0 + 0.37, lodB); e2 = e2 * 0.5 + 0.38 * (n2.r - uNoiseMean.r) + 0.12 * (n2.g - uNoiseMean.g); }
+  if (level > 1) e2 = e2 * 0.74 + 0.26 * (textureLod(tNoise, pl * 613.0 + 0.11, lodB + 2.02).r - uNoiseMean.r);
+  // Dikey yapı. Bulutun tepesi keskin bir yüzeydir (sis gibi yukarı doğru sönmez); yüksekliği gürültüyle kabarır.
+  // Düz tabaka (stratus): alçak, tepesi neredeyse düz. Konveksiyon: tepeler üç ölçekte kabarır, en güçlü hücreler katmanın üstüne
+  // kadar kule olarak yükselir; alçak güneşte bu kuleler örtünün üstüne uzun gölge düşürür.
   float mid = level > 0 ? textureLod(tNoise, pl * 57.0 + 0.71, lodA + 1.3).r : 0.5;
-  float top = (0.2 + 0.8 * cm.a * cm.r) * (0.4 + 0.5 * e + 0.52 * mid + 0.16 * n2.r);
-  float sysD = cm.r * smoothstep(0.0, 0.1, a) * rstep(top * 0.45, top, a);
-  sysD = clamp(sysD * 1.55 - (e2 - 0.1) * uCloud.w * (1.0 - sysD), 0.0, 1.0) * smoothstep(0.0, 0.08, sysD);
+  float conv = smoothstep(0.25, 0.75, cm.a), tower = smoothstep(0.5, 0.82, mid * 0.62 + e * 0.48 + 0.1 * n2.r);
+  float shape = clamp((cm.r - clamp(0.17 - e2 * 1.6 * uCloud.w * (0.4 + 0.6 * smoothstep(0.1, 0.7, cm.a)), 0.0, 0.75)) * 3.5, 0.0, 1.0);
+  float top = 0.1 + mix((0.2 + 0.07 * mid) * (0.72 + 0.5 * n2.b), 0.26 + 0.24 * e + 0.16 * mid + 0.5 * tower, conv) * (0.86 + mix(0.7, 1.5, conv) * e2) * sqrt(shape) * 0.9;
+  float sysD = smoothstep(0.0, 0.3, shape) * (0.3 + 0.7 * shape) * smoothstep(0.0, 0.05, a) * rstep(top * 0.84, top, a);
+  // Kalın ve yüksek bulut parlak, ince bulut gridir (içinden geçen ışık geri dönmez): kapalı gökyüzü düz beyaz bir leke olmaz.
+  if (level > 1) { cloudAlb = 0.66 + 0.34 * smoothstep(0.08, 0.8, shape * (0.35 + 1.1 * top)); cloudThick = cm.r * (0.5 + 0.5 * cm.a); }
   // Kümülüs tarlası: alçak, küçük taneler; onlarca kilometrelik hücreler hâlinde öbeklenir, sistemlerin boş bıraktığı yeri doldurur.
   float ft = 0.3 + 0.25 * e, need = 1.04 - 0.62 * cm.b * (0.35 + 0.65 * smoothstep(0.2, 0.6, n1.g));
   float cell = smoothstep(need - 0.2, need + 0.02, n2.r * 0.7 + n2.b * 0.3 + 0.22 * e);
@@ -541,7 +588,7 @@ vec4 cloudMarch(vec3 ro, vec3 rd, float t0, float t1, float jit, vec3 sunC, vec3
   vec3 po = toCloud(uRot * ro), pd = toCloud(uRot * rd);
   float cs = dot(rd, uSun), phase = 0.8 + 0.55 * pow(max(cs, 0.0), 6.0) + 0.14 * cs * cs;
   // Katman pikselden inceyse (uzak görüş) örnekler sabit yüksekliklerde durur: titreşim deseni görünmez. Yakında titreşim dilimleri gizler.
-  float near = clamp(slab / (fp * 5.0) - 0.2, 0.0, 1.0), t = t0 + (0.5 + (jit - 0.5) * near) * dt, step = dt;
+  float near = clamp(slab / (fp * 5.0) - 0.2, 0.0, 1.0), t = t0 + (0.5 + (jit - 0.5) * max(near, 0.6)) * dt, step = dt;
   bool fine = near <= 0.0;
   for (int i = 0; i < CLOUD_STEPS * 2 + 6; i++) {
     if (t >= t1) break;
@@ -551,12 +598,16 @@ vec4 cloudMarch(vec3 ro, vec3 rd, float t0, float t1, float jit, vec3 sunC, vec3
     if (!fine && d > 0.004) { fine = true; t -= step * (1.0 - 0.25 * jit); step = dt * 0.25; continue; }
     t += step;
     if (d < 0.004) continue;
-    float a = (length(p) - uCloud.x) / slab;
+    float a = (length(p) - uCloud.x) / slab, alb = cloudAlb, thick = cloudThick;
     // Güneşe doğru iki örnek: yakın olan kabartmayı, uzak olan komşu bulutun gölgesini verir.
-    float l1 = cloudDensity(p + sunCloud * slab * 0.3, lodA, lodB, 1), l2 = cloudDensity(p + sunCloud * slab * 1.5, lodA + 1.0, lodB + 1.0, 1);
-    float tl = (l1 * 0.75 + l2 * 1.8 + d * 0.3) * uCloud.z * 0.5;
+    // Üçüncü, uzak örnek yalnızca alçak güneşte katmanın içinde kalır: uzaktaki kulenin uzun gölgesi.
+    float l1 = cloudDensity(p + sunCloud * slab * 0.09, lodA, lodB, 1), l2 = cloudDensity(p + sunCloud * slab * 0.4, lodA, lodB, 1);
+    float l3 = cloudDensity(p + sunCloud * slab * 1.6, lodA + 1.0, lodB + 1.0, 1), l4 = cloudDensity(p + sunCloud * slab * 6.0, lodA + 2.0, lodB + 2.0, 0);
+    float tl = (l1 * 0.5 + l2 * 0.9 + l3 * 1.5 + l4 * 2.6 + d * 0.2) * 3.5;
     float lit = 0.8 * exp(-tl) + 0.2 * exp(-tl * 0.2);
-    vec3 Lc = sunC * lit * phase + amb * (0.4 + 0.6 * a);
+    // Uzaktan (katman pikselden inceyken) kabartma pişmiş haritadan gelir: güneş yönünde kalınlaşan bulut bu noktayı gölgeler.
+    if (near < 1.0) { vec3 pn = normalize(p); vec4 cs = textureGrad(tCloud, p + (sunCloud - pn * dot(sunCloud, pn)) * max(0.004, fp * 3.0), gX, gY); lit *= mix(clamp(1.0 - (cs.r * (0.5 + 0.5 * cs.a) - thick) * 2.6, 0.45, 1.25), 1.0, near); }
+    vec3 Lc = (sunC * lit * phase + amb * (0.4 + 0.6 * a) + uNight * (2.2 * lit * a)) * alb;        // son terim: ay ışığında bulut tepeleri
     float al = 1.0 - exp(-d * uCloud.z * step / slab);
     C += T * al * Lc; T *= 1.0 - al;
     if (T < 0.02) break;
@@ -570,7 +621,7 @@ float cloudShadow(vec3 nl, float fp) {
     float rc = mix(uCloud.x, uCloud.y, i == 0 ? 0.12 : 0.4), t = -mu + sqrt(max(mu * mu + rc * rc - 1.0, 0.0));
     s += cloudDensity(nl + sunCloud * t, lodA, lodB, 1) * (i == 0 ? 1.0 : 1.3);
   }
-  return exp(-s * uCloud.z * 0.42);
+  return exp(-s * 2.9);
 }
 #endif
 
@@ -630,45 +681,73 @@ float moonShadow(vec3 p) {
 #endif
 
 #ifdef AURORA
-// Kutup ışığı: manyetik kutbun çevresindeki ovalde asılı ince perdeler. Her perde, manyetik eksen çevresinde bir koni yüzeyidir;
-// ışın koniyle kesiştirilir (adım adım yürümek yok, bu yüzden perdeler keskin kalır), kıvrımlar koninin açısını oval boyunca oynatır.
-// Perdeye teğet bakılan yerde yol uzar: kıvrımların kenarları parlar. Altı yeşil, üstü kızıl.
-vec2 coneHit(vec3 o, vec3 d, float c) {
-  float c2 = c * c, A = d.y * d.y - c2, B = o.y * d.y - c2 * dot(o, d), C = o.y * o.y - c2 * dot(o, o), disc = B * B - A * C;
-  if (disc < 0.0 || abs(A) < 1e-9) return vec2(-1.0);
-  return (vec2(-B) + vec2(-1.0, 1.0) * sqrt(disc)) / A;
+// Kutup ışığı: manyetik kutbun çevresindeki ovalde asılı ince perdeler. Perde, manyetik enlemin bir eşdeğer yüzeyidir; yeri oval boyunca
+// gürültüyle kayar (büyük menderesler, üstünde kıvrımlar), bu yüzden katlanır ve dalgalanır. Işın kabuğun içinde adım adım yürünür ve
+// iki örnek arasında perdenin öbür yanına geçildiği yer aranır: kesişme noktası süreklidir (tarak deseni, titreşim noktası yok), perde
+// keskin kalır. Katkı, perdenin içinde kalınan yoldur: perdeye boyunca (kenardan) bakan ışında yol uzar, kıvrımların kenarı parlar.
+// Renk yükseklikten gelir: altta dar mor saçak, üstünde yeşil, en üstte kızıl; alt kenar yumuşaktır, ışınların boyu değişir.
+// Bir noktada (manyetik çerçeve) perdenin yerine göre işaretli uzaklık (radyan): f0 ortak kısım, k'ya göre perdenin kendi kıvrımı eklenir.
+float auroraBase(vec3 n, vec2 e, vec2 se, float hemi) {
+  return acos(min(abs(n.y), 1.0)) - acos(uAur.z) - uAur.w * (1.3 * gnoise(vec3(e * 2.1, uAurB.y * 0.11 + hemi)) - 0.6 * dot(e, se));
 }
-vec3 aurora(vec3 ro, vec3 rd, float tEnd) {
+float auroraFold(vec2 e, int k, float hemi, out vec4 fo) {
+  float fk = float(k);
+  fo = textureLod(tNoise, vec3(e * 1.23 + fk * 0.31, uAurB.y * 0.021 + fk * 0.27 + hemi * 0.1), 0.0);
+  return uAur.w * ((k == 0 ? 0.0 : (k == 1 ? 1.6 : -1.3)) + 2.1 * (fo.a - uNoiseMean.a) + 0.7 * (fo.r - uNoiseMean.r));
+}
+vec3 aurora(vec3 ro, vec3 rd, float tEnd, float jit) {
   if (uAurB.x <= 0.0) return vec3(0.0);
-  vec3 po = uMag * (uRot * ro), pd = uMag * (uRot * rd), sm = uMag * (uRot * uSun), sum = vec3(0.0); float w = uAur.w;
-  for (int k = 0; k < AURORA_SHEETS; k++) {
-    float ck = uAur.z + (k == 1 ? 1.5 * w : (k == 2 ? -0.5 * w : 0.0)), sig = (k == 2 ? 0.7 : (k == 1 ? 0.07 : 0.05)) * w, amp = k == 2 ? 0.02 : (k == 1 ? 0.6 : 1.0);
-    vec2 ts = coneHit(po, pd, ck);
-    for (int j = 0; j < 2; j++) {
-      float t = j == 0 ? ts.x : ts.y; if (t <= 0.0 || t >= tEnd) continue;
-      vec3 p = po + pd * t; float hemi = p.y > 0.0 ? 0.0 : 37.0, fk = float(k) * 11.0;
-      if (abs(length(p) - 0.5 * (uAur.x + uAur.y)) > uAur.y - uAur.x) continue;
-      vec2 e = normalize(p.xz + vec2(1e-5, 0.0));
-      float off = gnoise(vec3(e * 2.2, uAurB.y * 0.11 + hemi)) * 1.1 * w + 0.5 * w * dot(e, normalize(sm.xz + vec2(1e-5, 0.0)));
-      off += gnoise(vec3(e * 7.0, uAurB.y * 0.17 + hemi + fk)) * 0.45 * w;
-      if (k < 2) off += gnoise(vec3(e * 17.0, uAurB.y * 0.3 + hemi + fk)) * 0.2 * w + gnoise(vec3(e * 61.0, uAurB.y * 0.7 + hemi + fk)) * 0.045 * w;
-      vec2 t2 = coneHit(po, pd, ck + off); float tn = abs(t2.x - t) < abs(t2.y - t) ? t2.x : t2.y;
-      if (tn <= 0.0 || tn >= tEnd) continue;
-      p = po + pd * tn; float r = length(p), h = (r - uAur.x) / (uAur.y - uAur.x);
-      if (h < 0.0 || h > 1.0 || (p.y > 0.0 ? 0.0 : 37.0) != hemi) continue;
-      vec3 n = p / r; e = normalize(n.xz + vec2(1e-5, 0.0));
-      float night = rstep(-0.28, 0.1, dot(n, sm)); if (night <= 0.0) continue;
-      float len = min(sig * 1.77 / max(abs(pd.y - n.y * dot(n, pd)) / r, 1e-5), 0.1);
-      float rays = k == 2 ? 1.0 : 0.42 + 0.58 * smoothstep(-0.3, 0.4, gnoise(vec3(e * 150.0, uAurB.y + hemi + fk)) + 0.5 * gnoise(vec3(e * 470.0, uAurB.y * 1.7 + fk)));
-      float act = 0.2 + 0.8 * smoothstep(-0.25, 0.35, gnoise(vec3(e * 3.3, uAurB.y * 0.23 + 5.0 + hemi + fk)));
-      // Işınlar perdenin üst kenarını da oynatır: bazıları daha yükseğe uzanır.
-      float hs = h / (0.55 + 0.45 * rays);
-      vec3 c = vec3(0.1, 1.0, 0.34) * exp(-sq((hs - 0.12) / 0.085)) * 1.2 + vec3(0.1, 0.85, 0.42) * rstep(0.12, 0.6, hs) * step(0.12, hs) * 0.42
-        + vec3(0.95, 0.1, 0.16) * smoothstep(0.2, 0.55, hs) * rstep(0.55, 0.98, hs) * (k == 2 ? 0.03 : 0.11) + vec3(0.35, 0.12, 0.75) * exp(-sq((hs - 0.04) / 0.03)) * 0.22;
-      sum += c * (rays * act * night * len * amp * smoothstep(0.0, 0.07, hs) * smoothstep(0.03, 0.2, tn));
+  float b = dot(ro, rd), rr = dot(ro, ro), d1 = b * b - rr + uAur.y * uAur.y;
+  if (d1 <= 0.0) return vec3(0.0);
+  float s1 = sqrt(d1), tA = max(-b - s1, 0.0), tB = min(-b + s1, tEnd), d0 = b * b - rr + uAur.x * uAur.x;
+  if (tB <= tA) return vec3(0.0);
+  // Kabuğun içi boş: ışın iç küreye girerse yol iki parçadır.
+  float tC = tB, tD = tB; if (d0 > 0.0) { float s0 = sqrt(d0); tC = clamp(-b - s0, tA, tB); tD = clamp(-b + s0, tA, tB); }
+  float L1 = tC - tA, L = L1 + (tB - tD), dt = L / float(AURORA_STEPS);
+  if (L <= 1e-6) return vec3(0.0);
+  vec3 po = uMag * (uRot * ro), pd = uMag * (uRot * rd), sm = uMag * (uRot * uSun), sum = vec3(0.0);
+  float w = uAur.w, tz = uAurB.y, tP = 0.0; float fP[3]; bool have = false; vec4 fo;
+  vec2 se = normalize(sm.xz + vec2(1e-5, 0.0));
+  for (int i = 0; i <= AURORA_STEPS; i++) {
+    float u = min((float(i) + jit - 0.5) * dt, L), t = u < L1 ? tA + max(u, 0.0) : tD + (u - L1);
+    if (have && t - tP > dt * 1.5) have = false;                                  // iç kürenin öbür yanına atlandı
+    vec3 p = po + pd * t; float r = length(p); vec3 n = p / r;
+    float win = rstep(4.5 * w, 7.0 * w, abs(acos(min(abs(n.y), 1.0)) - acos(uAur.z))) * rstep(-0.3, 0.08, dot(n, sm));
+    if (win <= 0.0) { have = false; continue; }
+    float hemi = n.y > 0.0 ? 0.0 : 37.0, h = (r - uAur.x) / (uAur.y - uAur.x);
+    vec2 e = normalize(n.xz + vec2(1e-5, 0.0));
+    float f0 = auroraBase(n, e, se, hemi);
+    vec4 act = textureLod(tNoise, vec3(e * 0.47, tz * 0.013 + hemi * 0.1), 0.0);
+    for (int k = 0; k < AURORA_SHEETS; k++) {
+      float fk = float(k), f = f0 - auroraFold(e, k, hemi, fo), fq = fP[k];
+      fP[k] = f;
+      if (!have || f * fq >= 0.0) continue;
+      // Kesişme: doğrusal kestirim, sonra o noktada yerel eğimle bir Newton adımı (örneklerin yeri sonucu oynatmasın).
+      float tc = tP + (t - tP) * fq / (fq - f);
+      vec3 pc = po + pd * tc; float rc = length(pc); vec3 nc = pc / rc; vec2 ec = normalize(nc.xz + vec2(1e-5, 0.0));
+      float fc = auroraBase(nc, ec, se, hemi) - auroraFold(ec, k, hemi, fo);
+      pc = po + pd * (tc + 0.0015); rc = length(pc); nc = pc / rc; ec = normalize(nc.xz + vec2(1e-5, 0.0));
+      float sl = (auroraBase(nc, ec, se, hemi) - auroraFold(ec, k, hemi, fo) - fc) / 0.0015, slope = max(abs(sl), 0.02 * w / dt);
+      tc = clamp(tc - fc / (sl < 0.0 ? -slope : slope), tP, t); pc = po + pd * tc; rc = length(pc); ec = normalize(pc.xz + vec2(1e-5, 0.0));
+      float hc = (rc - uAur.x) / (uAur.y - uAur.x);
+      if (hc <= 0.0 || hc >= 1.0) continue;
+      vec4 ry = textureLod(tNoise, vec3(ec * 7.9 + fk * 0.13, tz * 0.045 + fk * 0.41), 0.0), ry2 = textureLod(tNoise, vec3(ec * 31.0 + fk * 0.19, tz * 0.09 + fk * 0.23), 0.0);
+      float sig = (k == 1 ? 0.075 : 0.055) * w, amp = k == 0 ? 1.0 : (k == 1 ? 0.6 : 0.45);
+      float len = min(sig * 1.77 / max(slope, 1e-6), 0.05);
+      // Işınlar: perde boyunca parlaklık ve boy değişir; bazı ışınlar daha yükseğe uzanır. Etkinlik perdeyi yer yer söndürür.
+      float rays = 0.25 + 0.75 * smoothstep(-0.16, 0.2, ry.a - uNoiseMean.a + 0.5 * (ry2.a - uNoiseMean.a));
+      float live = 0.04 + 0.96 * smoothstep(-0.1, 0.16, (k == 1 ? act.g - uNoiseMean.g : act.a - uNoiseMean.a) + 0.4 * (fo.g - uNoiseMean.g));
+      float hs = hc / (0.4 + 0.6 * rays * live);
+      vec3 c = vec3(0.08, 1.0, 0.3) * smoothstep(0.0, 0.12, hs) * exp(-max(hs - 0.12, 0.0) / 0.2)
+        + vec3(1.0, 0.1, 0.14) * smoothstep(0.3, 0.75, hs) * 0.11
+        + vec3(0.5, 0.16, 0.95) * exp(-sq((hs - 0.04) / 0.04)) * 0.4 * live;
+      sum += c * (rays * live * amp * win * rstep(0.8, 1.25, hs) * len);
     }
+    have = true; tP = t;
+    // Perdelerin çevresindeki yaygın, soluk ışıma.
+    sum += vec3(0.1, 0.9, 0.4) * (0.0035 * exp(-sq(f0 / (1.8 * w))) * smoothstep(0.0, 0.15, h) * rstep(0.2, 0.8, h) * win * dt * (0.4 + act.a));
   }
-  return sum * uAurB.x * 34.0;
+  return sum * uAurB.x * 520.0;
 }
 #endif
 
@@ -682,7 +761,14 @@ float cityLights(vec3 nl, float dens, float fp) {
     vec3 dv = vec3(o) + (hs - 0.5) * 0.76 - fr;
     metro += step(h2.x * 0.85, dens) * exp(-dot(dv, dv) / (0.012 + 0.09 * h2.y * h2.y)) * (0.35 + h2.z);
   }
-  float de = dens * (0.07 + 2.6 * metro * metro + 0.9 * metro), sum = 0.0;
+  // Yollar: iki ölçekte gürültünün sıfır eğrileri. Eğrinin yakınında ışık yanma olasılığı artar: kümeler arasında ışık dizileri uzanır.
+  float road = 0.0;
+  for (int l = 0; l < 2; l++) {
+    float fr2 = f * (l == 0 ? 0.42 : 1.7); vec4 g = gnoised(nl * fr2 + (l == 0 ? vec3(3.7, 9.1, 5.3) : vec3(11.1, 2.3, 7.9)));
+    float wr = max(l == 0 ? 0.0005 : 0.00028, fp * 1.3), dr = abs(g.x) / max(length(g.yzw - nl * dot(g.yzw, nl)) * fr2, 1e-3);
+    road += exp(-sq(dr / wr)) * (l == 0 ? 0.0005 : 0.00028) / wr * (l == 0 ? 1.0 : 0.6);
+  }
+  float de = dens * (0.07 + 2.6 * metro * metro + 0.9 * metro) * (1.0 + 7.0 * road) + sqrt(dens) * road * 0.22, sum = 0.0;
   f *= 3.7;
   for (int l = 0; l < 3; l++) {
     float cell = 1.0 / f, r0 = cell * 0.1, r2 = r0 * r0 + fp * fp * 0.6, w = l == 0 ? 1.0 : (l == 1 ? 0.8 : 0.6);
@@ -700,6 +786,25 @@ float cityLights(vec3 nl, float dens, float fp) {
   }
   return sum;
 }
+
+#ifdef CLOUDS
+// Şimşek: fırtına hücrelerinde, hücre başına kendi takvimiyle çakan ışık. Her şey zamandan ve hücrenin karmasından türer (durum yok):
+// zaman dilimlere bölünür, dilimin karması o dilimde çakıp çakmayacağını söyler; çakış bir ana parlama ve ardından gelen bir titreşimdir.
+float lightning(vec3 pl, float time) {
+  vec3 x = pl * 46.0 - 0.5; ivec3 i = ivec3(floor(x)); vec3 fr = fract(x); float sum = 0.0;
+  for (int c = 0; c < 8; c++) {
+    ivec3 o = ivec3(c & 1, (c >> 1) & 1, c >> 2); vec3 hs = ph3(i + o + ivec3(7, 3, 11));
+    float P = 0.9 + 1.6 * hs.x, tt = time / P + hs.y * 9.0, slot = floor(tt), ph = (tt - slot) * P;
+    vec3 h2 = ph3(i + o + ivec3(int(slot) * 13, 5, int(slot) * 7 + 2));
+    if (h2.x > 0.42) continue;
+    vec3 dv = vec3(o) + (hs - 0.5) * 0.7 + (h2 - 0.5) * 0.3 - fr;
+    float t0 = 0.5 * h2.z * P, q = ph - t0;
+    float env = q < 0.0 ? 0.0 : exp(-q * 22.0) + 0.75 * exp(-sq((q - 0.1 - 0.05 * h2.y) / 0.022)) + 0.4 * exp(-sq((q - 0.21) / 0.02)) * step(0.5, h2.y);
+    sum += env * exp(-dot(dv, dv) / (0.012 + 0.05 * h2.y * h2.y)) * (0.5 + h2.y);
+  }
+  return sum;
+}
+#endif
 
 vec3 milkyWay(vec3 d) {
   vec3 g = uGal * d; float b = g.y, lc = g.x;
@@ -719,6 +824,19 @@ void main() {
   float fpc = max(tc, 1e-4) * pixA;
   float aG = tc > 0.0 ? clamp((1.0 - dc) / fpc + 0.5, 0.0, 1.0) : 0.0;
   float tG = tc - sqrt(max(1.0 - d2, 0.0));
+#ifndef GAS
+  // Arazi silüeti: küreyi sıyırıp geçen ışın, teğet noktasının çevresinde birkaç yerde arazinin yüksekliğiyle karşılaştırılır;
+  // dağ ışının yolundaysa ufuk çizgisi oradan kırılır. (Yükseklik abartılıdır: uSil; gerçek ölçekte dağ bir pikselden küçük kalır.)
+  if (tc > 0.0 && aG < 1.0 && dc < 1.0 + uSil + fpc && uSil > 0.0) {
+    float best = aG, lodS = log2(max(fpc / uClim.w, 1.0));
+    for (int k = 0; k < 7; k++) {
+      float sk = (float(k) - 3.0) * 0.016; vec3 q = pc + rd * sk; float rq = length(q);
+      float top = 1.0 + uSil * max(textureLod(tSurf, uRot * (q / rq), lodS).r, 0.0), a = clamp((top - rq) / fpc + 0.5, 0.0, 1.0);
+      if (a > best) { best = a; tG = tc + sk; }
+    }
+    aG = best;
+  }
+#endif
   vec3 n = normalize(ro + rd * tG), nl = uRot * n;
   gX = dFdx(nl); gY = dFdy(nl);
 #ifdef ATMO
@@ -776,6 +894,13 @@ void main() {
         vec3 sunC = uSunCol * exp(-sunTau(c1, muC)) ;
         cl = cloudMarch(ro, rd, max(tin, 0.0), tout, jit, sunC, amb * 1.2 + sunC * 0.05, max(tin, 0.0) * pixA);
         tAir = mix(tEnd, min(max(tin, tA0) + (tout - tin) * 0.35, tEnd), cl.a);
+        // Gece: fırtına hücrelerinde şimşek, bulutun içinden yayılarak görünür.
+        if (muC < 0.05 && cl.a > 0.02 && uLightning > 0.0) {
+          float rm = mix(c0, c1, 0.45); vec3 pz = toCloud(uRot * (ro + rd * (tc - sqrt(max(rm * rm - d2, 0.0)))));
+          vec4 cz = textureGrad(tCloud, pz, gX, gY);
+          float cell = smoothstep(0.3, 0.75, cz.r * (0.35 + 0.65 * cz.a));
+          if (cell > 0.0) cl.rgb += vec3(0.72, 0.8, 1.0) * (lightning(pz, uView.w) * cell * cl.a * uLightning * rstep(-0.1, 0.05, muC));
+        }
         // Sirüs: bulut katmanının üstünde ince bir kabuk; ufukta daha uzun süre ışık alır.
         float rc = uCloudB.z;
         if (uCloudB.w > 0.0 && d2 < rc * rc) {
@@ -833,25 +958,35 @@ void main() {
       h += hd * rough; grad += (gd - nl * dot(gd, nl)) * rough;
       float slope = length(grad);
       float land = clamp(h / (slope * fp * 1.5 + 1e-6) + 0.5, 0.0, 1.0);
-      float Tm = s0.b - uClim.y * max(h, 0.0) + (nz.a - 0.5) * 0.05, M = s0.g + (nz.a - 0.5) * 0.16 + (nz2.a - 0.5) * 0.1 + hd * 6.0;
-      // Kara: sıcaklık ve neme göre kuşaklar.
-      vec3 hot = mix(mix(uPal[2], uPal[3], smoothstep(0.2, 0.34, M)), uPal[4], smoothstep(0.4, 0.58, M));
-      vec3 mild = mix(mix(uPal[5], uPal[6], smoothstep(0.22, 0.38, M)), uPal[7], smoothstep(0.4, 0.6, M));
-      vec3 cold = mix(uPal[9], uPal[8], smoothstep(0.36, 0.6, M));
-      vec3 alb = mix(mix(cold, mild, smoothstep(0.3, 0.44, Tm)), hot, smoothstep(0.64, 0.8, Tm));
-      alb *= 0.84 + 0.32 * nz2.a;
-      alb = mix(alb, uPal[10] * (0.8 + 0.4 * nz.g), smoothstep(0.3, 0.75, h + slope * 0.015) * 0.85);
-      float snow = rstep(uClim.x - 0.035, uClim.x + 0.035, Tm + (nz2.r - 0.5) * 0.07 + (nz.g - 0.5) * 0.05);
-      alb = mix(alb, uPal[11], snow);
+      vec4 s1 = textureGrad(tSurf2, nl, gx0, gy0);
+      float river = s1.a, geo = s0.a;
+      float Tm = s0.b - uClim.y * max(h, 0.0) + (nz.a - 0.5) * 0.05;
+      float M = s0.g + 0.22 * river + (nz.a - 0.5) * 0.2 + (nz2.a - 0.5) * 0.14 + hd * 8.0 + (geo - 0.5) * 0.24;
+      // Kara: sıcaklık ve neme göre kuşaklar. Sınırlar geniş ama gürültüyle tırtıklı: ne leke gibi keskin ne de bulanık.
+      vec3 hot = mix(mix(uPal[2], uPal[3], smoothstep(0.17, 0.37, M)), uPal[4], smoothstep(0.38, 0.6, M));
+      vec3 mild = mix(mix(uPal[5], uPal[6], smoothstep(0.2, 0.4, M)), uPal[7], smoothstep(0.4, 0.62, M));
+      vec3 cold = mix(uPal[9], uPal[8], smoothstep(0.34, 0.6, M));
+      vec3 alb = mix(mix(cold, mild, smoothstep(0.28, 0.46, Tm)), hot, smoothstep(0.62, 0.82, Tm));
+      // Jeoloji: kurak yerde toprak tek renk değildir (kızıl, soluk, koyu bazalt); bitki örtüsü de benek benek koyulaşır.
+      float dry = rstep(0.2, 0.44, M), gv = s1.g + (geo - 0.5) * 0.5;
+      alb *= mix(vec3(1.0), mix(vec3(1.2, 0.84, 0.62), vec3(1.1, 1.08, 1.02), smoothstep(0.38, 0.62, gv)) * (0.72 + 0.5 * smoothstep(0.25, 0.75, geo + (nz.a - 0.5) * 0.3)), dry * 0.9);
+      alb *= (0.82 + 0.36 * nz2.a) * (1.0 - 0.28 * (1.0 - dry) * smoothstep(0.42, 0.7, nz.g));
+      alb = mix(alb, uPal[10] * (0.68 + 0.6 * nz.g) * (0.82 + 0.36 * geo), smoothstep(0.26, 0.7, h + slope * 0.015) * 0.88);
+      alb *= 1.0 + clamp(hd * rough * 16.0, -0.24, 0.24);                         // sırtlar açık, vadiler koyu
+      float snow = rstep(uClim.x - 0.06, uClim.x + 0.06, Tm + (nz2.r - 0.5) * 0.1 + (nz.g - 0.5) * 0.08 + (geo - 0.5) * 0.07);
+      alb = mix(alb, uPal[11] * (0.9 + 0.1 * nz2.g), snow * (0.72 + 0.28 * smoothstep(0.3, 0.6, nz2.a + snow * 0.4)));
       vec3 nloc = normalize(nl - uTerr.w * grad * land);
       vec3 nrm = nloc * uRot;                                                     // yerelden göğe: uRot dik olduğundan devriği tersidir
       float ndl = max(dot(nrm, uSun), 0.0) * smoothstep(-0.01, 0.03, muS);
       vec3 Lland = alb * (sunG * ndl * sh + amb);
-      // Deniz: derinliğe göre renk, deniz buzu, rüzgârın pürüzlendirdiği yüzeyde güneş pırıltısı ve gökyüzü yansıması.
-      float depth = max(-h, 0.0);
+      // Deniz: renk derinlikten gelir. Kıta sahanlığı yer yer geniş, yer yer dardır (kıyıyı çevreleyen tek bir şerit yok);
+      // sıcak sığlıklar turkuaza çalar. Deniz buzu kenarında parçalanır, içinde çatlaklarla bölünür.
+      float depth = max(-h, 0.0), sd = depth / (0.006 + 0.11 * sq(sq(s1.b)) + 0.02 * nz.a);
       float wind = textureLod(tNoise, nl * 5.3 + 0.2, 0.0).a, wv = clamp(0.6 * wind + 0.35 * nz.a + 0.25 * nz2.r - 0.1, 0.0, 1.0);
-      vec3 water = mix(uPal[1], uPal[0], smoothstep(0.0, uClim.z * (0.5 + nz.a), depth) * 0.6 + 0.4) * (0.8 + 0.4 * wind);
-      float seaT = s0.b + (wind - 0.45) * 0.22 + (nz.g - 0.5) * 0.1 + (nz2.b - 0.5) * 0.06, icy = rstep(uClim.x * 0.72 - 0.05, uClim.x * 0.72 + 0.05, seaT);
+      vec3 water = mix(uPal[1], uPal[0], 1.0 - 0.9 * exp(-sd * 0.8)) * (0.8 + 0.4 * wind);
+      water += uPal[1] * vec3(0.25, 0.75, 0.55) * exp(-sd * 3.5) * smoothstep(0.55, 0.85, s0.b);
+      float seaT = s0.b + (wind - 0.45) * 0.22 + (nz.g - 0.5) * 0.1 + (nz2.b - 0.5) * 0.06, icy = rstep(uClim.x * 0.72 - 0.06, uClim.x * 0.72 + 0.06, seaT);
+      float floe = smoothstep(0.34, 0.5, nz.a * 0.55 + nz2.a * 0.45 + (icy - 0.5) * 0.55);
       // Rüzgâr denizi yer yer pürüzlendirir: pırıltı tek bir leke değil, parçalı bir yol olur.
       float rg = mix(0.13, 0.4, wv), a2 = rg * rg;
       vec3 nw = normalize(n + ((vec3(nz2.r, nz2.g, nz2.a) - 0.5) * 0.05 + (vec3(nz.r, nz.g, nz.b) - 0.5) * 0.03) * rg);
@@ -860,11 +995,11 @@ void main() {
       float F = 0.02 + 0.98 * pow(clamp(1.0 - vdh, 0.0, 1.0), 5.0), Fv = 0.02 + 0.98 * pow(clamp(1.0 - cosV, 0.0, 1.0), 5.0);
       float vis = 0.25 / (mix(nds, 1.0, a2) * mix(cosV, 1.0, a2) + 0.02);
       vec3 Lsea = water * (sunG * nds * sh + amb) + sunG * (PI * D * F * vis * nds * sh * sh * (1.0 - cl.a)) + amb * min(Fv, 0.4) * 1.2;
-      Lsea = mix(Lsea, uPal[12] * (0.75 + 0.3 * nz2.g) * (sunG * nds * sh + amb), icy * (0.55 + 0.45 * smoothstep(0.35, 0.6, nz.b + icy * 0.3)));
+      Lsea = mix(Lsea, uPal[12] * (0.72 + 0.34 * nz2.g) * (sunG * nds * sh + amb), icy * floe);
       Lg = mix(Lsea, Lland, land);
       // Gece: şehir ışıkları. Gün ışığında sönerler; ince bulutun altından dağılarak görünürler.
-      if (muS < 0.12 && s0.a > 0.004 && uCity.x > 0.0) {
-        float dens = s0.a * (0.7 + 1.3 * nz.a) * land;
+      if (muS < 0.12 && s1.r > 0.004 && uCity.x > 0.0) {
+        float dens = s1.r * (0.7 + 1.3 * nz.a) * land;
         float lights = cityLights(nl, clamp(dens, 0.0, 1.0), fp);
         Lg += uCityCol * mix(vec3(1.0), vec3(1.1, 1.0, 0.86), nz2.r) * lights * uCity.x * rstep(-0.1, 0.12, muS) * (1.0 - 0.75 * cl.a);
       }
@@ -872,12 +1007,15 @@ void main() {
     }
     vec3 aur = vec3(0.0);
 #ifdef AURORA
-    aur = aurora(ro, rd, hit ? tG : tM);
+    aur = aurora(ro, rd, hit ? tG : tM, jit);
 #endif
 #ifdef ATMO
     // Hava ışıması: 95 km'deki ince yeşil kabuk, kenardan bakınca belirginleşir.
     { float g0 = 1.0 + 11.0 * uAtmo.x, g1 = g0 + 0.7 * uAtmo.x;
-      if (d2 < g1 * g1) { float len = sqrt(g1 * g1 - d2) - sqrt(max(g0 * g0 - d2, 0.0)); aur += vec3(0.3, 1.0, 0.42) * len * (hit ? 1.0 : 2.0) * uSky.w; } }
+      if (d2 < g1 * g1) { float len = sqrt(g1 * g1 - d2) - sqrt(max(g0 * g0 - d2, 0.0)); aur += vec3(0.3, 1.0, 0.42) * len * (hit ? 1.0 : 2.0) * uSky.w * 1.4; }
+      // Onun üstünde çok daha soluk, kalın kızıl katman (250 km).
+      float h0 = 1.0 + 24.0 * uAtmo.x, h1 = h0 + 9.0 * uAtmo.x;
+      if (d2 < h1 * h1) { float len = sqrt(h1 * h1 - d2) - sqrt(max(h0 * h0 - d2, 0.0)); aur += vec3(1.0, 0.16, 0.1) * len * (hit ? 1.0 : 2.0) * uSky.w * 0.11; } }
 #endif
     float cover = hit ? aG : 0.0;
     col += T * (ins + aur + tr * (cl.rgb + (1.0 - cl.a) * Lg * cover));
@@ -896,20 +1034,28 @@ void main() {
     bg += uSunCol * uSky.y * rstep(0.00465 - pixA, 0.00465 + pixA, ang) * (0.55 + 0.45 * sqrt(max(1.0 - ang * ang / 2.2e-5, 0.0)));
     col += T * bg;
   }
-  // Mercek: güneşin çevresinde hale, yatay anamorfik çizgi, birkaç hayalet. Güneşin görünürlüğü ve rengi JS'te hesaplanır.
+  // Mercek: güneşin çevresinde hale ve perde ışıması (merceğin içinde saçılan ışık bütün kadrajı hafifçe aydınlatır), altı bıçaklı
+  // diyaframın kırınım yıldızı (altı kol; kollar uzadıkça incelir, uçları renklere ayrılır), birkaç hayalet. Güneşin görünürlüğü ve
+  // rengi JS'te hesaplanır; parlama pozlamayla çarpılır: geceye uyum sağlamış kamerada gün doğumu bir an her şeyi kaplar.
   if (uSunScr.z > 0.0 && uSky.z > 0.0) {
     vec2 q = (gl_FragCoord.xy / uRes * 2.0 - 1.0) * vec2(uView.y, 1.0), dv = q - uSunScr.xy; float r = length(dv);
-    float glare = 0.045 / (1.0 + r * r * 1400.0) + 0.011 / (1.0 + r * r * 22.0) + 0.0022 / (1.0 + r * r * 1.4);
-    float streak = exp(-abs(dv.y) * 150.0) / (1.0 + dv.x * dv.x * 2.2) * 0.04 + exp(-abs(dv.y) * 34.0) / (1.0 + dv.x * dv.x * 9.0) * 0.012;
-    vec3 fl = vec3(1.0, 0.94, 0.86) * glare + vec3(0.42, 0.62, 1.0) * streak;
+    float glare = 0.5 / (1.0 + r * r * 5200.0) + 0.045 / (1.0 + r * r * 90.0) + 0.0048 / (1.0 + r * r * 2.2);
+    vec3 fl = vec3(1.0, 0.94, 0.86) * glare;
+    for (int k = 0; k < 3; k++) {
+      float an = 0.26 + float(k) * 1.0471976; vec2 dr = vec2(cos(an), sin(an)); float par = dot(dv, dr), per = abs(dv.x * dr.y - dv.y * dr.x), ap = abs(par);
+      float sp = exp(-per * (900.0 / (1.0 + ap * 9.0))) / (1.0 + par * par * 26.0) * rstep(0.5, 1.6, ap);
+      fl += mix(vec3(1.0, 0.95, 0.88), vec3(0.6 + 0.4 * cos(ap * 40.0), 0.6 + 0.4 * cos(ap * 40.0 + 2.1), 0.6 + 0.4 * cos(ap * 40.0 + 4.2)), smoothstep(0.1, 0.7, ap) * 0.6) * sp * 0.11;
+    }
     for (int k = 0; k < 4; k++) {
       float gk = k == 0 ? -0.38 : (k == 1 ? -0.72 : (k == 2 ? -1.25 : 0.45)), sz = k == 0 ? 0.05 : (k == 1 ? 0.11 : (k == 2 ? 0.2 : 0.03));
       float rr = length(q - uSunScr.xy * gk) / sz;
-      fl += (k == 1 ? vec3(0.3, 0.9, 0.6) : (k == 2 ? vec3(0.5, 0.4, 1.0) : vec3(1.0, 0.6, 0.3))) * (rstep(0.3, 1.0, rr) * (0.4 + 0.6 * smoothstep(0.0, 0.8, rr))) * 0.00035;
+      fl += (k == 1 ? vec3(0.3, 0.9, 0.6) : (k == 2 ? vec3(0.5, 0.4, 1.0) : vec3(1.0, 0.6, 0.3))) * (rstep(0.3, 1.0, rr) * (0.4 + 0.6 * smoothstep(0.0, 0.8, rr))) * 0.0016;
     }
     col += uSunVis * fl * uSky.z * uSunScr.z;
   }
-  gl_FragColor = vec4(col * uView.z, 1.0 - dot(T, vec3(1.0 / 3.0)));
+  // Parlak gökyüzünün (alacakaranlık kuşağı, kutup ışığı, parlama) arkasındaki yıldız seçilmez: örtü, geçirgenliğe ek olarak parlaklıkla da kapanır.
+  float veil = clamp(dot(col, vec3(0.3, 0.5, 0.2)) * uView.z * 2.2 - 0.06, 0.0, 1.0);
+  gl_FragColor = vec4(col * uView.z, 1.0 - dot(T, vec3(1.0 / 3.0)) * sq(1.0 - veil));
 }`;
 
 const STAR_VERT = /* glsl */ `
@@ -934,7 +1080,7 @@ void main() { vec2 d = (gl_PointCoord - 0.5) * vSig.y; gl_FragColor = vec4(vCol 
 export function createPlanet({
   renderer, width = 1920, height = 1080, scene = new THREE.Scene(), seed = 1, type = 'terran', quality = 'auto', radius = 1, position = [0, 0, 0],
   axis = null, tilt = 23.4, day = 240, spin = 0, sun = [1, 0.25, 0.3], sunColor = '#fff6ea', sunPower = 1,
-  stars = {}, flare = 1, airglow = 1, night = 1, relief = 1, recipe: given = null, ...world
+  stars = {}, flare = 1, airglow = 1, night = 1, lightning = 1, relief = 1, recipe: given = null, ...world
 } = {}) {
   if (!renderer) throw new Error('Planet: "renderer" is required');
   const Q = planetQuality(renderer, quality), R = given ?? planetRecipe({ seed, type, ...world }), gas = R.type === 'gas', A = R.atmosphere;
@@ -960,6 +1106,7 @@ export function createPlanet({
   const tSurf = bake(Q.cube, THREE.HalfFloatType, SURFACE_BAKE, {
     uTerr: { value: new THREE.Vector4(T.freq, T.warp, T.gain, T.mountains) }, uClim: { value: new THREE.Vector4(T.sea, R.climate.temperature, R.climate.moisture, R.cities > 0 ? 1 : 0) }, uOff: { value: V3(T.offset) }, ...stormU,
   }, { OCT, NS, ...(gas ? { GAS: 1 } : {}) });
+  const tSurf2 = gas ? tSurf : bake(Q.cube, THREE.UnsignedByteType, SURFACE2_BAKE, { tSurf: { value: tSurf }, uTerr: { value: new THREE.Vector4(T.freq, T.warp, T.gain, T.mountains) }, uClim: { value: new THREE.Vector4(T.sea, R.climate.temperature, R.climate.moisture, R.cities > 0 ? 1 : 0) }, uOff: { value: V3(T.offset) }, uTexel: { value: (Math.PI / 2) / Q.cube * T.freq } });
   const hasClouds = !gas && R.clouds.cover > 0;
   const tCloud = hasClouds ? bake(Q.cube, THREE.UnsignedByteType, CLOUD_BAKE, { tSurf: { value: tSurf }, uOff: { value: V3(R.clouds.offset) }, uCov: { value: new THREE.Vector4(R.clouds.cover, R.clouds.cirrus, T.land, 0) }, ...stormU }, { NS }) : tSurf;
   const tMoons = R.moons.map((m) => { const r = mulberry32(m.seed); return bake(Q.moon, THREE.HalfFloatType, MOON_BAKE, { uOff: { value: new THREE.Vector3(r() * 40, r() * 40, r() * 40) } }); });
@@ -970,31 +1117,31 @@ export function createPlanet({
   const HR = A ? HR0 * A.height : HR0, HM = A ? HM0 * A.height : HM0, CH = R.clouds.height;
   const sunCol = new THREE.Color(sunColor).multiplyScalar(sunPower);
   const skyAmb = A ? [0, 1, 2].map((i) => 0.42 * A.rayleigh[i] + 0.18 * A.mie * A.mieColor[i]) : [0, 0, 0];
-  const AUR0 = 0.0155, AUR1 = 0.047;
+  const AUR0 = 0.0155, AUR1 = 0.047, milky = 0.0035 * (stars === false ? 0 : stars.milkyWay ?? 1);
   const U = {
     uInvProj: { value: new THREE.Matrix4() }, uCamWorld: { value: new THREE.Matrix4() },
     uCam: { value: new THREE.Vector3(0, 0, 3) }, uSun: { value: new THREE.Vector3(1, 0, 0) }, uSunCol: { value: new THREE.Vector3(sunCol.r, sunCol.g, sunCol.b) }, uAxis: { value: new THREE.Vector3(0, 1, 0) },
     uRot: { value: new THREE.Matrix3() }, uMag: { value: new THREE.Matrix3() }, uGal: { value: new THREE.Matrix3() },
     uView: { value: new THREE.Vector4(0.001, width / height, 1, 0) }, uRes: { value: new THREE.Vector2(width, height) },
-    tSurf: { value: tSurf }, tCloud: { value: tCloud }, tNoise: { value: tNoise }, tRing: { value: tRing }, tBands: { value: tBands }, tMoon0: { value: tMoons[0] ?? tSurf }, tMoon1: { value: tMoons[1] ?? tMoons[0] ?? tSurf },
+    tSurf: { value: tSurf }, tSurf2: { value: tSurf2 }, tCloud: { value: tCloud }, tNoise: { value: tNoise }, tRing: { value: tRing }, tBands: { value: tBands }, tMoon0: { value: tMoons[0] ?? tSurf }, tMoon1: { value: tMoons[1] ?? tMoons[0] ?? tSurf },
     uPal: { value: PAL_KEYS.map((k) => V3(R.palette[k])) },
     uTauR: { value: V3(A ? A.rayleigh : [0, 0, 0]) }, uTauO: { value: V3(A ? A.ozone : [0, 0, 0]) }, uTauMs: { value: V3(A ? A.mieColor.map((c) => c * A.mie) : [0, 0, 0]) }, uTauMe: { value: A ? A.mie * 1.1 : 0 },
     uAtmo: { value: new THREE.Vector4(HR, HM, 1 + 9 * HR, A ? A.mieG : 0.76) },
-    uNight: { value: new THREE.Vector3(0.0012, 0.0016, 0.0026).multiplyScalar(night) }, uCityCol: { value: new THREE.Vector3(1, 0.62, 0.27) }, uSkyAmb: { value: V3(skyAmb) },
-    uTerr: { value: new THREE.Vector4(T.freq * Math.pow(2.02, OCT), 0.5 * Math.pow(T.gain, OCT), T.gain, 0.006 * relief) },
+    uNight: { value: new THREE.Vector3(0.0019, 0.0026, 0.0042).multiplyScalar(night) }, uCityCol: { value: new THREE.Vector3(1, 0.62, 0.27) }, uSkyAmb: { value: V3(skyAmb) },
+    uTerr: { value: new THREE.Vector4(T.freq * Math.pow(2.02, OCT), 0.5 * Math.pow(T.gain, OCT), T.gain, 0.011 * relief) },
     uClim: { value: new THREE.Vector4(R.climate.snow, R.climate.lapse, 0.02, (Math.PI / 2) / Q.cube) }, uOff: { value: V3(T.offset) },
-    uCloud: { value: new THREE.Vector4(1 + 0.0004 * CH, 1 + 0.0026 * CH, 7 * R.clouds.density, 0.7) },
+    uCloud: { value: new THREE.Vector4(1 + 0.0004 * CH, 1 + 0.0026 * CH, 24 * R.clouds.density, 0.7) },
     uCloudB: { value: new THREE.Vector4(0, R.clouds.shear, 1 + 0.0032 * CH, R.clouds.cirrus) },
     uCity: { value: new THREE.Vector4(1.6 * R.cities, 85, 0, 0) },
     uAur: { value: new THREE.Vector4(1 + AUR0, 1 + AUR1, Math.cos(21 * RAD), 0.03) }, uAurB: { value: new THREE.Vector4(R.aurora * 0.06, 0, 0, 0) },
     uMoon: { value: [new THREE.Vector4(0, 0, 1e6, 0.1), new THREE.Vector4(0, 0, 1e6, 0.1)] }, uMoonRot: { value: [new THREE.Matrix3(), new THREE.Matrix3()] },
     uMoonCol: { value: [0, 1].map((i) => { const m = R.moons[i], c = m ? lin(m.color) : [0, 0, 0]; return new THREE.Vector4(c[0] * 0.42, c[1] * 0.42, c[2] * 0.42, 1.1 * (m?.relief ?? 1)); }) },
     uRing: { value: new THREE.Vector4(R.rings?.inner ?? 2, R.rings?.outer ?? 3, 2.2 * (R.rings?.opacity ?? 1), 0.9 * (R.rings?.brightness ?? 1)) },
-    uSky: { value: new THREE.Vector4(0.0035 * (stars === false ? 0 : stars.milkyWay ?? 1), 60, flare, 0.02 * airglow) },
+    uSky: { value: new THREE.Vector4(milky, 60, flare, 0.02 * airglow) },
     uSunScr: { value: new THREE.Vector3() }, uSunVis: { value: new THREE.Vector3(1, 1, 1) },
-    uGas: { value: new THREE.Vector4(0, 0.85, 0, 0) }, uSpot: { value: V3(hueShift(lin(['#b5482c', '#c9a15a', '#e8eef8', '#f2fbfb'][Math.floor(R.gas.hue * 4) % 4]), R.hue)) },
+    uNoiseMean: { value: new THREE.Vector4(...tNoise.userData.mean) }, uSil: { value: gas ? 0 : 0.0022 * relief }, uLightning: { value: 0.22 * lightning }, uGas: { value: new THREE.Vector4(0, 0.85, 0, 0) }, uSpot: { value: V3(hueShift(lin(['#b5482c', '#c9a15a', '#e8eef8', '#f2fbfb'][Math.floor(R.gas.hue * 4) % 4]), R.hue)) },
   };
-  const defines = { ATMO_STEPS: Q.atmo, CLOUD_STEPS: Math.max(1, Q.clouds), AURORA_SHEETS: Q.aurora, DETAIL: Q.detail, MILKY: Q.milky, MOONS: R.moons.length, NOISE_SIZE: `${Q.noise}.0`, MOON_SIZE: `${Q.moon}.0` };
+  const defines = { ATMO_STEPS: Q.atmo, CLOUD_STEPS: Math.max(1, Q.clouds), AURORA_SHEETS: Q.aurora, AURORA_STEPS: 12 + 12 * Q.aurora, DETAIL: Q.detail, MILKY: Q.milky, MOONS: R.moons.length, NOISE_SIZE: `${Q.noise}.0`, MOON_SIZE: `${Q.moon}.0` };
   if (A) defines.ATMO = 1; if (hasClouds) defines.CLOUDS = 1; if (R.rings) defines.RINGS = 1; if (gas) defines.GAS = 1; if (R.aurora > 0 && Q.aurora > 0) defines.AURORA = 1;
   const material = new THREE.ShaderMaterial({ vertexShader: FRAME_VERT, fragmentShader: FRAME_FRAG, uniforms: U, defines, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor });
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
@@ -1043,7 +1190,7 @@ export function createPlanet({
    * Ölçülen ışığa göre pozlama. Kadrajdaki ışınlar gezegenin gündüz yüzüne, gece yüzüne ya da boşluğa düşer; ortalama parlaklıktan
    * pozlama çıkar. Saf: yalnızca kameraya ve güneşe bakar. Zaman içinde yumuşatmak için birkaç anın ortalamasını alın.
    */
-  const exposure = (camera, { key = 0.23, min = 0.75, max = 16, sun: sunOpt = null } = {}) => {
+  const exposure = (camera, { key = 0.23, min = 0.75, max = 16, sun: sunOpt = null, sunWeight = 0.06 } = {}) => {
     const s = sunOpt ? tmp3.set(sunOpt[0], sunOpt[1], sunOpt[2]).normalize().clone() : sunDir;
     camera.updateMatrixWorld(); camera.updateProjectionMatrix?.();
     const o = camP.copy(camera.position).sub(center).divideScalar(radius).clone();
@@ -1058,13 +1205,13 @@ export function createPlanet({
     }
     // Kadrajdaki (ya da hemen dışındaki) güneş: parlaması ölçümü doldurur.
     const v = sunVisibility(camera, sunOpt), fwd = tmp.set(0, 0, -1).transformDirection(camera.matrixWorld).dot(s);
-    const L = Math.max(sum / wsum, 0.62 * peak) + 0.9 * (v[0] + v[1] + v[2]) / 3 * sstep(0.55, 0.95, fwd);
+    const L = Math.max(sum / wsum, 0.62 * peak) + sunWeight * (v[0] + v[1] + v[2]) / 3 * sstep(0.55, 0.95, fwd);
     return clamp(key / (L + key / max), min, max);
   };
 
   const proj = new THREE.Vector3();
   /** Her karede, kamerayı yerleştirdikten sonra. Seçenekler: sun (yön), rotation (rad), exposure, cloudTime, auroraTime, moons ([[x, y, z]]), flare. */
-  function update(time, camera, { sun: sunOpt = null, rotation = null, exposure: exp = 1, cloudTime = time, auroraTime = time, moons = null, flare: fl = flare, zonal = time } = {}) {
+  function update(time, camera, { sun: sunOpt = null, rotation = null, exposure: exp = 1, cloudTime = time, auroraTime = time, moons = null, flare: fl = flare, zonal = time, stars: starGain = 1, cities: cityGain = 1 } = {}) {
     if (sunOpt) sunDir.set(sunOpt[0], sunOpt[1], sunOpt[2]).normalize();
     camera.updateMatrixWorld(); camera.updateProjectionMatrix?.();
     U.uInvProj.value.copy(camera.projectionMatrixInverse); U.uCamWorld.value.copy(camera.matrixWorld);
@@ -1090,7 +1237,8 @@ export function createPlanet({
       U.uSunScr.value.set(sx, sy, k * k * (3 - 2 * k)); } else U.uSunScr.value.set(0, 0, 0);
     const vis = sunVisibility(camera); U.uSunVis.value.set(vis[0] * sunCol.r, vis[1] * sunCol.g, vis[2] * sunCol.b);
     U.uSky.value.z = fl;
-    if (points) points.material.uniforms.uStar.value.set(height / 1080, (stars.brightness ?? 1) * 0.04 * exp, 0, 0);
+    if (points) points.material.uniforms.uStar.value.set(height / 1080, (stars.brightness ?? 1) * 0.04 * exp * starGain, 0, 0);
+    U.uSky.value.x = milky * starGain; U.uCity.value.x = 1.6 * R.cities * cityGain;
   }
 
   /** Gezegen üzerindeki bir yerin dünya konumu: enlem ve boylam (derece), yükseklik (gezegen yarıçapı), o andaki dönüşle. */

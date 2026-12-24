@@ -53,6 +53,15 @@ const STAGE_GRADES = {
   rich: { contrast: 1.15, saturation: 1.14, shadows: '#f1f0ff', highlights: '#fff8ee' },
   mono: { contrast: 1.14, saturation: 0 },
 };
+// Aydınlık düzen (high-key): three.js ortamında "siyah ışık" olmaz, ama gücü sıfır bir softbox ortam küpünde fonu örten siyah bir
+// karttır. Yanlardaki iki kart camın ve beyaz ürünün kenarına koyu bir çizgi düşürür (koyu alan kenar aydınlatması): ürün beyaz fonda erimez.
+const HIGH_KEY = { room: 0.1, lights: [
+  { at: [-36, 48], dist: 1.6, size: [1.7, 1.7], power: 4.6, color: '#ffffff', soft: 0.5 },
+  { at: [52, 26], dist: 1.8, size: [1.4, 1.7], power: 2.2, color: '#f4f8ff', soft: 0.5 },
+  { at: [0, 88], dist: 1.4, size: [2.0, 2.0], power: 3.6, color: '#ffffff', soft: 0.5 },
+  { at: [-97, 6], dist: 1.0, size: [0.7, 2.6], power: 0, soft: 0.01 },
+  { at: [97, 6], dist: 1.0, size: [0.7, 2.6], power: 0, soft: 0.01 },
+] };
 const GRADE_KEYS = ['exposure', 'contrast', 'saturation', 'shadows', 'highlights', 'lift'];
 /** "stage" alanını denetler ve tamamlar: true | düzen adı | { rig, floor, backdrop, glow, dof, grade, dust, quality }. */
 function checkStage(v) {
@@ -92,7 +101,7 @@ function stageLayout(type, a, callout) {
   if (type === 'reveal') return { product: { sx: 0, sy: tall ? -0.12 : -0.16, size: tall ? 0.5 : 0.52 }, col: top(tall ? 0.8 : 0.86) };
   if (type === 'hero') return { product: { sx: 0, sy: tall ? -0.16 : -0.24, size: tall ? 0.5 : 0.48 }, col: top(tall ? 0.8 : 0.88) };
   if (type === 'detail') return { product: { sx: 0, sy: tall ? -0.2 : -0.24, size: tall ? 0.54 : 0.56 }, col: top(tall ? 0.8 : 0.86) };
-  if (type === 'splash') return { product: { sx: 0.12 * a, sy: tall ? -0.4 : -0.44, size: tall ? 0.2 : 0.28 }, col: top(tall ? 0.8 : 0.86) };
+  if (type === 'splash') return { product: { sx: 0.04 * a, sy: tall ? -0.3 : -0.4, size: tall ? 0.36 : 0.34 }, col: top(tall ? 0.8 : 0.86) };
   return { product: { sx: callout ? -0.2 * a : 0, sy: tall ? -0.24 : -0.32, size: tall ? 0.44 : 0.4 }, col: top(tall ? 0.82 : 0.88) };
 }
 // Süs şekilleri: aile → geometri adları, yüzey → malzeme ayarları. Bilinmeyen ad derlemede hata verir.
@@ -362,14 +371,16 @@ export function promo(spec) {
     if (!PRODUCT_KINDS.includes(kind)) throw new Error(`${at}: unknown product kind "${kind}" (known: ${PRODUCT_KINDS.join(', ')})`);
     if (kind === 'video' && p.video == null) throw new Error(`${at}: a "video" product needs "video": a file in films/assets/`);
     if (kind === 'model' && (typeof p.url !== 'string' || !p.url.trim())) throw new Error(`${at}: a "model" product needs "url": the address of a .glb or .gltf file, like "/models/shoe.glb" (a file in public/models/), got ${JSON.stringify(p.url)}`);
-    for (const k of ['color', 'accent', 'ink', 'liquid']) checkColor(p[k], at, k, true);
+    for (const k of ['color', 'accent', 'ink', 'liquid', 'shade']) checkColor(p[k], at, k, true);
     if (typeof p.glow !== 'boolean') checkColor(p.glow, at, 'glow', true);
     // Gerçek malzemeli ürünlerin seçenekleri: cam rengi, kapak metali, buğu, kabarcık, buz, doluluk.
     if (typeof p.glass !== 'boolean') checkColor(p.glass, at, 'glass', true);
     if (p.cap != null && !(p.cap in CAP_METALS)) { try { checkColor(p.cap, at, 'cap', true); } catch { throw new Error(`${at}: "cap" must be a metal (${Object.keys(CAP_METALS).join(', ')}) or a colour like "#d8c08a", got ${JSON.stringify(p.cap)}`); } }
-    for (const k of ['condensation', 'bubbles']) if (p[k] != null && typeof p[k] !== 'boolean') throw new Error(`${at}: "${k}" must be true or false, got ${JSON.stringify(p[k])}`);
+    for (const k of ['condensation', 'bubbles', 'steam']) if (p[k] != null && typeof p[k] !== 'boolean') throw new Error(`${at}: "${k}" must be true or false, got ${JSON.stringify(p[k])}`);
     if (p.ice != null && typeof p.ice !== 'boolean' && !(Number.isInteger(p.ice) && p.ice >= 0 && p.ice <= 5)) throw new Error(`${at}: "ice" must be true, false or a number of cubes from 0 to 5, got ${JSON.stringify(p.ice)}`);
     if (p.fill != null && !(typeof p.fill === 'number' && p.fill >= 0 && p.fill <= 1)) throw new Error(`${at}: "fill" must be a number from 0 (empty) to 1 (full), got ${JSON.stringify(p.fill)}`);
+    // twist: rujun ne kadar çıktığı · open: kulaklık kutusunun kapağı
+    for (const [k, lo, hi] of [['twist', 'in', 'fully out'], ['open', 'closed', 'wide open']]) if (p[k] != null && !(typeof p[k] === 'number' && p[k] >= 0 && p[k] <= 1)) throw new Error(`${at}: "${k}" must be a number from 0 (${lo}) to 1 (${hi}), got ${JSON.stringify(p[k])}`);
     if (p.video != null) fileOf(p.video, at, 'video');
     if (p.image != null) fileOf(p.image, at, 'image');
     if (p.screens != null && !Array.isArray(p.screens)) throw new Error(`${at}: "screens" must be a list`);
@@ -1129,7 +1140,8 @@ export function promo(spec) {
         ring.renderOrder = 995;
         const line = flat(1, 0.006, C.text, 996);
         line.geometry.translate(0.5, 0, 0);
-        const label = buttonMesh(String(b.callout), 0.04 * K, C.text, ink, 'center'); // her tasarımda okunaklı kalsın diye hep Inter
+        // Klasik reklamda her tasarımda okunaklı kalsın diye hep Inter; ışık sahnesinde markanın yazı karakteri.
+        const label = ST && face ? buttonMesh(String(b.callout), 0.04 * K, C.text, ink, 'center', face.display.family, face.display.weight) : buttonMesh(String(b.callout), 0.04 * K, C.text, ink, 'center');
         label.renderOrder = 999;
         g.add(ring, line, disc(0.017, C.text, 997), disc(0.011, C.accent, 998), label);
         overlay.add(g, null);
@@ -1398,10 +1410,10 @@ export function promo(spec) {
       const stageFilm = () => {
         const R = product.real, H = R.height, big = Math.max(H, R.width), tanH = Math.tan(THREE.MathUtils.degToRad(FOV / 2)), RAD = Math.PI / 180, dark = ST.rig !== 'bright', tall = aspect < 0.9;
         const stage = new Stage({ renderer, width, height, bloom: { strength: 0.2, radius: 0.7, threshold: 1.0 } });
-        const lens = lensBlur(stage, { taps: Q.name === 'draft' ? 32 : 96 }), grade = filmGrade(stage, ST.grade), exposure = (ST.grade.exposure ?? 1) * (ST.rig === 'bright' ? 0.7 : 1); // aydınlık düzende açık renkli ürün yanmasın
-        const glowPower = (ST.glow.power ?? 1) * (dark ? 0.62 : 0.3), glowSize = [tall ? 5.6 : 8.5, tall ? 3.4 : 4.6];
+        const lens = lensBlur(stage, { taps: Q.name === 'draft' ? 32 : 96 }), grade = filmGrade(stage, { rolloff: dark ? [0.8, 2.1] : [1.1, 2.6], ...ST.grade }), hard = ST.rig === 'strips', exposure = (ST.grade.exposure ?? 1) * (hard ? 0.74 : dark ? 1 : 0.8), BL = hard ? 0.3 : dark ? 1 : 0.15; // aydınlık düzende parlama (bloom) beyaz ürünü fona eritir // aydınlık düzende açık renkli ürün yanmasın
+        const glowPower = (ST.glow.power ?? 1) * (hard ? 0.5 : dark ? 0.62 : 0.12), glowSize = [tall ? 5.6 : 8.5, tall ? 3.4 : 4.6];
         const studio = createLightStage({
-          renderer, width, height, scene, rig: ST.rig, quality: Q, floor: { kind: ST.floor, puddle: 0.46, ...(dark ? {} : { color: back[1], reflect: 0.12 }) },
+          renderer, width, height, scene, rig: dark ? ST.rig : HIGH_KEY, quality: Q, floor: { kind: ST.floor, puddle: 0.46, ...(dark ? {} : ST.floor === 'seamless' ? { color: back[1], reflect: 1, rough: 0.5, f0: 0.04, fade: [big * 4, big * 16] } : { color: back[1], reflect: 0.5 }) },
           backdrop: { top: back[0], horizon: back[1], glow: ST.glow.color ?? C.glow ?? mix(C.accent, '#ffffff', 0.25), glowPower }, shadow: { size: Math.max(0.16, big * 1.6), height: Math.min(0.06, H * 0.6) },
         });
         const V = (a) => new THREE.Vector3(a[0], a[1], a[2]), whole = V([0, H / 2, 0]), front = V([0, H * 0.52, R.depth / 2]);
@@ -1410,7 +1422,7 @@ export function promo(spec) {
         let turn = 0;
         const shots = blocks.map((b) => {
           const P = b.layout.product, size = Math.min(P.size, ((aspect > 1.25 ? 0.33 : 0.84) * aspect * H) / R.width); // enli ürün kendi sütununa sığsın
-          const base = { b, sx: P.sx, sy: P.sy, c: whole, h: H, f0: front, f1: front, near: [1, 1], range: H * 1.3, blur: 5, exp: [1, 1], glow: [1, 1], env: [0, 0], whole: true };
+          const base = { b, sx: P.sx, sy: P.sy, c: whole, h: H, f0: front, f1: front, near: [1, 1], range: H * 1.3, blur: 5, exp: [1, 1], glow: [1, 1], env: [0, 0], bloom: 0.13, whole: true };
           if (b.type === 'reveal') return { ...base, az: [-26, -12], el: [2.5, 3], size: [size * 0.9, size], env: [70, 8], exp: [0.03, 1], glow: [0, 1], strip: [112, 8, 3.2] };
           if (b.type === 'hero') return { ...base, az: [-12, 2], el: [3, 3.4], size: [size * 0.97, size], env: [8, -10] };
           if (b.type === 'cta') return { ...base, az: [8, -5], el: [3.5, 3], size: [size, size * 1.03], env: [-14, 6] };
@@ -1420,7 +1432,7 @@ export function promo(spec) {
           if (b.type === 'detail') {
             // Makro: kadraj ürünün bir yerini doldurur; odak "from" yerinden (yoksa öndeki boşluktan) oraya kayar, şerit ışık üstünden geçer.
             const part = R.parts[b.part], from = b.from ? R.parts[b.from] : null, c = V(part.at), s = turn++ % 2 ? -1 : 1;
-            return { ...base, c, h: part.r * 2, az: [part.az - 5 * s, part.az + 5 * s], el: [part.el + 1, part.el], size: [P.size * 0.94, P.size], f0: from ? V(from.at) : c, f1: c, near: from ? [1, 1] : [0.78, 1], range: part.r * 2.4, blur: 16, env: [-16 * s, 14 * s], exp: part.el > 12 ? [0.4, 0.4] : [0.82, 0.82], whole: false, rack: true, strip: [part.az + 70 * s, part.az - 30 * s, part.el > 12 ? 0.15 : 0.8] };
+            return { ...base, c, h: part.r * 2, az: [part.az - 5 * s, part.az + 5 * s], el: [part.el + 1, part.el], size: [P.size * 0.94, P.size], f0: from ? V(from.at) : c, f1: c, near: from ? [1, 1] : [0.78, 1], range: part.r * 2.4, blur: 16, env: [-16 * s, 14 * s], exp: Array(2).fill(dark ? part.exp ?? (part.el > 12 ? 0.4 : 0.82) : 0.9), bloom: part.el > 12 || part.exp < 0.6 ? 0.04 : 0.08, whole: false, rack: true, strip: [part.az + 70 * s, part.az - 30 * s, part.strip ?? (part.el > 12 ? 0.15 : 0.8)] };
           }
           // Damla: zemin hizasında, kamera tacın çevresinde döner; ürün arkada bulanık kalır.
           const c = SP.clone().setY(0.008);
@@ -1428,7 +1440,7 @@ export function promo(spec) {
         });
         const poseOf = (S, time) => {
           const u = clamp((time - S.b.t0) / (S.b.t1 - S.b.t0)), k = 1 - (1 - u) ** 1.5, rk = S.rack ? io((u - 0.1) / 0.5) : k, L = (p, q = k) => lerp(p[0], p[1], q);
-          return { c: S.c, f: S.f0.clone().lerp(S.f1, rk), near: L(S.near, rk), h: S.h, size: L(S.size), sx: S.sx, sy: S.sy, az: L(S.az), el: L(S.el), env: L(S.env), range: S.range, blur: S.blur, exp: L(S.exp, smoothstep(0.05, 0.8, u)), glow: L(S.glow, smoothstep(0.15, 0.9, u)) };
+          return { c: S.c, f: S.f0.clone().lerp(S.f1, rk), near: L(S.near, rk), h: S.h, size: L(S.size), sx: S.sx, sy: S.sy, az: L(S.az), el: L(S.el), env: L(S.env), range: S.range, blur: S.blur, exp: L(S.exp, smoothstep(0.05, 0.8, u)), glow: L(S.glow, smoothstep(0.15, 0.9, u)), bloom: S.bloom };
         };
         const blend = (A, B, k) => { const o = {}; for (const key in B) o[key] = B[key].isVector3 ? A[key].clone().lerp(B[key], k) : lerp(A[key], B[key], k); return o; };
         // Kesmeler: ürünün tamamını gösteren iki çekim arasında kamera kayar; öteki sınırlar kesmedir (çevresinde kısa bir kararma).
@@ -1451,7 +1463,7 @@ export function promo(spec) {
         const caustic = R.liquid && HEX.test(R.liquid) ? { at: [0.002, R.depth / 2 + 0.016], radius: big * 0.3, power: 0.03, color: R.liquid } : null;
         // Etiketin hedefi: ürünün adlandırılmış bir yeri ya da ön yüzünde [x, y].
         const spot = (it) => {
-          const at = it.b.at, p = typeof at === 'string' ? R.parts[at].at : [(at[0] - 0.5) * R.width, (1 - at[1]) * R.height, R.depth / 2];
+          const at = it.b.at, P = typeof at === 'string' ? R.parts[at] : null, p = P ? (P.pin != null ? [P.at[0] + it.side * P.pin, P.at[1], 0] : P.at) : [(at[0] - 0.5) * R.width, (1 - at[1]) * R.height, R.depth / 2];
           const q = new THREE.Vector3(p[0], p[1], p[2]).project(camera), e = new THREE.Vector3(it.side * (R.width / 2 + big * 0.03), p[1], 0).project(camera);
           return [q.x * aspect, q.y, e.x * aspect];
         };
@@ -1485,6 +1497,7 @@ export function promo(spec) {
           motes?.update(time, camera, { focus, range: p.range * 1.5, bokeh: p.blur * ST.dof, gain: 0.7 * p.exp });
           studio.update(camera, { time, envRotation: p.env, glow: { at: [180 + p.az, 1.8], size: glowSize, power: glowPower * p.glow }, ripples: S.splash && tau > 0 && tau < 0.19 ? [splash.ripple(tau, 1.1)] : [], ...(caustic ? { caustic } : {}) });
           grade.set({ exposure: exposure * p.exp });
+          stage.fx.bloom = p.bloom * BL;
           animate(time, frame, b, spot);
         };
         stage.add({ scene, camera, update }, { from: 0, duration: durationInFrames });
@@ -1494,7 +1507,7 @@ export function promo(spec) {
             const f = ctx.frame;
             let cut = 1;
             for (const c of cuts) cut *= 0.3 + 0.7 * smoothstep(0, 3, Math.abs(f - c + 0.5));
-            stage.fx.aberration = 0.0005; stage.fx.vignette = 0.55; stage.fx.grain = 0.012; stage.fx.bloom = 0.13; stage.fx.flash = 0;
+            stage.fx.aberration = 0.0005; stage.fx.vignette = 0.55; stage.fx.grain = 0.012; stage.fx.flash = 0;
             stage.fx.fade = Math.min(1, f / (fps * 0.4)) * clamp((durationInFrames - 1 - f) / (fps * 0.5)) * cut;
             stage.render(ctx);
           },

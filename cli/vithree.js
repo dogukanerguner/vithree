@@ -244,11 +244,11 @@ async function audioCommand(ids, opt) {
         const c = compositions[id];
         if (!c) return { missing: Object.keys(compositions) };
         if (!c.audio) return { silent: true };
-        const { buffer } = await renderAudio(c, stem ? { stem, raw: true } : {});
+        const { buffer, mastering } = await renderAudio(c, stem ? { stem, raw: true } : {});
         const bytes = new Uint8Array(encodeWav(buffer));
         let bin = '';
         for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-        return { wav: btoa(bin), bpm: c.bpm ?? null, fps: c.fps, frames: c.durationInFrames, peak: c.peak ?? 0.89 };
+        return { wav: btoa(bin), bpm: c.bpm ?? null, fps: c.fps, frames: c.durationInFrames, mastering };
       }, id, stem);
       if (r.missing) { bad = `No such composition: ${id} (available: ${r.missing.join(', ')})`; break; }
       if (r.silent) { console.log(`${id}: no audio`); break; }
@@ -263,7 +263,7 @@ async function audioCommand(ids, opt) {
       if (!ff) writeFileSync(out, wav);
       rmSync(tmp, { force: true });
       if (ff && ff.status !== 0) { bad = `ffmpeg failed: ${ff.stderr}`; break; }
-      console.log(`${out}  (${(r.frames / r.fps).toFixed(2)} s${r.bpm ? ` · ${r.bpm} BPM` : ''}${stem ? ` · ${stem} stem, raw` : filter.length ? ` · ${filter[1].split(',')[0].replace('volume=', 'gain ')}` : ' · engine output'})`);
+      console.log(`${out}  (${(r.frames / r.fps).toFixed(2)} s${r.bpm ? ` · ${r.bpm} BPM` : ''}${stem ? ` · ${stem} stem, raw` : `${r.mastering?.reduced ? ` · peaks limited ${r.mastering.reduced.toFixed(1)} dB` : ''}${filter.length ? ` · ${filter[1].split(',')[0].replace('volume=', 'gain ')}` : ' · engine output'}`})`);
     }
   } finally { await browser.close(); await server.close(); }
   if (bad) { console.error(`✖ ${bad}`); process.exit(1); }

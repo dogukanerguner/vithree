@@ -9,6 +9,6 @@ export * from './voice.js';
 export * from './actor.js';
 export * from './overlay.js';
 export * from './sky.js';
-export { renderAudio, encodeWav, loadAudio, BAND_COUNT } from './audio.js';
+export { renderAudio, encodeWav, loadAudio, loudness, BAND_COUNT } from './audio.js';
 export * from './model.js';
 export * from './clip.js';

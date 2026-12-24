@@ -315,7 +315,13 @@
             "model",
             "perfume",
             "tumbler",
-            "jar"
+            "jar",
+            "flacon",
+            "lipstick",
+            "serum",
+            "wine",
+            "coffee",
+            "earbuds"
           ],
           "description": "Default: video when `video` is given, image when `image` is given, else can."
         },
@@ -455,6 +461,10 @@
             "upbeat",
             "sad",
             "tense",
+            "cinematic",
+            "lofi",
+            "corporate",
+            "electronic",
             false
           ]
         },
@@ -467,7 +477,11 @@
                 "gentle",
                 "upbeat",
                 "sad",
-                "tense"
+                "tense",
+                "cinematic",
+                "lofi",
+                "corporate",
+                "electronic"
               ]
             },
             "file": {

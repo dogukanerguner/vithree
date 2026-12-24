@@ -1,0 +1,28 @@
+{
+  "$schema": "../docs/promo.schema.json",
+  "template": "premium",
+  "formats": ["wide", "square", "portrait", "reel"],
+  "stage": { "rig": "softbox", "floor": "gloss", "grade": "neutral" },
+  "brand": {
+    "name": "ASLI",
+    "typeface": "cormorant",
+    "colors": {
+      "bg": ["#2a1420", "#4a2434"],
+      "accent": "#f3c1c6",
+      "text": "#fff3f1",
+      "glow": "#e88fa2",
+      "buttonText": "#2a1420"
+    }
+  },
+  "product": { "kind": "flacon", "label": "ASLI", "sub": "Eau de parfum", "liquid": "#f2a7b8", "cap": "rose" },
+  "kicker": "Introducing",
+  "headline": "ASLI",
+  "tagline": "Rose at first light.",
+  "details": [
+    { "part": "atomiser", "kicker": "Rose gold", "title": "A finer mist" },
+    { "part": "facets", "from": "label", "kicker": "Cut glass", "title": "Twelve facets, one bloom" }
+  ],
+  "splash": { "kicker": "One spray", "title": "Stays all day" },
+  "cta": { "title": "Find your bloom", "button": "Discover", "handle": "asli.example" },
+  "music": { "style": "gentle", "bpm": 100 }
+}

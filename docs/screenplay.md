@@ -147,13 +147,15 @@ Any other key in a step is the name of a cast member. A name that is not in the 
 | Action | Argument | Notes |
 | --- | --- | --- |
 | `say` | text, or `{ text, to }` | synthesized voice, lip sync and a subtitle; the step waits for the line to finish. `to` is who the line is said to: a cast member or `'camera'` (see [Who looks at whom](#who-looks-at-whom)) |
-| `walk`, `run` | `{ to: [x, z], for?, then? }` | footsteps included; afterwards the actor turns to the camera, or to `then` |
+| `whisper` | text, or `{ text, to }` | a `say` at low volume: the speaker leans in with a hand by the mouth |
+| `walk`, `run` | `{ to: [x, z], for?, then?, gait? }` | the feet plant and do not slide; footsteps sound when a foot lands. Starts with a lean, ends with a settle; afterwards the actor turns to the camera, or to `then`. `gait`: `bouncy`, `skip`, `shuffle`, `tired`, `sneak`, `march`, `stomp`. Without it the mood picks (`happy` is bouncy, `sad` shuffles). Four-legged animals walk, trot or gallop by their speed |
 | `look` | actor or prop name, `[x, z]`, an angle, or nothing (the camera) | body turns a little, the head does the rest, so faces stay readable. Looking at the camera follows it if it moves. Holds for its step and wins over the automatic gaze |
 | `mood` | `'normal'`, `'happy'`, `'sad'`, `'wow'`, `'angry'` | stays until changed; the face, ears and tail ease into it over a quarter of a second |
 | `jump`, `hop` | height, or `{ height, for }` (optional) | anticipation, squash and stretch, landing. Default height 1 for `jump`, 0.35 for `hop` |
 | `wave`, `nod`, `shake`, `bow`, `spin` | — | |
 | `cheer`, `surprise`, `sad` | — | compound reactions with their own sound |
 | `clap`, `laugh`, `think`, `shrug`, `shiver`, `facepalm` | — | `clap` makes a sound on each of its three claps |
+| `yawn`, `stretch` | `{ for }` (optional) | a big yawn with a hand to the mouth; arms up on tiptoe (animals bow down and stretch their backs) |
 | `fall` | `'left'`, `'right'`, `'back'` (optional) | tips over with a thud, lies there, gets up; picks the side with room by default |
 | `dance` | `{ for: seconds }` | on the beat of the music |
 | `sit`, `stand` | — | sitting lasts until `stand` |

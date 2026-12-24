@@ -19,7 +19,8 @@ import interBlackExt from '@fontsource/inter/files/inter-latin-ext-900-normal.wo
 import interBoldExt from '@fontsource/inter/files/inter-latin-ext-700-normal.woff?url';
 import * as THREE from 'three';
 import { defineComposition, Stage, restyle, loadFont, createOverlay, Subtitles, textLetters, textPlane, speech, recorded, loadAudio, spring, clamp, lerp, smoothstep, Easing, hash1 } from 'vithree';
-import { createCharacter, CHARACTER_KINDS, QUAD_KINDS, animalSpecies } from './character.js';
+import { createCharacter, CHARACTER_KINDS, QUAD_KINDS, animalSpecies, legOf } from './character.js';
+import { GAITS, GAIT_NAMES, QUAD_GAITS, moodGait, quadGaitFor, planStride, travel, travelInv, settle, springKernel, springLag, visemeTrack, mouthShape, lineCues, saccade, glances, planBlinks, blinkAt, hash2 } from './motion.js';
 import { createProp, PROP_KINDS, FOOD_KINDS } from './props.js';
 import { createModelActor, MODEL_PRESETS } from './modelactor.js';
 import { createSet } from './sets.js';
@@ -45,7 +46,7 @@ const voiceBank = (id) => {
 
 const WALK_SPEED = 1.7; // birim/sn
 const CHEW = 3.2; // çiğneme hızı (1/sn): poz ve ses aynı sayıyı kullanır
-const STRIDE = 3.4; // radyan/birim
+const STRIDE = 3.4; // radyan/birim (iskeletli modeller; öteki oyuncularda adım bacak boyundan hesaplanır: bkz. motion.js → planStride)
 const STEP_KEYS = new Set(['shot', 'via', 'title', 'sub', 'for', 'gap', 'sfx', 'mark', 'note', 'shake', 'narrate', 'card']);
 const STEP_SFX = ['sparkle', 'pop', 'impact', 'whoosh', 'thud', 'boing', 'step', 'clap', 'slide', 'bark', 'meow', 'purr', 'growl', 'moo', 'oink', 'squeak', 'baa', 'chirp', 'munch'];
 // Hayvan sesleri: n tekrar, each tekrarlar arası süre, pulse tek sesin süresi (sn). hold: tek ve uzun bir ses (`for` ile uzar).
@@ -74,8 +75,8 @@ const CARD_KEYS = ['title', 'sub', 'color', 'ink', 'for'];
 // Eylemin yüze verdiği ruh hali (eylem sürerken). `fall` kendi içinde değişir: bkz. moodAt.
 const ACT_MOOD = { cheer: 'happy', surprise: 'wow', sad: 'sad', hug: 'happy', clap: 'happy', laugh: 'happy', dance: 'happy', purr: 'happy', growl: 'angry' };
 const MOOD_EASE = 0.25; // ruh hali geçişinin süresi (sn)
-const ACTIONS = new Set(['say', 'walk', 'run', 'look', 'mood', 'jump', 'hop', 'wave', 'nod', 'shake', 'bow', 'spin', 'cheer', 'surprise', 'sad', 'dance', 'emote', 'show', 'hide', 'hold', 'carry', 'give', 'drop', 'throw', 'sit', 'stand', 'point', 'hug', 'sleep', 'pause', 'clap', 'laugh', 'think', 'shrug', 'fall', 'shiver', 'facepalm', 'eat', 'sound', 'bark', 'meow', 'purr', 'growl', 'moo', 'oink', 'squeak', 'baa', 'chirp']);
-const DUR = { clap: 1.3, laugh: 1.6, think: 1.8, shrug: 1.1, fall: 2.4, shiver: 1.6, facepalm: 1.5, point: 1.3, hug: 1.9, sleep: 2.6, catch: 0.5, jump: 0.85, hop: 0.45, wave: 1.4, nod: 0.9, shake: 1.0, spin: 0.9, cheer: 1.5, emote: 1.3, surprise: 1.0, dance: 2.4, sad: 1.6, bow: 1.2, look: 0, mood: 0, face: 0, hide: 0, show: 0, pause: 0.5, eat: 2.4 };
+const ACTIONS = new Set(['say', 'walk', 'run', 'look', 'mood', 'jump', 'hop', 'wave', 'nod', 'shake', 'bow', 'spin', 'cheer', 'surprise', 'sad', 'dance', 'emote', 'show', 'hide', 'hold', 'carry', 'give', 'drop', 'throw', 'sit', 'stand', 'point', 'hug', 'sleep', 'pause', 'clap', 'laugh', 'think', 'shrug', 'fall', 'shiver', 'facepalm', 'eat', 'whisper', 'yawn', 'stretch', 'sound', 'bark', 'meow', 'purr', 'growl', 'moo', 'oink', 'squeak', 'baa', 'chirp']);
+const DUR = { clap: 1.3, laugh: 1.6, think: 1.8, shrug: 1.1, fall: 2.4, shiver: 1.6, facepalm: 1.5, yawn: 2.0, stretch: 2.2, point: 1.3, hug: 1.9, sleep: 2.6, catch: 0.5, jump: 0.85, hop: 0.45, wave: 1.4, nod: 0.9, shake: 1.0, spin: 0.9, cheer: 1.5, emote: 1.3, surprise: 1.0, dance: 2.4, sad: 1.6, bow: 1.2, look: 0, mood: 0, face: 0, hide: 0, show: 0, pause: 0.5, eat: 2.4 };
 // Dört ayaklılar eşyayı nerede taşır: ağızda ya da sırtta (eşya hayvana sığacak kadar küçülür; elle yazılan `scale` kazanır).
 const CARRY_MODE = { ball: 'mouth', gift: 'back', apple: 'mouth', carrot: 'mouth', bone: 'mouth', fish: 'mouth', cake: 'back', cup: 'back' };
 const FOOD_BITE = { apple: 0.19, carrot: 0.1, bone: 0.1, fish: 0.13, cake: 0.36, cup: 0.4 }; // yiyeceğin ağza gelen noktasının yüksekliği: yerken yüzü kapatmaz
@@ -83,6 +84,7 @@ const modelQuad = (c) => c.quad ?? MODEL_PRESETS[c.model ?? 'robot']?.quad ?? fa
 const modelSits = (c) => !!{ ...MODEL_PRESETS[c.model ?? 'robot']?.clips, ...c.clips }.sit; // modelin oturma klibi var mı
 const MOOD_NAMES = ['normal', 'happy', 'sad', 'wow', 'angry'];
 const INSTANT = new Set(['look', 'mood', 'face', 'hide', 'show']);
+const SAYS = new Set(['say', 'whisper']); // replik eylemleri: fısıltı, alçak sesle ve eğilerek söylenen bir repliktir
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const bump = (u) => Math.sin(Math.PI * clamp(u)); // 0→1→0
 const io = (u) => Easing.inOutCubic(clamp(u));
@@ -97,8 +99,8 @@ function describeStep(step, A) {
   for (const [k, v] of Object.entries(step)) {
     if (!A[k]) continue;
     const [name, arg] = Array.isArray(v) ? v : [v];
-    const detail = typeof arg === 'string' ? (name === 'say' ? ` "${arg}"` : ` ${arg}`)
-      : name === 'say' && arg?.text ? ` "${arg.text}"${arg.to ? ` → ${arg.to}` : ''}`
+    const detail = typeof arg === 'string' ? (SAYS.has(name) ? ` "${arg}"` : ` ${arg}`)
+      : SAYS.has(name) && arg?.text ? ` "${arg.text}"${arg.to ? ` → ${arg.to}` : ''}`
       : arg?.to ? ` → ${Array.isArray(arg.to) ? `[${arg.to.join(', ')}]` : arg.to}` : '';
     out.push(`${k} ${name}${detail}`);
   }
@@ -111,7 +113,7 @@ export function compileScript(spec) {
   names.forEach((n, i) => {
     const c = spec.cast[n];
     if (c.kind != null && c.kind !== 'model' && !PROP_KINDS.includes(c.kind) && !CHARACTER_KINDS.includes(c.kind)) throw new Error(`Screenplay: unknown kind "${c.kind}" for ${n} (known: ${[...CHARACTER_KINDS, 'model', ...PROP_KINDS].join(', ')})`);
-    A[n] = { name: n, spec: c, seed: i * 1.7 + 0.3, start: c.at ?? [i * 1.5 - (names.length - 1) * 0.75, 0], moves: [], faces: [], moods: [[0, c.mood ?? 'normal']], acts: [], lines: [], vis: [[0, c.hidden ? 0 : 1]], pos: null, isProp: PROP_KINDS.includes(c.kind), attach: [], holds: [], sits: [], bites: [], eaten: 0 };
+    A[n] = { name: n, spec: c, seed: i * 1.7 + 0.3, leg: PROP_KINDS.includes(c.kind) || c.kind === 'model' ? null : legOf(c), gest: [], react: [], cues: [], start: c.at ?? [i * 1.5 - (names.length - 1) * 0.75, 0], moves: [], faces: [], moods: [[0, c.mood ?? 'normal']], acts: [], lines: [], vis: [[0, c.hidden ? 0 : 1]], pos: null, isProp: PROP_KINDS.includes(c.kind), attach: [], holds: [], sits: [], bites: [], eaten: 0 };
     A[n].pos = [...A[n].start];
     if (c.facing != null) A[n].faces.push({ t: 0, kind: 'angle', value: c.facing, body: 1 });
   });
@@ -166,32 +168,47 @@ export function compileScript(spec) {
       const a = A[n], raw = step[n];
       const [type, arg] = Array.isArray(raw) ? raw : [raw, undefined];
       if (!ACTIONS.has(type)) fail(si, `unknown action "${type}" for ${n} (known: ${[...ACTIONS].join(', ')})`);
-      const addr = type === 'say' && arg?.to != null ? arg.to : null; // say'in muhatabı: oyuncu adı ya da 'camera'
+      const addr = SAYS.has(type) && arg?.to != null ? arg.to : null; // say'in muhatabı: oyuncu adı ya da 'camera'
       for (const ref of [type === 'hold' || type === 'carry' || type === 'drop' ? arg : null, arg?.prop, arg?.to && !Array.isArray(arg.to) && addr !== 'camera' ? arg.to : null, type === 'hug' ? arg : null]) if (ref != null && !A[ref]) fail(si, `"${ref}" is not in the cast`);
       if (type === 'hug' && typeof arg !== 'string') fail(si, `hug needs who to hug: ["hug", "<name>"]`);
       if (type === 'throw' && (typeof arg?.to !== 'string' || typeof arg?.prop !== 'string')) fail(si, 'throw needs { prop: "<prop name>", to: "<who catches it>" }');
       if (type === 'mood' && A[n].spec.kind !== 'model' && !MOOD_NAMES.includes(arg)) fail(si, `unknown mood "${arg}" for ${n} (known: ${MOOD_NAMES.join(', ')})`);
       if ((type === 'walk' || type === 'run') && !Array.isArray(arg?.to)) fail(si, `${type} needs { to: [x, z] }`);
-      if (type === 'say' && typeof arg !== 'string' && typeof arg?.text !== 'string') fail(si, 'say needs the line as text, or { text, to }');
+      if (SAYS.has(type) && typeof arg !== 'string' && typeof arg?.text !== 'string') fail(si, `${type} needs the line as text, or { text, to }`);
+      if ((type === 'walk' || type === 'run') && arg.gait != null && !GAIT_NAMES.includes(arg.gait)) fail(si, `unknown gait "${arg.gait}" for ${n} (known: ${GAIT_NAMES.join(', ')})`);
       if (addr === n) fail(si, `${n} cannot say a line to themselves; use "camera" or another cast member`);
-      if (type === 'say') {
-        const text = typeof arg === 'string' ? arg : arg.text;
+      if (SAYS.has(type)) {
+        const text = typeof arg === 'string' ? arg : arg.text, hush = type === 'whisper' ? 0.45 : 1; // fısıltı: aynı süre, alçak ses
         const v = a.spec.voice ?? {}, rec = spec.voiceBank?.[`${n}|${text}`], av = animalVoice(a.spec); // hayvanların tınısı türüne göre
-        const line = rec ? recorded(text, { at: t + 0.1, duration: rec.duration, env: rec.env, lead: rec.lead, file: rec.url, gain: v.level ?? 1 }) : speech(text, { at: t + 0.08, pitch: v.pitch ?? (av ? av.pitch * av.k : a.spec.kind === 'robot' ? 250 : 460), rate: v.rate ?? 12, wave: v.wave ?? av?.wave ?? (a.spec.kind === 'robot' ? 'square' : 'triangle'), gain: v.gain ?? av?.gain ?? (a.spec.kind === 'robot' ? 0.13 : 0.22), ...(v.spread != null && { spread: v.spread }), formant: v.formant ?? av?.formant ?? 1 });
+        const line = rec ? recorded(text, { at: t + 0.1, duration: rec.duration, env: rec.env, lead: rec.lead, file: rec.url, gain: (v.level ?? 1) * hush }) : speech(text, { at: t + 0.08, pitch: v.pitch ?? (av ? av.pitch * av.k : a.spec.kind === 'robot' ? 250 : 460), rate: v.rate ?? 12, wave: v.wave ?? av?.wave ?? (a.spec.kind === 'robot' ? 'square' : 'triangle'), gain: (v.gain ?? av?.gain ?? (a.spec.kind === 'robot' ? 0.13 : 0.22)) * hush, ...(v.spread != null && { spread: v.spread }), formant: v.formant ?? av?.formant ?? 1 });
         a.lines.push(line);
-        talks.push({ who: n, t0: t, t1: line.end, to: addr, step: si });
+        line.track = visemeTrack(text); // dudak izi: yazıdan ağız biçimleri (bkz. motion.js)
+        talks.push({ who: n, t0: t, t1: line.end, to: addr, step: si, line, whisper: type === 'whisper' });
         subtitles.push({ t0: t, t1: line.end + 0.45, text, speaker: a.spec.label ?? n.toUpperCase(), color: a.spec.labelColor ?? a.spec.color ?? '#5fd4ff' });
         dur = Math.max(dur, line.end - t + 0.3);
       } else if (type === 'walk' || type === 'run') {
-        const to = arg.to, d = Math.hypot(to[0] - a.pos[0], to[1] - a.pos[1]);
-        const len = arg.for ?? Math.max(0.4, d / (WALK_SPEED * (type === 'run' ? 2 : 1)));
-        a.moves.push({ t0: t, t1: t + len, from: [...a.pos], to: [...to], dist: d, run: type === 'run' });
-        a.faces.push({ t, kind: 'angle', value: Math.atan2(to[0] - a.pos[0], to[1] - a.pos[1]), body: 1, walk: a.spec.kind !== 'model' }); // iskeletli model gittiği yöne tam döner: ayak kaymasın
+        const to = arg.to, d = Math.hypot(to[0] - a.pos[0], to[1] - a.pos[1]), run = type === 'run';
+        const len = arg.for ?? Math.max(0.4, d / (WALK_SPEED * (run ? 2 : 1)));
+        // Yol alma: yavaş başlar, yavaş durur (hızlanma ve yavaşlama en çok 0,3 sn). Koşudan önce kısa bir hazırlık vardır (geri çekilir, sonra fırlar).
+        const m = { t0: t, t1: t + len, from: [...a.pos], to: [...to], dist: d, run, ramp: Math.min(0.3, len * 0.38) / len, hold: run && a.leg ? Math.min(0.16, len * 0.2) / len : 0, in: Math.min(0.2, len * 0.3), out: Math.min(0.24, len * 0.3), dir: Math.atan2(to[0] - a.pos[0], to[1] - a.pos[1]) };
+        // Adım: mesafe tam sayıda adıma bölünür, faz mesafeyle orantılıdır; yerdeki ayak kaymaz. Tarz `gait` ile seçilir ya da ruh halinden çıkar.
+        if (a.leg?.quad) {
+          const qg = quadGaitFor(d / len, a.leg.len * a.leg.scale, run), Q = QUAD_GAITS[qg];
+          Object.assign(m, planStride(d, Q, { ...a.leg, duty: Q.duty }, a.leg.scale), { quadGait: qg, gait: arg.gait ?? moodGait(a.moods.at(-1)[1], run) });
+        } else if (a.leg) {
+          m.gait = arg.gait ?? moodGait(a.moods.at(-1)[1], run);
+          Object.assign(m, planStride(d, GAITS[m.gait], a.leg, a.leg.scale));
+        } else { m.turns = d * STRIDE; m.steps = Math.max(1, Math.round((d * STRIDE) / Math.PI)); m.ramp = 0; m.hold = 0; m.legacy = true; }
+        a.moves.push(m);
+        a.faces.push({ t, kind: 'angle', value: m.dir, body: 1, walk: a.spec.kind !== 'model' }); // iskeletli model gittiği yöne tam döner: ayak kaymasın
         // Yürüyüş bitince oyuncu kameraya (ya da `then` hedefine) döner: yüz hep okunur kalsın.
         a.faces.push({ t: t + len - 0.2, ...faceEvent(arg.then) });
         if (arg.then != null) looks.push({ who: n, t: t + len - 0.2, step: si, to: lookTarget(arg.then) });
-        const n2 = Math.max(1, Math.round((d * STRIDE) / Math.PI));
-        for (let k = 0; k < n2; k++) sfx.push({ t: t + ((k + 0.5) / n2) * len, type: 'step' });
+        // Adım sesleri ayağın yere değdiği anlara oturur (iki ayaklıda her adım, dört ayaklıda her ayak çifti).
+        for (let k = 0; k < m.steps; k++) {
+          const e = m.legacy ? (k + 0.5) / m.steps : a.leg.quad ? (k + 0.5) / m.steps : (k + 1 - m.duty) / m.steps;
+          sfx.push({ t: t + (m.legacy ? e : travelInv(e, m.ramp, m.hold)) * len, type: 'step' });
+        }
         a.pos = [...to];
         dur = Math.max(dur, len);
       } else if (type === 'look') { a.faces.push({ t, ...faceEvent(arg) }); looks.push({ who: n, t, step: si, to: lookTarget(arg) }); }
@@ -270,6 +287,7 @@ export function compileScript(spec) {
         if (type === 'fall') sfx.push({ t, type: 'whoosh', len: len * 0.16 }, { t: t + len * 0.17, type: 'thud' });
         if (type === 'facepalm') sfx.push({ t: t + len * 0.16, type: 'step' });
         if (type === 'sad') sfx.push({ t: t + 0.1, type: 'slide', len: Math.min(len, 1.1) });
+        if (type === 'yawn') sfx.push({ t: t + len * 0.12, type: 'whoosh', len: len * 0.45 }); // nefes
         dur = Math.max(dur, len);
       }
     }
@@ -288,6 +306,7 @@ export function compileScript(spec) {
     for (const x of a.acts) { if (x.type === 'fall') ts.push(x.t0, x.t0 + (x.t1 - x.t0) * 0.3, x.t0 + (x.t1 - x.t0) * 0.8, x.t1); else if (ACT_MOOD[x.type]) ts.push(x.t0, x.t1); }
     a.cuts = [...new Set(ts)].sort((p, q) => p - q);
   }
+  planActing(A, names, talks, start, end);
   return { actors: A, names, shots, titles, subtitles, sfx, marks, steps, shakes, narration, cards, cries, start, end, duration };
 }
 
@@ -401,17 +420,72 @@ function planGaze(A, names, talks, looks, steps) {
   }
 }
 
+// ── Oyunculuk planı ──
+// Replikten jestler (soru: baş eğilir, kaşlar kalkar; ünlem: daha büyük poz; "hayır"/"evet": baş sallanır; "sen", "şu": muhatap
+// gösterilir), dinleyenlerin tepkileri (baş sallama, kaş kaldırma) ve göz kırpma anları. Hepsi derlemede, düz veri olarak üretilir;
+// poz fonksiyonu yalnızca okur.
+const ARM_GEST = new Set(['ask', 'bang', 'you', 'me', 'big', 'hi', 'hmm', 'whisper']);
+function planActing(A, names, talks, t0, t1) {
+  talks.forEach((L, ti) => {
+    const a = A[L.who], line = L.line, len = line.end - line.start, at = (x) => line.start + x * len;
+    const busy = (x0, x1) => a.acts.some((x) => x.t0 < x1 && x.t1 > x0);
+    let armEnd = -1, beatAt = -1;
+    // Kol isteyen jestler üst üste binmez; aynı anda açık bir eylem varsa (el sallama, alkış…) kollar ona kalır.
+    const add = (g) => { if (ARM_GEST.has(g.type)) { if (g.t0 < armEnd - 0.05 || busy(g.t0, g.t1)) g.arms = false; else armEnd = g.t1; } a.gest.push(g); };
+    const side = hash2(a.seed, ti * 1.3) > 0.5 ? 1 : -1, stops = [];
+    if (L.whisper) add({ type: 'whisper', t0: line.start - 0.15, t1: line.end + 0.2 });
+    for (const c of lineCues(line.text)) {
+      const tc = at(c.x), wl = c.len * len;
+      if (c.type === 'stop') stops.push(tc);
+      else if (c.type === 'ask') { add({ type: 'ask', t0: Math.max(line.start - 0.05, tc - 0.6), t1: tc + 0.55, side }); stops.push(tc); }
+      else if (c.type === 'bang') { add({ type: 'bang', t0: Math.max(line.start - 0.05, tc - 0.75), t1: tc + 0.4 }); stops.push(tc); }
+      else if (c.type === 'beat') { if (tc - beatAt > 0.34) { a.gest.push({ type: 'beat', t0: tc - 0.05, t1: tc + 0.32, side: hash2(a.seed + 3, tc) > 0.5 ? 1 : -1 }); beatAt = tc; } }
+      else add({ type: c.type, t0: tc - 0.1, t1: tc + Math.max(0.55, wl + 0.42), side });
+    }
+    if (stops.at(-1) < line.end - 0.25 || !stops.length) stops.push(line.end);
+    for (const tc of stops) a.cues.push(tc + 0.08); // cümle sonunda göz kırpılır
+    // Dinleyenler: muhatap daha çok, ötekiler daha az tepki verir. Duraklarda baş sallar, soruda başını eğer, ünlemde irkilir.
+    for (const n of names) {
+      const b = A[n];
+      if (n === L.who || b.isProp || !visibleAt(b, L.t0) || asleepAt(b, L.t0)) continue;
+      const mine = L.addressee === n, bs = hash2(b.seed, ti * 2.1) > 0.5 ? 1 : -1;
+      b.react.push({ type: 'listen', t0: L.t0 + GAZE.delay, t1: line.end + 0.25, amp: mine ? 1 : 0.5, side: bs });
+      stops.forEach((tc, k) => {
+        if (hash2(b.seed + ti, k * 1.7) < (mine ? 0.8 : 0.35)) b.react.push({ type: 'nod', t0: tc + 0.08, t1: tc + 0.78, amp: 0.6 + 0.4 * hash2(b.seed, tc) });
+        b.cues.push(tc + 0.32);
+      });
+      for (const g of a.gest) {
+        if (g.t0 < line.start - 0.2 || g.t0 > line.end) continue;
+        if (g.type === 'ask' && mine) b.react.push({ type: 'tilt', t0: g.t1 - 0.5, t1: g.t1 + 0.7, side: bs });
+        if (g.type === 'bang') b.react.push({ type: 'perk', t0: g.t0 + 0.12, t1: g.t1 + 0.45, amp: mine ? 1 : 0.6 });
+      }
+    }
+  });
+  // Göz kırpma: bakış değişimlerine, cümle sonlarına ve ruh hali değişimlerine bağlanır; uzun boşlukları tohumlu aralıklar doldurur.
+  for (const n of names) {
+    const a = A[n];
+    if (a.isProp) continue;
+    const cues = [...a.cues, ...(a.gaze ?? []).map((e) => e.t + 0.12), ...a.faces.filter((e) => e.t > t0).map((e) => e.t + 0.12), ...glances(a.seed, t0, t1).map((t) => t + 0.02)];
+    for (const c of a.cuts ?? []) if (c > t0 && moodAt(a, c + 1e-4) !== 'wow' && moodAt(a, c + 1e-4) !== moodAt(a, c - 1e-4)) cues.push(c + 0.02); // şaşkınlıkta gözler açık kalır
+    a.blinks = planBlinks(cues, a.seed, t0, t1);
+  }
+}
+
 /** Oyuncunun zemindeki konumu ve yürüyüş durumu. */
 function locate(a, t) {
-  let x = a.start[0], z = a.start[1], phase = 0, amount = 0, run = false;
+  let x = a.start[0], z = a.start[1], phase = 0, amount = 0, run = false, move = null;
   for (const m of a.moves) {
     if (t < m.t0) break;
-    const u = clamp((t - m.t0) / (m.t1 - m.t0)), e = u * u * (3 - 2 * u) * 0.5 + u * 0.5; // hafif yumuşatılmış doğrusal
+    const len = m.t1 - m.t0, u = clamp((t - m.t0) / len);
+    const e = m.legacy ? u * u * (3 - 2 * u) * 0.5 + u * 0.5 : travel(u, m.ramp, m.hold); // yavaş başlar, yavaş durur (bkz. motion.js)
     x = lerp(m.from[0], m.to[0], e); z = lerp(m.from[1], m.to[1], e);
-    phase += m.dist * e * STRIDE;
-    if (u < 1) { amount = smoothstep(0, 0.12, u) * (1 - smoothstep(0.9, 1, u)); run = !!m.run; }
+    phase += m.turns * e;
+    if (u < 1) {
+      amount = m.legacy ? smoothstep(0, 0.12, u) * (1 - smoothstep(0.9, 1, u)) : smoothstep(m.hold * len * 0.6, m.hold * len + m.in, t - m.t0) * (1 - smoothstep(len - m.out, len, t - m.t0));
+      run = !!m.run; move = m;
+    }
   }
-  return { x, z, phase, amount, run };
+  return { x, z, phase, amount, run, move };
 }
 
 /** Oyuncunun t anındaki ruh hali: `mood` olayları, üstüne o an süren eylemin verdiği yüz. Saf. */
@@ -424,6 +498,26 @@ function moodAt(a, t) {
     else if (ACT_MOOD[x.type]) m = ACT_MOOD[x.type];
   }
   return m;
+}
+/** t anından önceki son gerçek ruh hali değişimi: { tc, before } ya da null. Saf. */
+function lastMoodCut(a, t) {
+  for (let i = (a.cuts?.length ?? 0) - 1; i >= 0; i--) {
+    const tc = a.cuts[i];
+    if (tc > t) continue;
+    const before = moodAt(a, tc - 1e-4);
+    if (before !== moodAt(a, tc + 1e-4)) return { tc, before };
+  }
+  return null;
+}
+// Kaşlar: [kalkıklık, eğim (+ üzgün: iç uçlar yukarı, − kızgın: iç uçlar aşağı)] ve gözbebeği büyüklüğü, ruh haline göre.
+const BROW = { normal: [0, 0], happy: [0.3, 0], sad: [0.15, 1], angry: [-0.45, -1], wow: [1, 0] };
+const PUPIL = { normal: 1, happy: 1.04, sad: 0.97, angry: 0.9, wow: 1.14 };
+const BROW_LEAD = 0.1; // kaşlar ifadeden bu kadar önce davranır (30 kare/sn'de 3 kare)
+function browAt(a, t) {
+  const tt = t + BROW_LEAD, to = BROW[moodAt(a, tt)] ?? BROW.normal, cut = lastMoodCut(a, tt);
+  if (!cut || tt - cut.tc >= 0.22) return [to[0], to[1]];
+  const from = BROW[cut.before] ?? BROW.normal, k0 = smoothstep(0, 1, (tt - cut.tc) / 0.22), k = k0 + 0.3 * Math.sin(Math.PI * k0) * (1 - k0); // hedefi biraz aşar, yerine oturur
+  return [from[0] + (to[0] - from[0]) * k, from[1] + (to[1] - from[1]) * k];
 }
 
 /** Bakış hedefinin dünya açısı ve baş eğimi. Kamera yoksa (kadraj hesapları, sınamalar) kamera +z yönündedir. */
@@ -441,12 +535,8 @@ function gazeAim(C, n, L, to, t, cam) {
   return [Math.atan2(dx, dz) * (1 - GAZE.cheat), pitch];
 }
 
-/**
- * Bir oyuncunun t anındaki pozu. Saf: yalnız senaryoya, zamana ve (verilirse) o karedeki kameranın konumuna bağlıdır.
- * cam: { x, y, z } — kameraya konuşan oyuncu her karede ona bakar.
- */
-export function poseOf(C, n, t, bpm, cam) {
-  const a = C.actors[n], L = locate(a, t);
+/** Oyuncunun t anındaki yönü: gövde açısı, gövdeye göre baş açısı ve baş eğimi. Saf. */
+function facing(C, a, n, L, t, cam) {
   // Yön: olayları sırayla katla; her olay 0,4 sn'de hedefe döner.
   let yaw = 0, head = 0;
   for (const e of a.faces) {
@@ -481,41 +571,145 @@ export function poseOf(C, n, t, bpm, cam) {
     head += (s.head - head) * gw;
     pitch = gPitch * gw;
   }
-  // Ruh hali ve geçişi: son değişim anından beri MOOD_EASE geçmediyse önceki ruh hali (from) ve harman oranı (k) poza yazılır.
-  const mood = moodAt(a, t);
-  let moodFrom = null, moodK = 1;
-  for (let i = (a.cuts?.length ?? 0) - 1; i >= 0; i--) {
-    const tc = a.cuts[i];
-    if (tc > t) continue;
-    if (t - tc >= MOOD_EASE) break;
-    const before = moodAt(a, tc - 1e-4);
-    if (before !== moodAt(a, tc + 1e-4)) { if (before !== mood) { moodFrom = before; moodK = smoothstep(0, 1, (t - tc) / MOOD_EASE); } break; }
+  return { yaw, head, pitch };
+}
+
+// Üst üste binen hareket: gözler baştan önce (EYE_LEAD), baş gövdeden önce (BODY_LAG) döner. Saf fonksiyon ileriye ve geriye
+// bakabildiği için gecikme, yönün başka bir andaki değerini okumaktan ibarettir.
+const EYE_LEAD = 0.11, BODY_LAG = 0.09;
+// Anahtar kareler arası yumuşak geçiş: K = [[u, değer], …] (u artan). Uçların dışında ilk ve son değer geçerlidir.
+const keys = (u, K) => { if (u <= K[0][0]) return K[0][1]; for (let i = 1; i < K.length; i++) if (u < K[i][0]) return lerp(K[i - 1][1], K[i][1], smoothstep(K[i - 1][0], K[i][0], u)); return K.at(-1)[1]; };
+// Ayakta dururken ağırlık bir bacaktan ötekine geçer: birkaç saniyede bir, tohumlu anlarda, 0,9 sn'de. Döner: −1 … 1.
+const weightShift = (seed, t) => {
+  const q = t / 5.3 + seed * 0.61, k = Math.floor(q), v = (j) => (j % 2 ? -1 : 1) * (0.5 + 0.5 * hash2(seed, j * 1.9));
+  return lerp(v(k - 1), v(k), smoothstep(0, 0.9, (q - k) * 5.3 - 2.2 * hash2(seed + 1, k * 0.7)));
+};
+// Eylem bittikten sonraki yaylanma (boyda): iniş, sıçrama ve irkilmenin ardından gövde bir kez fazla uzar, sonra yerine oturur.
+const AFTER = { jump: 0.07, hop: 0.04, cheer: 0.04, surprise: 0.03, spin: 0.04, catch: 0.03, stretch: -0.03, laugh: 0.02 };
+
+/**
+ * Bir oyuncunun t anındaki ana pozu (ikincil hareket ve tutulan eşya hariç). lite: yalnız gövde yolu (konum, yön, eylemler);
+ * yüz, jest ve göz hesapları atlanır. İkincil hareket geçmişi bununla örnekler. Saf.
+ */
+function poseBase(C, n, t, bpm, cam, lite) {
+  const a = C.actors[n], L = locate(a, t), F0 = facing(C, a, n, L, t, cam), actor = !a.isProp, full = actor && !lite;
+  const quadMe = QUAD_KINDS.includes(a.spec.kind), model = a.spec.kind === 'model', biped = actor && !quadMe && !model;
+  let yaw = F0.yaw, head = F0.head, eyeX = 0, eyeY = 0, turn = 0;
+  const pitch = F0.pitch;
+  if (full) {
+    // Baş gövdeden önce: gövde, yönün biraz önceki değerini izler; baş dünyadaki yönünü korur. Yürürken gövde yolu izler (gecikme yok).
+    let near = 0;
+    for (const m of a.moves) near = Math.max(near, smoothstep(m.t0 - 0.3, m.t0 - 0.1, t) * (1 - smoothstep(m.t1, m.t1 + 0.3, t)));
+    const Fb = facing(C, a, n, locate(a, t - BODY_LAG), t - BODY_LAG, cam), lag = BODY_LAG * (1 - near);
+    turn = wrap(F0.yaw - Fb.yaw) / BODY_LAG;
+    if (lag > 1e-3) { const Fl = near > 0 ? facing(C, a, n, locate(a, t - lag), t - lag, cam) : Fb; yaw = Fl.yaw; head = clamp(wrap(F0.yaw + F0.head - yaw), -GAZE.head, GAZE.head); }
+    // Gözler baştan önce: bakışın biraz sonraki yönüne şimdiden kayar.
+    const Fe = facing(C, a, n, locate(a, t + EYE_LEAD), t + EYE_LEAD, cam);
+    eyeX = wrap(Fe.yaw + Fe.head - F0.yaw - F0.head); eyeY = Fe.pitch - F0.pitch;
   }
+  // Ruh hali ve geçişi: son değişim anından beri MOOD_EASE geçmediyse önceki ruh hali (from) ve harman oranı (k) poza yazılır.
+  const mood = actor ? moodAt(a, t) : 'normal', cut = full ? lastMoodCut(a, t) : null;
+  let moodFrom = null, moodK = 1;
+  if (cut && t - cut.tc < MOOD_EASE && cut.before !== mood) { moodFrom = cut.before; moodK = smoothstep(0, 1, (t - cut.tc) / MOOD_EASE); }
   let visible = 1;
   for (const [vt, v] of a.vis) if (t >= vt) visible = v;
-  let mouth = 0, talk = 0; // talk: replik sürerken 1 (yumuşak kenarlı); ağzı olmayan modeller konuşmayı bununla oynar
-  for (const l of a.lines) { mouth = Math.max(mouth, l.mouth(t)); talk = Math.max(talk, smoothstep(l.start - 0.05, l.start + 0.2, t) * (1 - smoothstep(l.end - 0.1, l.end + 0.2, t))); }
-  const bl = (t + a.seed * 1.37) % 3.4;
+  // Konuşma: çene açıklığı ve ağız biçimi replik yazısından gelir (dudak izi), sesin zarfı açıklığı ölçekler.
+  let mouth = 0, talk = 0, vis = null; // talk: replik sürerken 1 (yumuşak kenarlı); ağzı olmayan modeller konuşmayı bununla oynar
+  if (full) for (const l of a.lines) {
+    if (t < l.start - 0.4 || t > l.end + 0.5) continue;
+    const env = l.mouth(t);
+    talk = Math.max(talk, smoothstep(l.start - 0.05, l.start + 0.2, t) * (1 - smoothstep(l.end - 0.1, l.end + 0.2, t)));
+    if (!l.track) { mouth = Math.max(mouth, env); continue; }
+    const S = mouthShape(l.track, ((t - l.start) / (l.end - l.start)) * l.track.total);
+    const o = S[0] * (l.file ? Math.pow(clamp(env), 0.6) : 0.72 + 0.28 * env); // kayıtlı seste sessiz yerde ağız kapanır
+    if (!vis || o > mouth) vis = { w: S[1], t: S[2], g: S[3] };
+    mouth = Math.max(mouth, o);
+  }
+  const s3 = a.seed * 3, sc = full ? saccade(a.seed, t) : null;
 
   const p = {
     x: L.x, z: L.z, y: 0, rotY: yaw, headYaw: head, visible: !!visible,
     walk: { phase: L.phase, amount: L.amount, run: L.run },
-    squash: 1 + 0.014 * Math.sin(t * 2.3 + a.seed) + mouth * 0.02,
-    headPitch: pitch - mouth * 0.05, headTilt: 0.03 * Math.sin(t * 0.9 + a.seed * 3),
-    topper: 0.12 * Math.sin(t * 2.1 + a.seed) - L.amount * 0.25 * Math.sin(L.phase * 2),
-    armL: 0.12, armR: 0.12, swingL: 0, swingR: 0, tilt: 0, lean: L.amount * 0.08,
-    face: { mood, mouth, blink: bl < 0.13 ? bump(bl / 0.13) : 0, lookX: clamp(head * 1.2, -1, 1), lookY: clamp(pitch * 1.6, -1, 1) },
+    squash: biped ? 1 + mouth * 0.012 : 1 + 0.014 * Math.sin(t * 2.3 + a.seed) + mouth * 0.02,
+    headPitch: pitch - mouth * 0.04, headTilt: 0.03 * Math.sin(t * 0.9 + s3),
+    topper: 0, armL: 0.12, armR: 0.12, swingL: 0, swingR: 0, tilt: 0, lean: 0,
+    face: { mood, mouth, blink: 0, lookX: clamp(head * 1.2, -1, 1), lookY: clamp(pitch * 1.6, -1, 1) },
     emote: null, time: t,
   };
+  if (full) {
+    const f = p.face, tense = mood === 'wow' ? 0.3 : 1; // şaşkınken göz gezinmez
+    f.blink = blinkAt(a.blinks ?? [], t);
+    f.lookX = clamp(head * 0.9 + eyeX * 2.2 + sc[0] * tense * (talk > 0.5 ? 0.6 : 1), -1, 1);
+    f.lookY = clamp(pitch * 1.6 + eyeY * 2 + sc[1] * tense, -1, 1);
+    if (vis) f.vis = vis;
+    const [br, bs] = browAt(a, t);
+    f.brow = { raise: br, slant: bs };
+    const pt = PUPIL[mood] ?? 1, pf = cut ? PUPIL[cut.before] ?? 1 : pt, tau = cut ? t - cut.tc : 9;
+    f.pupil = pt + (pf - pt) * Math.exp(-9 * tau) * Math.cos(15 * tau); // değişimde yaylanır: şaşkınlıkta bir an fazla büyür
+  }
+  // Nefes: göğüs iner kalkar; üzgünken derin ve ağır, kızgınken sık, koşudan sonra soluk soluğa. Ağırlık: ayakta dururken
+  // bir bacaktan ötekine geçer (kalça yana kayar, omuzlar ters yöne eğilir). Hiçbir poz taş gibi durmaz.
+  if (actor) {
+    let pant = 0;
+    for (const m of a.moves) if (m.run && t > m.t1 && t < m.t1 + 3) pant = Math.max(pant, 1 - (t - m.t1) / 3);
+    const rate = (mood === 'angry' ? 3.3 : mood === 'sad' ? 1.5 : mood === 'happy' ? 2.5 : 2.1) + 3.2 * pant, b0 = Math.sin(t * rate + a.seed * 2);
+    p.breath = (mood === 'sad' ? 1.5 : mood === 'wow' ? 0.5 : 1) * (1 + 1.6 * pant) * (mood === 'sad' ? b0 * (0.6 + 0.4 * b0) : b0); // üzgün: uzun iç çekiş
+    p.weight = weightShift(a.seed, t) * (1 - L.amount);
+    p.armL += 0.014 * Math.sin(t * 1.3 + a.seed); p.armR += 0.014 * Math.sin(t * 1.1 + s3);
+  }
+  // Yürüyüş: tarz, adım ve gidiş yönü karaktere iletilir (ayaklar gidiş yönünde basar, gövde kameraya dönük kalabilir).
+  // Hızlanırken öne, yavaşlarken geriye eğilir; koşudan önce geri çekilir; durunca bir kez öne yaylanıp oturur; dönerken içe yatar.
+  let wl = 0;
+  const mv = L.move;
+  if (mv && !mv.legacy) {
+    const G = GAITS[mv.gait] ?? GAITS.walk, len = mv.t1 - mv.t0, tau = t - mv.t0, Tr = Math.max(0.05, mv.ramp * len), Th = mv.hold * len;
+    Object.assign(p.walk, { gait: mv.gait, F: mv.F, duty: mv.duty, dir: mv.dir, quadGait: mv.quadGait });
+    wl = G.lean * L.amount + (mv.run ? 0.15 : 0.07) * bump(clamp((tau - Th) / Tr)) - (mv.run ? 0.17 : 0.08) * bump(clamp((mv.t1 - t) / Tr));
+    if (Th > 0 && tau < Th + 0.1) { const k = bump(tau / (Th + 0.1)); wl -= 0.2 * k; p.squash *= 1 - 0.08 * k; if (biped) p.swingL = p.swingR = 0.55 * k; } // koşu hazırlığı: çök, geri çekil
+    p.walk.bank = clamp(-0.05 * turn, -0.13, 0.13) * L.amount;
+    if (quadMe) wl = 0.08 * L.amount; // dört ayaklıda öne eğilme "önünü indir" demektir: yürürken yalnız eski, hafif eğim
+  } else if (mv) wl = L.amount * 0.08;
+  for (const m of a.moves) { const tau = t - m.t1; if (tau > 0 && tau < 0.7 && !m.legacy) { wl += settle(tau, m.run ? 0.1 : 0.045, 14, 6); p.squash *= 1 - settle(tau, m.run ? 0.04 : 0.016, 14, 6); } }
+  p.lean = wl; p.walk.lean = wl;
   if (talk > 0) p.talk = talk;
   if (moodFrom) { p.face.from = moodFrom; p.face.k = moodK; }
   let sit = 0;
   for (const [st, v] of a.sits) if (t >= st) sit = lerp(sit, v, io((t - st) / 0.45));
-  if (sit > 0) { p.sit = sit; p.y -= (QUAD_KINDS.includes(a.spec.kind) || (a.spec.kind === 'model' && !modelSits(a.spec)) ? 0 : a.spec.kind === 'blob' ? 0.16 : 0.3) * sit; p.walk.amount *= 1 - sit; }
+  if (sit > 0) { p.sit = sit; p.y -= (quadMe || (model && !modelSits(a.spec)) ? 0 : a.spec.kind === 'blob' ? 0.16 : 0.3) * sit; p.walk.amount *= 1 - sit; if (p.weight) p.weight *= 1 - sit; }
   let holding = null, holdT = 0, holdMode = null;
   for (const [ht, h, hm] of a.holds) if (t >= ht) { holding = h; holdT = ht; holdMode = hm; }
-  const quadMe = QUAD_KINDS.includes(a.spec.kind), holdKind = holding ? C.actors[holding].spec.kind : null;
+  const holdKind = holding ? C.actors[holding].spec.kind : null;
   if (a.bites.length) { let e = 0; for (const b of a.bites) { if (t < b.t0) break; e = b.from + ((b.to - b.from) * Math.min(b.n, Math.floor((t - b.t0) / b.each) + 1)) / b.n; } p.eaten = e; }
+
+  // Jestler ve dinleyen tepkileri (bkz. planActing). Kollar yalnız boştaysa oynar; baş ve kaşlar her zaman.
+  if (full) {
+    const br = p.face.brow, free = biped && !holding && sit < 0.5;
+    for (const g of a.gest) {
+      if (t < g.t0 || t > g.t1) continue;
+      const e = smoothstep(g.t0, g.t0 + 0.17, t) * (1 - smoothstep(g.t1 - 0.3, g.t1, t)), d = t - g.t0, arms = free && g.arms !== false, sd = g.side ?? 1;
+      switch (g.type) {
+        case 'beat': p.headPitch += 0.07 * e; br.raise += 0.12 * e; if (arms) { if (sd > 0) { p.swingL -= 0.24 * e; p.armL += 0.1 * e; } else { p.swingR -= 0.24 * e; p.armR += 0.1 * e; } } break;
+        case 'ask': p.headTilt += 0.15 * e * sd; br.raise += 0.7 * e; p.lean += 0.04 * e; if (arms) { p.swingR -= 0.62 * e; p.armR += 0.42 * e; p.swingL -= 0.26 * e; p.armL += 0.2 * e; } break;
+        case 'bang': p.y += 0.05 * bump(d / 0.32); p.squash *= 1 + 0.05 * e; br.raise += 0.5 * e; p.lean += 0.05 * e; p.face.pupil += 0.08 * e; if (arms) { p.armL += 0.85 * e; p.armR += 0.85 * e; p.swingL -= 0.3 * e; p.swingR -= 0.3 * e; } break;
+        case 'no': p.headYaw += 0.19 * e * Math.sin(d * 14.5); br.raise -= 0.15 * e; break;
+        case 'yes': p.headPitch += 0.17 * e * (0.5 - 0.5 * Math.cos(d * 16.3)); br.raise += 0.2 * e; break;
+        case 'you': p.lean += 0.05 * e; if (arms) { p.swingR -= 1.28 * e; p.armR += 0.06 * e; } else p.headPitch += 0.05 * e; break;
+        case 'me': p.headTilt += 0.06 * e * sd; if (arms) { p.swingR -= 0.85 * e; p.armR -= 0.38 * e; } break;
+        case 'big': br.raise += 0.4 * e; p.squash *= 1 + 0.03 * e; if (arms) { p.armL += 1.0 * e; p.armR += 1.0 * e; p.swingL -= 0.15 * e; p.swingR -= 0.15 * e; } break;
+        case 'hi': p.headTilt += 0.1 * e; br.raise += 0.3 * e; if (arms) p.armL += e * (1.65 + 0.26 * Math.sin(d * 15)); break;
+        case 'hmm': p.headTilt += 0.14 * e * sd; p.face.lookY = clamp(p.face.lookY - 0.6 * e, -1, 1); p.face.lookX = clamp(p.face.lookX + 0.35 * e * sd, -1, 1); if (arms) { p.swingR -= 1.7 * e; p.armR -= 0.26 * e; } break;
+        case 'whisper': p.lean += 0.12 * e; p.headPitch += 0.1 * e; p.face.mouth *= 1 - 0.4 * e; br.raise += 0.25 * e; if (arms) { p.swingR -= 2.05 * e; p.armR -= 0.3 * e; } break;
+      }
+    }
+    for (const g of a.react) {
+      if (t < g.t0 || t > g.t1) continue;
+      const e = smoothstep(g.t0, g.t0 + 0.2, t) * (1 - smoothstep(g.t1 - 0.3, g.t1, t)), d = t - g.t0, k = g.amp ?? 1;
+      if (g.type === 'listen') { p.headTilt += 0.05 * k * e * g.side; p.lean += 0.02 * k * e; br.raise += 0.12 * k * e; }
+      else if (g.type === 'nod') p.headPitch += 0.13 * k * e * (0.5 - 0.5 * Math.cos(d * 17));
+      else if (g.type === 'tilt') { p.headTilt += 0.12 * e * g.side; br.raise += 0.4 * e; }
+      else if (g.type === 'perk') { br.raise += 0.5 * k * e; p.squash *= 1 + 0.025 * k * e; p.face.pupil += 0.06 * k * e; }
+    }
+  }
   if (holding && quadMe && CARRY_MODE[holdKind] === 'mouth') p.face.mouth = Math.max(p.face.mouth, 0.3 * io((t - holdT) / 0.3)); // ağzında taşır: çene aralanır
   if (holding && holdMode === 'carry' && !quadMe && holdKind !== 'balloon' && !RAISED.has(holdKind)) { const k = io((t - holdT) / 0.35); p.swingL = p.swingR = -0.95 * k; p.armL = p.armR = 0.12 - 0.32 * k; p.lean -= 0.05 * k; p.armLock = k; } // kucakta: kollar eşyayı sarar
   else if (holding && holdKind === 'balloon') { p.armL = 1.75; p.armLockL = 1; } // balon yanda, kol havada
@@ -523,15 +717,18 @@ export function poseOf(C, n, t, bpm, cam) {
   else if (holding && !quadMe) { p.swingL = p.swingR = -1.15; p.armL = p.armR = 0.3; p.armLock = 1; } // dört ayaklılar ağzında ya da sırtında taşır
   // armLock / armLockL: eşyayı tutan kol(lar) yürürken ve koşarken sallanmaz, eşyanın üstünde kalır (bkz. character.js apply).
 
+  // Biten eylemin ardından yaylanma: poz bir anda donmaz.
+  for (const act of a.acts) { const tau = t - act.t1; if (tau > 0 && tau < 0.5 && AFTER[act.type]) p.squash *= 1 + settle(tau, AFTER[act.type]); }
   for (const act of a.acts) {
     if (t < act.t0 || t >= act.t1) continue;
     const u = (t - act.t0) / (act.t1 - act.t0), env = smoothstep(0, 0.15, u) * (1 - smoothstep(0.85, 1, u));
     const arg = act.arg;
     p.act = { type: act.type, u, env, t0: act.t0 };
     if (arg?.held) p.act.held = true;
+    if (p.weight) p.weight *= 1 - env;
     if (act.cry) { // hayvan sesi: her seste ağız açılır, baş ve gövde sese eşlik eder (anlar derleyicideki seslerle aynı)
       const { each, pulse, count, lead } = act.cry, tau = t - act.t0 - lead, i = clamp(Math.floor(tau / each), 0, count - 1), v = (tau - i * each) / pulse;
-      const on = v >= 0 && v <= 1, quad = QUAD_KINDS.includes(a.spec.kind);
+      const on = v >= 0 && v <= 1, quad = quadMe;
       if (act.type === 'purr') { p.face.blink = Math.max(p.face.blink, env); p.headTilt += 0.13 * env; p.x += Math.sin(t * 55) * 0.005 * env; p.squash *= 1 + 0.025 * Math.sin(t * 3.2) * env; }
       else if (act.type === 'growl') { p.face.mouth = Math.max(p.face.mouth, env * (0.2 + 0.06 * Math.sin(t * 33))); p.headPitch += 0.16 * env; p.lean += (quad ? 0.2 : 0.1) * env; p.x += Math.sin(t * 61) * 0.007 * env; p.face.lookY = 0.3 * env; }
       else if (act.type === 'meow' || act.type === 'moo' || act.type === 'baa') {
@@ -544,7 +741,7 @@ export function poseOf(C, n, t, bpm, cam) {
     }
     switch (act.type) {
       case 'eat': { // çiğneme: CHEW hızında, derleyicideki çiğneme sesleriyle aynı anlarda
-        const chew = (0.5 - 0.5 * Math.cos((t - act.t0 - 0.35) * CHEW * Math.PI * 2)) * env, quad = QUAD_KINDS.includes(a.spec.kind);
+        const chew = (0.5 - 0.5 * Math.cos((t - act.t0 - 0.35) * CHEW * Math.PI * 2)) * env, quad = quadMe;
         p.face.mouth = Math.max(p.face.mouth, 0.42 * chew); p.headPitch += 0.05 * chew; p.squash *= 1 + 0.015 * chew;
         if (quad) { if (!arg?.held) p.graze = env; }
         else if (arg?.held) { p.swingL = p.swingR = -1.15 - 0.5 * env; p.armL = p.armR = 0.3 - 0.2 * env; p.headPitch += 0.14 * env; }
@@ -552,11 +749,12 @@ export function poseOf(C, n, t, bpm, cam) {
         break;
       }
       case 'jump': case 'hop': {
-        const h = (typeof arg === 'number' ? arg : arg?.height) ?? (act.type === 'hop' ? 0.35 : 1.0);
+        // Hazırlık (çök, kollar geriye) → fırla (uzar) → tepe → düş (yine uzar) → in (ezil). Zamanlama seslerle aynı: sıçrama %20, iniş %84.
+        const h = (typeof arg === 'number' ? arg : arg?.height) ?? (act.type === 'hop' ? 0.35 : 1.0), big = act.type === 'hop' ? 0.6 : 1;
         const a0 = act.type === 'hop' ? 0.1 : 0.2, v = clamp((u - a0) / (0.84 - a0));
-        if (u < a0) p.squash *= 1 - 0.22 * bump(u / a0 * 0.5 + 0.0) ;
-        else if (u < 0.84) { p.y = h * 4 * v * (1 - v); p.squash *= 1 + 0.14 * (1 - Math.abs(v * 2 - 1)); p.armL = p.armR = 0.12 + 2.2 * bump(v); }
-        else p.squash *= 1 - 0.2 * bump((u - 0.84) / 0.16);
+        if (u < a0) { const c = u / a0, q = Math.sin(Math.PI * Math.pow(c, 1.6)); p.squash *= 1 - 0.24 * big * q + 0.14 * big * smoothstep(0.8, 1, c); p.lean += 0.12 * big * q; p.swingL = p.swingR = 0.75 * big * q; p.headPitch += 0.1 * big * q; p.crouch = q * big; }
+        else if (u < 0.84) { p.y = h * 4 * v * (1 - v); p.squash *= 1 + 0.14 * big * Math.pow(Math.abs(v * 2 - 1), 1.5); p.armL = p.armR = 0.12 + 2.2 * bump(Math.pow(v, 0.85)); p.tuck = bump(v); p.headPitch -= 0.08 * (1 - 2 * v); }
+        else { const w = (u - 0.84) / 0.16; p.squash *= lerp(1 + 0.14 * big, 1, smoothstep(0, 0.14, w)) - 0.26 * big * Math.sin(Math.PI * Math.pow(w, 0.55)); p.armL = p.armR = 0.12 + 0.5 * big * bump(w); p.lean += 0.08 * big * bump(w); p.crouch = big * bump(Math.pow(w, 0.55)); }
         break;
       }
       case 'wave': p.rotY *= 1 - env * 0.6; p.armL = 0.12 + env * (2.45 + 0.4 * Math.sin(u * Math.PI * 7)); p.headTilt += env * 0.12; break;
@@ -565,20 +763,28 @@ export function poseOf(C, n, t, bpm, cam) {
       case 'spin': p.rotY += Math.PI * 2 * io(u); p.y += 0.25 * bump(u); p.armL = p.armR = 0.12 + 1.3 * env; break;
       case 'cheer': {
         const hop = Math.abs(Math.sin(u * Math.PI * 3));
-        p.rotY *= 1 - env * 0.7; p.y += 0.3 * hop * env; p.squash *= 1 + 0.08 * hop * env; p.armL = p.armR = 0.12 + env * (2.6 + 0.2 * Math.sin(u * 30));
+        p.rotY *= 1 - env * 0.7; p.y += 0.3 * hop * env; p.squash *= 1 + 0.08 * hop * env - 0.1 * Math.pow(1 - hop, 6) * env; p.armL = p.armR = 0.12 + env * (2.6 + 0.2 * Math.sin(u * 30)); p.tuck = hop * env * 0.5;
         break;
       }
       case 'surprise':
         p.y += 0.28 * bump(Math.min(1, u * 3)); p.squash *= 1 + 0.16 * bump(Math.min(1, u * 2.2));
-        p.armL = p.armR = 0.12 + 1.1 * env;
+        p.armL = p.armR = 0.12 + 1.1 * env; p.lean -= 0.1 * bump(Math.min(1, u * 2.2));
         p.emote = { char: '!', k: spring({ frame: (t - act.t0) * 60, fps: 60, stiffness: 260, damping: 13 }) * (1 - smoothstep(0.8, 1, u)) };
         break;
       case 'emote':
         p.emote = { char: typeof arg === 'string' ? arg : arg?.char ?? '!', k: spring({ frame: (t - act.t0) * 60, fps: 60, stiffness: 260, damping: 13 }) * (1 - smoothstep(0.82, 1, u)) };
         break;
       case 'sad': p.lean += env * 0.22; p.headPitch += env * 0.32; p.armL = p.armR = 0.05; p.squash *= 1 - 0.05 * env; p.face.lookY = env; break;
-      case 'throw': { const w = clamp(u / 0.375), r = clamp((u - 0.375) / 0.3); p.swingL = p.swingR = -1.15 + 1.5 * bump(w * 0.5) - 1.6 * bump(r); p.armL = p.armR = 0.3; p.lean += -0.12 * bump(w * 0.5) + 0.2 * bump(r); break; }
-      case 'catch': p.swingL = p.swingR = -1.15 * io(u * 2); p.armL = p.armR = 0.3; p.squash *= 1 - 0.06 * bump(u); break;
+      case 'throw': {
+        // Kurulma: eşya aşağı ve gövdeye çekilir, gövde geriye yaslanıp çöker → fırlatış (bırakma u = 0,375) → kollar ileri-yukarı uzanıp yolunu tamamlar → toparlanır.
+        // Kısa kollu, koca kafalı oyuncuda baş üstü kurulma eşyayı yüzün önüne getirir; göğüs hizasından itiş okunur kalır.
+        const sw = keys(u, [[0, -1.15], [0.27, -0.72], [0.33, -0.95], [0.375, -1.42], [0.5, -1.95], [0.68, -1.5], [1, 0]]);
+        p.swingL = p.swingR = sw; p.armL = p.armR = keys(u, [[0, 0.3], [0.3, 0.26], [0.5, 0.16], [1, 0.12]]);
+        p.lean += keys(u, [[0, 0], [0.3, -0.17], [0.55, 0.22], [0.75, 0.12], [1, 0]]); p.squash *= keys(u, [[0, 1], [0.28, 0.93], [0.42, 1.06], [0.62, 0.98], [1, 1]]);
+        p.headPitch += keys(u, [[0, 0], [0.3, -0.12], [0.55, 0.1], [1, 0]]);
+        break;
+      }
+      case 'catch': p.swingL = p.swingR = -1.15 * io(u * 2); p.armL = p.armR = 0.3; p.squash *= 1 - 0.07 * bump(clamp((u - 0.7) / 0.3)); p.lean -= 0.07 * bump(clamp((u - 0.68) / 0.32)); break;
       case 'point': p.swingR = -1.5 * env; p.armR = 0.12 + 0.15 * env; p.lean += 0.06 * env; break;
       case 'hug': p.swingL = p.swingR = -1.05 * env; p.armL = p.armR = 0.12 + 0.55 * env; p.lean += 0.14 * env; p.headTilt += 0.18 * env; break;
       case 'sleep': p.face.blink = Math.max(p.face.blink, env); p.headTilt += 0.22 * env; p.headPitch += 0.12 * env; p.squash *= 1 + 0.03 * Math.sin(t * 2) * env;
@@ -593,7 +799,7 @@ export function poseOf(C, n, t, bpm, cam) {
       case 'laugh': {
         const b = Math.abs(Math.sin(u * Math.PI * 7));
         p.y += 0.07 * b * env; p.squash *= 1 + 0.07 * b * env; p.headPitch -= 0.24 * env; p.lean -= 0.07 * env; p.armL = p.armR = 0.12 + 0.3 * env;
-        p.face.blink = Math.max(p.face.blink, env); p.face.mouth = Math.max(p.face.mouth, 0.5 * b * env);
+        p.face.blink = Math.max(p.face.blink, env); p.face.mouth = Math.max(p.face.mouth, 0.5 * b * env); p.face.vis = { w: 0.6, t: 0.7, g: 0.2 };
         break;
       }
       case 'think': p.swingR = -2.0 * env; p.armR = 0.12 - 0.3 * env; p.headTilt += 0.17 * env; p.face.lookY = -0.8 * env; p.face.lookX = 0.5 * env; break;
@@ -606,6 +812,21 @@ export function poseOf(C, n, t, bpm, cam) {
       }
       case 'shiver': p.x += Math.sin(t * 46) * 0.018 * env; p.swingL = p.swingR = -0.95 * env; p.armL = p.armR = 0.12 - 0.42 * env; p.squash *= 1 - 0.04 * env; p.headPitch += 0.1 * env; break;
       case 'facepalm': p.swingR = -2.35 * env; p.armR = 0.12 - 0.34 * env; p.headPitch += 0.3 * env; p.face.blink = Math.max(p.face.blink, env); break;
+      case 'yawn': { // esneme: ağız kocaman açılır, gözler kısılır, baş geriye gider, bir el ağza kalkar; sonunda omuzlar düşer
+        const o = keys(u, [[0, 0], [0.34, 1], [0.6, 1], [0.86, 0]]);
+        p.face.mouth = Math.max(p.face.mouth, 0.96 * o); p.face.vis = { w: -0.3, t: 0.15, g: 0.5 }; p.face.blink = Math.max(p.face.blink, smoothstep(0.25, 0.8, o));
+        p.headPitch -= 0.26 * o; p.squash *= 1 + 0.05 * o - 0.03 * bump(clamp((u - 0.82) / 0.18)); p.lean -= 0.05 * o;
+        if (p.face.brow) p.face.brow.raise += 0.5 * o;
+        if (biped && !holding) { p.swingR = -2.05 * o; p.armR = 0.12 - 0.3 * o; }
+        break;
+      }
+      case 'stretch': { // gerinme: kollar yukarı, parmak uçlarında yükselir, gövde uzar; bırakınca yaylanır. Dört ayaklılar önünü yere indirir.
+        const o = keys(u, [[0, 0], [0.3, 1], [0.66, 1], [0.92, 0]]), hold = smoothstep(0.3, 0.4, u) * (1 - smoothstep(0.6, 0.7, u));
+        p.squash *= 1 + 0.07 * o; p.face.blink = Math.max(p.face.blink, smoothstep(0.3, 0.9, o)); p.face.mouth = Math.max(p.face.mouth, 0.2 * o);
+        if (quadMe) { p.lean += 0.42 * o; p.headPitch -= 0.3 * o; }
+        else { p.lean -= 0.09 * o; p.headPitch -= 0.16 * o; p.toes = o; if (!holding) { p.armL = 0.12 + 2.72 * o + 0.03 * hold * Math.sin(t * 31); p.armR = 0.12 + 2.6 * o - 0.03 * hold * Math.sin(t * 29); } }
+        break;
+      }
       case 'dance': {
         const b = (t * (bpm ?? 112)) / 60, s = Math.sin(b * Math.PI);
         p.rotY *= 1 - env; p.headYaw *= 1 - env;
@@ -616,6 +837,47 @@ export function poseOf(C, n, t, bpm, cam) {
       }
     }
   }
+  return p;
+}
+
+// ── İkincil hareket ──
+// Kulak, kuyruk, anten, şapka, atkı, saç ve tutulan eşya gövdeyi gecikmeyle izler, durunca bir iki kez sallanıp oturur.
+// Benzetim yok: gövdenin son 0,65 sn'lik yolu saf poz fonksiyonundan örneklenir ve sönümlü yayın dürtü tepkisiyle katlanır
+// (bkz. motion.js → springLag). İki yay: sıkı ve hızlı (anten, dik kulak), gevşek ve ağır (kuyruk, sarkık kulak, atkı).
+const SEC_DT = 0.05, SEC_N = 13;
+const K_FAST = springKernel(17, 0.3, SEC_DT, SEC_N), K_SLOW = springKernel(9.5, 0.42, SEC_DT, SEC_N);
+function secondary(C, n, t, bpm, cam, rotY, headYaw) {
+  const N = SEC_N + 2, X = new Array(N), Z = new Array(N), Y = new Array(N), W = new Array(N), P = new Array(N);
+  let moving = false;
+  for (let j = 0; j < N; j++) {
+    const q = poseBase(C, n, t - (j - 1) * SEC_DT, bpm, cam, true), wk = q.walk;
+    // Adımın gövdeyi indirip kaldırması (yaklaşık; asıl eğri karakterin yürüyüş çözücüsündedir).
+    const bob = wk.amount > 0 ? wk.amount * (wk.run ? 0.07 : 0.045) * Math.sin(2 * Math.PI * (wk.phase / Math.PI + (wk.duty ?? 0.5) - 0.37)) : 0;
+    X[j] = q.x; Z[j] = q.z; Y[j] = q.y + bob - Math.abs(q.tilt) * 0.5;
+    const w = q.rotY + q.headYaw;
+    W[j] = j ? W[j - 1] + wrap(w - W[j - 1]) : w; // açı sarmasız: tam tur dönerken sıçramaz
+    P[j] = q.headPitch + q.lean;
+    if (j && (X[j] !== X[0] || Z[j] !== Z[0] || Y[j] !== Y[0] || W[j] !== W[0] || P[j] !== P[0])) moving = true;
+  }
+  if (!moving) return null; // kıpırtısız geçmiş: gecikme yok
+  const lag = (S) => [springLag(S, K_FAST, SEC_DT), springLag(S, K_SLOW, SEC_DT)];
+  const x = lag(X), z = lag(Z), sn = Math.sin(rotY + headYaw), cs = Math.cos(rotY + headYaw);
+  // f: öne-arkaya, s: yana (başın baktığı yöne göre), y: yukarı-aşağı gecikme (dünya birimi); yaw, pitch: dönüş gecikmesi (radyan).
+  return { f: [x[0] * sn + z[0] * cs, x[1] * sn + z[1] * cs], s: [x[0] * cs - z[0] * sn, x[1] * cs - z[1] * sn], y: lag(Y), yaw: lag(W), pitch: lag(P), wx: x[1], wz: z[1] };
+}
+
+/**
+ * Bir oyuncunun t anındaki pozu. Saf: yalnız senaryoya, zamana ve (verilirse) o karedeki kameranın konumuna bağlıdır.
+ * cam: { x, y, z } — kameraya konuşan oyuncu her karede ona bakar.
+ */
+export function poseOf(C, n, t, bpm, cam) {
+  const a = C.actors[n], p = poseBase(C, n, t, bpm, cam, false);
+  if (!a.isProp && a.spec.kind !== 'model') {
+    const S = secondary(C, n, t, bpm, cam, p.rotY, p.headYaw);
+    if (S) p.sec = S;
+    // Tepe süsü (anten, filiz): yana ve öne-arkaya yaylanır, dururken hafifçe salınır.
+    p.topper = 0.035 * Math.sin(t * 2.1 + a.seed) + (S ? clamp(-S.s[0] * 3.2 - S.yaw[0] * 1.2, -0.7, 0.7) : 0);
+  }
   // Eşya: tutulduğu ele ya da bırakıldığı yere 0,35 sn'de süzülür.
   let carried = null; // önceki olayda eşyayı taşıyan dört ayaklı (varsa)
   for (const e of a.attach) {
@@ -623,16 +885,19 @@ export function poseOf(C, n, t, bpm, cam) {
     let tx, ty, tz, by = null;
     const at = { x: p.x, y: p.y, z: p.z };
     if (e.to) {
-      const h = poseOf(C, e.to, t, bpm, cam), hs = C.actors[e.to].spec, sc = hs.scale ?? 1, reach = (hs.kind === 'blob' ? 0.6 : 0.68) * sc;
+      const h = poseOf(C, e.to, t, bpm, cam), hs = C.actors[e.to].spec, sc = hs.scale ?? 1, blob = hs.kind === 'blob';
+      // Eller kolun ucundadır: eşya kolun açısını izler (fırlatmadan önce başın üstüne kalkar, uzatırken öne gider).
+      const hands = CHARACTER_KINDS.includes(hs.kind ?? 'robot') && !QUAD_KINDS.includes(hs.kind), sw = hands ? clamp(-((h.swingL ?? 0) + (h.swingR ?? 0)) / 2, 0.5, 2.7) : 1.15;
+      const Lr = blob ? 0.657 : 0.745, reach = Lr * Math.sin(sw) * sc, lift = (blob ? 0.69 : a.spec.kind === 'ball' ? 0.964 : 1.084) - Lr * Math.cos(sw);
       tx = h.x + Math.sin(h.rotY) * reach; tz = h.z + Math.cos(h.rotY) * reach;
-      ty = h.y + (hs.kind === 'blob' ? 0.42 : a.spec.kind === 'ball' ? 0.66 : 0.78) * sc;
-      if (h.act?.type === 'eat' && !QUAD_KINDS.includes(hs.kind)) { const hh = C.heights?.[e.to] ?? 2.2 * sc; ty = lerp(ty, h.y + hh * (FOOD_BITE[a.spec.kind] ? 0.6 : 0.56) - (FOOD_BITE[a.spec.kind] ?? 0) * (a.spec.scale ?? 1), h.act.env); tx = lerp(tx, h.x + Math.sin(h.rotY) * reach * 0.94, h.act.env); tz = lerp(tz, h.z + Math.cos(h.rotY) * reach * 0.94, h.act.env); } // yerken eşya ağza yaklaşır
-      // Taşıyanın adım zıplaması (character.js apply ile aynı sayı): eşya ellerle birlikte inip kalkar, kollardan kopmaz.
-      const bob = Math.abs(Math.sin(h.walk?.phase ?? 0)) * 0.07 * (h.walk?.amount ?? 0);
-      if (CHARACTER_KINDS.includes(hs.kind ?? 'robot') && !QUAD_KINDS.includes(hs.kind) && !e.carry) ty += bob * sc;
+      ty = h.y + lift * sc;
+      if (h.act?.type === 'eat' && !QUAD_KINDS.includes(hs.kind)) { const hh = C.heights?.[e.to] ?? 2.2 * sc, r0 = (blob ? 0.6 : 0.68) * sc; ty = lerp(h.y + (blob ? 0.42 : a.spec.kind === 'ball' ? 0.66 : 0.78) * sc, h.y + hh * (FOOD_BITE[a.spec.kind] ? 0.6 : 0.56) - (FOOD_BITE[a.spec.kind] ?? 0) * (a.spec.scale ?? 1), h.act.env); tx = lerp(h.x + Math.sin(h.rotY) * r0, h.x + Math.sin(h.rotY) * r0 * 0.94, h.act.env); tz = lerp(h.z + Math.cos(h.rotY) * r0, h.z + Math.cos(h.rotY) * r0 * 0.94, h.act.env); } // yerken eşya ağza yaklaşır
+      // Taşıyanın adım zıplaması: eşya ellerle birlikte inip kalkar, kollardan kopmaz. Gövdenin ezilip uzaması da eşyayı taşır.
+      const wk = h.walk ?? {}, bob = (wk.amount ?? 0) * (wk.F != null ? (wk.run ? 0.05 : 0.035) * Math.sin(2 * Math.PI * (wk.phase / Math.PI + (wk.duty ?? 0.5) - 0.37)) - 0.03 : Math.abs(Math.sin(wk.phase ?? 0)) * 0.07);
+      if (hands && !e.carry) ty = h.y + (ty - h.y) * (h.squash ?? 1) + bob * sc;
       if (e.carry && !QUAD_KINDS.includes(hs.kind)) { // kucakta: gövdeye yakın, göbek hizasında; adımlarla birlikte sallanır
-        const r2 = (hs.kind === 'blob' ? 0.5 : 0.52) * sc;
-        tx = h.x + Math.sin(h.rotY) * r2; tz = h.z + Math.cos(h.rotY) * r2; ty = h.y + ((hs.kind === 'blob' ? 0.3 : hs.kind === 'bird' ? 0.42 : 0.6) + bob) * sc;
+        const r2 = (blob ? 0.5 : 0.52) * sc;
+        tx = h.x + Math.sin(h.rotY) * r2; tz = h.z + Math.cos(h.rotY) * r2; ty = h.y + ((blob ? 0.3 : hs.kind === 'bird' ? 0.42 : 0.6) + bob) * sc;
       }
       if (QUAD_KINDS.includes(hs.kind)) { // yaklaşık yer (ağzın önü); sahnede gerçek ağız ya da sırt noktası kullanılır (p.carry)
         const hh = C.heights?.[e.to] ?? 1.4 * sc; tx = h.x + Math.sin(h.rotY) * hh * 0.8; tz = h.z + Math.cos(h.rotY) * hh * 0.8; ty = h.y + hh * 0.3;
@@ -650,6 +915,8 @@ export function poseOf(C, n, t, bpm, cam) {
         ty *= 1 - Math.min(1, Math.abs(h.tilt ?? 0) / 1.5 + Math.max(0, -(h.lean ?? 0)) / 1.45) * 0.85; // taşıyan düşerse eşya da iner
         p.rotY = h.rotY;
       }
+      // Tutulan eşya gövdeyi gecikmeyle izler (ağır yay): hızlanınca geride kalır, durunca öne sallanıp oturur. Balon daha çok savrulur.
+      if (h.sec && !by) { const g = a.spec.kind === 'balloon' ? 1.5 : e.carry ? 0.25 : 0.5; tx += h.sec.wx * g; tz += h.sec.wz * g; ty += clamp(h.sec.y[1] * g * 0.6, -0.12, 0.12); }
       if (!h.visible) p.visible = false;
     } else { tx = e.at[0]; ty = 0; tz = e.at[1]; }
     const k = e.flight ? clamp((t - e.t) / e.flight) : io((t - e.t) / 0.35);

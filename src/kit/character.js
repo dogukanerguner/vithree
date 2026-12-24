@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { createPattern } from './patterns.js';
 import { toon, outline, mulberry32, clamp, smoothstep } from 'vithree';
+import { GAITS, QUAD_GAITS, bipedGait, quadLeg, squashScale } from './motion.js';
 
 const INK = '#2b1b3a';
 
@@ -14,69 +15,86 @@ function drawScreenFace(g, W, H, e, eye, F = {}) {
   g.fillStyle = '#0b1030';
   g.beginPath(); g.roundRect(0, 0, W, H, 70); g.fill();
   g.fillStyle = g.strokeStyle = eye; g.lineCap = 'round';
-  const lx = (e.lookX ?? 0) * 30, ly = (e.lookY ?? 0) * 22, open = 1 - (e.blink ?? 0);
+  const lx = (e.lookX ?? 0) * 30, ly = (e.lookY ?? 0) * 22, open = 1 - (e.blink ?? 0), pu = e.pupil ?? 1;
+  // Kaşlar ekranda göz kapağıdır: eğim gözün üst köşesini keser, kalkıklık gözü yukarı çeker. İfadeden birkaç kare önce davranırlar.
+  const sl = e.brow ? e.brow.slant : e.mood === 'sad' ? 1 : e.mood === 'angry' ? -1 : 0, up = (e.brow?.raise ?? 0) * 7;
   for (const s of [-1, 1]) {
-    const cx = W / 2 + s * 112 + lx, cy = 128 + ly;
+    const cx = W / 2 + s * 112 + lx, cy = 128 + ly - up;
     if (e.mood === 'happy') { g.lineWidth = 24; g.beginPath(); g.arc(cx, cy + 26, 44, Math.PI * 1.15, Math.PI * 1.85); g.stroke(); }
     else if (e.mood === 'wow') {
-      g.beginPath(); g.ellipse(cx, cy, 50, 54 * Math.max(open, 0.08), 0, 0, 7); g.fill();
-      g.fillStyle = '#0b1030'; g.beginPath(); g.arc(cx, cy, 16, 0, 7); g.fill(); g.fillStyle = eye;
+      g.beginPath(); g.ellipse(cx, cy, 50 * Math.sqrt(pu), 54 * Math.sqrt(pu) * Math.max(open, 0.08), 0, 0, 7); g.fill();
+      g.fillStyle = '#0b1030'; g.beginPath(); g.arc(cx, cy, 16 / pu, 0, 7); g.fill(); g.fillStyle = eye;
     } else {
-      const h = (e.mood === 'sad' ? 70 : 100) * Math.max(open, 0.08) * (F.shape === 'round' ? 0.8 : F.shape === 'dot' ? 0.5 : 1), w = (F.shape === 'round' ? 80 : F.shape === 'dot' ? 50 : F.shape === 'tall' ? 46 : 64) * (F.size ?? 1);
+      const h = (e.mood === 'sad' ? 70 : 100) * Math.max(open, 0.08) * (F.shape === 'round' ? 0.8 : F.shape === 'dot' ? 0.5 : 1) * pu, w = (F.shape === 'round' ? 80 : F.shape === 'dot' ? 50 : F.shape === 'tall' ? 46 : 64) * (F.size ?? 1) * pu;
       g.beginPath(); g.roundRect(cx - w / 2, cy - h / 2, w, h, Math.min(w, h) / 2 * (F.square ? 0.2 : 1)); g.fill();
-      if (e.mood === 'sad' || e.mood === 'angry') {
-        const d = e.mood === 'sad' ? s : -s;
+      if (Math.abs(sl) > 0.04) {
+        const d = sl > 0 ? s : -s, k = Math.min(1, Math.abs(sl));
         g.fillStyle = '#0b1030';
-        g.beginPath(); g.moveTo(cx - d * 50, cy - 62); g.lineTo(cx + d * 50, cy - 62); g.lineTo(cx + d * 50, cy - 8); g.closePath(); g.fill();
+        g.beginPath(); g.moveTo(cx - d * 50, cy - 62); g.lineTo(cx + d * 50, cy - 62); g.lineTo(cx + d * 50, cy - 62 + 54 * k); g.closePath(); g.fill();
         g.fillStyle = eye;
       }
     }
   }
-  mouth(g, W / 2 + lx * 0.5, 246, e, 1.5);
+  mouth(g, W / 2 + lx * 0.5, 246, e, 1.5, eye, '#0b1030', null);
 }
 
 function drawSkinFace(g, W, H, e, F = {}) {
   g.clearRect(0, 0, W, H);
-  const lx = (e.lookX ?? 0) * 22, ly = (e.lookY ?? 0) * 16, open = 1 - (e.blink ?? 0);
+  const lx = (e.lookX ?? 0) * 22, ly = (e.lookY ?? 0) * 16, open = 1 - (e.blink ?? 0), pu = e.pupil ?? 1;
   // Yüz stili (F): göz aralığı, boyu ve biçimi, yanak, kirpik, çil, kaş. Tohumlu karakterlerde her yüz başkadır.
   const gap = 92 * (F.gap ?? 1), sz = F.size ?? 1, ex = F.shape === 'round' ? 1.25 : F.shape === 'tall' ? 0.8 : 1, ey = F.shape === 'round' ? 0.86 : F.shape === 'tall' ? 1.12 : 1;
   if (F.patch) { g.fillStyle = F.patch.color; for (const s of F.patch.sides) { g.beginPath(); g.ellipse(W / 2 + s * gap, 140, 80, 90, s * 0.2, 0, 7); g.fill(); } } // göz lekesi (hayvanlar)
   if (F.cheeks ?? true) { g.fillStyle = F.cheekColor ?? 'rgba(255, 110, 150, 0.5)'; for (const s of [-1, 1]) { g.beginPath(); g.ellipse(W / 2 + s * 150, 196, 34, 22, 0, 0, 7); g.fill(); } }
   if (F.freckles) { g.fillStyle = 'rgba(120, 60, 30, 0.45)'; for (const s of [-1, 1]) for (const [dx, dy] of [[-14, 0], [0, -9], [14, 2], [2, 10]]) { g.beginPath(); g.arc(W / 2 + s * 148 + dx, 190 + dy, 4.5, 0, 7); g.fill(); } }
   g.fillStyle = g.strokeStyle = INK; g.lineCap = 'round';
+  // Kaşlar: eğim (+ üzgün, − kızgın) ve kalkıklık sayıdır; ifadeden birkaç kare önce davranırlar. Düz ve alçak kaş çizilmez
+  // (kaşlı yüz stilinde hep görünür). Sayı verilmezse ruh halinden çıkar.
+  const sl = e.brow ? e.brow.slant : e.mood === 'sad' ? 1 : e.mood === 'angry' ? -1 : 0, rs = e.brow?.raise ?? 0, browA = Math.min(1, Math.max(F.brows ? 1 : 0, Math.abs(sl) * 1.6, (Math.abs(rs) - 0.25) * 1.8));
   for (const s of [-1, 1]) {
     const cx = W / 2 + s * gap + lx, cy = 138 + ly;
+    const big = e.mood === 'wow' ? 1.3 : 1, rx = 27 * big * sz * ex * pu, ry = 38 * big * sz * ey * pu;
     if (e.mood === 'happy' || open < 0.15) {
       g.lineWidth = 15; g.beginPath();
       if (e.mood === 'happy') g.arc(cx, cy + 16, 30, Math.PI * 1.15, Math.PI * 1.85); else g.arc(cx, cy - 16, 30, Math.PI * 0.2, Math.PI * 0.8);
       g.stroke();
-    } else {
-      const big = e.mood === 'wow' ? 1.3 : 1;
-      const rx = 27 * big * sz * ex, ry = 38 * big * sz * ey;
-      if (F.shape === 'dot') { g.beginPath(); g.arc(cx, cy, 17 * big * sz, 0, 7); g.fill(); }
-      else {
-        g.beginPath(); g.ellipse(cx, cy, rx, ry * open, 0, 0, 7); g.fill();
-        g.fillStyle = '#fff'; g.beginPath(); g.arc(cx + rx * 0.33, cy - ry * 0.34 * open, 10 * big * sz, 0, 7); g.fill(); g.fillStyle = INK;
-        if (F.lashes) { g.lineWidth = 7; for (const a of [-0.5, 0, 0.5]) { g.beginPath(); g.moveTo(cx + s * rx * 0.7 + Math.sin(a) * 6, cy - ry * 0.75 * open); g.lineTo(cx + s * (rx * 0.7 + 16) + Math.sin(a) * 20, cy - ry * open - 14 + Math.abs(a) * 14); g.stroke(); } }
-      }
-      if (F.brows && e.mood !== 'sad' && e.mood !== 'angry') { g.lineWidth = 11; g.beginPath(); g.arc(cx, cy - ry - 4, 34, Math.PI * 1.2, Math.PI * 1.8); g.stroke(); }
-      if (e.mood === 'sad' || e.mood === 'angry') {
-        const d = e.mood === 'sad' ? 1 : -1;
-        g.lineWidth = 12; g.beginPath(); g.moveTo(cx - s * 36, cy - 58 - d * 14); g.lineTo(cx + s * 30, cy - 58 + d * 14); g.stroke();
-      }
+    } else if (F.shape === 'dot') { g.beginPath(); g.arc(cx, cy, 17 * big * sz * pu, 0, 7); g.fill(); }
+    else {
+      g.beginPath(); g.ellipse(cx, cy, rx, ry * open, 0, 0, 7); g.fill();
+      g.fillStyle = '#fff'; g.beginPath(); g.arc(cx + rx * 0.33, cy - ry * 0.34 * open, 10 * big * sz * pu, 0, 7); g.fill(); g.fillStyle = INK;
+      if (F.lashes) { g.lineWidth = 7; for (const a of [-0.5, 0, 0.5]) { g.beginPath(); g.moveTo(cx + s * rx * 0.7 + Math.sin(a) * 6, cy - ry * 0.75 * open); g.lineTo(cx + s * (rx * 0.7 + 16) + Math.sin(a) * 20, cy - ry * open - 14 + Math.abs(a) * 14); g.stroke(); } }
+    }
+    if (browA > 0.02) {
+      const y0 = cy - Math.max(44, ry + 18) - rs * 13, dy = sl * 14;
+      g.globalAlpha = browA; g.lineWidth = 12; g.beginPath();
+      g.moveTo(cx - s * 36, y0 - dy); g.quadraticCurveTo(cx - s * 2, y0 - 9 * (1 - Math.min(1, Math.abs(sl))), cx + s * 30, y0 + dy); g.stroke();
+      g.globalAlpha = 1;
     }
   }
-  if (!e.beak) mouth(g, W / 2 + lx * 0.6, 222, e, 1.15); // gagalı türlerde ağzı gaga oynatır
+  if (!e.beak) mouth(g, W / 2 + lx * 0.6, 222, e, 1.15, INK, '#ffffff', '#ff7a90'); // gagalı türlerde ağzı gaga oynatır
 }
 
-function mouth(g, x, y, e, k) {
-  const m = e.mouth ?? 0;
-  if (m > 0.08) { g.beginPath(); g.ellipse(x, y, (20 - m * 4) * k, (4 + m * 20) * k, 0, 0, 7); g.fill(); return; }
-  g.lineWidth = 8 * k; g.beginPath();
-  if (e.mood === 'sad' || e.mood === 'angry') g.arc(x, y + 20 * k, 20 * k, Math.PI * 1.2, Math.PI * 1.8);
-  else if (e.mood === 'wow') g.ellipse(x, y, 9 * k, 11 * k, 0, 0, 7);
-  else g.arc(x, y - 16 * k, 22 * k, Math.PI * 0.18, Math.PI * 0.82);
-  g.stroke();
+// Ağız: tek biçim, sürekli. Kapalıyken ruh haline göre kıvrılan bir çizgidir (gülümseme, somurtma); konuşurken alt dudak
+// açılır, biçimi replikten gelir (e.vis: w genişlik −1 büzük … +1 gergin, t diş, g dil; bkz. motion.js → VISEMES).
+// ink: çizgi ve ağız içi, teeth: diş rengi, tongue: dil rengi (null: çizilmez).
+function mouth(g, x, y, e, k, ink, teeth, tongue) {
+  const m = Math.min(1, Math.max(0, e.mouth ?? 0)), V = e.vis, mood = e.mood;
+  const B = mood === 'sad' || mood === 'angry' ? [16, -8, 0, 0] : mood === 'wow' ? [18, 0, 0.46, 1] : mood === 'happy' ? [22, 12, 0, 0] : [18.6, 10, 0, 0]; // [yarı en, kıvrım, dinlenme açıklığı, yuvarlaklık]
+  const talk = Math.min(1, m * 4), wide = V ? V.w : 0, o = Math.max(m, B[2] * (1 - talk));
+  const rnd = Math.max(B[3] * (1 - talk), Math.max(0, -wide) * talk);
+  const hw = B[0] * k * (1 + (0.22 + 0.3 * Math.max(0, wide)) * talk) * (1 - 0.5 * rnd), c = B[1] * k * (1 - 0.75 * Math.min(1, o * 2.2)) * (1 - rnd);
+  const h = Math.pow(o, 0.85) * (52 - 6 * Math.max(0, wide)) * k, up = 0.3 + 0.2 * rnd, a = 0.5 + 0.6 * rnd;
+  const yc = y - c * 0.42, yU = y + c * 0.58 - h * up, yL = y + c * 0.58 + h * (1 - up), cU = (8 * yU - 2 * yc) / 6, cL = (8 * yL - 2 * yc) / 6;
+  const path = () => { g.beginPath(); g.moveTo(x - hw, yc); g.bezierCurveTo(x - hw * a, cU, x + hw * a, cU, x + hw, yc); g.bezierCurveTo(x + hw * a, cL, x - hw * a, cL, x - hw, yc); g.closePath(); };
+  g.fillStyle = g.strokeStyle = ink; g.lineJoin = 'round'; g.lineWidth = 8 * k;
+  path(); g.fill();
+  if (h > 3 * k && (teeth || tongue)) {
+    g.save(); path(); g.clip();
+    if (tongue && h > 9 * k) { const tg = V ? V.g : 0.3; g.fillStyle = tongue; g.beginPath(); g.ellipse(x, yL + h * (0.12 - 0.42 * tg), hw * 0.62, h * 0.36, 0, 0, 7); g.fill(); }
+    const tt = V ? V.t : 0;
+    if (teeth && tt > 0.08) { g.fillStyle = teeth; g.fillRect(x - hw, yU - h, hw * 2, h + Math.min(h * 0.5, 10 * k) * tt + (c > 0 ? c * 0.2 : 0)); }
+    g.restore();
+  }
+  g.strokeStyle = ink; path(); g.stroke();
 }
 
 // Ruh hali geçişi: eski ve yeni yüz ayrı tuvallere çizilir, sonra çapraz eritilir. Kareler arasında durum tutulmaz:
@@ -224,6 +242,10 @@ export function createCharacter(spec = {}) {
   const rig = new THREE.Group();
   root.add(rig);
   root.scale.setScalar(scale);
+  // Bacaklar doğrudan iskelettedir (ayaklar yere basar); gövde, baş ve kollar kalça ekseninden (hipG) dönen üst gruptadır (up):
+  // yürürken üst gövde eğilir, yana salınır, inip çıkar; ayaklar bundan etkilenmez.
+  const hipG = new THREE.Group(), up = new THREE.Group();
+  rig.add(hipG); hipG.add(up);
   const mBody = toon(color), mHead = toon(headColor ?? skin ?? K.skin ?? (K.head === 'box' ? '#f6f2ea' : color)), mAccent = toon(accent), mLimb = toon(limbColor), mWhite = toon('#f6f2ea');
   if (pattern != null && pattern !== false) {
     // Kumaş: gövde (ve kollu türlerde kollar) desenle kaplanır. Renk verilmezse gövde rengi ve vurgu rengi kullanılır.
@@ -234,7 +256,7 @@ export function createCharacter(spec = {}) {
   }
   // Yüz koyu mürekkeple çizilir: çok koyu bir kafada kaybolmasın diye kafa rengi bir miktar açılır.
   if (K.face === 'skin') { const hsl = mHead.color.getHSL({}); if (hsl.l < 0.3) mHead.color.setHSL(hsl.h, hsl.s, 0.34); }
-  const mesh = (geo, mat, x = 0, y = 0, z = 0, parent = rig) => {
+  const mesh = (geo, mat, x = 0, y = 0, z = 0, parent = up) => {
     const m = new THREE.Mesh(geo, mat);
     m.position.set(x, y, z);
     m.castShadow = true;
@@ -243,6 +265,7 @@ export function createCharacter(spec = {}) {
   };
 
   const legLen = K.legLen ?? 0.18, hip = 0.32 + legLen;
+  hipG.position.y = hip; up.position.y = -hip;
   const bodyY = hip + K.bodyR * 0.7 + K.bodyH / 2;
   const torso = bodyKind === 'box'
     ? mesh(new RoundedBoxGeometry(K.bodyR * 2, K.bodyH + K.bodyR * 1.7, K.bodyR * 1.7, 5, K.bodyR * 0.38), mBody, 0, bodyY)
@@ -250,10 +273,13 @@ export function createCharacter(spec = {}) {
   if (K.bodyScale) torso.scale.set(...K.bodyScale);
   // Kuyruk
   const tz = -K.bodyR * (K.bodyScale?.[2] ?? 1), ty = bodyY - K.bodyH / 2 - K.bodyR * 0.25;
-  if (tail === 'ball') mesh(new THREE.SphereGeometry(0.13, 18, 12), mWhite, 0, ty, tz - 0.05);
-  if (tail === 'stub') mesh(new THREE.ConeGeometry(0.1, 0.26, 12), mBody, 0, ty + 0.04, tz - 0.1).rotation.x = -1.2;
-  if (tail === 'long') { const t = mesh(new THREE.CapsuleGeometry(0.055, 0.5, 6, 12), mBody, 0, ty + 0.2, tz - 0.2); t.rotation.x = -0.75; mesh(new THREE.SphereGeometry(0.09, 14, 10), mAccent, 0, ty + 0.46, tz - 0.42); }
-  if (tail === 'fluffy') { mesh(new THREE.SphereGeometry(0.2, 18, 12), mBody, 0, ty + 0.12, tz - 0.16).scale.set(0.9, 1.25, 0.9); mesh(new THREE.SphereGeometry(0.13, 16, 10), mWhite, 0, ty + 0.36, tz - 0.22); }
+  // Kuyruk kendi ekseninden (gövdeye bağlandığı yer) döner: gövdeyi gecikmeyle izler.
+  const tailG = new THREE.Group(); tailG.position.set(0, ty, tz); up.add(tailG);
+  if (tail === 'ball') mesh(new THREE.SphereGeometry(0.13, 18, 12), mWhite, 0, 0, -0.05, tailG);
+  if (tail === 'stub') mesh(new THREE.ConeGeometry(0.1, 0.26, 12), mBody, 0, 0.04, -0.1, tailG).rotation.x = -1.2;
+  if (tail === 'long') { const t = mesh(new THREE.CapsuleGeometry(0.055, 0.5, 6, 12), mBody, 0, 0.2, -0.2, tailG); t.rotation.x = -0.75; mesh(new THREE.SphereGeometry(0.09, 14, 10), mAccent, 0, 0.46, -0.42, tailG); }
+  if (tail === 'fluffy') { mesh(new THREE.SphereGeometry(0.2, 18, 12), mBody, 0, 0.12, -0.16, tailG).scale.set(0.9, 1.25, 0.9); mesh(new THREE.SphereGeometry(0.13, 16, 10), mWhite, 0, 0.36, -0.22, tailG); }
+  const tailLive = tail === 'long' || tail === 'fluffy' ? 1 : tail === 'stub' ? 0.5 : 0; // ponpon gövdeye yapışıktır
   // Gövde aksesuarları
   const neckY = bodyY + K.bodyH / 2 + K.bodyR * 0.72;
   if (accessories.includes('bowtie')) for (const sd of [-1, 1]) { const b = mesh(new THREE.ConeGeometry(0.09, 0.16, 10), mAccent, sd * 0.08, neckY - 0.08, K.bodyR * 0.74); b.rotation.z = sd * Math.PI / 2; }
@@ -263,7 +289,7 @@ export function createCharacter(spec = {}) {
 
   const head = new THREE.Group();
   head.position.set(0, K.headY, 0);
-  rig.add(head);
+  up.add(head);
   const canvas = document.createElement('canvas');
   canvas.width = 512; canvas.height = 320;
   const g = canvas.getContext('2d');
@@ -314,12 +340,14 @@ export function createCharacter(spec = {}) {
   face.userData.noOutline = true;
   // Atkı: başla gövdenin buluştuğu yerde, ikisinin de dışında kalacak genişlikte bir halka ve önde sarkan ucu.
   // (Sabit yarıçaplı halka büyük başlı türlerde başın içinde kalıyor, hiç görünmüyordu.)
+  let scarfEnd = null;
   if (accessories.includes('scarf')) {
     const bTop = bodyY + K.bodyH / 2, hc = K.headY + K.earY, [hw, hh] = K.headHalf, ys = K.head === 'box' ? Math.min(bTop + K.bodyR * 0.5, hc - hh - 0.1) : clamp((bTop + K.bodyR + hc - hh) / 2, bTop, bTop + K.bodyR * 0.9); // kutu kafa boynu örter: atkı göğse iner
     const rb = Math.sqrt(Math.max(0, K.bodyR ** 2 - Math.max(0, ys - bTop) ** 2)) * (K.bodyScale?.[0] ?? 1), rh = K.head === 'box' ? 0 : hw * Math.sqrt(Math.max(0, 1 - ((ys - hc) / hh) ** 2)) * 0.96;
     const rs = Math.max(rb, rh, 0.14) + 0.035, sc = mesh(new THREE.TorusGeometry(rs, 0.075, 10, 28), mAccent, 0, ys, 0);
     sc.rotation.x = Math.PI / 2;
-    mesh(new RoundedBoxGeometry(0.13, 0.3, 0.06, 3, 0.03), mAccent, rs * 0.45, ys - 0.17, rs * 0.92).rotation.z = -0.15;
+    scarfEnd = new THREE.Group(); scarfEnd.position.set(rs * 0.45 - 0.02, ys - 0.03, rs * 0.92); up.add(scarfEnd); // sarkan uç düğümden sallanır
+    mesh(new RoundedBoxGeometry(0.13, 0.3, 0.06, 3, 0.03), mAccent, 0, -0.14, 0, scarfEnd);
   }
   // Kulaklık: başın üstünden geçen bant ve iki yanda kulak yastıkları. Fiyonk: başın sağ üstünde.
   if (accessories.includes('headphones')) {
@@ -339,9 +367,11 @@ export function createCharacter(spec = {}) {
   }
 
   // Saç: kafatasını saran küre parçaları; alın açıkta kalsın diye arkaya yatırılır.
-  const hairKind = hair ?? K.hair ?? 'none';
+  const hairKind = hair ?? K.hair ?? 'none', pigtails = [];
+  let hairG = null;
   if (hairKind !== 'none' && K.head === 'ball') {
     const r = K.headR, mHair = toon(hairColor), hg = new THREE.Group();
+    if (hairKind === 'bob' || hairKind === 'long') hairG = hg;
     hg.position.set(0, 0.46, 0); hg.scale.set(...(K.headScale ?? [1.08, 0.94, 0.96])); head.add(hg);
     const cap = (theta, tilt) => { const m = mesh(new THREE.SphereGeometry(r * 1.05, 36, 22, 0, Math.PI * 2, 0, theta), mHair, 0, 0, 0, hg); m.rotation.x = tilt; return m; };
     cap(Math.PI * 0.5, -0.42);
@@ -349,28 +379,35 @@ export function createCharacter(spec = {}) {
     if (hairKind === 'bob' || hairKind === 'long') mesh(new THREE.SphereGeometry(r * 1.05, 36, 22, Math.PI - 0.5, Math.PI + 1.0, 0, Math.PI * (hairKind === 'long' ? 0.86 : 0.68)), mHair, 0, 0, 0, hg).material.side = THREE.DoubleSide;
     if (hairKind === 'spiky') for (let i = 0; i < 7; i++) { const a = (i / 7) * Math.PI * 2, c = mesh(new THREE.ConeGeometry(0.11, 0.3, 8), mHair, Math.sin(a) * r * 0.5, r * 0.92, Math.cos(a) * r * 0.5 - 0.08, hg); c.rotation.set(Math.cos(a) * 0.5 - 0.2, 0, -Math.sin(a) * 0.5); }
     if (hairKind === 'bun') mesh(new THREE.SphereGeometry(r * 0.36, 20, 14), mHair, 0, r * 1.12, -r * 0.3, hg);
-    if (hairKind === 'pigtails') for (const sd of [-1, 1]) mesh(new THREE.SphereGeometry(r * 0.3, 20, 14), mHair, sd * r * 1.08, r * 0.1, -r * 0.15, hg).scale.set(0.85, 1.25, 0.85);
+    if (hairKind === 'pigtails') for (const sd of [-1, 1]) { // her örgü bağlandığı yerden sallanır
+      const pg = new THREE.Group(); pg.position.set(sd * r * 0.98, r * 0.42, -r * 0.15); hg.add(pg); pigtails.push([pg, sd]);
+      mesh(new THREE.SphereGeometry(r * 0.3, 20, 14), mHair, sd * r * 0.1, -r * 0.32, 0, pg).scale.set(0.85, 1.25, 0.85);
+    }
   }
 
-  const earKind = ears ?? K.ears;
+  const earKind = ears ?? K.ears, earsLive = [];
   for (const s of [-1, 1]) {
     const hx = K.headScale?.[0] ?? 1, er = K.headR ?? 0.5;
     if (earKind === 'bolts') mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.14, 24), mAccent, s * (K.earX ?? 0.64), 0.5, 0, head).rotation.z = Math.PI / 2;
     if (earKind === 'horns') { const e = mesh(new THREE.ConeGeometry(0.09, 0.3, 12), mAccent, s * (K.head === 'box' ? (K.earX ?? 0.6) * 0.6 : er * 0.55 * hx), headTop + 0.08, -0.02, head); e.rotation.z = -s * 0.35; }
     if (earKind === 'round') mesh(new THREE.SphereGeometry(0.24, 20, 14), mHead, s * (K.head === 'box' ? (K.earX ?? 0.6) * 0.85 : er * 0.82 * hx), headTop + 0.02, -0.06, head).scale.set(1, 1, 0.35);
-    if (earKind === 'floppy') { const e = mesh(new THREE.CapsuleGeometry(0.1, 0.34, 6, 14), mLimb, s * er * 1.0 * hx, 0.36, -0.02, head); e.rotation.z = s * 0.22; e.scale.set(1, 1, 0.6); }
-    if (earKind === 'bunny') { const e = mesh(new THREE.CapsuleGeometry(0.1, 0.46, 6, 14), mHead, s * 0.26, headTop + 0.22, -0.05, head); e.rotation.z = -s * 0.16; e.userData.ear = s; }
+    // Oynak kulaklar dibinden döner (base: dinlenme açısı, hang: aşağı sarkar, soft: gevşek yay); gövdeyi gecikmeyle izlerler.
+    const earPivot = (x, y, z, base, hang, soft) => { const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.z = base; head.add(g); earsLive.push({ g, s, base, hang, soft }); return g; };
+    if (earKind === 'floppy') mesh(new THREE.CapsuleGeometry(0.1, 0.34, 6, 14), mLimb, 0, -0.22, 0, earPivot(s * (er * hx - 0.048), 0.575, -0.02, s * 0.22, true, 1)).scale.set(1, 1, 0.6);
+    if (earKind === 'bunny') mesh(new THREE.CapsuleGeometry(0.1, 0.46, 6, 14), mHead, 0, 0.24, 0, earPivot(s * 0.222, headTop - 0.017, -0.05, -s * 0.16, false, 1));
     if (earKind === 'bear') mesh(new THREE.SphereGeometry(0.19, 20, 14), mHead, s * 0.44, headTop - 0.08, -0.04, head);
     if (earKind === 'human') mesh(new THREE.SphereGeometry(0.1, 16, 12), mHead, s * K.headR * 1.04, 0.42, 0, head).scale.set(0.55, 1, 0.8);
-    if (earKind === 'cat') { const e = mesh(new THREE.SphereGeometry(0.2, 16, 12), mHead, s * 0.36, headTop - 0.02, -0.04, head); e.scale.set(0.75, 1.25, 0.5); e.rotation.z = -s * 0.35; }
+    if (earKind === 'cat') mesh(new THREE.SphereGeometry(0.2, 16, 12), mHead, 0, 0.2, 0, earPivot(s * 0.2914, headTop - 0.208, -0.04, -s * 0.35, false, 0)).scale.set(0.75, 1.25, 0.5);
   }
   const topper = new THREE.Group();
   topper.position.set(0, headTop, 0);
   head.add(topper);
   let bulbMat = null;
   // Şapka: her türe takılabilir; takılıysa türün kendi tepe süsü çizilmez.
+  let hatG = null, hatY = 0;
   if (hat) {
-    addHat(mesh, head, { hat, hatColor, accent, mWhite, w: K.head === 'box' ? 0.5 : K.headR * 0.86, y: headTop - (K.head === 'box' ? 0.03 : K.headR * 0.22) });
+    hatG = addHat(mesh, head, { hat, hatColor, accent, mWhite, w: K.head === 'box' ? 0.5 : K.headR * 0.86, y: headTop - (K.head === 'box' ? 0.03 : K.headR * 0.22) });
+    hatY = hatG.position.y;
   } else if (K.topper === 'tuft') {
     for (const sd of [-1, 0, 1]) { const f = mesh(new THREE.CapsuleGeometry(0.035, 0.16, 4, 8), mBody, sd * 0.07, 0.06, 0, topper); f.rotation.z = -sd * 0.45; }
   } else if (K.topper === 'twin') {
@@ -384,20 +421,29 @@ export function createCharacter(spec = {}) {
     for (const s of [-1, 1]) { const leaf = mesh(new THREE.SphereGeometry(0.11, 16, 12), toon('#6ddc7a'), s * 0.1, 0.2, 0, topper); leaf.scale.set(1.2, 0.45, 0.7); leaf.rotation.z = s * 0.5; }
   }
 
-  const limb = (x, y, len, r, mat) => {
+  const limb = (x, y, len, r, mat, parent) => {
     const pivot = new THREE.Group();
     pivot.position.set(x, y, 0);
-    rig.add(pivot);
+    parent.add(pivot);
     pivot.userData.limb = mesh(new THREE.CapsuleGeometry(r, len, 6, 14), mat, 0, -len / 2 - r * 0.4, 0, pivot);
     return pivot;
   };
   const armLen = K.armLen ?? 0.3, shoulderY = bodyY + K.bodyH / 2 + K.bodyR * 0.3;
   const mArm = K.sleeves || K.wings ? mBody : mLimb;
-  const armL = limb(K.shoulder, shoulderY, armLen, 0.085, mArm), armR = limb(-K.shoulder, shoulderY, armLen, 0.085, mArm);
+  const armL = limb(K.shoulder, shoulderY, armLen, 0.085, mArm, up), armR = limb(-K.shoulder, shoulderY, armLen, 0.085, mArm, up);
   if (K.wings) for (const a of [armL, armR]) a.userData.limb.scale.set(0.85, 1.35, 2.9); // kanat: yassı ve geniş
   else for (const a of [armL, armR]) mesh(new THREE.SphereGeometry(0.135, 20, 14), K.head === 'box' ? mWhite : mHead, 0, -armLen - 0.17, 0, a);
-  const legL = limb(0.19, hip, legLen, 0.1, mLimb), legR = limb(-0.19, hip, legLen, 0.1, mLimb);
-  for (const l of [legL, legR]) mesh(new RoundedBoxGeometry(0.27, 0.17, 0.4, 4, 0.08), mAccent, 0, -legLen - 0.235, 0.07, l);
+  // Bacak: kalça ekseni (pivot) ve ayak bileği (ankle). Ayak bilekten döner: topuk-parmak yuvarlanması, yerde düz basış.
+  const LEG_X = 0.19, HIP_SHIFT = 0.08, La = legLen + 0.15; // La: kalçadan bileğe; taban bileğin 0,17 altındadır
+  const leg = (x) => {
+    const pivot = limb(x, hip, legLen, 0.1, mLimb, rig), ankle = new THREE.Group();
+    pivot.rotation.order = 'YXZ';
+    ankle.position.set(0, -La, 0); pivot.add(ankle);
+    mesh(new RoundedBoxGeometry(0.27, 0.17, 0.4, 4, 0.08), mAccent, 0, -0.085, 0.07, ankle);
+    pivot.userData.ankle = ankle;
+    return pivot;
+  };
+  const legL = leg(LEG_X), legR = leg(-LEG_X);
 
   const bubble = emoteBubble(root);
   const height = K.headY + headTop + 0.1;
@@ -405,35 +451,99 @@ export function createCharacter(spec = {}) {
   outline(root, { aspect });
   const paint = K.face === 'screen' ? (c, e) => drawScreenFace(c, 512, 320, e, eye, faceStyle) : (c, e) => drawSkinFace(c, 512, 320, e, faceStyle);
   const draw = (e) => blendFace(g, 512, 320, e, paint);
+  // Yürüyüş çözücüsünün çıktısı ve girdisi: her apply() baştan doldurur (kareler arasında anlam taşımaz).
+  const gait = { L: {}, R: {} }, W = { len: La, hip: HIP_SHIFT };
+  const ZERO = [0, 0];
+  const placeLeg = (pivot, x0, th, py, hz, rho, dl, lean) => {
+    const sd = Math.sin(dl), cd = Math.cos(dl);
+    pivot.position.set(x0 + sd * hz, py, cd * hz);
+    pivot.rotation.set(-th, dl, lean);
+    pivot.userData.ankle.rotation.set(rho + th, 0, -lean);
+  };
 
   return {
     root, kind, height: height * scale,
     /**
      * { x, y, z, rotY, squash, lean, tilt, headYaw, headPitch, headTilt, armL, armR, swingL, swingR,
-     *   walk: { phase, amount }, topper, bulb, visible,
-     *   face: { mood: 'normal'|'happy'|'sad'|'wow'|'angry', blink, lookX, lookY, mouth },
-     *   emote: { char, k } }
+     *   walk: { phase, amount, run, gait, F, duty, dir, lean, bank }, topper, bulb, visible, breath, weight, toes, tuck,
+     *   face: { mood: 'normal'|'happy'|'sad'|'wow'|'angry', blink, lookX, lookY, mouth, vis: { w, t, g }, brow: { raise, slant }, pupil },
+     *   sec: { f, s, y, yaw, pitch } (ikincil hareket: [sıkı yay, gevşek yay]), emote: { char, k } }
+     * Saf: yalnız p'ye bağlıdır.
      */
     apply(p) {
       root.visible = p.visible ?? true;
-      const w = p.walk?.amount ?? 0, ph = p.walk?.phase ?? 0;
-      root.position.set(p.x ?? 0, ((p.y ?? 0) + Math.abs(Math.sin(ph)) * 0.07 * w) * scale, p.z ?? 0);
+      const wk = p.walk ?? ZERO, w = wk.amount ?? 0, ph = wk.phase ?? 0, sit = p.sit ?? 0, toes = p.toes ?? 0, tuck = p.tuck ?? 0;
+      const G = GAITS[wk.gait] ?? (wk.run ? GAITS.run : GAITS.walk), S = p.sec, wgt = (p.weight ?? 0) * (1 - sit), br = p.breath ?? 0;
+      const lockL = Math.max(p.armLock ?? 0, p.armLockL ?? 0), lockR = Math.max(p.armLock ?? 0, p.armLockR ?? 0);
+      root.position.set(p.x ?? 0, (p.y ?? 0) * scale, p.z ?? 0);
       root.rotation.y = p.rotY ?? 0;
-      const s = p.squash ?? 1, inv = 1 / Math.sqrt(s);
-      rig.scale.set(inv, s, inv);
-      rig.rotation.set(p.lean ?? 0, 0, (p.tilt ?? 0) + Math.sin(ph) * 0.05 * w);
-      head.rotation.set(p.headPitch ?? 0, p.headYaw ?? 0, p.headTilt ?? 0);
+
+      // Bacaklar. Ayakta: ayaklar yan yana, düz. Parmak ucunda (toes) topuklar kalkar, gövde onunla yükselir.
+      const rho0 = 0.45 * toes, ank0 = 0.17 * Math.cos(rho0) + 0.27 * Math.sin(rho0);
+      let dy = ank0 - 0.17, bounce = 0, thL = 0, thR = 0, pyL = ank0 + La, pyR = pyL, hzL = 0, hzR = 0, rhL = rho0, rhR = rho0, dl = 0;
+      if (w > 0 && wk.F != null) {
+        // Yürüyüş: yerdeki ayak dünyada kıpırdamaz (faz mesafeyle orantılı), havadaki ayak yay çizer; gövde çöker ve yükselir.
+        // Ayaklar gidiş yönünde basar (dl); gövde kameraya dönük (üç çeyrek) kalabilir.
+        W.F = wk.F; W.duty = wk.duty ?? 0.5; W.lift = G.lift * w; W.roll = G.roll * w; W.hop = G.hop * w; W.bounce = G.bounce; W.crouch = G.crouch;
+        bipedGait(ph, W, gait);
+        const a = gait.L, b = gait.R;
+        thL = a.th; pyL = a.py; hzL = a.hz; rhL = a.rho; thR = b.th; pyR = b.py; hzR = b.hz; rhR = b.rho;
+        dy = gait.dy * w; bounce = Math.sin(2 * Math.PI * (gait.sigma - 0.37)) * w;
+        dl = Math.atan2(Math.sin((wk.dir ?? 0) - root.rotation.y), Math.cos((wk.dir ?? 0) - root.rotation.y)) * Math.min(1, w * 3);
+      } else if (w > 0) { thL = -Math.sin(ph) * 0.75 * w; thR = -thL; } // adım bilgisi yoksa (elle verilen poz): eski salınım
+      // Ağırlık bir bacağa biner: kalça yana kayar, bacaklar yere basmayı sürdürür, omuzlar ters yöne eğilir (kontrapost).
+      const hx = 0.04 * wgt, legLean = -Math.asin(Math.max(-0.5, Math.min(0.5, hx / La)));
+      // Havada (zıplama) bacaklar toplanır; otururken öne uzanır.
+      const tk = tuck * (1 - sit);
+      placeLeg(legL, LEG_X + hx, thL * (1 - sit) + 1.45 * sit + 0.4 * tk, pyL + (hip - pyL) * sit + 0.05 * tk, hzL, rhL * (1 - sit) + 0.35 * tk - (thL * (1 - sit) + 1.45 * sit + 0.4 * tk) * sit, dl, legLean);
+      placeLeg(legR, -LEG_X + hx, thR * (1 - sit) + 1.45 * sit - 0.25 * tk, pyR + (hip - pyR) * sit + 0.03 * tk, hzR, rhR * (1 - sit) + 0.5 * tk - (thR * (1 - sit) + 1.45 * sit - 0.25 * tk) * sit, dl, legLean);
+
+      // Ezilme ve uzama hacmi korur. Yürürken çökme anında hafif ezilir, yükselirken uzar.
+      const [sx, sy, sz] = squashScale((p.squash ?? 1) * (1 + 0.03 * G.bounce * bounce));
+      rig.scale.set(sx, sy, sz);
+      const wl = wk.lean ?? 0;
+      rig.rotation.set((p.lean ?? 0) - wl, 0, p.tilt ?? 0);
+      // Üst gövde kalçadan döner: yürüyüş eğimi, dönüşte içe yatma, basılan ayağa doğru salınma, ağırlık kayması.
+      const sway = G.sway * Math.cos(ph) * w;
+      hipG.position.set(hx + sway, hip + dy * (1 - sit), 0);
+      hipG.rotation.set(wl, 0, (wk.bank ?? 0) - sway * 1.3 + 0.045 * wgt);
+      // Omuzlar kalçanın tersine döner (kolları da taşır); baş yönünü korur.
+      const sA = Math.sin(ph - 0.4), twist = 0.13 * Math.min(1, G.arm) * Math.sin(ph) * w * (1 - Math.max(lockL, lockR));
+      up.rotation.y = twist;
+      torso.scale.set((K.bodyScale?.[0] ?? 1) * (1 + 0.012 * br), (K.bodyScale?.[1] ?? 1) * (1 + 0.016 * br), (K.bodyScale?.[2] ?? 1) * (1 + 0.02 * br)); // nefes
+      // Baş: gövde hızlanınca geride kalır, inişte öne düşer (yay gecikmesi).
+      const hf = S ? Math.max(-0.16, Math.min(0.16, S.f[0] * 0.9 - S.y[0] * 0.7)) : 0;
+      head.position.y = K.headY + 0.006 * br;
+      head.rotation.set((p.headPitch ?? 0) + hf + G.head * w - wl * 0.6, (p.headYaw ?? 0) - twist, (p.headTilt ?? 0) - 0.03 * wgt + sway * 0.8);
+      // Kollar bacakların tersine, biraz gecikerek sallanır; sarkan kol gövdeyi yay gibi izler.
       // armLock: eşya tutan ya da kucakta taşıyan kollar yürüyüşle sallanmaz (ikisi birden); armLockL / armLockR: yalnız o kol (balon, şemsiye, tabela).
-      const sw = 0.7 * w, swL = sw * (1 - Math.max(p.armLock ?? 0, p.armLockL ?? 0)), swR = sw * (1 - Math.max(p.armLock ?? 0, p.armLockR ?? 0));
-      armL.rotation.set((p.swingL ?? 0) - Math.sin(ph) * swL, 0, p.armL ?? 0.12);
-      armR.rotation.set((p.swingR ?? 0) + Math.sin(ph) * swR, 0, -(p.armR ?? 0.12));
-      const sit = p.sit ?? 0; // otururken bacaklar öne uzanır
-      legL.rotation.x = Math.sin(ph) * 0.75 * w - 1.45 * sit;
-      legR.rotation.x = -Math.sin(ph) * 0.75 * w - 1.45 * sit;
-      topper.rotation.z = p.topper ?? 0;
+      const swL = G.arm * w * (1 - lockL), swR = G.arm * w * (1 - lockR), paws = (G.paws ?? 0) * w;
+      const hangL = Math.max(0, 1 - Math.abs((p.armL ?? 0.12) - 0.12) * 1.2 - Math.abs(p.swingL ?? 0)) * (1 - lockL), hangR = Math.max(0, 1 - Math.abs((p.armR ?? 0.12) - 0.12) * 1.2 - Math.abs(p.swingR ?? 0)) * (1 - lockR);
+      const af = S ? Math.max(-0.35, Math.min(0.35, -S.f[1] * 1.3)) : 0, as = S ? Math.max(-0.25, Math.min(0.25, S.s[1] * 1.1 - S.y[1] * 0.5)) : 0;
+      armL.position.y = armR.position.y = shoulderY + 0.008 * br;
+      armL.rotation.set((p.swingL ?? 0) - sA * swL - 0.95 * paws * (1 - lockL) + af * hangL, 0, (p.armL ?? 0.12) + G.armOut * w * (1 - lockL) + (0.01 * br + Math.max(0, as)) * hangL);
+      armR.rotation.set((p.swingR ?? 0) + sA * swR - 0.95 * paws * (1 - lockR) + af * hangR, 0, -(p.armR ?? 0.12) - G.armOut * w * (1 - lockR) - (0.01 * br + Math.max(0, -as)) * hangR);
+
+      // İkincil hareket: kulak, kuyruk, şapka, atkı, saç, anten gövdeyi gecikmeyle izler ve durunca sallanıp oturur.
+      const c1 = (v, m) => Math.max(-m, Math.min(m, v));
+      for (const E of earsLive) {
+        const i = E.soft, f = S ? S.f[i] : 0, sd = S ? S.s[i] + S.yaw[i] * 0.25 : 0, y = S ? S.y[i] : 0, pt = S ? S.pitch[i] : 0;
+        if (E.hang) E.g.rotation.set(c1(-f * 3 - pt * 0.8, 0.9), 0, E.base + c1(-sd * 3, 0.5) + E.s * c1(Math.max(0, y) * 4, 0.9)); // sarkık kulak: düşerken havalanır
+        else E.g.rotation.set(c1(f * (i ? 3.4 : 2.2) + pt * 0.9, 0.75), 0, E.base + c1(-sd * (i ? 3 : 1.8), 0.45) - E.s * c1(-y * (i ? 2.6 : 1.2), 0.5));
+      }
+      if (tailLive) tailG.rotation.set(S ? c1((S.f[1] * 2.4 - S.y[1] * 1.6) * tailLive, 0.6) : 0, S ? c1((-S.s[1] * 3 - S.yaw[1] * 0.9) * tailLive, 0.7) : 0, 0);
+      if (hatG) { // şapka: hızlanınca geriye yatar, düşerken başın üstünde havalanır, inişte oturur
+        hatG.rotation.set(S ? c1(S.f[0] * 1.5 + S.pitch[0] * 0.7, 0.3) : 0, 0, S ? c1(-S.s[0] * 1.5 - S.yaw[0] * 0.25, 0.3) : 0);
+        hatG.position.y = hatY + (S ? c1(Math.max(0, S.y[1]) * 0.6, 0.14) : 0);
+        hatG.scale.y = 1 + (S ? c1(Math.min(0, S.y[0]) * 1.4, 0.18) : 0);
+      }
+      if (scarfEnd) scarfEnd.rotation.set(S ? c1(-S.f[1] * 3.2 + S.y[1] * 1.2, 0.9) : 0, 0, -0.15 + (S ? c1(-S.s[1] * 3.2 - S.yaw[1] * 0.4, 0.8) : 0));
+      if (hairG) hairG.rotation.set(S ? c1(S.f[1] * 0.5 + S.pitch[1] * 0.25, 0.07) : 0, 0, S ? c1(-S.s[1] * 0.5, 0.07) : 0);
+      for (const [pg, sd] of pigtails) pg.rotation.set(S ? c1(-S.f[1] * 3 - S.pitch[1] * 0.8, 0.8) : 0, 0, S ? c1(-S.s[1] * 3 - S.yaw[1] * 0.5, 0.6) + sd * c1(Math.max(0, S.y[1]) * 3, 0.7) : 0);
+      topper.rotation.set(S ? c1(S.f[0] * 3.2 + S.pitch[0] * 1.1, 0.7) : 0, 0, p.topper ?? 0);
       if (bulbMat) bulbMat.emissiveIntensity = p.bulb ?? 1.2;
       draw(K.beak ? { ...p.face, beak: true } : p.face ?? {});
-      if (beakLow) beakLow.rotation.x = (p.face?.mouth ?? 0) * 0.55;
+      if (beakLow) { const v = p.face?.vis; beakLow.rotation.x = (p.face?.mouth ?? 0) * 0.55; beakLow.scale.x = 1 + (v ? 0.14 * v.w : 0); } // gaga: açıklık çeneden, genişlik ağız biçiminden
       tex.needsUpdate = true;
 
       bubble(p.emote, 0.55, height, 0);
@@ -471,6 +581,20 @@ CHARACTER_KINDS.push(...QUAD_KINDS);
 export function animalSpecies(spec = {}) {
   if (spec.kind !== 'animal') return QUADS[spec.kind] ? spec.kind : null;
   return spec.species ?? (spec.seed != null && spec.seed !== false ? quadVariant('animal', spec.seed).species : null);
+}
+
+/**
+ * Bacak ölçüsü: senaryo katmanı adımı bununla hesaplar (adım boyu bacağa göre; ayak kaymaz).
+ * Döner: { len: kalça ekseninden ayağa (karakter birimi), hip: kalçanın adımla öne kayması, quad, scale }.
+ */
+export function legOf(spec = {}) {
+  const kind = spec.kind ?? 'robot', seeded = spec.seed != null && spec.seed !== false, scale = spec.scale ?? 1;
+  if (QUADS[kind]) {
+    const V = seeded ? quadVariant(kind, spec.seed, spec.species) : null, S = kind === 'animal' ? SPECIES[spec.species ?? V?.species] : null;
+    return { len: { ...QUADS[kind], ...S?.build, ...V?.build, ...spec.build }.legLen, hip: 0, quad: true, scale };
+  }
+  const K = { ...(KINDS[kind] ?? KINDS.robot), ...(seeded ? variant(kind, spec.seed).build : null), ...spec.build };
+  return { len: (K.legLen ?? 0.18) + 0.15, hip: 0.08, quad: false, scale };
 }
 
 function quadVariant(kind, seed, species) {
@@ -677,7 +801,8 @@ function createQuadruped(spec) {
   outline(root, { aspect });
   const hasJaw = !!jaw, dropMax = H - R * 0.32, paintFace = (c, e) => drawSkinFace(c, 512, 320, e, faceStyle);
   const liftOf = (arm, swing) => Math.max(1.9 * clamp(((arm ?? 0.12) - 0.12) / 2.4, 0, 1.25), clamp(-(swing ?? 0), 0, 2.4));
-  const NO_REAR = { jump: 0, hop: 0, spin: 0, fall: 0, shiver: 0, give: 0, throw: 0, catch: 0, sleep: 0, eat: 0, surprise: 0.4, dance: 0.6 };
+  const NO_REAR = { jump: 0, hop: 0, spin: 0, fall: 0, shiver: 0, give: 0, throw: 0, catch: 0, sleep: 0, eat: 0, yawn: 0, stretch: 0, surprise: 0.4, dance: 0.6 };
+  const QL = [{}, {}, {}, {}], c1 = (v, m) => Math.max(-m, Math.min(m, v)); // yürüyüş çözücüsünün çıktısı: her apply() baştan doldurur
   // Ruh haline bağlı duruş: kulak dikliği, kuyruk [hız, genlik, sarkma], ağız açıklığı. Geçişte iki ruh halinin değerleri harmanlanır.
   const wg = o.wag ?? 0.6;
   const MOOD = { happy: [0.5, 17, 0.6, 0.15, o.wag >= 1 ? 0.45 : 0], sad: [-1, 2, 0.04, -1.6, 0], wow: [1, 0, 0, 0.3, 0.5], angry: [-0.6, 9, 0.14, -0.5, 0], normal: [0, 3.4, 0.14, 0, 0] };
@@ -715,33 +840,39 @@ function createQuadruped(spec) {
       // Kalçalar: oturma ve doğrulma arkayı, öne eğilme (selam, üzüntü) önü indirir.
       const bow = clamp(Math.max(0, lean - 0.08 * w) * 2) * (act === 'sad' ? 0.2 : 1) * (1 - rear);
       const dH = clamp(Math.max(sit, rear * 0.75, one * 0.55, lie)) * dropMax, dF = clamp(Math.max(bow * 0.8, lie, graze * 0.42)) * dropMax;
-      let th = Math.asin(clamp((dF - dH) / D, -0.9, 0.9)) - rear * 0.75 - one * 0.1 + clamp(lean, -0.3, 0) * 0.8;
-      if (run) th += 0.13 * Math.cos(ph) * w;
-      const bob = run ? 0.14 * Math.max(0, Math.sin(ph)) * w : 0.035 * Math.abs(Math.sin(ph * 2 + 0.6)) * w;
-      root.position.set(p.x ?? 0, ((p.y ?? 0) + bob) * scale, p.z ?? 0);
+      const th0 = Math.asin(clamp((dF - dH) / D, -0.9, 0.9)) - rear * 0.75 - one * 0.1 + clamp(lean, -0.3, 0) * 0.8;
+      // Yürüyüş: hıza göre yanal sıralı yürüyüş, tırıs ya da dörtnal (bkz. motion.js → QUAD_GAITS). Yerdeki pati dünyada kıpırdamaz.
+      const wk = p.walk ?? {}, Q = QUAD_GAITS[wk.quadGait] ?? (run ? QUAD_GAITS.gallop : QUAD_GAITS.trot), F = (wk.F ?? H * Math.sin(Q.A) * 0.8) * w, gal = Q === QUAD_GAITS.gallop;
+      for (let i = 0; i < 4; i++) quadLeg(ph, i, Q, F, QL[i]);
+      // Gövde: adımla çöker; tırısta adım başına bir, dörtnalda döngü başına bir kez yaylanır; dörtnalda sırt öne arkaya sallanır.
+      const drop = H - Math.sqrt(Math.max(0.01, H * H - F * F)), air = gal ? Math.max(0, Math.sin(ph - 2.1)) : 0;
+      const bob = (gal ? Q.bob * H * (air * air * 1.6 - 0.35) : Q === QUAD_GAITS.trot ? Q.bob * H * Math.sin(ph * 2 - 0.9) : Q.bob * H * Math.sin(ph * 4)) * w, dyB = -drop * 0.85 + bob;
+      const th = th0 + (gal ? -Q.pitch * Math.cos(ph - 0.5) : Q.pitch * Math.sin(ph * 2)) * w;
+      root.position.set(p.x ?? 0, (p.y ?? 0) * scale, p.z ?? 0);
       root.rotation.y = p.rotY ?? 0;
       // Sahne kuralı: yüz kameraya dönükken gövde üç çeyrek durur, yoksa hayvan yalnız bir baş gibi görünür.
       const yw = Math.atan2(Math.sin(root.rotation.y), Math.cos(root.rotation.y));
       const cheat = 0.62 * Math.tanh((yw + 0.22) / 0.13) * (1 - smoothstep(0.4, 1.1, Math.abs(yw))) * (1 - w) * (1 - down);
       turn.rotation.y = cheat;
-      const sq = p.squash ?? 1, inv = 1 / Math.sqrt(sq);
-      rig.scale.set(inv, sq, inv);
-      rig.rotation.set(0, 0, roll);
+      const [sx, sy, sz] = squashScale(p.squash ?? 1);
+      rig.scale.set(sx, sy, sz);
+      rig.rotation.set(0, 0, roll + (wk.bank ?? 0));
       rig.position.y = Math.abs(Math.sin(roll)) * R * 0.95;
-      bodyG.position.y = H - dH;
+      bodyG.position.y = H - dH + dyB;
       bodyG.rotation.x = th;
 
-      // Bacaklar: dünya açısı hesaplanır, gövdenin eğimi geri alınır. Yürüyüşte çapraz çiftler, koşuda ön ve arka çiftler birlikte.
+      // Bacaklar: dünya açısı hesaplanır, gövdenin eğimi geri alınır. Pati gidiş yönünde basar (dl); kalça ekseni, pati yere değecek kadar iner ya da kalkar.
       const fold = (d) => -Math.acos(clamp((H - d) / H, 0.05, 1));
-      const A = run ? 0.85 : 0.55;
-      const set = (pivot, side, hind, lift) => {
-        const diag = hind ? -side : side, phi = run ? ph + side * 0.22 + (hind ? Math.PI : 0) : ph + (diag > 0 ? 0 : Math.PI);
+      const dl = w > 0 && wk.dir != null ? Math.atan2(Math.sin(wk.dir - yw), Math.cos(wk.dir - yw)) * Math.min(1, w * 3) : 0, dth = Math.sin(th) - Math.sin(th0);
+      const set = (pivot, side, hind, lift, G) => {
+        const tg = Math.asin(clamp(G.d / H, -0.95, 0.95)), hop = gal ? air * Q.bob * H * 0.9 * w : 0;
         let ang = hind ? fold(dH) : fold(dF) * (1 - clamp(lift)) - lift * 0.85;
-        ang += -A * Math.sin(phi) * w + (hind ? 0.7 : -0.7) * leap + (hind ? 0.3 : -0.4) * down;
-        pivot.rotation.set(clamp(ang, -2.7, 1.4) - th, 0, side * (hind ? 0.55 * lie + 0.12 * sit : 0.22 * clamp(lift) + (act === 'clap' ? -0.3 * env * (0.5 - 0.5 * Math.cos(u * Math.PI * 6)) : 0)));
-        pivot.scale.y = 1 - 0.16 * w * Math.max(0, Math.cos(phi)); // öne savrulan ayak yerden kalkar
+        ang += -tg + (hind ? 0.7 : -0.7) * leap + (hind ? 0.3 : -0.4) * down;
+        pivot.rotation.order = 'YXZ';
+        pivot.rotation.set(clamp(ang, -2.7, 1.4) - th, dl, side * (hind ? 0.55 * lie + 0.12 * sit : 0.22 * clamp(lift) + (act === 'clap' ? -0.3 * env * (0.5 - 0.5 * Math.cos(u * Math.PI * 6)) : 0)));
+        pivot.position.y = G.h * w + hop - H * (1 - Math.cos(tg)) - dyB + pivot.position.z * dth; // yerdeki patinin tabanı tam yerde
       };
-      set(FL, 1, 0, aL); set(FR, -1, 0, aR); set(HL, 1, 1, 0); set(HR, -1, 1, 0);
+      set(FL, 1, 0, aL, QL[1]); set(FR, -1, 0, aR, QL[3]); set(HL, 1, 1, 0, QL[0]); set(HR, -1, 1, 0, QL[2]);
 
       // Baş. Ağızda taşınan eşya için kol yerine baş çalışır.
       let toss = 0;
@@ -751,22 +882,23 @@ function createQuadruped(spec) {
       neck.rotation.x = -th * 0.85;
       neck.position.y = neckY - lie * hr * 0.2;
       head.rotation.set((p.headPitch ?? 0) + toss + lie * 0.12 + graze * 0.5, (p.headYaw ?? 0) - cheat, p.headTilt ?? 0);
-      const open = Math.max(p.face?.mouth ?? 0, mOpen);
-      if (jaw) jaw.rotation.x = open * 0.62;
+      const open = Math.max(p.face?.mouth ?? 0, mOpen), vis = p.face?.vis;
+      if (jaw) { jaw.rotation.x = open * 0.62; jaw.scale.x = 1 + (vis ? 0.16 * vis.w * Math.min(1, open * 3) : 0); } // çene: açıklık replikten, genişlik ağız biçiminden
       blendFace(g, 512, 320, hasJaw ? { ...p.face, beak: true } : p.face ?? {}, paintFace);
       tex.needsUpdate = true;
 
       // Kulaklar: sevinçte ve şaşkınlıkta dikilir, üzüntüde düşer, öfkede arkaya yatar.
-      const wob = (p.topper ?? 0) * 0.35;
+      // Gövdeyi gecikmeyle izlerler (p.sec: yay tepkisi): koşarken geriye yatar, zıplayınca sarkık kulak havalanır, durunca sallanıp oturur.
+      const S = p.sec;
       for (const [e, s] of ears) {
-        const b = e.userData.base ?? 0;
-        if (e.userData.hang) e.rotation.set(0, 0, b + s * (0.28 * Math.max(0, perk) - 0.14 * Math.max(0, -perk)) + wob * 0.8);
-        else e.rotation.set(-0.28 * Math.max(0, -perk), 0, b - s * (0.55 * Math.max(0, -perk) - 0.14 * Math.max(0, perk)) + wob * 0.4);
+        const b = e.userData.base ?? 0, i = e.userData.hang ? 1 : 0, f = S ? S.f[i] : 0, sd = S ? S.s[i] + S.yaw[i] * 0.25 : 0, y = S ? S.y[i] : 0;
+        if (e.userData.hang) e.rotation.set(c1(-f * 3, 0.9), 0, b + s * (0.28 * Math.max(0, perk) - 0.14 * Math.max(0, -perk)) + c1(-sd * 3, 0.5) + s * c1(Math.max(0, y) * 4.5, 1.0));
+        else e.rotation.set(-0.28 * Math.max(0, -perk) + c1(f * 2.2, 0.6), 0, b - s * (0.55 * Math.max(0, -perk) - 0.14 * Math.max(0, perk)) + c1(-sd * 1.8, 0.4) - s * c1(-y * 1.4, 0.4));
       }
       // Kuyruk: mutluyken hızlı sallanır, üzgünken sarkar, şaşkınken dikilir. Zamandan kapalı biçimde.
       // Sarkan kuyruk yere doğru düz iner: uç kıvrımı yukarıdan (0,6) aşağıya (−0,3) döner; toplam sarkma sınırlıdır (bacaklara girmesin).
       const tHang = Math.max(tDrop + tailRest, -1.75) * tailGive; // ponpon ve kıvrık kuyruk gövdeye gömülmesin diye az oynar
-      tailG.rotation.set(tHang - th * 0.8 - lie * 0.9, 0, tWag + Math.sin(ph) * 0.2 * w);
+      tailG.rotation.set(tHang - th * 0.8 - lie * 0.9 + (S ? c1((S.f[1] * 2.2 - S.y[1] * 1.5) * tailGive, 0.7) : 0), S ? c1(-S.yaw[1] * 0.8 * tailGive, 0.5) : 0, tWag + Math.sin(ph * (run ? 1 : 2)) * 0.12 * w + (S ? c1(-S.s[1] * 3 * tailGive, 0.6) : 0));
       if (tailTip) tailTip.rotation.x = 0.6 - 0.9 * smoothstep(-0.5, -1.6, tHang);
       bubble(p.emote, 0.5, top, zH);
     },

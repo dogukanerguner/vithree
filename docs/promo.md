@@ -194,14 +194,14 @@ product's name above the prices. Without a `product` the prices stand alone in t
 ```json
 { "template": "premium", "formats": ["wide", "square", "portrait", "reel"],
   "stage": { "rig": "softbox", "floor": "wet", "grade": "warm" },
-  "brand": { "name": "VEYRA", "typeface": "cinzel",
+  "brand": { "name": "ASYA", "typeface": "cinzel",
     "colors": { "bg": ["#1a120c", "#2a1a10"], "accent": "#e9c58f", "text": "#f6ead6", "glow": "#ffb27a", "buttonText": "#1a120c" } },
-  "product": { "kind": "perfume", "label": "VEYRA", "sub": "Eau de parfum", "liquid": "#f4b352", "cap": "gold" },
-  "kicker": "Introducing", "headline": "VEYRA", "tagline": "The amber hour, bottled.",
+  "product": { "kind": "perfume", "label": "ASYA", "sub": "Eau de parfum", "liquid": "#f4b352", "cap": "gold" },
+  "kicker": "Introducing", "headline": "ASYA", "tagline": "The amber hour, bottled.",
   "details": [{ "part": "cap", "kicker": "Brushed gold", "title": "Turned by hand" },
               { "part": "label", "from": "glass", "kicker": "No. 07", "title": "Amber and cedar" }],
   "splash": { "kicker": "One drop", "title": "Lasts till dawn" },
-  "cta": { "title": "Find your hour", "button": "Discover", "handle": "veyra.example" },
+  "cta": { "title": "Find your hour", "button": "Discover", "handle": "asya.example" },
   "music": { "style": "gentle", "bpm": 100 } }
 ```
 

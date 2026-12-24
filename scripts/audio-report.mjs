@@ -136,8 +136,8 @@ function spectrum({ L, R, n, sr }) {
   const mid = [1, 2, 3, 4, 5, 6, 7, 8], off = mid.reduce((a, i) => a + oct[i] - TARGET[i], 0) / mid.length;
   const dev = oct.map((v, i) => v - TARGET[i] - off);
   return {
-    octaves: Object.fromEntries(OCT.map((f, i) => [f, r1(oct[i])])),
-    deviation: Object.fromEntries(OCT.map((f, i) => [f, r1(dev[i])])),
+    octaves: Object.fromEntries(OCT.map((f, i) => [`${f} Hz`, r1(oct[i])])),       // her bandın toplam enerjideki payı (dB)
+    deviation: Object.fromEntries(OCT.map((f, i) => [`${f} Hz`, r1(dev[i])])),    // hedef eğriden sapma (dB)
     balanceError: r1(Math.sqrt(mid.reduce((a, i) => a + dev[i] * dev[i], 0) / mid.length)),  // dB rms, 63 Hz–8 kHz
     sub120: r1(dBp(band(20, 120) / total)),                              // < 120 Hz'in toplamdaki payı
     harsh: r1(dBp(band(2000, 5000) / total)),                            // 2–5 kHz'in toplamdaki payı
@@ -149,20 +149,24 @@ function spectrum({ L, R, n, sr }) {
   };
 }
 
-// Vuruş başlangıçları: 2 ms adımlı logaritmik enerji zarfındaki sıçramalar; yeri 1 ms'lik zarfın tepe değerinin
+// Vuruş başlangıçları: 2 ms adımlı (1,2 kHz üstü) enerji zarfındaki sıçramalar; yeri 1 ms'lik zarfın tepe değerinin
 // yüzde 25'ini ilk aştığı örnekle inceltilir. Yumuşak ataklı sesler (ped) başlangıç sayılmaz.
 function onsets({ L, R, n, sr }, bpm) {
   const hop = Math.round(sr * 0.002), frames = Math.floor(n / hop);
   if (frames < 20) return null;
   // Tizlere ağırlık veren fark süzgeci: bas notaların yavaş salınımı zarfı oynatmasın.
   const e = new Float64Array(frames);
-  let prev = 0;
-  for (let f = 0; f < frames; f++) { let s = 0; for (let k = f * hop; k < (f + 1) * hop; k++) { const x = (L[k] + R[k]) / 2, d = x - 0.9 * prev; prev = x; s += d * d; } e[f] = s / hop; }
-  const le = Array.from(e, (v) => Math.log(v + 1e-9)), flux = new Float64Array(frames);
-  for (let f = 3; f < frames; f++) flux[f] = Math.max(0, (le[f] + le[f - 1]) / 2 - (le[f - 2] + le[f - 3]) / 2);
+  // (İki kez 1,2 kHz üst geçiren: alçak bir sinüsün kendi salınımı 2 ms'lik pencerede "vuruş" gibi görünmesin.)
+  const a = Math.exp((-2 * Math.PI * 1200) / sr); let x1 = 0, y1 = 0, y2p = 0, y2 = 0;
+  for (let f = 0; f < frames; f++) { let s = 0; for (let k = f * hop; k < (f + 1) * hop; k++) { const x = (L[k] + R[k]) / 2; y1 = a * (y1 + x - x1); x1 = x; y2 = a * (y2 + y1 - y2p); y2p = y1; s += y2 * y2; } e[f] = s / hop; }
+  // Sıçrama: sonraki 8 ms'nin ortalaması, önceki 40 ms'nin en yükseğinin (zarfın tepesi: akortsuz pedlerin
+  // kendi dalgalanması vuruş sayılmasın) 2,5 katını geçiyorsa.
+  let emax = 0; for (let f = 0; f < frames; f++) emax = Math.max(emax, e[f]);
+  const floor = emax * 1e-4, flux = new Float64Array(frames);
+  for (let f = 22; f < frames - 4; f++) { let pre = 0; for (let k = f - 22; k <= f - 2; k++) pre = Math.max(pre, e[k]); flux[f] = ((e[f] + e[f + 1] + e[f + 2] + e[f + 3]) / 4) / (pre + floor); }
   const out = [], span = 20; // ±40 ms içinde en büyük
-  for (let f = 4; f < frames - span; f++) {
-    if (flux[f] < 0.9 || e[f + 1] < 1e-7) continue;
+  for (let f = 22; f < frames - span; f++) {
+    if (flux[f] < 2.5) continue;
     let top = true; for (let k = Math.max(0, f - span); k <= f + span; k++) if (flux[k] > flux[f] || (flux[k] === flux[f] && k < f)) { top = false; break; }
     if (!top) continue;
     // İnceltme: f çevresinde ±6 ms; 1 ms'lik mutlak değer ortalaması.
@@ -264,17 +268,17 @@ async function inBrowser(fn) {
 // kind: 'style' | 'sfx'. Dönen: 16-bit wav (base64). Miks, renderer'la aynı tepe normalizasyonundan geçer.
 const renderSnippet = (page, kind, name, seconds, stem) => page.evaluate(async (kind, name, seconds, stem) => {
   const { renderAudio, encodeWav } = await import('/src/core/index.js');
-  const { createBand, autoScore } = await import('/src/kit/index.js');
+  const { createBand, autoScore } = await import('/src/kit/sound.js');
   const comp = { fps: 30, durationInFrames: Math.round(seconds * 30), bpm: 112, audio(ctx) {
     const band = createBand(ctx);
     if (kind === 'style') { autoScore(band, { style: name, bpm: 112, duration: seconds }); return; }
     const f = band.sfx[name];
     for (let i = 0; i < 3; i++) { const t = 0.1 + i * (seconds / 3); if (name === 'whoosh') f(t, t + 0.6); else if (name === 'slide') f(t, t + 0.6, 520, 260); else f(t); }
   } };
-  const { buffer } = await renderAudio(comp, stem ? { stem, raw: true } : {});
+  const { buffer, mastering } = await renderAudio(comp, stem ? { stem, raw: true } : {});
   const bytes = new Uint8Array(encodeWav(buffer)); let bin = '';
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-  return btoa(bin);
+  return { wav: btoa(bin), mastering };
 }, kind, name, seconds, stem);
 
 // ───────────────────────── Çıktı ─────────────────────────
@@ -302,28 +306,33 @@ async function main() {
     for (const f of pos) { const p = resolve(process.cwd(), f), name = basename(f).replace(/\.wav$/, ''); spectrogram(p, resolve(outDir, `${name}.png`)); add(name, analyze(p, { bpm: opt.bpm ? Number(opt.bpm) : null })); }
   } else if (opt.styles || opt.sfx) {
     await inBrowser(async (page) => {
-      const names = pos.length ? pos : await page.evaluate(async (sfx) => { const k = await import('/src/kit/index.js'); if (!sfx) return k.MUSIC_STYLES; const ctx = new OfflineAudioContext(2, 4800, 48000); return Object.keys(k.createBand(ctx).sfx); }, !!opt.sfx);
+      const names = pos.length ? pos : await page.evaluate(async (sfx) => { const k = await import('/src/kit/sound.js'); if (!sfx) return k.MUSIC_STYLES; const ctx = new OfflineAudioContext(2, 4800, 48000); return Object.keys(k.createBand(ctx).sfx); }, !!opt.sfx);
       const seconds = Number(opt.seconds ?? (opt.sfx ? 4.5 : 20));
       for (const name of names) {
         const tag = `${opt.sfx ? 'sfx' : 'style'}-${name}`, wav = resolve(outDir, `${tag}.wav`), raw = resolve(outDir, `${tag}.raw.wav`), fin = resolve(outDir, `${tag}.master.wav`);
-        writeFileSync(wav, Buffer.from(await renderSnippet(page, opt.sfx ? 'sfx' : 'style', name, seconds, null), 'base64'));
-        writeFileSync(raw, Buffer.from(await renderSnippet(page, opt.sfx ? 'sfx' : 'style', name, seconds, opt.sfx ? 'sfx' : 'music'), 'base64'));
+        const mix = await renderSnippet(page, opt.sfx ? 'sfx' : 'style', name, seconds, null);
+        writeFileSync(wav, Buffer.from(mix.wav, 'base64'));
+        writeFileSync(raw, Buffer.from((await renderSnippet(page, opt.sfx ? 'sfx' : 'style', name, seconds, opt.sfx ? 'sfx' : 'music')).wav, 'base64'));
         spectrogram(opt.sfx ? raw : wav, resolve(outDir, `${tag}.png`));
         if (opt.sfx) {
           // Efekt: yükseklik hedefi yok; ham kanal ölçülür ve üç yineleme birbiriyle karşılaştırılır.
-          const R = analyze(raw), w = readWav(raw), seg = Math.floor((seconds / 3) * w.sr), a0 = Math.floor(0.1 * w.sr);
-          let same = true, len = 0; for (let i = 0; i < seg - 10; i++) { if (w.L[a0 + i] !== w.L[a0 + seg + i]) same = false; if (Math.abs(w.L[a0 + i]) > 0.0005 || Math.abs(w.R[a0 + i]) > 0.0005) len = i; }
-          let p = 0, c = 0, e = 0; for (let i = 0; i < seg; i++) { const m = (w.L[a0 + i] + w.R[a0 + i]) / 2; p = Math.max(p, Math.abs(m)); e += m * m; }
-          const N = 4096, re = new Float32Array(N), im = new Float32Array(N); let num = 0, den = 0;
-          for (let s = a0; s + N <= a0 + Math.min(seg, len + N); s += N) { for (let i = 0; i < N; i++) { re[i] = (w.L[s + i] + w.R[s + i]) / 2; im[i] = 0; } fft(re, im); for (let k = 1; k < N / 2; k++) { const pw = re[k] * re[k] + im[k] * im[k]; num += pw * (k * w.sr / N); den += pw; } }
-          c = den ? num / den : 0;
-          R.sfx = { repeatsIdentical: same, lengthMs: Math.round((len / w.sr) * 1000), peak: r1(dB(p), 1), centroidHz: Math.round(c) };
+          const R = analyze(raw), w = readWav(raw), seg = Math.floor((seconds / 3) * w.sr), a0 = Math.floor(0.1 * w.sr) - 480;
+          const M = (i) => (w.L[i] + w.R[i]) / 2;
+          let p = 0; for (let i = 0; i < seg; i++) p = Math.max(p, Math.abs(M(a0 + i)));
+          let len = 0; for (let i = 0; i < seg; i++) if (Math.abs(M(a0 + i)) > p * 0.01) len = i;          // tepe değerin -40 dB'sine inene kadar
+          // Yinelemeler: birinci ve ikinci çalınışın benzerliği (1 = birebir kopya) ve düzey farkı.
+          let ab = 0, aa = 0, bb = 0; for (let i = 0; i < seg; i++) { const x = M(a0 + i), y = M(a0 + seg + i); ab += x * y; aa += x * x; bb += y * y; }
+          const N = 4096, re = new Float32Array(N), im = new Float32Array(N); let num = 0, den = 0, lo = 0, hi = 0;
+          for (let s0 = a0; s0 + N <= a0 + Math.min(seg, len + N); s0 += N) { for (let i = 0; i < N; i++) { re[i] = M(s0 + i); im[i] = 0; } fft(re, im); for (let k = 1; k < N / 2; k++) { const pw = re[k] * re[k] + im[k] * im[k], f = (k * w.sr) / N; num += pw * f; den += pw; if (f < 60) lo += pw; if (f > 9000) hi += pw; } }
+          R.sfx = { repeatSimilarity: r1(ab / Math.sqrt(aa * bb || 1), 3), repeatLevelDiff: r1(dBp(bb / (aa || 1e-30)), 1), lengthMs: Math.round((len / w.sr) * 1000), peak: r1(dB(p), 1), centroidHz: Math.round(den ? num / den : 0), below60: r1(dBp(lo / (den || 1e-30))), above9k: r1(dBp(hi / (den || 1e-30))) };
           add(tag, R);
         } else {
           const m = spawnSync('ffmpeg', ['-hide_banner', '-nostats', '-i', wav, '-af', 'ebur128', '-f', 'null', '-'], { encoding: 'utf8' });
           const I = Number(/I:\s+(-?[\d.]+) LUFS(?![\s\S]*I:\s+-?[\d.]+ LUFS)/.exec(m.stderr ?? '')?.[1]), gain = Math.max(-20, Math.min(14, -14 - I));
           spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', wav, '-af', `volume=${gain.toFixed(2)}dB,alimiter=limit=0.891:attack=5:release=80:level=false`, '-c:a', 'pcm_s16le', fin]);
-          add(tag, analyze(fin, { bpm: 112, pre: wav, gain, rhythmFrom: raw, harmonyFrom: raw }));
+          const R = analyze(fin, { bpm: 112, pre: wav, gain, rhythmFrom: raw, harmonyFrom: raw });
+          R.engine = { ...mix.mastering, stemLoudness: ebur128(raw).I };
+          add(tag, R);
         }
       }
     });
@@ -335,19 +344,23 @@ async function main() {
     run(['--out', resolve(outDir, '%s.engine.wav'), '--loudness', 'off']);
     for (const id of pos) {
       const line = log.split('\n').find((l) => l.includes(`/${id}.wav`)) ?? '';
-      const bpm = Number(/· ([\d.]+) BPM/.exec(line)?.[1]) || null, gain = Number(/gain (-?[\d.]+)dB/.exec(line)?.[1]);
+      const bpm = Number(/· ([\d.]+) BPM/.exec(line)?.[1]) || null, gain = Number(/gain (-?[\d.]+)dB/.exec(line)?.[1]), limited = Number(/peaks limited ([\d.]+) dB/.exec(line)?.[1]) || 0;
       const p = (s) => resolve(outDir, `${id}${s}.wav`);
       let spec = null; for (const f of [`films/${id}.json`, `templates/${id}.json`]) if (existsSync(resolve(root, f))) spec = JSON.parse(readFileSync(resolve(root, f), 'utf8'));
       const R = analyze(p(''), { bpm, pre: p('.engine'), gain: Number.isFinite(gain) ? gain : null, rhythmFrom: p('.music'), harmonyFrom: p('.music') });
       R.music = spec?.music?.file ? `file: ${spec.music.file} (grid and harmony describe the recording, not the engine)` : 'built-in score';
+      R.engine = { reduced: limited };
       R.stems = {};
-      for (const s of ['music', 'voice', 'sfx']) { const st = readWav(p(`.${s}`)), lv = levels(st); R.stems[s] = { peak: lv.peak, rms: lv.rms, clipped: lv.clipped, corr: lv.corr }; spectrogram(p(`.${s}`), resolve(outDir, `${id}.${s}.png`)); }
+      for (const s of ['music', 'voice', 'sfx']) { const st = readWav(p(`.${s}`)), lv = levels(st); R.stems[s] = { loudness: ebur128(p(`.${s}`)).I, peak: lv.peak, rms: lv.rms, clipped: lv.clipped, corr: lv.corr }; spectrogram(p(`.${s}`), resolve(outDir, `${id}.${s}.png`)); }
       // Konuşma bandında (300 Hz–3,4 kHz) müziğin sese oranı: konuşma varken müzik ne kadar altta?
       spectrogram(p(''), resolve(outDir, `${id}.png`));
       add(id, R);
     }
   }
-  const md = `${table(rows)}\n${LEGEND}\n`;
+  const sfxRows = Object.entries(results).filter(([, R]) => R.sfx).map(([k, R]) => `| ${k} | ${R.sfx.lengthMs} | ${R.sfx.peak} | ${R.sfx.centroidHz} | ${R.sfx.below60} | ${R.sfx.above9k} | ${R.sfx.repeatSimilarity} | ${R.sfx.repeatLevelDiff} | ${R.corr ?? '–'} | ${R.dc} | ${R.clipped} |`);
+  const md = sfxRows.length
+    ? `| effect | length ms | peak dB | centroid Hz | <60 Hz dB | >9 kHz dB | repeat similarity | repeat level dB | L/R corr | DC | clip |\n|${' --- |'.repeat(11)}\n${sfxRows.join('\n')}\n\nEach effect is played three times. length = until 40 dB below its peak (with reverb) · centroid = spectral centre of gravity ·\nrepeat similarity = correlation of the first two plays (1 = identical copies, which sounds like a machine gun when repeated) · measured on the raw sfx stem.\n`
+    : `${table(rows)}\n${LEGEND}\n`;
   writeFileSync(resolve(outDir, 'report.md'), md);
   writeFileSync(resolve(outDir, 'report.json'), JSON.stringify(results, null, 2));
   console.log(md);

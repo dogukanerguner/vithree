@@ -65,7 +65,7 @@ check('promo: şablon blokları üretir', pr.types, ['hero', 'feature', 'feature
 check('promo: bloklar vuruşa oturur ve art arda dizilir', [pr.onBeat, pr.contiguous], [true, true]);
 check('promo: aynı içerik her formatta aynı sürede', [pr.sizes, pr.sameTiming], [[[1920, 1080], [1080, 1920]], true]);
 check('promo: bilinmeyen şablon açık hata verir', pr.err, 'Promo: unknown template "nope"');
-check('promo: bilinmeyen müzik tarzı bilinenleri sayarak hata verir', pr.vocab.slice(0, 2), Array(2).fill('Promo: unknown music style "jazz" (known: playful, gentle, upbeat, sad, tense; or false for silence, or { "file": "<track in films/music/>" })'));
+check('promo: bilinmeyen müzik tarzı bilinenleri sayarak hata verir', pr.vocab.slice(0, 2), Array(2).fill('Promo: unknown music style "jazz" (known: playful, gentle, upbeat, sad, tense, cinematic, lofi, corporate, electronic; or false for silence, or { "file": "<track in films/music/>" })'));
 check('promo: eksik müzik dosyası, bilinmeyen şekil ailesi, yüzey ve format hata verir', pr.vocab.slice(2).map((m) => m.slice(0, 34)), ['Promo: films/music/no-such-track.m', 'Promo: unknown shape family "cubes', 'Promo: unknown shape finish "chrom', 'Promo: unknown format "tall" (know']);
 check('promo: bilinen değerler ve tohum olarak yazı karakteri kabul edilir', pr.fine, ['', '', '', '', '', '']);
 const N = pr.news;
@@ -472,6 +472,108 @@ check('render: aynı kare → aynı pikseller', same, true);
     check('orbital-dawn: aynı kare her sayfa yüklemesinde aynı pikselleri verir', frames.filter((_, i) => first[i] !== shots[1][0][i]), []);
   }
   check('orbital-dawn: kareler boş değil ve birbirinden farklı', [first.every((u) => u.length > (soft ? 1200 : 5000)), new Set(first).size], [true, frames.length]);
+}
+
+// ───────────────────────── Canlandırma: ağız şekilleri · kaymayan ayak · hacmi koruyan ezilme · belirlenimcilik ─────────────────────────
+{
+  const an = await page.evaluate(async () => {
+    const { compileScript, poseOf } = await import('/src/kit/film.js');
+    const { createCharacter } = await import('/src/kit/character.js');
+    const M = await import('/src/kit/motion.js');
+    const sh = (T, u) => { const [o, w, t, g] = M.mouthShape(T, u * T.total); return { o, w, t, g }; };
+    const out = {}, frac = (x) => x - Math.floor(x), r3 = (x) => +x.toFixed(3);
+    // Ağız: aynı metin → aynı iz; girdi değişmez; şekiller harfe uyar (m kapalı, a açık, o yuvarlak, i geniş, f dişli); Türkçe harfler de eşlenir.
+    const text = 'Mama, we flew so far!', before = text.slice(), tr = M.visemeTrack(text), tr2 = M.visemeTrack(text);
+    out.pure = [text === before, JSON.stringify(tr.segs) === JSON.stringify(tr2.segs) && tr.total === tr2.total, JSON.stringify(sh(tr, 0.37)) === JSON.stringify(sh(tr2, 0.37))];
+    const at = (s, x) => sh(M.visemeTrack(s), x), mid = (s) => at(s, 0.5);
+    const m = mid('mmmmm'), a = mid('aaaaa'), o = mid('ooooo'), e = mid('eeeee'), f = mid('fffff');
+    out.shapes = [m.o < 0.08, a.o > 0.7, o.w < -0.3, e.w > 0.3, f.t > 0.5, a.o > e.o];
+    out.ends = [r3(at('Hello there.', -0.2).o), r3(at('Hello there.', 1.2).o)]; // replik kapalı ağızla başlar ve biter
+    out.turkish = [mid('şşşşş').o > 0, mid('üüüüü').w < 0, mid('ııııı').o > 0.2, M.visemeTrack('Çok güzel, değil mi?').segs.length > 8];
+    out.bounded = (() => { const T = M.visemeTrack('Why, hello! Is this the way to the moon?'); for (let i = 0; i <= 200; i++) { const s = sh(T, i / 200); if (!(s.o >= 0 && s.o <= 1 && Math.abs(s.w) <= 1 && Number.isFinite(s.t))) return false; } return true; })();
+    out.smooth = (() => { const T = M.visemeTrack('Why, hello! Is this the way to the moon?'); let w = 0, p = sh(T, 0).o; for (let i = 1; i <= 400; i++) { const q = sh(T, i / 400).o; w = Math.max(w, Math.abs(q - p)); p = q; } return w < 0.2; })();
+
+    // Kaymayan ayak: yerdeki ayağın dünya konumu (gövde yolu + bacağın öne-arkaya ofseti) bir karede en çok 4 mm oynar.
+    const slide = (kind, opt = {}) => {
+      const to = [3, 0.5], from = [-3, 0], C = compileScript({ voices: false, music: false, cast: { a: { kind, at: from, ...opt.cast } }, script: [{ a: [opt.run ? 'run' : 'walk', { to, ...(opt.gait && { gait: opt.gait }) }] }, { for: 1 }] });
+      const st = C.steps[0], ang = Math.atan2(to[1] - from[1], to[0] - from[0]), sc = opt.cast?.scale ?? 1; let worst = 0, n = 0, prev = null, gait = null;
+      for (let t = st.t; t <= st.t1 + 0.5; t += 1 / 60) {
+        const p = poseOf(C, 'a', t), w = p.walk;
+        if (!w || !(w.amount > 0.999) || !w.F) { prev = null; continue; }
+        gait = w.quadGait ?? w.gait;
+        const along = (p.x - from[0]) * Math.cos(ang) + (p.z - from[1]) * Math.sin(ang), feet = [];
+        if (w.quadGait) { const Q = M.QUAD_GAITS[w.quadGait]; for (let i = 0; i < 4; i++) { const q = M.quadLeg(w.phase, i, Q, w.F); feet.push(q.stance ? along + q.d * sc : null); } }
+        else { const W = { ...M.GAITS[w.gait], F: w.F, duty: w.duty }; for (const off of [0, 0.5]) { const c = frac(w.phase / (2 * Math.PI) + w.duty / 2 + off); feet.push(c < w.duty ? along + M.legPose(c, W).d * sc : null); } }
+        if (prev) feet.forEach((v, i) => { if (v != null && prev[i] != null) { worst = Math.max(worst, Math.abs(v - prev[i])); n++; } });
+        prev = feet;
+      }
+      return [gait, n > 20, worst < 0.004, r3(worst)];
+    };
+    out.slide = [slide('kid'), slide('blob'), slide('robot', { cast: { scale: 1.3 } }), slide('critter', { gait: 'sneak' }), slide('kid', { gait: 'skip' }), slide('bird', { run: true }), slide('dog'), slide('cat', { run: true }), slide('animal', { cast: { species: 'cow' } })];
+    out.quadBySpeed = [6, 2.4, 0.9].map((secs) => { const C = compileScript({ voices: false, cast: { a: { kind: 'dog', at: [-3, 0] } }, script: [{ a: ['walk', { to: [3, 0], for: secs }] }] }); return poseOf(C, 'a', C.steps[0].t + secs / 2).walk.quadGait; });
+    // Aynı şey kurulmuş iskelette: yere basan ayak bileğinin dünya konumu kareden kareye yerinde kalır (gövde o sırada ~30 mm/kare ilerler);
+    // bilek, duruştaki yüksekliğinin 20 mm'den fazla altına inmez (ayak yere gömülmez).
+    const rigSlide = (kind, opt = {}) => {
+      const from = [-3, 0], to = [3, 0.5], cast = { kind, at: from }, C = compileScript({ voices: false, music: false, cast: { a: cast }, script: [{ a: [opt.run ? 'run' : 'walk', { to, ...(opt.gait && { gait: opt.gait }) }] }, { for: 1 }] });
+      const ch = createCharacter(cast), ankles = [], st = C.steps[0];
+      ch.root.traverse((o) => { if (o.userData.ankle) ankles.push(o.userData.ankle); });
+      const read = (t) => { ch.apply(poseOf(C, 'a', t)); ch.root.updateMatrixWorld(true); return ankles.map((a) => { const e = a.matrixWorld.elements; return [e[12], e[13], e[14]]; }); };
+      const rest = read(st.t - 0.05), floor = Math.min(...rest.map((a) => a[1]));
+      let worst = 0, n = 0, low = 9, prev = null, pon = null, body = 0, px = null;
+      for (let t = st.t; t <= st.t1; t += 1 / 60) {
+        const p = poseOf(C, 'a', t), now = read(t);
+        for (const a of now) low = Math.min(low, a[1]);
+        if (!(p.walk?.amount > 0.999)) { prev = null; px = null; continue; }
+        if (px != null) body = Math.max(body, Math.hypot(p.x - px[0], p.z - px[1]));
+        const w = p.walk, on = [0, 0.5].map((off) => { const c = frac(w.phase / (2 * Math.PI) + w.duty / 2 + off) / w.duty; return c > 0.06 && c < 0.94 && Math.abs(p.rotY - poseOf(C, 'a', t - 1 / 60).rotY) < 0.004; }); // gövde dönerken (yola çıkış) ayak topuğunda döner: o kareler sayılmaz
+        if (prev) now.forEach((a, i) => { if (on[i] && pon[i]) { worst = Math.max(worst, Math.hypot(a[0] - prev[i][0], a[2] - prev[i][2])); n++; } });
+        prev = now; pon = on; px = [p.x, p.z];
+      }
+      return [ankles.length, n > 20, worst < body * 0.2, low > floor - 0.02, r3(worst), r3(body), r3(floor - low)];
+    };
+    out.rig = [rigSlide('kid'), rigSlide('critter', { gait: 'sneak' }), rigSlide('blob'), rigSlide('robot', { run: true }), rigSlide('kid', { gait: 'tired' })];
+    // Yürüyüş tam sayıda adımdır: geçiş pozunda başlar ve biter (faz π'nin katı).
+    out.wholeSteps = ['kid', 'blob', 'dog'].map((kind) => { const C = compileScript({ voices: false, cast: { a: { kind, at: [-2, 0] } }, script: [{ a: ['walk', { to: [2.3, 0.4] }] }] }); const mv = C.actors?.a?.moves?.[0] ?? null; return mv ? [Number.isInteger(mv.steps), Math.abs(mv.turns / Math.PI - Math.round(mv.turns / Math.PI)) < 1e-9] : null; });
+    // Yol: 0'dan 1'e, hiç geri gitmeden; tersi kendisini geri verir.
+    out.travel = (() => { let ok = M.travel(0, 0.2, 0.1) === 0 && Math.abs(M.travel(1, 0.2, 0.1) - 1) < 1e-9, p = 0; for (let i = 1; i <= 100; i++) { const v = M.travel(i / 100, 0.2, 0.1); if (v < p - 1e-12) ok = false; p = v; } return [ok, Math.abs(M.travel(M.travelInv(0.37, 0.2, 0.1), 0.2, 0.1) - 0.37) < 1e-6]; })();
+
+    // Ezilme hacmi korur: x·y·z = 1.
+    out.volume = [0.55, 0.8, 1, 1.25, 1.6].map((s) => { const [x, y, z] = M.squashScale(s); return Math.abs(x * y * z - 1) < 1e-9 && y === s; });
+    // Zıplayış: ezilme ve uzama var, ayak yerin altına inmez, sonunda dinlenme pozuna döner.
+    out.jump = (() => { const C = compileScript({ voices: false, cast: { a: { kind: 'kid' } }, script: [{ a: 'jump' }, { for: 1.2 }] }); const st = C.steps[0]; let lo = 9, hi = 0, minY = 9, maxY = -9; for (let t = st.t - 0.1; t < st.t1 + 0.6; t += 1 / 60) { const p = poseOf(C, 'a', t), s = p.squash ?? 1; lo = Math.min(lo, s); hi = Math.max(hi, s); minY = Math.min(minY, p.y ?? 0); maxY = Math.max(maxY, p.y ?? 0); } const end = poseOf(C, 'a', st.t1 + 1.1); return [lo < 0.9, hi > 1.08, minY > -1e-6, maxY > 0.5, Math.abs((end.squash ?? 1) - 1) < 0.01]; })();
+
+    // Belirlenimcilik: poz yalnız zamanın işlevidir (sıra, tekrar ve yeniden derleme sonucu değiştirmez); kurulum girdiyi değiştirmez.
+    const spec = { cast: { a: { kind: 'critter', ears: 'bunny', tail: 'long', at: [-2, 0] }, b: { kind: 'dog', at: [2, 0] }, ball: { kind: 'ball', heldBy: 'a' } },
+      script: [{ a: ['say', 'Do you want to play? Yes!'] }, { b: ['run', { to: [0, 0.6] }], a: ['whisper', 'No way…'] }, { a: ['throw', { prop: 'ball', to: 'b' }] }, { a: 'yawn', b: 'stretch' }, { a: ['walk', { to: [-3, 0], gait: 'tired' }] }] };
+    const frozen = JSON.stringify(spec), C1 = compileScript(spec), C2 = compileScript(JSON.parse(frozen));
+    const ts = Array.from({ length: 40 }, (_, i) => 0.2 + i * 0.37), snap = (C, t) => JSON.stringify(['a', 'b', 'ball'].map((n) => poseOf(C, n, t)));
+    const fwd = ts.map((t) => snap(C1, t)), rev = [...ts].reverse().map((t) => snap(C1, t)).reverse(), other = ts.map((t) => snap(C2, t));
+    out.deterministic = [JSON.stringify(spec) === frozen, fwd.every((s, i) => s === rev[i]), fwd.every((s, i) => s === other[i]), new Set(fwd).size > 30];
+    out.finite = ts.every((t) => ['a', 'b', 'ball'].every((n) => { const p = poseOf(C1, n, t); return [p.x, p.y, p.z, p.rotY, p.squash ?? 1, p.face?.mouth ?? 0, ...(p.sec?.f ?? []), ...(p.sec?.y ?? []), ...(p.sec?.yaw ?? [])].every(Number.isFinite); }));
+    // Göz kırpma zamanlayıcıyla değil oyunla gelir: plan derlemede çıkar, replik sonları ve bakış değişimleri kırpma getirir.
+    out.blinks = (() => { const b = C1.actors?.a?.blinks; return b ? [b.length > 2, b.every((x, i) => i === 0 || x > b[i - 1])] : null; })();
+    // Replikten jest: soru kaş kaldırır; dinleyen tepki verir. Yeni kelimeler bilinir, bilinmeyen yürüyüş tarzı sayılarak reddedilir.
+    out.cues = [M.lineCues('Are you sure?').some((c) => c.type === 'ask'), M.lineCues('No! Stop!').some((c) => c.type === 'no'), M.lineCues('Yes, you can.').map((c) => c.type).filter((x) => x === 'yes' || x === 'you').length];
+    out.acting = [(C1.actors?.a?.gest?.length ?? 0) > 0, (C1.actors?.b?.react?.length ?? 0) > 0];
+    try { compileScript({ cast: { a: { kind: 'kid' } }, script: [{ a: ['walk', { to: [1, 0], gait: 'moonwalk' }] }] }); out.badGait = null; } catch (err) { out.badGait = err.message; }
+    return out;
+  });
+  check('canlandırma: ağız izi saf (girdi değişmez, aynı metin → aynı iz ve şekil)', an.pure, [true, true, true]);
+  check('canlandırma: ağız şekli harfe uyar (m kapalı, a açık, o yuvarlak, e geniş, f dişli)', an.shapes, [true, true, true, true, true, true]);
+  check('canlandırma: replik kapalı ağızla başlar ve biter; Türkçe harfler eşlenir', [an.ends, an.turkish], [[0, 0], [true, true, true, true]]);
+  check('canlandırma: ağız şekli sınırlar içinde ve sıçramasız', [an.bounded, an.smooth], [true, true]);
+  check('canlandırma: yerdeki ayak kaymaz (kare başına < 4 mm)', an.slide.map((s) => s.slice(0, 3)), [['walk', true, true], ['walk', true, true], ['walk', true, true], ['sneak', true, true], ['skip', true, true], ['run', true, true], ['trot', true, true], ['gallop', true, true], ['trot', true, true]]);
+  console.log('    en büyük ayak kayması (birim/kare):', an.slide.map((s) => `${s[0]} ${s[3]}`).join(' · '));
+  check('canlandırma: iskelette de yere basan ayak yerinde kalır ve yerin altına inmez', an.rig.map((s) => s.slice(0, 4)), [[2, true, true, true], [2, true, true, true], [2, true, true, true], [2, true, true, true], [2, true, true, true]]);
+  console.log('    iskelet: ayak kayması / gövde hızı (birim/kare), yerin altına iniş:', an.rig.map((s) => `${s[4]}/${s[5]} ↓${s[6]}`).join(' · '));
+  check('canlandırma: dört ayaklı yürüyüşü hıza göre seçilir (yürüme, tırıs, dörtnal)', an.quadBySpeed, ['walk', 'trot', 'gallop']);
+  check('canlandırma: yürüyüş tam adımdır; yol tekdüze ve tersinir', [an.wholeSteps, an.travel], [[[true, true], [true, true], [true, true]], [true, true]]);
+  check('canlandırma: ezilme hacmi korur (x·y·z = 1)', an.volume, [true, true, true, true, true]);
+  check('canlandırma: zıplayış ezilir, uzar, yerin altına inmez ve yerine oturur', an.jump, [true, true, true, true, true]);
+  check('canlandırma: poz yalnız zamanın işlevi (sıra, tekrar, yeniden derleme aynı sonucu verir)', an.deterministic, [true, true, true, true]);
+  check('canlandırma: pozlar sonlu sayılar; kırpma planı sıralı', [an.finite, an.blinks], [true, [true, true]]);
+  check('canlandırma: replikten jest ve dinleyici tepkisi', [an.cues, an.acting], [[true, true, 2], [true, true]]);
+  check('canlandırma: bilinmeyen yürüyüş tarzı bilinenleri sayarak hata verir', an.badGait, 'Screenplay, step 1: unknown gait "moonwalk" for a (known: bouncy, skip, shuffle, tired, sneak, march, stomp)');
 }
 
 await browser.close();
