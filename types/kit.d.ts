@@ -1773,3 +1773,245 @@ export function createFlock(options?: {
  * forest.update(t, camera, { sun: [7, 232] });
  */
 export function createForest(options: ForestOptions): Forest;
+
+// ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
+// Light stage (src/kit/lightstage.js): a photographic studio for product shots. Units are metres.
+// ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+export type LightStageQualityName = 'draft' | 'standard' | 'high';
+export interface LightStageQuality {
+  /** Edge of the baked environment cube in pixels. */
+  env: number;
+  /** Size of the floor's mirror pass relative to the frame, and its MSAA samples. */
+  mirror: number; mirrorSamples: number;
+  /** Edge of the contact-shadow texture in pixels. */
+  shadow: number;
+  /** Size of three.js's transmission buffer relative to the frame. */
+  transmission: number;
+  /** Multiplier for droplet, bubble and mote counts. */
+  detail: number;
+}
+export const LIGHTSTAGE_QUALITY: Record<LightStageQualityName, LightStageQuality>;
+/** Resolves a quality name; `'auto'` is `'draft'` on a software renderer (SwiftShader, llvmpipe) and `'high'` otherwise. */
+export function lightStageQuality(renderer: THREE.WebGLRenderer, quality?: LightStageQualityName | 'auto' | Partial<LightStageQuality>): LightStageQuality & { name?: string };
+
+/** One studio light: a rectangle on a sphere around the product. */
+export interface StudioLight {
+  /** `[azimuth, elevation]` in degrees; azimuth 0 is `+z` (the camera side). */
+  at: readonly [number, number];
+  dist?: number;
+  /** `[width, height]` in metres. */
+  size: readonly [number, number];
+  power: number; color?: string;
+  /** 0…1, how soft the edge of the rectangle is. */
+  soft?: number;
+  roll?: number; lift?: number;
+}
+export type LightRigName = 'softbox' | 'strips' | 'bright';
+export const LIGHT_RIGS: Record<LightRigName, readonly StudioLight[]>;
+
+export interface LightStageGlow { at?: readonly [number, number]; size?: readonly [number, number]; power?: number; color?: string }
+export interface LightStageOptions {
+  renderer: THREE.WebGLRenderer; width: number; height: number;
+  scene?: THREE.Scene;
+  rig?: LightRigName | readonly StudioLight[];
+  quality?: LightStageQualityName | 'auto' | Partial<LightStageQuality>;
+  /** `gloss`: a polished table, `wet`: the same with puddles and ripples, `seamless`: a matte cyclorama. */
+  floor?: { kind?: 'gloss' | 'wet' | 'seamless'; color?: string; f0?: number; reflect?: number; rough?: number; wet?: number; puddle?: number; fade?: number };
+  backdrop?: { top?: string; horizon?: string; glow?: string; glowPower?: number; glowAt?: readonly [number, number]; glowSize?: readonly [number, number] };
+  shadow?: { size?: number; height?: number; strength?: number; blur?: number };
+}
+export interface LightStageUpdate {
+  time?: number;
+  /** Up to four ripple rings on a wet floor: `[x, z, age, strength]` (see `createSplash().ripple`). */
+  ripples?: readonly (readonly number[])[];
+  glow?: LightStageGlow;
+  /** Turns the lights around the product, in degrees. */
+  envRotation?: number;
+  /** A pool of light on the floor. */
+  pool?: { at: readonly [number, number]; radius?: number; power?: number; color?: string } | null;
+  caustic?: { at: readonly [number, number]; radius?: number; power?: number; color?: string };
+  shadows?: boolean; mirror?: boolean;
+}
+export interface LightStage {
+  scene: THREE.Scene; floor: THREE.Mesh; dome: THREE.Mesh;
+  quality: LightStageQuality & { name?: string };
+  uniforms: Record<string, { value: any }>;
+  /** The baked environment (a PMREM of the light rig); also set as `scene.environment`. */
+  readonly environment: THREE.Texture;
+  readonly rig: readonly StudioLight[];
+  /** Rebuilds the environment from another rig. */
+  relight(rig: LightRigName | readonly StudioLight[]): void;
+  /** Keeps an object out of the floor's mirror and contact shadow (`shadowOnly`: out of the shadow only). */
+  exclude<T extends THREE.Object3D>(object: T, options?: { shadowOnly?: boolean }): T;
+  /** A real rectangular light to sweep across the product; added to the scene. */
+  strip(options?: { size?: readonly [number, number]; color?: string; power?: number }): THREE.RectAreaLight;
+  /** Call every frame after placing the camera: renders the mirror and the contact shadow. */
+  update(camera: THREE.Camera, options?: LightStageUpdate): void;
+  dispose(): void;
+}
+/**
+ * A photographic studio with no assets: softboxes baked into an environment, a reflective or seamless floor with contact
+ * shadows, a backdrop with a glow.
+ *
+ * @example
+ * const studio = createLightStage({ renderer, width, height, floor: { kind: 'wet' } });
+ * studio.scene.add(createVessel().group);
+ * studio.update(camera, { time: t });
+ */
+export function createLightStage(options: LightStageOptions): LightStage;
+
+export interface GlassOptions extends THREE.MeshPhysicalMaterialParameters {
+  /** A colour the glass takes on over `tintDistance` metres. */
+  tint?: string | null; tintDistance?: number;
+}
+/** Real glass: transmission, thickness, index of refraction, dispersion. Double-sided by default. */
+export function glassMaterial(options?: GlassOptions): THREE.MeshPhysicalMaterial;
+/** Glass with the index of water, front faces only (droplets, splashes). */
+export function waterMaterial(options?: GlassOptions): THREE.MeshPhysicalMaterial;
+export interface LiquidOptions extends Omit<THREE.MeshPhysicalMaterialParameters, 'color'> {
+  /** The colour left after `distance` metres of liquid. */
+  color?: string; distance?: number;
+  /** Depth of the body in metres. */
+  thickness?: number; ior?: number;
+  /** 0: a flat slab, 1: a sphere or cylinder (the image behind flips). */
+  lens?: number;
+  blur?: number; gain?: number;
+  /** How much longer the path gets where the surface turns away from the view. */
+  edge?: number;
+}
+/** The liquid inside a vessel. Opaque on purpose: it refracts the environment itself, so the glass around it can refract it. */
+export function liquidMaterial(options?: LiquidOptions): THREE.MeshPhysicalMaterial;
+export type MetalFinish = 'polished' | 'brushed' | 'anodised' | 'satin';
+export interface MetalOptions extends THREE.MeshPhysicalMaterialParameters {
+  finish?: MetalFinish;
+  /** Brush marks run around the axis (a lathe-turned part) instead of along it. */
+  turned?: boolean;
+  seed?: number; repeat?: readonly [number, number]; grain?: number;
+}
+export function metalMaterial(options?: MetalOptions): THREE.MeshPhysicalMaterial;
+/** Paint under a clear coat. */
+export function lacquerMaterial(options?: THREE.MeshPhysicalMaterialParameters & { metallic?: number }): THREE.MeshPhysicalMaterial;
+/** Foil lettering as a plane; options beyond these go to `textPlane` (`font`, `size`, `letterSpacing`, …). */
+export function foilLabel(text: string, options?: { color?: string; roughness?: number; metalness?: number; [option: string]: unknown }): THREE.Mesh;
+
+export interface VesselSurfacePoint { position: [number, number, number]; normal: [number, number, number] }
+export interface VesselOptions {
+  width?: number; depth?: number; height?: number;
+  /** Chamfer of the vertical edges, shoulder height and neck radius, in metres. */
+  bevel?: number; shoulder?: number; neck?: number;
+  /** Glass wall and base thickness. */
+  wall?: number; base?: number;
+  /** Fill level 0…1 and the height of the meniscus. */
+  fill?: number; meniscus?: number;
+  /** 0…1, how far the faces bulge. */
+  pillow?: number;
+  glass?: THREE.Material | GlassOptions;
+  liquid?: THREE.Material | LiquidOptions | false;
+}
+export interface Vessel {
+  group: THREE.Group; glass: THREE.Mesh; liquid: THREE.Mesh | null;
+  /** Height of the liquid surface, the vessel, its lip; wall and base thickness. */
+  level: number; height: number; lip: number; wall: number; base: number;
+  /** Ranges of `u` covered by each flat face, for `surface(u, v)`. */
+  faces: Record<'right' | 'front' | 'left' | 'back', [number, number]>;
+  /** The box the liquid fills: half extents and vertical range. */
+  inner: { x: number; z: number; y0: number; y1: number };
+  /** A point on the outside of the body: `u` goes around (0…1), `v` up (0…1). */
+  surface(u: number, v: number): VesselSurfacePoint;
+}
+/** A bevelled glass bottle body with liquid and a meniscus inside. */
+export function createVessel(options?: VesselOptions): Vessel;
+
+export interface DropletLayoutOptions {
+  /** Maps `(a, b)` in 0…1 to a point on a surface. */
+  place: (a: number, b: number) => VesselSurfacePoint;
+  count?: number; seed?: number;
+  /** `[smallest, largest]` radius in metres; `bias` above 1 makes small ones more common. */
+  size?: readonly [number, number]; bias?: number;
+  spacing?: number;
+  density?: ((a: number, b: number) => number) | null;
+}
+export interface DropletLayout { count: number; stride: 10; data: Float32Array }
+/** Seeded droplets that do not overlap. Per droplet: position (3), normal (3), radius, and three shape numbers. */
+export function dropletLayout(options: DropletLayoutOptions): DropletLayout;
+/** How far (0…1) a running droplet has slid at a time: it waits, creeps, lets go. Never decreases. */
+export function runnerTravel(time: number, options?: { start?: number; pace?: number; seed?: number }): number;
+export interface Droplets extends THREE.InstancedMesh {
+  layout: DropletLayout;
+  runners: readonly Record<string, number>[];
+  /** Where runner `index` is along its track at a time: the `b` passed to `place` (it starts near 1 and slides towards 0). */
+  runnerAt(index: number, time: number): number;
+  update(time: number): void;
+}
+/** Condensation on a surface, with `runners` droplets that slide down it. */
+export function createDroplets(options: DropletLayoutOptions & {
+  material?: THREE.Material | null; runners?: number;
+  runner?: { pace?: number; start?: readonly [number, number]; size?: number };
+  segments?: number;
+}): Droplets;
+export interface Bubbles extends THREE.InstancedMesh {
+  bubbles: readonly Record<string, number>[];
+  /** Position of a bubble at a time: `[x, y, z]`. */
+  at(index: number, time: number): [number, number, number];
+  update(time: number): void;
+}
+/** Bubbles rising in a liquid; `bounds` is `createVessel().inner`. */
+export function createBubbles(options: {
+  bounds: { x: number; z: number; y0: number; y1: number };
+  count?: number; seed?: number; size?: readonly [number, number]; speed?: readonly [number, number];
+  wobble?: number; pull?: number; material?: THREE.Material | null; color?: string;
+}): Bubbles;
+
+export interface SplashOptions {
+  radius?: number; height?: number;
+  /** Seconds from impact until the crown has fallen back. */
+  duration?: number;
+  /** Radius of the falling drop and its speed in m/s. */
+  drop?: number; speed?: number;
+}
+/** `u`: life 0…1 · `lobes`: how far the fingers have grown 0…1 · `dropY`: height of the falling drop, `null` after impact. */
+export interface SplashState { u: number; radius: number; height: number; lobes: number; dropY: number | null }
+/** The crown of a drop impact at `tau` seconds after impact (negative: the drop is still falling). Closed form. */
+export function splashState(tau: number, options?: SplashOptions): SplashState;
+export interface Splash {
+  group: THREE.Group; crown: THREE.Mesh; ball: THREE.Mesh; drops: THREE.InstancedMesh;
+  flights: readonly Record<string, any>[];
+  update(tau: number): void;
+  /** A satellite droplet: `[x, y, z, radius]`; radius 0 before it breaks off. */
+  flight(index: number, tau: number): [number, number, number, number];
+  state(tau: number): SplashState;
+  /** The ring for `LightStageUpdate.ripples`: `[x, z, age, strength]`. */
+  ripple(tau: number, strength?: number): [number, number, number, number];
+}
+/** A slow-motion drop impact: falling drop, crown with fingers, satellite droplets. Drive it with any `tau`. */
+export function createSplash(options?: SplashOptions & { seed?: number; lobes?: number; spray?: number; material?: THREE.Material | null; segments?: number }): Splash;
+
+export interface Motes extends THREE.Points {
+  update(time: number, camera: THREE.Camera, options?: { focus?: number; range?: number; bokeh?: number; gain?: number }): void;
+}
+/** Dust in the light: points that grow into bokeh discs away from the focus distance. */
+export function createMotes(options?: {
+  count?: number; seed?: number;
+  bounds?: readonly [readonly [number, number, number], readonly [number, number, number]];
+  color?: string; size?: number; drift?: number; fall?: number;
+  beam?: { from: readonly [number, number, number]; to: readonly [number, number, number]; radius?: number } | null;
+  /** Frame height in pixels and the lens the sizes are tuned for. */
+  height?: number; fov?: number;
+}): Motes;
+
+export interface FilmGradeOptions {
+  exposure?: number; contrast?: number; saturation?: number;
+  /** Tints of the darks and the lights. */
+  shadows?: string; highlights?: string;
+  lift?: number;
+  /** Noise of under one level against banding in dark gradients. */
+  dither?: number;
+}
+/** A grading pass placed before the stage's final pass. */
+export function filmGrade(stage: import('./index.js').Stage, options?: FilmGradeOptions): { set(options: FilmGradeOptions): void; [member: string]: any };
+/** Lens blur with a real focus plane (replaces the stage's own depth of field). */
+export function lensBlur(stage: import('./index.js').Stage, options?: { taps?: number }): {
+  gather: any; fill: any;
+  set(camera: THREE.PerspectiveCamera, options: { focus: number; range?: number; max?: number }): void;
+};

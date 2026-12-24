@@ -126,7 +126,11 @@ that stays on the frame you were looking at. A mistake in a screenplay is shown 
 Press `E` to edit in the browser: a JSON editor beside the player with completion from the schema, step-level
 errors, one-click add / duplicate / move step, a new-film dialog, and save-to-file that keeps your frame.
 
-<p align="center"><img src="docs/media/studio.jpg" width="86%" alt="The studio with the screenplay's steps on the timeline" /></p>
+Or do not read the JSON at all. In a screenplay film, drag a step's right edge on the timeline to change how long it
+lasts, drag the step to move it, and drag a character in the picture to where it should stand. Each drag is one small
+edit to `films/<name>.json` (the rest of the file is left exactly as it was), and `⌘Z` / `Ctrl+Z` takes it back.
+
+<p align="center"><img src="docs/media/studio.jpg" width="86%" alt="The studio: a character being dragged on the ground, the screenplay's steps on the timeline, and the film's JSON beside the player" /></p>
 
 The script is plain data, so it can be written by hand, generated, or produced by a language model.
 Changing `size: [1080, 1920]` re-frames every shot for vertical video. When the screenplay is not enough,
@@ -269,6 +273,17 @@ Ads take a design too (palette, background pattern, floating-shape style), and b
 `deep-forest` is eighteen seconds of a forest at dawn: 93,000 procedurally built trees, wind-blown ferns and grass, light
 shafts through the mist, pollen and a river, all computed from the frame number with no assets. The kit behind it is
 `createForest` (`npm run render deep-forest`, about a minute on an Apple M-series laptop).
+
+## Amber light
+
+<p align="center"><img src="docs/media/amber-light.jpg" width="100%" alt="Amber Light: a bevelled glass perfume bottle with amber liquid and a brushed gold cap on a wet black table, the name VEYRA beside it" /></p>
+
+`amber-light` is sixteen seconds of product film for a perfume that does not exist: dew on bevelled glass with a rack
+focus, a strip light crossing brushed metal, a drop that lands and stops in mid-crown, and a clean hero frame. No assets
+and no simulation: glass, liquid, droplets and the splash are functions of the frame number. The studio behind it is
+`createLightStage()` with its glass, liquid and metal materials (`npm run render amber-light`, about 16 seconds on an
+Apple M-series laptop).
+→ [docs/api.md](docs/api.md#light-stage)
 
 ## Open water
 

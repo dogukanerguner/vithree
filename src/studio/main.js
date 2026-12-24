@@ -1,10 +1,12 @@
 // Stüdyo: kompozisyonu tarayıcıda önizler. Oynatma saati sestir; kare = ses zamanı × fps.
 // Aynı render(frame) fonksiyonu CLI'de de çalışır — önizlemede gördüğün, mp4'te aldığındır.
+// Senaryo filmleri doğrudan da düzenlenir: zaman çizelgesinde adım blokları, sahnede oyuncular sürüklenir (düzenleyici modeli yazar).
 // Stüdyo yalnızca hangi karenin gösterileceğini seçer: zaman çizelgesi, klavye, döngü ve canlı yenileme bunun üstündedir.
 import { mount } from '../core/runtime.js';
 import { describe, createTimeline, segmentAt } from './timeline.js';
 import { createPicker } from './picker.js';
 import { createEditPanel } from './edit-panel.js';
+import { createStageEdit, tapViews } from './stage-edit.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -50,6 +52,12 @@ const panel = createEditPanel({
   openFilm,
   onLayout: () => fit(),
 });
+// Sahnede doğrudan düzenleme: oyuncuya tıkla, zeminde sürükle (yalnızca senaryo filmlerinde; bkz. stage-edit.js).
+const stageEdit = createStageEdit({
+  host: $('stage'),
+  state: () => ({ inst, comp, model, frame, canvas, playing, views: inst?.tap?.views }),
+  edit: { can: panel.can, stageTarget: panel.stageTarget, restage: panel.restage },
+});
 /** Yeni oluşturulan filmi açar; dosya kayıtta henüz görünmüyorsa canlı yenilemeyi bekler (gelmezse sayfayı o filmle yeniler). */
 function openFilm(name) {
   if (registry.compositions[name] || registry.errors[name]) { pendingOpen = null; return load(name, 0); }
@@ -82,7 +90,9 @@ let showSeq = 0;
 function show(f) {
   if (!inst) return;
   frame = Math.max(0, Math.min(last, Math.round(f)));
-  if (inst.hasPrepare) { const seq = ++showSeq, i = inst, g = frame; i.prepareFrame(g).then(() => { if (seq === showSeq && i === inst) i.renderFrame(g); }); } else inst.renderFrame(frame);
+  // Her kareden önce yakalanan kameralar silinir: sahne katmanı o karenin kamerasıyla çizilir.
+  const paint = (i, g) => { i.tap?.clear(); i.renderFrame(g); stageEdit.refresh(); };
+  if (inst.hasPrepare) { const seq = ++showSeq, i = inst, g = frame; i.prepareFrame(g).then(() => { if (seq === showSeq && i === inst) paint(i, g); }); } else paint(inst, frame);
   timeline.update(frame);
   const t = frame / comp.fps, k = segmentAt(model, frame), s = model.segments[k];
   $('time').innerHTML = `<b>${t.toFixed(2).padStart(5, '0')}</b> s · frame <b>${String(frame).padStart(String(last).length, '0')}</b> / ${last}`;
@@ -113,6 +123,7 @@ function stop() {
   source?.stop(); source = null;
   $('play').textContent = '▶'; $('play').title = 'Play (space)';
   persist();
+  stageEdit.refresh();
 }
 async function play() {
   if (!inst || playing) return;
@@ -126,6 +137,7 @@ async function play() {
   wall = actx.state !== 'running';
   playing = true;
   $('play').textContent = '❚❚'; $('play').title = 'Pause (space)';
+  stageEdit.refresh(); // oynarken sahne katmanı gizlenir
   startSource();
   requestAnimationFrame(tick);
 }
@@ -221,6 +233,7 @@ async function load(next, at = 0, { resume = false, quiet = false } = {}) {
     $('meta').textContent = ''; $('now').innerHTML = ''; $('time').textContent = '';
     showError(title, message, file);
     frame = at; persist();
+    stageEdit.refresh({ fresh: true });
     panel.setSegment(-1); panel.sync();
   };
   if (!c) return fail(err ? `${id} has a mistake in it` : `No such composition: ${id}`, err?.message ?? `Available: ${Object.keys(registry.compositions).join(', ')}`, err?.file);
@@ -236,6 +249,8 @@ async function load(next, at = 0, { resume = false, quiet = false } = {}) {
   unmount();
   timeline?.destroy();
   inst = mounted; comp = c; canvas = fresh;
+  inst.tap = tapViews(inst.renderer);
+  stageEdit.refresh({ fresh: true }); // eski filmin hayaleti ve sürüklemesi kalmasın
   model = describe(comp); last = model.last;
   $('stage').querySelector('canvas')?.remove();
   $('stage').prepend(canvas);
@@ -247,6 +262,8 @@ async function load(next, at = 0, { resume = false, quiet = false } = {}) {
     zoom,
     onSeek: (f) => seek(f),
     onJump: (f) => { seek(f, { keepPlaying: true }); panel.reveal(); },
+    // Adım bloklarını sürüklemek (süre, sıra): düzenleyici modeli yazar, çizelge yalnızca hayaleti gösterir.
+    edit: { can: panel.can, timing: panel.timing, retime: panel.retime, reorder: panel.reorder },
   });
   fit(); // çizelge kurulduktan sonra: alt bölümün yüksekliği artık belli
   show.seg = undefined; loop = null;
@@ -287,6 +304,12 @@ addEventListener('keydown', (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); picker.isOpen() ? picker.close(true) : picker.open(); return; }
   // ⌘S / Ctrl+S: düzenleyici açıkken dosyayı yazar (tarayıcının "sayfayı kaydet" penceresi yerine).
   if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 's' && panel.isOpen()) { e.preventDefault(); panel.save(); return; }
+  // ⌘Z / Ctrl+Z geri alır, ⇧⌘Z (ya da Ctrl+Y) yineler: düzenleyicide yazarken de, oynatıcıda sürükledikten sonra da aynı yığın.
+  if ((e.metaKey || e.ctrlKey) && !e.altKey && tag !== 'INPUT' && tag !== 'SELECT' && (e.key.toLowerCase() === 'z' || (e.key.toLowerCase() === 'y' && e.ctrlKey && !e.metaKey))) {
+    e.preventDefault();
+    if (e.shiftKey || e.key.toLowerCase() === 'y') panel.redo(); else panel.undo();
+    return;
+  }
   if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === 'Escape') { toggleKeys(false); picker.close(); panel.closeDialog(); return; }
   if (e.code === 'KeyE') { e.preventDefault(); panel.toggle(); return; }

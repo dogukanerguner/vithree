@@ -247,7 +247,7 @@ in the ad win, colour by colour. A kit that does not exist is an error that list
 | `bottle` | `label`, `sub`, `color` (body), `accent` (cap) |
 | `box` | `label`, `sub`, `color`, `accent` |
 | `watch` | a smartwatch on its closed strap: `label`, `color` (strap), `accent` (rings on the face), `sub` (the time, e.g. `"9:41"`) |
-| `speaker` | a fabric speaker with a light ring: `label`, `color`, `accent` (ring) |
+| `speaker` | a smart speaker: knitted fabric grille, a touch top with a light ring, a base with a light line and a small name plate. `label` (plate), `color` (fabric), `accent` (lights) |
 | `phone` | `screens`: a list of drawn screens `{ title, value, note, heading, chart: [0..1], items: [[name, amount]], bg, accent, accent2 }`, screenshots `{ image }` and screen recordings `{ video, loop, start }` |
 | `image` | `image`: a file in `films/assets/` (PNG, JPG, SVG, WebP): a poster, a product photo, a cover |
 | `video` | `video`: a video file in `films/assets/`, shown as a framed card; `loop: false` holds the last frame |
@@ -255,6 +255,16 @@ in the ad win, colour by colour. A kit that does not exist is an error that list
 
 Leave `product` out for a text-only video. Without `kind`, a product with `video` is a `video`, one with `image` is an
 `image`, and anything else is a `can`. `label` defaults to `brand.name`. `ink` sets the colour of the label text.
+
+Colours are checked when the file is read. `brand.colors` and the `box` of an unboxing take `"#rgb"` or `"#rrggbb"`
+(they are mixed and measured, so a name will not do); a product's `color`, `accent`, `ink`, `glow` and a screen's
+`bg`, `accent`, `accent2` also take `rgb(…)`, `hsl(…)` and CSS colour names. A `model` without a `url`, and a
+`"screen"` number that the phone does not have, are errors too:
+
+```
+Promo, brand: "colors.accent" must be a colour like "#ffd23f", got "yelow"
+Promo, scene 3: "screen" is 4, but the phone has 3 screens (0 to 2; the first is 0)
+```
 
 **Images.** A picture with a transparent background (more than 6% of it) stands on its own as a cut-out, floating a
 little above a soft ground shadow shaped like the object; any other picture is a rounded card. `cutout: true | false`

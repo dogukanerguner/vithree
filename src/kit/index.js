@@ -16,3 +16,4 @@ export * from './typefaces.js';
 export * from './ocean.js';
 export * from './city.js';
 export * from './forest.js';
+export * from './lightstage.js';

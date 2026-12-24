@@ -223,37 +223,71 @@ export async function createProduct({ kind = 'can', color = '#ff7a1a', accent = 
         g.globalAlpha = 0.2; g.strokeStyle = c; g.beginPath(); g.arc(W / 2, 480, r, 0, Math.PI * 2); g.stroke();
         g.globalAlpha = 1; g.beginPath(); g.arc(W / 2, 480, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * f); g.stroke();
       });
-      g.font = '700 36px Inter, system-ui, sans-serif'; g.globalAlpha = 0.7; g.fillStyle = '#ffffff'; g.fillText(String(label).toUpperCase(), W / 2, 716); g.globalAlpha = 1;
+      g.font = '700 32px Inter, system-ui, sans-serif'; g.globalAlpha = 0.7; g.fillStyle = '#ffffff'; g.fillText(String(label).toUpperCase(), W / 2, 708); g.globalAlpha = 1;
     }, stable);
     mesh(new THREE.PlaneGeometry(0.33, 0.39), new THREE.MeshBasicMaterial({ map: face, transparent: true, toneMapped: false }), 0, 0, zf + 0.0535);
     root.scale.setScalar(1 / 0.96);
   } else if (kind === 'speaker') {
-    // Kumaş kaplı hoparlör: gövde döndürme yüzeyi, kumaş dokusu çizilir (renk + kabartma), üstte ışıklı halka.
-    const cloth = canvasTex(512, 512, (g, W, H) => {
-      g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
-      g.fillStyle = '#8d8d8d';
-      for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) { g.beginPath(); g.arc(x * 8 + (y % 2 ? 6 : 2), y * 8 + 4, 2.3, 0, 7); g.fill(); }
+    // Akıllı hoparlör: örgü kumaş ızgara (renk + kabartma dokusu), üstte parlak dokunmatik yüzey ve ışıklı halka,
+    // altta mat taban ve vurgu çizgisi, önde küçük bir marka plakası. color: kumaş, accent: ışık.
+    const base = new THREE.Color(color), dark = base.clone().multiplyScalar(0.42), tint = (k) => `#${base.clone().lerp(new THREE.Color('#ffffff'), k).getHexString()}`;
+    // Örgü: çapraz dizilmiş ilmekler; her ilmeğin üstü açık, arası koyu (gözenek). Aynı desen kabartma olarak da kullanılır.
+    const knit = (bump) => canvasTex(256, 256, (g, W) => {
+      const n = 16, c = W / n;
+      g.fillStyle = bump ? '#303030' : '#7a7a7a'; g.fillRect(0, 0, W, W);
+      for (let y = -1; y <= n; y++) for (let x = -1; x <= n; x++) {
+        const cx = (x + (y & 1 ? 0.5 : 0)) * c + c / 2, cy = y * c + c / 2, r = g.createRadialGradient(cx - c * 0.1, cy - c * 0.14, 0, cx, cy, c * 0.5);
+        r.addColorStop(0, '#ffffff'); r.addColorStop(0.6, bump ? '#b0b0b0' : '#e2e2e2'); r.addColorStop(1, bump ? '#303030' : '#7a7a7a');
+        g.fillStyle = r; g.beginPath(); g.ellipse(cx, cy, c * 0.47, c * 0.4, 0, 0, 7); g.fill();
+      }
     }, stable);
-    cloth.wrapS = cloth.wrapT = THREE.RepeatWrapping; cloth.repeat.set(7, 3.4);
-    const bump = cloth.clone(); bump.colorSpace = THREE.NoColorSpace; bump.needsUpdate = true;
-    const pts = [[0, -0.5], [0.27, -0.5], [0.31, -0.47], [0.325, -0.4], [0.325, 0.38], [0.31, 0.455], [0.27, 0.49], [0, 0.49]].map(([x, y]) => new THREE.Vector2(x, y));
-    mesh(new THREE.LatheGeometry(new THREE.SplineCurve(pts).getPoints(80), 96), new THREE.MeshPhysicalMaterial({ color, map: cloth, bumpMap: bump, bumpScale: 0.6, roughness: 0.92, sheen: 0.6, sheenRoughness: 0.5, sheenColor: new THREE.Color(color).lerp(new THREE.Color('#ffffff'), 0.5) }));
-    mesh(new THREE.CylinderGeometry(0.262, 0.262, 0.02, 72), new THREE.MeshPhysicalMaterial({ color: '#0c0d11', roughness: 0.15, metalness: 0.4, clearcoat: 1 }), 0, 0.488, 0);
-    mesh(new THREE.TorusGeometry(0.215, 0.012, 12, 96), new THREE.MeshBasicMaterial({ color: accent }), 0, 0.5, 0).rotation.x = Math.PI / 2;
-    for (const [x, r] of [[-0.09, 0.016], [0, 0.022], [0.09, 0.016]]) mesh(new THREE.CylinderGeometry(r, r, 0.006, 24), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.55 }), x, 0.5, 0.02);
-    mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.022, 72), metal, 0, -0.5, 0);
-    // Marka etiketi: önde, gövdenin eğrisine oturan dar bir şerit.
-    const tag = canvasTex(512, 128, (g, W, H) => {
+    const cloth = knit(false), bump = knit(true);
+    for (const t of [cloth, bump]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(10, 4.4); }
+    bump.colorSpace = THREE.NoColorSpace;
+    const fabric = new THREE.MeshPhysicalMaterial({ color: tint(0.06), map: cloth, bumpMap: bump, bumpScale: 1.1, roughness: 0.95, sheen: 0.35, sheenRoughness: 0.5, sheenColor: new THREE.Color(tint(0.3)), envMapIntensity: 0.7 });
+    const shell = new THREE.MeshPhysicalMaterial({ color: dark, roughness: 0.5, clearcoat: 0.3, clearcoatRoughness: 0.5 });
+    const glass = new THREE.MeshPhysicalMaterial({ color: '#0b0c10', roughness: 0.32, metalness: 0, clearcoat: 0.7, clearcoatRoughness: 0.12, envMapIntensity: 0.45 });
+    const lit = new THREE.MeshBasicMaterial({ color: accent, toneMapped: false });
+    const lathe = (pts, mat, seg = 96) => mesh(new THREE.LatheGeometry(new THREE.SplineCurve(pts.map(([x, y]) => new THREE.Vector2(x, y))).getSpacedPoints(60), seg), mat);
+    // Gövde: omuzları yuvarlak, tabana doğru hafifçe daralan kumaş.
+    lathe([[0.292, -0.405], [0.318, -0.385], [0.33, -0.3], [0.332, 0.1], [0.326, 0.3], [0.305, 0.405], [0.262, 0.452]], fabric);
+    // Taban: kumaşın bittiği yerde vurgu çizgisi, altında içe çekilmiş mat taban ve kauçuk ayak.
+    lathe([[0.292, -0.4], [0.3, -0.415], [0.3, -0.45], [0.286, -0.475], [0.24, -0.482], [0, -0.482]], shell);
+    mesh(new THREE.TorusGeometry(0.299, 0.0055, 10, 96), lit, 0, -0.408, 0).rotation.x = Math.PI / 2;
+    mesh(new THREE.CylinderGeometry(0.235, 0.225, 0.02, 64), new THREE.MeshStandardMaterial({ color: '#15161a', roughness: 0.95 }), 0, -0.49, 0);
+    // Üst: kumaşı çevreleyen ince çerçeve, içinde parlak dokunmatik yüzey; ışık halkası ve dokunmatik simgeler.
+    lathe([[0.262, 0.45], [0.27, 0.462], [0.262, 0.474], [0.246, 0.478]], shell, 96);
+    mesh(new THREE.CylinderGeometry(0.248, 0.248, 0.014, 96), glass, 0, 0.471, 0);
+    mesh(new THREE.TorusGeometry(0.205, 0.0075, 12, 96), lit, 0, 0.479, 0).rotation.x = Math.PI / 2;
+    const top = canvasTex(512, 512, (g, W) => {
+      g.clearRect(0, 0, W, W);
+      // Halkanın ışıması
+      const R = W * 0.5 * (0.205 / 0.248), halo = g.createRadialGradient(W / 2, W / 2, R * 0.72, W / 2, W / 2, R * 1.2);
+      halo.addColorStop(0, 'rgba(0,0,0,0)'); halo.addColorStop(0.58, accent); halo.addColorStop(1, 'rgba(0,0,0,0)');
+      g.globalAlpha = 0.5; g.fillStyle = halo; g.fillRect(0, 0, W, W); g.globalAlpha = 1;
+      // Simgeler: − · oynat/duraklat · + ve iki mikrofon deliği
+      g.strokeStyle = g.fillStyle = 'rgba(255,255,255,0.92)'; g.lineWidth = 11; g.lineCap = 'round';
+      const y = W / 2, d = W * 0.2, q = 17;
+      g.beginPath(); g.moveTo(W / 2 - d - q, y); g.lineTo(W / 2 - d + q, y); g.moveTo(W / 2 + d - q, y); g.lineTo(W / 2 + d + q, y); g.moveTo(W / 2 + d, y - q); g.lineTo(W / 2 + d, y + q); g.stroke();
+      g.beginPath(); g.moveTo(W / 2 - 15, y - 20); g.lineTo(W / 2 + 19, y); g.lineTo(W / 2 - 15, y + 20); g.closePath(); g.fill();
+      g.fillStyle = 'rgba(255,255,255,0.4)';
+      for (const dy of [-1, 1]) { g.beginPath(); g.arc(W / 2, y + dy * W * 0.2, 5, 0, 7); g.fill(); }
+    }, stable);
+    const icons = mesh(new THREE.CircleGeometry(0.248, 64), new THREE.MeshBasicMaterial({ map: top, transparent: true, depthWrite: false, toneMapped: false }), 0, 0.4795, 0);
+    icons.rotation.x = -Math.PI / 2;
+    // Marka plakası: önde, gövdenin eğrisine oturan küçük bir plaka (ince çerçeve + ad).
+    const tag = canvasTex(512, 160, (g, W, H) => {
       g.clearRect(0, 0, W, H);
+      g.fillStyle = 'rgba(8,9,14,0.5)'; g.beginPath(); g.roundRect(5, 5, W - 10, H - 10, H / 2 - 5); g.fill();
+      g.strokeStyle = 'rgba(255,255,255,0.5)'; g.lineWidth = 4; g.stroke();
       g.fillStyle = ink ?? '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      let px = 84; g.font = `900 ${px}px Inter, system-ui, sans-serif`;
+      let px = 76; g.font = `900 ${px}px Inter, system-ui, sans-serif`;
       const w = g.measureText(label).width;
-      if (w > W * 0.92) { px *= (W * 0.92) / w; g.font = `900 ${px}px Inter, system-ui, sans-serif`; }
-      g.fillText(label, W / 2, H / 2);
+      if (w > W * 0.74) { px *= (W * 0.74) / w; g.font = `900 ${px}px Inter, system-ui, sans-serif`; }
+      g.fillText(label, W / 2, H / 2 + px * 0.04);
     }, stable);
-    const th = 1.0;
-    mesh(new THREE.TorusGeometry(0.3, 0.011, 12, 96), new THREE.MeshBasicMaterial({ color: accent }), 0, 0.452, 0).rotation.x = Math.PI / 2;
-    mesh(new THREE.CylinderGeometry(0.3265, 0.3265, (0.3265 * th) / 4, 32, 1, true, -th / 2, th), new THREE.MeshBasicMaterial({ map: tag, transparent: true, depthWrite: false, toneMapped: false, opacity: 0.92 }), 0, -0.2, 0);
+    const th = 0.8, pr = 0.3335;
+    mesh(new THREE.CylinderGeometry(pr, pr, (pr * th * 160) / 512, 32, 1, true, -th / 2, th), new THREE.MeshBasicMaterial({ map: tag, transparent: true, depthWrite: false, toneMapped: false }), 0, -0.2, 0);
   } else if (kind === 'image') {
     // Bir görsel (afiş, ürün fotoğrafı, kapak): köşeleri yuvarlatılmış, hafif kalınlığı olan bir kart.
     sway = true;

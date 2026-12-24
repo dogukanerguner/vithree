@@ -320,3 +320,31 @@ export function diffRange(a, b) {
   while (ea > from && eb > from && a.charCodeAt(ea - 1) === b.charCodeAt(eb - 1)) { ea--; eb--; }
   return { from, to: ea, insert: b.slice(from, eb) };
 }
+
+/** i. öğeyi j. sıraya taşır (aradakiler birer kayar). Öğelerin metni ve aralarındaki ayraçlar harfi harfine korunur. focus: taşınan öğenin yeni başı. */
+export function moveItemTo(text, arr, i, j) {
+  const it = arr.items;
+  if (!it[i] || !it[j] || i === j) return null;
+  const lo = Math.min(i, j), hi = Math.max(i, j);
+  const parts = it.slice(lo, hi + 1).map((n) => text.slice(n.start, n.end)), seps = [];
+  for (let k = lo; k < hi; k++) seps.push(text.slice(it[k].end, it[k + 1].start));
+  if (i < j) parts.push(parts.shift()); else parts.unshift(parts.pop());
+  let out = text.slice(0, it[lo].start), focus = it[lo].start;
+  parts.forEach((p, k) => { if (lo + k === j) focus = out.length; out += p + (seps[k] ?? ''); });
+  return { text: out + text.slice(it[hi].end), focus };
+}
+
+/**
+ * Nesnede bir anahtarın değerini yazar: anahtar varsa yalnızca değeri değişir, yoksa son anahtardan sonra eklenir
+ * (ayraç, nesnenin kendi yazım biçimine uyar: tek satırlık nesnede ", ", satırlara açılmışta ",\n" + girinti).
+ * Dönen: { text, focus } — focus yazılan değerin başı.
+ */
+export function setProp(text, obj, key, valueText) {
+  const q = obj.props.findLast((x) => x.key === key);
+  if (q) return { text: text.slice(0, q.value.start) + valueText + text.slice(q.value.end), focus: q.value.start };
+  const pair = `${JSON.stringify(key)}: `;
+  if (!obj.props.length) return { text: `${text.slice(0, obj.start)}{ ${pair}${valueText} }${text.slice(obj.end)}`, focus: obj.start + 2 + pair.length };
+  const n = obj.props.length, last = obj.props[n - 1];
+  const sep = n > 1 ? text.slice(obj.props[n - 2].value.end, last.keyStart) : firstOnLine(text, last.keyStart) ? `,\n${indentAt(text, last.keyStart)}` : ', ';
+  return { text: `${text.slice(0, last.value.end)}${sep}${pair}${valueText}${text.slice(last.value.end)}`, focus: last.value.end + sep.length + pair.length };
+}

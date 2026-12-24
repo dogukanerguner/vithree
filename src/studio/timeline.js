@@ -1,5 +1,9 @@
 // Stüdyo zaman çizelgesi: kompozisyonun yayınladığı veriyi (senaryo adımları, çekimler, replikler; reklam blokları)
 // satır satır çizer. Yalnızca hangi karenin gösterileceğini seçer; çizimin kendisine dokunmaz.
+// Senaryo filmlerinde adım blokları doğrudan düzenlenir: sağ kenar sürüklenince adımın süresi (`for`; Alt ile ardındaki
+// bekleme, `gap`), bloğun kendisi sürüklenince sahne içindeki sırası değişir. Değişikliği çizelge yazmaz: `edit` kancaları
+// (düzenleyici modeli) yazar; burada yalnızca hayalet ve yeni zaman gösterilir.
+import { retimeValue, dropIndex } from './edits.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const clock = (t) => (t >= 60 ? `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}` : `${t.toFixed(2)} s`);
@@ -59,21 +63,25 @@ const TICKS = [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300];
 
 /**
  * Zaman çizelgesini kurar. onSeek(kare): sürüklerken; onJump(kare, parçaSırası): bir bloğa tıklanınca.
+ * edit (isteğe bağlı): { can() → null | neden, timing(k) → stepTiming, retime(k, 'for' | 'gap', sn) → bool, reorder(k, sıra) → bool }.
  * Dönen nesne: update(kare), setLoop({f0,f1}|null), zoomBy(çarpan), fit(), destroy().
  */
-export function createTimeline(root, model, { onSeek, onJump, zoom: zoom0 = 1 }) {
+export function createTimeline(root, model, { onSeek, onJump, zoom: zoom0 = 1, edit = null }) {
   const { frames, fps, last, duration } = model;
   root.innerHTML = `
     <div class="tl-gutter"><div class="tl-g ruler"></div>${model.rows.map((r) => `<div class="tl-g ${r.key}">${r.label}</div>`).join('')}</div>
     <div class="tl-view" tabindex="-1"><div class="tl-inner">
       <div class="tl-row ruler"><div class="tl-played"></div><div class="tl-loop" hidden></div><div class="tl-ticks"></div></div>
       ${model.rows.map((r) => `<div class="tl-row ${r.key}">${r.items.map((it, i) => `<i class="${it.cls ?? ''}" data-row="${r.key}" data-i="${i}" style="left:${(it.t0 / duration) * 100}%;width:max(3px,calc(${((it.t1 - it.t0) / duration) * 100}% - 1px));${it.color ? `--c:${esc(it.color)}` : ''}">${it.text}</i>`).join('')}</div>`).join('')}
+      <div class="tl-drop" hidden></div>
       <div class="tl-head"><span></span></div>
     </div></div>
     <div class="tl-tip" hidden></div>`;
   root.classList.toggle('bare', !model.rows.length);
+  const film = !!edit && model.kind === 'film'; // tutamaklar yalnızca senaryo filmlerinde
+  root.classList.toggle('editable', film);
   const view = root.querySelector('.tl-view'), inner = root.querySelector('.tl-inner'), ticks = root.querySelector('.tl-ticks');
-  const head = root.querySelector('.tl-head'), played = root.querySelector('.tl-played'), loopEl = root.querySelector('.tl-loop'), tip = root.querySelector('.tl-tip');
+  const head = root.querySelector('.tl-head'), dropEl = root.querySelector('.tl-drop'), played = root.querySelector('.tl-played'), loopEl = root.querySelector('.tl-loop'), tip = root.querySelector('.tl-tip');
   const rowEls = model.rows.map((r) => [...root.querySelectorAll(`.tl-row.${r.key} > i`)]);
   const nowIdx = model.rows.map(() => -1);
   let zoom = zoom0, frame = 0, tickStep = 0;
@@ -134,11 +142,86 @@ export function createTimeline(root, model, { onSeek, onJump, zoom: zoom0 = 1 })
   };
 
   // Tıklama bir bloğun başına atlar; sürükleme (ya da cetvele basmak) kare kare gezdirir.
+  // Senaryo filminde adım bloğunu sürüklemek onu düzenler: sağ kenar → süre, gövde → sıra. Esc vazgeçer.
+  const HINT = 'drag to move it · drag its right edge to change its length (alt: the pause after it)';
+  const rawFrame = (clientX) => { const r = inner.getBoundingClientRect(); return Math.round(((clientX - r.left) / r.width) * frames); };
   let drag = null;
+  function showTip(html, clientX, el) {
+    if (tip.dataset.for !== html) { tip.innerHTML = html; tip.dataset.for = html; }
+    tip.hidden = false;
+    const box = root.getBoundingClientRect(), w = tip.offsetWidth;
+    tip.style.left = `${Math.max(4, Math.min(box.width - w - 4, clientX - box.left - w / 2))}px`;
+    tip.style.bottom = `${box.bottom - el.getBoundingClientRect().top + 6}px`;
+  }
+  /** Hayaleti siler: blok ve ardındakiler eski yerine döner. */
+  function clearGhost(d) {
+    if (!d?.live) return;
+    d.item.style.width = d.width0; d.item.style.transform = '';
+    d.item.classList.remove('ghost', 'lift');
+    for (const el of d.after ?? []) el.style.transform = '';
+    dropEl.hidden = true;
+    root.classList.remove('editing-step');
+  }
+  const onKey = (e) => {
+    if (e.key !== 'Escape' || !drag) return;
+    e.preventDefault(); e.stopPropagation();
+    clearGhost(drag); drag = null; hideTip();
+    removeEventListener('keydown', onKey, true);
+  };
+  /** Sürükleme eşiği aşıldı: düzenleme mümkünse hayalet başlar, değilse nedeni gösterilir. */
+  function begin(d, e) {
+    const why = edit.can(), s = model.segments[d.k];
+    const timing = !why && d.mode === 'resize' ? edit.timing(d.k) : null;
+    if (why || (d.mode === 'resize' && !timing)) { d.blocked = why ?? 'This step cannot be retimed here'; showTip(`<b>${esc(d.blocked)}</b>`, e.clientX, d.item); return; }
+    d.live = true; d.timing = timing; d.width0 = d.item.style.width;
+    d.item.classList.add('ghost');
+    root.classList.add('editing-step');
+    if (d.mode === 'resize') {
+      // Ardından gelen her şey (bütün satırlarda) bloğun sonuyla birlikte kayar.
+      d.after = model.rows.flatMap((r, k) => r.items.map((it, i) => (it.t0 >= s.t1 - 1e-6 && rowEls[k][i] !== d.item ? rowEls[k][i] : null)).filter(Boolean));
+      d.after.push(...ticks.querySelectorAll('.tl-mark'));
+      d.after = d.after.filter((el) => !el.dataset.mark || +el.dataset.t >= s.t1 - 1e-6);
+    } else {
+      d.item.classList.add('lift');
+      d.sibs = model.segments.map((x, i) => (x.scene === s.scene ? i : -1)).filter((i) => i >= 0);
+      d.others = d.sibs.filter((i) => i !== d.k);
+      d.from = d.sibs.indexOf(d.k); d.to = d.from;
+    }
+    addEventListener('keydown', onKey, true);
+  }
+  function live(d, e) {
+    const s = model.segments[d.k], W = inner.getBoundingClientRect().width;
+    if (d.mode === 'resize') {
+      const key = e.altKey ? 'gap' : 'for';
+      const F = Math.max(key === 'gap' ? d.timing.minGap : d.timing.minFor, rawFrame(e.clientX)), dt = F / fps - s.t1;
+      d.key = key; d.F = F; d.dt = dt; d.value = retimeValue(d.timing, key, F, fps, s.t1);
+      d.item.style.width = `max(3px, calc(${((F / fps - s.t0) / duration) * 100}% - 1px))`;
+      for (const el of d.after) el.style.transform = `translateX(${(dt / duration) * W}px)`;
+      dropEl.hidden = false; dropEl.style.left = `${(F / fps / duration) * 100}%`;
+      showTip(`<b>step ${esc(s.tag)} · ${key === 'for' ? 'lasts' : 'pause after it'} ${d.value.toFixed(2)} s</b><span>ends at ${clock(F / fps)} · frame ${F} · film ${dt < 0 ? '−' : '+'}${Math.abs(dt).toFixed(2)} s</span><span class="how">${key === 'for' ? 'writes "for" · hold alt for the pause after it ("gap")' : 'writes "gap"'} · esc cancels</span>`, e.clientX, d.item);
+    } else {
+      const r = inner.getBoundingClientRect(), t = ((e.clientX - r.left) / r.width) * duration, seg = model.segments;
+      const p = dropIndex(d.others.map((i) => (seg[i].t0 + seg[i].t1) / 2), t);
+      d.to = p;
+      d.item.style.transform = `translateX(${e.clientX - d.x}px)`;
+      const edge = p === d.from ? null : p < d.from ? seg[d.others[p]].t0 : seg[d.others[p - 1]].t1;
+      const start = edge == null ? s.t0 : p < d.from ? edge : edge - (s.t1 - s.t0);
+      dropEl.hidden = edge == null;
+      if (edge != null) dropEl.style.left = `${(edge / duration) * 100}%`;
+      const where = seg[d.sibs[p]].tag;
+      showTip(edge == null ? `<b>step ${esc(s.tag)}</b><span>drag it past another step to move it${seg.some((x) => x.scene !== s.scene) ? ' within its scene' : ''} · esc cancels</span>`
+        : `<b>step ${esc(s.tag)} → ${esc(where)}</b><span>will start at ${clock(Math.max(0, start))} · frame ${frameAt(Math.max(0, start), fps, last)}</span><span class="how">esc cancels</span>`, e.clientX, d.item);
+    }
+  }
   view.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
     const item = e.target.closest('.tl-row > i'), mark = e.target.closest('.tl-mark');
-    drag = { x: e.clientX, item, mark, scrub: !item && !mark };
+    drag = { x: e.clientX, item, mark, scrub: !item && !mark, mode: null, k: -1 };
+    if (film && item?.dataset.row === 'steps') {
+      const r = item.getBoundingClientRect();
+      drag.k = +item.dataset.i;
+      drag.mode = e.clientX >= r.right - Math.min(6, r.width / 2) ? 'resize' : 'move';
+    }
     view.setPointerCapture(e.pointerId);
     hideTip();
     if (drag.scrub) { root.classList.add('scrubbing'); onSeek(frameOf(e.clientX)); }
@@ -146,6 +229,11 @@ export function createTimeline(root, model, { onSeek, onJump, zoom: zoom0 = 1 })
   });
   view.addEventListener('pointermove', (e) => {
     if (!drag) return hover(e);
+    if (drag.mode) { // adım bloğu: düzenleme hareketi (gezdirme değil)
+      if (!drag.live && !drag.blocked && Math.abs(e.clientX - drag.x) > 3) begin(drag, e);
+      if (drag.live) live(drag, e);
+      return;
+    }
     if (!drag.scrub && Math.abs(e.clientX - drag.x) > 3) { drag.scrub = true; root.classList.add('scrubbing'); }
     if (drag.scrub) onSeek(frameOf(e.clientX));
   });
@@ -153,6 +241,18 @@ export function createTimeline(root, model, { onSeek, onJump, zoom: zoom0 = 1 })
     if (!drag) return;
     const d = drag; drag = null;
     root.classList.remove('scrubbing');
+    removeEventListener('keydown', onKey, true);
+    if (d.live || d.blocked) {
+      hideTip();
+      let done = false;
+      if (d.live && e.type !== 'pointercancel') {
+        if (d.mode === 'resize' && Math.abs(d.dt ?? 0) > 1e-4) done = edit.retime(d.k, d.key, d.value);
+        else if (d.mode === 'move' && d.to !== d.from) done = edit.reorder(d.k, d.to);
+      }
+      // Yazıldıysa hayalet, film yeniden kurulana dek yerinde kalır (çizelge o zaman baştan çizilir).
+      if (done) { dropEl.hidden = true; root.classList.remove('editing-step'); } else clearGhost(d);
+      return;
+    }
     if (e.type === 'pointercancel' || d.scrub) return;
     if (d.mark) return onJump(frameAt(+d.mark.dataset.t, fps, last), -1);
     const row = model.rows.find((r) => r.key === d.item.dataset.row), it = row.items[+d.item.dataset.i];
@@ -172,12 +272,10 @@ export function createTimeline(root, model, { onSeek, onJump, zoom: zoom0 = 1 })
       const it = model.rows.find((r) => r.key === el.dataset.row).items[+el.dataset.i];
       const f0 = frameAt(it.t0, fps, last), f1 = Math.max(f0, frameAt(it.t1, fps, last) - 1);
       html = `<b>${esc(it.tip)}</b><span>${clock(it.t0)} · frames ${f0}–${f1} · ${(it.t1 - it.t0).toFixed(2)} s</span>`;
+      // Adım bloklarında: nasıl sürüklenir, ya da neden sürüklenemez (reklam, kod, salt okunur film).
+      if (edit && it.seg != null) html += `<span class="how">${esc(edit.can() ?? HINT)}</span>`;
     }
-    if (tip.dataset.for !== html) { tip.innerHTML = html; tip.dataset.for = html; }
-    tip.hidden = false;
-    const box = root.getBoundingClientRect(), w = tip.offsetWidth;
-    tip.style.left = `${Math.max(4, Math.min(box.width - w - 4, e.clientX - box.left - w / 2))}px`;
-    tip.style.bottom = `${box.bottom - el.getBoundingClientRect().top + 6}px`;
+    showTip(html, e.clientX, el);
   }
   function hideTip() { tip.hidden = true; }
 
@@ -204,6 +302,6 @@ export function createTimeline(root, model, { onSeek, onJump, zoom: zoom0 = 1 })
     get zoom() { return zoom; },
     zoomBy(k) { setZoom(zoom * k, inner.getBoundingClientRect().left + (frame / frames) * inner.offsetWidth); follow(false); },
     fit() { setZoom(1); },
-    destroy() { ro.disconnect(); root.innerHTML = ''; },
+    destroy() { ro.disconnect(); removeEventListener('keydown', onKey, true); root.innerHTML = ''; root.classList.remove('editable', 'editing-step'); },
   };
 }

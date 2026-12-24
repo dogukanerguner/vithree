@@ -1,9 +1,12 @@
 // Düzenleyici paneli: açık filmin JSON'unu oynatıcının yanında gösterir, diske geri yazar (yalnızca geliştirme sunucusunda),
 // oynatma başlığının durduğu adımı işaretler, şemadan tamamlama ve açıklama sunar, adım ekleme / çoğaltma / silme / taşıma
 // gibi hazır düzenlemeleri metnin geri kalanına dokunmadan yapar. Yeni film penceresi de buradadır.
+// Zaman çizelgesindeki ve sahnedeki sürüklemeler (edits.js) de bu modelden geçer: metin, geri alma yığını, doğrulama ve
+// kaydetme tek yerdedir. Panel kapalıyken de senaryo filmlerinin metni yüklü tutulur (sürüklemek için JSON'u açmak gerekmez).
 import { createEditor } from './editor.js';
 import { parse, nodeAt, pathAtOffset, contextAt, lineCol, insertItem, duplicateItem, removeItem, moveItem, inline, format } from './json-tools.js';
 import { createHelp, isPromo } from './schema-help.js';
+import { createHistory, stepTiming, retimeStep, reorderStep, stageTarget, restage } from './edits.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const HEADER = { 'X-Vithree-Studio': '1' };
@@ -136,12 +139,14 @@ export function createEditPanel({ root, dialog, state, seek, toast, openFilm, on
   let lastGood = null; // en son geçerli belge değeri (tamamlama, yazarken de oyuncu adlarını bilsin)
   let seg = -1, paths = [], target = null, lead = 'player', pendingPath = null, hint = null;
   let saving = false, saveTimer = 0, loadSeq = 0, serverGone = false;
+  let busy = false, busyTimer = 0; // bir hareket yazıldı, film henüz yeniden kurulmadı: zaman çizelgesi eski metne ait
+  const history = createHistory(); // geri alma yığını: yazılan, düğmeyle yapılan ve sürüklenen her değişiklik
   const helps = {};
   let auto = store.auto !== false;
   el.auto.checked = auto;
 
   const editor = createEditor(el.body, {
-    onChange: () => { reparse(); schedule(); },
+    onChange: () => { history.record(editor.value, { merge: true, now: performance.now(), caret: editor.cursor }); reparse(); schedule(); },
     onCursor: (offset) => cursorMoved(offset),
     complete: (text, offset, manual) => complete(text, offset, manual),
     hover: (text, offset) => describeAt(text, offset),
@@ -324,7 +329,8 @@ export function createEditPanel({ root, dialog, state, seek, toast, openFilm, on
     saving = true; drawState();
     try {
       await api.save(to.name, text);
-      if (to === source) saved = text;
+      // Yol ile karşılaştırılır: sync() araya girip `source` nesnesini yenilemiş olabilir (aynı dosya, yeni nesne).
+      if (source && to.path === source.path) saved = text;
       if (!quiet) toast(`Saved ${to.path}`);
     } catch (e) {
       toast(`Not saved · ${e.message}`);
@@ -333,7 +339,7 @@ export function createEditPanel({ root, dialog, state, seek, toast, openFilm, on
     }
     saving = false;
     drawMarks(); drawState();
-    if (save.again || (to === source && editor.value !== saved)) { save.again = false; schedule(); }
+    if (save.again || (source && to.path === source.path && editor.value !== saved)) { save.again = false; schedule(); }
     return true;
   }
 
@@ -344,18 +350,76 @@ export function createEditPanel({ root, dialog, state, seek, toast, openFilm, on
   });
 
   // ── Hazır düzenlemeler ──
-  function applyEdit(result, focusPath) {
+  /** Programla yapılan her değişiklik buradan geçer: metin yerine konur, geri alma yığınına ayrı bir girdi olarak yazılır. */
+  function commit(text, { caret, label = null } = {}) {
+    editor.setValue(text, { quiet: true, caret });
+    history.record(text, { label, now: performance.now(), caret: caret ?? editor.cursor });
+    reparse();
+  }
+  function applyEdit(result, focusPath, label) {
     if (!result) return;
-    const focused = editor.hasFocus();
     lead = 'cursor';
-    editor.setValue(result.text, { caret: result.focus });
+    commit(result.text, { caret: result.focus, label });
     pendingPath = focusPath; // yeniden yükleme bitince önizleme bu adıma gider
     retarget('cursor');
     const l = editor.lineOfOffset(result.focus);
     editor.revealLines(l, l);
-    // Düzenleyicide yazmıyorduysa odak oynatıcıda kalır: boşluk tuşu metne değil oynatmaya gider.
-    if (!focused) editor.textarea.blur();
     save({ quiet: true });
+  }
+
+  // ── Doğrudan düzenleme: zaman çizelgesi ve sahne (bkz. edits.js, timeline.js, stage-edit.js) ──
+  const markBusy = (on = true) => { busy = on; clearTimeout(busyTimer); if (on) busyTimer = setTimeout(() => { busy = false; }, 6000); };
+  /** Sürüklemek şu an mümkün mü? null: evet; değilse nedeni (arayüzde gösterilir). */
+  function can() {
+    const st = state();
+    if (st.model?.kind !== 'film') return st.model?.kind === 'promo' ? 'Dragging works on screenplay films — an ad is edited in the JSON editor ( E )' : 'Dragging works on screenplay films — this one is code';
+    if (!source) return serverGone ? 'Dragging needs the dev server (npm run dev)' : 'The film file is still loading';
+    if (source.code) return `This film is written in JavaScript — edit ${source.code}`;
+    if (!source.writable) return 'Bundled films are read-only — start your own with “New film”';
+    if (doc.error) return 'Fix the JSON first: it does not parse';
+    if (!doc.ok) return 'The film file is still loading';
+    if (dirty()) return saving ? 'Saving…' : `Unsaved changes — save first ( ${SAVE_KEY} )`;
+    if (busy) return 'The film is reloading…';
+    if (compileError()) return 'Fix the mistake in the screenplay first';
+    return null;
+  }
+  /** Bir hareketi uygular. make(metin) → { text, focus, label } | null. Önizleme aynı karede kalır. */
+  function gesture(make) {
+    const why = can();
+    if (why) { toast(why); return false; }
+    let r = null;
+    try { r = make(editor.value); } catch (e) { console.warn('edit failed', e); }
+    if (!r || r.text === editor.value) return false;
+    if (!parse(r.text).ok) { toast('That edit would break the JSON — nothing was changed'); return false; }
+    lead = 'player';
+    commit(r.text, { caret: r.focus, label: r.label });
+    pendingPath = null;
+    if (isOpen()) { const l = editor.lineOfOffset(r.focus); editor.revealLines(l, l); }
+    markBusy();
+    save({ quiet: true }).then((ok) => { if (!ok) markBusy(false); });
+    return true;
+  }
+  /** Zaman çizelgesindeki k. parçanın senaryodaki yeri ve zamanı (0'dan başlayan sahne ve adım sırası). */
+  const segOf = (k) => { const s = state().model?.segments[k]; return s && s.index != null ? { scene: s.scene - 1, index: s.index - 1, t0: s.t0, t1: s.t1 } : null; };
+  /** Geri al (dir = -1) / yinele (dir = 1): düzenleyicinin içinde de dışında da aynı yığın. */
+  function travel(dir) {
+    if (!source || source.code || !source.writable) return false;
+    const r = dir < 0 ? history.undo() : history.redo();
+    if (!r) { toast(dir < 0 ? 'Nothing to undo' : 'Nothing to redo'); return false; }
+    editor.setValue(r.text, { quiet: true, caret: r.caret ?? undefined });
+    pendingPath = null;
+    reparse();
+    if (isOpen()) { const l = editor.lineOfOffset(editor.cursor); editor.revealLines(l, l); }
+    toast(`${dir < 0 ? 'Undid' : 'Redid'}${r.label ? ` · ${r.label}` : ''}`);
+    saveNow();
+    return true;
+  }
+  /** Geri alınan / yinelenen metni hemen yazar; süren bir kayıt varsa bitmesini bekler (otomatik kayıt kapalıyken de). */
+  async function saveNow() {
+    for (let i = 0; saving && i < 100; i++) await new Promise((r) => setTimeout(r, 30));
+    if (!doc.ok || !dirty()) return;
+    markBusy();
+    if (!(await save({ quiet: true }))) markBusy(false);
   }
   function act(kind) {
     if (!doc.ok || !source?.writable) return;
@@ -367,14 +431,14 @@ export function createEditPanel({ root, dialog, state, seek, toast, openFilm, on
       const arr = arrPath && nodeAt(doc.root, arrPath);
       if (arr?.type !== 'array') return;
       const i = target ? target.index : -1;
-      return applyEdit(insertItem(text, arr, i, inline(make(actor))), [...arrPath, i + 1]);
+      return applyEdit(insertItem(text, arr, i, inline(make(actor))), [...arrPath, i + 1], `add step ${i + 2}`);
     }
     if (!target) return;
     const arr = nodeAt(doc.root, target.arr), i = target.index;
     if (arr?.type !== 'array' || !arr.items[i]) return;
-    if (kind === 'dup') return applyEdit(duplicateItem(text, arr, i), [...target.arr, i + 1]);
-    if (kind === 'del') return applyEdit(removeItem(text, arr, i), arr.items.length > 1 ? [...target.arr, Math.min(i, arr.items.length - 2)] : null);
-    if (kind === 'up' || kind === 'down') { const d = kind === 'up' ? -1 : 1; return applyEdit(moveItem(text, arr, i, d), [...target.arr, i + d]); }
+    if (kind === 'dup') return applyEdit(duplicateItem(text, arr, i), [...target.arr, i + 1], `duplicate ${i + 1}`);
+    if (kind === 'del') return applyEdit(removeItem(text, arr, i), arr.items.length > 1 ? [...target.arr, Math.min(i, arr.items.length - 2)] : null, `delete ${i + 1}`);
+    if (kind === 'up' || kind === 'down') { const d = kind === 'up' ? -1 : 1; return applyEdit(moveItem(text, arr, i, d), [...target.arr, i + d], `move ${i + 1} to ${i + d + 1}`); }
   }
   // Düğmeler odağı düzenleyiciden almaz: imleç ve geri alma yığını yerinde kalır.
   for (const b of root.querySelectorAll('button')) b.addEventListener('mousedown', (e) => e.preventDefault());
@@ -387,7 +451,7 @@ export function createEditPanel({ root, dialog, state, seek, toast, openFilm, on
   el.up.addEventListener('click', () => act('up'));
   el.down.addEventListener('click', () => act('down'));
   el.save.addEventListener('click', () => save());
-  el.format.addEventListener('click', () => { if (!doc.ok) return; const focused = editor.hasFocus(); editor.setValue(format(doc.value)); if (!focused) editor.textarea.blur(); schedule(); });
+  el.format.addEventListener('click', () => { if (!doc.ok) return; commit(format(doc.value), { label: 'format' }); schedule(); });
   el.auto.addEventListener('change', () => { auto = el.auto.checked; remember({ auto }); schedule(); });
   el.close.addEventListener('click', () => toggle(false));
   root.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !el.menu.hidden) { menu(false); e.stopPropagation(); } });
@@ -425,9 +489,11 @@ export function createEditPanel({ root, dialog, state, seek, toast, openFilm, on
   }
   /** Açık kompozisyon değişti ya da dosyalar yeniden yüklendi: kaynağı bul, diskteki metni getir, düzenleyiciyle uzlaştır. */
   async function sync() {
-    if (!isOpen()) return;
-    const seq = ++loadSeq, { id, comp } = state();
-    loadSchemas();
+    const { id, comp } = state();
+    // Panel kapalıyken de senaryo filminin metni yüklenir: zaman çizelgesinde ve sahnede sürüklemek için JSON'u açmak gerekmez.
+    if (!isOpen() && !comp?.screenplay) { markBusy(false); return; }
+    const seq = ++loadSeq;
+    if (isOpen()) loadSchemas();
     await refreshFiles();
     if (seq !== loadSeq) return;
     const next = files?.byId[id] ?? (files?.code[id] ? { code: files.code[id] } : !files && comp && !comp.screenplay && !comp.promo ? { code: 'a JavaScript file' } : null);
@@ -436,8 +502,10 @@ export function createEditPanel({ root, dialog, state, seek, toast, openFilm, on
     if (!sameFile && dirty()) { if (doc.ok) await save({ quiet: true }); else toast(`Unsaved edits to ${source.path} were dropped (syntax error)`); }
     if (seq !== loadSeq) return;
     if (!next || next.code) {
+      markBusy(false);
       source = next; saved = null; lastGood = null; pendingPath = null;
       editor.setReadOnly(true); editor.setValue('', { quiet: true });
+      history.reset('');
       el.file.textContent = next?.code ?? id ?? '—'; el.file.title = next?.code ?? '';
       showNote(next?.code
         ? `<h4>Code composition</h4><p><code>${esc(next.code)}</code></p><p>This film is JavaScript, so it is read-only here. Edit the file in your code editor: the studio reloads by itself and stays on this frame.</p>`
@@ -460,15 +528,20 @@ export function createEditPanel({ root, dialog, state, seek, toast, openFilm, on
     if (sameFile) {
       // Canlı yenileme: dosya dışarıda değiştiyse ve burada kaydedilmemiş yazı yoksa düzenleyici onu izler.
       if (file.text === editor.value) saved = file.text; // kendi kaydımız (yanıtı henüz gelmemiş olsa da)
-      else if (file.text !== saved) {
-        if (!dirty()) { saved = file.text; editor.setValue(file.text, { quiet: !editor.hasFocus() }); }
+      else if (file.text !== saved && !saving) { // kayıt sürerken okunan metin eskidir: onunla uzlaşılmaz
+        if (!dirty()) { saved = file.text; editor.setValue(file.text, { quiet: !editor.hasFocus() }); history.record(file.text, { label: 'a change on disk', now: performance.now() }); }
         else { saved = file.text; toast(`${source.path} changed on disk — your edits here are kept`); }
       }
       source = { ...next };
+      // Film, düzenleyicideki metinden yeniden kuruldu: zaman çizelgesi yine metinle aynı, sürüklemek serbest.
+      // (Tek kayıt iki yenileme üretebilir; eski bir yenileme, bekleyen değişikliğin kilidini açmaz.)
+      if (editor.value === saved) markBusy(false);
     } else {
+      markBusy(false);
       source = { ...next }; saved = file.text; lastGood = null; pendingPath = null; target = null; stepLines = null;
       editor.setReadOnly(!next.writable);
       editor.setValue(file.text, { quiet: true, caret: 0 });
+      history.reset(file.text);
       el.body.querySelector('.ed-scroll').scrollTop = 0;
     }
     el.file.textContent = source.path; el.file.title = source.writable ? source.path : `${source.path} (bundled template)`;
@@ -574,6 +647,15 @@ export function createEditPanel({ root, dialog, state, seek, toast, openFilm, on
   return {
     isOpen, toggle, sync, setSegment, reveal, openNew,
     save: () => save(),
+    // Doğrudan düzenleme (zaman çizelgesi ve sahne): hepsi gesture() üzerinden tek modele yazar.
+    can,
+    undo: () => travel(-1),
+    redo: () => travel(1),
+    timing: (k) => { const s = segOf(k); return doc.ok && s ? stepTiming(doc.value, s, state().model.fps) : null; },
+    retime: (k, key, seconds) => gesture((text) => (paths[k] ? retimeStep(text, paths[k], key, seconds) : null)),
+    reorder: (k, to) => gesture((text) => (paths[k] ? reorderStep(text, paths[k].slice(0, -1), paths[k].at(-1), to) : null)),
+    stageTarget: (k, actor) => { const s = segOf(k); return doc.ok && s ? stageTarget(doc.value, s.scene, s.index, actor) : null; },
+    restage: (k, actor, pos) => { const s = segOf(k); return !!s && gesture((text) => restage(text, s.scene, s.index, actor, pos)); },
     isDialogOpen: () => !dialog.hidden,
     closeDialog: closeNew,
   };

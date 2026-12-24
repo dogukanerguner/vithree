@@ -42,7 +42,7 @@ instead of a blank picture.
 - an ad gets one block per scene (`hero`, `feature`, `cta`, …);
 - a code composition gets a ruler with second ticks.
 
-Click a block to jump to its first frame. Drag anywhere on the timeline to scrub. Hover a block for its full text,
+Click a block to jump to its first frame. Drag the ruler (or a shot, a line, an ad's scene) to scrub. Hover a block for its full text,
 start time and frame range. The block under the playhead stays highlighted while the film plays.
 Zoom a long film with `+` / `−` (or `Ctrl`/`⌘` + wheel); `0` fits it again.
 
@@ -59,12 +59,39 @@ Zoom a long film with `+` / `−` (or `Ctrl`/`⌘` + wheel); `0` fits it again.
 | `S` | save the current frame as a PNG (at the preview resolution; use `npm run still` for full size) |
 | `+` `−` `0` | zoom the timeline in / out / fit |
 | `E` | open / close the JSON editor |
+| `⌘Z` / `Ctrl+Z` | undo the last edit: typed, clicked or dragged. `⇧⌘Z` (or `Ctrl+Y`) redoes it |
 | `/` or `⌘K` | search compositions, or start a new film |
 | `?` | show the shortcuts |
 
 **Live reload keeps your place.** Save a film JSON or a composition file and the studio rebuilds the film without
 reloading the page: same film, same frame, same loop, and it keeps playing if it was playing. The film and frame are
 also in the address bar (`?comp=catch&frame=120`), so a link opens exactly that frame and a browser refresh loses nothing.
+
+**Drag to edit a screenplay.** You can retime and restage a film without reading its JSON. The handles appear on
+screenplay films from your `films/` folder; the JSON editor does not have to be open.
+
+- **How long a step lasts.** Drag the right edge of a step on the timeline. The end snaps to frames; while you drag,
+  the block stretches, everything after it slides along, and the tip shows the new length, the frame it ends on and
+  how much longer or shorter the film gets. Releasing writes the step's `"for"`. A screenplay step lasts as long as
+  its longest action unless it has a `for`, so this is the one field that sets its length; a `for` shorter than a
+  line lets the next step start while the line is still being spoken. Hold `Alt` to write `"gap"` instead: the pause
+  after the step, which leaves the step itself as long as its actions.
+- **The order of steps.** Drag a step sideways and drop it between two others. A yellow marker shows where it will
+  land and the tip shows its new place and start time. A step moves within its own scene.
+- **Where a character stands.** Pause, click a character in the picture (a ring appears under it with its `[x, z]`),
+  and drag it on the ground. A dashed ring stays where it was, a yellow one follows the pointer with the new
+  `[x, z]`, snapped to 0.1 (hold `Shift` for 0.5). Releasing writes the place that decides where it stands *in the
+  step under the playhead*: the `to` of its latest `walk` or `run` up to that step, or, if it has not moved yet, its
+  `at` (the scene's own `cast` entry when it has one, otherwise the film's `cast`, where `at` is added if missing).
+  The label says which one before you let go. A prop lying on the ground moves the same way; a prop that is held,
+  thrown or dropped follows its holder and cannot be dragged.
+- `Esc` cancels a drag. `⌘Z` / `Ctrl+Z` undoes it, also when the editor is closed.
+
+Every drag is one small edit of the file's text: only that value changes, the rest keeps its formatting and key
+order. It is saved straight away and the preview rebuilds on the same frame. Dragging is off, with the reason shown
+in the tip, while the JSON does not parse, has unsaved changes or a screenplay mistake, and during playback (stage).
+Ads, bundled templates and code compositions have no handles: hovering a block or the picture says so. For an ad,
+edit the JSON; for a code composition, its file.
 
 **Edit the film in the browser.** Press `E` (or the `{ } edit` button): the JSON of the open film appears beside the
 player, with line numbers and colours. What you type is written back to `films/<name>.json` — exactly as you typed it,
@@ -81,7 +108,7 @@ nothing is reformatted — and the preview rebuilds on the same frame.
   hovering a key does the same. All of it comes from `docs/screenplay.schema.json` and `docs/promo.schema.json`.
 - **Quick edits.** *Add step* (a line, a walk, a shot change, a title, a chapter card, a narrator line), *Duplicate*,
   *Delete* and *↑ ↓* work on the step the cursor or the playhead is in; in an ad they work on the scene, carousel item or
-  tour step. They change only that part of the text, and `⌘Z` in the editor undoes them.
+  tour step. They change only that part of the text, and `⌘Z` undoes them.
 - **Format** rewrites the file with two-space indentation, keeping each step on one line.
 - **Typing.** Brackets and quotes close themselves, `Tab` / `Shift+Tab` indent, `Enter` keeps the indentation.
   While the cursor is in the editor the player's shortcuts are off; `Esc` hands the keyboard back to the player.

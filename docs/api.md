@@ -163,6 +163,62 @@ Character pose: `{ x, y, z, rotY, squash, lean, tilt, headYaw, headPitch, headTi
 | `ride(object, x, z, time, { yaw, draft, tilt, size })` | floats an object whose rest position is `(x, z)`: sets its position and rotation |
 | `oceanWaves(options)` | the wave table on its own: `{ dx, dz, k, a, w, phase, q, length }` per wave |
 
+### Light stage
+
+A photographic studio for product shots, with no assets: `createLightStage(options)` bakes softboxes into an environment,
+lays a reflective or seamless floor with contact shadows under the product and hangs a backdrop with a glow behind it.
+Units are metres, so a perfume bottle is about `0.1` tall and the camera sits `0.2` to `0.5` away with a long lens.
+The film made with it is `src/compositions/amber-light.js`.
+
+```js
+const stage = new Stage({ renderer, width, height });
+const lens = lensBlur(stage), grade = filmGrade(stage, { contrast: 1.08 });
+const studio = createLightStage({ renderer, width, height, rig: 'softbox', floor: { kind: 'wet' } });
+const bottle = createVessel({ liquid: { color: '#f4b352' } });
+studio.scene.add(bottle.group);
+const [f0, f1] = bottle.faces.front;
+bottle.group.add(createDroplets({ place: (a, b) => bottle.surface(f0 + (f1 - f0) * a, b), count: 2000, runners: 4 }));
+// per frame, after placing the camera:
+lens.set(camera, { focus: 0.3, range: 0.05, max: 12 });
+studio.update(camera, { time: t });
+```
+
+| Option | Default | |
+| --- | --- | --- |
+| `renderer`, `width`, `height` | | required |
+| `scene` | new scene | build the studio in a scene of your own |
+| `rig` | `'softbox'` | `'softbox'`, `'strips'`, `'bright'` (`LIGHT_RIGS`), or your own list of lights: `{ at: [azimuth, elevation], size: [w, h], power, color, soft, dist, roll, lift }` |
+| `quality` | `'auto'` | `'draft'`, `'standard'`, `'high'` (`LIGHTSTAGE_QUALITY`) or an object. `'auto'` is `'draft'` on a software renderer and `'high'` otherwise. Multiply your own counts by `studio.quality.detail` |
+| `floor` | `{ kind: 'gloss' }` | `kind`: `'gloss'` (polished table), `'wet'` (puddles and ripples), `'seamless'` (matte cyclorama); `color`, `reflect`, `rough`, `puddle`, `fade` |
+| `backdrop` | dark | `top`, `horizon`, and a glow behind the product: `glow`, `glowPower`, `glowAt: [azimuth, elevation]`, `glowSize: [w, h]` in degrees |
+| `shadow` | | contact shadow: `size` (metres covered), `height`, `strength`, `blur` |
+
+| | |
+| --- | --- |
+| `update(camera, { time, envRotation, glow, ripples, caustic, pool, shadows, mirror })` | once per frame, after the camera is placed: renders the mirror and the contact shadow. `envRotation` turns the lights around the product (degrees), `ripples` takes up to four `[x, z, age, strength]` |
+| `relight(rig)` | rebuilds the environment from another rig |
+| `strip({ size, color, power })` | a real rectangular light to sweep across an edge |
+| `exclude(object, { shadowOnly })` | keeps an object out of the mirror and the shadow (dust, helpers) |
+
+Materials and objects, all seeded and all pure functions of the time you pass:
+
+| | |
+| --- | --- |
+| `glassMaterial({ ior, thickness, dispersion, tint, tintDistance })`, `waterMaterial(options)` | real glass (transmission); water is the same with index 1.333 and front faces only |
+| `liquidMaterial({ color, distance, thickness, lens, blur, gain, edge })` | the liquid inside a vessel: `color` is what is left after `distance` metres. It is opaque and refracts the environment itself, because three.js's transmissive objects cannot see each other and the glass around it has to |
+| `metalMaterial({ color, finish, turned, seed })` | `finish`: `'polished'`, `'brushed'`, `'anodised'`, `'satin'`; brushed metal is anisotropic, `turned` runs the marks around a lathe-turned part |
+| `lacquerMaterial({ color, clearcoat })`, `foilLabel(text, options)` | paint under a clear coat; foil lettering on a plane (`textPlane` options) |
+| `createVessel({ width, depth, height, bevel, shoulder, neck, wall, base, fill, meniscus, pillow, glass, liquid })` | a bevelled bottle body with liquid → `{ group, glass, liquid, level, faces, inner, surface(u, v) }`; `surface` gives a point and normal on the outside |
+| `createDroplets({ place, count, seed, size, bias, runners })` | condensation that does not overlap, with droplets that run down: `.update(time)`. `dropletLayout(options)` is the placement on its own, `runnerTravel(time, options)` the path of a runner |
+| `createBubbles({ bounds, count, seed })` | bubbles rising in the liquid (`bounds: vessel.inner`): `.update(time)`, `.at(index, time)` |
+| `createSplash({ radius, height, duration, lobes, seed })` | a drop impact in closed form: falling drop, crown, satellite droplets. `.update(tau)` takes seconds since impact, so you slow, freeze or rewind time yourself; `.ripple(tau)` is the ring for the floor. `splashState(tau, options)` is the crown's size on its own |
+| `createMotes({ count, bounds, beam })` | dust in a light beam that grows into bokeh discs: `.update(time, camera, { focus, range, bokeh })` |
+| `lensBlur(stage, { taps })` | lens blur with a real focus plane: `.set(camera, { focus, range, max })` (distance, depth in focus, largest blur in pixels at 1080p). Use it in place of `stage.fx.dof` |
+| `filmGrade(stage, { exposure, contrast, saturation, shadows, highlights, lift, dither })` | a grading pass before the final one: `.set(options)` per frame |
+
+Limits worth knowing: transmission in three.js is screen-space, so glass does not show other glass behind it and there are
+no caustics (the floor takes a painted one through `caustic`); the mirror is planar, so only the floor reflects the scene.
+
 ### Promo
 
 | | |
@@ -298,6 +354,10 @@ Every name exported by the two entry points, in source order. "→" says where i
 | `palette(spec)`, `PALETTE_NAMES`, `PALETTE_SOURCES`, `PALETTE_COUNT` | a ready-made palette; chromotome names; palettes per source; how many a plain number can index | [patterns.md → Palettes](patterns.md#palettes) |
 | `rgb(hex)`, `hex([r, g, b])`, `mix(a, b, t)`, `luma(color)`, `contrast(a, b)` | colour helpers on `'#rrggbb'` strings; `luma` is relative luminance, `contrast` the WCAG ratio | — |
 | `typeface(spec)`, `loadTypeface(face)`, `TYPEFACE_NAMES` | a typeface pairing by name or seed; loads its fonts; the names | [patterns.md → Typefaces](patterns.md#typefaces) |
+| `createLightStage(options)`, `LIGHT_RIGS`, `LIGHTSTAGE_QUALITY`, `lightStageQuality(renderer, quality)` | a product-shot studio: baked softboxes, reflective floor, contact shadows; its rigs and quality levels | [Light stage](#light-stage) |
+| `glassMaterial`, `waterMaterial`, `liquidMaterial`, `metalMaterial`, `lacquerMaterial`, `foilLabel` | hero materials: glass, liquid, brushed metal, lacquer, foil lettering | [Light stage](#light-stage) |
+| `createVessel`, `createDroplets`, `dropletLayout`, `runnerTravel`, `createBubbles`, `createSplash`, `splashState`, `createMotes` | a bottle with liquid, condensation, bubbles, a drop impact in closed form, dust in light | [Light stage](#light-stage) |
+| `lensBlur(stage, options)`, `filmGrade(stage, options)` | lens blur with a focus plane; a grading pass | [Light stage](#light-stage) |
 | `createLandscape(options)`, `terrainHeight(x, z)` | terrain, lake, sky, forest and sun in one call; the terrain height at a point (water is y = 0) | [models.md](models.md) |
 | `fbm(x, y, octaves, period)`, `fade(t)`, `sstep(a, b, x)` | seeded fractal noise 0…1 and two smoothsteps, as used by the landscape | — |
 | `createOcean(options)`, `oceanWaves(options)` | open water; its wave table | [Ocean](#ocean) |

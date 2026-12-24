@@ -50,6 +50,21 @@ header > b span { color: var(--accent); }
 /* ── Sahne ── */
 #stage { position: relative; min-height: 0; min-width: 0; display: grid; place-items: center; padding: 18px; overflow: hidden; }
 #stage canvas { border-radius: 6px; box-shadow: 0 20px 80px #000a, 0 0 0 1px var(--line); background: #000; }
+/* Sahnede doğrudan düzenleme: tuvalin üstünde, fareyi geçiren bir katman (zemin halkaları, ad ve [x, z] etiketi). */
+.st-layer { position: absolute; pointer-events: none; overflow: hidden; border-radius: 6px; }
+.st-layer svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.st-layer polygon { fill: none; stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.st-layer polygon.hover { stroke: #ffffffa0; stroke-dasharray: 3 4; }
+.st-layer polygon.sel { stroke: var(--accent); fill: #5fd4ff22; filter: drop-shadow(0 0 2px #000a); }
+.st-layer polygon.from { stroke: #ffffff90; stroke-dasharray: 4 4; }
+.st-layer polygon.ghost { stroke: #ffd23f; fill: #ffd23f33; filter: drop-shadow(0 0 2px #000a); }
+.st-layer line.path { stroke: #ffd23f; stroke-width: 2; stroke-dasharray: 6 5; filter: drop-shadow(0 0 2px #000a); }
+.st-layer circle.dot { fill: #ffd23f; stroke: #0008; }
+.st-label { position: absolute; padding: 3px 9px 4px; background: #000d; border: 1px solid var(--accent); border-radius: 6px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.st-label b { color: var(--accent); font-weight: 600; }
+.st-label span { display: block; color: var(--dim); font-size: 11px; }
+.st-label.warn { border-color: var(--warn); }
+.st-label.warn span { color: var(--warn); }
 #veil { position: absolute; inset: 0; display: grid; place-items: center; align-content: center; gap: 10px; background: var(--bg); color: var(--dim); }
 #veil.busy { inset: auto 0 12px 0; background: none; pointer-events: none; grid-auto-flow: column; justify-content: center; }
 #veil.error { padding: 24px; overflow: auto; }
@@ -100,7 +115,7 @@ body.empty footer { opacity: 0.35; pointer-events: none; }
 .tl-row > i:hover { background: #2a3052; color: var(--ink); }
 .tl-row > i.tiny { padding: 0; font-size: 0; }
 .tl-row.steps > i { line-height: 26px; background: #20254a; color: #b4bbe6; }
-.tl-row.steps > i.instant { width: 3px !important; padding: 0; font-size: 0; background: var(--faint); z-index: 1; }
+.tl-row.steps > i.instant:not(.ghost) { width: 3px !important; padding: 0; font-size: 0; background: var(--faint); z-index: 1; }
 .tl-row.steps > i.now { background: var(--accent); color: #06202c; }
 .tl-row.steps > i.now b { color: #06202c; opacity: 1; }
 .tl-row.shots > i { background: #17203a; box-shadow: inset 2px 0 0 #3d6d9e; }
@@ -118,6 +133,17 @@ body.empty footer { opacity: 0.35; pointer-events: none; }
 .tl-tip { position: absolute; z-index: 6; max-width: min(520px, 90%); padding: 6px 10px; background: #000d; border: 1px solid var(--line); border-radius: 6px; pointer-events: none; display: grid; gap: 1px; }
 .tl-tip b { font-weight: 500; overflow-wrap: anywhere; }
 .tl-tip span { color: var(--dim); font-size: 11px; }
+.tl-tip span.how { color: var(--faint); }
+/* Doğrudan düzenleme: adım bloğunun sağ kenarı süre tutamağıdır; sürüklerken blok hayalete döner, yeni son çizgiyle gösterilir. */
+#timeline.editable .tl-row.steps > i { cursor: grab; }
+#timeline.editable .tl-row.steps > i::after { content: ""; position: absolute; top: 0; bottom: 0; right: 0; width: 6px; max-width: 50%; cursor: ew-resize; border-right: 2px solid transparent; }
+#timeline.editable .tl-row.steps > i:hover::after { border-right-color: #ffffff90; }
+#timeline.editing-step, #timeline.editing-step * { cursor: grabbing !important; }
+.tl-row.steps > i.ghost { background: #5fd4ff38; color: var(--ink); outline: 1px dashed var(--accent); outline-offset: -1px; z-index: 2; }
+.tl-row.steps > i.ghost.lift { top: -4px; bottom: 4px; background: #2d3a78; outline: 1px solid #ffd23f; box-shadow: 0 8px 20px #000c; opacity: 0.96; z-index: 5; }
+.tl-row.steps > i.ghost b { color: var(--ink); }
+.tl-drop { position: absolute; top: 0; bottom: 0; width: 0; margin-left: -1px; border-left: 2px solid #ffd23f; pointer-events: none; z-index: 4; }
+.tl-drop::before { content: ""; position: absolute; top: -1px; left: -6px; border: 5px solid transparent; border-top-color: #ffd23f; }
 
 /* ── Bildirim ve kısayol penceresi ── */
 #toast { position: fixed; left: 50%; bottom: 190px; transform: translate(-50%, 8px); padding: 7px 14px; background: #000d; border: 1px solid var(--line); border-radius: 999px; opacity: 0; transition: opacity 0.15s, transform 0.15s; pointer-events: none; z-index: 20; white-space: nowrap; }

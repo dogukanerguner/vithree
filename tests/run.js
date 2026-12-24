@@ -75,6 +75,8 @@ check('reklam: karşılaştırma satırları varsayılanlarla dolar, adlar ve za
 check('reklam: fiyat rozeti iki fiyattan hesaplanır; çizgi, dönüş ve oturma vuruşta ve sırayla', N.price, ['-23%', true, true, '-25%', null, 'SAVE 4']);
 check('reklam: yeni sahnelerin hataları sahne (ve satır) numarasıyla bildirilir', N.errors, ['Promo, scene 1: unbox needs a "product" to take out of the b', 'Promo, scene 1: "box" must be an object ', 'Promo: comparison needs "rows": a list o', 'Promo, scene 1, row 2: a row needs a "label", ', 'Promo, scene 1, row 2: "them" must be true, fa', 'Promo, scene 1: price needs "was" and "now",', 'Promo, scene 1: "timer" must be a clock ', 'Promo, scene 1: a "callout" points at the product,', 'Promo, scene 1: "at" must be [x, y] on t', 'Promo, scene 2: unknown type "boom" (k']);
 check('reklam: bilinmeyen brand.pattern, eksik logo ve karşılaştırma görseli derlemede hata verir', N.late, ['Promo: unknown brand.pattern "nope" (known: dots, ri', true, 'Promo: unknown brand.pattern "hero:nope" (kn', 'Promo: unknown pattern family "weave" ', 'Promo: unknown icon "not-an-icon" in', 'Promo: brand.pattern must be a pattern', 'Promo, brand: films/assets/no-logo.svg not found', 'Promo: "brand" must be an obje', 'Promo, scene 1: films/assets/nope-a.png not found']);
+check('reklam: model adresi, olmayan ekran numarası ve geçersiz renkler derlemede hata verir', N.late2, ['Promo, product: a "model" product needs "url": the a', 'Promo, scene 2: "screen" is 5, but the phone has 2 screens (0 to 1; the first is 0)', 'Promo, scene 1: "screen" is 1.5, but the phone has 1 screen (o', 'Promo, brand: "colors.accent" must be a colour like "#ffd23f", got "yelow"', 'Promo, brand: "colors.bg" must be a colo', 'Promo, brand: "colors.bg" must be one co', 'Promo, product: "color" must be a colour lik', 'Promo, scene 1: "box.lid" must be a colour l', 'Promo, product, screen 1: "bg" must be a col']);
+check('reklam: şablonun verdiği ekran numarası sığdırılır; CSS renk adları ve model adresi kabul edilir', N.late2Fine, ['', '0,1,1,1,0', '', '', '', '']);
 check('reklam: bilinen desenler, tohum, false ve marka kiti kabul edilir', N.patternsFine, ['', '', '', '', '', '']);
 const ids = await page.evaluate(async () => Object.keys((await import('/src/compositions/index.js')).compositions));
 check('promo: şablonlar ve format türevleri kayıtlı', ['product-launch', 'product-launch-reel', 'product-launch-square', 'reel', 'app-promo', 'sale', 'testimonial', 'event', 'event-wide'].every((i) => ids.includes(i)), true);
@@ -104,6 +106,18 @@ check('set: hava dört türde zamana bağlı ve saf; bilinmeyen tür hata verir'
 check('set: kumsal kurulur, deniz zamana bağlı ve saf', pt.beach, [true, true, true]);
 check('eylem: clap üç ses verir, fall boş tarafa düşer, şemsiye ve tabela eşyadır', pt.acts, [3, 'right', true]);
 check('desen: bilinmeyen adlar açık hata verir', pt.errors, ['Unknown pattern "nope" (', 'Unknown pattern "hero:no', 'Unknown palette "nope" (', 'Unknown icon "not-an-ico']);
+
+// Stüdyonun doğrudan düzenleme mantığı (src/studio/edits.js, json-tools.js): saf fonksiyonlar, DOM yok.
+const sd = await page.evaluate(async () => (await import('/tests/studio.test.js')).run());
+check('stüdyo: setProp var olan değeri yerinde değiştirir, yoksa nesnenin yazımıyla ekler', sd.setProp, [[11], '    { "shot": "wide", "title": "HI", "for": 3.5 },', '    { "b": "wave", "for": 1.2 },', '    "c": {|      "kind": "kid",|      "at": [1, 2]|    },', '{ "x": { "at": [0, 0] } }', '    {   "b": ["say", "Bye."], "gap": 0.25   }']);
+check('stüdyo: moveItemTo öğeyi taşır, ayraçları ve geri kalan metni korur', sd.move, [[0, 2, 3, 4, 1], [4, 0, 1, 2, 3], [12, 13, 14, 15], '{ "a": ["say",', '{   "b": [', '    { "a": ["say", "Hello there!"] }', null, null, true]);
+check('stüdyo: sürüklenen adımın sonu seçilen kareye oturur (for, gap, son adım); yalnızca o satır değişir', sd.landed, Array(9).fill(true));
+check('stüdyo: adımın süresi, beklemesi ve sahne sonu payı ayrılır; en kısa değerler', [sd.timing, sd.mins, sd.tails], [[0.5, 0, false, true, 1.2, true, null], [true, true, true, true], [0, 0.3, 0.7, 2]]);
+check('stüdyo: saniye aşağı, koordinat ızgaraya yuvarlanır; geçersiz hedef null döner', [sd.secs, sd.retimeBad], [['1.2', '1.234', '1.999', '0.3', '0', '2', 0, 1.3, 1.5, -1.9], [null, null, null]]);
+check('stüdyo: adım sahne içinde yeni sırasına taşınır; bırakma sırası orta noktalara göre', sd.reorder, ['shot,b,a,a,b', 'step 4 moved to 2', [12, 13, 14], null, 0, 2, 3]);
+check('stüdyo: oyuncunun yerini yürüyüş hedefi, sahnenin ya da kadronun "at" değeri belirler', sd.targets, ['cast:cast.a.at', 'cast:cast.a.at', 'walk:script.2.a.1.to@2', 'walk:script.2.a.1.to@2', 'cast:cast.b.at', null, 'run:scenes.0.script.0.a.1.to@0', 'scene:scenes.1.cast.a.at', null, 'cast:cast.a.at:shared', 'cast:cast.b.at:shared']);
+check('stüdyo: yer değişikliği yalnızca o alanı yazar ("at" yoksa eklenir, "then" korunur)', sd.restage, [[3], '    "a": { "kind": "critter", "at": [-1.25, 0.5] },', 'a to [-1.25, 0.5]', [13], '    { "a":  ["walk", { "to": [2.4, -0.3], "then": "b" }], "gap": 0.5 },', '    "b": { "kind": "robot", "at": [3, 0] },', '    "c": {|      "kind": "kid",|      "at": [0, 1.1]|    },', true, null]);
+check('stüdyo: geri alma yığını yazıyı birleştirir, hareketleri ayrı tutar, ileri dalı siler', sd.history, [5, true, false, 'X', null, 'abc!', 'drag', 'abc', 'a', null, false, 'abc', 'X', 'drag', true, false, 'abc', false, 3]);
 
 // Aynı sayfada yeniden kurulum: ikinci kurulum ilkiyle aynı pikselleri vermeli (stüdyo kompozisyon değiştirirken
 // sayfayı yenilemez). Taze bir sayfada yapılır: ilk tur sayfanın gerçekten ilk kurulumlarıdır; ikinci tur, araya başka
@@ -145,12 +159,13 @@ for (let n = 0; n < 4; n++) {
 check('reklam: aynı kare her sayfa yüklemesinde aynı pikselleri verir', [45, 140, 250].filter((_, i) => loads.some((l) => l[i] !== loads[0][i])), []);
 // Yeni şablonlar da öyle: kutu (kapak açıldıktan sonra: ışık, konfeti, etiketler), tablo (kazanan öne çıkmış), fiyat (rakam oturmuş, saat işliyor).
 const adLoads = {};
-for (const [id, f] of [['unboxing', 70], ['comparison', 215], ['price-drop', 120]]) {
+// Her şablondan iki kare (aynı sayfa yüklemesinde, ucuz) ve kare olmayan bir format (geniş tablo: yerleşimi ayrıdır).
+for (const [id, f] of [['unboxing', [70, 200]], ['comparison', [215, 100]], ['price-drop', [120, 60]], ['comparison-wide', [215]]]) {
   adLoads[id] = [];
   for (let n = 0; n < 3; n++) {
     const p = await browser.newPage();
     await p.goto(`http://127.0.0.1:${server.httpServer.address().port}/render.html?comp=${id}&scale=0.5`);
-    adLoads[id].push(await p.evaluate(async (frame) => { await window.__vithree.ready; return window.__vithree.still(frame); }, f));
+    adLoads[id].push(await p.evaluate(async (frames) => { await window.__vithree.ready; const out = []; for (const fr of frames) out.push(await window.__vithree.still(fr)); return out.join('|'); }, f));
     await p.close();
   }
 }
@@ -277,6 +292,79 @@ check('render: aynı kare → aynı pikseller', same, true);
   const [[first, back], fresh] = shots;
   check('model: aynı kare, arada başka kareler çizilse de aynı pikseller', [105, 148, 210, 440].filter((_, i) => first[i] !== back[i]), []);
   check('model: aynı kare her sayfa yüklemesinde aynı pikseller', [105, 148, 210, 440].filter((_, i) => first[i] !== fresh[i]), []);
+}
+
+// ───────────────────────── Işık sahnesi (lightstage): yerleşim, kapalı biçimli hareket, yeniden kurulum ─────────────────────────
+{
+  const L = await page.evaluate(async () => {
+    const K = await import('/src/kit/index.js');
+    const out = {};
+    // Kap: yüzey noktaları gövdenin üstünde, normaller birim ve dışa dönük; ön yüz +z'ye bakar.
+    const v = K.createVessel({ width: 0.06, depth: 0.032, height: 0.08 }), [f0, f1] = v.faces.front;
+    const pts = [0.03, 0.2, 0.41, 0.66, 0.9].map((u) => v.surface(u, 0.5));
+    const mid = v.surface((f0 + f1) / 2, 0.5);
+    out.vessel = [pts.every((s) => Math.abs(Math.hypot(...s.normal) - 1) < 1e-6 && s.normal[0] * s.position[0] + s.normal[2] * s.position[2] > 0), Math.abs(mid.position[2] - 0.016) < 1e-9 && mid.normal[2] > 0.999, v.level > v.base && v.level < v.height, v.inner.x < 0.03 && v.inner.z < 0.016];
+    // Damlalar: tohumla kararlı, başka tohum başka yerleşim, hiçbiri üst üste binmez, hepsi yüzeyde.
+    const place = (a, b) => v.surface(f0 + (f1 - f0) * a, b), opt = { place, count: 400, seed: 3, size: [0.0002, 0.0012] };
+    const A = K.dropletLayout(opt), B = K.dropletLayout(opt), C = K.dropletLayout({ ...opt, seed: 4 });
+    let overlap = 0, off = 0;
+    for (let i = 0; i < A.count; i++) {
+      if (Math.abs(A.data[i * 10 + 2] - 0.016) > 1e-6) off++;
+      for (let j = i + 1; j < A.count; j++) if (Math.hypot(A.data[i * 10] - A.data[j * 10], A.data[i * 10 + 1] - A.data[j * 10 + 1], A.data[i * 10 + 2] - A.data[j * 10 + 2]) < A.data[i * 10 + 6] + A.data[j * 10 + 6]) overlap++;
+    }
+    out.layout = [A.count > 300, A.data.join() === B.data.join(), A.data.join() !== C.data.join(), overlap, off];
+    // Koşucu: yol zamanla azalmaz, başlamadan önce 0; damlalar saf (araya başka zaman girse de aynı matrisler).
+    const travel = Array.from({ length: 60 }, (_, i) => K.runnerTravel(i * 0.1, { start: 0.5, pace: 0.4, seed: 9 }));
+    const dew = K.createDroplets({ ...opt, runners: 2 }), snap = () => Array.from(dew.instanceMatrix.array).join();
+    dew.update(2.2); const d1 = snap(); dew.update(0.3); const d0 = snap(); dew.update(2.2);
+    out.runner = [travel[0] === 0 && travel[4] === 0, travel.every((x, i) => !i || x >= travel[i - 1]), travel[59] > 0.8, d1 === snap(), d1 !== d0];
+    // Kabarcıklar: kutunun içinde, saf.
+    const bub = K.createBubbles({ bounds: v.inner, count: 30 });
+    const inside = [0, 0.7, 3.1, 9.4].every((t) => bub.bubbles.every((_, i) => { const [x, y, z] = bub.at(i, t); return Math.abs(x) <= v.inner.x && Math.abs(z) <= v.inner.z && y >= v.inner.y0 && y <= v.inner.y1; }));
+    out.bubbles = [inside, bub.at(3, 1.5).join() === bub.at(3, 1.5).join(), bub.at(3, 1.5).join() !== bub.at(3, 1.6).join()];
+    // Sıçrama: çarpmadan önce taç yok, damla düşüyor; taç yükselip iner; damlacıklar kopmadan önce yok, yerçekimiyle düşer; durum tutulmaz.
+    const sp = K.createSplash({ seed: 8 }), S = (t) => K.splashState(t), tip = sp.flights.findIndex((fl) => fl.tip);
+    const pos = () => Array.from(sp.crown.geometry.attributes.position.array).join();
+    sp.update(0.03); const c1 = pos(); sp.update(0.08); sp.update(0.03);
+    const te = sp.flights[tip].ue * 0.1;
+    out.splash = [S(-0.01).height === 0 && S(-0.01).dropY > 0.0028, S(0.03).height > S(0.005).height && S(0.03).height > S(0.095).height, S(0.06).radius > S(0.02).radius, c1 === pos(), sp.flight(tip, te - 0.001)[3] === 0 && sp.flight(tip, te + 0.01)[3] > 0, sp.ripple(0.02).length];
+    // Bilinmeyen adlar açık hata verir.
+    const err = (fn) => { try { fn(); return ''; } catch (e) { return e.message.slice(0, 34); } };
+    out.errors = [err(() => K.metalMaterial({ finish: 'chrome' })), err(() => K.dropletLayout({})), err(() => K.createBubbles({}))];
+    out.materials = [K.glassMaterial().transmission, K.liquidMaterial().transmission, K.metalMaterial().anisotropy > 0, K.lacquerMaterial().clearcoat, Object.keys(K.LIGHT_RIGS).join(), Object.keys(K.LIGHTSTAGE_QUALITY).join()];
+    return out;
+  });
+  check('ışık sahnesi: kabın yüzeyi (birim, dışa dönük normal; ön yüz +z), sıvı düzeyi ve iç kutu', L.vessel, [true, true, true, true]);
+  check('ışık sahnesi: damla yerleşimi tohumla kararlı, tohumlar ayrışır, üst üste binme yok, hepsi yüzeyde', L.layout, [true, true, true, 0, 0]);
+  check('ışık sahnesi: koşucu damla beklemeden sonra iner, yolu azalmaz; damlalar saf', L.runner, [true, true, true, true, true]);
+  check('ışık sahnesi: kabarcıklar sıvının içinde kalır ve saf', L.bubbles, [true, true, true]);
+  check('ışık sahnesi: sıçrama kapalı biçimli (taç yükselip iner, damlacık kopar, durum tutulmaz)', L.splash, [true, true, true, true, true, 4]);
+  check('ışık sahnesi: bilinmeyen yüzey ve eksik seçenekler açık hata verir', L.errors, ['Light stage: unknown metal finish ', 'Droplets: "place(a, b)" is require', 'Bubbles: "bounds" { x, z, y0, y1 }']);
+  check('ışık sahnesi: cam iletimli, sıvı opak, metal anizotropik, lake vernikli; düzenler ve nitelik düzeyleri', L.materials, [1, 0, true, 1, 'softbox,strips,bright', 'draft,standard,high']);
+
+  // Film: aynı kare, arada başka kareler çizilse de aynı; aynı sayfada yeniden kurulum ve taze sayfa da aynı pikselleri verir.
+  const shots = [];
+  for (let i = 0; i < 2; i++) {
+    const p = await browser.newPage();
+    await p.goto(`http://127.0.0.1:${server.httpServer.address().port}/render.html?comp=hello&scale=0.25`);
+    shots.push(await p.evaluate(async (again) => {
+      const { compositions } = await import('/src/compositions/index.js');
+      const { mount } = await import('/src/core/index.js');
+      const frames = [60, 300, 440], run = async (order) => {
+        const canvas = document.createElement('canvas'), inst = await mount(compositions['amber-light'], { canvas, scale: 0.25 }), out = {};
+        for (const f of order) { await inst.prepareFrame(f); inst.renderFrame(f); out[f] = canvas.toDataURL(); }
+        inst.dispose(); inst.renderer.forceContextLoss();
+        return frames.map((f) => out[f]);
+      };
+      const a = await run(frames);
+      return again ? [a, await run([...frames].reverse())] : [a];
+    }, i === 0));
+    await p.close();
+  }
+  const [[first, second], [fresh]] = shots;
+  check('amber-light: yeniden kurulum (kareler ters sırayla) aynı pikselleri verir', [60, 300, 440].filter((_, i) => first[i] !== second[i]), []);
+  check('amber-light: aynı kare her sayfa yüklemesinde aynı pikselleri verir', [60, 300, 440].filter((_, i) => first[i] !== fresh[i]), []);
+  check('amber-light: kareler boş değil ve birbirinden farklı', [first.every((u) => u.length > 5000), new Set(first).size], [true, 3]);
 }
 
 await browser.close();
