@@ -66,6 +66,9 @@ npm run render my-film -- --frames 40-100    # only part of it (no audio)
 npm run still  my-film -- --frame 70         # one PNG
 ```
 
+The soundtrack is measured (EBU R128) and brought to −14 LUFS, the level streaming and social platforms play at,
+with a limiter holding peaks under −1 dB. `--loudness -16` picks another target, `--loudness off` leaves the mix as it is.
+
 ## Rules for `render`
 
 `render(ctx)` must depend only on `ctx`. In practice:

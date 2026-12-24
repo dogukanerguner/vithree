@@ -5,7 +5,7 @@
 //                                [--frames 0-599] [--crf 19] [--preset medium]
 //   vithree still  <kompozisyon> --frame 120 [--out out/x.png] [--scale 1]
 
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -331,6 +331,20 @@ async function main() {
     const withAudio = info.hasAudio && !opt.frames && opt.audio !== 'false';
     if (withAudio) await workers[0].page.evaluate(() => window.__vithree.sendAudio());
 
+    // Ses yüksekliği: film ölçülür (EBU R128) ve yayın düzeyine getirilir; tepeler sınırlayıcıyla -1 dB'de tutulur.
+    //   --loudness -14 (varsayılan, LUFS) · --loudness off
+    let audioFilter = [];
+    if (withAudio && opt.loudness !== 'off') {
+      const target = Number(opt.loudness ?? -14);
+      const m = spawnSync('ffmpeg', ['-hide_banner', '-nostats', '-i', audioPath, '-af', 'ebur128', '-f', 'null', '-'], { encoding: 'utf8' });
+      const I = Number(/I:\s+(-?[\d.]+) LUFS(?![\s\S]*I:\s+-?[\d.]+ LUFS)/.exec(m.stderr ?? '')?.[1]);
+      if (Number.isFinite(I) && Number.isFinite(target) && I > -60) {
+        const gain = Math.max(-20, Math.min(14, target - I));
+        audioFilter = ['-af', `volume=${gain.toFixed(2)}dB,alimiter=limit=0.891:attack=5:release=80:level=false`];
+        console.log(`▸ audio: ${I.toFixed(1)} LUFS → ${(I + gain).toFixed(1)} LUFS (${gain >= 0 ? '+' : ''}${gain.toFixed(1)} dB)`);
+      }
+    }
+
     const ff = spawn(
       'ffmpeg',
       [
@@ -340,7 +354,7 @@ async function main() {
         '-vf', 'vflip,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p',
         '-c:v', 'libx264', '-preset', opt.preset ?? 'medium', '-crf', String(opt.crf ?? 19),
         '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-color_range', 'tv',
-        ...(withAudio ? ['-c:a', 'aac', '-b:a', '256k', '-shortest'] : []),
+        ...(withAudio ? [...audioFilter, '-c:a', 'aac', '-b:a', '256k', '-shortest'] : []),
         '-movflags', '+faststart', out,
       ],
       { stdio: ['pipe', 'inherit', 'inherit'] },
