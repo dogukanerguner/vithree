@@ -191,6 +191,9 @@ jobs:
           if ($left.Count) { throw "$($left.Count) browser processes are still running" }
           $tmp = @(Get-ChildItem $env:TEMP -Filter 'vithree-*' -ErrorAction SilentlyContinue)
           if ($tmp.Count) { throw "temp files left: $($tmp.Name -join ', ')" }
+          $profiles = @(Get-ChildItem $env:TEMP -Filter 'puppeteer_dev_chrome_profile-*' -ErrorAction SilentlyContinue)
+          "browser profile folders left in TEMP: $($profiles.Count)"
+          if ($profiles.Count) { throw "browser profiles left: $($profiles.Name -join ', ')" }
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with: { name: pixels-windows, path: out/px }
