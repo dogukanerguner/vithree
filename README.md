@@ -169,6 +169,11 @@ pig, sheep, bear, cow, mouse, deer) or just a `seed` (`films/fetch.json`).
 
 <p align="center"><img src="docs/media/storybook.jpg" width="100%" alt="Rex and Miso: a narrated storybook with chapter cards" /></p>
 
+<p align="center"><img src="docs/media/accessories.jpg" width="70%" alt="Kids, robots and animals told apart by glasses, scarves, bows, headphones and backpacks" /></p>
+
+Accessories (glasses, scarf, bow, headphones, backpack) tell characters apart; food props are eaten bite by bite;
+`carry` holds a gift in both arms while walking; animals carry in the mouth or on the back.
+
 Tell a story: `narrate` gives a step a narrator's voice and an italic subtitle, `card` is a full-screen chapter card,
 each scene can have its own `music` (`playful`, `gentle`, `upbeat`, `sad`, `tense`), animals `bark`, `meow`, `purr`,
 `moo`…, anyone can `eat`, and moods ease in instead of switching (`films/storybook.json`).

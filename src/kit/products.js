@@ -6,16 +6,18 @@
 // Dekupe görsel: saydam arka planlı bir PNG/WebP/SVG kart yerine kesilmiş bir nesne gibi durur; `ground` grubu
 // (alfa kanalından türetilen zemin gölgesi) ürünle birlikte dönmesin diye ayrı verilir.
 import * as THREE from 'three';
-import { loadClip } from 'vithree';
+import { loadClip, context2d } from 'vithree';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 export const PRODUCT_KINDS = ['can', 'bottle', 'box', 'phone', 'image', 'video', 'model'];
 
-function canvasTex(w, h, draw) {
+// stable: true → tuval yazılımsal çizilir (bkz. core/text.js → context2d): etiket ve ekran yazıları sayfa
+// yüklemeleri arasında da aynı pikselleri verir (issue #10). promo() bunu her ürün için ister.
+function canvasTex(w, h, draw, stable = false) {
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
-  draw(c.getContext('2d'), w, h);
+  draw(context2d(c, stable), w, h);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
@@ -23,7 +25,7 @@ function canvasTex(w, h, draw) {
 }
 
 /** Silindire sarılan etiket: marka adı iki kez (ön ve arka), alt yazı, şerit. */
-function wrapLabel({ color, accent, ink = '#ffffff', label = 'BRAND', sub = '' }) {
+function wrapLabel({ color, accent, ink = '#ffffff', label = 'BRAND', sub = '', stable }) {
   return canvasTex(2048, 1024, (g, W, H) => {
     g.fillStyle = color; g.fillRect(0, 0, W, H);
     g.fillStyle = accent; g.fillRect(0, H * 0.74, W, H * 0.05);
@@ -39,10 +41,10 @@ function wrapLabel({ color, accent, ink = '#ffffff', label = 'BRAND', sub = '' }
       g.fillText(label, W * u, H * 0.44);
       if (sub) { g.font = '700 58px Inter, system-ui, sans-serif'; g.fillText(sub.toUpperCase(), W * u, H * 0.88); }
     }
-  });
+  }, stable);
 }
 
-function flatLabel({ color, accent, ink = '#ffffff', label = 'BRAND', sub = '' }) {
+function flatLabel({ color, accent, ink = '#ffffff', label = 'BRAND', sub = '', stable }) {
   return canvasTex(768, 1240, (g, W, H) => {
     g.fillStyle = color; g.fillRect(0, 0, W, H);
     g.fillStyle = accent; g.beginPath(); g.arc(W / 2, H * 0.36, W * 0.3, 0, 7); g.fill();
@@ -52,11 +54,11 @@ function flatLabel({ color, accent, ink = '#ffffff', label = 'BRAND', sub = '' }
     if (w > W * 0.82) { px *= (W * 0.82) / w; g.font = `900 ${px}px Inter, system-ui, sans-serif`; }
     g.fillText(label, W / 2, H * 0.7);
     if (sub) { g.font = '700 44px Inter, system-ui, sans-serif'; g.fillText(sub.toUpperCase(), W / 2, H * 0.82); }
-  });
+  }, stable);
 }
 
 /** Telefon ekranı: basit ama gerçekçi bir uygulama arayüzü çizer. screen: { title, value, items: [..], chart } */
-function phoneScreen(s, accent) {
+function phoneScreen(s, accent, stable) {
   return canvasTex(720, 1520, (g, W, H) => {
     g.clearRect(0, 0, W, H);
     g.fillStyle = s.bg ?? '#0f1226'; g.beginPath(); g.roundRect(0, 0, W, H, 86); g.fill();
@@ -86,7 +88,7 @@ function phoneScreen(s, accent) {
     g.fillStyle = '#000000'; g.beginPath(); g.roundRect(W / 2 - 110, 34, 220, 58, 29); g.fill();
     g.fillStyle = 'rgba(255,255,255,0.5)'; g.beginPath(); g.roundRect(W / 2 - 130, H - 42, 260, 12, 6); g.fill();
     g.restore();
-  });
+  }, stable);
 }
 
 // Telefon ekranının çentiği ve alt çizgisi: görsel ve video ekranlarının üstüne çizilir.
@@ -96,8 +98,8 @@ function phoneChrome(g, W, H) {
 }
 
 /** Köşeleri yuvarlatılmış maske (alphaMap): video dokusunun kendi alfası olmadığı için köşeleri bu keser. */
-function roundMask(W, H, r) {
-  const t = canvasTex(W, H, (g) => { g.fillStyle = '#000000'; g.fillRect(0, 0, W, H); g.fillStyle = '#ffffff'; g.beginPath(); g.roundRect(0, 0, W, H, r); g.fill(); });
+function roundMask(W, H, r, stable) {
+  const t = canvasTex(W, H, (g) => { g.fillStyle = '#000000'; g.fillRect(0, 0, W, H); g.fillStyle = '#ffffff'; g.beginPath(); g.roundRect(0, 0, W, H, r); g.fill(); }, stable);
   t.colorSpace = THREE.NoColorSpace;
   return t;
 }
@@ -124,17 +126,17 @@ function alphaInfo(img) {
 }
 
 /** Görselin silueti tek renge boyanmış hâli (gölge ve ışıltı bundan bulanıklaştırılarak üretilir). */
-function silhouette(img, W, H, color) {
+function silhouette(img, W, H, color, stable) {
   const c = document.createElement('canvas');
   c.width = W; c.height = H;
-  const g = c.getContext('2d');
+  const g = context2d(c, stable);
   g.drawImage(img, 0, 0, W, H);
   g.globalCompositeOperation = 'source-in';
   g.fillStyle = color; g.fillRect(0, 0, W, H);
   return c;
 }
 
-export async function createProduct({ kind = 'can', color = '#ff7a1a', accent = '#ffd23f', ink, label = 'BRAND', sub = '', screens = [], url, fps = 30, loop = true, cutout, shadow, glow } = {}) {
+export async function createProduct({ kind = 'can', color = '#ff7a1a', accent = '#ffd23f', ink, label = 'BRAND', sub = '', screens = [], url, fps = 30, loop = true, cutout, shadow, glow, stable = false } = {}) {
   const root = new THREE.Group();
   const mesh = (geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); root.add(m); return m; };
   const metal = new THREE.MeshPhysicalMaterial({ color: '#d9dde6', metalness: 1, roughness: 0.22 });
@@ -142,7 +144,7 @@ export async function createProduct({ kind = 'can', color = '#ff7a1a', accent = 
   const clips = []; // { clip, screen? }: screen verilmişse yalnızca o telefon ekranı görünürken aranır
 
   if (kind === 'can') {
-    const map = wrapLabel({ color, accent, ink, label, sub });
+    const map = wrapLabel({ color, accent, ink, label, sub, stable });
     mesh(new THREE.CylinderGeometry(0.27, 0.27, 0.86, 72, 1, true), new THREE.MeshPhysicalMaterial({ map, metalness: 0.75, roughness: 0.3, clearcoat: 0.6, clearcoatRoughness: 0.2 }));
     for (const s of [-1, 1]) {
       mesh(new THREE.CylinderGeometry(s > 0 ? 0.235 : 0.25, s > 0 ? 0.27 : 0.27, 0.05, 72), metal, 0, s * 0.455, 0).scale.y = s;
@@ -154,10 +156,10 @@ export async function createProduct({ kind = 'can', color = '#ff7a1a', accent = 
     const pts = [[0, -0.5], [0.2, -0.5], [0.225, -0.47], [0.225, 0.1], [0.21, 0.18], [0.1, 0.29], [0.09, 0.4], [0, 0.4]].map(([x, y]) => new THREE.Vector2(x, y));
     mesh(new THREE.LatheGeometry(new THREE.SplineCurve(pts).getPoints(60), 72), new THREE.MeshPhysicalMaterial({ color, roughness: 0.18, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.08 }));
     mesh(new THREE.CylinderGeometry(0.105, 0.105, 0.13, 48), new THREE.MeshPhysicalMaterial({ color: accent, metalness: 0.9, roughness: 0.25 }), 0, 0.435, 0);
-    mesh(new THREE.CylinderGeometry(0.229, 0.229, 0.36, 72, 1, true), new THREE.MeshPhysicalMaterial({ map: wrapLabel({ color: '#fbf7ef', accent, ink: ink ?? '#22203a', label, sub }), roughness: 0.6 }), 0, -0.17, 0);
+    mesh(new THREE.CylinderGeometry(0.229, 0.229, 0.36, 72, 1, true), new THREE.MeshPhysicalMaterial({ map: wrapLabel({ color: '#fbf7ef', accent, ink: ink ?? '#22203a', label, sub, stable }), roughness: 0.6 }), 0, -0.17, 0);
   } else if (kind === 'box') {
     mesh(new RoundedBoxGeometry(0.62, 1, 0.3, 5, 0.03), new THREE.MeshPhysicalMaterial({ color, roughness: 0.45, clearcoat: 0.4 }));
-    const mat = new THREE.MeshPhysicalMaterial({ map: flatLabel({ color, accent, ink, label, sub }), roughness: 0.45, clearcoat: 0.4 });
+    const mat = new THREE.MeshPhysicalMaterial({ map: flatLabel({ color, accent, ink, label, sub, stable }), roughness: 0.45, clearcoat: 0.4 });
     mesh(new THREE.PlaneGeometry(0.6, 0.97), mat, 0, 0, 0.1512);
     mesh(new THREE.PlaneGeometry(0.6, 0.97), mat, 0, 0, -0.1512).rotation.y = Math.PI;
   } else if (kind === 'phone') {
@@ -170,7 +172,7 @@ export async function createProduct({ kind = 'can', color = '#ff7a1a', accent = 
     for (const [i, s] of list.entries()) {
       if (s.video) {
         const clip = await loadClip(s.video, { fps, loop: s.loop ?? true });
-        mask ??= roundMask(360, 760, 43);
+        mask ??= roundMask(360, 760, 43, stable);
         clips.push({ clip, screen: i, start: s.start ?? 0 });
         mats.push(new THREE.MeshBasicMaterial({ map: cover(clip.texture, clip.aspect, SW / SH), alphaMap: mask, transparent: true, toneMapped: false }));
       } else if (s.image) {
@@ -182,13 +184,13 @@ export async function createProduct({ kind = 'can', color = '#ff7a1a', accent = 
           g.drawImage(img, (W - w) / 2, (H - h) / 2, w, h);
           if (s.chrome !== false) phoneChrome(g, W, H);
           g.restore();
-        });
+        }, stable);
         mats.push(new THREE.MeshBasicMaterial({ map, transparent: true, toneMapped: false }));
-      } else mats.push(new THREE.MeshBasicMaterial({ map: phoneScreen(s, accent), transparent: true, toneMapped: false }));
+      } else mats.push(new THREE.MeshBasicMaterial({ map: phoneScreen(s, accent, stable), transparent: true, toneMapped: false }));
     }
     const screen = mesh(new THREE.PlaneGeometry(SW, SH), mats[0], 0, 0, 0.0262);
     // Video ekranında çentik ayrı bir katmandır (video dokusuna çizilemez).
-    const chrome = clips.length ? mesh(new THREE.PlaneGeometry(SW, SH), new THREE.MeshBasicMaterial({ map: canvasTex(720, 1520, (g, W, H) => { g.clearRect(0, 0, W, H); phoneChrome(g, W, H); }), transparent: true, toneMapped: false }), 0, 0, 0.0268) : null;
+    const chrome = clips.length ? mesh(new THREE.PlaneGeometry(SW, SH), new THREE.MeshBasicMaterial({ map: canvasTex(720, 1520, (g, W, H) => { g.clearRect(0, 0, W, H); phoneChrome(g, W, H); }, stable), transparent: true, toneMapped: false }), 0, 0, 0.0268) : null;
     if (chrome) chrome.renderOrder = 1;
     setScreen = (i) => { const k = Math.max(0, Math.min(mats.length - 1, i)); screen.material = mats[k]; if (chrome) chrome.visible = !!list[k].video && list[k].chrome !== false; };
     setScreen(0);
@@ -205,11 +207,11 @@ export async function createProduct({ kind = 'can', color = '#ff7a1a', accent = 
       const [bx0, by0, bx1, by1] = info.box, cw = (bx1 - bx0) * w, ch = (by1 - by0) * h, k = 1 / Math.max(ch, cw * 0.8);
       const cx = ((bx0 + bx1) / 2 - 0.5) * w, cy = (0.5 - (by0 + by1) / 2) * h; // dolu kısmın merkezi (görsel merkezine göre)
       const W = Math.round(1024 * Math.min(1, ar)), H = Math.round(1024 * Math.min(1, 1 / ar));
-      const sprite = mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: canvasTex(W, H, (g) => g.drawImage(img, 0, 0, W, H)), transparent: true, depthWrite: false, toneMapped: false }), -cx, -cy, 0);
+      const sprite = mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: canvasTex(W, H, (g) => g.drawImage(img, 0, 0, W, H), stable), transparent: true, depthWrite: false, toneMapped: false }), -cx, -cy, 0);
       sprite.renderOrder = 2;
       if (glow) {
         // Işıltı: siluetin bulanık, vurgu renginde bir kopyası, nesnenin hemen arkasında.
-        const P = 0.16, map = canvasTex(512, Math.round(512 / ar), (g, GW, GH) => { const sil = silhouette(img, GW, GH, typeof glow === 'string' ? glow : accent); g.filter = `blur(${Math.round(GW * 0.035)}px)`; for (let n = 0; n < 2; n++) g.drawImage(sil, GW * P, GH * P, GW * (1 - 2 * P), GH * (1 - 2 * P)); });
+        const P = 0.16, map = canvasTex(512, Math.round(512 / ar), (g, GW, GH) => { const sil = silhouette(img, GW, GH, typeof glow === 'string' ? glow : accent, stable); g.filter = `blur(${Math.round(GW * 0.035)}px)`; for (let n = 0; n < 2; n++) g.drawImage(sil, GW * P, GH * P, GW * (1 - 2 * P), GH * (1 - 2 * P)); }, stable);
         const m = mesh(new THREE.PlaneGeometry(w / (1 - 2 * P), h / (1 - 2 * P)), new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, toneMapped: false, opacity: 0.85 }), -cx, -cy, -0.03);
         m.renderOrder = 1;
       }
@@ -217,7 +219,7 @@ export async function createProduct({ kind = 'can', color = '#ff7a1a', accent = 
       if (shadow !== false) {
         // Zemin gölgesi: siluet dikeyde ezilip bulanıklaştırılır (nesnenin biçimini taşır) + geniş, yumuşak bir elips.
         ground = new THREE.Group();
-        const GW = 512, GH = 192, sw = cw * 1.7, sh = sw * (GH / GW), sil = silhouette(img, 256, Math.round(256 / ar), '#000000');
+        const GW = 512, GH = 192, sw = cw * 1.7, sh = sw * (GH / GW), sil = silhouette(img, 256, Math.round(256 / ar), '#000000', stable);
         const map = canvasTex(GW, GH, (g) => {
           const rg = g.createRadialGradient(GW / 2, GH / 2, 0, GW / 2, GH / 2, GW / 2);
           rg.addColorStop(0, 'rgba(0,0,0,0.5)'); rg.addColorStop(0.45, 'rgba(0,0,0,0.2)'); rg.addColorStop(1, 'rgba(0,0,0,0)');
@@ -228,7 +230,7 @@ export async function createProduct({ kind = 'can', color = '#ff7a1a', accent = 
           g.globalAlpha = 0.75;
           g.translate(GW / 2, GH * 0.4); g.scale(1, -1);
           g.drawImage(sil, sx, sy, sW, sH, -dw / 2, -dh, dw, dh);
-        });
+        }, stable);
         const m = new THREE.Mesh(new THREE.PlaneGeometry(sw, sh), new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, toneMapped: false }));
         const base = typeof shadow === 'number' ? shadow : 0.7;
         m.position.set(0, (-ch / 2 - sh * 0.04) * k, -0.02);
@@ -240,7 +242,7 @@ export async function createProduct({ kind = 'can', color = '#ff7a1a', accent = 
         setLift(0);
       }
     } else {
-      const map = canvasTex(Math.round(1024 * Math.min(1, ar)), Math.round(1024 * Math.min(1, 1 / ar)), (g, W, H) => { g.beginPath(); g.roundRect(0, 0, W, H, Math.min(W, H) * 0.045); g.clip(); g.drawImage(img, 0, 0, W, H); });
+      const map = canvasTex(Math.round(1024 * Math.min(1, ar)), Math.round(1024 * Math.min(1, 1 / ar)), (g, W, H) => { g.beginPath(); g.roundRect(0, 0, W, H, Math.min(W, H) * 0.045); g.clip(); g.drawImage(img, 0, 0, W, H); }, stable);
       mesh(new RoundedBoxGeometry(w, h, 0.03, 4, 0.014), new THREE.MeshPhysicalMaterial({ color: '#f4f1ea', roughness: 0.5 }));
       mesh(new THREE.PlaneGeometry(w * 0.985, h * 0.985), new THREE.MeshPhysicalMaterial({ map, transparent: true, roughness: 0.35, clearcoat: 0.5 }), 0, 0, 0.0156);
       root.scale.setScalar(1 / Math.max(h, w * 0.8));
@@ -252,7 +254,7 @@ export async function createProduct({ kind = 'can', color = '#ff7a1a', accent = 
     clips.push({ clip, start: 0 });
     mesh(new RoundedBoxGeometry(w, h, 0.03, 4, 0.014), new THREE.MeshPhysicalMaterial({ color: '#f4f1ea', roughness: 0.5 }));
     const MW = Math.round(512 * Math.min(1, ar)), MH = Math.round(512 * Math.min(1, 1 / ar));
-    mesh(new THREE.PlaneGeometry(w * 0.985, h * 0.985), new THREE.MeshBasicMaterial({ map: clip.texture, alphaMap: roundMask(MW, MH, Math.min(MW, MH) * 0.045), transparent: true, toneMapped: false }), 0, 0, 0.0156);
+    mesh(new THREE.PlaneGeometry(w * 0.985, h * 0.985), new THREE.MeshBasicMaterial({ map: clip.texture, alphaMap: roundMask(MW, MH, Math.min(MW, MH) * 0.045, stable), transparent: true, toneMapped: false }), 0, 0, 0.0156);
     root.scale.setScalar(1 / Math.max(h, w * 0.8));
   } else if (kind === 'model') {
     // Kendi ürününüz: bir glTF/GLB dosyası. Kutusu ölçülüp 1 birim yüksekliğe getirilir.

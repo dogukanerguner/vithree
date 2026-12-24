@@ -36,7 +36,7 @@ character keeps its identity across scenes while its colours and fabric follow e
 Fields you write win over the seed. The parts are also available one by one: `ears` (`none` `bolts` `bunny`
 `bear` `human` `cat` `horns` `round` `floppy`), `tail` (`ball` `stub` `long` `fluffy`, and `curl` on animals), `nose` (`button` `big`
 `triangle`), `topper` (`antenna` `twin` `sprout` `tuft`), `body` (`capsule` `box`), `belly` (a light chest patch),
-`accessories` (`glasses` `scarf` `bowtie` `backpack` `collar`), plus `hair`, `hat` and `skin`; `none` removes ears, a
+`accessories` (`glasses` `scarf` `bowtie` `backpack` `bow` `headphones`; animals also `collar`), plus `hair`, `hat` and `skin`; `none` removes ears, a
 tail, a nose or a topper. `"design": { "seed": "x", "people": false }`
 keeps the stock builds.
 

@@ -6,13 +6,19 @@ import { createCharacter, createSet, design, ANIMAL_SPECIES } from 'vithree/kit'
 
 const W = 1920, H = 1080, COLS = 8, ROWS = 3, KINDS = ['creature', 'kid', 'robot', 'critter', 'blob', 'bird', 'creature', 'kid'];
 
+// Fon rengi: stüdyonun `backdrop` ayarı yalnız göğü ve sisi boyar. Bu katalogda kamera yukarıdan bakar ve kadrajı zemin
+// doldurur; bu yüzden zemin de aynı renge çekilir (yoksa her sayfa stüdyonun turuncusunda kalır). Stüdyo ışığı zemini
+// yaklaşık 1,33 kat aydınlatır: renk o kadar kısılır ki ekrandaki ton istenen renk olsun, açık fonlar beyaza yanmasın.
+const hex = (c) => `#${c.getHexString()}`;
+const backdrop = (c) => { const g = hex(new THREE.Color(c).multiplyScalar(0.75)); return { preset: 'studio', backdrop: c, ground: [g, g, g], hemi: ['#ffffff', hex(new THREE.Color(c).lerp(new THREE.Color('#ffffff'), 0.4)), 1.6] }; };
+
 export const castSheet = defineComposition({
   id: 'cast-sheet', width: W, height: H, fps: 1, durationInFrames: 5,
   async setup({ renderer }) {
     renderer.shadowMap.enabled = true;
     const pages = [];
     for (let k = 0; k < 4; k++) {
-      const set = createSet({ preset: 'studio', backdrop: ['#f4efe6', '#1d2238', '#ffe2c4', '#dff1ea'][k] }, { aspect: W / H });
+      const set = createSet(backdrop(['#f4efe6', '#1d2238', '#ffe2c4', '#dff1ea'][k]), { aspect: W / H });
       set.scene.fog = null;
       const chars = [];
       for (let j = 0; j < ROWS; j++) for (let i = 0; i < COLS; i++) {
@@ -29,7 +35,7 @@ export const castSheet = defineComposition({
     }
     {
       // Hayvan sayfası: köpek, kedi, her kalıptan bir tohumlu hayvan ve dört serbest tohum.
-      const set = createSet({ preset: 'studio', backdrop: '#e9f1df' }, { aspect: W / H });
+      const set = createSet(backdrop('#e9f1df'), { aspect: W / H });
       set.scene.fog = null;
       const specs = [{ kind: 'dog' }, { kind: 'cat' }, ...ANIMAL_SPECIES.map((species, i) => ({ kind: 'animal', species, seed: i + 1 })), { kind: 'dog', seed: 3 }, { kind: 'cat', seed: 2 }, { kind: 'animal', seed: 11 }, { kind: 'animal', seed: 29 }];
       const chars = specs.map((spec, n) => {

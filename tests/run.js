@@ -65,6 +65,9 @@ check('promo: şablon blokları üretir', pr.types, ['hero', 'feature', 'feature
 check('promo: bloklar vuruşa oturur ve art arda dizilir', [pr.onBeat, pr.contiguous], [true, true]);
 check('promo: aynı içerik her formatta aynı sürede', [pr.sizes, pr.sameTiming], [[[1920, 1080], [1080, 1920]], true]);
 check('promo: bilinmeyen şablon açık hata verir', pr.err, 'Promo: unknown template "nope"');
+check('promo: bilinmeyen müzik tarzı bilinenleri sayarak hata verir', pr.vocab.slice(0, 2), Array(2).fill('Promo: unknown music style "jazz" (known: playful, gentle, upbeat, sad, tense; or false for silence, or { "file": "<track in films/music/>" })'));
+check('promo: eksik müzik dosyası, bilinmeyen şekil ailesi, yüzey ve format hata verir', pr.vocab.slice(2).map((m) => m.slice(0, 34)), ['Promo: films/music/no-such-track.m', 'Promo: unknown shape family "cubes', 'Promo: unknown shape finish "chrom', 'Promo: unknown format "tall" (know']);
+check('promo: bilinen değerler ve tohum olarak yazı karakteri kabul edilir', pr.fine, ['', '', '', '', '', '']);
 const ids = await page.evaluate(async () => Object.keys((await import('/src/compositions/index.js')).compositions));
 check('promo: şablonlar ve format türevleri kayıtlı', ['product-launch', 'product-launch-reel', 'product-launch-square', 'reel', 'app-promo', 'sale', 'testimonial', 'event', 'event-wide'].every((i) => ids.includes(i)), true);
 
@@ -82,6 +85,7 @@ check('yazı: ad ve tohum çözülür, bütün yazı karakterleri yüklenir', pt
 check('promo: design tohumu kararlı; renk, şekil ailesi ve film üretir', pt.promoDesign, [true, 2, true, true]);
 check('promo: countdown, before-after ve logo-sting blokları ve hataları', pt.templates, ['countdown,hero,cta', 3, 'compare,cta', 'logo', true, 'Promo, scene 1: "count" must b', 'Promo, scene 1: compare needs ']);
 check('reklam: carousel ve feature-tour sahneleri; tek sayfalı carousel ve bilinmeyen marka hata verir; marka kiti yüklenir', pt.ads, ['slide,slide,cta', 'step,step,step,cta', 'Promo: carousel needs "i', 'Promo: brand kit "nope" ', true]);
+check('karakter: bilinmeyen aksesuar ve şapka hata verir; oyuncu taşınamaz; yiyecek yenir', pt.extras, ['Character: unknown accessory', 'Character: unknown hat "fez"', 'Screenplay, step 1: a cannot', true]);
 check('senaryo: eksik hug/throw, bilinmeyen ifade ve çekim türü adımıyla bildirilir', pt.guards, ['Screenplay, step 1: hug need', 'Screenplay, step 1: throw ne', 'Screenplay, step 1: unknown ', 'Screenplay, step 1: unknown ']);
 check('hikâye: anlatım, kart, üç havlama; bilinmeyen sahne müziği ve efekt hata verir', pt.story, [1, true, 1, 3, true, 'Screenplay, step 1: un']);
 check('hayvan: tohum kararlı, köpek kediden uzun, tasarım postu değiştirmez, bilinmeyen tür hata verir', pt.quad, [true, true, true, true, 'Character: unknown species']);
@@ -101,7 +105,8 @@ await page2.goto(`http://127.0.0.1:${server.httpServer.address().port}/render.ht
 const remount = await page2.evaluate(async () => {
   const { compositions } = await import('/src/compositions/index.js');
   const { mount } = await import('/src/core/index.js');
-  const films = [['first-hello', [150, 300]], ['beach-day', [120, 500]], ['fetch', [250]]];
+  // countdown: yazısı en yoğun reklam (dev rakamlar, başlık, düğme, kutu etiketi).
+  const films = [['first-hello', [150, 300]], ['beach-day', [120, 500]], ['fetch', [250]], ['countdown', [45, 140, 250]]];
   const shots = async () => {
     const out = [];
     for (const [id, frames] of films) {
@@ -118,6 +123,17 @@ const remount = await page2.evaluate(async () => {
 });
 await page2.close();
 check('film: aynı sayfada yeniden kurulum aynı pikselleri verir', remount, []);
+
+// Reklam yazıları sayfa yüklemeleri arasında da aynı olmalı (issue #10): GPU hızlandırmalı 2B tuvalde yazı kenarları
+// yüklemeden yüklemeye ±1 oynuyordu; promo() yazılarını yazılımsal çizer. Her tur taze bir sayfadır.
+const loads = [];
+for (let n = 0; n < 4; n++) {
+  const p = await browser.newPage();
+  await p.goto(`http://127.0.0.1:${server.httpServer.address().port}/render.html?comp=countdown&scale=0.5`);
+  loads.push(await p.evaluate(async () => { await window.__vithree.ready; return [await window.__vithree.still(45), await window.__vithree.still(140), await window.__vithree.still(250)]; }));
+  await p.close();
+}
+check('reklam: aynı kare her sayfa yüklemesinde aynı pikselleri verir', [45, 140, 250].filter((_, i) => loads.some((l) => l[i] !== loads[0][i])), []);
 
 // Ses de saf olmalı: aynı grafik iki kez render edildiğinde örnekler bit bit aynı çıkar (sıralı toplama, bkz. core/audio.js).
 const audioSame = await page.evaluate(async () => {

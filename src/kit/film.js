@@ -17,8 +17,8 @@ import interBold from '@fontsource/inter/files/inter-latin-700-normal.woff?url';
 import * as THREE from 'three';
 import { defineComposition, Stage, restyle, loadFont, createOverlay, Subtitles, textLetters, textPlane, speech, recorded, loadAudio, spring, clamp, lerp, smoothstep, Easing, hash1 } from 'vithree';
 import { createCharacter, CHARACTER_KINDS, QUAD_KINDS, animalSpecies } from './character.js';
-import { createProp, PROP_KINDS } from './props.js';
-import { createModelActor } from './modelactor.js';
+import { createProp, PROP_KINDS, FOOD_KINDS } from './props.js';
+import { createModelActor, MODEL_PRESETS } from './modelactor.js';
 import { createSet } from './sets.js';
 import { LOOKS, LOOK_NAMES } from './looks.js';
 import { createBand, autoScore, MUSIC_STYLES } from './sound.js';
@@ -71,8 +71,12 @@ const CARD_KEYS = ['title', 'sub', 'color', 'ink', 'for'];
 // Eylemin yüze verdiği ruh hali (eylem sürerken). `fall` kendi içinde değişir: bkz. moodAt.
 const ACT_MOOD = { cheer: 'happy', surprise: 'wow', sad: 'sad', hug: 'happy', clap: 'happy', laugh: 'happy', dance: 'happy', purr: 'happy', growl: 'angry' };
 const MOOD_EASE = 0.25; // ruh hali geçişinin süresi (sn)
-const ACTIONS = new Set(['say', 'walk', 'run', 'look', 'mood', 'jump', 'hop', 'wave', 'nod', 'shake', 'bow', 'spin', 'cheer', 'surprise', 'sad', 'dance', 'emote', 'show', 'hide', 'hold', 'give', 'drop', 'throw', 'sit', 'stand', 'point', 'hug', 'sleep', 'pause', 'clap', 'laugh', 'think', 'shrug', 'fall', 'shiver', 'facepalm', 'eat', 'sound', 'bark', 'meow', 'purr', 'growl', 'moo', 'oink', 'squeak', 'baa', 'chirp']);
+const ACTIONS = new Set(['say', 'walk', 'run', 'look', 'mood', 'jump', 'hop', 'wave', 'nod', 'shake', 'bow', 'spin', 'cheer', 'surprise', 'sad', 'dance', 'emote', 'show', 'hide', 'hold', 'carry', 'give', 'drop', 'throw', 'sit', 'stand', 'point', 'hug', 'sleep', 'pause', 'clap', 'laugh', 'think', 'shrug', 'fall', 'shiver', 'facepalm', 'eat', 'sound', 'bark', 'meow', 'purr', 'growl', 'moo', 'oink', 'squeak', 'baa', 'chirp']);
 const DUR = { clap: 1.3, laugh: 1.6, think: 1.8, shrug: 1.1, fall: 2.4, shiver: 1.6, facepalm: 1.5, point: 1.3, hug: 1.9, sleep: 2.6, catch: 0.5, jump: 0.85, hop: 0.45, wave: 1.4, nod: 0.9, shake: 1.0, spin: 0.9, cheer: 1.5, emote: 1.3, surprise: 1.0, dance: 2.4, sad: 1.6, bow: 1.2, look: 0, mood: 0, face: 0, hide: 0, show: 0, pause: 0.5, eat: 2.4 };
+// Dört ayaklılar eşyayı nerede taşır: ağızda ya da sırtta (eşya hayvana sığacak kadar küçülür; elle yazılan `scale` kazanır).
+const CARRY_MODE = { ball: 'mouth', gift: 'back', apple: 'mouth', carrot: 'mouth', bone: 'mouth', fish: 'mouth', cake: 'back', cup: 'back' };
+const FOOD_BITE = { apple: 0.19, carrot: 0.1, bone: 0.1, fish: 0.13, cake: 0.36, cup: 0.4 }; // yiyeceğin ağza gelen noktasının yüksekliği: yerken yüzü kapatmaz
+const modelSits = (c) => !!{ ...MODEL_PRESETS[c.model ?? 'robot']?.clips, ...c.clips }.sit; // modelin oturma klibi var mı
 const MOOD_NAMES = ['normal', 'happy', 'sad', 'wow', 'angry'];
 const INSTANT = new Set(['look', 'mood', 'face', 'hide', 'show']);
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -103,7 +107,7 @@ export function compileScript(spec) {
   names.forEach((n, i) => {
     const c = spec.cast[n];
     if (c.kind != null && c.kind !== 'model' && !PROP_KINDS.includes(c.kind) && !CHARACTER_KINDS.includes(c.kind)) throw new Error(`Screenplay: unknown kind "${c.kind}" for ${n} (known: ${[...CHARACTER_KINDS, 'model', ...PROP_KINDS].join(', ')})`);
-    A[n] = { name: n, spec: c, seed: i * 1.7 + 0.3, start: c.at ?? [i * 1.5 - (names.length - 1) * 0.75, 0], moves: [], faces: [], moods: [[0, c.mood ?? 'normal']], acts: [], lines: [], vis: [[0, c.hidden ? 0 : 1]], pos: null, isProp: PROP_KINDS.includes(c.kind), attach: [], holds: [], sits: [] };
+    A[n] = { name: n, spec: c, seed: i * 1.7 + 0.3, start: c.at ?? [i * 1.5 - (names.length - 1) * 0.75, 0], moves: [], faces: [], moods: [[0, c.mood ?? 'normal']], acts: [], lines: [], vis: [[0, c.hidden ? 0 : 1]], pos: null, isProp: PROP_KINDS.includes(c.kind), attach: [], holds: [], sits: [], bites: [], eaten: 0 };
     A[n].pos = [...A[n].start];
     if (c.facing != null) A[n].faces.push({ t: 0, kind: 'angle', value: c.facing, body: 1 });
   });
@@ -159,7 +163,7 @@ export function compileScript(spec) {
       const [type, arg] = Array.isArray(raw) ? raw : [raw, undefined];
       if (!ACTIONS.has(type)) fail(si, `unknown action "${type}" for ${n} (known: ${[...ACTIONS].join(', ')})`);
       const addr = type === 'say' && arg?.to != null ? arg.to : null; // say'in muhatabı: oyuncu adı ya da 'camera'
-      for (const ref of [type === 'hold' || type === 'drop' ? arg : null, arg?.prop, arg?.to && !Array.isArray(arg.to) && addr !== 'camera' ? arg.to : null, type === 'hug' ? arg : null]) if (ref != null && !A[ref]) fail(si, `"${ref}" is not in the cast`);
+      for (const ref of [type === 'hold' || type === 'carry' || type === 'drop' ? arg : null, arg?.prop, arg?.to && !Array.isArray(arg.to) && addr !== 'camera' ? arg.to : null, type === 'hug' ? arg : null]) if (ref != null && !A[ref]) fail(si, `"${ref}" is not in the cast`);
       if (type === 'hug' && typeof arg !== 'string') fail(si, `hug needs who to hug: ["hug", "<name>"]`);
       if (type === 'throw' && (typeof arg?.to !== 'string' || typeof arg?.prop !== 'string')) fail(si, 'throw needs { prop: "<prop name>", to: "<who catches it>" }');
       if (type === 'mood' && A[n].spec.kind !== 'model' && !MOOD_NAMES.includes(arg)) fail(si, `unknown mood "${arg}" for ${n} (known: ${MOOD_NAMES.join(', ')})`);
@@ -189,7 +193,12 @@ export function compileScript(spec) {
       } else if (type === 'look') { a.faces.push({ t, ...faceEvent(arg) }); looks.push({ who: n, t, step: si, to: lookTarget(arg) }); }
       else if (type === 'mood') a.moods.push([t, arg]);
       else if (type === 'hide' || type === 'show') a.vis.push([t, type === 'show' ? 1 : 0]);
-      else if (type === 'hold' && A[arg]) { A[arg].attach.push({ t, to: n }); a.holds.push([t, arg]); sfx.push({ t, type: 'pop' }); dur = Math.max(dur, 0.5); }
+      else if (type === 'hold' || type === 'carry') {
+        // hold: eşya öne uzatılmış ellerde durur. carry: iki kolla gövdeye yaslanır, yürürken kollar sallanmaz (dört ayaklılarda ikisi de aynıdır).
+        if (typeof arg !== 'string') fail(si, `${type} needs the name of a prop: ["${type}", "<prop name>"]`);
+        if (!A[arg].isProp) fail(si, `${n} cannot ${type} "${arg}": it is not a prop (props: ${names.filter((m) => A[m].isProp).join(', ') || 'none in the cast'})`);
+        A[arg].attach.push({ t, to: n, carry: type === 'carry' }); a.holds.push([t, arg, type]); sfx.push({ t, type: 'pop' }); dur = Math.max(dur, 0.5);
+      }
       else if (type === 'drop' && A[arg]) {
         // Yana ve biraz öne bırakılır: kamerayla oyuncunun arasına girmesin.
         const yaw = lastAngle(a), side = a.pos[0] > 0 ? -1 : 1, at = [a.pos[0] + Math.sin(yaw) * 0.35 + Math.cos(yaw) * 0.85 * side, a.pos[1] + Math.cos(yaw) * 0.35 - Math.sin(yaw) * 0.85 * side];
@@ -230,7 +239,10 @@ export function compileScript(spec) {
         const o = typeof arg === 'object' && arg ? arg : {}, len = o.for ?? DUR.eat, held = a.holds.at(-1)?.[1] ?? null;
         if (o.finish && !held) fail(si, `${n} holds nothing to finish; drop "finish" or add a hold first`);
         a.acts.push({ t0: t, t1: t + len, type: 'eat', arg: { held: !!held } });
-        for (let k = 0; t + 0.35 + k / CHEW < t + len - 0.3; k++) sfx.push({ t: t + 0.35 + k / CHEW, type: 'munch' });
+        let bites = 0;
+        for (let k = 0; t + 0.35 + k / CHEW < t + len - 0.3; k++) { sfx.push({ t: t + 0.35 + k / CHEW, type: 'munch' }); bites++; }
+        // Isırıklar: elde yiyecek varsa her çiğneme sesinde biraz eksilir (finish: tamamı; yoksa üçte biri kadar). Zamanın kapalı fonksiyonu.
+        if (held && FOOD_KINDS.includes(A[held].spec.kind)) { const from = A[held].eaten, to = o.finish ? 1 : Math.min(0.84, from + 0.34); A[held].bites.push({ t0: t + 0.35, n: Math.max(1, bites), each: 1 / CHEW, from, to }); A[held].eaten = to; }
         if (o.finish) { A[held].vis.push([t + len - 0.2, 0]); a.holds.push([t + len - 0.2, null]); sfx.push({ t: t + len - 0.2, type: 'pop' }); }
         dur = Math.max(dur, len);
       }
@@ -494,12 +506,16 @@ export function poseOf(C, n, t, bpm, cam) {
   if (moodFrom) { p.face.from = moodFrom; p.face.k = moodK; }
   let sit = 0;
   for (const [st, v] of a.sits) if (t >= st) sit = lerp(sit, v, io((t - st) / 0.45));
-  if (sit > 0) { p.sit = sit; p.y -= (QUAD_KINDS.includes(a.spec.kind) ? 0 : a.spec.kind === 'blob' ? 0.16 : 0.3) * sit; p.walk.amount *= 1 - sit; }
-  let holding = null;
-  for (const [ht, h] of a.holds) if (t >= ht) holding = h;
-  if (holding && C.actors[holding].spec.kind === 'balloon') p.armL = 1.75; // balon yanda, kol havada
+  if (sit > 0) { p.sit = sit; p.y -= (QUAD_KINDS.includes(a.spec.kind) || (a.spec.kind === 'model' && !modelSits(a.spec)) ? 0 : a.spec.kind === 'blob' ? 0.16 : 0.3) * sit; p.walk.amount *= 1 - sit; }
+  let holding = null, holdT = 0, holdMode = null;
+  for (const [ht, h, hm] of a.holds) if (t >= ht) { holding = h; holdT = ht; holdMode = hm; }
+  const quadMe = QUAD_KINDS.includes(a.spec.kind), holdKind = holding ? C.actors[holding].spec.kind : null;
+  if (a.bites.length) { let e = 0; for (const b of a.bites) { if (t < b.t0) break; e = b.from + ((b.to - b.from) * Math.min(b.n, Math.floor((t - b.t0) / b.each) + 1)) / b.n; } p.eaten = e; }
+  if (holding && quadMe && CARRY_MODE[holdKind] === 'mouth') p.face.mouth = Math.max(p.face.mouth, 0.3 * io((t - holdT) / 0.3)); // ağzında taşır: çene aralanır
+  if (holding && holdMode === 'carry' && !quadMe && holdKind !== 'balloon' && !RAISED.has(holdKind)) { const k = io((t - holdT) / 0.35); p.swingL = p.swingR = -0.95 * k; p.armL = p.armR = 0.12 - 0.32 * k; p.lean -= 0.05 * k; p.armLock = k; } // kucakta: kollar eşyayı sarar
+  else if (holding && holdKind === 'balloon') p.armL = 1.75; // balon yanda, kol havada
   else if (holding && RAISED.has(C.actors[holding].spec.kind)) { p.swingL = -1.25; p.armL = 0.22; } // şemsiye ve tabela tek elde, yukarıda
-  else if (holding && !QUAD_KINDS.includes(a.spec.kind)) { p.swingL = p.swingR = -1.15; p.armL = p.armR = 0.3; } // dört ayaklılar ağzında taşır
+  else if (holding && !quadMe) { p.swingL = p.swingR = -1.15; p.armL = p.armR = 0.3; } // dört ayaklılar ağzında ya da sırtında taşır
 
   for (const act of a.acts) {
     if (t < act.t0 || t >= act.t1) continue;
@@ -594,15 +610,24 @@ export function poseOf(C, n, t, bpm, cam) {
     }
   }
   // Eşya: tutulduğu ele ya da bırakıldığı yere 0,35 sn'de süzülür.
+  let carried = null; // önceki olayda eşyayı taşıyan dört ayaklı (varsa)
   for (const e of a.attach) {
     if (t < e.t) break;
-    let tx, ty, tz;
+    let tx, ty, tz, by = null;
+    const at = { x: p.x, y: p.y, z: p.z };
     if (e.to) {
       const h = poseOf(C, e.to, t, bpm, cam), hs = C.actors[e.to].spec, sc = hs.scale ?? 1, reach = (hs.kind === 'blob' ? 0.6 : 0.68) * sc;
       tx = h.x + Math.sin(h.rotY) * reach; tz = h.z + Math.cos(h.rotY) * reach;
       ty = h.y + (hs.kind === 'blob' ? 0.42 : a.spec.kind === 'ball' ? 0.66 : 0.78) * sc;
-      if (h.act?.type === 'eat' && !QUAD_KINDS.includes(hs.kind)) { const hh = C.heights?.[e.to] ?? 2.2 * sc; ty = lerp(ty, h.y + hh * 0.56, h.act.env); tx = lerp(tx, h.x + Math.sin(h.rotY) * reach * 0.94, h.act.env); tz = lerp(tz, h.z + Math.cos(h.rotY) * reach * 0.94, h.act.env); } // yerken eşya ağza yaklaşır
-      if (QUAD_KINDS.includes(hs.kind)) { const hh = C.heights?.[e.to] ?? 1.4 * sc; tx = h.x + Math.sin(h.rotY) * hh * 0.8; tz = h.z + Math.cos(h.rotY) * hh * 0.8; ty = h.y + hh * 0.3; } // ağzın önünde
+      if (h.act?.type === 'eat' && !QUAD_KINDS.includes(hs.kind)) { const hh = C.heights?.[e.to] ?? 2.2 * sc; ty = lerp(ty, h.y + hh * (FOOD_BITE[a.spec.kind] ? 0.6 : 0.56) - (FOOD_BITE[a.spec.kind] ?? 0) * (a.spec.scale ?? 1), h.act.env); tx = lerp(tx, h.x + Math.sin(h.rotY) * reach * 0.94, h.act.env); tz = lerp(tz, h.z + Math.cos(h.rotY) * reach * 0.94, h.act.env); } // yerken eşya ağza yaklaşır
+      if (e.carry && !QUAD_KINDS.includes(hs.kind)) { // kucakta: gövdeye yakın, göbek hizasında; adımlarla birlikte sallanır
+        const r2 = (hs.kind === 'blob' ? 0.5 : 0.52) * sc, bob = Math.abs(Math.sin(h.walk?.phase ?? 0)) * 0.07 * (h.walk?.amount ?? 0);
+        tx = h.x + Math.sin(h.rotY) * r2; tz = h.z + Math.cos(h.rotY) * r2; ty = h.y + ((hs.kind === 'blob' ? 0.3 : hs.kind === 'bird' ? 0.42 : 0.6) + bob) * sc;
+      }
+      if (QUAD_KINDS.includes(hs.kind)) { // yaklaşık yer (ağzın önü); sahnede gerçek ağız ya da sırt noktası kullanılır (p.carry)
+        const hh = C.heights?.[e.to] ?? 1.4 * sc; tx = h.x + Math.sin(h.rotY) * hh * 0.8; tz = h.z + Math.cos(h.rotY) * hh * 0.8; ty = h.y + hh * 0.3;
+        if (CARRY_MODE[a.spec.kind]) by = { by: e.to, mode: CARRY_MODE[a.spec.kind] };
+      }
       if (a.spec.kind === 'balloon') { // sol elin ucunda, yüzü kapatmadan
         tx = h.x + Math.cos(h.rotY) * 0.98 * sc; tz = h.z - Math.sin(h.rotY) * 0.98 * sc; ty = h.y + 1.42 * sc;
       }
@@ -617,6 +642,8 @@ export function poseOf(C, n, t, bpm, cam) {
     } else { tx = e.at[0]; ty = 0; tz = e.at[1]; }
     const k = e.flight ? clamp((t - e.t) / e.flight) : io((t - e.t) / 0.35);
     p.x = lerp(p.x, tx, k); p.y = lerp(p.y, ty, k) + (e.arc ?? 0) * 4 * k * (1 - k); p.z = lerp(p.z, tz, k);
+    p.carry = by || carried ? { to: by, from: carried, at, end: { x: tx, y: ty, z: tz }, k, lift: (e.arc ?? 0) * 4 * k * (1 - k) } : null;
+    carried = by;
     if (e.flight && k < 1) p.walk = { phase: k * 9, amount: 0 };
     else if (e.to) p.walk = { phase: 0, amount: 0 };
   }
@@ -847,9 +874,27 @@ export function film(spec) {
         const extra = await spec.setup?.({ scene: set.scene, set, chars, renderer, screenplay: C, index });
         C.heights = heights; // bakışın baş eğimi için boylar
         // cam: bu çekimin o karedeki kamerası — kameraya konuşan oyuncu onu izler (geçişte her çekim kendi kamerasıyla çizilir).
+        // Dört ayaklının taşıdığı eşya: hayvanın o karedeki gerçek ağız ya da sırt noktasına oturur ve ona sığacak kadar küçülür
+        // (kadroda `scale` yazılıysa boyuna dokunulmaz). Bunun için önce taşıyanlar, sonra taşınan eşyalar uygulanır.
+        const hand = (n, ref) => {
+          const A = chars[ref.by].anchor?.(ref.mode);
+          if (!A) return null;
+          const pr = chars[n], fit = C.actors[n].spec.scale != null ? 1 : Math.min(1, A.size / pr.size), f = ref.mode === 'back' ? 0 : pr.size * fit * 0.16;
+          return { x: A.x + Math.sin(A.rotY) * f, y: A.y - (ref.mode === 'back' ? 0 : pr.grip * fit), z: A.z + Math.cos(A.rotY) * f, s: fit, rotY: A.rotY };
+        };
         const apply = (t, cam) => {
           set.update(t);
-          for (const n of C.names) chars[n].apply(poseOf(C, n, t, bpm, cam));
+          const late = [];
+          for (const n of C.names) { const p = poseOf(C, n, t, bpm, cam); if (p.carry) late.push([n, p]); else chars[n].apply(p); }
+          for (const [n, p] of late) {
+            const c = p.carry, a = c.from && hand(n, c.from), b = c.to && hand(n, c.to);
+            if (a || b) {
+              const P0 = a ?? { ...c.at, s: 1 }, P1 = b ?? { ...c.end, s: 1 };
+              p.x = lerp(P0.x, P1.x, c.k); p.y = lerp(P0.y, P1.y, c.k) + c.lift; p.z = lerp(P0.z, P1.z, c.k); p.scale = lerp(P0.s, P1.s, c.k);
+              if (b) p.rotY = b.rotY;
+            }
+            chars[n].apply(p);
+          }
           extra?.update?.(t);
         };
         C.shots.forEach((s, k) => {

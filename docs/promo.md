@@ -212,7 +212,8 @@ npm run tempo films/music/fizz-pop.mp3
 Paste the printed line into the promo. Every scene lasts a whole number of beats of that tempo, and `offset` is where
 in the track the video starts — add whole bars to it (4 × 60 / bpm seconds each) to skip an intro.
 `"music": "upbeat"` uses the built-in score instead (also `playful`, `gentle`, `sad`, `tense`; `{ style, bpm, level }` for
-more control; default `upbeat` at 118 BPM), and `false` is silence. `sfxLevel` (default 0.4) sets the volume of the
+more control; default `upbeat` at 118 BPM), and `false` is silence. A style that does not exist, or a `file` that is
+not in `films/music/`, is an error when the film is compiled. `sfxLevel` (default 0.4) sets the volume of the
 whooshes and pops between scenes, and `peak` (default 0.75) the level of the finished mix.
 
 ## Your own structure
@@ -258,3 +259,25 @@ compiling the film reports it with the list of known templates.
 `"design": "<any word or number>"` gives an ad its own palette, background pattern, typeface and floating-shape
 style, so two ads from the same template do not look alike. `brand.typeface` and `shapeStyle: { family, finish }`
 set those parts by hand. → [Designs](patterns.md#in-ads)
+
+An unknown `format`, `music` style, shape `family` or `finish`, or `brand.pattern` name is an error that lists the
+known ones. `brand.typeface` is the exception: a word that is not a typeface name is a seed that picks one.
+
+## Checking an ad
+
+```bash
+npm run info my-ad
+```
+
+```
+my-ad: 1920×1080 @ 30 fps · 298 frames · 9.93 s · 119.66 BPM
+
+  scene  time      frames       type        what
+  1        0.00 s  0–90         countdown   3 · 2 · 1  Get ready
+  2        3.01 s  91–180       hero        VOLT
+  3        6.02 s  181–297      cta         Out now
+```
+
+Take a still from the middle of each scene's frame range (`npm run still my-ad -- --frame 45,135,240 --out "out/my-ad-%d.png"`).
+`--json` prints the same as data (`promo.scenes`). All text in an ad is drawn with the software rasteriser, so a
+frame has the same pixels every time it is rendered on the same machine.

@@ -1,14 +1,19 @@
 // Sahne eşyaları. Karakterlerle aynı arayüz: createProp({ kind }) → { root, height, apply(pose) }.
-// Kadroya `kind: 'ball' | 'gift' | 'balloon'` ile eklenir; oyuncular 'hold', 'give', 'drop' ile kullanır.
+// Kadroya `kind: 'ball' | 'gift' | 'balloon'` ile eklenir; oyuncular 'hold', 'carry', 'give', 'drop' ile kullanır.
+// Yiyecekler (FOOD_KINDS) `eat` ile ısırık ısırık azalır: poz.eaten (0–1) kalan miktarı belirler, kareler arasında durum tutulmaz.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { toon, outline } from 'vithree';
 import { createPattern } from './patterns.js';
 
-export const PROP_KINDS = ['ball', 'gift', 'balloon', 'umbrella', 'sign'];
+export const PROP_KINDS = ['ball', 'gift', 'balloon', 'umbrella', 'sign', 'apple', 'carrot', 'bone', 'fish', 'cake', 'cup'];
+/** Yenebilen eşyalar: `eat` bunlardan ısırık alır. */
+export const FOOD_KINDS = ['apple', 'carrot', 'bone', 'fish', 'cake', 'cup'];
+const FOOD_COLORS = { apple: ['#e5383b', '#6ddc7a'], carrot: ['#ff8a3d', '#58b368'], bone: ['#f6f2ea', '#e3dccd'], fish: ['#5fb7e5', '#ffd23f'], cake: ['#ff9ec2', '#d8d2e6'], cup: ['#6f8cff', '#ff5d73'] };
 
-export function createProp({ kind = 'ball', color = '#ff5d73', accent = '#ffd23f', pattern, scale = 1, aspect = 16 / 9, text = '', ink } = {}) {
+export function createProp({ kind = 'ball', color, accent, pattern, scale = 1, aspect = 16 / 9, text = '', ink } = {}) {
   if (!PROP_KINDS.includes(kind)) throw new Error(`Unknown prop kind "${kind}" (known: ${PROP_KINDS.join(', ')})`);
+  color ??= FOOD_COLORS[kind]?.[0] ?? '#ff5d73'; accent ??= FOOD_COLORS[kind]?.[1] ?? '#ffd23f';
   const root = new THREE.Group(), body = new THREE.Group();
   root.add(body);
   root.scale.setScalar(scale);
@@ -21,7 +26,9 @@ export function createProp({ kind = 'ball', color = '#ff5d73', accent = '#ffd23f
     skin = (rx, ry) => toon('#ffffff', { map: pat.use(rx, ry * pat.aspect) });
   }
   const main = (rx = 2, ry = 1, extra) => (skin ? Object.assign(skin(rx, ry), extra) : toon(color, extra));
-  let height = 0.6, spinner = null;
+  // size: taşıyana sığdırmak için genişlik; grip: ağızda taşınırken tutulan noktanın (ortanın) yüksekliği.
+  let height = 0.6, spinner = null, size = 0.6, grip = 0.3, bite = null;
+  const cream = '#fff3d6';
   if (kind === 'ball') {
     spinner = new THREE.Group();
     spinner.position.y = 0.3;
@@ -38,6 +45,72 @@ export function createProp({ kind = 'ball', color = '#ff5d73', accent = '#ffd23f
     add(new THREE.BoxGeometry(0.61, 0.585, 0.12), toon(accent), 0, 0.285, 0).userData.noOutline = true;
     for (const s of [-1, 1]) { const b = add(new THREE.SphereGeometry(0.12, 16, 12), toon(accent), s * 0.11, 0.62, 0); b.scale.set(1, 0.6, 0.7); b.rotation.z = s * 0.5; }
     height = 0.75;
+  } else if (kind === 'apple') {
+    // Elma: her ısırıkta bir dilim eksilir (kapalı dilimler: içi görünür, kontur bozulmaz); sonunda koçan kalır.
+    const R = 0.21, N = 6, wedges = [], mSkin = main(2, 1), mFlesh = toon(cream), prof = [];
+    for (let i = 0; i <= 12; i++) { const a = (i / 12) * Math.PI; prof.push(new THREE.Vector2(Math.sin(a) * R * (1 + 0.1 * Math.sin(a)), -Math.cos(a) * R * 0.92)); }
+    for (let i = 0; i < N; i++) {
+      const g = new THREE.Group(); g.position.y = R * 0.92; g.rotation.y = (i / N) * Math.PI * 2 + 0.5; body.add(g);
+      const w = new THREE.Mesh(new THREE.LatheGeometry(prof, 6, 0, (Math.PI * 2) / N), mSkin); w.castShadow = true; g.add(w);
+      for (const sd of [0, 1]) { const f = new THREE.Mesh(new THREE.CircleGeometry(R * 0.93, 14, -Math.PI / 2, Math.PI), new THREE.MeshBasicMaterial({ color: cream, side: THREE.DoubleSide })); f.scale.set(1.04, 0.95, 1); f.rotation.y = -Math.PI / 2 + (sd ? (Math.PI * 2) / N : 0); f.userData.noOutline = true; g.add(f); }
+      wedges.push(g);
+    }
+    add(new THREE.CapsuleGeometry(0.035, R * 1.2, 4, 10), mFlesh, 0, R * 0.92, 0);
+    add(new THREE.CylinderGeometry(0.012, 0.016, 0.1, 6), toon('#6b4a2b'), 0.01, R * 1.9, 0).rotation.z = -0.25;
+    const leaf = add(new THREE.SphereGeometry(0.07, 12, 8), toon(accent), 0.07, R * 1.95, 0); leaf.scale.set(1.2, 0.3, 0.6); leaf.rotation.z = 0.4;
+    height = R * 2.1; size = R * 2; grip = R * 0.92;
+    // Öndeki (kameraya bakan) dilimler önce gider: ısırık görünür.
+    const order = wedges.map((w, i) => [Math.cos(Math.PI / N + w.rotation.y), i]).sort((a, b) => b[0] - a[0]).map((x) => x[1]);
+    bite = (e) => { const gone = Math.round(e * (N - 1)); order.forEach((i, k) => { wedges[i].visible = k >= gone; }); };
+  } else if (kind === 'carrot') {
+    // Havuç: yan yatar; ucu +x'tedir. Isırıklar uçtan başlar, parça parça kısalır.
+    const L = 0.6, N = 4, segs = [], g = new THREE.Group(); g.position.y = 0.1; g.rotation.z = -Math.PI / 2; body.add(g);
+    for (let i = 0; i < N; i++) { const r0 = 0.1 - 0.075 * (i / N), r1 = 0.1 - 0.075 * ((i + 1) / N), m = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, L / N, 14), main(1, 1)); m.position.y = -L / 2 + (i + 0.5) * (L / N); m.castShadow = true; g.add(m); segs.push(m); }
+    for (const a of [-0.5, 0, 0.5]) { const lf = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.2, 8), toon(accent)); lf.position.set(Math.sin(a) * 0.08, -L / 2 - 0.08, 0); lf.rotation.z = Math.PI + a; lf.castShadow = true; g.add(lf); }
+    const cut = new THREE.Mesh(new THREE.CircleGeometry(1, 14), new THREE.MeshBasicMaterial({ color: '#ffc48a' })); cut.rotation.x = -Math.PI / 2; cut.userData.noOutline = true; cut.visible = false; g.add(cut);
+    height = 0.2; size = L; grip = 0.1;
+    bite = (e) => { const gone = Math.round(e * (N - 1)); segs.forEach((m, i) => { m.visible = i < N - gone; }); cut.visible = gone > 0; const r = 0.1 - 0.075 * ((N - gone) / N); cut.scale.setScalar(r * 0.8); cut.position.y = -L / 2 + (N - gone) * (L / N) + 0.002; g.position.x = (gone * (L / N)) / 2; };
+  } else if (kind === 'bone') {
+    // Kemik: yenmez, kemirilir; her ısırıkta biraz küçülür.
+    const g = new THREE.Group(); g.position.y = 0.1; body.add(g);
+    const sh = new THREE.Mesh(new THREE.CapsuleGeometry(0.05, 0.36, 6, 12), main(1, 1)); sh.rotation.z = Math.PI / 2; sh.castShadow = true; g.add(sh);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const k = new THREE.Mesh(new THREE.SphereGeometry(0.085, 14, 10), main(1, 1)); k.position.set(sx * 0.23, 0, sz * 0.055); k.castShadow = true; g.add(k); }
+    height = 0.2; size = 0.62; grip = 0.1;
+    bite = (e) => { g.scale.setScalar(1 - 0.45 * e); };
+  } else if (kind === 'fish') {
+    // Balık: yan yatar, başı +x'te. Baştan yenir: gövde boğumları eksilir, sonunda kuyruk kalır.
+    const g = new THREE.Group(); g.position.y = 0.13; body.add(g);
+    const parts = [[0.2, 0.13, 0.9], [0.05, 0.15, 1], [-0.1, 0.125, 1]].map(([x, r, sx]) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 18, 12), main(2, 1)); m.position.x = x; m.scale.set(1.25 * sx, 0.85, 0.5); m.castShadow = true; g.add(m); return m; });
+    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.2, 4), toon(accent)); tail.position.x = -0.3; tail.rotation.z = -Math.PI / 2; tail.scale.z = 0.3; tail.castShadow = true; g.add(tail);
+    const fin = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.12, 4), toon(accent)); fin.position.set(0.03, 0.13, 0); fin.scale.z = 0.3; g.add(fin);
+    const eyes = [-1, 1].map((sd) => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), toon('#2b1b3a')); m.position.set(0.27, 0.03, sd * 0.05); m.userData.noOutline = true; g.add(m); return m; });
+    height = 0.28; size = 0.66; grip = 0.13;
+    bite = (e) => { const gone = Math.round(e * 2); parts.forEach((m, i) => { m.visible = i >= gone; }); for (const m of eyes) m.visible = gone === 0; fin.visible = gone < 2; g.position.x = gone * 0.08; };
+  } else if (kind === 'cake') {
+    // Pasta: altı dilim; her ısırıkta bir dilim gider. Dilimler kapalı gövdelerdir (kesik yüzü dolu görünür).
+    const R = 0.3, Hc = 0.24, N = 6, slices = [], th = (Math.PI * 2) / N;
+    const pie = (r, h) => { const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.absarc(0, 0, r, 0, th, false); sh.lineTo(0, 0); const g = new THREE.ExtrudeGeometry(sh, { depth: h, bevelEnabled: false, curveSegments: 8 }); g.rotateX(-Math.PI / 2); return g; };
+    for (let i = 0; i < N; i++) {
+      const g = new THREE.Group(); g.rotation.y = i * th + 0.3; body.add(g);
+      const b = new THREE.Mesh(pie(R, Hc), toon('#eec07a')); b.castShadow = true; g.add(b);
+      const ic = new THREE.Mesh(pie(R * 1.03, 0.07), main(1, 1)); ic.position.y = Hc; ic.castShadow = true; g.add(ic);
+      const ch = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), toon('#e5383b')); ch.position.set(Math.cos(th / 2) * R * 0.66, Hc + 0.1, -Math.sin(th / 2) * R * 0.66); g.add(ch);
+      slices.push(g);
+    }
+    add(new THREE.CylinderGeometry(R * 1.2, R * 1.2, 0.025, 24), toon(accent), 0, 0.0125, 0);
+    for (const g of slices) g.position.y = 0.025;
+    height = Hc + 0.2; size = R * 2.4; grip = 0.02;
+    const order = slices.map((g, i) => [-Math.sin(th / 2 + g.rotation.y), i]).sort((a, b) => b[0] - a[0]).map((x) => x[1]); // önce öndeki dilimler
+    bite = (e) => { const gone = Math.round(e * N); order.forEach((i, k) => { slices[i].visible = k >= gone; }); };
+  } else if (kind === 'cup') {
+    // Bardak: içilir; her yudumda içecek alçalır ve pipet biraz daha çıkar. Kalın çeperli döner gövde: içi görünür.
+    const Hc = 0.34, pts = [[0.1, 0], [0.135, Hc], [0.115, Hc], [0.085, 0.03], [0, 0.03]].map(([x, y]) => new THREE.Vector2(x, y));
+    add(new THREE.LatheGeometry(pts, 22), main(2, 1), 0, 0, 0);
+    add(new THREE.CylinderGeometry(0.105, 0.1, 0.03, 18), main(2, 1), 0, 0.015, 0).userData.noOutline = true;
+    const drink = add(new THREE.CylinderGeometry(1, 1, 0.01, 20), toon(accent), 0, 0, 0); drink.userData.noOutline = true; drink.castShadow = false;
+    const straw = add(new THREE.CylinderGeometry(0.014, 0.014, 0.42, 8), toon(accent), 0.035, 0.27, 0); straw.rotation.z = -0.22;
+    height = 0.5; size = 0.3; grip = 0.17;
+    bite = (e) => { const y = 0.05 + (Hc - 0.09) * (1 - e); drink.position.y = y; drink.scale.set(0.085 + (0.03 * (y - 0.03)) / (Hc - 0.03), 1, 0.085 + (0.03 * (y - 0.03)) / (Hc - 0.03)); drink.visible = e < 0.98; };
   } else if (kind === 'umbrella') {
     // Şemsiye: kök, sapın alt ucudur (el). Sekiz dilimli kubbe iki renkle sırayla boyanır.
     const H = 1.32, R = 0.78;
@@ -72,13 +145,16 @@ export function createProp({ kind = 'ball', color = '#ff5d73', accent = '#ffd23f
     b.scale.set(1, 1.18, 1);
     add(new THREE.ConeGeometry(0.06, 0.09, 10), toon(color), 0, 0.71, 0);
     add(new THREE.CylinderGeometry(0.008, 0.008, 0.68, 5), toon('#fff6e0'), 0, 0.34, 0).userData.noOutline = true;
-    height = 1.6;
+    height = 1.6; size = 0.72; grip = 0;
   }
   outline(root, { aspect });
+  bite?.(0);
   return {
-    root, kind, isProp: true, height: height * scale,
+    root, kind, isProp: true, height: height * scale, size: size * scale, grip: grip * scale,
     apply(p) {
       root.visible = p.visible ?? true;
+      root.scale.setScalar(scale * (p.scale ?? 1)); // p.scale: dört ayaklının ağzına ya da sırtına sığdırma oranı
+      bite?.(p.eaten ?? 0);
       root.position.set(p.x ?? 0, (p.y ?? 0) * 1, p.z ?? 0);
       root.rotation.y = p.rotY ?? 0;
       const s = p.squash ?? 1, inv = 1 / Math.sqrt(s);

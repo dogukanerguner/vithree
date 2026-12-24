@@ -228,7 +228,9 @@ export function loadTypeface(typeface: Typeface): Promise<unknown[]>;
 export type CharacterKind = 'robot' | 'critter' | 'blob' | 'kid' | 'bird' | 'creature' | 'dog' | 'cat' | 'animal';
 export type QuadKind = 'dog' | 'cat' | 'animal';
 /** Props that join the cast. */
-export type PropKind = 'ball' | 'gift' | 'balloon' | 'umbrella' | 'sign';
+export type PropKind = 'ball' | 'gift' | 'balloon' | 'umbrella' | 'sign' | FoodKind;
+/** Props that `eat` takes bites of. */
+export type FoodKind = 'apple' | 'carrot' | 'bone' | 'fish' | 'cake' | 'cup';
 /** Everything a cast member can be. `model` is a rigged glTF character. */
 export type CastKind = CharacterKind | 'model' | PropKind;
 
@@ -239,7 +241,8 @@ export type Hat = 'cap' | 'party' | 'beanie' | 'crown' | 'top';
 export type Tail = 'none' | 'ball' | 'stub' | 'long' | 'fluffy' | 'curl';
 export type Nose = 'none' | 'button' | 'big' | 'triangle';
 export type Topper = 'none' | 'antenna' | 'twin' | 'sprout' | 'tuft';
-export type Accessory = 'glasses' | 'scarf' | 'bowtie' | 'backpack' | 'collar';
+/** Two-legged kinds wear `glasses`, `scarf`, `bowtie`, `backpack`, `bow`, `headphones`; four-legged kinds `collar`, `scarf`, `bowtie`, `glasses`, `bow`. Any other pairing is an error. */
+export type Accessory = 'glasses' | 'scarf' | 'bowtie' | 'backpack' | 'bow' | 'headphones' | 'collar';
 export type Snout = 'none' | 'short' | 'long' | 'wide' | 'pig';
 export type Markings = 'none' | 'socks' | 'patch' | 'mask' | 'spots' | 'wool';
 export type AnimalSpecies = 'fox' | 'bunny' | 'pig' | 'sheep' | 'bear' | 'cow' | 'mouse' | 'deer';
@@ -318,6 +321,12 @@ export interface Pose {
   topper?: number;
   bulb?: number;
   sit?: number;
+  /** 0…1: the arms stop swinging with the walk (a prop carried in both arms). */
+  armLock?: number;
+  /** Props: size factor on top of the prop's own `scale` (the fit to a four-legged carrier). */
+  scale?: number;
+  /** Food props: how much has been eaten, 0…1. */
+  eaten?: number;
   visible?: boolean | number;
   /** Seconds, for idle motion. */
   time?: number;
@@ -336,9 +345,20 @@ export interface Performer {
   apply(pose: Pose): void;
 }
 
+/** Where a four-legged character carries a prop, in world space, read from the pose applied last. */
+export interface CarryAnchor { x: number; y: number; z: number; /** The heading a carried prop takes. */ rotY: number; /** The widest prop that fits there. */ size: number }
+
 export interface Character extends Performer {
   kind: CharacterKind;
+  /** Four-legged kinds only: the mouth or the back, after `apply`. */
+  anchor?(mode?: 'mouth' | 'back'): CarryAnchor;
 }
+
+/**
+ * The bubble above a head (`!`, `?`, `♥`, `z`…). Adds a sprite to `root` and returns the function that places it:
+ * `place(pose.emote, x, height, z)`. Characters and rigged models share it.
+ */
+export function emoteBubble(root: THREE.Object3D): (emote: { char: string; k: number } | null | undefined, x: number, height: number, z: number) => void;
 
 /**
  * A parametric cartoon character.
@@ -372,8 +392,9 @@ export interface PropOptions {
 }
 
 export const PROP_KINDS: PropKind[];
-/** A stage prop with the same interface as a character. */
-export function createProp(options?: PropOptions): Performer & { kind: PropKind };
+export const FOOD_KINDS: FoodKind[];
+/** A stage prop with the same interface as a character. `size` is its width and `grip` the height of its middle, both used to fit it to a carrier. */
+export function createProp(options?: PropOptions): Performer & { kind: PropKind; isProp: true; size: number; grip: number };
 
 export interface ModelActorOptions {
   /** A bundled model. Default `'robot'`. */
@@ -586,11 +607,11 @@ export function autoScore(band: Band, options: { style?: MusicStyle; bpm?: numbe
 /** Every action a cast member can take. */
 export type ActionName =
   | 'say' | 'walk' | 'run' | 'look' | 'mood' | 'jump' | 'hop' | 'wave' | 'nod' | 'shake' | 'bow' | 'spin' | 'cheer' | 'surprise'
-  | 'sad' | 'dance' | 'emote' | 'show' | 'hide' | 'hold' | 'give' | 'drop' | 'throw' | 'sit' | 'stand' | 'point' | 'hug' | 'sleep'
+  | 'sad' | 'dance' | 'emote' | 'show' | 'hide' | 'hold' | 'carry' | 'give' | 'drop' | 'throw' | 'sit' | 'stand' | 'point' | 'hug' | 'sleep'
   | 'pause' | 'clap' | 'laugh' | 'think' | 'shrug' | 'fall' | 'shiver' | 'facepalm' | 'eat' | 'sound' | CryName;
 
 /** Actions that can be written as a bare name: `pip: 'wave'`. */
-export type SimpleAction = Exclude<ActionName, 'say' | 'walk' | 'run' | 'mood' | 'emote' | 'hold' | 'give' | 'drop' | 'throw' | 'hug'>;
+export type SimpleAction = Exclude<ActionName, 'say' | 'walk' | 'run' | 'mood' | 'emote' | 'hold' | 'carry' | 'give' | 'drop' | 'throw' | 'hug'>;
 
 /** What `look`, `point` and `then` can aim at: a cast member or prop, the camera, a point on the ground, or an angle in radians. */
 export type LookTarget<C extends string = string> = C | 'camera' | GroundPoint | number;
@@ -627,7 +648,7 @@ export type Action<C extends string = string> =
   /** Both actors turn and hug. */
   | readonly ['hug', C]
   /** `hold`: the prop glides into the actor's hands. `drop`: it is put on the ground beside them. */
-  | readonly ['hold' | 'drop', C]
+  | readonly ['hold' | 'carry' | 'drop', C]
   | readonly ['give', { prop: C; to: C }]
   | readonly ['throw', { prop: C; to: C; arc?: number }]
   /** Chews what they hold (or grazes). `finish: true` makes the held prop disappear at the end. */
@@ -1342,8 +1363,11 @@ export interface PromoDesign {
 export function promoDesign(seed: Seed): PromoDesign;
 
 export const PRODUCT_KINDS: ProductKind[];
-/** A 3D product, 1 unit tall. For `image` and `model`, `url` is the address of the file. */
-export function createProduct(options?: Omit<Product, 'image'>): Promise<{ root: THREE.Group; kind: ProductKind; sway: boolean; setScreen: ((index: number) => void) | null }>;
+/**
+ * A 3D product, 1 unit tall. For `image` and `model`, `url` is the address of the file.
+ * `stable: true` draws labels and screens with the software rasteriser: the same pixels on every page load (`promo()` sets it).
+ */
+export function createProduct(options?: Omit<Product, 'image'> & { stable?: boolean }): Promise<{ root: THREE.Group; kind: ProductKind; sway: boolean; setScreen: ((index: number) => void) | null }>;
 
 // ───────────────────────────────────────── Landscape ─────────────────────────────────────────
 

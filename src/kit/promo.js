@@ -14,9 +14,9 @@ import interBold from '@fontsource/inter/files/inter-latin-700-normal.woff?url';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { defineComposition, Stage, loadFont, createOverlay, textLetters, textPlane, loadAudio, spring, clamp, lerp, smoothstep, Easing, mulberry32, beatPulse } from 'vithree';
+import { defineComposition, Stage, loadFont, createOverlay, textLetters, textPlane, context2d, loadAudio, spring, clamp, lerp, smoothstep, Easing, mulberry32, beatPulse } from 'vithree';
 import { createProduct, PRODUCT_KINDS } from './products.js';
-import { createBand, autoScore } from './sound.js';
+import { createBand, autoScore, MUSIC_STYLES } from './sound.js';
 import { createPattern, patternsReady } from './patterns.js';
 import { palette as getPalette, mix, contrast, luma } from './palettes.js';
 import { typeface, loadTypeface } from './typefaces.js';
@@ -32,6 +32,9 @@ const BRANDS = { ...import.meta.glob('@project/films/brands/*.json', { eager: tr
 export const FORMATS = { wide: [1920, 1080], square: [1080, 1080], portrait: [1080, 1350], reel: [1080, 1920], story: [1080, 1920] };
 const DUR = { quote: 3.6, hero: 3.2, feature: 2.8, text: 2.4, stat: 2.8, cta: 3.4, compare: 5, logo: 3.2, slide: 2.8, step: 3.4 };
 const SCENE_TYPES = ['hero', 'feature', 'text', 'stat', 'quote', 'cta', 'countdown', 'compare', 'logo', 'slide', 'step'];
+// Süs şekilleri: aile → geometri adları, yüzey → malzeme ayarları. Bilinmeyen ad derlemede hata verir.
+const FAMILY = { mixed: ['ball', 'ring', 'gem', 'pill', 'knot'], balls: ['ball'], rings: ['ring', 'thin', 'ring'], gems: ['gem', 'octa', 'star'], soft: ['ball', 'pill', 'disc'], blocks: ['cube', 'bar', 'disc'], sharp: ['cone', 'octa', 'bar'], loops: ['thin', 'knot', 'ring'], toys: ['cube', 'ball', 'cone', 'ring'] };
+const FINISH = { glossy: { roughness: 0.25, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.15 }, matte: { roughness: 0.9, metalness: 0 }, metal: { roughness: 0.28, metalness: 0.9 }, candy: { roughness: 0.1, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.05, transmission: 0.35, thickness: 0.6 } };
 const WIPE = 0.9; // önce/sonra silme çizgisinin ekranı geçme süresi (sn)
 const SWIPE = 0.5; // karusel sayfasının kayarak değişme süresi (sn)
 const CALL = 0.8; // tur adımında etiketin belirmesi: telefon dönüşünü bitirdikten sonra (sn)
@@ -160,7 +163,7 @@ function layout(type, a, has) {
 }
 
 function buttonMesh(text, size, bg, ink, align, face = 'Inter', weight = 900) {
-  const c = document.createElement('canvas'), g = c.getContext('2d'), px = 120;
+  const c = document.createElement('canvas'), g = context2d(c, true), px = 120; // yazılımsal çizim: sayfa yüklemeleri arasında aynı pikseller (issue #10)
   g.font = `${weight} ${px}px "${face}", Inter, system-ui, sans-serif`;
   const tw = g.measureText(text).width, W = Math.ceil(tw + px * 1.5), H = Math.ceil(px * 1.9);
   c.width = W; c.height = H;
@@ -213,6 +216,9 @@ export function promo(spec) {
   if (!make) throw new Error(`Promo: unknown template "${spec.template}" (known: ${Object.keys(TEMPLATES).join(', ')})`);
   (spec.scenes ?? []).forEach((sc, i) => { if (!SCENE_TYPES.includes(sc.type)) throw new Error(`Promo, scene ${i + 1}: unknown type "${sc.type}" (known: ${SCENE_TYPES.join(', ')})`); });
   const music = spec.music === false ? null : typeof spec.music === 'string' ? { style: spec.music } : spec.music ?? { style: 'upbeat' };
+  // Müzik erkenden denetlenir: bilinmeyen tarz sessizce varsayılana düşmesin, eksik dosya render'ı beklemesin.
+  if (music?.file != null) { if (typeof music.file !== 'string' || !byTail(MUSIC_FILES, `/films/music/${music.file}`)) throw new Error(`Promo: films/music/${music.file} not found`); }
+  else if (music?.style != null && !MUSIC_STYLES.includes(music.style)) throw new Error(`Promo: unknown music style ${JSON.stringify(music.style)} (known: ${MUSIC_STYLES.join(', ')}; or false for silence, or { "file": "<track in films/music/>" })`);
   const bpm = music?.bpm ?? 118, beat = 60 / bpm;
   // Blok süreleri vuruşa yuvarlanır: kesmeler müziğe oturur.
   let t = 0, slides = 0, steps = 0;
@@ -291,6 +297,8 @@ export function promo(spec) {
   const PD = spec.design != null && spec.design !== false ? promoDesign(spec.design) : null;
   const C = { bg: ['#1b1140', '#3b1d8f'], accent: '#ffd23f', text: '#ffffff', shapes: null, ...PD?.colors, ...(spec.brand?.colors ?? {}) };
   const brandPattern = spec.brand?.pattern ?? PD?.pattern, shapeStyle = { ...PD?.shapes, ...spec.shapeStyle };
+  if (shapeStyle.family != null && !FAMILY[shapeStyle.family]) throw new Error(`Promo: unknown shape family "${shapeStyle.family}" (known: ${Object.keys(FAMILY).join(', ')})`);
+  if (shapeStyle.finish != null && !FINISH[shapeStyle.finish]) throw new Error(`Promo: unknown shape finish "${shapeStyle.finish}" (known: ${Object.keys(FINISH).join(', ')})`);
   const face = spec.brand?.typeface != null || PD ? typeface(spec.brand?.typeface ?? PD.seed) : null;
   if (typeof C.bg === 'string') C.bg = [C.bg, C.bg];
   const has = !!prod;
@@ -371,13 +379,10 @@ export function promo(spec) {
       // Süzülen şekiller: kenarlarda, ürünün arkasında.
       const shapes = new THREE.Group();
       scene.add(shapes);
-      const FINISH = { glossy: { roughness: 0.25, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.15 }, matte: { roughness: 0.9, metalness: 0 }, metal: { roughness: 0.28, metalness: 0.9 }, candy: { roughness: 0.1, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.05, transmission: 0.35, thickness: 0.6 } };
-      const palette = (C.shapes ?? [C.accent, '#ffffff', C.bg[0]]).map((c) => new THREE.MeshPhysicalMaterial({ color: c, ...(FINISH[shapeStyle.finish] ?? FINISH.glossy) }));
+      const palette = (C.shapes ?? [C.accent, '#ffffff', C.bg[0]]).map((c) => new THREE.MeshPhysicalMaterial({ color: c, ...FINISH[shapeStyle.finish ?? 'glossy'] }));
       const GEO = { ball: () => new THREE.SphereGeometry(0.5, 40, 28), ring: () => new THREE.TorusGeometry(0.42, 0.17, 20, 56), gem: () => new THREE.IcosahedronGeometry(0.52, 0), pill: () => new THREE.CapsuleGeometry(0.26, 0.5, 8, 24), knot: () => new THREE.TorusKnotGeometry(0.34, 0.12, 90, 14),
         cube: () => new RoundedBoxGeometry(0.8, 0.8, 0.8, 4, 0.14), cone: () => new THREE.ConeGeometry(0.46, 0.9, 32), octa: () => new THREE.OctahedronGeometry(0.56, 0), disc: () => new THREE.CylinderGeometry(0.5, 0.5, 0.16, 40), thin: () => new THREE.TorusGeometry(0.46, 0.05, 12, 64), star: () => new THREE.DodecahedronGeometry(0.5, 0), bar: () => new RoundedBoxGeometry(0.22, 1.0, 0.22, 3, 0.1) };
-      const FAMILY = { mixed: ['ball', 'ring', 'gem', 'pill', 'knot'], balls: ['ball'], rings: ['ring', 'thin', 'ring'], gems: ['gem', 'octa', 'star'], soft: ['ball', 'pill', 'disc'], blocks: ['cube', 'bar', 'disc'], sharp: ['cone', 'octa', 'bar'], loops: ['thin', 'knot', 'ring'], toys: ['cube', 'ball', 'cone', 'ring'] };
-      if (shapeStyle.family && !FAMILY[shapeStyle.family]) throw new Error(`Promo: unknown shape family "${shapeStyle.family}" (known: ${Object.keys(FAMILY).join(', ')})`);
-      const geos = (FAMILY[shapeStyle.family] ?? FAMILY.mixed).map((k) => GEO[k]());
+      const geos = FAMILY[shapeStyle.family ?? 'mixed'].map((k) => GEO[k]());
       const N = spec.shapes === false ? 0 : typeof spec.shapes === 'number' ? spec.shapes : has ? 8 : 11;
       for (let i = 0; i < N; i++) {
         const m = new THREE.Mesh(geos[i % geos.length], palette[i % palette.length]);
@@ -388,7 +393,7 @@ export function promo(spec) {
 
       await patternsReady();
       // Ürünü kurar: dosya adları adrese çevrilir, etiket ve vurgu rengi markadan gelir.
-      const build = (p) => createProduct({ ...p, fps, url: p.kind === 'video' ? asset(p.video) : p.image ? asset(p.image) : p.url, screens: (p.screens ?? []).map((s) => ({ ...s, image: s.image ? asset(s.image) : undefined, video: s.video ? asset(s.video) : undefined })), label: p.label ?? spec.brand?.name, accent: p.accent ?? C.accent, glow: p.glow === true ? C.accent : p.glow });
+      const build = (p) => createProduct({ ...p, stable: true, fps, url: p.kind === 'video' ? asset(p.video) : p.image ? asset(p.image) : p.url, screens: (p.screens ?? []).map((s) => ({ ...s, image: s.image ? asset(s.image) : undefined, video: s.video ? asset(s.video) : undefined })), label: p.label ?? spec.brand?.name, accent: p.accent ?? C.accent, glow: p.glow === true ? C.accent : p.glow });
       const mount = (product) => { const pivot = new THREE.Group(); pivot.add(product.root); scene.add(pivot); if (product.ground) scene.add(product.ground); return pivot; };
       const product = has ? await build(prod) : null;
       const pivot = product ? mount(product) : new THREE.Group();
@@ -400,7 +405,8 @@ export function promo(spec) {
       for (const m of medias) for (const c of m.product.clips) clips.push({ clip: c.clip, at: (time) => (time >= m.b.t0 && (m.b === blocks.at(-1) || time < m.b.t1 + SWIPE) ? time - m.b.t0 : null) });
 
       // Yazılar: her blok kendi öğelerini kurar; görünürlük ve hareket zamandan hesaplanır.
-      const overlay = createOverlay(aspect), hud = { depthTest: false, hud: true }, items = [];
+      // stable: reklamın bütün yazıları yazılımsal çizilir; aynı kare her sayfa yüklemesinde aynı pikselleri verir (issue #10).
+      const overlay = createOverlay(aspect), hud = { depthTest: false, hud: true, stable: true }, items = [];
       const fit = (obj, maxW) => { const w = obj.userData.width ?? 1; if (w > maxW) obj.scale.setScalar(maxW / w); return obj; };
       // extra: { t0, t1 } öğeye bloğun içinde kendi penceresini verir (geri sayım rakamı, önce/sonra yazısı);
       // box: ortalanmış öğenin (rakam, logo) yüksekliği.
@@ -562,7 +568,7 @@ export function promo(spec) {
       const pill = (w, h, color, order) => {
         const c = document.createElement('canvas'), q = 96;
         c.width = Math.round((w / h) * q); c.height = q;
-        const g = c.getContext('2d');
+        const g = context2d(c, true);
         g.fillStyle = '#ffffff'; g.beginPath(); g.roundRect(0, 0, c.width, q, q / 2); g.fill();
         const m = flat(w, h, color, order);
         m.material.map = new THREE.CanvasTexture(c);

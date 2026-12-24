@@ -430,6 +430,7 @@
                 "show",
                 "hide",
                 "hold",
+                "carry",
                 "give",
                 "drop",
                 "throw",
@@ -474,6 +475,7 @@
                       "run",
                       "mood",
                       "hold",
+                      "carry",
                       "give",
                       "drop",
                       "throw",
@@ -667,6 +669,24 @@
               "if": {
                 "prefixItems": [
                   {
+                    "const": "carry"
+                  }
+                ]
+              },
+              "then": {
+                "prefixItems": [
+                  true,
+                  {
+                    "type": "string",
+                    "description": "The prop to carry in both arms, close to the body (a cast member with a prop kind)."
+                  }
+                ]
+              }
+            },
+            {
+              "if": {
+                "prefixItems": [
+                  {
                     "const": "drop"
                   }
                 ]
@@ -816,7 +836,7 @@
                       },
                       "finish": {
                         "type": "boolean",
-                        "description": "The held prop disappears at the end. Needs a held prop."
+                        "description": "The held prop disappears at the end (food is eaten up bite by bite). Needs a held prop."
                       }
                     },
                     "additionalProperties": false
@@ -1198,9 +1218,15 @@
             "gift",
             "balloon",
             "umbrella",
-            "sign"
+            "sign",
+            "apple",
+            "carrot",
+            "bone",
+            "fish",
+            "cake",
+            "cup"
           ],
-          "description": "Characters: robot (default), critter, blob, kid, bird, creature (invented from `seed`), dog, cat, animal (see `species`), model (a rigged glTF). Props: ball, gift, balloon, umbrella, sign."
+          "description": "Characters: robot (default), critter, blob, kid, bird, creature (invented from `seed`), dog, cat, animal (see `species`), model (a rigged glTF). Props: ball, gift, balloon, umbrella, sign, and food that `eat` takes bites of: apple, carrot, bone, fish, cake, cup."
         },
         "at": {
           "type": "array",
@@ -1237,7 +1263,7 @@
         },
         "scale": {
           "type": "number",
-          "description": "Size factor (default 1)."
+          "description": "Size factor (default 1). On a prop it also switches off the automatic fit to a four-legged carrier."
         },
         "color": {
           "type": "string",
@@ -1422,9 +1448,12 @@
               "scarf",
               "bowtie",
               "backpack",
+              "bow",
+              "headphones",
               "collar"
             ]
-          }
+          },
+          "description": "Two-legged kinds: glasses, scarf, bowtie, backpack, bow, headphones. dog, cat and animal: collar, scarf, bowtie, glasses, bow."
         },
         "build": {
           "type": "object",

@@ -144,6 +144,23 @@ export function variant(kind = 'creature', seed = 0) {
   return V;
 }
 
+const HATS = ['cap', 'party', 'beanie', 'crown', 'top'];
+/** Aksesuarlar: iki ayaklılar ve dört ayaklılar için ayrı listeler (sırt çantası ve kulaklık dört ayaklıda yoktur, tasma iki ayaklıda). */
+const ACCESSORIES = ['glasses', 'scarf', 'bowtie', 'backpack', 'bow', 'headphones'];
+const QUAD_ACCESSORIES = ['collar', 'scarf', 'bowtie', 'glasses', 'bow'];
+const checkWear = (kind, hat, accessories, list) => {
+  if (hat != null && hat !== false && !HATS.includes(hat)) throw new Error(`Character: unknown hat "${hat}" for ${kind} (known: ${HATS.join(', ')})`);
+  if (!Array.isArray(accessories)) throw new Error(`Character: accessories for ${kind} must be a list, e.g. ["glasses", "scarf"] (known: ${list.join(', ')})`);
+  for (const a of accessories) if (!list.includes(a)) throw new Error(`Character: unknown accessory "${a}" for ${kind} (known: ${list.join(', ')})`);
+};
+// Fiyonk: uçları ortada buluşan iki koni ve bir düğüm. Başın yanına, kulağın önüne takılır.
+function addBow(mesh, parent, mat, x, y, z, k = 1) {
+  const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.z = -0.35 * Math.sign(x || 1); parent.add(g);
+  for (const sd of [-1, 1]) { const c = mesh(new THREE.ConeGeometry(0.1 * k, 0.17 * k, 10), mat, sd * 0.1 * k, 0, 0, g); c.rotation.z = sd * Math.PI / 2; c.scale.z = 0.55; }
+  mesh(new THREE.SphereGeometry(0.05 * k, 12, 8), mat, 0, 0, 0.01 * k, g);
+  return g;
+}
+
 // Şapka: iki ayaklılar ve dört ayaklılar aynı şapkaları takar. w: kafa genişliği ölçüsü, y: başın üstündeki oturma yüksekliği.
 function addHat(mesh, head, { hat, hatColor, accent, mWhite, w, y }) {
   const mHat = toon(hatColor ?? accent), hg = new THREE.Group();
@@ -151,13 +168,18 @@ function addHat(mesh, head, { hat, hatColor, accent, mWhite, w, y }) {
   if (hat === 'party') { mesh(new THREE.ConeGeometry(w * 0.5, 0.6, 20), mHat, 0, 0.3, 0, hg); mesh(new THREE.SphereGeometry(0.07, 14, 10), mWhite, 0, 0.62, 0, hg); }
   if (hat === 'cap') { mesh(new THREE.SphereGeometry(w, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.5), mHat, 0, -0.02, 0, hg).scale.set(1.08, 0.8, 1); mesh(new THREE.CylinderGeometry(w * 0.72, w * 0.72, 0.04, 24), mHat, 0, 0, w * 0.75, hg).scale.set(1, 1, 0.9); }
   if (hat === 'beanie') { mesh(new THREE.SphereGeometry(w * 1.06, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.52), mHat, 0, -0.05, 0, hg); mesh(new THREE.SphereGeometry(0.1, 14, 10), mWhite, 0, w * 1.04, 0, hg); }
-  if (hat === 'crown') { mesh(new THREE.CylinderGeometry(w * 0.62, w * 0.58, 0.16, 24, 1, true), toon(hatColor ?? '#ffd23f'), 0, 0.08, 0, hg); for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; mesh(new THREE.ConeGeometry(0.07, 0.18, 8), toon(hatColor ?? '#ffd23f'), Math.sin(a) * w * 0.6, 0.24, Math.cos(a) * w * 0.6, hg); } }
+  if (hat === 'crown') {
+    // Taç: et kalınlığı olan bir halka (dış yüz, üst kenar, iç yüz). Tek katlı açık silindirde içeriden kontur kabuğu görünür, taç siyah çıkardı.
+    const mGold = toon(hatColor ?? '#ffd23f'), ro = w * 0.62, th = Math.min(0.045, w * 0.12);
+    mesh(new THREE.LatheGeometry([[ro - 0.04 * w, -0.02], [ro, 0.16], [ro - th, 0.16], [ro - 0.04 * w - th, -0.02]].map(([x, y]) => new THREE.Vector2(x, y)), 28), mGold, 0, 0, 0, hg);
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; mesh(new THREE.ConeGeometry(0.07, 0.18, 8), mGold, Math.sin(a) * (ro - th / 2), 0.24, Math.cos(a) * (ro - th / 2), hg); }
+  }
   if (hat === 'top') { mesh(new THREE.CylinderGeometry(w * 0.55, w * 0.55, 0.46, 24), mHat, 0, 0.26, 0, hg); mesh(new THREE.CylinderGeometry(w * 0.9, w * 0.9, 0.04, 28), mHat, 0, 0.04, 0, hg); }
   return hg;
 }
 
-// Duygu balonu (!, ?, ♥, ♪ …): köke eklenir; dönen işlev her karede balonu (x, boy, z) noktasının üstüne koyar.
-function emoteBubble(root) {
+/** Duygu balonu (!, ?, ♥, ♪ …): köke eklenir; dönen işlev her karede balonu (x, boy, z) noktasının üstüne koyar. İskeletli modeller de bunu kullanır. */
+export function emoteBubble(root) {
   const ec = document.createElement('canvas');
   ec.width = ec.height = 160;
   const eg = ec.getContext('2d');
@@ -194,6 +216,7 @@ export function createCharacter(spec = {}) {
   const V = spec.seed != null && spec.seed !== false ? variant(spec.kind ?? 'robot', spec.seed) : null;
   const { kind = 'robot', color = '#2ec4b6', accent = '#ff8a3d', headColor, skin, limbColor = '#3a3470', eye = '#7ff4ff', ears, hair, hairColor = '#5a3825', hat, hatColor, pattern, tail, nose, topper: topperKind, body: bodyKind, accessories = [], faceStyle, build, scale = 1, aspect = 16 / 9 } = { ...V, ...spec, build: { ...V?.build, ...spec.build }, faceStyle: { ...V?.faceStyle, ...spec.faceStyle } };
   const K = { ...(KINDS[kind] ?? KINDS.robot), ...build };
+  checkWear(kind, hat, accessories, ACCESSORIES);
   if (V || spec.build) { K.shoulder = K.bodyR * (K.bodyScale?.[0] ?? 1) + 0.09; K.headY = 0.32 + (K.legLen ?? 0.18) + K.bodyR * 1.04 + K.bodyH; } // baş, yeni gövdenin üstüne oturur
   if (topperKind) K.topper = topperKind === 'none' ? null : topperKind;
   if (V?.belly != null && spec.belly == null) K.belly = V.belly;
@@ -233,7 +256,6 @@ export function createCharacter(spec = {}) {
   if (tail === 'fluffy') { mesh(new THREE.SphereGeometry(0.2, 18, 12), mBody, 0, ty + 0.12, tz - 0.16).scale.set(0.9, 1.25, 0.9); mesh(new THREE.SphereGeometry(0.13, 16, 10), mWhite, 0, ty + 0.36, tz - 0.22); }
   // Gövde aksesuarları
   const neckY = bodyY + K.bodyH / 2 + K.bodyR * 0.72;
-  if (accessories.includes('scarf')) { const sc = mesh(new THREE.TorusGeometry(K.bodyR * 0.62, 0.075, 10, 28), mAccent, 0, neckY, 0); sc.rotation.x = Math.PI / 2; sc.scale.set(K.bodyScale?.[0] ?? 1, 1, 1); mesh(new RoundedBoxGeometry(0.13, 0.3, 0.06, 3, 0.03), mAccent, K.bodyR * 0.3, neckY - 0.17, K.bodyR * 0.62).rotation.z = -0.15; }
   if (accessories.includes('bowtie')) for (const sd of [-1, 1]) { const b = mesh(new THREE.ConeGeometry(0.09, 0.16, 10), mAccent, sd * 0.08, neckY - 0.08, K.bodyR * 0.74); b.rotation.z = sd * Math.PI / 2; }
   if (accessories.includes('backpack')) { mesh(new RoundedBoxGeometry(K.bodyR * 1.3, K.bodyH + K.bodyR * 1.0, 0.24, 4, 0.08), mAccent, 0, bodyY + 0.03, tz - 0.1); mesh(new RoundedBoxGeometry(K.bodyR * 0.9, K.bodyR * 0.5, 0.08, 3, 0.03), mLimb, 0, bodyY - 0.06, tz - 0.24).userData.noOutline = true; }
   if (K.belly ?? true) mesh(new THREE.SphereGeometry(0.2, 24, 16), mWhite, 0, bodyY + 0.02, K.bodyR * 0.68).scale.set(1, 1, 0.55);
@@ -257,6 +279,13 @@ export function createCharacter(spec = {}) {
     face.position.set(0, 0.5, K.faceZ);
     head.add(face);
     headTop = 0.5 + bh / 2 - 0.01;
+    K.earY = 0.5; K.headHalf = [bw / 2, bh / 2];
+    // Gözlük: ekrandaki gözlerin önünde iki çerçeve ve köprü.
+    if (accessories.includes('glasses')) {
+      const fw = Math.min(0.94, bw - 0.24), fh = Math.min(0.59, bh - 0.3), mG = toon('#f6f2ea'), gx = fw * 0.219, gy = 0.5 + fh * 0.1, gr = Math.min(fw * 0.17, fh * 0.36);
+      for (const sd of [-1, 1]) mesh(new THREE.TorusGeometry(gr, 0.022, 8, 28), mG, sd * gx, gy, K.faceZ + 0.02, head).userData.noOutline = true;
+      mesh(new THREE.CylinderGeometry(0.016, 0.016, Math.max(0.02, gx * 2 - gr * 2), 6), mG, 0, gy, K.faceZ + 0.02, head).rotation.z = Math.PI / 2;
+    }
   } else {
     const r = K.headR;
     const skull = mesh(new THREE.SphereGeometry(r, 40, 28), mHead, 0, 0.46, 0, head);
@@ -269,6 +298,7 @@ export function createCharacter(spec = {}) {
     );
     skull.add(face);
     headTop = 0.46 + r * 0.9 * (hs.y / 0.94);
+    K.earY = 0.46; K.headHalf = [r * hs.x, r * hs.y];
     // Burun: gözlerle ağız arasında küçük bir çıkıntı (ağız tuvalde kalır, dudak eşlemesi bozulmaz).
     const nz = r * hs.z * 0.985, ny = 0.46 + r * 0.02;
     if (nose === 'button') mesh(new THREE.SphereGeometry(r * 0.075, 14, 10), toon(INK), 0, ny, nz).userData.noOutline = true;
@@ -282,6 +312,22 @@ export function createCharacter(spec = {}) {
     }
   }
   face.userData.noOutline = true;
+  // Atkı: başla gövdenin buluştuğu yerde, ikisinin de dışında kalacak genişlikte bir halka ve önde sarkan ucu.
+  // (Sabit yarıçaplı halka büyük başlı türlerde başın içinde kalıyor, hiç görünmüyordu.)
+  if (accessories.includes('scarf')) {
+    const bTop = bodyY + K.bodyH / 2, hc = K.headY + K.earY, [hw, hh] = K.headHalf, ys = K.head === 'box' ? Math.min(bTop + K.bodyR * 0.5, hc - hh - 0.1) : clamp((bTop + K.bodyR + hc - hh) / 2, bTop, bTop + K.bodyR * 0.9); // kutu kafa boynu örter: atkı göğse iner
+    const rb = Math.sqrt(Math.max(0, K.bodyR ** 2 - Math.max(0, ys - bTop) ** 2)) * (K.bodyScale?.[0] ?? 1), rh = K.head === 'box' ? 0 : hw * Math.sqrt(Math.max(0, 1 - ((ys - hc) / hh) ** 2)) * 0.96;
+    const rs = Math.max(rb, rh, 0.14) + 0.035, sc = mesh(new THREE.TorusGeometry(rs, 0.075, 10, 28), mAccent, 0, ys, 0);
+    sc.rotation.x = Math.PI / 2;
+    mesh(new RoundedBoxGeometry(0.13, 0.3, 0.06, 3, 0.03), mAccent, rs * 0.45, ys - 0.17, rs * 0.92).rotation.z = -0.15;
+  }
+  // Kulaklık: başın üstünden geçen bant ve iki yanda kulak yastıkları. Fiyonk: başın sağ üstünde.
+  if (accessories.includes('headphones')) {
+    const [hw, hh] = K.headHalf, ex = hw + 0.035;
+    const band = mesh(new THREE.TorusGeometry(ex, 0.04, 8, 30, Math.PI), mLimb, 0, K.earY, 0, head); band.scale.y = (hh + 0.05) / ex;
+    for (const sd of [-1, 1]) { const c = mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.12, 22), mAccent, sd * (ex + 0.02), K.earY, 0, head); c.rotation.z = Math.PI / 2; }
+  }
+  if (accessories.includes('bow')) addBow(mesh, head, mAccent, K.headHalf[0] * 0.62, K.earY + K.headHalf[1] * (K.head === 'box' ? 1.08 : 0.86), K.head === 'box' ? K.faceZ * 0.7 : K.headHalf[0] * 0.3, 1.15);
 
   // Gaga: üst parça sabit, alt parça konuşurken açılır.
   let beakLow = null;
@@ -377,8 +423,9 @@ export function createCharacter(spec = {}) {
       rig.scale.set(inv, s, inv);
       rig.rotation.set(p.lean ?? 0, 0, (p.tilt ?? 0) + Math.sin(ph) * 0.05 * w);
       head.rotation.set(p.headPitch ?? 0, p.headYaw ?? 0, p.headTilt ?? 0);
-      armL.rotation.set((p.swingL ?? 0) - Math.sin(ph) * 0.7 * w, 0, p.armL ?? 0.12);
-      armR.rotation.set((p.swingR ?? 0) + Math.sin(ph) * 0.7 * w, 0, -(p.armR ?? 0.12));
+      const sw = 0.7 * w * (1 - (p.armLock ?? 0)); // armLock: kucakta eşya taşırken kollar yürüyüşle sallanmaz
+      armL.rotation.set((p.swingL ?? 0) - Math.sin(ph) * sw, 0, p.armL ?? 0.12);
+      armR.rotation.set((p.swingR ?? 0) + Math.sin(ph) * sw, 0, -(p.armR ?? 0.12));
       const sit = p.sit ?? 0; // otururken bacaklar öne uzanır
       legL.rotation.x = Math.sin(ph) * 0.75 * w - 1.45 * sit;
       legR.rotation.x = -Math.sin(ph) * 0.75 * w - 1.45 * sit;
@@ -407,8 +454,8 @@ const SPECIES = {
   pig: { color: '#f5a9b8', ears: 'cat', tail: 'curl', snout: 'pig', belly: false, wag: 0.5, build: { bodyR: 0.33, bodyLen: 0.56, legLen: 0.34, earSize: 0.75 } },
   sheep: { color: '#f4efe6', headColor: '#ead3bd', limbColor: '#5b4a44', earColor: '#5b4a44', ears: 'floppy', tail: 'stub', snout: 'short', markings: 'wool', belly: false, wag: 0.3, build: { bodyR: 0.3, bodyLen: 0.52, legLen: 0.42, earSize: 0.8 } },
   bear: { color: '#8a5a3b', bellyColor: '#e6c9a0', ears: 'bear', tail: 'stub', snout: 'wide', belly: false, wag: 0.2, build: { bodyR: 0.34, bodyLen: 0.56, legLen: 0.38, headR: 0.46, legR: 0.1 } },
-  cow: { color: '#eee8dc', snoutColor: '#f5b5c0', markColor: '#3f3338', earColor: '#3f3338', ears: 'floppy', horns: true, tail: 'long', snout: 'wide', markings: 'spots', belly: false, wag: 0.3, build: { bodyR: 0.32, bodyLen: 0.68, legLen: 0.46, earSize: 0.8 } },
-  mouse: { color: '#b9b4bf', tailColor: '#f0a3b0', ears: 'round', tail: 'long', snout: 'short', whiskers: true, belly: true, wag: 0.2, build: { bodyR: 0.22, bodyLen: 0.36, legLen: 0.26, headR: 0.4, legR: 0.06, earSize: 1.15 } },
+  cow: { color: '#eee8dc', snoutColor: '#f5b5c0', markColor: '#3f3338', earColor: '#3f3338', ears: 'floppy', horns: true, tail: 'long', tailRest: -1.6, snout: 'wide', markings: 'spots', belly: false, wag: 0.3, build: { bodyR: 0.32, bodyLen: 0.68, legLen: 0.46, earSize: 0.8 } },
+  mouse: { color: '#b9b4bf', tailColor: '#f0a3b0', ears: 'round', tail: 'long', tailRest: -1.0, snout: 'short', whiskers: true, belly: true, wag: 0.2, build: { bodyR: 0.22, bodyLen: 0.36, legLen: 0.26, headR: 0.4, legR: 0.06, earSize: 1.15 } },
   deer: { color: '#c98b5a', markColor: '#f6ead8', ears: 'cat', tail: 'stub', snout: 'long', markings: 'spots', belly: true, wag: 0.4, build: { bodyR: 0.24, bodyLen: 0.6, legLen: 0.62, headR: 0.38, legR: 0.065, earSize: 1.1 } },
 };
 const DOG_COATS = [{ color: '#d9a066' }, { color: '#f1e3c8', markings: 'patch', markColor: '#8a5a3b' }, { color: '#8a5a3b', markings: 'socks' }, { color: '#f6f2ea', markings: 'spots', markColor: '#3f3338', earColor: '#3f3338' }, { color: '#e9b872', earColor: '#8a5a3b' }, { color: '#b7b2ad', markings: 'socks' }, { color: '#c77b4a', markings: 'patch', markColor: '#f6f2ea' }];
@@ -454,6 +501,7 @@ function createQuadruped(spec) {
   for (const part of Object.keys(QUAD_PARTS)) known(part, o[part], QUAD_PARTS[part]);
   const { color, accent = '#ff5d73', bellyColor = '#f6f2ea', pattern, hat, hatColor, scale = 1, aspect = 16 / 9 } = o;
   const accessories = o.accessories ?? [], markings = o.markings ?? 'none', faceStyle = { ...V?.faceStyle, ...spec.faceStyle };
+  checkWear(kind, hat, accessories, QUAD_ACCESSORIES);
   const shade = (c, k) => `#${new THREE.Color(c).multiplyScalar(k).getHexString()}`;
   const headCol = o.headColor ?? color, legCol = o.limbColor ?? color, markCol = o.markColor ?? shade(color, 0.55);
 
@@ -514,12 +562,15 @@ function createQuadruped(spec) {
   const hx = R * 0.56, FL = leg(hx, D, 0), FR = leg(-hx, D, 0), HL = leg(hx, 0, 1), HR = leg(-hx, 0, 1);
 
   // Kuyruk: ekseni sağrıdadır, parçaları yukarı-arkaya uzanır; sallanma ve sarkma eksenden verilir.
-  const tailG = new THREE.Group(), tl = K.tailLen;
+  // tailRest: türün dinlenme duruşu (radyan). İneğin kuyruğu sarkar, farenin kuyruğu arkada sürünür; köpek ve kedininki diktir.
+  const tailG = new THREE.Group(), tl = K.tailLen, tailRest = o.tailRest ?? 0;
+  let tailTip = null;
+  const tailGive = o.tail === 'curl' || o.tail === 'ball' ? 0.3 : 1;
   tailG.position.set(0, by + R * 0.6, -R * 0.5);
   bodyG.add(tailG);
   if (o.tail === 'long') {
     const s1 = new THREE.Group(), s2 = new THREE.Group();
-    s1.rotation.x = -0.7; tailG.add(s1); s2.position.y = 0.34 * tl * kb; s2.rotation.x = 0.6; s1.add(s2);
+    s1.rotation.x = -0.7; tailG.add(s1); s2.position.y = 0.34 * tl * kb; s2.rotation.x = 0.6; s1.add(s2); tailTip = s2;
     mesh(new THREE.CapsuleGeometry(0.05 * kb, 0.3 * tl * kb, 6, 12), mTail, 0, 0.17 * tl * kb, 0, s1);
     mesh(new THREE.CapsuleGeometry(0.048 * kb, 0.22 * tl * kb, 6, 12), mTail, 0, 0.12 * tl * kb, 0, s2);
     mesh(ball(0.075 * kb, 14, 10), o.belly && !o.tailColor ? mLight : mTail, 0, 0.27 * tl * kb, 0, s2);
@@ -610,6 +661,13 @@ function createQuadruped(spec) {
     ears.push([e, s]);
   }
   if (hat) addHat(mesh, head, { hat, hatColor, accent, mWhite: mLight, w: hr * 0.86, y: headTop - hr * 0.22 });
+  if (accessories.includes('bow')) addBow(mesh, head, mAccent, hr * 0.5 * hs.x, headTop - hr * 0.06, hr * 0.3, k);
+  // Taşıma noktaları: ağız (burnun ucu, çenelerin arası) ve sırt. Sahne katmanı tutulan eşyayı buraya koyar; baş ve gövdeyle birlikte oynar.
+  const mouthA = new THREE.Object3D(), backA = new THREE.Object3D(), _w = new THREE.Vector3();
+  { const S2 = { short: [0.3, 0.8, 0.72, 0.84], long: [0.3, 0.8, 1.3, 0.96], wide: [0.33, 0.85, 0.8, 0.82], pig: [0.26, 0.9, 0.7, 0.9] }[sn]; if (S2) mouthA.position.set(0, cy - hr * 0.3 - S2[0] * hr * S2[1] * 0.8, S2[3] * hr + S2[0] * hr * S2[2] * 0.8); else mouthA.position.set(0, cy - hr * 0.4, hr * 0.95); }
+  head.add(mouthA);
+  backA.position.set(0, by + R * (markings === 'wool' ? 1.25 : 0.98), D * 0.5);
+  bodyG.add(backA);
 
   const bubble = emoteBubble(root);
   // Kadraj boyu: kameralar ve bakış başı boyun ~%74'ünde arar (iki ayaklılardaki oran). Dört ayaklıda baş gövdeye göre
@@ -621,11 +679,20 @@ function createQuadruped(spec) {
   const NO_REAR = { jump: 0, hop: 0, spin: 0, fall: 0, shiver: 0, give: 0, throw: 0, catch: 0, sleep: 0, eat: 0, surprise: 0.4, dance: 0.6 };
   // Ruh haline bağlı duruş: kulak dikliği, kuyruk [hız, genlik, sarkma], ağız açıklığı. Geçişte iki ruh halinin değerleri harmanlanır.
   const wg = o.wag ?? 0.6;
-  const MOOD = { happy: [0.5, 17, 0.6, 0.15, o.wag >= 1 ? 0.45 : 0], sad: [-1, 2, 0.04, -1.25, 0], wow: [1, 0, 0, 0.3, 0.5], angry: [-0.6, 9, 0.14, -0.5, 0], normal: [0, 3.4, 0.14, 0, 0] };
+  const MOOD = { happy: [0.5, 17, 0.6, 0.15, o.wag >= 1 ? 0.45 : 0], sad: [-1, 2, 0.04, -1.6, 0], wow: [1, 0, 0, 0.3, 0.5], angry: [-0.6, 9, 0.14, -0.5, 0], normal: [0, 3.4, 0.14, 0, 0] };
   const moodPose = (m, tm) => { const [perk, spd, amp, drop, open] = MOOD[m] ?? MOOD.normal; return [perk, drop, Math.sin(tm * (wg < 1 ? 2.2 + spd * 0.2 : spd)) * amp * (wg < 1 ? 0.45 + wg : 1), open]; };
 
   return {
     root, kind, height: height * scale,
+    /**
+     * Taşıma noktası, dünya koordinatında: 'mouth' ya da 'back'. Son apply() edilen pozdan okunur (kendi durumu yoktur).
+     * Döner: { x, y, z, rotY: eşyanın bakacağı yön, size: oraya sığan eşya genişliği }.
+     */
+    anchor(mode = 'mouth') {
+      const A = mode === 'back' ? backA : mouthA;
+      A.getWorldPosition(_w);
+      return { x: _w.x, y: _w.y, z: _w.z, rotY: root.rotation.y + turn.rotation.y + (mode === 'back' ? 0 : head.rotation.y), size: (mode === 'back' ? R * 2.1 : hr * 0.8) * scale };
+    },
     /** İki ayaklılarla aynı poz nesnesi (bkz. createCharacter). Saf: yalnız p'ye bağlıdır. */
     apply(p) {
       root.visible = p.visible ?? true;
@@ -696,7 +763,10 @@ function createQuadruped(spec) {
         else e.rotation.set(-0.28 * Math.max(0, -perk), 0, b - s * (0.55 * Math.max(0, -perk) - 0.14 * Math.max(0, perk)) + wob * 0.4);
       }
       // Kuyruk: mutluyken hızlı sallanır, üzgünken sarkar, şaşkınken dikilir. Zamandan kapalı biçimde.
-      tailG.rotation.set(tDrop - th * 0.8 - lie * 0.9, 0, tWag + Math.sin(ph) * 0.2 * w);
+      // Sarkan kuyruk yere doğru düz iner: uç kıvrımı yukarıdan (0,6) aşağıya (−0,3) döner; toplam sarkma sınırlıdır (bacaklara girmesin).
+      const tHang = Math.max(tDrop + tailRest, -1.75) * tailGive; // ponpon ve kıvrık kuyruk gövdeye gömülmesin diye az oynar
+      tailG.rotation.set(tHang - th * 0.8 - lie * 0.9, 0, tWag + Math.sin(ph) * 0.2 * w);
+      if (tailTip) tailTip.rotation.x = 0.6 - 0.9 * smoothstep(-0.5, -1.6, tHang);
       bubble(p.emote, 0.5, top, zH);
     },
   };

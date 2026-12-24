@@ -18,17 +18,25 @@ export async function loadFont(family, url, descriptors = {}) {
 
 const fontPx = (font) => parseFloat(/(\d+(?:\.\d+)?)px/.exec(font)[1]);
 
-function drawText(str, { font, letterSpacing = 0 }) {
+/**
+ * 2B tuval bağlamı. stable: true → yazılımsal çizim (`willReadFrequently`): GPU hızlandırmalı tuvalde yazının kenar
+ * yumuşatması sayfa yüklemeleri arasında ±1 oynayabilir (issue #10); yazılımsal çizim her yüklemede aynı pikselleri verir.
+ * Bayrak yalnızca tuvalin İLK getContext çağrısında dikkate alınır. Varsayılan (false) eski davranıştır: kenar
+ * yumuşatması iki yolda birebir aynı olmadığı için mevcut filmlerin pikselleri değişmesin diye isteğe bağlıdır.
+ */
+export const context2d = (canvas, stable = false) => (stable ? canvas.getContext('2d', { willReadFrequently: true }) : canvas.getContext('2d'));
+
+function drawText(str, { font, letterSpacing = 0, stable = false }) {
   const px = fontPx(font);
   const canvas = document.createElement('canvas');
-  let c = canvas.getContext('2d');
+  let c = context2d(canvas, stable);
   c.font = font;
   c.letterSpacing = `${letterSpacing * px}px`;
   const w = Math.ceil(c.measureText(str).width);
   const pad = Math.ceil(px * 0.25);
   canvas.width = w + pad * 2;
   canvas.height = Math.ceil(px * 1.5);
-  c = canvas.getContext('2d');
+  c = context2d(canvas, stable);
   c.font = font;
   c.letterSpacing = `${letterSpacing * px}px`;
   c.fillStyle = '#fff';
@@ -43,9 +51,10 @@ function drawText(str, { font, letterSpacing = 0 }) {
 /**
  * Canvas dokulu düz yazı. size = dünya biriminde 1em yüksekliği.
  * intensity > 1 → HDR; bloom ile parlar.
+ * stable: true → yazı yazılımsal çizilir; pikseller sayfa yüklemeleri arasında da aynıdır (bkz. context2d).
  */
-export function textPlane(str, { font = '900 160px Inter', size = 1, color = '#ffffff', intensity = 1, letterSpacing = 0, align = 'center', hud = false } = {}) {
-  const { tex, px, w, pad, canvas } = drawText(str, { font, letterSpacing });
+export function textPlane(str, { font = '900 160px Inter', size = 1, color = '#ffffff', intensity = 1, letterSpacing = 0, align = 'center', hud = false, stable = false } = {}) {
+  const { tex, px, w, pad, canvas } = drawText(str, { font, letterSpacing, stable });
   const k = size / px;
   const geo = new THREE.PlaneGeometry(canvas.width * k, canvas.height * k);
   const width = w * k;
@@ -137,11 +146,11 @@ export function text3d(fontHandle, str, material, { size = 1, depth = 0.25, beve
 }
 
 /** Bir yazının içini dolduran rastgele noktalar (parçacık hedefleri için). Dönen değerler: x∈[-0.5,0.5]·en-boy oranlı. */
-export function sampleTextPoints(str, count, rand, { font = '900 200px Inter', letterSpacing = 0 } = {}) {
-  const { canvas, tex } = drawText(str, { font, letterSpacing });
+export function sampleTextPoints(str, count, rand, { font = '900 200px Inter', letterSpacing = 0, stable = false } = {}) {
+  const { canvas, tex } = drawText(str, { font, letterSpacing, stable });
   tex.dispose();
   const { width: W, height: H } = canvas;
-  const data = canvas.getContext('2d').getImageData(0, 0, W, H).data;
+  const data = context2d(canvas, stable).getImageData(0, 0, W, H).data;
   const filled = [];
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (data[(y * W + x) * 4 + 3] > 128) filled.push(x, y);
   let minX = W, maxX = 0, minY = H, maxY = 0;

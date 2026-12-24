@@ -187,7 +187,7 @@ async function main() {
   }
   if (cmd === 'info') {
     if (!pos[1]) { console.error('Usage: vithree info <composition>'); process.exit(1); }
-    // Kompozisyonu tarayıcıda derleyip süresini ve (senaryoysa) adım adım zaman çizelgesini yazar.
+    // Kompozisyonu tarayıcıda derleyip süresini ve (senaryoysa adım adım, reklamsa sahne sahne) zaman çizelgesini yazar.
     const server = await createServer({ root, logLevel: 'error', server: { port: 0, host: '127.0.0.1', hmr: false, watch: null } });
     await server.listen();
     const browser = await puppeteer.launch({ executablePath: findChrome(), headless: true });
@@ -199,7 +199,17 @@ async function main() {
         const { compositions } = await import('/src/compositions/index.js');
         const c = compositions[id];
         if (!c) return { missing: Object.keys(compositions) };
-        return { id: c.id, width: c.width, height: c.height, fps: c.fps, frames: c.durationInFrames, bpm: c.bpm ?? null, steps: c.screenplay?.steps ?? null, scenes: c.screenplay?.scenes.length ?? 0 };
+        const out = { id: c.id, width: c.width, height: c.height, fps: c.fps, frames: c.durationInFrames, bpm: c.bpm ?? null, steps: c.screenplay?.steps ?? null, scenes: c.screenplay?.scenes.length ?? 0 };
+        if (c.promo) {
+          // Reklam: her sahnenin türü, zamanı, etkin olduğu kareler ve ekrandaki ana yazısı. Son sahne kapanışa kadar ekranda kalır.
+          const one = (v) => [].concat(v ?? []).filter((x) => x != null && x !== '').join(' / ');
+          const what = (b) => (b.type === 'text' ? one(b.lines) : b.type === 'stat' ? [b.value, b.label].filter(Boolean).join(' · ') : b.type === 'quote' ? `“${b.quote ?? ''}”${b.author ? ` — ${b.author}` : ''}`
+            : b.type === 'countdown' ? [b.values.join(' · '), b.label].filter(Boolean).join('  ') : b.type === 'compare' ? `${one(b.before.title) || one(b.before.label) || 'before'} → ${one(b.after.title) || one(b.after.label) || 'after'}`
+            : one(b.title) || one(b.callout) || one(b.body) || one(b.tagline) || one(b.button)) || '';
+          const B = c.promo.blocks, first = (t) => Math.ceil(t * c.fps - 1e-6);
+          out.promo = { scenes: B.map((b, i) => ({ index: i + 1, type: b.type, t: b.t0, t1: b.t1, frames: [first(b.t0), i === B.length - 1 ? c.durationInFrames - 1 : first(b.t1) - 1], label: String(what(b)) })) };
+        }
+        return out;
       }, pos[1]);
     } finally { await browser.close(); await server.close(); }
     if (info.missing) { console.error(`✖ No such composition: ${pos[1]} (available: ${info.missing.join(', ')})`); process.exit(1); }
@@ -213,6 +223,11 @@ async function main() {
         console.log(`  ${tag.padEnd(5)}  ${st.t.toFixed(2).padStart(6)} s  ${`${f0}–${f1}`.padEnd(11)}  ${(st.shot ?? '').padEnd(18)}  ${st.label}`);
       }
       console.log(`\n  A good still per step is the middle of its frame range.`);
+    }
+    if (info.promo) {
+      console.log(`\n  scene  time      frames       type        what`);
+      for (const sc of info.promo.scenes) console.log(`  ${String(sc.index).padEnd(5)}  ${sc.t.toFixed(2).padStart(6)} s  ${sc.frames.join('–').padEnd(11)}  ${sc.type.padEnd(10)}  ${sc.label.length > 60 ? sc.label.slice(0, 59) + '…' : sc.label}`);
+      console.log(`\n  A good still per scene is the middle of its frame range.`);
     }
     process.exit(0);
   }
@@ -256,7 +271,7 @@ async function main() {
     await new Promise(() => {});
   }
   if (!['render', 'still'].includes(cmd)) {
-    console.log('Usage:\n  vithree dev                           preview in the studio\n  vithree new <name> [--json | --template <t>]\n  vithree info <composition> [--json]   length and, for screenplays, the step-by-step timeline\n  vithree tempo <audio file>   measure BPM and the first beat of a track\n  vithree voice <film> [--provider elevenlabs|say] [--force]  record the dialogue with a TTS voice\n  vithree new <name> [--template product-launch|reel|app-promo|sale|testimonial|event|countdown|before-after|logo-sting|carousel|feature-tour] [--format wide|square|portrait|reel]\n  vithree new <name> [--json|--blank]  create a film: screenplay in JS (default), in JSON, or a blank composition\n  vithree render <composition> [--out f.mp4] [--scale 1] [--concurrency 4] [--frames a-b] [--crf 19]\n  vithree still <composition> --frame N [--out f.png] [--scale 1]');
+    console.log('Usage:\n  vithree dev                           preview in the studio\n  vithree new <name> [--json | --template <t>]\n  vithree info <composition> [--json]   length and the timeline: step by step for screenplays, scene by scene for ads\n  vithree tempo <audio file>   measure BPM and the first beat of a track\n  vithree voice <film> [--provider elevenlabs|say] [--force]  record the dialogue with a TTS voice\n  vithree new <name> [--template product-launch|reel|app-promo|sale|testimonial|event|countdown|before-after|logo-sting|carousel|feature-tour] [--format wide|square|portrait|reel]\n  vithree new <name> [--json|--blank]  create a film: screenplay in JS (default), in JSON, or a blank composition\n  vithree render <composition> [--out f.mp4] [--scale 1] [--concurrency 4] [--frames a-b] [--crf 19]\n  vithree still <composition> --frame N [--out f.png] [--scale 1]');
     process.exit(cmd ? 1 : 0);
   }
   const scale = parseFloat(opt.scale ?? 1);

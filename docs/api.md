@@ -73,10 +73,11 @@ Scene sequencer and post pipeline (HDR targets → transition mix → depth of f
 | | |
 | --- | --- |
 | `loadFont(family, url, descriptors)` | registers a web font for canvas text and parses outlines for 3D text (woff/ttf/otf) |
-| `textPlane(str, { font, size, color, intensity, letterSpacing, align, hud })` | canvas-textured text; origin on the baseline |
+| `textPlane(str, { font, size, color, intensity, letterSpacing, align, hud, stable })` | canvas-textured text; origin on the baseline. `stable: true` draws it with the software rasteriser: the same pixels on every page load (a GPU canvas can move text edges by ±1); the anti-aliasing differs slightly, so it is off by default. `promo()` turns it on |
 | `textLetters(str, opts)` | one mesh per glyph (`userData.i`) for staggered animation |
 | `text3d(font, str, material, { size, depth, bevel, curveSegments, letterSpacing })` | extruded 3D text, one mesh per glyph |
 | `sampleTextPoints(str, count, rand, { font })` | points inside text, for particle targets |
+| `context2d(canvas, stable)` | the canvas's 2D context; `stable: true` asks for software rasterisation (`willReadFrequently`) on the first call, for your own label canvases |
 | `new Hud(camera, distance)` | camera-locked layer; call `.sync()` when the FOV changes |
 
 ## Audio
@@ -125,7 +126,7 @@ time, not by a clock. It returns `{ root, scene, clips, names, size, mixer, pose
 | `compileScript(spec)` | one scene (`cast`, `script`) → timeline `{ actors, names, shots, titles, subtitles, sfx, marks, steps, shakes, narration, cards, cries, start, end, duration }`, times in seconds |
 | `poseOf(timeline, name, t, bpm, camera)` | an actor's pose at time `t`; pure |
 | `createCharacter({ kind, seed, color, accent, … })` | → `{ root, height, kind, apply(pose) }`. Kinds: `robot`, `critter`, `blob`, `kid`, `bird`, `creature`, `dog`, `cat`, `animal`. The options are the cast fields of the [screenplay reference](screenplay.md#cast) |
-| `createProp({ kind, color, accent, text, … })` | a `ball`, `gift`, `balloon`, `umbrella` or `sign` with the same interface as a character |
+| `createProp({ kind, color, accent, text, … })` | a `ball`, `gift`, `balloon`, `umbrella`, `sign` or food (`apple`, `carrot`, `bone`, `fish`, `cake`, `cup`) with the same interface as a character |
 | `createModelActor({ model, url, clips, moods, height, scale })` | async; a rigged glTF character with the same interface. Bundled: `robot`, `fox` (`MODEL_PRESETS`) |
 | `createSet(preset or options, { aspect, seed })` | → `{ scene, sun, place(type, x, z, scale), style, update(time) }`; presets `meadow`, `night`, `studio`, `beach`, `world`, `starry-night`, `great-wave`, `composition`, `gold-leaf`, `water-lilies` (`SET_NAMES`). Options: [screenplay reference → Sets](screenplay.md#sets) |
 | `createBand(audioCtx, { seed, reverb })` | instruments (`marimba`, `bell`, `pizz`, `bass`, `pad`, `lead`, `kick`, `hat`, `clap`, `snare`), `sfx.*`, `buses`, `duckMusic(ranges, to)` |
@@ -169,7 +170,7 @@ Character pose: `{ x, y, z, rotY, squash, lean, tilt, headYaw, headPitch, headTi
 | `promo(spec)` | brand + product + template → composition. See [ads and social videos](promo.md) |
 | `TEMPLATES` | `{ name: (spec) => blocks }`; add your own |
 | `FORMATS` | `wide`, `square`, `portrait`, `reel`, `story` → `[width, height]` |
-| `createProduct({ kind, color, accent, ink, label, sub, screens, url, fps, loop, cutout, shadow, glow })` | async → `{ root, kind, sway, setScreen, clips, flat, ground, setLift }`, 1 unit tall; kinds `can`, `bottle`, `box`, `phone`, `image`, `video`, `model` (`PRODUCT_KINDS`). `url` is the address of the image, video or model. `clips` are the video clips to seek before each frame; `ground` is the shadow group of a cut-out image, to add to the scene yourself |
+| `createProduct({ kind, color, accent, ink, label, sub, screens, url, fps, loop, cutout, shadow, glow, stable })` | async → `{ root, kind, sway, setScreen, clips, flat, ground, setLift }`, 1 unit tall; kinds `can`, `bottle`, `box`, `phone`, `image`, `video`, `model` (`PRODUCT_KINDS`). `url` is the address of the image, video or model. `clips` are the video clips to seek before each frame; `ground` is the shadow group of a cut-out image, to add to the scene yourself |
 | `promoDesign(seed)` | the look `"design"` gives an ad: `{ seed, palette, colors, pattern, shapes }` |
 
 ### Patterns and palettes
@@ -253,7 +254,7 @@ Every name exported by the two entry points, in source order. "→" says where i
 | `mount(composition, options)` | attaches a composition to a canvas | [Composition](#composition) |
 | `perMount(reset)` | runs `reset` before every mount | [Composition](#composition) |
 | `Stage` | scene sequencer and post pipeline | [Stage](#stage) |
-| `loadFont`, `textPlane`, `textLetters`, `text3d`, `sampleTextPoints`, `Hud` | fonts, canvas text, 3D text, a camera-locked layer | [Text](#text) |
+| `loadFont`, `textPlane`, `textLetters`, `text3d`, `sampleTextPoints`, `context2d`, `Hud` | fonts, canvas text, 3D text, a camera-locked layer | [Text](#text) |
 | `SNOISE`, `PALETTE` | GLSL source strings | [GLSL](#glsl) |
 | `track(keys, options)`, `steps(keys)`, `pulseAt(frame, at, length)` | keyframes | [Timing](#timing) |
 | `smoothNormals`, `toonRamp`, `toon`, `outline`, `restyle` | cel shading and ink lines | [Cartoon](#cartoon) |
@@ -277,10 +278,11 @@ Every name exported by the two entry points, in source order. "→" says where i
 | `pickAddressee(talks, index, actors)` | who a line is said to: `to`, the previous speaker, the next one, the nearest character, else `'camera'` | [screenplay.md → Who looks at whom](screenplay.md#who-looks-at-whom) |
 | `GAZE` | tuning of the automatic gaze (radians and seconds) | [screenplay.md → Who looks at whom](screenplay.md#who-looks-at-whom) |
 | `createCharacter(options)` | a parametric cartoon character | [Kit](#kit-vithreekit) |
+| `emoteBubble(root)` | the `!`/`?`/`♥` bubble above a character, shared with model actors | [screenplay.md](screenplay.md) |
 | `variant(kind, seed)` | the options a seed picks for a kind; spread into `createCharacter` | [patterns.md → Characters from a seed](patterns.md#characters-from-a-seed) |
 | `animalSpecies(spec)` | `'dog'`, `'cat'`, an animal's species, or `null` | [screenplay.md → Animals](screenplay.md#animals) |
 | `CHARACTER_KINDS`, `QUAD_KINDS`, `ANIMAL_SPECIES` | name lists: two-legged kinds, four-legged kinds, species | [screenplay.md → Cast](screenplay.md#cast) |
-| `createProp(options)`, `PROP_KINDS` | a stage prop; the prop kinds | [screenplay.md → Props](screenplay.md#props) |
+| `createProp(options)`, `PROP_KINDS`, `FOOD_KINDS` | a stage prop; the prop kinds; the ones `eat` takes bites of | [screenplay.md → Props](screenplay.md#props) |
 | `createModelActor(options)`, `MODEL_PRESETS` | a rigged glTF character; the bundled ones | [screenplay.md → Rigged characters](screenplay.md#rigged-characters) |
 | `createSet(spec, options)`, `SET_NAMES` | a dressed set; the preset names | [screenplay.md → Sets](screenplay.md#sets) |
 | `furnish(target, options)`, `FURNITURE_KINDS`, `WALLART_KINDS` | furnishes a room from a seed; the pieces it knows | [patterns.md → Rooms and worlds](patterns.md#rooms-and-worlds-from-a-seed) |

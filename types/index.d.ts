@@ -381,7 +381,19 @@ export interface TextOptions {
   align?: TextAlign;
   /** Draw on top of everything (no depth test). */
   hud?: boolean;
+  /**
+   * Draw the text with the software rasteriser, so the same frame has the same pixels on every page load
+   * (a GPU-accelerated canvas can move text edges by ±1). The anti-aliasing differs slightly from the default.
+   * `promo()` sets it for all of its text. Default `false`.
+   */
+  stable?: boolean;
 }
+
+/**
+ * The 2D context of a canvas. With `stable: true` it is created with `willReadFrequently` (software rasterisation):
+ * what is drawn has the same pixels on every page load. Only the first `getContext` call of a canvas decides this.
+ */
+export function context2d(canvas: HTMLCanvasElement, stable?: boolean): CanvasRenderingContext2D;
 
 /** Canvas-textured text. The origin is on the baseline; `userData.width` is the text width. */
 export function textPlane(text: string, options?: TextOptions): THREE.Mesh;
@@ -402,7 +414,7 @@ export interface Text3dOptions {
 export function text3d(font: FontHandle, text: string, material: THREE.Material, options?: Text3dOptions): THREE.Group;
 
 /** Random points inside a text, for particle targets. `points` holds x, y pairs; x spans −0.5…0.5. */
-export function sampleTextPoints(text: string, count: number, random: () => number, options?: { font?: string; letterSpacing?: number }): { points: Float32Array; aspect: number };
+export function sampleTextPoints(text: string, count: number, random: () => number, options?: { font?: string; letterSpacing?: number; stable?: boolean }): { points: Float32Array; aspect: number };
 
 // Hud ve Subtitles birer three.js sınıfıdır. `class … extends THREE.Group` yerine tür + kurucu olarak bildirilir:
 // @types/three kurulu değilken taban sınıfın üyeleri kaybolmasın, tür `any` olarak kalsın diye.

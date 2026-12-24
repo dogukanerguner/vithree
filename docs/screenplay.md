@@ -52,6 +52,7 @@ cast: {
     accent: '#ff6b8a',          // feet, details
     ears: 'bunny',              // 'bunny' | 'bear' | 'cat' | 'round' | 'floppy' | 'horns' | 'bolts' | 'human' | 'none'
     hat: 'cap',                 // any kind: 'cap' | 'party' | 'beanie' | 'crown' | 'top' (hatColor)
+    accessories: ['glasses'],   // 'glasses' | 'scarf' | 'bowtie' | 'backpack' | 'bow' | 'headphones' (in the accent colour)
     scale: 1,
     at: [-3, 0],                // [x, z] on the ground; the camera looks from +z
     facing: 0,                  // radians; 0 faces the camera
@@ -69,8 +70,14 @@ and a beak that opens when it speaks. `films/new-friend.json` uses both.
 
 The kinds: `robot` (the default), `critter`, `blob`, `kid`, `bird`, `creature` (a character invented from its `seed`),
 the four-legged `dog`, `cat` and `animal` ([Animals](#animals)), and `model` for a rigged glTF
-([Rigged characters](#rigged-characters)). Props are cast members too: `ball`, `gift`, `balloon`, `umbrella`, `sign`
-([Props](#props)). An unknown kind is an error that lists these.
+([Rigged characters](#rigged-characters)). Props are cast members too: `ball`, `gift`, `balloon`, `umbrella`, `sign`,
+and the food `apple`, `carrot`, `bone`, `fish`, `cake`, `cup` ([Props](#props)). An unknown kind is an error that lists these.
+
+**Accessories** tell characters of one kind apart: `"accessories": ["glasses", "scarf"]`. Two-legged kinds take `glasses`,
+`scarf`, `bowtie`, `backpack`, `bow` (on the head) and `headphones`; they are drawn in the `accent` colour. Animals take
+`collar`, `scarf`, `bowtie`, `glasses` and `bow`. A name the kind cannot wear, or an unknown `hat`, is an error that lists the choices.
+
+<p align="center"><img src="media/accessories.jpg" width="100%" alt="Kids, robots and animals wearing glasses, a scarf, a bow, headphones, a backpack and a bowtie" /></p>
 
 A `seed` on a cast member generates another individual of its kind: proportions, face, ears, tail, hair and
 accessories. To choose them yourself there are also `tail`, `nose`, `topper`, `body`, `belly`, `accessories`, `headColor`,
@@ -96,12 +103,15 @@ accessories. To choose them yourself there are also `tail`, `nose`, `topper`, `b
 - They walk in diagonal pairs and bound when they `run`. `sit` drops the haunches, `sleep` lies down, `bow` is a play bow,
   `fall` rolls over. `wave`, `point` and `think` lift one front paw; `cheer`, `clap` and `hug` rear up on the hind legs.
 - The tail wags fast when the mood is `happy` and droops when `sad`; the ears follow the mood too. The jaw opens with speech.
-- A held prop is carried at the mouth; `give` and `throw` are a toss of the head.
+- A held prop is carried in the mouth (`ball`, `apple`, `carrot`, `bone`, `fish`) or balanced on the back (`gift`, `cake`, `cup`),
+  and shrinks to fit the animal, so a mouse and a cow can carry the same ball. It follows the head through nods, sitting and
+  rearing up. A `scale` on the prop switches the fitting off. `give` and `throw` are a toss of the head.
+- The tail rests the way the species carries it: a cow's hangs, a mouse's trails behind, a dog's and a cat's stand up.
 - Each species has its own sound and its own speaking voice: see [Animal sounds](#animal-sounds).
 - Standing still and facing the camera, the body turns three-quarter so it does not hide behind the head.
 - Parts, all optional: `ears` (`floppy`, `cat`, `bunny`, `bear`, `round`, `horns`, `none`), `tail` (`long`, `fluffy`, `ball`,
   `stub`, `curl`, `none`), `snout` (`short`, `long`, `wide`, `pig`, `none`), `markings` (`socks`, `patch`, `mask`, `spots`,
-  `wool`, `none`), `horns`, `whiskers`, `collar`, `hat`, `accessories` (`collar`, `scarf`, `bowtie`, `glasses`), `pattern`, `scale`.
+  `wool`, `none`), `horns`, `whiskers`, `collar`, `hat`, `accessories` (`collar`, `scarf`, `bowtie`, `glasses`, `bow`), `pattern`, `scale`.
 - Colours: `color` (coat), `accent` (collar, scarf), `headColor`, `limbColor`, `bellyColor` (muzzle, chest, tail tip),
   `markColor`, `earColor`, `pawColor`, `snoutColor`, `tailColor`.
 - A `design` dresses people, not animals: they keep their own coat unless you give them a `color` or a `pattern`.
@@ -150,7 +160,7 @@ Any other key in a step is the name of a cast member. A name that is not in the 
 | `point` | target (optional) | turns toward it and points |
 | `hug` | actor name | both actors turn and hug |
 | `sleep` | `{ for: seconds }` | eyes closed, a "z" bubble |
-| `eat` | `{ for?, finish? }` (optional) | chews with a munch on every bite. A held prop goes to the mouth, and `finish: true` makes it disappear at the end; empty-handed, two-legged characters nibble from their hands and animals eat from the ground |
+| `eat` | `{ for?, finish? }` (optional) | chews with a munch on every bite. A held prop goes to the mouth, and `finish: true` makes it disappear at the end; empty-handed, two-legged characters nibble from their hands and animals eat from the ground. Food props lose a piece with every bite (see [Props](#props)) |
 | `sound` | a sound name, or nothing | an animal makes its own sound (see [Animal sounds](#animal-sounds)) |
 | `bark`, `meow`, `purr`, `growl`, `moo`, `oink`, `squeak`, `baa`, `chirp` | times, or `{ for }` | the sound by name, for any character |
 | `emote` | `'!'`, `'?'`, `'♥'`, `'♪'` … | a bubble above the head (`'!'` without an argument) |
@@ -158,7 +168,7 @@ Any other key in a step is the name of a cast member. A name that is not in the 
 | `pause` | `{ for: seconds }` (optional) | does nothing for half a second, or for `for`: makes a step wait without `for` on the step |
 
 Actions with a fixed length (`wave`, `nod`, `cheer`, `think` …) also take `{ for: seconds }` to play slower or faster.
-`hold`, `give`, `drop` and `throw` are in [Props](#props).
+`hold`, `carry`, `give`, `drop` and `throw` are in [Props](#props).
 
 ### Narration
 
@@ -309,7 +319,19 @@ Bundled: `robot` (idle, walk, run, wave, jump, cheer, dance, nod, shake, point, 
 (idle, walk, run). For your own model give `url` (a file in `public/`), `height`, and `clips` — which clip plays for
 `idle`, `walk`, `run` and each action: `"clips": { "idle": "Idle", "walk": "Walk", "wave": "Greeting" }`.
 `"moods": { "sad": "Sad" }` names the morph target that shows each mood.
-Actions without a clip fall back to moving the whole body. Example: `films/robot-and-fox.json`.
+Example: `films/robot-and-fox.json`.
+
+Actions without a clip fall back to what the pose can do to a rigid body and a head bone:
+
+- **Work as they are:** `jump`, `hop`, `spin`, `cheer`, `surprise`, `dance` (the body hops, turns and sways), `bow`, `sad`
+  (it leans), `fall` (it tips over and lies on the ground, also on its back), `shiver`, `laugh`, the animal sounds,
+  `nod` and `shake` (the head bone), and `emote`, `surprise`, `sleep` (the bubble above the head).
+- **Only hinted at**, because they are arm gestures and the pose cannot reach a model's arms: `wave`, `clap`, `think`,
+  `shrug`, `facepalm`, `point`, `hug`, `eat`, `give`, `throw`, `catch`. The body leans in a little, the head tilts or drops
+  and the body pulses, so something visibly happens, but it does not read as the gesture. Map them to a clip
+  (`"clips": { "clap": "Clapping" }`) when the gesture matters.
+- `sit` without a sit clip is a small crouch. A held prop floats in front of the chest: hands do not close around it.
+- `mood` needs morph targets (`moods`); the mouth does not move with speech.
 
 ## Looks
 
@@ -342,16 +364,35 @@ by one: `set: { preset: 'studio', wall: 'hero:topography', floor: 'checker' }`, 
 
 ## Props
 
-Props join the cast with `kind: 'ball' | 'gift' | 'balloon' | 'umbrella' | 'sign'`. A sign carries words, three lines at most: `{ kind: 'sign', text: 'SALE\n50%', color: '#ff5d73', ink: '#ffffff' }`. An umbrella or sign is held up in one hand, and stands planted where it is dropped. They can `walk` (a ball rolls), `jump`, `spin`, `show` and `hide` like anyone else, and actors can handle them:
+Props join the cast with `kind: 'ball' | 'gift' | 'balloon' | 'umbrella' | 'sign'`, or a food kind (below). A sign carries words, three lines at most: `{ kind: 'sign', text: 'SALE\n50%', color: '#ff5d73', ink: '#ffffff' }`. An umbrella or sign is held up in one hand, and stands planted where it is dropped. They can `walk` (a ball rolls), `jump`, `spin`, `show` and `hide` like anyone else, and actors can handle them:
 
 | Action | Argument | |
 | --- | --- | --- |
-| `hold` | prop name | the prop glides into the actor's hands and follows them (a balloon floats at their side) |
+| `hold` | prop name | the prop glides into the actor's hands and follows them, held out in front (a balloon floats at their side) |
+| `carry` | prop name | the prop is hugged to the body in both arms and the arms stop swinging: the way to walk somewhere with a gift or a cake. `give`, `drop` and `throw` work from it; for animals it is the same as `hold` |
 | `give` | `{ prop, to }` | reach out; the prop passes to the other actor |
 | `drop` | prop name | put it on the ground beside them |
 | `throw` | `{ prop, to, arc? }` | wind up, the prop flies in an arc, the other actor catches it |
 
 `heldBy: 'pip'` in the prop's cast entry starts it in someone's hands.
+
+```json
+{ "mia": ["carry", "gift"] },
+{ "mia": ["walk", { "to": [1.5, 0], "then": "pip" }] },
+{ "mia": ["give", { "prop": "gift", "to": "pip" }] }
+```
+
+### Food
+
+`apple`, `carrot`, `bone`, `fish`, `cake` and `cup` are props that `eat` takes bites of. With every munch a piece goes:
+the apple loses a wedge and ends as a core, the carrot and the fish get shorter from the front, the cake loses a slice,
+the bone is gnawed smaller and the cup's drink goes down. One `eat` takes about a third; `finish: true` eats it up and
+the prop disappears. What is left stays left for the next `eat`. They take `color`, `accent` and `scale` like any prop.
+
+```json
+"cast": { "bun": { "kind": "animal", "species": "bunny" }, "carrot": { "kind": "carrot", "heldBy": "bun" } },
+"script": [ { "bun": "eat" }, { "bun": ["eat", { "finish": true }] } ]
+```
 
 ## Several locations
 

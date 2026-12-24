@@ -36,8 +36,7 @@
     "ball": {
       "kind": "ball",
       "color": "#ff5d73",
-      "heldBy": "ada",
-      "scale": 0.6
+      "heldBy": "ada"
     }
   },
   "script": [

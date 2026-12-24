@@ -11,9 +11,9 @@ const color = (description) => ({ type: 'string', description: description ?? 'A
 const seed = (description) => ({ type: ['string', 'number'], ...(description && { description }) });
 
 // ── Vocabularies (checked against the source by scripts/check-schemas.mjs) ──
-const ACTIONS = ['say', 'walk', 'run', 'look', 'mood', 'jump', 'hop', 'wave', 'nod', 'shake', 'bow', 'spin', 'cheer', 'surprise', 'sad', 'dance', 'emote', 'show', 'hide', 'hold', 'give', 'drop', 'throw', 'sit', 'stand', 'point', 'hug', 'sleep', 'pause', 'clap', 'laugh', 'think', 'shrug', 'fall', 'shiver', 'facepalm', 'eat', 'sound', 'bark', 'meow', 'purr', 'growl', 'moo', 'oink', 'squeak', 'baa', 'chirp'];
+const ACTIONS = ['say', 'walk', 'run', 'look', 'mood', 'jump', 'hop', 'wave', 'nod', 'shake', 'bow', 'spin', 'cheer', 'surprise', 'sad', 'dance', 'emote', 'show', 'hide', 'hold', 'carry', 'give', 'drop', 'throw', 'sit', 'stand', 'point', 'hug', 'sleep', 'pause', 'clap', 'laugh', 'think', 'shrug', 'fall', 'shiver', 'facepalm', 'eat', 'sound', 'bark', 'meow', 'purr', 'growl', 'moo', 'oink', 'squeak', 'baa', 'chirp'];
 const CRIES = ['bark', 'oink', 'squeak', 'chirp', 'meow', 'moo', 'baa', 'purr', 'growl'];
-const NEEDS_ARG = ['say', 'walk', 'run', 'mood', 'hold', 'give', 'drop', 'throw', 'hug'];
+const NEEDS_ARG = ['say', 'walk', 'run', 'mood', 'hold', 'carry', 'give', 'drop', 'throw', 'hug'];
 const SHOTS = ['wide', 'high', 'two', 'full', 'medium', 'close', 'low', 'over'];
 const SFX = ['sparkle', 'pop', 'impact', 'whoosh', 'thud', 'boing', 'step', 'clap', 'slide', 'bark', 'meow', 'purr', 'growl', 'moo', 'oink', 'squeak', 'baa', 'chirp', 'munch'];
 const VIA = ['fade', 'glitch', 'zoom'];
@@ -22,7 +22,7 @@ const MUSIC = ['playful', 'gentle', 'upbeat', 'sad', 'tense'];
 const WAVES = ['sine', 'triangle', 'square', 'sawtooth'];
 const SETS = ['meadow', 'night', 'studio', 'starry-night', 'great-wave', 'composition', 'gold-leaf', 'water-lilies', 'world', 'beach'];
 const LOOKS = ['starry-night', 'great-wave', 'composition', 'gold-leaf', 'water-lilies'];
-const KINDS = ['robot', 'critter', 'blob', 'kid', 'bird', 'creature', 'dog', 'cat', 'animal', 'model', 'ball', 'gift', 'balloon', 'umbrella', 'sign'];
+const KINDS = ['robot', 'critter', 'blob', 'kid', 'bird', 'creature', 'dog', 'cat', 'animal', 'model', 'ball', 'gift', 'balloon', 'umbrella', 'sign', 'apple', 'carrot', 'bone', 'fish', 'cake', 'cup'];
 const SPECIES = ['fox', 'bunny', 'pig', 'sheep', 'bear', 'cow', 'mouse', 'deer'];
 const MODELS = ['robot', 'fox'];
 const TYPEFACES = ['inter', 'bebas', 'anton', 'archivo', 'dm-serif', 'abril', 'righteous', 'fredoka', 'baloo', 'grotesk', 'syne', 'unbounded', 'bungee', 'pacifico', 'lilita', 'rubik', 'oswald', 'caveat', 'pixel', 'slab', 'playfair', 'fraunces', 'cinzel', 'cormorant', 'zen'];
@@ -99,12 +99,13 @@ const argOf = {
   hop: { description: 'Height in scene units, or { height, for }.', anyOf: [{ type: 'number' }, { type: 'object', properties: { height: num(), for: num() }, additionalProperties: false }] },
   emote: { description: 'The symbol in the bubble ("!", "?", "♥", "♪" …), or { char, for }.', anyOf: [{ type: 'string' }, { type: 'object', properties: { char: str(), for: num() }, additionalProperties: false }] },
   hold: str('The prop to pick up (a cast member with a prop kind).'),
+  carry: str('The prop to carry in both arms, close to the body (a cast member with a prop kind).'),
   drop: str('The prop to put down.'),
   hug: str('The cast member to hug.'),
   give: { type: 'object', required: ['prop', 'to'], properties: { prop: str('The prop to hand over.'), to: str('The cast member who receives it.') }, additionalProperties: false },
   throw: { type: 'object', required: ['prop', 'to'], properties: { prop: str('The prop to throw.'), to: str('The cast member who catches it.'), arc: num('Height of the arc (default 1.3).') }, additionalProperties: false },
   fall: { description: 'Which way to fall. Without it the character falls away from the others.', anyOf: [{ enum: ['left', 'right', 'back'] }, { $ref: '#/$defs/hold' }] },
-  eat: { type: 'object', properties: { for: num('Length in seconds (default 2.4).'), finish: bool('The held prop disappears at the end. Needs a held prop.') }, additionalProperties: false },
+  eat: { type: 'object', properties: { for: num('Length in seconds (default 2.4).'), finish: bool('The held prop disappears at the end (food is eaten up bite by bite). Needs a held prop.') }, additionalProperties: false },
   sound: {
     description: 'Which sound; without it the species\' own (dog bark, cat meow, cow moo…; a bird chirps). A number repeats it.',
     anyOf: [{ enum: CRIES }, { type: 'integer', minimum: 1, maximum: 12 }, { type: 'object', properties: { name: { enum: CRIES }, times: { type: 'integer', minimum: 1, maximum: 12 }, for: num('purr, growl: length in seconds.'), pitch: num() }, additionalProperties: false }],
@@ -215,13 +216,13 @@ const member = {
   type: 'object',
   description: 'A cast member: a character or a prop.',
   properties: {
-    kind: { enum: KINDS, description: 'Characters: robot (default), critter, blob, kid, bird, creature (invented from `seed`), dog, cat, animal (see `species`), model (a rigged glTF). Props: ball, gift, balloon, umbrella, sign.' },
+    kind: { enum: KINDS, description: 'Characters: robot (default), critter, blob, kid, bird, creature (invented from `seed`), dog, cat, animal (see `species`), model (a rigged glTF). Props: ball, gift, balloon, umbrella, sign, and food that `eat` takes bites of: apple, carrot, bone, fish, cake, cup.' },
     at: { ...point, description: '[x, z] on the ground. The camera looks from +z; x is screen-right.' },
     facing: num('Starting direction in radians (0 faces the camera).'),
     mood: { enum: MOODS },
     hidden: bool('Starts off stage; bring on with the show action.'),
     heldBy: { type: ['string', 'null'], description: 'Props: the cast member who holds it from the start.' },
-    scale: num('Size factor (default 1).'),
+    scale: num('Size factor (default 1). On a prop it also switches off the automatic fit to a four-legged carrier.'),
     color: color('Body colour (a kid\'s shirt, an animal\'s coat, a prop\'s main colour). Also the default colour of the subtitle name tag.'),
     accent: color('Second colour: ears, toppers, accessories, a prop\'s trim.'),
     pattern: { $ref: '#/$defs/pattern', description: 'Fabric: the body (and sleeves) or the prop\'s surface is covered with a pattern. Without colours it uses `color` and `accent`.' },
@@ -243,7 +244,7 @@ const member = {
     topper: { enum: ['none', 'antenna', 'twin', 'sprout', 'tuft'], description: 'Two-legged kinds: what sits on the head.' },
     body: { enum: ['capsule', 'box'], description: 'Two-legged kinds: torso shape.' },
     belly: bool('A light chest and belly patch.'),
-    accessories: { type: 'array', items: { enum: ['glasses', 'scarf', 'bowtie', 'backpack', 'collar'] } },
+    accessories: { type: 'array', items: { enum: ['glasses', 'scarf', 'bowtie', 'backpack', 'bow', 'headphones', 'collar'] }, description: 'Two-legged kinds: glasses, scarf, bowtie, backpack, bow, headphones. dog, cat and animal: collar, scarf, bowtie, glasses, bow.' },
     build: { type: 'object', description: 'Advanced: proportions that override the kind\'s (and the seed\'s), e.g. { "legLen": 0.4, "bodyR": 0.3 }. Two-legged: bodyR, bodyH, legLen, armLen, headR, bodyScale, headScale, headBox. Four-legged: bodyR, bodyLen, legLen, legR, headR, earSize, tailLen, headScale.' },
     faceStyle: {
       type: 'object', description: 'Advanced: face details that override the seed\'s.',

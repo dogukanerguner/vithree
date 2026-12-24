@@ -43,8 +43,11 @@ export async function run() {
     kerr({ template: 'carousel', items: [{ title: 'a' }] }), kerr({ brand: 'nope', template: 'logo-sting', tagline: 't' }), promo({ id: 'bk', brand: 'sprout', template: 'logo-sting', tagline: 't' }).promo.blocks.length > 0];
   const serr2 = (script) => { try { film({ id: 'te2', music: false, cast: { a: { kind: 'kid' }, b: { kind: 'kid', at: [2, 0] } }, script }); return ''; } catch (e) { return e.message.slice(0, 28); } };
   const guards = [serr2([{ a: 'hug' }]), serr2([{ a: 'throw' }]), serr2([{ a: ['mood', 'sleepy'] }]), serr2([{ shot: { type: 'birdseye' }, a: 'wave' }])];
+  const cerr = (f) => { try { f(); return ''; } catch (e) { return e.message.slice(0, 28); } };
+  const food = film({ id: 'tf', music: false, cast: { k: { kind: 'kid' }, d: { kind: 'dog', at: [2, 0] }, apple: { kind: 'apple', heldBy: 'k' } }, script: [{ k: 'eat' }, { k: ['eat', { finish: true }] }] }).screenplay.scenes[0];
+  const extras = [cerr(() => createCharacter({ kind: 'kid', accessories: ['monocle'] })), cerr(() => createCharacter({ kind: 'dog', hat: 'fez' })), serr2([{ a: ['carry', 'b'] }]), food.duration > 0];
   return {
-    ads, guards,
+    ads, guards, extras,
     story,
     quad,
     city: [JSON.stringify(c5.parts) === JSON.stringify(cityLayout({ seed: 5 }).parts), JSON.stringify(c5.parts) !== JSON.stringify(c6.parts), c5.parts.every((p) => p.h > 0), new Set(c5.parts.map((p) => p.kind)).size >= 5, lightningFlash(-1), lightningFlash(5) < 0.01],
