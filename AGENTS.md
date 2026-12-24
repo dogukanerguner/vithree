@@ -17,7 +17,7 @@ Start from a working file instead of a blank one:
 
 ```bash
 npm run new <id> -- --json                       # screenplay
-npm run new <id> -- --template product-launch    # promo (also: reel, app-promo, sale, testimonial, event)
+npm run new <id> -- --template product-launch    # promo (also: reel, app-promo, sale, testimonial, event, countdown, before-after, logo-sting)
 ```
 
 ## Check your work — you can see it

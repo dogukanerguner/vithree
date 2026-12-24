@@ -6,7 +6,8 @@
 //           headline: 'MANGO FIZZ', tagline: 'Sparkling. Real fruit. Zero sugar.',
 //           features: [{ title: 'Real mango', body: 'Pressed, not flavoured.' }], cta: { title: 'Try it today', button: 'Shop now' } })
 //
-// Şablon, içerikten bir "blok" listesi üretir (hero, feature, text, stat, cta). `scenes` ile bloklar elle de yazılabilir.
+// Şablon, içerikten bir "blok" listesi üretir (hero, feature, text, stat, quote, cta, countdown, compare, logo).
+// `scenes` ile bloklar elle de yazılabilir.
 // Aynı içerik her formatta (wide 16:9, square 1:1, portrait 4:5, reel/story 9:16) yeniden yerleşir.
 import interBlack from '@fontsource/inter/files/inter-latin-900-normal.woff?url';
 import interBold from '@fontsource/inter/files/inter-latin-700-normal.woff?url';
@@ -25,7 +26,9 @@ const MUSIC_FILES = import.meta.glob('../../films/music/*.{mp3,wav,m4a,ogg}', { 
 const ASSETS = import.meta.glob('../../films/assets/*', { eager: true, query: '?url', import: 'default' });
 const asset = (name) => { const u = /^(https?:|\/|data:)/.test(name) ? name : ASSETS[`../../films/assets/${name}`]; if (!u) throw new Error(`films/assets/${name} not found`); return u; };
 export const FORMATS = { wide: [1920, 1080], square: [1080, 1080], portrait: [1080, 1350], reel: [1080, 1920], story: [1080, 1920] };
-const DUR = { quote: 3.6, hero: 3.2, feature: 2.8, text: 2.4, stat: 2.8, cta: 3.4 };
+const DUR = { quote: 3.6, hero: 3.2, feature: 2.8, text: 2.4, stat: 2.8, cta: 3.4, compare: 5, logo: 3.2 };
+const SCENE_TYPES = ['hero', 'feature', 'text', 'stat', 'quote', 'cta', 'countdown', 'compare', 'logo'];
+const WIPE = 0.9; // önce/sonra silme çizgisinin ekranı geçme süresi (sn)
 const io = (u) => Easing.inOutCubic(clamp(u));
 
 /** Şablonlar: içerik → blok listesi. */
@@ -67,7 +70,30 @@ export const TEMPLATES = {
     ...(s.lines ? [{ type: 'text', kicker: s.kicker, lines: s.lines }] : []),
     { type: 'cta', ...s.cta },
   ],
+  // Geri sayım: büyük rakamlar (3 · 2 · 1) vuruşla değişir → ürün → çağrı.
+  countdown: (s) => [
+    { type: 'countdown', count: s.count ?? 3, kicker: s.kicker, label: s.label, every: s.every },
+    { type: 'hero', title: s.headline ?? s.brand?.name, tagline: s.tagline },
+    { type: 'cta', ...s.cta },
+  ],
+  // Önce / sonra: iki durum, aradan geçen bir silme çizgisiyle karşılaştırılır → çağrı.
+  'before-after': (s) => [
+    ...(s.headline ? [{ type: 'text', kicker: s.kicker, lines: [].concat(s.headline) }] : []),
+    { type: 'compare', before: s.before, after: s.after },
+    { type: 'cta', screen: s.after?.screen, ...s.cta }, // telefon "sonra" ekranında kalır
+  ],
+  // Logo jeneriği: 3–5 saniyelik marka imzası; giriş ya da kapanış olarak kullanılır.
+  // Logo görseli varsa marka adı yalnızca `headline` yazıldığında eklenir (logoda ad çoğunlukla zaten vardır).
+  'logo-sting': (s) => [{ type: 'logo', title: s.headline ?? (s.brand?.logo ? null : s.brand?.name), tagline: s.tagline, for: s.for }],
 };
+
+// Geri sayım değerleri: 3 → ['3', '2', '1']; dizi olduğu gibi kullanılır (['3', '2', '1', 'GO']).
+function countValues(count, i) {
+  if (Array.isArray(count) && count.length) return count.map(String);
+  if (typeof count === 'string' && count) return [count];
+  if (Number.isInteger(count) && count >= 1 && count <= 20) return Array.from({ length: count }, (_, k) => String(count - k));
+  throw new Error(`Promo, scene ${i + 1}: "count" must be a whole number from 1 to 20 or a list of values, got ${JSON.stringify(count)}`);
+}
 
 /**
  * Blok yerleşimi. Ürün: ekrandaki yeri (sx, sy: yarım ekran yüksekliği birim; size: ekran yüksekliğinin kesri).
@@ -77,7 +103,9 @@ function layout(type, a, has) {
   const tall = a < 0.9, side = a > 1.25 && has;
   if (type === 'hero') return { product: { sx: 0, sy: tall ? -0.02 : -0.08, size: tall ? 0.4 : a > 1.25 ? 0.56 : 0.48 },
     title: { x: 0, y: tall ? 0.6 : 0.62, size: 0.25, align: 'center', maxW: a * 1.76 }, tagline: { x: 0, y: tall ? -0.6 : -0.78, size: tall ? 0.062 : 0.072, align: 'center', maxW: a * 1.7 } };
-  if (type === 'text' || !has) return { product: { sx: 0, sy: 0, size: 0 }, col: { x: 0, align: 'center', maxW: a * 1.7, mode: 'center', y: 0 } };
+  // Logo jeneriği: ürün varsa üstte 3B amblem olur, yazılar altına dizilir.
+  if (type === 'logo' && has) return { product: { sx: 0, sy: 0.36, size: 0.3 }, col: { x: 0, align: 'center', maxW: a * 1.6, mode: 'top', y: -0.02 } };
+  if (type === 'text' || type === 'countdown' || !has) return { product: { sx: 0, sy: 0, size: 0 }, col: { x: 0, align: 'center', maxW: a * 1.7, mode: 'center', y: 0 } };
   if (side) return { product: { sx: -0.5 * a, sy: 0, size: 0.6 }, col: { x: 0.02 * a, align: 'left', maxW: a * 0.9, mode: 'center', y: 0, scale: 1.4 } };
   if (type === 'stat') return { product: { sx: 0, sy: -0.46, size: 0.36 }, col: { x: 0, align: 'center', maxW: a * 1.7, mode: 'center', y: 0.42 } };
   const size = tall ? 0.36 : 0.38, sy = tall ? 0.4 : 0.42;
@@ -135,14 +163,27 @@ export function promo(spec) {
   const [width, height] = spec.size ?? FORMATS[spec.format ?? 'wide'] ?? FORMATS.wide, fps = spec.fps ?? 30, aspect = width / height;
   const make = spec.scenes ? () => spec.scenes : TEMPLATES[spec.template ?? 'product-launch'];
   if (!make) throw new Error(`Promo: unknown template "${spec.template}" (known: ${Object.keys(TEMPLATES).join(', ')})`);
-  const SCENE_TYPES = ['hero', 'feature', 'text', 'stat', 'quote', 'cta'];
   (spec.scenes ?? []).forEach((sc, i) => { if (!SCENE_TYPES.includes(sc.type)) throw new Error(`Promo, scene ${i + 1}: unknown type "${sc.type}" (known: ${SCENE_TYPES.join(', ')})`); });
   const music = spec.music === false ? null : typeof spec.music === 'string' ? { style: spec.music } : spec.music ?? { style: 'upbeat' };
   const bpm = music?.bpm ?? 118, beat = 60 / bpm;
   // Blok süreleri vuruşa yuvarlanır: kesmeler müziğe oturur.
   let t = 0;
-  const blocks = make(spec).filter(Boolean).map((b) => {
-    const dur = Math.max(2, Math.round((b.for ?? DUR[b.type] ?? 2.6) / beat)) * beat, blk = { ...b, t0: t, t1: t + dur };
+  const blocks = make(spec).filter(Boolean).map((b, i) => {
+    let secs = b.for ?? DUR[b.type] ?? 2.6;
+    const extra = {};
+    if (b.type === 'countdown') {
+      // Her rakam tam vuruş sürer; blok, rakam sayısı kadar uzar.
+      extra.values = countValues(b.count ?? 3, i);
+      extra.per = Math.max(1, Math.round((b.every ?? (b.for != null ? b.for / extra.values.length : 1)) / beat)) * beat;
+      secs = extra.values.length * extra.per;
+    }
+    if (b.type === 'compare') {
+      for (const k of ['before', 'after']) if (!b[k] || typeof b[k] !== 'object') throw new Error(`Promo, scene ${i + 1}: compare needs "before" and "after", each like { "title": "…", "body": "…" }`);
+      if (!b.before.image !== !b.after.image) throw new Error(`Promo, scene ${i + 1}: compare needs an image on both sides: "${b.before.image ? 'after' : 'before'}.image" is missing`);
+    }
+    const n = Math.max(2, Math.round(secs / beat)), dur = n * beat, blk = { ...b, ...extra, t0: t, t1: t + dur };
+    // Silme çizgisi bloğun ortasındaki vuruşta başlar.
+    if (b.type === 'compare') blk.tw = t + clamp(Math.round(n * (b.at ?? 0.5)), 1, n - 1) * beat;
     t += dur;
     return blk;
   });
@@ -177,6 +218,9 @@ export function promo(spec) {
         if (i) band.sfx.whoosh(b.t0 - 0.22, b.t0 + 0.08, 0.22, 500, 6000);
         band.sfx.pop(b.t0 + 0.12, 620 + (i % 3) * 90, 0.7);
         if (b.type === 'cta' || b.type === 'stat') band.sfx.sparkle(b.t0 + 0.3, 6, 0.5);
+        if (b.type === 'countdown') b.values.forEach((_, j) => { const tj = b.t0 + j * b.per; band.sfx.thud(tj, 0.9); if (j) band.sfx.pop(tj + 0.02, 520 + j * 70, 0.8); });
+        if (b.type === 'compare') { band.sfx.whoosh(b.tw - 0.05, b.tw + WIPE, 0.25, 600, 7000); band.sfx.sparkle(b.tw + WIPE * 0.6, 5, 0.4); }
+        if (b.type === 'logo') { band.sfx.impact(b.t0 + 0.1, 0.5); band.sfx.sparkle(b.t0 + 0.35, 8, 0.7); }
       }
     },
 
@@ -251,15 +295,26 @@ export function promo(spec) {
       // Yazılar: her blok kendi öğelerini kurar; görünürlük ve hareket zamandan hesaplanır.
       const overlay = createOverlay(aspect), hud = { depthTest: false, hud: true }, items = [];
       const fit = (obj, maxW) => { const w = obj.userData.width ?? 1; if (w > maxW) obj.scale.setScalar(maxW / w); return obj; };
-      const put = (b, obj, slot, y, delay, kind) => {
+      // extra: { t0, t1 } öğeye bloğun içinde kendi penceresini verir (geri sayım rakamı, önce/sonra yazısı);
+      // box: ortalanmış öğenin (rakam, logo) yüksekliği.
+      const put = (b, obj, slot, y, delay, kind, extra = {}) => {
         fit(obj, slot.maxW);
         obj.position.set(slot.x, y, 0);
         overlay.add(obj, null);
-        items.push({ b, obj, kind, delay, y, s: obj.scale.x });
+        items.push({ b, obj, kind, delay, y, s: obj.scale.x, ...extra });
         // Yazının ekrandaki kutusu: süs şekilleri buradan uzak durur (bkz. clearOf).
-        const w = (obj.userData.width ?? 0.5) * obj.scale.x, x0 = slot.align === 'left' ? slot.x : slot.x - w / 2;
-        (b.rects ??= []).push([x0, x0 + w, y - 0.05, y + 0.14]);
+        const w = (obj.userData.width ?? 0.5) * obj.scale.x, x0 = slot.align === 'left' && !extra.box ? slot.x : slot.x - w / 2;
+        (b.rects ??= []).push(extra.box ? [x0, x0 + w, y - extra.box / 2, y + extra.box / 2] : [x0, x0 + w, y - 0.05, y + 0.14]);
       };
+      const flat = (w, h, color, order) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color, transparent: true, depthTest: false, depthWrite: false, toneMapped: false })); m.renderOrder = order; return m; };
+      // Görseller (logo, önce/sonra fotoğrafları) önceden yüklenir: bloklar eşzamanlı kurulur.
+      const textures = new Map();
+      for (const name of blocks.flatMap((b) => (b.type === 'logo' ? [b.logo ?? spec.brand?.logo] : b.type === 'compare' ? [b.before.image, b.after.image] : [])).filter(Boolean)) {
+        if (textures.has(name)) continue;
+        const tex = await new THREE.TextureLoader().loadAsync(asset(name));
+        tex.colorSpace = THREE.SRGBColorSpace;
+        textures.set(name, tex);
+      }
       // Bir ekran noktasının (yarıçapı r) bloğun yazılarından uzaklığı → 0 (üstünde) … 1 (uzakta).
       const clearOf = (b, x, y, r) => {
         let d = 9;
@@ -267,45 +322,113 @@ export function promo(spec) {
         return smoothstep(-0.02, 0.14, d);
       };
       const F9 = face ? face.title : (px) => `900 ${px}px Inter`, F7 = face ? face.text : (px) => `700 ${px}px Inter`;
+      // Öğeleri alt alta dizer; sütun sonunda ortalanır ya da üstten başlatılır.
+      const stack = (b, els, col, extra) => {
+        const total = els.reduce((h, e) => h + e.size * (1 + e.gap), 0) - (els.at(-1)?.size ?? 0) * (els.at(-1)?.gap ?? 0);
+        let y = col.mode === 'top' ? col.y : col.y + total / 2;
+        els.forEach((e, i) => {
+          const base = e.kind === 'button' || e.kind === 'bar' ? y - e.size / 2 : y - e.size * 0.86;
+          put(b, e.obj, col, base, 0.06 + i * 0.11, e.kind, e.box ? { ...extra, box: e.size } : extra);
+          y -= e.size * (1 + e.gap);
+        });
+      };
+      // Akış: bir içeriğin (c) yazıları sırayla alt alta dizilir. Önce/sonra bloğu iki içerik dizer, her biri kendi penceresinde (extra).
+      const flow = (b, c, type, col, extra, kickerColor = C.accent) => {
+        const narrow = Math.min(1, col.maxW / 1.5) * (col.scale ?? 1), els = [], K = col.scale ?? 1;
+        const add = (obj, size, kind, gap = 0.36) => els.push({ obj, size, kind, gap });
+        const sT = type === 'text' ? 0.22 : (type === 'cta' ? 0.15 : 0.145) * Math.max(0.8, narrow), sB = 0.064 * Math.max(0.9, narrow);
+        const chars = (size, k) => Math.max(7, Math.floor(col.maxW / (size * k)));
+        const statSize = Math.min(0.46, (col.maxW / Math.max(2, String(c.value ?? '').length)) * 1.55);
+        if (c.kicker) add(textPlane(String(c.kicker).toUpperCase(), { font: F9(90), size: 0.056 * K, color: kickerColor, align: col.align, letterSpacing: 0.12, ...hud }), 0.056 * K, 'plane', 0.7);
+        if (type === 'stat') {
+          add(textLetters(String(c.value ?? ''), { font: F9(260), size: statSize, color: C.accent, align: col.align, letterSpacing: -0.03, ...hud }), statSize, 'letters', 0.2);
+          if (c.label) add(textPlane(String(c.label).toUpperCase(), { font: F9(110), size: 0.075, color: C.text, align: col.align, letterSpacing: 0.04, ...hud }), 0.075, 'plane');
+        }
+        // Dizi olarak verilen satırlar bölünmez (yalnızca genişliğe sığdırılır); düz metin sarılır.
+        if (type === 'quote') {
+          if (c.stars) add(textPlane('★'.repeat(c.stars), { font: F9(120), size: 0.085 * K, color: C.accent, align: col.align, letterSpacing: 0.08, ...hud }), 0.085 * K, 'plane', 0.6);
+          const sQ = 0.105 * Math.max(0.82, narrow), ql = wrapText(`“${c.quote}”`, chars(sQ, 0.54)).slice(0, 5);
+          ql.forEach((ln, i) => add(textLetters(ln, { font: F9(200), size: sQ, color: C.text, align: col.align, letterSpacing: -0.01, ...hud }), sQ, 'letters', i === ql.length - 1 ? 0.6 : 0.2));
+          if (c.author) add(textPlane(c.author, { font: F9(100), size: 0.06 * K, color: C.accent, align: col.align, ...hud }), 0.06 * K, 'plane', 0.3);
+          if (c.role) add(textPlane(c.role, { font: F7(90), size: 0.046 * K, color: C.text, align: col.align, ...hud }), 0.046 * K, 'plane');
+        }
+        const titleLines = type === 'text' ? [].concat(c.lines ?? []) : Array.isArray(c.title) ? c.title : c.title ? wrapText(c.title, chars(sT, 0.58)) : [];
+        titleLines.forEach((ln, i) => add(textLetters(ln, { font: F9(220), size: sT, color: type === 'text' && i % 2 ? C.accent : C.text, align: col.align, letterSpacing: -0.01, ...hud }), sT, 'letters', i === titleLines.length - 1 ? 0.5 : 0.12));
+        wrapText(c.body, chars(sB, 0.5)).slice(0, 4).forEach((ln) => add(textPlane(ln, { font: F7(90), size: sB, color: C.text, align: col.align, ...hud }), sB, 'plane', 0.45));
+        if (c.button) { if (els.length) els.at(-1).gap += 0.5; add(buttonMesh(c.button, 0.078 * K, C.accent, C.buttonText ?? C.bg[1], col.align, face?.display.family, face?.display.weight), 0.078 * 1.9 * K, 'button', 0.5); }
+        if (c.handle) add(textPlane(c.handle, { font: F7(90), size: 0.05 * K, color: C.text, align: col.align, ...hud }), 0.05 * K, 'plane');
+        stack(b, els, col, extra);
+      };
       blocks.forEach((b) => {
-        const Lb = layout(b.type, aspect, has);
-        b.layout = Lb;
+        const img = b.type === 'compare' && !!b.before.image, mark = b.type === 'logo' ? textures.get(b.logo ?? spec.brand?.logo) : null;
+        const Lb = layout(b.type === 'compare' ? 'feature' : b.type, aspect, b.type === 'logo' ? has && !mark : has || img);
+        // Fotoğraflı karşılaştırmada ürünün yerini kart alır: ürün bu blokta küçülüp kaybolur.
+        b.layout = img ? { ...Lb, product: { ...Lb.product, size: 0 } } : Lb;
         if (b.type === 'hero') {
           if (b.title) put(b, textLetters(b.title, { font: F9(220), size: Lb.title.size, color: C.text, align: 'center', letterSpacing: -0.01, ...hud }), Lb.title, Lb.title.y, 0.1, 'letters');
           wrapText(b.tagline, Math.max(22, Math.round(aspect * 26))).forEach((ln, i) => put(b, textPlane(ln, { font: F7(90), size: Lb.tagline.size, color: C.text, align: 'center', ...hud }), Lb.tagline, Lb.tagline.y - i * Lb.tagline.size * 1.35, 0.55 + i * 0.1, 'plane'));
           return;
         }
-        // Akış: öğeler sırayla alt alta dizilir; sütun sonunda ortalanır ya da üstten başlatılır.
-        const col = Lb.col, narrow = Math.min(1, col.maxW / 1.5) * (col.scale ?? 1), els = [], K = col.scale ?? 1;
-        const add = (obj, size, kind, gap = 0.36) => els.push({ obj, size, kind, gap });
-        const sT = b.type === 'text' ? 0.22 : (b.type === 'cta' ? 0.15 : 0.145) * Math.max(0.8, narrow), sB = 0.064 * Math.max(0.9, narrow);
-        const chars = (size, k) => Math.max(7, Math.floor(col.maxW / (size * k)));
-        const statSize = Math.min(0.46, (col.maxW / Math.max(2, String(b.value ?? '').length)) * 1.55);
-        if (b.kicker) add(textPlane(String(b.kicker).toUpperCase(), { font: F9(90), size: 0.056 * K, color: C.accent, align: col.align, letterSpacing: 0.12, ...hud }), 0.056 * K, 'plane', 0.7);
-        if (b.type === 'stat') {
-          add(textLetters(String(b.value ?? ''), { font: F9(260), size: statSize, color: C.accent, align: col.align, letterSpacing: -0.03, ...hud }), statSize, 'letters', 0.2);
-          if (b.label) add(textPlane(String(b.label).toUpperCase(), { font: F9(110), size: 0.075, color: C.text, align: col.align, letterSpacing: 0.04, ...hud }), 0.075, 'plane');
+        if (b.type === 'countdown') {
+          // Rakamlar aynı yerde, her biri kendi vuruş penceresinde; ortasından ölçeklensin diye bir gruba sarılır.
+          const col = Lb.col, S = Math.min(1.15, col.maxW / (Math.max(1, ...b.values.map((v) => v.length)) * 0.66)), yc = 0.02, last = b.values.length - 1;
+          if (b.kicker) put(b, textPlane(String(b.kicker).toUpperCase(), { font: F9(90), size: 0.07, color: C.text, align: 'center', letterSpacing: 0.12, ...hud }), col, yc + S * 0.365 + 0.13, 0.05, 'plane');
+          b.values.forEach((v, j) => {
+            const m = textPlane(v, { font: F9(560), size: S, color: C.accent, align: 'center', letterSpacing: -0.03, ...hud }), g = new THREE.Group();
+            m.position.y = -S * 0.365;
+            g.add(m);
+            g.userData.width = m.userData.width;
+            put(b, g, col, yc, 0, 'count', { t0: b.t0 + j * b.per, t1: j === last ? b.t1 : b.t0 + (j + 1) * b.per, fade: 0.1, box: S * 0.8 });
+          });
+          if (b.label) put(b, textPlane(String(b.label).toUpperCase(), { font: F9(110), size: 0.09, color: C.text, align: 'center', letterSpacing: 0.04, ...hud }), col, yc - S * 0.365 - 0.2, 0.2, 'plane');
+          return;
         }
-        // Dizi olarak verilen satırlar bölünmez (yalnızca genişliğe sığdırılır); düz metin sarılır.
-        if (b.type === 'quote') {
-          if (b.stars) add(textPlane('★'.repeat(b.stars), { font: F9(120), size: 0.085 * K, color: C.accent, align: col.align, letterSpacing: 0.08, ...hud }), 0.085 * K, 'plane', 0.6);
-          const sQ = 0.105 * Math.max(0.82, narrow), ql = wrapText(`“${b.quote}”`, chars(sQ, 0.54)).slice(0, 5);
-          ql.forEach((ln, i) => add(textLetters(ln, { font: F9(200), size: sQ, color: C.text, align: col.align, letterSpacing: -0.01, ...hud }), sQ, 'letters', i === ql.length - 1 ? 0.6 : 0.2));
-          if (b.author) add(textPlane(b.author, { font: F9(100), size: 0.06 * K, color: C.accent, align: col.align, ...hud }), 0.06 * K, 'plane', 0.3);
-          if (b.role) add(textPlane(b.role, { font: F7(90), size: 0.046 * K, color: C.text, align: col.align, ...hud }), 0.046 * K, 'plane');
+        if (b.type === 'logo') {
+          // Amblem (görsel ya da 3B ürün) → marka adı → çizgi → slogan; arkadan bir halka açılır.
+          const col = Lb.col, els = [], K = aspect > 1.25 ? 1.35 : 1, sN = 0.24 * K, sT = 0.066 * K, tl = wrapText(b.tagline, Math.max(22, Math.round(aspect * 26)));
+          if (mark) {
+            const ar = mark.image.width / mark.image.height || 1, h = Math.min(0.56 * K, (col.maxW * 0.8) / ar), m = flat(ar * h, h, '#ffffff', 1000);
+            m.material.map = mark;
+            m.userData.width = ar * h;
+            els.push({ obj: m, size: h, kind: 'button', gap: 0.3, box: true });
+          }
+          if (b.title) els.push({ obj: textLetters(String(b.title), { font: F9(220), size: sN, color: C.text, align: 'center', letterSpacing: -0.01, ...hud }), size: sN, kind: 'letters', gap: 0.25 });
+          if (els.length && tl.length) { const bar = flat(0.44 * K, 0.016, C.accent, 1000); bar.userData.width = 0.44 * K; els.push({ obj: bar, size: 0.016, kind: 'bar', gap: 3.5 }); }
+          tl.forEach((ln) => els.push({ obj: textPlane(ln, { font: F7(90), size: sT, color: C.text, align: 'center', ...hud }), size: sT, kind: 'plane', gap: 0.4 }));
+          stack(b, els, col);
+          const r0 = b.rects?.[0], ring = new THREE.Mesh(new THREE.RingGeometry(0.47, 0.5, 96), new THREE.MeshBasicMaterial({ color: C.accent, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
+          ring.renderOrder = 990;
+          ring.position.set(Lb.product.size ? Lb.product.sx : col.x, Lb.product.size ? Lb.product.sy : r0 ? (r0[2] + r0[3]) / 2 : 0, 0);
+          overlay.add(ring, null);
+          items.push({ b, obj: ring, kind: 'ring', delay: 0.1, y: ring.position.y, s: 1 });
+          return;
         }
-        const titleLines = b.type === 'text' ? [].concat(b.lines ?? []) : Array.isArray(b.title) ? b.title : b.title ? wrapText(b.title, chars(sT, 0.58)) : [];
-        titleLines.forEach((ln, i) => add(textLetters(ln, { font: F9(220), size: sT, color: b.type === 'text' && i % 2 ? C.accent : C.text, align: col.align, letterSpacing: -0.01, ...hud }), sT, 'letters', i === titleLines.length - 1 ? 0.5 : 0.12));
-        wrapText(b.body, chars(sB, 0.5)).slice(0, 4).forEach((ln) => add(textPlane(ln, { font: F7(90), size: sB, color: C.text, align: col.align, ...hud }), sB, 'plane', 0.45));
-        if (b.button) { if (els.length) els.at(-1).gap += 0.5; add(buttonMesh(b.button, 0.078 * K, C.accent, C.buttonText ?? C.bg[1], col.align, face?.display.family, face?.display.weight), 0.078 * 1.9 * K, 'button', 0.5); }
-        if (b.handle) add(textPlane(b.handle, { font: F7(90), size: 0.05 * K, color: C.text, align: col.align, ...hud }), 0.05 * K, 'plane');
-        const total = els.reduce((h, e) => h + e.size * (1 + e.gap), 0) - (els.at(-1)?.size ?? 0) * (els.at(-1)?.gap ?? 0);
-        let y = col.mode === 'top' ? col.y : col.y + total / 2;
-        els.forEach((e, i) => {
-          const base = e.kind === 'button' ? y - e.size / 2 : y - e.size * 0.86;
-          put(b, e.obj, col, base, 0.06 + i * 0.11, e.kind);
-          y -= e.size * (1 + e.gap);
-        });
+        if (b.type === 'compare') {
+          // "Önce" hâli soluk bir perdeyle örtülür; perde vuruşla birlikte soldan sağa silinir ve "sonra" hâli ortaya çıkar.
+          const veil = flat(aspect * 2, 2, luma(C.text) >= 0.5 ? '#14141b' : '#ecebf1', 900);
+          overlay.add(veil, null);
+          items.push({ b, obj: veil, kind: 'veil', delay: 0, y: 0, s: 1, card: img });
+          if (img) {
+            // Fotoğraf kartı: "sonra" görseli "önce"nin üstünde, silme çizgisine kadar kırpılarak açılır.
+            const tb = textures.get(b.before.image), ta = textures.get(b.after.image).clone(), slot = Lb.product;
+            ta.needsUpdate = true;
+            const ar = tb.image.width / tb.image.height || 1, ch = Math.min(slot.size * 2, (aspect > 1.25 ? aspect * 0.78 : aspect * 1.6) / ar), cw = ch * ar, card = new THREE.Group();
+            const mb = flat(cw, ch, '#ffffff', 941), ma = flat(cw, ch, '#ffffff', 942);
+            mb.material.map = tb; ma.material.map = ta;
+            card.add(flat(cw + 0.03, ch + 0.03, C.text, 940), mb, ma, flat(0.014, ch + 0.03, C.text, 943));
+            card.position.set(slot.sx, slot.sy, 0);
+            overlay.add(card, null);
+            items.push({ b, obj: card, kind: 'card', delay: 0, y: slot.sy, s: 1, cw, tex: ta });
+          } else {
+            const line = flat(0.014, 2, C.text, 990);
+            overlay.add(line, null);
+            items.push({ b, obj: line, kind: 'wipe', delay: 0, y: 0, s: 1 });
+          }
+          flow(b, { kicker: b.before.label ?? 'Before', ...b.before }, 'feature', Lb.col, { t1: b.tw + WIPE * 0.42, fade: 0.2 }, C.text);
+          flow(b, { kicker: b.after.label ?? 'After', ...b.after }, 'feature', Lb.col, { t0: b.tw + WIPE * 0.5 });
+          return;
+        }
+        flow(b, b, b.type, Lb.col);
       });
 
       // Logo: ilk sahneden sonra köşede küçük, son sahnede büyük.
@@ -321,6 +444,8 @@ export function promo(spec) {
 
       const stage = new Stage({ renderer, width, height, bloom: { strength: 0.07, radius: 0.5, threshold: 1.1 } });
       const poseAt = (i) => blocks[Math.max(0, i)].layout.product;
+      // Önce/sonra bloğunda telefon ekranı silme çizgisiyle birlikte değişir.
+      const screenOf = (blk, time) => (blk.type === 'compare' ? (time >= blk.tw + WIPE * 0.5 ? blk.after.screen : blk.before.screen) : null) ?? blk.screen ?? 0;
       const update = ({ frame }) => {
         const time = frame / fps;
         let i = blocks.findIndex((b) => time < b.t1);
@@ -340,7 +465,7 @@ export function promo(spec) {
           // Sürekli dönüş + her blok geçişinde bir tur: geçiş, ürünün hareketiyle bağlanır.
           const turn = (i + (i ? k : enter)) * Math.PI * 2;
           pivot.rotation.set(0.1 + 0.04 * Math.sin(time * 0.9), product.sway ? 0.42 * Math.sin(time * 0.9) + turn : time * 0.55 + turn, product.sway ? 0.05 * Math.sin(time * 0.7) : -0.12);
-          product.setScreen?.(k > 0.5 ? b.screen ?? 0 : blocks[Math.max(0, i - 1)].screen ?? 0);
+          product.setScreen?.(screenOf(k > 0.5 ? b : blocks[Math.max(0, i - 1)], time));
           bgMat.uniforms.uPos.value.set(0.5 + (sx / aspect) * 0.5, 0.5 + sy * 0.5);
           bgMat.uniforms.uAmt.value = 0.16 * Math.min(1, size * 2.2);
         } else bgMat.uniforms.uAmt.value = 0.08;
@@ -359,11 +484,12 @@ export function promo(spec) {
         }
 
         for (const it of items) {
-          const l = time - it.b.t0 - it.delay, left = it.b.t1 - time, last = it.b === blocks.at(-1);
-          const on = time >= it.b.t0 && time < it.b.t1 + (last ? 9 : 0);
+          // Öğenin penceresi: kendi t0/t1'i yoksa bloğunki. Son bloğun sonuna kadar süren öğe kapanışta ekranda kalır.
+          const t0 = it.t0 ?? it.b.t0, t1 = it.t1 ?? it.b.t1, l = time - t0 - it.delay, left = t1 - time, hold = it.b === blocks.at(-1) && t1 >= it.b.t1;
+          const on = time >= t0 && time < t1 + (hold ? 9 : 0);
           it.obj.visible = on && l > -0.02;
           if (!it.obj.visible) continue;
-          const out = last ? 1 : smoothstep(0, 0.28, left);
+          const out = hold ? 1 : smoothstep(0, it.fade ?? 0.28, left);
           if (it.kind === 'letters') {
             for (const m of it.obj.children) {
               const s = spring({ frame: (l - m.userData.i * 0.028) * fps, fps, stiffness: 190, damping: 13 });
@@ -372,6 +498,40 @@ export function promo(spec) {
               m.material.opacity = clamp(s * 1.6) * out;
             }
             it.obj.position.y = it.y + (1 - out) * 0.06;
+          } else if (it.kind === 'count') {
+            // Geri sayım rakamı: büyükten yerine oturur, vuruşla hafifçe atar.
+            const s = spring({ frame: l * fps, fps, stiffness: 230, damping: 15 });
+            it.obj.scale.setScalar(it.s * (1.55 - 0.55 * s) * (1 + 0.03 * beatPulse((time * bpm) / 60, 5)));
+            it.obj.children[0].material.opacity = clamp(s * 2.2) * out;
+          } else if (it.kind === 'bar') {
+            const s = spring({ frame: l * fps, fps, stiffness: 150, damping: 18 });
+            it.obj.scale.set(it.s * Math.max(1e-4, s), it.s, 1);
+            it.obj.material.opacity = clamp(s * 2) * out;
+          } else if (it.kind === 'ring') {
+            const u = clamp(l / 0.9), e = 1 - (1 - u) ** 3;
+            it.obj.visible = u > 0 && u < 1;
+            it.obj.scale.setScalar(0.25 + 1.9 * e);
+            it.obj.material.opacity = 0.85 * (1 - u);
+          } else if (it.kind === 'veil' || it.kind === 'wipe' || it.kind === 'card') {
+            const w = io((time - it.b.tw) / WIPE);
+            if (it.kind === 'veil') {
+              it.obj.visible = w < 1;
+              it.obj.scale.x = it.card ? 1 : Math.max(1e-4, 1 - w);
+              it.obj.position.x = it.card ? 0 : aspect * w;
+              it.obj.material.opacity = 0.6 * smoothstep(0, 0.3, time - t0) * (it.card ? 1 - w : 1);
+            } else if (it.kind === 'wipe') {
+              it.obj.visible = w > 0 && w < 1;
+              it.obj.position.x = -aspect + 2 * aspect * w;
+            } else {
+              const s = spring({ frame: l * fps, fps, stiffness: 150, damping: 15 }), [, , after, line] = it.obj.children;
+              it.obj.scale.setScalar(0.85 + 0.15 * s);
+              for (const m of it.obj.children) m.material.opacity = clamp(s * 1.5) * out;
+              after.scale.x = Math.max(1e-4, w);
+              after.position.x = -it.cw / 2 + (w * it.cw) / 2;
+              it.tex.repeat.x = Math.max(1e-4, w);
+              line.position.x = -it.cw / 2 + w * it.cw;
+              line.visible = w > 0.001 && w < 0.999;
+            }
           } else {
             const s = spring({ frame: l * fps, fps, stiffness: 150, damping: 15 });
             it.obj.material.opacity = clamp(s * 1.4) * out;
@@ -381,13 +541,16 @@ export function promo(spec) {
         }
         if (logo) {
           const h = 0.11, m = 0.07, show = spring({ frame: (time - blocks[0].t1) * fps, fps, stiffness: 140, damping: 16 });
-          logo.visible = time >= blocks[0].t1;
+          logo.visible = time >= blocks[0].t1 && b.type !== 'logo'; // logo jeneriğinde logo zaten ortada
           logo.scale.setScalar(h * (0.6 + 0.4 * show));
           logo.material.opacity = clamp(show * 1.5);
           logo.position.set(-aspect + m + (h * logo.geometry.parameters.width) / 2, 1 - m - h / 2, 0);
         }
         // Blok başlarında kısa bir pozlama vuruşu.
-        stage.fx.flash = i ? 0.05 * Math.exp(-local * 9) : 0;
+        let flash = i ? 0.05 * Math.exp(-local * 9) : 0;
+        if (b.type === 'countdown' && local >= b.per) flash = Math.max(flash, 0.05 * Math.exp(-(local % b.per) * 9));
+        if (b.type === 'compare' && time >= b.tw) flash = Math.max(flash, 0.06 * Math.exp(-(time - b.tw) * 9));
+        stage.fx.flash = flash;
       };
       stage.add({ scene, camera, update }, { from: 0, duration: durationInFrames });
       stage.overlay = overlay;

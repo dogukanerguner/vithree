@@ -1,0 +1,97 @@
+{
+  "$schema": "../docs/promo.schema.json",
+  "template": "before-after",
+  "formats": [
+    "reel",
+    "wide",
+    "square"
+  ],
+  "brand": {
+    "name": "Sorta",
+    "colors": {
+      "bg": [
+        "#0fb5a6",
+        "#0a5f7a"
+      ],
+      "accent": "#ffe066",
+      "text": "#ffffff",
+      "glow": "#b8fff3",
+      "shapes": [
+        "#ffe066",
+        "#ff7a59",
+        "#d9fff8"
+      ],
+      "buttonText": "#0a4a5f"
+    }
+  },
+  "product": {
+    "kind": "phone",
+    "screens": [
+      {
+        "heading": "Inbox",
+        "title": "Unread",
+        "value": "1,284",
+        "note": "12 flagged · 3 overdue",
+        "items": [
+          [
+            "Re: Re: Fwd: invoice",
+            "9:02"
+          ],
+          [
+            "URGENT (again)",
+            "8:47"
+          ],
+          [
+            "Newsletter #212",
+            "8:30"
+          ]
+        ],
+        "accent": "#8a94a6",
+        "accent2": "#5b6475"
+      },
+      {
+        "heading": "Inbox",
+        "title": "Unread",
+        "value": "0",
+        "note": "All caught up",
+        "chart": [
+          0.9,
+          0.7,
+          0.5,
+          0.35,
+          0.2,
+          0.1,
+          0.02
+        ],
+        "accent": "#0fb5a6",
+        "accent2": "#ffe066"
+      }
+    ]
+  },
+  "kicker": "Monday, 9 am",
+  "headline": [
+    "Your inbox",
+    "on Sorta"
+  ],
+  "before": {
+    "title": "1,284 unread",
+    "body": "Scrolling, flagging, forgetting.",
+    "screen": 0
+  },
+  "after": {
+    "title": "Inbox zero",
+    "body": "Sorted before your coffee is ready.",
+    "screen": 1
+  },
+  "cta": {
+    "title": "Clear it today",
+    "button": "Try Sorta free",
+    "handle": "sorta.example"
+  },
+  "music": {
+    "file": "pocket-glow.mp3",
+    "bpm": 120.01,
+    "offset": 8.009,
+    "level": 0.8
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "$schema": "../docs/promo.schema.json",
+  "template": "countdown",
+  "formats": [
+    "wide",
+    "square",
+    "reel"
+  ],
+  "brand": {
+    "name": "VOLT",
+    "colors": {
+      "bg": [
+        "#2b1a6b",
+        "#0c0a2a"
+      ],
+      "accent": "#c8ff3d",
+      "text": "#ffffff",
+      "glow": "#7a5cff",
+      "shapes": [
+        "#c8ff3d",
+        "#7a5cff",
+        "#ff5db1"
+      ],
+      "buttonText": "#14102e"
+    }
+  },
+  "product": {
+    "kind": "can",
+    "label": "VOLT",
+    "sub": "citrus energy",
+    "color": "#14102e",
+    "accent": "#c8ff3d"
+  },
+  "kicker": "Dropping in",
+  "count": 3,
+  "label": "Get ready",
+  "headline": "VOLT",
+  "tagline": "Citrus energy. Zero crash.",
+  "cta": {
+    "title": "Out now",
+    "button": "Get yours",
+    "handle": "volt.example"
+  },
+  "music": {
+    "file": "fizz-pop.mp3",
+    "bpm": 119.66,
+    "offset": 4.311,
+    "level": 0.8
+  }
+}

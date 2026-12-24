@@ -27,7 +27,11 @@ export async function run() {
   const acts = film({ id: 'ta', music: false, cast: { a: { kind: 'kid', at: [-1, 0] }, b: { kind: 'robot', at: [1, 0] }, u: { kind: 'umbrella', heldBy: 'a' }, s: { kind: 'sign', text: 'HI', heldBy: 'b' } }, script: [{ a: 'clap', b: 'fall' }, { a: 'laugh', b: 'think' }, { a: 'shrug', b: 'shiver' }, { a: 'facepalm' }] }).screenplay.scenes[0];
   const wx = ['rain', 'snow', 'leaves', 'petals'].map((w) => { const st = createSet({ preset: 'meadow', weather: w }), im = st.scene.children.find((c) => c.isInstancedMesh); st.update(1); const a1 = im.instanceMatrix.array.slice(0, 64).join(); st.update(2); const a2 = im.instanceMatrix.array.slice(0, 64).join(); st.update(1); return a1 !== a2 && a1 === im.instanceMatrix.array.slice(0, 64).join(); });
   let wxErr = ''; try { createSet({ preset: 'meadow', weather: 'frogs' }); } catch (e) { wxErr = e.message.slice(0, 26); }
+  const B = (o) => promo({ id: 'tp', music: { bpm: 120 }, brand: { name: 'X' }, ...o }), types = (c) => c.promo.blocks.map((b) => b.type);
+  const cd = B({ template: 'countdown', count: 3, headline: 'V', product: { kind: 'can' }, cta: { title: 'Go' } }), ba = B({ template: 'before-after', product: { kind: 'box' }, before: { title: 'a' }, after: { title: 'b' }, cta: { title: 'Go' } }), ls = B({ template: 'logo-sting', tagline: 't' });
+  const perr = (o) => { try { B(o); return ''; } catch (e) { return e.message.slice(0, 30); } };
   return {
+    templates: [types(cd).join(), cd.promo.blocks[0].t1 - cd.promo.blocks[0].t0, types(ba).join(), types(ls).join(), ls.durationInFrames / ls.fps > 3 && ls.durationInFrames / ls.fps < 5, perr({ template: 'countdown', count: 0 }), perr({ template: 'before-after', before: { title: 'a' } })],
     weather: [wx, wxErr],
     beach: [nb > 40, z1 !== z2, z1 === beach.scene.children.map((c) => c.position.z).join()],
     acts: [acts.sfx.filter((x) => x.type === 'clap').length, acts.actors.b.acts[0].arg, acts.actors.u.isProp && acts.actors.s.isProp],
