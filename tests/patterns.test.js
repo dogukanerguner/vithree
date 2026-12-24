@@ -34,8 +34,12 @@ export async function run() {
   const qd = film({ id: 'tq', music: false, design: 'a', cast: { k: { kind: 'kid' }, d: { kind: 'dog' } }, script: [{ d: 'sit', k: 'sit' }] }).screenplay.scenes[0];
   let spErr = ''; try { createCharacter({ kind: 'animal', species: 'x' }); } catch (e) { spErr = e.message.slice(0, 26); }
   const quad = [JSON.stringify(variant('animal', 3)) === JSON.stringify(variant('animal', 3)), JSON.stringify(variant('animal', 3)) !== JSON.stringify(variant('animal', 4)), createCharacter({ kind: 'dog' }).height > createCharacter({ kind: 'cat' }).height, qd.actors.d.spec.color == null, spErr];
+  const st = film({ id: 'ts', music: false, cast: { rex: { kind: 'dog' }, k: { kind: 'kid', at: [2, 0] } }, script: [{ narrate: 'Once.' }, { card: 'LATER', for: 1 }, { rex: ['bark', 3] }, { k: ['mood', 'happy'] }] }).screenplay.scenes[0];
+  const serr = (o) => { try { film({ id: 'te', music: false, cast: { a: { kind: 'kid' } }, ...o }); return ''; } catch (e) { return e.message.slice(0, 22); } };
+  const story = [st.narration.length, st.subtitles[0].italic === true, st.cards.length, st.sfx.filter((x) => x.type === 'cry').length, serr({ scenes: [{ script: [{ a: 'wave' }] }, { music: 'jazz', script: [{ a: 'wave' }] }] }).length > 0, serr({ script: [{ a: 'wave', sfx: 'nope' }] })];
   const c5 = cityLayout({ seed: 5 }), c6 = cityLayout({ seed: 6 });
   return {
+    story,
     quad,
     city: [JSON.stringify(c5.parts) === JSON.stringify(cityLayout({ seed: 5 }).parts), JSON.stringify(c5.parts) !== JSON.stringify(c6.parts), c5.parts.every((p) => p.h > 0), new Set(c5.parts.map((p) => p.kind)).size >= 5, lightningFlash(-1), lightningFlash(5) < 0.01],
     ocean: [JSON.stringify(oceanWaves({ seed: 3 })) === JSON.stringify(oceanWaves({ seed: 3 })), JSON.stringify(oceanWaves({ seed: 3 })) !== JSON.stringify(oceanWaves({ seed: 4 })), oc.sample(10, 5, 2).y === y1, oc.sample(10, 5, 3).y !== y1, Math.abs(nl - 1) < 1e-3],

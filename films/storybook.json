@@ -1,0 +1,56 @@
+{
+  "$schema": "../docs/screenplay.schema.json",
+  "id": "storybook",
+  "music": "gentle",
+  "narrator": { "pitch": 225, "rate": 10.5 },
+  "cast": {
+    "rex": { "kind": "dog", "seed": 2, "at": [-6.5, 0.2] },
+    "miso": { "kind": "cat", "markings": "socks", "color": "#9a9aa5", "at": [6.5, -0.2] },
+    "daisy": { "kind": "animal", "species": "cow", "at": [0.4, 0] },
+    "ball": { "kind": "ball", "color": "#ff5d73", "scale": 0.6, "at": [0.6, 0.9] }
+  },
+  "scenes": [
+    {
+      "set": "meadow",
+      "cast": { "daisy": false },
+      "script": [
+        { "shot": "wide", "title": "REX AND MISO", "sub": "a storybook", "for": 2.6 },
+        { "narrate": "Once upon a time, a dog lived by a meadow.", "rex": ["walk", { "to": [-1.6, 0.2] }] },
+        { "shot": "medium:rex", "rex": "bark" },
+        { "shot": "two:rex,ball", "narrate": "He barked at everything.", "rex": ["bark", 3] },
+        { "shot": "wide", "narrate": "Everything, except Miso.", "miso": ["walk", { "to": [2.2, 0], "then": "rex" }], "rex": ["look", "miso"] },
+        { "shot": "close:miso", "miso": "meow" },
+        { "shot": "two:rex,miso", "rex": ["mood", "happy"], "for": 0.9 },
+        { "rex": ["say", "Hello, Miso!"] },
+        { "shot": "medium:miso", "miso": ["purr", { "for": 2.4 }], "narrate": "Miso did not mind." }
+      ]
+    },
+    {
+      "set": { "preset": "meadow", "weather": "petals" },
+      "music": "playful",
+      "cast": { "rex": false, "miso": false, "ball": false },
+      "script": [
+        { "card": { "title": "MEANWHILE", "sub": "on the other side of the hill" }, "for": 2.6 },
+        { "shot": "full:daisy", "narrate": "Daisy was having lunch.", "daisy": ["eat", { "for": 3.4 }] },
+        { "shot": "medium:daisy", "daisy": "moo" },
+        { "daisy": ["say", { "text": "Best grass in the valley.", "to": "camera" }] }
+      ]
+    },
+    {
+      "set": "night",
+      "music": "tense",
+      "cast": { "daisy": false, "ball": false, "rex": { "at": [-1.8, 0.2], "facing": 0.9 }, "miso": { "at": [6.8, -0.4], "hidden": true } },
+      "script": [
+        { "card": { "title": "THAT NIGHT", "color": "#0d1030" }, "for": 2.2 },
+        { "shot": "wide", "narrate": "Something rustled in the dark.", "rex": ["look", [6, 0]] },
+        { "shot": "medium:rex", "rex": ["growl", { "for": 1.8 }] },
+        { "shot": "wide", "miso": "show", "for": 0.1 },
+        { "miso": ["walk", { "to": [1.6, 0], "then": "rex" }], "rex": ["look", "miso"] },
+        { "shot": "two:rex,miso", "miso": ["sound", { "times": 2 }], "rex": "surprise" },
+        { "narrate": "It was only Miso.", "rex": ["mood", "happy"] },
+        { "shot": "wide", "rex": ["bark", 2], "miso": "cheer" },
+        { "shot": "wide", "title": "THE END", "for": 2.4 }
+      ]
+    }
+  ]
+}

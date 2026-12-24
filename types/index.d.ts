@@ -1,0 +1,697 @@
+/**
+ * Type declarations for `vithree` (src/core/index.js).
+ *
+ * Hand-written: the project itself is plain JavaScript. `node scripts/check-types.mjs` fails when an export
+ * of src/core/index.js is missing here.
+ *
+ * three.js objects are typed through `@types/three`. It is optional: without it they degrade to `any`
+ * and everything else keeps working.
+ */
+// @types/three kurulu değilse three türleri `any` olur; bu satır o durumda hata vermesin.
+// @ts-ignore
+import type * as THREE from 'three';
+
+// ───────────────────────────────────────── Composition ─────────────────────────────────────────
+
+/** What the audio analysis knows about one video frame. */
+export interface AudioFrame {
+  /** Overall loudness, 0…1 (normalised over the film). */
+  level: number;
+  /** Mean of the bass bands (0…5). */
+  low: number;
+  /** Mean of the middle bands (10…19). */
+  mid: number;
+  /** Mean of the treble bands (22…31). */
+  high: number;
+  /** `BAND_COUNT` (32) logarithmic bands, each normalised to 0…1, fast attack and slow release. */
+  bands: Float32Array;
+}
+
+/** The rendered soundtrack of a composition and its per-frame analysis. */
+export interface RenderedAudio {
+  buffer: AudioBuffer;
+  bandCount: number;
+  /** The analysis of one frame (clamped to the film's length). */
+  at(frame: number): AudioFrame;
+}
+
+/** Facts about the composition that are the same on every frame. `width` and `height` include the render scale. */
+export interface CompositionInfo {
+  width: number;
+  height: number;
+  fps: number;
+  durationInFrames: number;
+  /** `null` when the composition has no `bpm`. */
+  bpm: number | null;
+}
+
+/** Argument of `setup`. */
+export interface SetupContext extends CompositionInfo {
+  renderer: THREE.WebGLRenderer;
+  /** The rendered soundtrack, or `null` when the composition has no `audio`. */
+  audio: RenderedAudio | null;
+}
+
+/** Argument of `render` and `prepare`: everything a frame may depend on. */
+export interface FrameContext extends CompositionInfo {
+  /** Frame number, starting at 0. */
+  frame: number;
+  /** `frame / fps`, in seconds. */
+  time: number;
+  /** Beats since the start (`time * bpm / 60`); 0 without `bpm`. */
+  beat: number;
+  /** `beat / 4`. */
+  bar: number;
+  /** The sound at this frame, or `null` when the composition has no `audio`. */
+  audio: AudioFrame | null;
+}
+
+/** Passed as the second argument of a composition's `audio`. */
+export interface AudioInfo {
+  /** Length of the film in seconds. */
+  duration: number;
+  bpm: number | undefined;
+  fps: number;
+}
+
+/** What `setup` returns. */
+export interface CompositionInstance {
+  /** Draws one frame. Must be a pure function of `ctx.frame`: no clocks, no `Math.random()`, no state between frames. */
+  render(ctx: FrameContext): void;
+  /** Awaited before `render` for the same frame (seeking video clips, for example). */
+  prepare?(ctx: FrameContext): void | Promise<void>;
+  dispose?(): void;
+}
+
+/** A video: its size, length and the code that draws a frame. */
+export interface Composition {
+  /** Name used by the studio and the CLI (`npm run render <id>`). */
+  id: string;
+  width: number;
+  height: number;
+  fps: number;
+  durationInFrames: number;
+  /** Enables `ctx.beat` and `ctx.bar`. */
+  bpm?: number;
+  /** Normalisation target of the soundtrack, 0…1. Default 0.89. */
+  peak?: number;
+  /** Builds a WebAudio graph. It is rendered offline, muxed into the mp4 and analysed for `ctx.audio`. */
+  audio?(ctx: OfflineAudioContext, info: AudioInfo): void | Promise<void>;
+  /** Builds the scene once. */
+  setup(ctx: SetupContext): CompositionInstance | Promise<CompositionInstance>;
+  /** Extra data may ride along (`film()` adds `screenplay`, `promo()` adds `promo`). */
+  [key: string]: unknown;
+}
+
+/**
+ * Defines a composition. Export the result from a file in `src/compositions/` (or `compositions/` of your project).
+ *
+ * @example
+ * export default defineComposition({
+ *   id: 'spin', width: 1920, height: 1080, fps: 30, durationInFrames: 90,
+ *   setup({ renderer, width, height }) {
+ *     const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(40, width / height);
+ *     return { render({ time }) { scene.rotation.y = time; renderer.render(scene, camera); } };
+ *   },
+ * });
+ */
+export function defineComposition<T extends Composition>(composition: T): T;
+
+/** A composition attached to a canvas. */
+export interface MountedComposition {
+  comp: Composition;
+  renderer: THREE.WebGLRenderer;
+  audio: RenderedAudio | null;
+  width: number;
+  height: number;
+  hasPrepare: boolean;
+  prepareFrame(frame: number): Promise<void>;
+  renderFrame(frame: number): void;
+  /** Raw RGBA pixels of the last frame drawn, bottom row first. */
+  readPixels<T extends ArrayBufferView>(out: T): T;
+  dispose(): void;
+}
+
+/** Attaches a composition to a canvas. Used by the studio and the renderer. */
+export function mount(composition: Composition, options?: { canvas?: HTMLCanvasElement | OffscreenCanvas; scale?: number }): Promise<MountedComposition>;
+
+// ───────────────────────────────────────── Timing ─────────────────────────────────────────
+
+/** Maps 0…1 to 0…1 (some overshoot). */
+export type EasingFunction = (t: number) => number;
+
+/** The names in `Easing`. */
+export type EasingName =
+  | 'linear' | 'inQuad' | 'outQuad' | 'inOutQuad' | 'inCubic' | 'outCubic' | 'inOutCubic' | 'inQuart' | 'outQuart'
+  | 'inExpo' | 'outExpo' | 'inOutExpo' | 'inOutSine' | 'outBack' | 'outElastic';
+
+/** Easing curves: `Easing.outCubic(t)`. */
+export const Easing: Record<EasingName, EasingFunction>;
+
+export function clamp(x: number, min?: number, max?: number): number;
+export function lerp(a: number, b: number, t: number): number;
+/** The fractional part: `x - floor(x)`. */
+export function fract(x: number): number;
+export function smoothstep(edge0: number, edge1: number, x: number): number;
+
+export interface InterpolateOptions {
+  /** Default `Easing.linear`. */
+  easing?: EasingFunction;
+  /** `'clamp'` (default) holds the end values; any other value extrapolates past them. */
+  extrapolate?: 'clamp' | 'extend' | (string & {});
+}
+
+/**
+ * Multi-segment mapping, clamped by default.
+ *
+ * @example
+ * const opacity = interpolate(frame, [0, 30, 60], [0, 1, 0], { easing: Easing.outCubic });
+ */
+export function interpolate(x: number, input: readonly number[], output: readonly number[], options?: InterpolateOptions): number;
+
+export interface SpringOptions {
+  frame: number;
+  fps: number;
+  /** Frames to wait before the spring starts. Default 0. */
+  delay?: number;
+  /** Default 120. */
+  stiffness?: number;
+  /** Default 14. */
+  damping?: number;
+  /** Default 1. */
+  mass?: number;
+  /** Default 0. */
+  from?: number;
+  /** Default 1. */
+  to?: number;
+}
+
+/**
+ * An analytic damped spring: the value at `frame`, with no simulation and no state.
+ *
+ * @example
+ * const scale = spring({ frame, fps, delay: 10, damping: 9 });
+ */
+export function spring(options: SpringOptions): number;
+
+/** Local information about a time range: `local` frame, whether it is `active`, and `progress` 0…1. */
+export function sequence(frame: number, from: number, duration: number): { local: number; active: boolean; progress: number };
+
+/** A pulse that decays from 1 to 0 after each beat (or every `every` beats). */
+export function beatPulse(beat: number, decay?: number, every?: number): number;
+
+/** A seeded random number generator. `Math.random()` has no place in a video: frames must be repeatable. */
+export function mulberry32(seed: number): () => number;
+/** A hash of a number, 0…1. */
+export function hash1(n: number): number;
+/** Smooth 1D value noise, −1…1. */
+export function noise1(x: number, seed?: number): number;
+
+/** One keyframe: `[frame, value, easing of the segment that arrives here]`. `'hold'` jumps. */
+export type Keyframe<T extends number | readonly number[] = number> = readonly [frame: number, value: T, easing?: EasingFunction | 'hold'];
+
+/**
+ * A keyframe track over numbers or arrays of numbers.
+ *
+ * @example
+ * const y = track([[0, 0], [30, 2, Easing.outCubic], [60, 0, Easing.inCubic]]);
+ * mesh.position.y = y(frame);
+ */
+export function track(keys: readonly Keyframe<number>[], options?: { easing?: EasingFunction }): (frame: number) => number;
+export function track(keys: readonly Keyframe<readonly number[]>[], options?: { easing?: EasingFunction }): (frame: number) => number[];
+
+/** Discrete values: returns the value of the last key at or before the frame. */
+export function steps<T>(keys: readonly (readonly [frame: number, value: T])[]): (frame: number) => T;
+
+/** One 0 → 1 → 0 bump that starts at frame `at` and lasts `length` frames. */
+export function pulseAt(frame: number, at: number, length: number): number;
+
+// ───────────────────────────────────────── Stage ─────────────────────────────────────────
+
+/** Context passed to a stage scene: the composition context with `frame` and `time` local to the scene. */
+export interface SceneContext extends FrameContext {
+  /** Frame number in the whole film. */
+  globalFrame: number;
+  /** Length of the scene in frames. */
+  duration: number;
+  /** 0…1 through the scene. */
+  progress: number;
+  /** Beats since the start of the scene. */
+  localBeat: number;
+}
+
+/** A scene the stage can play. */
+export interface StageScene {
+  scene: THREE.Scene;
+  camera: THREE.Camera;
+  update(ctx: SceneContext): void;
+}
+
+export type TransitionType = 'fade' | 'glitch' | 'zoom';
+
+/** A transition into a scene, centred on the scene's `from` frame. */
+export interface Transition {
+  type: TransitionType;
+  /** Length in frames. */
+  frames: number;
+}
+
+/** Depth of field for perspective cameras. */
+export interface DepthOfField {
+  /** Distance that is sharp, in scene units. Default 10. */
+  focus?: number;
+  /** Distance over which the blur grows to `max`. Defaults to `focus`. */
+  range?: number;
+  /** Largest blur in pixels at 1080p. Default 10. */
+  max?: number;
+}
+
+/** Post-processing values, set per frame on `stage.fx`. */
+export interface StageFx {
+  /** Bloom strength. */
+  bloom: number;
+  /** Chromatic aberration. Default 0.002. */
+  aberration: number;
+  /** Default 0.9. */
+  vignette: number;
+  /** Film grain. Default 0.012. */
+  grain: number;
+  /** White flash, 0…1. */
+  flash: number;
+  /** 1 shows the picture, 0 is black. */
+  fade: number;
+  dof: DepthOfField | null;
+}
+
+/** Painterly post-process, set on `stage.paint`. Every field is optional. */
+export interface PaintOptions {
+  /** 0…1, strength of the brush strokes. */
+  stroke?: number;
+  /** Stroke size in pixels at 1080p. Default 14. */
+  size?: number;
+  /** Stroke length relative to its width. Default 2.5. */
+  stretch?: number;
+  swirl?: number;
+  angle?: number;
+  edge?: number;
+  vary?: number;
+  detail?: number;
+  /** Strokes move every `boil` frames. */
+  boil?: number;
+  paper?: number;
+  weave?: number;
+  posterize?: number;
+}
+
+export interface StageOverlay {
+  scene: THREE.Scene;
+  camera: THREE.Camera;
+  update?(ctx: FrameContext): void;
+}
+
+export interface StageOptions {
+  renderer: THREE.WebGLRenderer;
+  width: number;
+  height: number;
+  /** MSAA samples of the scene targets. Default 4. */
+  samples?: number;
+  bloom?: { strength?: number; radius?: number; threshold?: number };
+}
+
+/**
+ * Scene sequencer and post pipeline: HDR targets → transition mix → depth of field → bloom → finish → tone mapping.
+ *
+ * @example
+ * const stage = new Stage({ renderer, width, height });
+ * stage.add(intro, { from: 0, duration: 90 });
+ * stage.add(main, { from: 90, duration: 210, transition: { type: 'fade', frames: 20 } });
+ * return { render(ctx) { stage.render(ctx); } };
+ */
+export class Stage {
+  constructor(options: StageOptions);
+  renderer: THREE.WebGLRenderer;
+  entries: { scene: StageScene; from: number; duration: number; transition: Transition | null }[];
+  fx: StageFx;
+  /** `null` turns the painterly pass off. */
+  paint: PaintOptions | null;
+  /** Drawn on top of the mix: titles, subtitles. */
+  overlay: StageOverlay | null;
+  /** The EffectComposer behind the pipeline. */
+  composer: any;
+  /** Adds a scene that starts at frame `from`. */
+  add(scene: StageScene, options: { from: number; duration: number; transition?: Transition | null }): this;
+  render(ctx: FrameContext): void;
+}
+
+// ───────────────────────────────────────── Text ─────────────────────────────────────────
+
+/** A font registered with `loadFont`. */
+export interface FontHandle {
+  family: string;
+  /** The parsed outlines (opentype.js `Font`), or `null` for formats that cannot be parsed (woff2). */
+  outline: any | null;
+}
+
+/** Registers a web font for canvas text and parses its outlines for 3D text (woff, ttf, otf). */
+export function loadFont(family: string, url: string, descriptors?: FontFaceDescriptors): Promise<FontHandle>;
+
+export type TextAlign = 'left' | 'center' | 'right';
+
+export interface TextOptions {
+  /** A CSS font with a pixel size. Default `'900 160px Inter'`. */
+  font?: string;
+  /** Height of 1em in scene units. Default 1. */
+  size?: number;
+  /** Default `'#ffffff'`. */
+  color?: THREE.ColorRepresentation;
+  /** Above 1 the text is HDR and glows with bloom. */
+  intensity?: number;
+  /** In em. */
+  letterSpacing?: number;
+  align?: TextAlign;
+  /** Draw on top of everything (no depth test). */
+  hud?: boolean;
+}
+
+/** Canvas-textured text. The origin is on the baseline; `userData.width` is the text width. */
+export function textPlane(text: string, options?: TextOptions): THREE.Mesh;
+/** One mesh per glyph (`userData.i`, `userData.x0`) for staggered animation. `userData.count` on the group. */
+export function textLetters(text: string, options?: TextOptions): THREE.Group;
+
+export interface Text3dOptions {
+  size?: number;
+  /** Default 0.25. */
+  depth?: number;
+  /** Default 0.02; 0 turns the bevel off. */
+  bevel?: number;
+  curveSegments?: number;
+  letterSpacing?: number;
+}
+
+/** Extruded 3D text, one mesh per glyph. The font needs outlines (woff, ttf, otf). */
+export function text3d(font: FontHandle, text: string, material: THREE.Material, options?: Text3dOptions): THREE.Group;
+
+/** Random points inside a text, for particle targets. `points` holds x, y pairs; x spans −0.5…0.5. */
+export function sampleTextPoints(text: string, count: number, random: () => number, options?: { font?: string; letterSpacing?: number }): { points: Float32Array; aspect: number };
+
+// Hud ve Subtitles birer three.js sınıfıdır. `class … extends THREE.Group` yerine tür + kurucu olarak bildirilir:
+// @types/three kurulu değilken taban sınıfın üyeleri kaybolmasın, tür `any` olarak kalsın diye.
+
+/** A camera-locked 2D layer: y ∈ [−1, 1], x ∈ [−aspect, aspect]. The camera must be in the scene. */
+export type Hud = THREE.Group & {
+  camera: THREE.PerspectiveCamera;
+  distance: number;
+  /** Call when the camera's field of view changes. */
+  sync(): void;
+};
+/**
+ * @example
+ * scene.add(camera);
+ * const hud = new Hud(camera, 10);
+ * hud.add(textPlane('SCORE', { size: 0.1, hud: true }));
+ */
+export const Hud: new (camera: THREE.PerspectiveCamera, distance?: number) => Hud;
+
+// ───────────────────────────────────────── GLSL ─────────────────────────────────────────
+
+/** GLSL source of 3D simplex noise: `float snoise(vec3)`. */
+export const SNOISE: string;
+/** GLSL source of a cosine palette: `vec3 palette(float t, vec3 a, vec3 b, vec3 c, vec3 d)`. */
+export const PALETTE: string;
+
+// ───────────────────────────────────────── Cartoon look ─────────────────────────────────────────
+
+/** Merges vertices and recomputes normals (outlines need smooth normals). Returns a new geometry. */
+export function smoothNormals(geometry: THREE.BufferGeometry, tolerance?: number): THREE.BufferGeometry;
+/** The gradient map of a cel-shaded material. `floor` is the darkest step, 0…1 (default 0.42). */
+export function toonRamp(steps?: number, floor?: number): THREE.DataTexture;
+
+export interface ToonOptions {
+  /** Shading steps. Default 3. */
+  steps?: number;
+  emissive?: THREE.ColorRepresentation;
+  emissiveIntensity?: number;
+  /** Any other `MeshToonMaterial` parameter: `map`, `vertexColors`, `fog`, `transparent`… */
+  [parameter: string]: unknown;
+}
+
+/**
+ * A cel-shaded material.
+ *
+ * @example
+ * const ball = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), toon('#ff5d73'));
+ * outline(ball);
+ */
+export function toon(color: THREE.ColorRepresentation, options?: ToonOptions): THREE.MeshToonMaterial;
+
+export interface OutlineOptions {
+  /** Fraction of the screen height. Default 0.0045 (about 2 px at 1080p). */
+  thickness?: number;
+  color?: THREE.ColorRepresentation;
+  /** Width / height of the output. Default 16 / 9. */
+  aspect?: number;
+}
+
+/** Draws ink lines around an object and its meshes. Honours `userData.noOutline` and `userData.outlineScale`. */
+export function outline<T extends THREE.Object3D>(root: T, options?: OutlineOptions): T;
+
+/** A drawing style: shading steps and line. */
+export interface DrawingStyle {
+  steps?: number;
+  floor?: number;
+  /** `false` removes the outlines; an object redraws them. */
+  outline?: false | { color?: THREE.ColorRepresentation; thickness?: number };
+}
+
+/** Redraws a ready-made object in another style: shading steps and outline. */
+export function restyle<T extends THREE.Object3D>(root: T, style?: DrawingStyle, aspect?: number): T;
+
+// ───────────────────────────────────────── Voice ─────────────────────────────────────────
+
+/** A spoken line: its timing, a mouth-opening function and a way to write it into an audio context. */
+export interface SpokenLine {
+  text: string;
+  /** Seconds. */
+  start: number;
+  end: number;
+  /** URL of the recording (recorded lines only). */
+  file?: string;
+  /** Mouth opening at a time, 0…1. */
+  mouth(time: number): number;
+  /** Writes the sound into an (offline) audio context. `buffer` is the decoded recording of a recorded line. */
+  render(ctx: BaseAudioContext, destination: AudioNode, buffer?: AudioBuffer): void;
+}
+
+export interface SpeechOptions {
+  /** Start time in seconds. */
+  at?: number;
+  /** Base frequency in Hz. Default 320. */
+  pitch?: number;
+  /** Letters per second. Default 13. */
+  rate?: number;
+  /** Default `'triangle'`. */
+  wave?: OscillatorType;
+  /** Default 0.22. */
+  gain?: number;
+  /** Range of the melody in semitones. Default 7. */
+  spread?: number;
+  /** Scales the formant frequencies: below 1 a bigger, darker voice; above 1 a smaller one. Default 1. */
+  formant?: number;
+}
+
+/**
+ * A synthesized "animalese" line. The timing is known ahead, so lip sync needs no audio analysis.
+ *
+ * @example
+ * const line = speech('Hello there!', { at: 2.5, pitch: 420 });
+ * line.render(audioCtx, audioCtx.destination);   // inside audio()
+ * face.mouth = line.mouth(ctx.time);              // inside render()
+ */
+export function speech(text: string, options?: SpeechOptions): SpokenLine;
+
+export interface RecordedOptions {
+  at?: number;
+  /** Length of the recording in seconds. */
+  duration: number;
+  /** Mouth-opening envelope of the recording at 60 Hz (made by `vithree voice`). */
+  env: ArrayLike<number>;
+  /** Silence at the start of the recording, in seconds. */
+  lead?: number;
+  file?: string;
+  gain?: number;
+}
+
+/** The recorded counterpart of `speech()`: same interface, the sound comes from a file. */
+export function recorded(text: string, options: RecordedOptions): SpokenLine;
+
+// ───────────────────────────────────────── Rigged models ─────────────────────────────────────────
+
+/** One entry of an actor's schedule. A cue plays until the next one starts. */
+export interface ActorCue {
+  /** Clip name. */
+  clip: string;
+  /** Start frame. */
+  from: number;
+  /** Cross-fade in frames. */
+  fade?: number;
+  /** Default true. */
+  loop?: boolean;
+  /** Default 1. */
+  speed?: number;
+}
+
+export interface Actor {
+  root: THREE.Object3D;
+  /** Clip names. */
+  clips: string[];
+  schedule(cues: readonly ActorCue[]): this;
+  seek(frame: number, fps: number): void;
+}
+
+/**
+ * Loads a glTF and plays its clips on a schedule, by frame number.
+ *
+ * @example
+ * const robot = await loadActor('/models/RobotExpressive.glb');
+ * robot.schedule([{ clip: 'Idle', from: 0 }, { clip: 'Walking', from: 90, fade: 12 }]);
+ * robot.seek(frame, fps);
+ */
+export function loadActor(url: string): Promise<Actor>;
+export function createActor(root: THREE.Object3D, clips: readonly THREE.AnimationClip[]): Actor;
+
+export interface LoadedModel {
+  /** Add this to your scene. */
+  root: THREE.Group;
+  /** The glTF scene inside `root`. */
+  scene: THREE.Group;
+  clips: Record<string, THREE.AnimationClip>;
+  /** Clip names. */
+  names: string[];
+  /** Size of the bounding box after scaling. */
+  size: THREE.Vector3;
+  mixer: THREE.AnimationMixer;
+  /** Sets the skeleton to one clip at a time in seconds (looping). Keeps no state. */
+  pose(name: string, time: number): void;
+  /** A weighted mix: `[[name, time, weight], …]`. */
+  blend(list: readonly (readonly [name: string, time: number, weight?: number])[]): void;
+}
+
+/**
+ * Loads a glTF/GLB (Draco supported) whose animations are driven by time, not by a clock.
+ *
+ * @example
+ * const fox = await loadModel('/models/Fox.glb', { height: 1.25 });
+ * scene.add(fox.root);
+ * fox.pose('Run', time);
+ */
+export function loadModel(url: string, options?: { shadows?: boolean; height?: number | null }): Promise<LoadedModel>;
+
+// ───────────────────────────────────────── Overlay, subtitles, sky ─────────────────────────────────────────
+
+export interface Overlay {
+  scene: THREE.Scene;
+  camera: THREE.OrthographicCamera;
+  aspect: number;
+  /** Adds an object and, optionally, a function that updates it every frame. Returns the object. */
+  add<T extends THREE.Object3D>(object: T, update?: ((ctx: FrameContext) => void) | null): T;
+  update(ctx: FrameContext): void;
+}
+
+/** A 2D layer over the scenes (`stage.overlay = overlay`): y ∈ [−1, 1], x ∈ [−aspect, aspect]. */
+export function createOverlay(aspect: number): Overlay;
+
+export interface SubtitleLine {
+  /** First frame. */
+  from: number;
+  /** Frame after the last one. */
+  to: number;
+  text: string;
+  speaker?: string;
+  /** Colour of the speaker tag. */
+  color?: string;
+  /** A narrator's line: drawn in italics, in `textColor`. */
+  italic?: boolean;
+  textColor?: string;
+}
+
+/** Colours and shape of the subtitle pill. */
+export interface SubtitleStyle {
+  font?: string;
+  bg?: string;
+  text?: string;
+  label?: string;
+  border?: string;
+  borderWidth?: number;
+  radius?: number;
+}
+
+export interface SubtitlesOptions {
+  aspect?: number;
+  /** Vertical position, −1…1. Default −0.76. */
+  y?: number;
+  /** Default `'700 62px Inter'`. */
+  font?: string;
+  height?: number;
+  style?: SubtitleStyle;
+}
+
+/** Subtitles on an overlay. Call `update(ctx)` every frame. */
+export type Subtitles = THREE.Mesh & {
+  lines: readonly SubtitleLine[];
+  current: SubtitleLine | null;
+  update(ctx: { frame: number }): void;
+};
+/**
+ * @example
+ * const subs = new Subtitles([{ from: 30, to: 90, text: 'Hello!', speaker: 'PIP' }], { aspect: width / height });
+ * overlay.add(subs, (ctx) => subs.update(ctx));
+ */
+export const Subtitles: new (lines: readonly SubtitleLine[], options?: SubtitlesOptions) => Subtitles;
+
+export interface SkyDomeOptions {
+  /** Linear `[r, g, b]`. */
+  top?: readonly [number, number, number];
+  bottom?: readonly [number, number, number];
+  glow?: readonly [number, number, number];
+  glowPow?: number;
+  /** Brightness of the stars; 0 for none. */
+  stars?: number;
+}
+
+/** A gradient sky with stars. */
+export function skyDome(options?: SkyDomeOptions): THREE.Mesh;
+
+// ───────────────────────────────────────── Audio ─────────────────────────────────────────
+
+/** Number of frequency bands in `ctx.audio.bands`. */
+export const BAND_COUNT: 32;
+/** Renders a composition's `audio` offline and analyses it. For tooling. */
+export function renderAudio(composition: Composition): Promise<RenderedAudio>;
+/** AudioBuffer → 16-bit PCM WAV. */
+export function encodeWav(buffer: AudioBuffer): ArrayBuffer;
+/** Decodes an audio file (mp3, wav, m4a…) for use inside `audio(ctx)`. */
+export function loadAudio(ctx: BaseAudioContext, url: string): Promise<AudioBuffer>;
+
+// ───────────────────────────────────────── Video clips ─────────────────────────────────────────
+
+export interface VideoClip {
+  video: HTMLVideoElement;
+  texture: THREE.VideoTexture;
+  /** Seconds. */
+  duration: number;
+  frames: number;
+  width: number;
+  height: number;
+  aspect: number;
+  /** Brings the frame at `time` seconds into the texture. Await it in `prepare(ctx)`. */
+  seek(time: number): Promise<void>;
+}
+
+/**
+ * Loads a video as a texture that is driven by frame number, so a film can play inside another film.
+ *
+ * @example
+ * const clip = await loadClip('/promo/catch.mp4');
+ * return { async prepare(ctx) { await clip.seek(ctx.time); }, render(ctx) { renderer.render(scene, camera); } };
+ */
+export function loadClip(url: string, options?: { fps?: number; loop?: boolean }): Promise<VideoClip>;

@@ -1,0 +1,1511 @@
+/**
+ * Type declarations for `vithree/kit` (src/kit/index.js): screenplays, promos and the building blocks behind them.
+ *
+ * Hand-written: the project itself is plain JavaScript. `node scripts/check-types.mjs` fails when an export of
+ * src/kit/index.js is missing here, or when a name in the source vocabularies (actions, shots, kinds, sets,
+ * templates…) is missing from the unions below.
+ *
+ * To check a plain object in a JavaScript file, annotate it with the JSDoc tag
+ * `@type {import('vithree/kit').Screenplay}` (or `Promo`). `film({ … })` checks more: it knows the cast,
+ * so a step that names somebody who is not in it is an error.
+ */
+// @types/three kurulu değilse three türleri `any` olur; bu satır o durumda hata vermesin.
+// @ts-ignore
+import type * as THREE from 'three';
+import type { Composition, DrawingStyle, LoadedModel, PaintOptions, SpokenLine, StageFx, SubtitleStyle } from './index.js';
+
+// Çıkarım yapılmayan konum: kadro adları yalnızca `cast` anahtarlarından çıkarılır, adımlardan değil.
+type Fixed<T> = [T][T extends any ? 0 : never];
+
+/** A position on the ground: `[x, z]`. The camera looks from `+z`; keep actors within about x ∈ [−6, 6], z ∈ [−2, 2]. */
+export type GroundPoint = readonly [x: number, z: number];
+/** A word or a number that seeds a generator: the same seed always gives the same result. */
+export type Seed = string | number;
+
+// ───────────────────────────────────────── Patterns and palettes ─────────────────────────────────────────
+
+/** The built-in pattern generators (`make:` family). */
+export type MakerName =
+  | 'dots' | 'rings' | 'stripes' | 'checker' | 'gingham' | 'tartan' | 'chevron' | 'herringbone' | 'scales' | 'seigaiha'
+  | 'asanoha' | 'shippo' | 'triangles' | 'truchet' | 'maze' | 'bauhaus' | 'quilt' | 'memphis' | 'terrazzo' | 'confetti'
+  | 'honeycomb' | 'cubes' | 'stars' | 'argyle' | 'bricks' | 'basket' | 'waves' | 'kilim' | 'plus' | 'petals' | 'hatch'
+  | 'grid' | 'contour' | 'cells' | 'giraffe' | 'camo' | 'cow' | 'zebra' | 'leopard' | 'marble' | 'wood';
+
+/** The GeoPattern generators (`geo:` family). */
+export type GeoName =
+  | 'octogons' | 'overlappingCircles' | 'plusSigns' | 'xes' | 'sineWaves' | 'hexagons' | 'overlappingRings' | 'plaid'
+  | 'triangles' | 'squares' | 'concentricCircles' | 'diamonds' | 'tessellation' | 'nestedSquares' | 'mosaicSquares' | 'chevrons';
+
+export type PatternFamily = 'make' | 'hero' | 'geo' | 'icon';
+
+/**
+ * A pattern name: `'kilim'`, `'make:kilim'`, `'hero:topography'`, `'geo:hexagons'`, `'icon:star,heart'`.
+ * Hero Patterns and Phosphor icon names are too many to list; see `HERO_NAMES` and `ICON_NAMES`.
+ */
+export type PatternName = MakerName | `make:${MakerName}` | `hero:${string}` | `geo:${GeoName}` | `icon:${string}` | (string & {});
+
+/** A palette: `'chromotome:saami'`, `'saami'`, `'nice:42'`, `'wada:120'`, `'riso:7'`, a number (seed) or a list of colours (background first). */
+export type PaletteSpec = `chromotome:${string}` | `nice:${number}` | `wada:${number}` | `riso:${number}` | (string & {}) | number | readonly string[] | { id?: string; colors?: readonly string[]; background?: string; ink?: string };
+
+export interface PatternOptions {
+  /** `"<family>:<name>"` or a bare name; a number picks family, pattern and palette from the seed. */
+  use?: PatternName | number;
+  /** Another seed, another variation of the same pattern. */
+  seed?: Seed;
+  /** `[background, colour, colour, …]`. */
+  colors?: readonly string[];
+  /** A palette instead of colours. */
+  palette?: PaletteSpec;
+  /** 0…1: how far the colours stand out from the background. */
+  contrast?: number;
+  /** Width of one tile in scene units (walls default to 4, floors to 3, fabric to 0.6). */
+  scale?: number;
+  /** Motifs across one tile. */
+  n?: number;
+  /** Icons only. */
+  weight?: 'fill' | 'regular' | 'duotone';
+  /** Icons only. */
+  layout?: 'grid' | 'brick' | 'toss';
+  /** Icons only: rotation in degrees. */
+  rotate?: number;
+  background?: string;
+  opacity?: number;
+  /** Canvas size in pixels. Default 1024. */
+  size?: number;
+  [key: string]: unknown;
+}
+
+/** A seamless pattern: a name, a seed number, or an object. See docs/patterns.md. */
+export type PatternSpec = PatternName | number | PatternOptions;
+
+export interface Palette {
+  id: string;
+  /** Colours other than the background, as lower-case hex. */
+  colors: string[];
+  background: string;
+  /** The colour that reads best on the background. */
+  ink: string;
+  dark: boolean;
+}
+
+/**
+ * A ready-made palette.
+ *
+ * @example
+ * palette('wada:120');   // { id, colors, background, ink, dark }
+ */
+export function palette(spec?: PaletteSpec): Palette;
+
+/** Number of palettes per source. */
+export const PALETTE_SOURCES: { chromotome: number; nice: number; wada: number; riso: number };
+/** How many palettes a plain number can index. */
+export const PALETTE_COUNT: number;
+/** Names of the chromotome palettes. */
+export const PALETTE_NAMES: string[];
+/** `'#rrggbb'` or `'#rgb'` → `[r, g, b]`, 0…255. */
+export function rgb(hex: string): [number, number, number];
+/** `[r, g, b]` (0…255) → `'#rrggbb'`. */
+export function hex(rgb: readonly [number, number, number]): string;
+/** Mixes two hex colours; `t` = 0 gives `a`, 1 gives `b`. */
+export function mix(a: string, b: string, t: number): string;
+/** Relative luminance, 0…1. */
+export function luma(color: string): number;
+/** WCAG contrast ratio, 1…21. */
+export function contrast(a: string, b: string): number;
+
+export interface Pattern {
+  texture: THREE.CanvasTexture;
+  canvas: HTMLCanvasElement;
+  /** Height / width of one tile. */
+  aspect: number;
+  /** Resolves when the pattern is drawn (hero, geo and icon patterns draw asynchronously). */
+  ready: Promise<void>;
+  /** `"<family>:<name>"`. */
+  id: string;
+  /** The resolved options. */
+  spec: PatternOptions & { family: PatternFamily; name: string; seed: number };
+  palette: Palette;
+  colors: { bg: string; fg: string[]; c(i: number): string };
+  /** A copy of the texture with its own repeat. Without `repeatY` it follows the tile's aspect. */
+  use(repeatX?: number, repeatY?: number, rotation?: number): THREE.CanvasTexture;
+  /** A texture that covers a `width × height` surface (scene units) with tiles `tile` wide. */
+  cover(width: number, height: number, tile?: number): THREE.CanvasTexture;
+}
+
+/**
+ * A tileable pattern texture. A pure function of its spec: the same spec draws the same pixels.
+ *
+ * @example
+ * const pat = createPattern({ use: 'kilim', palette: 'chromotome:saami', seed: 7 });
+ * floor.material.map = pat.cover(20, 20, 2);
+ * await patternsReady();
+ */
+export function createPattern(spec: PatternSpec, defaults?: PatternOptions): Pattern;
+/** Waits for patterns that draw asynchronously. `film()` and `promo()` do this for you. */
+export function patternsReady(): Promise<unknown[]>;
+
+export const MAKER_NAMES: MakerName[];
+export const HERO_NAMES: string[];
+export const GEO_NAMES: GeoName[];
+/** The 1,500 Phosphor icon names. */
+export const ICON_NAMES: string[];
+export const PATTERN_FAMILIES: { make: MakerName[]; hero: string[]; geo: GeoName[]; icon: string[] };
+
+/** Pins parts of a design. */
+export interface DesignOptions {
+  seed?: Seed;
+  palette?: PaletteSpec;
+  wall?: PatternSpec;
+  floor?: PatternSpec;
+  /** A furnished room or a generated outdoor world. */
+  place?: 'room' | 'world';
+  /** `false` keeps the stock character builds. */
+  people?: boolean;
+}
+
+/** `"design"` on a film, a scene or an ad: any word or number, or an object that pins parts of it. `false` is no design. */
+export type DesignSpec = Seed | boolean | DesignOptions;
+
+export interface Design {
+  seed: number;
+  palette: Palette;
+  backdrop: string;
+  ink: string;
+  place: 'room' | 'world';
+  people: boolean;
+  wall: PatternOptions;
+  floor: PatternOptions;
+  cast: { seed: number; color: string; accent: string; pattern: PatternOptions | null }[];
+}
+
+/**
+ * A whole art direction from one seed: palette, wall, floor and cast outfits.
+ *
+ * @example
+ * design('fiesta', { cast: 3 });
+ */
+export function design(seed?: Seed | DesignOptions, options?: { cast?: number }): Design;
+
+// ───────────────────────────────────────── Typefaces ─────────────────────────────────────────
+
+/** The title and text pairings. Any other word or number is a seed that picks one. */
+export type TypefaceName =
+  | 'inter' | 'bebas' | 'anton' | 'archivo' | 'dm-serif' | 'abril' | 'righteous' | 'fredoka' | 'baloo' | 'grotesk' | 'syne'
+  | 'unbounded' | 'bungee' | 'pacifico' | 'lilita' | 'rubik' | 'oswald' | 'caveat' | 'pixel' | 'slab' | 'playfair'
+  | 'fraunces' | 'cinzel' | 'cormorant' | 'zen';
+
+export type TypefaceSpec = TypefaceName | (string & {}) | number;
+
+export interface TypefaceFont {
+  /** Fontsource package name. */
+  pkg: string;
+  family: string;
+  weight: number;
+  style: 'normal' | 'italic';
+}
+
+export interface Typeface {
+  id: TypefaceName;
+  display: TypefaceFont;
+  body: TypefaceFont;
+  /** Letter spacing of titles, in em. */
+  spacing: number;
+  /** CSS font of the title face at a pixel size. */
+  title(px: number): string;
+  /** CSS font of the text face at a pixel size. */
+  text(px: number): string;
+}
+
+export const TYPEFACE_NAMES: TypefaceName[];
+/** A typeface by name, or picked by a seed. */
+export function typeface(spec?: TypefaceSpec): Typeface;
+/** Loads the font files of a typeface (once). */
+export function loadTypeface(typeface: Typeface): Promise<unknown[]>;
+
+// ───────────────────────────────────────── Characters ─────────────────────────────────────────
+
+/** Characters built by `createCharacter`. `dog`, `cat` and `animal` walk on four legs. */
+export type CharacterKind = 'robot' | 'critter' | 'blob' | 'kid' | 'bird' | 'creature' | 'dog' | 'cat' | 'animal';
+export type QuadKind = 'dog' | 'cat' | 'animal';
+/** Props that join the cast. */
+export type PropKind = 'ball' | 'gift' | 'balloon' | 'umbrella' | 'sign';
+/** Everything a cast member can be. `model` is a rigged glTF character. */
+export type CastKind = CharacterKind | 'model' | PropKind;
+
+export type Mood = 'normal' | 'happy' | 'sad' | 'wow' | 'angry';
+export type Ears = 'none' | 'bolts' | 'bunny' | 'bear' | 'human' | 'cat' | 'horns' | 'round' | 'floppy';
+export type Hair = 'short' | 'bob' | 'long' | 'spiky' | 'bun' | 'pigtails' | 'none';
+export type Hat = 'cap' | 'party' | 'beanie' | 'crown' | 'top';
+export type Tail = 'none' | 'ball' | 'stub' | 'long' | 'fluffy' | 'curl';
+export type Nose = 'none' | 'button' | 'big' | 'triangle';
+export type Topper = 'none' | 'antenna' | 'twin' | 'sprout' | 'tuft';
+export type Accessory = 'glasses' | 'scarf' | 'bowtie' | 'backpack' | 'collar';
+export type Snout = 'none' | 'short' | 'long' | 'wide' | 'pig';
+export type Markings = 'none' | 'socks' | 'patch' | 'mask' | 'spots' | 'wool';
+export type AnimalSpecies = 'fox' | 'bunny' | 'pig' | 'sheep' | 'bear' | 'cow' | 'mouse' | 'deer';
+/** Bundled rigged models for `kind: 'model'`. */
+export type ModelPreset = 'robot' | 'fox';
+
+/** Options of `createCharacter`; the same fields describe a cast member's appearance. */
+export interface CharacterOptions {
+  kind?: CharacterKind;
+  /** Body (a kid's shirt, an animal's coat). */
+  color?: string;
+  /** Feet and details (a kid's shoes, an animal's collar and scarf). */
+  accent?: string;
+  headColor?: string;
+  /** Arms and legs (a kid's trousers). */
+  limbColor?: string;
+  /** Robot eye colour. */
+  eye?: string;
+  ears?: Ears;
+  skin?: string;
+  hair?: Hair;
+  hairColor?: string;
+  hat?: Hat;
+  hatColor?: string;
+  /** Fabric: without colours it uses `color` and `accent`. */
+  pattern?: PatternSpec | false;
+  tail?: Tail;
+  nose?: Nose;
+  topper?: Topper;
+  body?: 'capsule' | 'box';
+  accessories?: readonly Accessory[];
+  /** Another individual of the same kind: proportions, face, ears, hair, accessories. Fields you write win. */
+  seed?: Seed | false;
+  scale?: number;
+  /** Width / height of the output, for the outline thickness. Default 16 / 9. */
+  aspect?: number;
+  belly?: boolean;
+  // Animals (dog, cat, animal)
+  species?: AnimalSpecies;
+  snout?: Snout;
+  markings?: Markings;
+  bellyColor?: string;
+  markColor?: string;
+  earColor?: string;
+  pawColor?: string;
+  snoutColor?: string;
+  tailColor?: string;
+  horns?: boolean;
+  whiskers?: boolean;
+  collar?: boolean;
+  /** Face details a seed would pick: `{ gap, size, shape, cheeks, lashes, freckles, brows, square }`. */
+  faceStyle?: { gap?: number; size?: number; shape?: 'oval' | 'round' | 'tall' | 'dot'; cheeks?: boolean; lashes?: boolean; freckles?: boolean; brows?: boolean; square?: boolean; [key: string]: unknown };
+  /** Proportions a seed would pick: `{ bodyR, bodyH, legLen, armLen, headR, … }`. */
+  build?: Record<string, unknown>;
+}
+
+/** What a character looks like at one instant. Every field is optional. */
+export interface Pose {
+  x?: number;
+  y?: number;
+  z?: number;
+  /** Body yaw in radians; 0 faces `+z` (the camera). */
+  rotY?: number;
+  /** Vertical stretch: above 1 taller and thinner. */
+  squash?: number;
+  lean?: number;
+  tilt?: number;
+  headYaw?: number;
+  headPitch?: number;
+  headTilt?: number;
+  armL?: number;
+  armR?: number;
+  swingL?: number;
+  swingR?: number;
+  walk?: { phase?: number; amount?: number; run?: boolean };
+  topper?: number;
+  bulb?: number;
+  sit?: number;
+  visible?: boolean | number;
+  /** Seconds, for idle motion. */
+  time?: number;
+  face?: { mood?: Mood; blink?: number; lookX?: number; lookY?: number; mouth?: number };
+  /** A bubble above the head: `k` is its size, 0…1. */
+  emote?: { char: string; k: number } | null;
+  [key: string]: unknown;
+}
+
+/** The interface every character, prop and rigged model shares. */
+export interface Performer {
+  root: THREE.Group;
+  /** Height in scene units. */
+  height: number;
+  /** Applies a pose. Pure: depends only on the pose. */
+  apply(pose: Pose): void;
+}
+
+export interface Character extends Performer {
+  kind: CharacterKind;
+}
+
+/**
+ * A parametric cartoon character.
+ *
+ * @example
+ * const pip = createCharacter({ kind: 'critter', color: '#ff9ec2' });
+ * scene.add(pip.root);
+ * pip.apply({ x: 1, rotY: 0.3, armL: 2.4, face: { mood: 'happy', mouth: 0.6 } });
+ */
+export function createCharacter(options?: CharacterOptions): Character;
+/** The options a seed picks for a kind; spread it into `createCharacter`. */
+export function variant(kind?: CharacterKind, seed?: Seed): Partial<CharacterOptions>;
+
+export const CHARACTER_KINDS: CharacterKind[];
+export const QUAD_KINDS: QuadKind[];
+export const ANIMAL_SPECIES: AnimalSpecies[];
+/** What animal a cast member is: `'dog'`, `'cat'`, the species of an `animal` (written or picked by its seed), else `null`. */
+export function animalSpecies(spec?: CharacterOptions | { kind?: string; species?: string; seed?: Seed | false }): 'dog' | 'cat' | AnimalSpecies | null;
+
+export interface PropOptions {
+  kind?: PropKind;
+  color?: string;
+  accent?: string;
+  pattern?: PatternSpec | false;
+  scale?: number;
+  aspect?: number;
+  /** Words on a `sign`; `\n` starts a new line. */
+  text?: string;
+  /** Colour of the words on a sign. */
+  ink?: string;
+}
+
+export const PROP_KINDS: PropKind[];
+/** A stage prop with the same interface as a character. */
+export function createProp(options?: PropOptions): Performer & { kind: PropKind };
+
+export interface ModelActorOptions {
+  /** A bundled model. Default `'robot'`. */
+  model?: ModelPreset | (string & {});
+  /** Your own glTF/GLB (a file in `public/`). */
+  url?: string;
+  /** Which clip plays for `idle`, `walk`, `run` and each action: `{ idle: 'Idle', wave: 'Greeting' }`. */
+  clips?: Partial<Record<'idle' | 'walk' | 'run' | ActionName, string>>;
+  /** Morph targets for moods: `{ sad: 'Sad' }`. */
+  moods?: Partial<Record<Mood, string>>;
+  height?: number;
+  scale?: number;
+}
+
+export const MODEL_PRESETS: Record<ModelPreset, { url: string; height: number; clips: Record<string, string>; moods: Record<string, string> }>;
+/** A rigged glTF character with the same interface as `createCharacter`. */
+export function createModelActor(options?: ModelActorOptions): Promise<Performer & { model: LoadedModel }>;
+
+// ───────────────────────────────────────── Sets ─────────────────────────────────────────
+
+/** Looks: each is an art direction and also the name of its painted set. */
+export type LookName = 'starry-night' | 'great-wave' | 'composition' | 'gold-leaf' | 'water-lilies';
+/** Ready-made sets. `world` is generated from a seed; `beach` is a shore. */
+export type SetName = 'meadow' | 'night' | 'studio' | LookName | 'world' | 'beach';
+
+export type Weather = 'rain' | 'snow' | 'leaves' | 'petals';
+export interface WeatherOptions {
+  type: Weather;
+  /** Multiplies the number of flakes or drops. Default 1. */
+  amount?: number;
+  wind?: number;
+  color?: string;
+  size?: number;
+}
+
+/** Decor that `set.place()` and `props` can add. */
+export type DecorType = 'tree' | 'rock' | 'mushroom' | 'flower' | 'bush';
+export type TimeOfDay = 'day' | 'dusk' | 'night' | 'dawn';
+export type Climate = 'grass' | 'teal' | 'sand' | 'snow' | 'autumn' | 'candy' | 'moss' | 'lava' | 'lilac';
+/** Tree species of a generated world. */
+export type FloraKind = 'round' | 'pine' | 'palm' | 'cypress' | 'cube' | 'birch' | 'bare' | 'shroom' | 'cactus' | 'crystal';
+export type Horizon = 'hills' | 'mountains' | 'dunes' | 'mesas' | 'none';
+export type FurnitureKind = 'plant' | 'lamp' | 'shelf' | 'sofa' | 'table' | 'blocks' | 'stool';
+export type WallArtKind = 'frames' | 'window' | 'clock' | 'bunting' | 'shelfWall' | 'mirror';
+
+export interface FurnishOptions {
+  seed?: Seed;
+  palette?: PaletteSpec;
+  /** Furniture along the back wall, in order. */
+  items?: readonly FurnitureKind[];
+  /** What hangs on the wall. */
+  art?: readonly WallArtKind[];
+  /** `false` for a bare floor. */
+  rug?: boolean;
+  wallZ?: number;
+}
+
+/** Options of a generated world (`preset: 'world'` or `'beach'`). */
+export interface WorldOptions {
+  time?: TimeOfDay;
+  climate?: Climate;
+  trees?: readonly FloraKind[];
+  horizon?: Horizon;
+  /** Number of houses. */
+  houses?: number;
+  /** How densely things are planted. About 0.5…1.3. */
+  density?: number;
+  palette?: PaletteSpec;
+}
+
+export interface SetOptions extends WorldOptions {
+  /** Default `'meadow'`. */
+  preset?: SetName;
+  /** Extra decor: `{ type: 'tree', at: [3, -2], scale: 1.4 }`. */
+  props?: readonly { type: DecorType; at: GroundPoint; scale?: number }[];
+  /** `water-lilies` only: the time of day. */
+  light?: 'morning' | 'noon' | 'sunset';
+  /** A patterned floor. */
+  floor?: PatternSpec;
+  /** A patterned back wall and side walls: a room. */
+  wall?: PatternSpec;
+  /** Infinite backdrop colour (studio). */
+  backdrop?: string;
+  seed?: Seed;
+  /** Fills a room from a seed: `true`, a seed, or `{ seed, items, art, rug }`. */
+  furnish?: boolean | Seed | FurnishOptions;
+  /** Weather goes on any set. */
+  weather?: Weather | WeatherOptions;
+  /** Lower-level overrides of the preset: `ground`, `hemi`, `sun`, `rim`, `fog`, `clouds`, `hills`, `style`… */
+  [key: string]: unknown;
+}
+
+/** A set: a name, or an object with a `preset` and options. */
+export type SetSpec = SetName | SetOptions;
+
+export interface StageSet {
+  scene: THREE.Scene;
+  /** The key light (casts shadows). */
+  sun: THREE.DirectionalLight;
+  /** Adds a piece of decor on the ground. */
+  place(type: DecorType, x: number, z: number, scale?: number): THREE.Group;
+  /** The drawing style of a painted set, applied to the characters too. */
+  style: DrawingStyle | null;
+  /** Moves clouds, fireflies and weather. Pure: depends only on `time` (seconds). */
+  update(time: number): void;
+}
+
+export const SET_NAMES: SetName[];
+/**
+ * A dressed set.
+ *
+ * @example
+ * const set = createSet({ preset: 'meadow', weather: 'petals' }, { aspect: width / height });
+ * set.scene.add(pip.root);
+ * set.update(time);
+ */
+export function createSet(spec?: SetSpec, options?: { aspect?: number; seed?: number }): StageSet;
+
+export const FURNITURE_KINDS: FurnitureKind[];
+export const WALLART_KINDS: WallArtKind[];
+export const FLORA_KINDS: FloraKind[];
+/** Furnishes a room from a seed: furniture along the back wall, things on the wall, a rug. `decor` is the group they are added to. */
+export function furnish(target: { decor: THREE.Object3D; scene: THREE.Scene }, options?: FurnishOptions): void;
+/** A generated outdoor world as a set preset. `createSet({ preset: 'world', seed })` uses it. */
+export function worldPreset(seed?: Seed, options?: WorldOptions & { cover?: readonly string[]; sea?: boolean; [key: string]: unknown }): Record<string, unknown>;
+
+/** An art direction: painterly pass, post-processing, fonts and title colours. */
+export interface Look {
+  set: SetName;
+  paint: PaintOptions;
+  fx: Partial<StageFx> & { tone?: 'neutral' };
+  fonts: [family: string, url: string, descriptors: FontFaceDescriptors][];
+  title: { font: string; color: string; ink: string; spacing?: number; [key: string]: unknown };
+  sub: { font: string; color: string; ink: string; [key: string]: unknown };
+  subtitle: SubtitleStyle;
+  [key: string]: unknown;
+}
+
+export const LOOKS: Record<LookName, Look>;
+export const LOOK_NAMES: LookName[];
+
+// ───────────────────────────────────────── Sound ─────────────────────────────────────────
+
+/** Styles of the generated score. */
+export type MusicStyle = 'playful' | 'gentle' | 'upbeat' | 'sad' | 'tense';
+/** Animal sounds: the `sound` action, the actions of the same name, and `sfx` on a step. */
+export type CryName = 'bark' | 'oink' | 'squeak' | 'chirp' | 'meow' | 'moo' | 'baa' | 'purr' | 'growl';
+
+/** Instruments and sound effects on an (offline) audio context. Times are in seconds; `midi` is a MIDI note number. */
+export interface Band {
+  ctx: BaseAudioContext;
+  /** The band's seeded random number generator. */
+  rng: () => number;
+  buses: { master: GainNode; music: GainNode; drums: GainNode; voice: GainNode; sfx: GainNode; musicLevel: GainNode; reverb: GainNode };
+  marimba(time: number, midi: number, velocity?: number): void;
+  bell(time: number, midi: number, velocity?: number): void;
+  pizz(time: number, midi: number, velocity?: number): void;
+  bass(time: number, midi: number, duration: number): void;
+  pad(time: number, notes: readonly number[], duration: number, level?: number, bright?: number): void;
+  lead(time: number, midi: number, duration: number, velocity?: number): void;
+  kick(time: number, velocity?: number): void;
+  hat(time: number, velocity?: number, open?: boolean): void;
+  clap(time: number, velocity?: number): void;
+  snare(time: number, velocity?: number): void;
+  sfx: {
+    step(time: number, velocity?: number): void;
+    boing(time: number, f0?: number, f1?: number, duration?: number): void;
+    thud(time: number, velocity?: number): void;
+    pop(time: number, frequency?: number, velocity?: number): void;
+    whoosh(t0: number, t1: number, level?: number, f0?: number, f1?: number): void;
+    slide(t0: number, t1: number, f0: number, f1: number, level?: number): void;
+    impact(time: number, level?: number): void;
+    sparkle(time: number, count?: number, span?: number): void;
+    bark(time: number, pitch?: number, velocity?: number): void;
+    meow(time: number, pitch?: number, velocity?: number, duration?: number): void;
+    purr(time: number, duration?: number, pitch?: number, velocity?: number): void;
+    growl(time: number, duration?: number, pitch?: number, velocity?: number): void;
+    moo(time: number, pitch?: number, velocity?: number, duration?: number): void;
+    oink(time: number, pitch?: number, velocity?: number): void;
+    squeak(time: number, pitch?: number, velocity?: number): void;
+    baa(time: number, pitch?: number, velocity?: number, duration?: number): void;
+    chirp(time: number, pitch?: number, velocity?: number): void;
+    /** One chew. */
+    munch(time: number, velocity?: number): void;
+  };
+  /** Turns the music down to `to` over the given `[start, end]` ranges, so dialogue stays in front. */
+  duckMusic(ranges: readonly (readonly [number, number])[], to?: number): void;
+}
+
+/**
+ * A small synthesized band: instruments, drums and sound effects with a mix bus each.
+ *
+ * @example
+ * audio(ctx, { duration }) {
+ *   const band = createBand(ctx);
+ *   autoScore(band, { style: 'playful', bpm: 112, duration });
+ *   band.sfx.impact(2.5);
+ * }
+ */
+export function createBand(ctx: BaseAudioContext, options?: { seed?: number; reverb?: number }): Band;
+export const MUSIC_STYLES: MusicStyle[];
+/**
+ * Generated background music for the length of the film. `sections` changes the style on the way
+ * (`{ at: seconds, style }`, snapped to the nearest bar); `style: false` leaves a section silent.
+ */
+export function autoScore(band: Band, options: { style?: MusicStyle; bpm?: number; duration: number; level?: number; sections?: readonly { at: number; style: MusicStyle | false }[] | null }): void;
+
+// ───────────────────────────────────────── Screenplay ─────────────────────────────────────────
+
+/** Every action a cast member can take. */
+export type ActionName =
+  | 'say' | 'walk' | 'run' | 'look' | 'mood' | 'jump' | 'hop' | 'wave' | 'nod' | 'shake' | 'bow' | 'spin' | 'cheer' | 'surprise'
+  | 'sad' | 'dance' | 'emote' | 'show' | 'hide' | 'hold' | 'give' | 'drop' | 'throw' | 'sit' | 'stand' | 'point' | 'hug' | 'sleep'
+  | 'pause' | 'clap' | 'laugh' | 'think' | 'shrug' | 'fall' | 'shiver' | 'facepalm' | 'eat' | 'sound' | CryName;
+
+/** Actions that can be written as a bare name: `pip: 'wave'`. */
+export type SimpleAction = Exclude<ActionName, 'say' | 'walk' | 'run' | 'mood' | 'emote' | 'hold' | 'give' | 'drop' | 'throw' | 'hug'>;
+
+/** What `look`, `point` and `then` can aim at: a cast member or prop, the camera, a point on the ground, or an angle in radians. */
+export type LookTarget<C extends string = string> = C | 'camera' | GroundPoint | number;
+
+/** A spoken line with its addressee. Without `to` the listener is the previous or next speaker, else the nearest character, else the camera. */
+export interface Line<C extends string = string> {
+  text: string;
+  to?: C | 'camera';
+}
+
+/**
+ * One action: a bare name, or `[name, argument]`.
+ *
+ * @example
+ * { pip: ['say', 'Hello!'], bolt: ['look', 'pip'] }
+ * { pip: ['walk', { to: [-0.4, 0], then: 'bolt' }] }
+ * { pip: 'cheer' }
+ */
+export type Action<C extends string = string> =
+  | SimpleAction
+  /** Synthesized voice, lip sync and a subtitle; the step waits for the line to finish. Keep lines under about 8 words. */
+  | readonly ['say', string | Line<C>]
+  /** Footsteps included; afterwards the actor turns to the camera, or to `then`. */
+  | readonly ['walk' | 'run', { to: GroundPoint; for?: number; then?: LookTarget<C> }]
+  | readonly ['look', LookTarget<C>?]
+  | readonly ['point', LookTarget<C>?]
+  /** Stays until changed. */
+  | readonly ['mood', Mood]
+  /** Height (optional). */
+  | readonly ['jump' | 'hop', number?]
+  | readonly ['fall', ('left' | 'right' | 'back')?]
+  /** A bubble above the head: `'!'`, `'?'`, `'♥'`, `'♪'`… */
+  | readonly ['emote', string]
+  /** Both actors turn and hug. */
+  | readonly ['hug', C]
+  /** `hold`: the prop glides into the actor's hands. `drop`: it is put on the ground beside them. */
+  | readonly ['hold' | 'drop', C]
+  | readonly ['give', { prop: C; to: C }]
+  | readonly ['throw', { prop: C; to: C; arc?: number }]
+  /** Chews what they hold (or grazes). `finish: true` makes the held prop disappear at the end. */
+  | readonly ['eat', { for?: number; finish?: boolean }?]
+  /** The animal's own sound (a dog barks, a cow moos), or a named one. A number is how many times (1…12). */
+  | readonly ['sound', (CryName | number | { name?: CryName; times?: number; pitch?: number; for?: number })?]
+  /** A sound by name: `'bark'`, `['meow', 2]`, `['purr', { for: 3 }]`. */
+  | readonly [CryName, (number | { times?: number; pitch?: number; for?: number })?]
+  /** Any action without a required argument, optionally with its length in seconds: `['dance', { for: 4 }]`. */
+  | readonly [SimpleAction, { for?: number }?];
+
+/** Camera set-ups. */
+export type ShotType = 'wide' | 'high' | 'two' | 'full' | 'medium' | 'close' | 'low' | 'over';
+
+/** `'type'` or `'type:actor,actor'`: `'wide'`, `'close:pip'`, `'two:bolt,balloon'`, `'over:listener,speaker'`. */
+export type ShotString = ShotType | `${ShotType}:${string}`;
+
+/** A shot with manual control. */
+export interface ShotOptions<C extends string = string> {
+  /** Default `'full'`. */
+  type?: ShotType;
+  /** Who is in frame. */
+  on?: C | readonly C[];
+  /** Azimuth in degrees. */
+  az?: number;
+  /** Elevation in degrees. */
+  elev?: number;
+  fov?: number;
+  /** Scales the camera distance: above 1 pulls back, below 1 pushes in. */
+  zoom?: number;
+  /** How far the camera moves in during the shot. Default 0.045; 0.2 is a noticeable dolly, 0 is locked off. */
+  push?: number;
+  /** Swings the camera around the subject by this many degrees. */
+  orbit?: number;
+  /** `'left'` flips an `over` shot to the other shoulder. */
+  side?: 'left' | 'right';
+  /** Room around a group, in scene units. */
+  pad?: number;
+  fill?: number;
+  [key: string]: unknown;
+}
+
+export type Shot<C extends string = string> = ShotString | ShotOptions<C>;
+export type TransitionName = 'fade' | 'zoom' | 'glitch';
+/** Sound effects for `"sfx"` on a step. */
+export type SfxName = 'sparkle' | 'pop' | 'impact' | 'whoosh' | 'thud' | 'boing' | 'step' | 'clap' | 'slide' | 'munch' | CryName;
+
+/** The keys of a step that are not cast members. */
+export type StepKey = 'shot' | 'via' | 'title' | 'sub' | 'for' | 'gap' | 'sfx' | 'mark' | 'note' | 'shake' | 'narrate' | 'card';
+
+/** A full-screen card that covers the set: a chapter break, "Meanwhile…". */
+export interface Card {
+  title?: string;
+  sub?: string;
+  /** Background colour. */
+  color?: string;
+  /** Text colour. */
+  ink?: string;
+  /** Length in seconds. Default: the step's `for`, else 2.6. */
+  for?: number;
+}
+
+/** The unseen narrator's voice and subtitle. */
+export interface Narrator {
+  pitch?: number;
+  rate?: number;
+  wave?: OscillatorType;
+  gain?: number;
+  spread?: number;
+  formant?: number;
+  /** Speaker tag in the subtitles; none by default. */
+  label?: string;
+  labelColor?: string;
+  /** Colour of the subtitle text. */
+  color?: string;
+  /** Level of a recorded voice. */
+  level?: number;
+  /** An ElevenLabs voice name or id, for `vithree voice`. */
+  eleven?: string;
+}
+
+export interface StepOptions<C extends string = string> {
+  /** Cut to a new camera set-up at the start of the step. */
+  shot?: Shot<C>;
+  /** Transition into that shot. */
+  via?: TransitionName;
+  /** A title card over the picture for the length of the step. Use a `wide` shot under it. */
+  title?: string;
+  sub?: string;
+  /** Force the step's length, in seconds. Without it a step lasts as long as its longest action. */
+  for?: number;
+  /** Extra pause after the step, in seconds. */
+  gap?: number;
+  /** A sound effect at the start of the step. */
+  sfx?: SfxName;
+  /** Names this moment: `audio(band, { marks })` receives its time. */
+  mark?: string;
+  /** A note to yourself; ignored. */
+  note?: string;
+  /** Shake the camera: `true` or a strength (0.5 gentle, 2 violent). Pair it with `sfx: 'impact'`. */
+  shake?: boolean | number;
+  /** A line from the narrator: an unseen voice nobody turns to, with an italic subtitle. */
+  narrate?: string | { text: string };
+  /** A full-screen card: its title, or `{ title, sub, color, ink, for }`. */
+  card?: string | Card;
+}
+
+/**
+ * One step of a script: options plus one action per cast member. Everything in a step starts at the same moment.
+ *
+ * With the cast known (`Step<'pip' | 'bolt'>`, or inside `film({ … })`), other keys are errors.
+ *
+ * @example
+ * { shot: 'close:pip', pip: ['say', 'Hello!'], bolt: ['look', 'pip'] }
+ */
+export type Step<C extends string = string> = StepOptions<C> &
+  (string extends C
+    ? { [actor: string]: Action<string> | StepOptions<string>[keyof StepOptions] }
+    : { [K in C]?: Action<C> });
+
+/** How a character speaks. */
+export interface Voice {
+  /** Base frequency in Hz. Default 460 (250 for robots). */
+  pitch?: number;
+  /** Letters per second. Default 12. */
+  rate?: number;
+  wave?: OscillatorType;
+  gain?: number;
+  /** Level of a recorded voice. Default 1. */
+  level?: number;
+  /** An ElevenLabs voice name or id, for `vithree voice`. */
+  eleven?: string;
+}
+
+/** Where a cast member stands and how they start. A scene's `cast` can override these. */
+export interface Blocking<C extends string = string> {
+  /** `[x, z]` on the ground. */
+  at?: GroundPoint;
+  /** Radians; 0 faces the camera. */
+  facing?: number;
+  mood?: Mood;
+  /** Start off-stage; reveal with `'show'`. */
+  hidden?: boolean;
+  /** A prop that starts in someone's hands. */
+  heldBy?: C | null;
+}
+
+/** One member of the cast: a character, a rigged model or a prop. */
+export interface CastMember<C extends string = string> extends Omit<CharacterOptions, 'kind' | 'aspect'>, Blocking<C> {
+  /** Default `'robot'`. */
+  kind?: CastKind;
+  /** Speaker tag in the subtitles. Defaults to the name in capitals. */
+  label?: string;
+  labelColor?: string;
+  voice?: Voice;
+  /** `kind: 'model'`: a bundled model. */
+  model?: ModelPreset | (string & {});
+  /** `kind: 'model'`: your own glTF/GLB (a file in `public/`). */
+  url?: string;
+  /** `kind: 'model'`: which clip plays for `idle`, `walk`, `run` and each action. */
+  clips?: Partial<Record<'idle' | 'walk' | 'run' | ActionName, string>>;
+  /** `kind: 'model'`: morph targets for moods. */
+  moods?: Partial<Record<Mood, string>>;
+  /** `kind: 'model'`: height in scene units. */
+  height?: number;
+  /** `kind: 'sign'`: the words on it. */
+  text?: string;
+  /** `kind: 'sign'`: colour of the words. */
+  ink?: string;
+}
+
+export interface FilmMusicOptions {
+  style?: MusicStyle;
+  bpm?: number;
+  level?: number;
+  /** A track in `films/music/`. It loops, fades out at the end and ducks under dialogue. */
+  file?: string;
+  /** Where in the track the film starts, in seconds. */
+  offset?: number;
+  /** Music level under dialogue, 0…1. Default 0.4. */
+  duck?: number;
+}
+
+/** One location of a film with several. The cast is shared. */
+export interface FilmScene<C extends string = string> {
+  set?: SetSpec;
+  /** Transition into the scene. Default `'fade'`. */
+  via?: TransitionName;
+  /** Where everyone starts in this scene; `false`: not in this scene. */
+  cast?: { [K in C]?: false | (Blocking<C> & Partial<CastMember<C>>) };
+  script: readonly Step<C>[];
+  design?: DesignSpec;
+  /** The style of the generated score in this scene; `false` is silence. Not with music from a file. */
+  music?: MusicStyle | false | { style: MusicStyle };
+  /** Seconds before the first step. */
+  lead?: number;
+  /** Seconds after the last step. */
+  tail?: number;
+}
+
+/** Passed to a film's `setup` hook, once per scene. */
+export interface FilmSetupContext {
+  scene: THREE.Scene;
+  set: StageSet;
+  /** The scene's characters and props by cast name. */
+  chars: Record<string, Performer>;
+  renderer: THREE.WebGLRenderer;
+  screenplay: Timeline;
+  /** Scene number, from 0. */
+  index: number;
+}
+
+/**
+ * A film as data: a cast, a set and a script. This is also the shape of `films/<id>.json`
+ * (see docs/screenplay.md and docs/screenplay.schema.json).
+ *
+ * @example
+ * // annotate with the JSDoc tag: @type {import('vithree/kit').Screenplay}
+ * const spec = {
+ *   set: 'meadow',
+ *   cast: { pip: { kind: 'critter', at: [-3, 0] }, bolt: { kind: 'robot', at: [1.2, 0] } },
+ *   script: [
+ *     { shot: 'wide', title: 'HELLO', for: 2 },
+ *     { shot: 'two', pip: ['say', 'Hi Bolt!'] },
+ *   ],
+ * };
+ */
+export interface Screenplay<C extends string = string> {
+  /** JSON files only: `"../docs/screenplay.schema.json"` gives completion in editors. Ignored by `film()`. */
+  $schema?: string;
+  /** Name of the film. For `films/<id>.json` the file name is the id. */
+  id?: string;
+  /** `[width, height]`. Default `[1920, 1080]`; `[1080, 1920]` for vertical. Shots re-frame themselves. */
+  size?: readonly [width: number, height: number];
+  /** Default 30. */
+  fps?: number;
+  /** Default `'meadow'` (`'studio'` with a `design`). */
+  set?: SetSpec;
+  /** Default `'playful'`; `false` is silence. */
+  music?: MusicStyle | false | FilmMusicOptions;
+  /** Default true. */
+  subtitles?: boolean;
+  cast: { [K in C]: CastMember<Fixed<C>> };
+  /** The steps, played one after another. Use `scenes` instead for several locations. */
+  script?: readonly Step<Fixed<C>>[];
+  /** Several locations; replaces `set` and `script`. */
+  scenes?: readonly FilmScene<Fixed<C>>[];
+  /** Switches the whole art direction: set, line, brushwork, type. */
+  look?: LookName;
+  /** Soft backgrounds in `close`, `medium` and `over` shots. A number scales the blur. */
+  dof?: boolean | number;
+  /** `false` turns the automatic gaze off. */
+  gaze?: boolean;
+  /** Any word or number: its own palette, room or world, typeface and cast outfits. */
+  design?: DesignSpec;
+  typeface?: TypefaceSpec;
+  /** `false`: synthesized voices even if recordings exist. A film id: use that film's recordings. */
+  voices?: false | string;
+  /** Level of the sound effects. Default 0.5. */
+  sfxLevel?: number;
+  /** Normalisation target of the soundtrack. Default 0.7. */
+  peak?: number;
+  /** Seconds before the first step. Default 0.3. */
+  lead?: number;
+  /** Seconds after the last step. Default 1.2. */
+  tail?: number;
+  /** `false` removes the soft band behind titles. */
+  titleScrim?: boolean;
+  /** The voice of `narrate` steps. */
+  narrator?: Narrator;
+  /** JavaScript only: add your own three.js objects to each scene. `update(t)` must be a pure function of time. */
+  setup?(ctx: FilmSetupContext): void | { update?(time: number): void } | Promise<void | { update?(time: number): void }>;
+  /** JavaScript only: add your own sounds. `marks` holds the time of every step with `mark`. */
+  audio?(band: Band, info: { scenes: Timeline[]; marks: Record<string, number>; duration: number }): void;
+}
+
+/** The compiled form of one actor: pure data that `poseOf` reads. */
+export interface TimelineActor {
+  name: string;
+  spec: CastMember;
+  start: [number, number];
+  isProp: boolean;
+  lines: SpokenLine[];
+  moves: { t0: number; t1: number; from: [number, number]; to: [number, number]; dist: number; run: boolean }[];
+  acts: { t0: number; t1: number; type: string; arg?: unknown }[];
+  moods: [time: number, mood: Mood][];
+  gaze?: { t: number; to: string | null }[];
+  [key: string]: unknown;
+}
+
+/** One step on the timeline. Times are in seconds. */
+export interface TimelineStep {
+  /** Step number, from 1. */
+  index: number;
+  t: number;
+  t1: number;
+  /** A one-line summary. */
+  label: string;
+  shot: string | null;
+}
+
+/** A compiled script: who does what, when. */
+export interface Timeline {
+  actors: Record<string, TimelineActor>;
+  names: string[];
+  shots: { t: number; t1: number; spec: Shot; via: TransitionName | null }[];
+  titles: { t: number; text: string; sub: string | null; dur: number }[];
+  subtitles: { t0: number; t1: number; text: string; speaker: string; color: string }[];
+  sfx: { t: number; type: string; len?: number; hi?: number }[];
+  marks: Record<string, number>;
+  steps: TimelineStep[];
+  shakes: { t: number; amp: number }[];
+  narration: SpokenLine[];
+  cards: { t: number; dur: number; title: string; sub: string | null; color: string | null; ink: string | null }[];
+  start: number;
+  end: number;
+  duration: number;
+  [key: string]: unknown;
+}
+
+/**
+ * Compiles a single-scene screenplay (`cast` and `script`) into a timeline without rendering anything.
+ * Mistakes throw with the step they are in: `Screenplay, step 4: unknown action "fly" for pip (known: …)`.
+ */
+export function compileScript(spec: { cast: Record<string, CastMember>; script: readonly Step[]; gaze?: boolean; narrator?: Narrator; start?: number; lead?: number; tail?: number; [key: string]: unknown }): Timeline;
+
+/** Tuning of the automatic gaze. Angles in radians, times in seconds. */
+export const GAZE: { head: number; cheat: number; in: number; out: number; delay: number; hold: number; bridge: number; link: number; reach: number };
+/** Splits a gaze direction between body and head: the head turns up to `limit`, the body takes the rest. */
+export function splitGaze(target: number, base: number, options?: { limit?: number; body?: number }): { yaw: number; head: number };
+/** Who a line is said to: explicit `to`, the previous speaker, the next speaker, the nearest character, else `'camera'`. */
+export function pickAddressee(talks: readonly { who: string; t0: number; t1: number; to?: string | null }[], index: number, actors: Record<string, TimelineActor>, options?: { link?: number; reach?: number }): string;
+/** An actor's pose at time `t`. Pure. `camera` is the camera position on that frame, for lines said to the camera. */
+export function poseOf(timeline: Timeline, name: string, t: number, bpm?: number, camera?: { x: number; y: number; z: number }): Pose;
+
+/** A composition made by `film()`. */
+export interface FilmComposition extends Composition {
+  bpm: number;
+  screenplay: { scenes: Timeline[]; marks: Record<string, number>; duration: number; steps: (TimelineStep & { scene: number })[] };
+}
+
+/**
+ * Turns a screenplay into a composition.
+ *
+ * @example
+ * export default film({
+ *   id: 'hello-film', set: 'meadow',
+ *   cast: { pip: { kind: 'critter', color: '#ff8fb3', at: [-3, 0] }, bolt: { kind: 'robot', at: [1.2, 0] } },
+ *   script: [
+ *     { shot: 'wide', title: 'HELLO', for: 2 },
+ *     { pip: ['walk', { to: [-0.4, 0] }] },
+ *     { shot: 'close:bolt', bolt: ['say', 'Oh! Hi there.'] },
+ *   ],
+ * });
+ */
+export function film<C extends string>(spec: Screenplay<C>): FilmComposition;
+
+// ───────────────────────────────────────── Promo ─────────────────────────────────────────
+
+/**
+ * The templates of `promo()`. After adding your own to `TEMPLATES`, add its name here:
+ *
+ *   declare module 'vithree/kit' { interface PromoTemplates { 'my-format': true } }
+ */
+export interface PromoTemplates {
+  /** A product ad: reveal → features → call to action. `headline`, `tagline`, `features`, `cta`. */
+  'product-launch': true;
+  /** A text reel: hook → points → follow. `kicker`, `hook`, `points`, `cta`. */
+  reel: true;
+  /** An app: phone with screens → features → download. `headline`, `tagline`, `features`, `cta`, `product.screens`. */
+  'app-promo': true;
+  /** Customer quotes → call to action. `kicker`, `headline`, `quotes`, `cta`. */
+  testimonial: true;
+  /** An event invite. `headline`, `tagline`, `date`, `place`, `lineup`, `cta`. */
+  event: true;
+  /** A discount announcement. `discount`, `headline`, `kicker`, `lines`, `cta`. */
+  sale: true;
+  /** 3 · 2 · 1 on the beat → product → call to action. `count`, `kicker`, `label`, `every`, `headline`, `tagline`, `cta`. */
+  countdown: true;
+  /** Two states compared with a wipe. `kicker`, `headline`, `before`, `after`, `cta`. */
+  'before-after': true;
+  /** A 3–5 second brand ident. `brand.logo`, `headline`, `tagline`, `for`. */
+  'logo-sting': true;
+}
+
+export type TemplateName = keyof PromoTemplates;
+/** `wide` 1920×1080 · `square` 1080×1080 · `portrait` 1080×1350 · `reel`, `story` 1080×1920. */
+export type FormatName = 'wide' | 'square' | 'portrait' | 'reel' | 'story';
+export type SceneType = 'hero' | 'feature' | 'text' | 'stat' | 'quote' | 'cta' | 'countdown' | 'compare' | 'logo';
+export type ProductKind = 'can' | 'bottle' | 'box' | 'phone' | 'image' | 'model';
+export type ShapeFamily = 'mixed' | 'balls' | 'rings' | 'gems' | 'soft' | 'blocks' | 'sharp' | 'loops' | 'toys';
+export type ShapeFinish = 'glossy' | 'matte' | 'metal' | 'candy';
+
+export interface BrandColors {
+  /** A top-to-bottom gradient, or one colour. */
+  bg?: string | readonly [string, string];
+  /** Kickers and the button. */
+  accent?: string;
+  text?: string;
+  /** The light behind the product. */
+  glow?: string;
+  buttonText?: string;
+  /** The floating decorations. */
+  shapes?: readonly string[];
+}
+
+/** A pattern printed over the background gradient. */
+export interface BrandPattern extends PatternOptions {
+  /** Default: the accent colour. */
+  color?: string;
+  /** 0…1. Default 0.16. */
+  amount?: number;
+  /** Tiles across the frame height. Default 4. */
+  tiles?: number;
+}
+
+export interface Brand {
+  name?: string;
+  /** A file in `films/assets/`. */
+  logo?: string;
+  colors?: BrandColors;
+  pattern?: PatternName | number | BrandPattern | false;
+  typeface?: TypefaceSpec;
+}
+
+/** One screen of a `phone` product. */
+export interface PhoneScreen {
+  title?: string;
+  value?: string;
+  note?: string;
+  heading?: string;
+  /** Bar heights, 0…1. */
+  chart?: readonly number[];
+  /** `[name, amount]` rows. */
+  items?: readonly (readonly [string, string])[];
+  accent?: string;
+  accent2?: string;
+}
+
+export interface Product {
+  /** Default `'can'`. */
+  kind?: ProductKind;
+  label?: string;
+  sub?: string;
+  color?: string;
+  accent?: string;
+  /** Colour of the label text. */
+  ink?: string;
+  /** `kind: 'image'`: a file in `films/assets/`. */
+  image?: string;
+  /** `kind: 'model'`: your own glTF/GLB in `public/`. */
+  url?: string;
+  /** `kind: 'phone'`. */
+  screens?: readonly PhoneScreen[];
+}
+
+export interface CallToAction {
+  title?: string;
+  button?: string;
+  handle?: string;
+}
+
+/** One side of a comparison. */
+export interface CompareSide {
+  /** The small heading. Default `Before` / `After`. */
+  label?: string;
+  title?: string | readonly string[];
+  body?: string;
+  /** A file in `films/assets/`; give one on both sides. */
+  image?: string;
+  /** Phone screen to show. */
+  screen?: number;
+}
+
+/** A whole number shows `3, 2, 1`; a list is shown as written. */
+export type CountValue = number | string | readonly (string | number)[];
+
+/** One scene of an ad you structure yourself. Which fields matter depends on `type`. */
+export interface PromoScene {
+  type: SceneType;
+  /** Length in seconds; rounded to whole beats. */
+  for?: number;
+  kicker?: string;
+  title?: string | readonly string[] | null;
+  tagline?: string;
+  body?: string;
+  /** `text`. */
+  lines?: readonly string[];
+  /** `stat`. */
+  value?: string;
+  label?: string;
+  /** `quote`. */
+  quote?: string;
+  author?: string;
+  role?: string;
+  stars?: number;
+  /** `cta`. */
+  button?: string;
+  handle?: string;
+  /** Phone screen to show. */
+  screen?: number;
+  /** `countdown`. */
+  count?: CountValue;
+  /** `countdown`: seconds per value. Default 1. */
+  every?: number;
+  /** `compare`. */
+  before?: CompareSide;
+  after?: CompareSide;
+  /** `compare`: where the wipe starts, 0…1 through the scene. Default 0.5. */
+  at?: number;
+  /** `logo`: a file in `films/assets/`. */
+  logo?: string;
+}
+
+export interface PromoMusicOptions {
+  /** A track in `films/music/`. */
+  file?: string;
+  /** Scenes last whole beats of this tempo (`npm run tempo <file>` measures it). */
+  bpm?: number;
+  /** Where in the track the video starts, in seconds. */
+  offset?: number;
+  level?: number;
+  style?: MusicStyle;
+}
+
+/**
+ * An ad or social video as data: brand + product + template. This is also the shape of a promo in
+ * `films/<id>.json` (see docs/promo.md and docs/promo.schema.json).
+ *
+ * @example
+ * // annotate with the JSDoc tag: @type {import('vithree/kit').Promo}
+ * const ad = {
+ *   template: 'product-launch', format: 'reel',
+ *   brand: { name: 'FIZZ' }, product: { kind: 'can', label: 'FIZZ' },
+ *   headline: 'MANGO FIZZ', cta: { title: 'Try it today', button: 'Shop now' },
+ * };
+ */
+export interface Promo {
+  /** JSON files only: `"../docs/promo.schema.json"`. Ignored by `promo()`. */
+  $schema?: string;
+  id?: string;
+  /** Default `'product-launch'`. Ignored when `scenes` is given. */
+  template?: TemplateName;
+  /** Default `'wide'`. */
+  format?: FormatName;
+  /** JSON files only: one video per format (`my-ad`, `my-ad-reel`, …), all with identical timing. */
+  formats?: readonly FormatName[];
+  /** `[width, height]` instead of a format. */
+  size?: readonly [width: number, height: number];
+  fps?: number;
+  brand?: Brand;
+  /** Leave it out for a text-only video. */
+  product?: Product;
+  /** Default `'upbeat'`; `false` is silence. */
+  music?: MusicStyle | false | PromoMusicOptions;
+  /** Floating decorations: `false` removes them, a number sets how many. */
+  shapes?: boolean | number;
+  shapeStyle?: { family?: ShapeFamily; finish?: ShapeFinish };
+  /** Any word or number: palette, background pattern, typeface and shape style. */
+  design?: Seed | boolean;
+  /** Seed of the floating shapes. */
+  seed?: number;
+  peak?: number;
+  sfxLevel?: number;
+  // Template content
+  headline?: string | readonly string[];
+  tagline?: string;
+  kicker?: string;
+  /** `sale`. */
+  discount?: string;
+  /** `event`. */
+  date?: string;
+  place?: string;
+  lineup?: readonly string[];
+  lineupTitle?: string;
+  /** `countdown`. */
+  count?: CountValue;
+  label?: string;
+  every?: number;
+  /** `before-after`. */
+  before?: CompareSide;
+  after?: CompareSide;
+  /** `logo-sting`: length in seconds. */
+  for?: number;
+  /** `reel`. */
+  hook?: string | readonly string[];
+  points?: readonly { title?: string; body?: string }[];
+  /** `sale`. */
+  lines?: readonly string[];
+  /** `product-launch`, `app-promo`. */
+  features?: readonly { kicker?: string; title?: string; body?: string; screen?: number }[];
+  /** `testimonial`. */
+  quotes?: readonly { quote?: string; author?: string; role?: string; stars?: number }[];
+  cta?: CallToAction;
+  /** Your own structure instead of a template. */
+  scenes?: readonly PromoScene[];
+}
+
+/** A scene with its place on the timeline, in seconds. */
+export type PromoBlock = PromoScene & { t0: number; t1: number; [key: string]: unknown };
+
+/** A composition made by `promo()`. */
+export interface PromoComposition extends Composition {
+  bpm: number;
+  promo: { blocks: PromoBlock[]; duration: number };
+}
+
+/**
+ * Builds a product ad, reel, app promo or sale post.
+ *
+ * @example
+ * export default promo({
+ *   id: 'fizz', template: 'product-launch', format: 'wide',
+ *   brand: { name: 'FIZZ', colors: { bg: ['#ff7a1a', '#ffc21a'], accent: '#ffffff' } },
+ *   product: { kind: 'can', label: 'FIZZ' },
+ *   headline: 'MANGO FIZZ', tagline: 'Sparkling. Real fruit. Zero sugar.',
+ *   features: [{ title: 'Real mango', body: 'Pressed, not flavoured.' }],
+ *   cta: { title: 'Try it today', button: 'Shop now' },
+ * });
+ */
+export function promo(spec: Promo): PromoComposition;
+
+/** `[width, height]` of each format. */
+export const FORMATS: Record<FormatName, [number, number]>;
+
+/**
+ * Templates: content → scenes. Add your own (and its name to `PromoTemplates`).
+ *
+ * @example
+ * TEMPLATES['my-format'] = (spec) => [{ type: 'hero', title: spec.headline }, { type: 'cta', ...spec.cta }];
+ */
+export const TEMPLATES: Record<string, (spec: Promo) => (PromoScene | null | undefined | false)[]>;
+
+/** The look an ad's `design` seed picks. */
+export interface PromoDesign {
+  seed: number;
+  palette: Palette;
+  colors: Required<Omit<BrandColors, 'bg'>> & { bg: [string, string] };
+  pattern: BrandPattern | null;
+  shapes: { family: ShapeFamily; finish: ShapeFinish };
+}
+export function promoDesign(seed: Seed): PromoDesign;
+
+export const PRODUCT_KINDS: ProductKind[];
+/** A 3D product, 1 unit tall. For `image` and `model`, `url` is the address of the file. */
+export function createProduct(options?: Omit<Product, 'image'>): Promise<{ root: THREE.Group; kind: ProductKind; sway: boolean; setScreen: ((index: number) => void) | null }>;
+
+// ───────────────────────────────────────── Landscape ─────────────────────────────────────────
+
+/** Smoothstep on 0…1: `t² (3 − 2t)`. */
+export function fade(t: number): number;
+/** Seeded fractal value noise, 0…1. `period` makes it tile. */
+export function fbm(x: number, y: number, octaves?: number, period?: number): number;
+/** Smoothstep between two edges. */
+export function sstep(edge0: number, edge1: number, x: number): number;
+/** Height of the landscape's terrain at a point. Water level is y = 0. */
+export function terrainHeight(x: number, z: number): number;
+
+export interface Landscape {
+  scene: THREE.Scene;
+  sunDir: THREE.Vector3;
+  sun: THREE.DirectionalLight;
+  water: THREE.Mesh;
+  terrain: THREE.Mesh;
+  /** `time` in seconds, `day` 0 → 1 from sunrise to morning, `focus` the point the shadows centre on. */
+  update(time: number, day: number, focus: { x: number; z: number }): void;
+}
+
+/**
+ * Terrain, lake, physical sky, forest, clouds and a sun with shadows, in one call.
+ *
+ * @example
+ * const land = createLandscape({ renderer, aspect });
+ * land.update(time, day, camera.position);
+ */
+export function createLandscape(options: { renderer: THREE.WebGLRenderer; aspect?: number }): Landscape;
+
+// ───────────────────────────────────────── Ocean ─────────────────────────────────────────
+
+export interface OceanWave { dx: number; dz: number; k: number; a: number; w: number; phase: number; q: number; length: number }
+
+export interface OceanWaveOptions {
+  /** Default 7. */
+  seed?: number;
+  /** Direction the waves travel towards, in degrees (0 is `+z`). Default 25. */
+  wind?: number;
+  /** Wave height multiplier. Default 1. */
+  height?: number;
+  /** 0…1, how sharp the crests are. Default 0.85. */
+  choppiness?: number;
+  /** Longest and shortest wavelength in metres. Defaults 70 and 0.14. */
+  longest?: number;
+  shortest?: number;
+  /** How far the wave directions fan out. Default 1. */
+  spread?: number;
+}
+
+/** The wave table on its own. `geo` is how many of the waves move the surface. */
+export function oceanWaves(options?: OceanWaveOptions & { count?: number }): OceanWave[] & { geo: number };
+
+export interface OceanOptions extends OceanWaveOptions {
+  /** Needed for the sky reflection and the sky lighting of other objects. */
+  renderer?: THREE.WebGLRenderer;
+  /** Add the ocean to a scene of your own. */
+  scene?: THREE.Scene;
+  /** Number of waves. Default 44. */
+  waves?: number;
+  /** Deep water. Default `'#05253a'`. */
+  color?: THREE.ColorRepresentation;
+  /** Light coming through the crests. Default `'#1fa390'`. */
+  scatter?: THREE.ColorRepresentation;
+  /** 0…1, amount of whitecaps. Default 0.5. */
+  foam?: number;
+  /** Haze towards the horizon. Default 1. */
+  fog?: number;
+  /** Glow around the sun. Default 1. */
+  haze?: number;
+  /** `[elevation, azimuth]` in degrees. Default `[6, 180]`. */
+  sun?: readonly [elevation: number, azimuth: number];
+  /** Cloud cover, 0…1. Default 0.4. */
+  clouds?: number;
+  cloudTime?: number;
+  radius?: number;
+  arc?: number;
+  segments?: number;
+  rings?: number;
+}
+
+export interface Ocean {
+  scene: THREE.Scene;
+  mesh: THREE.Mesh;
+  sky: THREE.Mesh;
+  sun: THREE.DirectionalLight;
+  hemi: THREE.HemisphereLight;
+  sunDir: THREE.Vector3;
+  waves: OceanWave[] & { geo: number };
+  /** Once per frame, after the camera is placed. `foam`: up to four `[x, z, radius, strength]`. */
+  update(time: number, camera: THREE.Camera, options?: { sun?: readonly [number, number]; foam?: readonly (readonly [x: number, z: number, radius: number, strength?: number])[] }): void;
+  /** The surface at a world position. `size`: waves shorter than this (metres) are ignored. */
+  sample(x: number, z: number, time: number, options?: { size?: number; target?: THREE.Vector3 }): { y: number; normal: THREE.Vector3 };
+  heightAt(x: number, z: number, time: number, options?: { size?: number }): number;
+  /** Floats an object whose rest position is `(x, z)`: sets its position and rotation. */
+  ride<T extends THREE.Object3D>(object: T, x: number, z: number, time: number, options?: { yaw?: number; draft?: number; tilt?: number; size?: number }): T;
+  dispose(): void;
+}
+
+/**
+ * Open water: Gerstner waves in closed form, a physical sky with clouds, sun and sky lighting.
+ *
+ * @example
+ * const ocean = createOcean({ renderer, wind: 28, foam: 0.6 });
+ * ocean.ride(boat, 0, -20, time, { size: 9 });
+ * ocean.update(time, camera);   // call last
+ */
+export function createOcean(options?: OceanOptions): Ocean;
+
+// ───────────────────────────────────────── City ─────────────────────────────────────────
+
+/** The layer rain and light cones live on: `camera.layers.enable(CITY_FX_LAYER)`. */
+export const CITY_FX_LAYER: 1;
+
+export interface CityLayoutOptions {
+  seed?: number;
+  /** Range of block columns, `[from, to]`. Default `[-14, 14]`. */
+  cols?: readonly [number, number];
+  /** Range of block rows. Default `[-42, 5]`. */
+  rows?: readonly [number, number];
+  /** Block size in metres. Default 30. */
+  cell?: number;
+  /** Road width. Default 5. */
+  road?: number;
+  avenue?: number;
+  sidewalk?: number;
+  /** Density of neon signs. Default 1. */
+  signs?: number;
+}
+
+export interface CityLayout {
+  parts: Record<string, number>[];
+  buildings: Record<string, unknown>[];
+  signs: Record<string, any>[];
+  lamps: [x: number, y: number, z: number][];
+  beacons: unknown[];
+  grid: { cols: [number, number]; rows: [number, number]; cell: number; road: number; sidewalk: number; avenue: number; lampX: number; lampZ: number; lampY: number };
+}
+
+/** The plan of a city as plain data. */
+export function cityLayout(options?: CityLayoutOptions): CityLayout;
+/** The colour of a neon sign for a value 0…1 (the same palette as the city shader). */
+export function neonColor(t: number): THREE.Color;
+
+export interface LightCone {
+  position: readonly [number, number, number];
+  /** Default `[0, -1, 0]`. */
+  direction?: readonly [number, number, number];
+  length?: number;
+  radius?: number;
+  flat?: number;
+  color?: THREE.ColorRepresentation;
+  intensity?: number;
+}
+
+export interface LightConeOptions { count?: number; density?: number; far?: number; layer?: number; segments?: number }
+export type LightConeMesh = THREE.InstancedMesh & { setCone(index: number, cone: LightCone): void; update(time: number): void };
+
+/** Instanced additive cones for haze under lamps, headlights and searchlights. */
+export function createLightCones(list: readonly LightCone[], options?: LightConeOptions): LightConeMesh;
+/** One light cone. */
+export function createLightCone(cone?: Partial<LightCone>, options?: LightConeOptions): LightConeMesh;
+
+export interface RainOptions {
+  count?: number;
+  /** Size of the box around the camera the drops wrap in. */
+  box?: readonly [number, number, number];
+  speed?: number;
+  /** `[x, z]`. */
+  wind?: readonly [number, number];
+  length?: number;
+  width?: number;
+  opacity?: number;
+  color?: THREE.ColorRepresentation;
+  /** Pixel height of the output. */
+  height?: number;
+  density?: number;
+  seed?: number;
+  /** A grid of lamps the drops light up under. */
+  lamps?: { cell: number; x: number; z: number; y: number; color?: THREE.ColorRepresentation } | null;
+  layer?: number;
+}
+
+/** Closed-form rain: every streak's position is a function of time. */
+export function createRain(options?: RainOptions): THREE.Mesh & { update(time: number, options?: { flash?: number }): void };
+/** The 0…1 envelope of a lightning strike `dt` seconds ago: three short pulses. */
+export function lightningFlash(dt: number): number;
+/** An overcast night sky, lit from below by the city and from inside by lightning. */
+export function createStormSky(options?: { radius?: number; glow?: THREE.ColorRepresentation; zenith?: THREE.ColorRepresentation; flashColor?: THREE.ColorRepresentation }): THREE.Mesh & { update(time: number, options?: { flash?: number; dir?: readonly [number, number, number] }): void };
+/** A seeded bolt. `strike(dt)` sets its brightness and returns the flash envelope. */
+export function createLightning(options?: { seed?: number; from?: readonly [number, number, number]; to?: readonly [number, number, number]; width?: number; branches?: number; jitter?: number; color?: THREE.ColorRepresentation; power?: number }): THREE.Mesh & { strike(dt: number): number };
+
+export interface CityOptions extends CityLayoutOptions {
+  /** Output size, for the street reflection. */
+  width?: number;
+  height?: number;
+  fog?: THREE.ColorRepresentation;
+  haze?: THREE.ColorRepresentation;
+  /** Use the same value for `scene.fog = new THREE.FogExp2(fog, density)`. */
+  density?: number;
+  wet?: number;
+  rain?: number;
+  /** Seconds over which window lights change. */
+  span?: number;
+  /** Light cones under the street lamps. Default true. */
+  cones?: boolean;
+  reflection?: number;
+}
+
+export interface City {
+  group: THREE.Group;
+  layout: CityLayout;
+  buildings: CityLayout['buildings'];
+  lamps: [number, number, number][];
+  signs: CityLayout['signs'];
+  grid: CityLayout['grid'];
+  mesh: THREE.InstancedMesh;
+  ground: THREE.Mesh;
+  cones: LightConeMesh | null | undefined;
+  beacons: THREE.Object3D;
+  uniforms: Record<string, { value: any }>;
+  update(time: number, options?: { flash?: number }): void;
+}
+
+/**
+ * A rainy night city without assets: seeded buildings, a wet street, lamps with light cones, beacons.
+ *
+ * @example
+ * const city = createCity({ seed: 5, width, height });
+ * scene.add(city.group);
+ * city.update(time, { flash: lightningFlash(time - 17.6) });
+ */
+export function createCity(options?: CityOptions): City;
+

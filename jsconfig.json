@@ -1,0 +1,17 @@
+{
+  "compilerOptions": {
+    "target": "ESNext",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "checkJs": false,
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+    "paths": {
+      "vithree": ["./types/index.d.ts"],
+      "vithree/kit": ["./types/kit.d.ts"]
+    }
+  },
+  "include": ["src", "cli", "tests", "scripts", "types", "compositions", "films", "templates", "vite.config.js"],
+  "exclude": ["node_modules", "out", "dist", "public"]
+}

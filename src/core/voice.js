@@ -5,10 +5,13 @@
 //   const line = speech('Hello there!', { at: 2.5, pitch: 420 });
 //   line.render(audioCtx, destination);   // audio() içinde
 //   face.mouth = line.mouth(ctx.time);    // render() içinde
+//
+// Tını: pitch (temel perde), wave (dalga biçimi), spread (harfler arası perde aralığı, yarım ses) ve
+// formant (ünlü bandının çarpanı: 1'in altı daha iri, üstü daha ufak bir gövde gibi duyulur).
 
 const VOWELS = 'aeıioöuüAEIİOÖUÜ';
 
-export function speech(text, { at = 0, pitch = 320, rate = 13, wave = 'triangle', gain = 0.22, spread = 7 } = {}) {
+export function speech(text, { at = 0, pitch = 320, rate = 13, wave = 'triangle', gain = 0.22, spread = 7, formant: body = 1 } = {}) {
   const step = 1 / rate;
   const notes = [], marks = [];
   const trimmed = text.trimEnd();
@@ -48,7 +51,7 @@ export function speech(text, { at = 0, pitch = 320, rate = 13, wave = 'triangle'
         o.frequency.exponentialRampToValueAtTime(n.f * 0.97, n.t + n.dur);
         const formant = ctx.createBiquadFilter();
         formant.type = 'bandpass';
-        formant.frequency.value = n.vowel ? 1100 + (n.semis + spread / 2) * 160 : 2200;
+        formant.frequency.value = (n.vowel ? 1100 + (n.semis + spread / 2) * 160 : 2200) * body;
         formant.Q.value = 1.2;
         const g = ctx.createGain();
         g.gain.setValueAtTime(0.0001, n.t);

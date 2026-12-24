@@ -226,6 +226,8 @@
             "playful",
             "gentle",
             "upbeat",
+            "sad",
+            "tense",
             false
           ]
         },
@@ -246,7 +248,9 @@
               "enum": [
                 "playful",
                 "gentle",
-                "upbeat"
+                "upbeat",
+                "sad",
+                "tense"
               ]
             },
             "bpm": {
@@ -257,7 +261,60 @@
             }
           }
         }
-      ]
+      ],
+      "description": "The built-in score: a style name, false for silence, or { style, bpm, level }. Or a track from films/music/: { file, level, offset, duck }. A scene can switch the style with its own \"music\"."
+    },
+    "narrator": {
+      "type": "object",
+      "description": "The voice of \"narrate\" lines: a storyteller nobody on stage looks at. Lower and slower than the cast by default.",
+      "properties": {
+        "pitch": {
+          "type": "number",
+          "description": "Base pitch in Hz (default 225)."
+        },
+        "rate": {
+          "type": "number",
+          "description": "Letters per second (default 10.5)."
+        },
+        "wave": {
+          "enum": [
+            "sine",
+            "triangle",
+            "square",
+            "sawtooth"
+          ]
+        },
+        "gain": {
+          "type": "number"
+        },
+        "spread": {
+          "type": "number",
+          "description": "How far the pitch wanders from letter to letter, in semitones (default 4)."
+        },
+        "formant": {
+          "type": "number",
+          "description": "Scales the vowel band: below 1 sounds bigger, above 1 smaller (default 0.8)."
+        },
+        "label": {
+          "type": "string",
+          "description": "Speaker tag on the subtitle, e.g. \"NARRATOR\". None by default."
+        },
+        "labelColor": {
+          "type": "string"
+        },
+        "color": {
+          "type": "string",
+          "description": "Subtitle text colour."
+        },
+        "level": {
+          "type": "number",
+          "description": "Volume of a recorded narrator."
+        },
+        "eleven": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
     },
     "subtitles": {
       "type": "boolean"
@@ -550,6 +607,38 @@
                 }
               }
             ]
+          },
+          "music": {
+            "description": "The score's style for this scene; false is silence. Scenes without it play the film's style. The change lands on the nearest bar line. Needs the built-in score (not a music file).",
+            "oneOf": [
+              {
+                "enum": [
+                  "playful",
+                  "gentle",
+                  "upbeat",
+                  "sad",
+                  "tense",
+                  false
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "style": {
+                    "enum": [
+                      "playful",
+                      "gentle",
+                      "upbeat",
+                      "sad",
+                      "tense"
+                    ]
+                  }
+                },
+                "required": [
+                  "style"
+                ]
+              }
+            ]
           }
         }
       }
@@ -633,7 +722,7 @@
   },
   "$defs": {
     "action": {
-      "description": "An action: \"name\" or [\"name\", argument]. say takes the line as text, or { \"text\": …, \"to\": actor | \"camera\" } to choose who it is said to.",
+      "description": "An action: \"name\" or [\"name\", argument]. say takes the line as text, or { \"text\": …, \"to\": actor | \"camera\" } to choose who it is said to. Animal sounds: \"sound\" picks the species' own (dog bark, cat meow, cow moo…), or name one: bark, meow, purr, growl, moo, oink, squeak, baa, chirp; a number repeats short ones ([\"bark\", 3]), { \"for\": seconds } stretches purr and growl. eat takes { for, finish }.",
       "oneOf": [
         {
           "enum": [
@@ -672,7 +761,18 @@
             "shrug",
             "fall",
             "shiver",
-            "facepalm"
+            "facepalm",
+            "eat",
+            "sound",
+            "bark",
+            "meow",
+            "purr",
+            "growl",
+            "moo",
+            "oink",
+            "squeak",
+            "baa",
+            "chirp"
           ]
         },
         {
@@ -717,7 +817,18 @@
                 "shrug",
                 "fall",
                 "shiver",
-                "facepalm"
+                "facepalm",
+                "eat",
+                "sound",
+                "bark",
+                "meow",
+                "purr",
+                "growl",
+                "moo",
+                "oink",
+                "squeak",
+                "baa",
+                "chirp"
               ]
             },
             {
@@ -770,6 +881,58 @@
         "sub": {
           "type": "string"
         },
+        "narrate": {
+          "description": "A line spoken by the narrator, not by a character: its own voice, an italic subtitle without a speaker tag, and nobody turns to listen. The step waits for the line. Works with actions in the same step.",
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "object",
+              "required": [
+                "text"
+              ],
+              "properties": {
+                "text": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "card": {
+          "description": "A full-screen card that covers the set: a chapter break such as \"LATER THAT DAY\". Fades in at the start of the step and out as the next one begins, so a shot change on the next step is hidden. A string is the title.",
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "sub": {
+                  "type": "string"
+                },
+                "color": {
+                  "type": "string",
+                  "description": "Background colour. Defaults to the design's dark colour, or deep navy."
+                },
+                "ink": {
+                  "type": "string",
+                  "description": "Text colour. Defaults to white or dark, whichever reads on the background."
+                },
+                "for": {
+                  "type": "number",
+                  "description": "Seconds on screen (default 2.6, or the step's \"for\")."
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
         "for": {
           "type": "number",
           "description": "Force the step length, in seconds."
@@ -782,8 +945,24 @@
             "sparkle",
             "pop",
             "impact",
-            "whoosh"
-          ]
+            "whoosh",
+            "thud",
+            "boing",
+            "step",
+            "clap",
+            "slide",
+            "bark",
+            "meow",
+            "purr",
+            "growl",
+            "moo",
+            "oink",
+            "squeak",
+            "baa",
+            "chirp",
+            "munch"
+          ],
+          "description": "A sound at the start of the step, with nobody acting it out."
         },
         "mark": {
           "type": "string"
@@ -944,8 +1123,17 @@
             },
             "gain": {
               "type": "number"
+            },
+            "spread": {
+              "type": "number",
+              "description": "How far the pitch wanders from letter to letter, in semitones (default 7)."
+            },
+            "formant": {
+              "type": "number",
+              "description": "Scales the vowel band: below 1 sounds bigger, above 1 smaller."
             }
-          }
+          },
+          "description": "Synthesized voice. Animals get a timbre from their species by default (a mouse is high, a bear is low)."
         },
         "model": {
           "enum": [

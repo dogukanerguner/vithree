@@ -158,3 +158,50 @@ Character pose: `{ x, y, z, rotY, squash, lean, tilt, headYaw, headPitch, headTi
 
 `createPattern(spec)`, `patternsReady()`, `palette(spec)`, `design(seed, { cast })`, and the name lists
 `MAKER_NAMES`, `HERO_NAMES`, `GEO_NAMES`, `ICON_NAMES`, `PALETTE_NAMES`. See [patterns.md](patterns.md).
+
+## TypeScript and editor support
+
+vithree is plain JavaScript, with hand-written declarations in `types/` for both entry points (`vithree` and `vithree/kit`).
+Editors use them for completion, hover documentation and checking; nothing is compiled.
+
+- **In this repository** `jsconfig.json` points `vithree` and `vithree/kit` at the declarations, so VS Code completes
+  compositions as you type. Checking is off by default: add `// @ts-check` as the first line of a file to turn it on there.
+- **three.js types** come from `@types/three` (`npm i -D @types/three`). Without it three.js objects are `any` and everything else still works.
+- **`film()` knows the cast.** A step that names somebody who is not in `cast`, an unknown action, shot, mood, set or sound is underlined:
+
+  ```js
+  // @ts-check
+  import { film } from 'vithree/kit';
+
+  export default film({
+    cast: { pip: { kind: 'critter' }, bolt: { kind: 'robot' } },
+    script: [
+      { shot: 'two', pip: ['say', { text: 'Hi Bolt!', to: 'bolt' }] },
+      { bolt: 'fly' },          // error: "fly" is not an action
+      { shot: 'birdseye' },     // error: not a shot
+    ],
+  });
+  ```
+
+- **Plain objects** take the same types through JSDoc. `Screenplay` and `Promo` are the shapes of `films/<id>.json`:
+
+  ```js
+  /** @type {import('vithree/kit').Screenplay} */
+  const spec = { set: 'meadow', cast: { pip: { kind: 'critter' } }, script: [{ pip: 'wave' }] };
+
+  /** @type {import('vithree/kit').Promo} */
+  const ad = { template: 'sale', format: 'reel', discount: '50%', cta: { button: 'Shop now' } };
+  ```
+
+  Written this way the cast is not known, so only the vocabulary is checked. `Screenplay<'pip' | 'bolt'>` checks the names too.
+- **JSON files** are checked by the schemas instead: `"$schema": "../docs/screenplay.schema.json"` or
+  `"../docs/promo.schema.json"` as the first key of a file in `films/`. `film()` and `promo()` ignore the key.
+- **Your own promo template** needs its name declared once, in a `.d.ts` file of your project:
+
+  ```ts
+  declare module 'vithree/kit' { interface PromoTemplates { 'my-format': true } }
+  ```
+
+`node scripts/check-types.mjs` compares the declarations with the source: every export of the two entry points must be
+declared, and every action, shot, kind, set, template and sound name in the source must be in the unions. Run it after
+adding an export or a new word to a vocabulary.

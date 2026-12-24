@@ -16,12 +16,12 @@ import interBlack from '@fontsource/inter/files/inter-latin-900-normal.woff?url'
 import interBold from '@fontsource/inter/files/inter-latin-700-normal.woff?url';
 import * as THREE from 'three';
 import { defineComposition, Stage, restyle, loadFont, createOverlay, Subtitles, textLetters, textPlane, speech, recorded, loadAudio, spring, clamp, lerp, smoothstep, Easing, hash1 } from 'vithree';
-import { createCharacter, QUAD_KINDS } from './character.js';
+import { createCharacter, QUAD_KINDS, animalSpecies } from './character.js';
 import { createProp, PROP_KINDS } from './props.js';
 import { createModelActor } from './modelactor.js';
 import { createSet } from './sets.js';
 import { LOOKS, LOOK_NAMES } from './looks.js';
-import { createBand, autoScore } from './sound.js';
+import { createBand, autoScore, MUSIC_STYLES } from './sound.js';
 import { design, patternsReady } from './patterns.js';
 import { mix, luma } from './palettes.js';
 import { typeface, loadTypeface } from './typefaces.js';
@@ -41,10 +41,38 @@ const voiceBank = (id) => {
 };
 
 const WALK_SPEED = 1.7; // birim/sn
+const CHEW = 3.2; // çiğneme hızı (1/sn): poz ve ses aynı sayıyı kullanır
 const STRIDE = 3.4; // radyan/birim
-const STEP_KEYS = new Set(['shot', 'via', 'title', 'sub', 'for', 'gap', 'sfx', 'mark', 'note', 'shake']);
-const ACTIONS = new Set(['say', 'walk', 'run', 'look', 'mood', 'jump', 'hop', 'wave', 'nod', 'shake', 'bow', 'spin', 'cheer', 'surprise', 'sad', 'dance', 'emote', 'show', 'hide', 'hold', 'give', 'drop', 'throw', 'sit', 'stand', 'point', 'hug', 'sleep', 'pause', 'clap', 'laugh', 'think', 'shrug', 'fall', 'shiver', 'facepalm']);
-const DUR = { clap: 1.3, laugh: 1.6, think: 1.8, shrug: 1.1, fall: 2.4, shiver: 1.6, facepalm: 1.5, point: 1.3, hug: 1.9, sleep: 2.6, catch: 0.5, jump: 0.85, hop: 0.45, wave: 1.4, nod: 0.9, shake: 1.0, spin: 0.9, cheer: 1.5, emote: 1.3, surprise: 1.0, dance: 2.4, sad: 1.6, bow: 1.2, look: 0, mood: 0, face: 0, hide: 0, show: 0, pause: 0.5 };
+const STEP_KEYS = new Set(['shot', 'via', 'title', 'sub', 'for', 'gap', 'sfx', 'mark', 'note', 'shake', 'narrate', 'card']);
+const STEP_SFX = ['sparkle', 'pop', 'impact', 'whoosh', 'thud', 'boing', 'step', 'clap', 'slide', 'bark', 'meow', 'purr', 'growl', 'moo', 'oink', 'squeak', 'baa', 'chirp', 'munch'];
+// Hayvan sesleri: n tekrar, each tekrarlar arası süre, pulse tek sesin süresi (sn). hold: tek ve uzun bir ses (`for` ile uzar).
+const CRIES = {
+  bark: { n: 2, each: 0.3, pulse: 0.17 }, oink: { n: 2, each: 0.3, pulse: 0.16 }, squeak: { n: 3, each: 0.17, pulse: 0.08 }, chirp: { n: 3, each: 0.16, pulse: 0.09 },
+  meow: { n: 1, each: 0.95, pulse: 0.75 }, moo: { n: 1, each: 1.4, pulse: 1.2 }, baa: { n: 1, each: 1.05, pulse: 0.85 },
+  purr: { hold: true, each: 2.2, pulse: 2.0 }, growl: { hold: true, each: 1.4, pulse: 1.2 },
+};
+// Türün sesi: konuşma tınısı (perde, dalga, formant), kendi sesi (`sound` eylemi) ve o sesin perdesi (size: küçük hayvan tiz).
+// Konuşma hızı türe göre değişmez: replik süreleri, dolayısıyla filmin zamanlaması aynı kalır.
+const ANIMAL_VOICE = {
+  dog: { pitch: 390, wave: 'sawtooth', gain: 0.15, formant: 0.9, cry: 'bark', size: 1 },
+  cat: { pitch: 640, wave: 'triangle', gain: 0.22, formant: 1.25, cry: 'meow', size: 1 },
+  fox: { pitch: 560, wave: 'sawtooth', gain: 0.14, formant: 1.15, cry: 'bark', size: 1.45 },
+  bunny: { pitch: 720, wave: 'triangle', gain: 0.2, formant: 1.3, cry: 'squeak', size: 0.85 },
+  pig: { pitch: 330, wave: 'square', gain: 0.11, formant: 0.85, cry: 'oink', size: 1 },
+  sheep: { pitch: 430, wave: 'sawtooth', gain: 0.14, formant: 1, cry: 'baa', size: 1 },
+  bear: { pitch: 185, wave: 'sawtooth', gain: 0.17, formant: 0.7, cry: 'growl', size: 0.8 },
+  cow: { pitch: 205, wave: 'triangle', gain: 0.26, formant: 0.72, cry: 'moo', size: 1 },
+  mouse: { pitch: 880, wave: 'triangle', gain: 0.18, formant: 1.45, cry: 'squeak', size: 1.25 },
+  deer: { pitch: 520, wave: 'triangle', gain: 0.22, formant: 1.1, cry: 'baa', size: 1.3 },
+};
+const animalVoice = (c) => { const sp = animalSpecies(c); return sp ? { ...(ANIMAL_VOICE[sp] ?? { pitch: 460, wave: 'triangle', gain: 0.22, formant: 1, cry: 'squeak', size: 1 }), k: clamp(Math.pow(c.scale ?? 1, -0.4), 0.6, 1.6) } : null; }; // k: boy → perde
+const NARRATOR_KEYS = ['pitch', 'rate', 'wave', 'gain', 'spread', 'formant', 'label', 'labelColor', 'color', 'level', 'eleven'];
+const CARD_KEYS = ['title', 'sub', 'color', 'ink', 'for'];
+// Eylemin yüze verdiği ruh hali (eylem sürerken). `fall` kendi içinde değişir: bkz. moodAt.
+const ACT_MOOD = { cheer: 'happy', surprise: 'wow', sad: 'sad', hug: 'happy', clap: 'happy', laugh: 'happy', dance: 'happy', purr: 'happy', growl: 'angry' };
+const MOOD_EASE = 0.25; // ruh hali geçişinin süresi (sn)
+const ACTIONS = new Set(['say', 'walk', 'run', 'look', 'mood', 'jump', 'hop', 'wave', 'nod', 'shake', 'bow', 'spin', 'cheer', 'surprise', 'sad', 'dance', 'emote', 'show', 'hide', 'hold', 'give', 'drop', 'throw', 'sit', 'stand', 'point', 'hug', 'sleep', 'pause', 'clap', 'laugh', 'think', 'shrug', 'fall', 'shiver', 'facepalm', 'eat', 'sound', 'bark', 'meow', 'purr', 'growl', 'moo', 'oink', 'squeak', 'baa', 'chirp']);
+const DUR = { clap: 1.3, laugh: 1.6, think: 1.8, shrug: 1.1, fall: 2.4, shiver: 1.6, facepalm: 1.5, point: 1.3, hug: 1.9, sleep: 2.6, catch: 0.5, jump: 0.85, hop: 0.45, wave: 1.4, nod: 0.9, shake: 1.0, spin: 0.9, cheer: 1.5, emote: 1.3, surprise: 1.0, dance: 2.4, sad: 1.6, bow: 1.2, look: 0, mood: 0, face: 0, hide: 0, show: 0, pause: 0.5, eat: 2.4 };
 const INSTANT = new Set(['look', 'mood', 'face', 'hide', 'show']);
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const bump = (u) => Math.sin(Math.PI * clamp(u)); // 0→1→0
@@ -55,6 +83,8 @@ const io = (u) => Easing.inOutCubic(clamp(u));
 function describeStep(step, A) {
   const out = [];
   if (step.title) out.push(`title "${step.title}"`);
+  if (step.card != null) out.push(`card "${typeof step.card === 'string' ? step.card : step.card?.title ?? step.card?.sub ?? ''}"`);
+  if (step.narrate != null) out.push(`narrate "${typeof step.narrate === 'string' ? step.narrate : step.narrate?.text ?? ''}"`);
   for (const [k, v] of Object.entries(step)) {
     if (!A[k]) continue;
     const [name, arg] = Array.isArray(v) ? v : [v];
@@ -75,8 +105,9 @@ export function compileScript(spec) {
     A[n].pos = [...A[n].start];
     if (c.facing != null) A[n].faces.push({ t: 0, kind: 'angle', value: c.facing, body: 1 });
   });
-  const shots = [], titles = [], subtitles = [], sfx = [], marks = {}, steps = [], shakes = [];
+  const shots = [], titles = [], subtitles = [], sfx = [], marks = {}, steps = [], shakes = [], narration = [], cards = [];
   const talks = [], looks = []; // otomatik bakış için: replikler ve açık bakış komutları
+  const cries = []; // hayvan seslerinin aralıkları: müzik altlarında kısılır
   const start = spec.start ?? 0;
   let t = start + (spec.lead ?? 0.3);
   // Eşya en baştan bir oyuncunun elinde olabilir: cast: { gift: { kind: 'gift', heldBy: 'pip' } }
@@ -95,7 +126,29 @@ export function compileScript(spec) {
     steps.push({ index: si + 1, t, label: describeStep(step, A), shot: step.shot ? (typeof step.shot === 'string' ? step.shot : step.shot.type ?? 'full') : null });
     if (step.shot) shots.push({ t, spec: step.shot, via: step.via ?? null });
     if (step.title) { titles.push({ t, text: step.title, sub: step.sub ?? null, dur: step.for ?? 2.6 }); dur = Math.max(dur, step.for ?? 2.6); sfx.push({ t: t + 0.15, type: 'sparkle' }); }
-    if (step.sfx) sfx.push({ t, type: step.sfx });
+    if (step.sfx) { if (!STEP_SFX.includes(step.sfx)) fail(si, `unknown sfx "${step.sfx}" (known: ${STEP_SFX.join(', ')})`); sfx.push(CRIES[step.sfx] ? { t, type: 'cry', name: step.sfx, pitch: 1, len: CRIES[step.sfx].pulse } : { t, type: step.sfx }); }
+    // Tam ekran kart: dekoru örten düz renkli bir perde, ortasında yazı (bölüm arası, "Bu sırada…").
+    if (step.card != null) {
+      const c = typeof step.card === 'string' ? { title: step.card } : step.card;
+      if (!c || typeof c !== 'object' || Array.isArray(c)) fail(si, 'card needs a title as text, or { title, sub, color, ink, for }');
+      for (const k of Object.keys(c)) if (!CARD_KEYS.includes(k)) fail(si, `unknown card option "${k}" (known: ${CARD_KEYS.join(', ')})`);
+      if (typeof c.title !== 'string' && typeof c.sub !== 'string') fail(si, 'card needs a title or a sub');
+      const len = c.for ?? step.for ?? 2.6;
+      // Sahnenin ilk adımındaki kart sahne geçişinden önce kapanır: yeni mekân perdenin arkasında gelir.
+      cards.push({ t, t0: si === 0 && start > 0 ? start - 0.35 : t, dur: len, title: c.title ?? '', sub: c.sub ?? null, color: c.color ?? null, ink: c.ink ?? null });
+      dur = Math.max(dur, len);
+    }
+    // Anlatıcı: görünmeyen bir ses. Kimse ona dönmez (bakış planına girmez); altyazısı eğik yazılır.
+    if (step.narrate != null) {
+      const N = spec.narrator ?? {}, text = typeof step.narrate === 'string' ? step.narrate : step.narrate?.text;
+      if (typeof text !== 'string' || !text.trim()) fail(si, 'narrate needs the line as text, or { text }');
+      const rec = spec.voiceBank?.[`narrator|${text}`];
+      const line = rec ? recorded(text, { at: t + 0.1, duration: rec.duration, env: rec.env, lead: rec.lead, file: rec.url, gain: N.level ?? 1 })
+        : speech(text, { at: t + 0.08, pitch: N.pitch ?? 225, rate: N.rate ?? 10.5, wave: N.wave ?? 'triangle', gain: N.gain ?? 0.36, spread: N.spread ?? 4, formant: N.formant ?? 0.8 });
+      narration.push(line);
+      subtitles.push({ t0: t, t1: line.end + 0.45, text, speaker: N.label ?? null, color: N.labelColor ?? '#ffd98a', italic: true, textColor: N.color ?? '#fff3d6' });
+      dur = Math.max(dur, line.end - t + 0.3);
+    }
 
     for (const n of names) {
       if (!(n in step)) continue;
@@ -109,8 +162,8 @@ export function compileScript(spec) {
       if (addr === n) fail(si, `${n} cannot say a line to themselves; use "camera" or another cast member`);
       if (type === 'say') {
         const text = typeof arg === 'string' ? arg : arg.text;
-        const v = a.spec.voice ?? {}, rec = spec.voiceBank?.[`${n}|${text}`];
-        const line = rec ? recorded(text, { at: t + 0.1, duration: rec.duration, env: rec.env, lead: rec.lead, file: rec.url, gain: v.level ?? 1 }) : speech(text, { at: t + 0.08, pitch: v.pitch ?? (a.spec.kind === 'robot' ? 250 : 460), rate: v.rate ?? 12, wave: v.wave ?? (a.spec.kind === 'robot' ? 'square' : 'triangle'), gain: v.gain ?? (a.spec.kind === 'robot' ? 0.13 : 0.22) });
+        const v = a.spec.voice ?? {}, rec = spec.voiceBank?.[`${n}|${text}`], av = animalVoice(a.spec); // hayvanların tınısı türüne göre
+        const line = rec ? recorded(text, { at: t + 0.1, duration: rec.duration, env: rec.env, lead: rec.lead, file: rec.url, gain: v.level ?? 1 }) : speech(text, { at: t + 0.08, pitch: v.pitch ?? (av ? av.pitch * av.k : a.spec.kind === 'robot' ? 250 : 460), rate: v.rate ?? 12, wave: v.wave ?? av?.wave ?? (a.spec.kind === 'robot' ? 'square' : 'triangle'), gain: v.gain ?? av?.gain ?? (a.spec.kind === 'robot' ? 0.13 : 0.22), ...(v.spread != null && { spread: v.spread }), formant: v.formant ?? av?.formant ?? 1 });
         a.lines.push(line);
         talks.push({ who: n, t0: t, t1: line.end, to: addr, step: si });
         subtitles.push({ t0: t, t1: line.end + 0.45, text, speaker: a.spec.label ?? n.toUpperCase(), color: a.spec.labelColor ?? a.spec.color ?? '#5fd4ff' });
@@ -151,6 +204,30 @@ export function compileScript(spec) {
         sfx.push({ t: t + 0.5, type: 'pop' });
         dur = Math.max(dur, 1.1);
       }
+      else if (type === 'sound' || CRIES[type]) {
+        // Hayvan sesi: `sound` türün kendi sesini seçer (köpek havlar, inek möler…); adıyla da istenebilir: "bark", ["sound", "moo"].
+        const av = animalVoice(a.spec), o = typeof arg === 'object' && arg ? arg : {};
+        const name = type !== 'sound' ? type : (typeof arg === 'string' ? arg : o.name) ?? av?.cry ?? (a.spec.kind === 'bird' ? 'chirp' : null);
+        if (!name) fail(si, `sound needs a name for a ${a.spec.kind ?? 'robot'}, e.g. ["sound", "squeak"] (known: ${Object.keys(CRIES).join(', ')})`);
+        const K = CRIES[name];
+        if (!K) fail(si, `unknown sound "${name}" for ${n} (known: ${Object.keys(CRIES).join(', ')})`);
+        const times = typeof arg === 'number' ? arg : o.times;
+        if (times != null && !(Number.isInteger(times) && times >= 1 && times <= 12)) fail(si, `${name} takes a whole number of times from 1 to 12`);
+        const each = K.hold && o.for ? o.for : K.each, pulse = K.hold && o.for ? Math.max(0.3, o.for - 0.2) : K.pulse, count = K.hold ? 1 : times ?? K.n;
+        const len = 0.1 + count * each + (K.hold ? 0 : 0.15), pitch = (av?.size ?? 1) * (av?.k ?? 1) * (o.pitch ?? 1);
+        a.acts.push({ t0: t, t1: t + len, type: name, cry: { each, pulse, count, lead: 0.1 } });
+        for (let k = 0; k < count; k++) sfx.push({ t: t + 0.1 + k * each, type: 'cry', name, pitch, len: pulse });
+        cries.push([t + 0.1, t + 0.1 + (count - 1) * each + pulse]);
+        dur = Math.max(dur, len);
+      } else if (type === 'eat') {
+        // Yemek: elindekini (varsa) ağzına götürür, çiğner. Eli boşsa iki ayaklılar ellerini ağzına götürür, dört ayaklılar yerden yer.
+        const o = typeof arg === 'object' && arg ? arg : {}, len = o.for ?? DUR.eat, held = a.holds.at(-1)?.[1] ?? null;
+        if (o.finish && !held) fail(si, `${n} holds nothing to finish; drop "finish" or add a hold first`);
+        a.acts.push({ t0: t, t1: t + len, type: 'eat', arg: { held: !!held } });
+        for (let k = 0; t + 0.35 + k / CHEW < t + len - 0.3; k++) sfx.push({ t: t + 0.35 + k / CHEW, type: 'munch' });
+        if (o.finish) { A[held].vis.push([t + len - 0.2, 0]); a.holds.push([t + len - 0.2, null]); sfx.push({ t: t + len - 0.2, type: 'pop' }); }
+        dur = Math.max(dur, len);
+      }
       else {
         const len = (typeof arg === 'object' && arg?.for) || DUR[type] || 1;
         if (type === 'point' && arg != null) { a.faces.push({ t, ...faceEvent(arg) }); looks.push({ who: n, t, step: si, to: lookTarget(arg) }); }
@@ -183,7 +260,13 @@ export function compileScript(spec) {
   shots.forEach((s, i) => { s.t1 = shots[i + 1]?.t ?? end; });
   steps.forEach((s, i) => { s.t1 = steps[i + 1]?.t ?? end; });
   if (spec.gaze !== false) planGaze(A, names, talks, looks, steps);
-  return { actors: A, names, shots, titles, subtitles, sfx, marks, steps, shakes, start, end, duration };
+  // Ruh halinin değişebileceği anlar: geçiş yumuşatması bunlara bakar (kareler arasında durum tutulmaz).
+  for (const n of names) {
+    const a = A[n], ts = a.moods.map(([mt]) => mt);
+    for (const x of a.acts) { if (x.type === 'fall') ts.push(x.t0, x.t0 + (x.t1 - x.t0) * 0.3, x.t0 + (x.t1 - x.t0) * 0.8, x.t1); else if (ACT_MOOD[x.type]) ts.push(x.t0, x.t1); }
+    a.cuts = [...new Set(ts)].sort((p, q) => p - q);
+  }
+  return { actors: A, names, shots, titles, subtitles, sfx, marks, steps, shakes, narration, cards, cries, start, end, duration };
 }
 
 const lastAngle = (a) => { let y = 0; for (const e of a.faces) if (e.kind === 'angle') y = e.value; return y; };
@@ -309,6 +392,18 @@ function locate(a, t) {
   return { x, z, phase, amount, run };
 }
 
+/** Oyuncunun t anındaki ruh hali: `mood` olayları, üstüne o an süren eylemin verdiği yüz. Saf. */
+function moodAt(a, t) {
+  let m = a.moods[0][1];
+  for (const [mt, v] of a.moods) if (t >= mt) m = v;
+  for (const x of a.acts) {
+    if (t < x.t0 || t >= x.t1) continue;
+    if (x.type === 'fall') { const u = (t - x.t0) / (x.t1 - x.t0); m = u < 0.3 ? 'wow' : u < 0.8 ? 'sad' : m; }
+    else if (ACT_MOOD[x.type]) m = ACT_MOOD[x.type];
+  }
+  return m;
+}
+
 /** Bakış hedefinin dünya açısı ve baş eğimi. Kamera yoksa (kadraj hesapları, sınamalar) kamera +z yönündedir. */
 function gazeAim(C, n, L, to, t, cam) {
   const h0 = C.heights?.[n];
@@ -364,8 +459,16 @@ export function poseOf(C, n, t, bpm, cam) {
     head += (s.head - head) * gw;
     pitch = gPitch * gw;
   }
-  let mood = 'normal';
-  for (const [mt, m] of a.moods) if (t >= mt) mood = m;
+  // Ruh hali ve geçişi: son değişim anından beri MOOD_EASE geçmediyse önceki ruh hali (from) ve harman oranı (k) poza yazılır.
+  const mood = moodAt(a, t);
+  let moodFrom = null, moodK = 1;
+  for (let i = (a.cuts?.length ?? 0) - 1; i >= 0; i--) {
+    const tc = a.cuts[i];
+    if (tc > t) continue;
+    if (t - tc >= MOOD_EASE) break;
+    const before = moodAt(a, tc - 1e-4);
+    if (before !== moodAt(a, tc + 1e-4)) { if (before !== mood) { moodFrom = before; moodK = smoothstep(0, 1, (t - tc) / MOOD_EASE); } break; }
+  }
   let visible = 1;
   for (const [vt, v] of a.vis) if (t >= vt) visible = v;
   let mouth = 0;
@@ -382,6 +485,7 @@ export function poseOf(C, n, t, bpm, cam) {
     face: { mood, mouth, blink: bl < 0.13 ? bump(bl / 0.13) : 0, lookX: clamp(head * 1.2, -1, 1), lookY: clamp(pitch * 1.6, -1, 1) },
     emote: null, time: t,
   };
+  if (moodFrom) { p.face.from = moodFrom; p.face.k = moodK; }
   let sit = 0;
   for (const [st, v] of a.sits) if (t >= st) sit = lerp(sit, v, io((t - st) / 0.45));
   if (sit > 0) { p.sit = sit; p.y -= (QUAD_KINDS.includes(a.spec.kind) ? 0 : a.spec.kind === 'blob' ? 0.16 : 0.3) * sit; p.walk.amount *= 1 - sit; }
@@ -396,7 +500,28 @@ export function poseOf(C, n, t, bpm, cam) {
     const u = (t - act.t0) / (act.t1 - act.t0), env = smoothstep(0, 0.15, u) * (1 - smoothstep(0.85, 1, u));
     const arg = act.arg;
     p.act = { type: act.type, u, env, t0: act.t0 };
+    if (act.cry) { // hayvan sesi: her seste ağız açılır, baş ve gövde sese eşlik eder (anlar derleyicideki seslerle aynı)
+      const { each, pulse, count, lead } = act.cry, tau = t - act.t0 - lead, i = clamp(Math.floor(tau / each), 0, count - 1), v = (tau - i * each) / pulse;
+      const on = v >= 0 && v <= 1, quad = QUAD_KINDS.includes(a.spec.kind);
+      if (act.type === 'purr') { p.face.blink = Math.max(p.face.blink, env); p.headTilt += 0.13 * env; p.x += Math.sin(t * 55) * 0.005 * env; p.squash *= 1 + 0.025 * Math.sin(t * 3.2) * env; }
+      else if (act.type === 'growl') { p.face.mouth = Math.max(p.face.mouth, env * (0.2 + 0.06 * Math.sin(t * 33))); p.headPitch += 0.16 * env; p.lean += (quad ? 0.2 : 0.1) * env; p.x += Math.sin(t * 61) * 0.007 * env; p.face.lookY = 0.3 * env; }
+      else if (act.type === 'meow' || act.type === 'moo' || act.type === 'baa') {
+        const o = on ? smoothstep(0, 0.18, v) * (1 - smoothstep(0.7, 1, v)) : 0, big = act.type === 'moo' ? 1.4 : 1;
+        p.face.mouth = Math.max(p.face.mouth, o * (act.type === 'baa' ? 0.7 + 0.25 * Math.sin(tau * 69) : 0.9)); p.headPitch -= 0.24 * big * o; p.headTilt += 0.1 * o; p.squash *= 1 + 0.03 * o; p.face.blink = Math.max(p.face.blink, 0.55 * o);
+      } else { // kısa, kesik sesler: havlama, homurtu, cik
+        const o = on ? Math.pow(bump(v), 0.6) : 0, big = act.type === 'bark' ? 1 : act.type === 'oink' ? 0.6 : 0.4;
+        p.face.mouth = Math.max(p.face.mouth, o); p.headPitch -= 0.3 * big * o; p.y += 0.09 * big * o; p.squash *= 1 + 0.07 * big * o; p.lean -= 0.06 * big * o;
+      }
+    }
     switch (act.type) {
+      case 'eat': { // çiğneme: CHEW hızında, derleyicideki çiğneme sesleriyle aynı anlarda
+        const chew = (0.5 - 0.5 * Math.cos((t - act.t0 - 0.35) * CHEW * Math.PI * 2)) * env, quad = QUAD_KINDS.includes(a.spec.kind);
+        p.face.mouth = Math.max(p.face.mouth, 0.42 * chew); p.headPitch += 0.05 * chew; p.squash *= 1 + 0.015 * chew;
+        if (quad) { if (!arg?.held) p.graze = env; }
+        else if (arg?.held) { p.swingL = p.swingR = -1.15 - 0.5 * env; p.armL = p.armR = 0.3 - 0.2 * env; p.headPitch += 0.14 * env; }
+        else { p.swingL = p.swingR = -1.85 * env; p.armL = p.armR = 0.12 - 0.32 * env; p.headPitch += 0.14 * env; }
+        break;
+      }
       case 'jump': case 'hop': {
         const h = (typeof arg === 'number' ? arg : arg?.height) ?? (act.type === 'hop' ? 0.35 : 1.0);
         const a0 = act.type === 'hop' ? 0.1 : 0.2, v = clamp((u - a0) / (0.84 - a0));
@@ -412,35 +537,34 @@ export function poseOf(C, n, t, bpm, cam) {
       case 'cheer': {
         const hop = Math.abs(Math.sin(u * Math.PI * 3));
         p.rotY *= 1 - env * 0.7; p.y += 0.3 * hop * env; p.squash *= 1 + 0.08 * hop * env; p.armL = p.armR = 0.12 + env * (2.6 + 0.2 * Math.sin(u * 30));
-        p.face.mood = 'happy';
         break;
       }
       case 'surprise':
         p.y += 0.28 * bump(Math.min(1, u * 3)); p.squash *= 1 + 0.16 * bump(Math.min(1, u * 2.2));
-        p.armL = p.armR = 0.12 + 1.1 * env; p.face.mood = 'wow';
+        p.armL = p.armR = 0.12 + 1.1 * env;
         p.emote = { char: '!', k: spring({ frame: (t - act.t0) * 60, fps: 60, stiffness: 260, damping: 13 }) * (1 - smoothstep(0.8, 1, u)) };
         break;
       case 'emote':
         p.emote = { char: typeof arg === 'string' ? arg : arg?.char ?? '!', k: spring({ frame: (t - act.t0) * 60, fps: 60, stiffness: 260, damping: 13 }) * (1 - smoothstep(0.82, 1, u)) };
         break;
-      case 'sad': p.lean += env * 0.22; p.headPitch += env * 0.32; p.armL = p.armR = 0.05; p.squash *= 1 - 0.05 * env; p.face.mood = 'sad'; p.face.lookY = env; break;
+      case 'sad': p.lean += env * 0.22; p.headPitch += env * 0.32; p.armL = p.armR = 0.05; p.squash *= 1 - 0.05 * env; p.face.lookY = env; break;
       case 'throw': { const w = clamp(u / 0.375), r = clamp((u - 0.375) / 0.3); p.swingL = p.swingR = -1.15 + 1.5 * bump(w * 0.5) - 1.6 * bump(r); p.armL = p.armR = 0.3; p.lean += -0.12 * bump(w * 0.5) + 0.2 * bump(r); break; }
       case 'catch': p.swingL = p.swingR = -1.15 * io(u * 2); p.armL = p.armR = 0.3; p.squash *= 1 - 0.06 * bump(u); break;
       case 'point': p.swingR = -1.5 * env; p.armR = 0.12 + 0.15 * env; p.lean += 0.06 * env; break;
-      case 'hug': p.swingL = p.swingR = -1.05 * env; p.armL = p.armR = 0.12 + 0.55 * env; p.lean += 0.14 * env; p.headTilt += 0.18 * env; p.face.mood = 'happy'; break;
+      case 'hug': p.swingL = p.swingR = -1.05 * env; p.armL = p.armR = 0.12 + 0.55 * env; p.lean += 0.14 * env; p.headTilt += 0.18 * env; break;
       case 'sleep': p.face.blink = Math.max(p.face.blink, env); p.headTilt += 0.22 * env; p.headPitch += 0.12 * env; p.squash *= 1 + 0.03 * Math.sin(t * 2) * env;
         p.emote = { char: 'z', k: env * (0.8 + 0.2 * Math.sin(t * 3)) }; break;
       case 'give': p.swingL = p.swingR = -1.15 - 0.35 * bump(u); p.armL = p.armR = 0.3; p.lean += 0.12 * bump(u); break;
       case 'bow': p.lean += 0.32 * bump(u); p.headPitch += 0.5 * bump(u); p.armL = p.armR = 0.05; break;
       case 'clap': { // üç çırpış: eller önde buluşur (temas anları derleyicideki seslerle aynı)
         const open = 0.5 + 0.5 * Math.cos(u * Math.PI * 6);
-        p.swingL = p.swingR = -1.2 * env; p.armL = p.armR = 0.12 + env * (-0.44 + 0.34 * open); p.squash *= 1 + 0.03 * (1 - open) * env; p.face.mood = 'happy';
+        p.swingL = p.swingR = -1.2 * env; p.armL = p.armR = 0.12 + env * (-0.44 + 0.34 * open); p.squash *= 1 + 0.03 * (1 - open) * env;
         break;
       }
       case 'laugh': {
         const b = Math.abs(Math.sin(u * Math.PI * 7));
         p.y += 0.07 * b * env; p.squash *= 1 + 0.07 * b * env; p.headPitch -= 0.24 * env; p.lean -= 0.07 * env; p.armL = p.armR = 0.12 + 0.3 * env;
-        p.face.mood = 'happy'; p.face.blink = Math.max(p.face.blink, env); p.face.mouth = Math.max(p.face.mouth, 0.5 * b * env);
+        p.face.blink = Math.max(p.face.blink, env); p.face.mouth = Math.max(p.face.mouth, 0.5 * b * env);
         break;
       }
       case 'think': p.swingR = -2.0 * env; p.armR = 0.12 - 0.3 * env; p.headTilt += 0.17 * env; p.face.lookY = -0.8 * env; p.face.lookX = 0.5 * env; break;
@@ -448,7 +572,7 @@ export function poseOf(C, n, t, bpm, cam) {
       case 'fall': { // devrilir (0–%17), yerde kalır, son çeyrekte doğrulur
         const k = smoothstep(0, 0.17, u) * (1 - smoothstep(0.74, 1, u)), side = arg === 'right' ? -1 : arg === 'back' ? 0 : 1;
         p.tilt += 1.5 * k * side; if (!side) p.lean -= 1.45 * k; p.armL = p.armR = 0.12 + 1.7 * k; p.squash *= 1 - 0.14 * bump(clamp((u - 0.17) / 0.1));
-        p.face.mood = u < 0.3 ? 'wow' : u < 0.8 ? 'sad' : p.face.mood; p.walk.amount = 0;
+        p.walk.amount = 0;
         break;
       }
       case 'shiver': p.x += Math.sin(t * 46) * 0.018 * env; p.swingL = p.swingR = -0.95 * env; p.armL = p.armR = 0.12 - 0.42 * env; p.squash *= 1 - 0.04 * env; p.headPitch += 0.1 * env; break;
@@ -458,7 +582,7 @@ export function poseOf(C, n, t, bpm, cam) {
         p.rotY *= 1 - env; p.headYaw *= 1 - env;
         p.y += 0.16 * Math.abs(s) * env; p.tilt += 0.16 * s * env; p.rotY += 0.3 * Math.sin(b * Math.PI * 0.5) * env;
         p.armL = 0.12 + env * (1.5 + 1.0 * s); p.armR = 0.12 + env * (1.5 - 1.0 * s);
-        p.squash *= 1 + 0.07 * Math.abs(s) * env; p.headTilt += -0.14 * s * env; p.face.mood = 'happy';
+        p.squash *= 1 + 0.07 * Math.abs(s) * env; p.headTilt += -0.14 * s * env;
         break;
       }
     }
@@ -471,6 +595,7 @@ export function poseOf(C, n, t, bpm, cam) {
       const h = poseOf(C, e.to, t, bpm, cam), hs = C.actors[e.to].spec, sc = hs.scale ?? 1, reach = (hs.kind === 'blob' ? 0.6 : 0.68) * sc;
       tx = h.x + Math.sin(h.rotY) * reach; tz = h.z + Math.cos(h.rotY) * reach;
       ty = h.y + (hs.kind === 'blob' ? 0.42 : a.spec.kind === 'ball' ? 0.66 : 0.78) * sc;
+      if (h.act?.type === 'eat' && !QUAD_KINDS.includes(hs.kind)) { const hh = C.heights?.[e.to] ?? 2.2 * sc; ty = lerp(ty, h.y + hh * 0.56, h.act.env); tx = lerp(tx, h.x + Math.sin(h.rotY) * reach * 0.94, h.act.env); tz = lerp(tz, h.z + Math.cos(h.rotY) * reach * 0.94, h.act.env); } // yerken eşya ağza yaklaşır
       if (QUAD_KINDS.includes(hs.kind)) { const hh = C.heights?.[e.to] ?? 1.4 * sc; tx = h.x + Math.sin(h.rotY) * hh * 0.8; tz = h.z + Math.cos(h.rotY) * hh * 0.8; ty = h.y + hh * 0.3; } // ağzın önünde
       if (a.spec.kind === 'balloon') { // sol elin ucunda, yüzü kapatmadan
         tx = h.x + Math.cos(h.rotY) * 0.98 * sc; tz = h.z - Math.sin(h.rotY) * 0.98 * sc; ty = h.y + 1.42 * sc;
@@ -611,6 +736,10 @@ export function film(spec) {
   };
   // Tasarımın yazı karakteri: görsel dillerin yazı tiplerinden biri (ya da Inter).
   const typo = spec.typeface != null || (D && !look) ? typeface(spec.typeface ?? D.seed) : null; // "typeface": ad ya da tohum
+  if (spec.narrator != null) {
+    if (typeof spec.narrator !== 'object' || Array.isArray(spec.narrator)) throw new Error('Screenplay: narrator must be an object: { pitch, rate, wave, gain, label }');
+    for (const k of Object.keys(spec.narrator)) if (!NARRATOR_KEYS.includes(k)) throw new Error(`Screenplay: unknown narrator option "${k}" (known: ${NARRATOR_KEYS.join(', ')})`);
+  }
   const parts = [];
   let clock = 0;
   defs.forEach((sc, i) => {
@@ -619,7 +748,7 @@ export function film(spec) {
       const o = sc.cast?.[n];
       cast[n] = o === false ? { ...dressed(n, Ds), hidden: true, heldBy: null } : { ...dressed(n, Ds), ...o };
     }
-    const C = compileScript({ cast, voiceBank: bank, gaze: spec.gaze, script: sc.script, sceneLabel: defs.length > 1 ? ` (scene ${i + 1})` : '', start: clock, lead: sc.lead ?? (i ? 0.25 : spec.lead), tail: i === defs.length - 1 ? spec.tail ?? 1.2 : sc.tail ?? 0.3 });
+    const C = compileScript({ cast, voiceBank: bank, gaze: spec.gaze, narrator: spec.narrator, script: sc.script, sceneLabel: defs.length > 1 ? ` (scene ${i + 1})` : '', start: clock, lead: sc.lead ?? (i ? 0.25 : spec.lead), tail: i === defs.length - 1 ? spec.tail ?? 1.2 : sc.tail ?? 0.3 });
     C.set = dressSet(sc.set ?? spec.set ?? look?.set ?? (Ds ? 'studio' : 'meadow'), Ds, !!(sc.set ?? spec.set ?? look?.set));
     C.via = i ? sc.via ?? 'fade' : null;
     parts.push(C);
@@ -628,6 +757,18 @@ export function film(spec) {
   const duration = clock;
   const music = spec.music === false ? null : typeof spec.music === 'string' ? { style: spec.music } : spec.music ?? { style: 'playful' };
   const bpm = music?.bpm ?? 112;
+  // Sahne başına müzik: "music": tarz adı (ya da false: o sahnede müzik susar). Yazılmayan sahne filmin tarzını çalar.
+  // Tempo film boyunca aynıdır; tarz, sahne başına en yakın ölçü çizgisinde değişir.
+  let sections = null;
+  if (defs.some((sc) => sc.music !== undefined)) {
+    if (music?.file) throw new Error('Screenplay: a scene "music" changes the style of the built-in score; it cannot be combined with music from a file');
+    sections = defs.map((sc, i) => {
+      const m = sc.music, style = m === undefined ? (music ? music.style ?? 'playful' : false) : m === false ? false : typeof m === 'string' ? m : m?.style;
+      if (style !== false && !MUSIC_STYLES.includes(style)) throw new Error(`Screenplay (scene ${i + 1}): unknown music "${typeof m === 'object' ? JSON.stringify(m) : m}" (known: ${MUSIC_STYLES.join(', ')}, false)`);
+      return { at: parts[i].start, style };
+    });
+  }
+  if (music && !music.file && music.style != null && !MUSIC_STYLES.includes(music.style)) throw new Error(`Screenplay: unknown music "${music.style}" (known: ${MUSIC_STYLES.join(', ')}, false)`);
   const durationInFrames = Math.ceil(duration * fps);
   const marks = Object.assign({}, ...parts.map((C) => C.marks));
 
@@ -650,14 +791,18 @@ export function film(spec) {
         g.gain.setValueAtTime(level, Math.max(0.5, duration - 1.6)); g.gain.linearRampToValueAtTime(0, duration - 0.05);
         src.connect(g).connect(band.buses.musicLevel);
         src.start(0, music.offset ?? 0);
-      } else if (music) autoScore(band, { style: music.style ?? 'playful', bpm, duration, level: music.level ?? 0.55 });
+      } else if (music || sections) autoScore(band, { style: music?.style ?? 'playful', bpm, duration, level: music?.level ?? 0.55, sections });
       const said = [], buffers = new Map();
-      const files = [...new Set(parts.flatMap((C) => C.names.flatMap((n) => C.actors[n].lines.map((l) => l.file).filter(Boolean))))];
+      const files = [...new Set(parts.flatMap((C) => [...C.names.flatMap((n) => C.actors[n].lines), ...C.narration].map((l) => l.file).filter(Boolean)))];
       await Promise.all(files.map(async (u) => buffers.set(u, await loadAudio(ctx, u))));
       for (const C of parts) {
         for (const n of C.names) for (const l of C.actors[n].lines) { l.render(ctx, band.buses.voice, buffers.get(l.file)); said.push([l.start, l.end]); }
+        for (const l of C.narration) { l.render(ctx, band.buses.voice, buffers.get(l.file)); said.push([l.start, l.end]); }
+        said.push(...C.cries);
         for (const s of C.sfx) {
           if (s.type === 'step') band.sfx.step(s.t, 0.8);
+          else if (s.type === 'cry') { if (s.name === 'purr' || s.name === 'growl') band.sfx[s.name](s.t, s.len, s.pitch); else if (s.name === 'meow' || s.name === 'moo' || s.name === 'baa') band.sfx[s.name](s.t, s.pitch, 1, s.len); else band.sfx[s.name](s.t, s.pitch); }
+          else if (s.type === 'munch') band.sfx.munch(s.t);
           else if (s.type === 'boing') band.sfx.boing(s.t, s.hi ? 420 : 260, s.hi ? 760 : 640, s.hi ? 0.2 : 0.34);
           else if (s.type === 'thud') band.sfx.thud(s.t);
           else if (s.type === 'clap') band.clap(s.t, 0.55);
@@ -774,8 +919,29 @@ export function film(spec) {
           subInk.position.set(0.006, sub.position.y - 0.007, -1);
         }
       }
+      // Kartlar: dekoru tümüyle örten düz renkli perde ve ortalanmış yazı. Adımın başında belirir, adım bitince
+      // (sonraki adımın ilk anlarında) çözülür: sonraki adımdaki çekim değişimi perdenin arkasında kalır.
+      const cardBg = D ? (D.palette.dark ? D.backdrop : D.ink) : look?.title?.ink ?? '#14122b', CF = 0.35;
+      for (const K of parts.flatMap((C) => C.cards)) {
+        const f0 = (K.t0 ?? K.t) * fps, f1 = (K.t + K.dur) * fps, fi = fps * CF, first = K.t < 0.5; // film kartla açılıyorsa perde baştan kapalıdır
+        const bg = K.color ?? cardBg, fg = K.ink ?? (luma(bg) > 0.5 ? '#1c1430' : '#ffffff');
+        const alpha = (frame) => (first ? 1 : smoothstep(f0, f0 + fi, frame)) * (1 - smoothstep(f1, f1 + fi, frame));
+        const sheet = new THREE.Mesh(new THREE.PlaneGeometry(aspect * 2.1, 2.1), new THREE.MeshBasicMaterial({ color: bg, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
+        sheet.position.z = -6; sheet.renderOrder = 1500;
+        overlay.add(sheet, ({ frame }) => { sheet.visible = frame >= f0 - 1 && frame <= f1 + fi; sheet.material.opacity = alpha(frame); });
+        const size = K.title ? Math.min(0.26, (aspect * 1.6) / Math.max(4, K.title.length)) : 0, y0 = K.sub && K.title ? size * 0.15 : -size * 0.35;
+        const put = (text, font, sz, y, delay) => {
+          const m = overlay.add(textPlane(text, { font, size: sz, color: fg, ...hud }), ({ frame }) => {
+            const a = alpha(frame) * (first ? smoothstep(0, fps * 0.5, frame) : smoothstep(f0 + fps * delay, f0 + fps * (delay + 0.35), frame));
+            m.visible = a > 0.002; m.material.opacity = a; m.position.y = y - (1 - a) * 0.02;
+          });
+          m.renderOrder = 1600; m.position.set(0, y, -5);
+        };
+        if (K.title) put(K.title, TS.font, size, y0, 0.12);
+        if (K.sub) put(K.sub, SS.font, Math.min(0.085 * narrow, (aspect * 3.2) / Math.max(12, K.sub.length) * 0.5), K.title ? y0 - size * 0.62 : -0.03, 0.3);
+      }
       if (spec.subtitles !== false) {
-        const lines = parts.flatMap((C) => C.subtitles).map((s) => ({ from: Math.round(s.t0 * fps), to: Math.round(s.t1 * fps), text: s.text, speaker: s.speaker, color: s.color }));
+        const lines = parts.flatMap((C) => C.subtitles).map((s) => ({ from: Math.round(s.t0 * fps), to: Math.round(s.t1 * fps), text: s.text, speaker: s.speaker, color: s.color, italic: s.italic, textColor: s.textColor }));
         const subs = new Subtitles(lines, { aspect, height: 0.3 * narrow, y: aspect < 1 ? -0.62 : -0.76, style: typo ? { ...look?.subtitle, font: typo.text(60) } : look?.subtitle });
         overlay.add(subs, (ctx) => subs.update(ctx));
       }

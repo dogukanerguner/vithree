@@ -15,7 +15,8 @@ export function createOverlay(aspect) {
 }
 
 /**
- * Altyazılar. lines: [{ from, to, text, speaker?, color? }] (kare cinsinden).
+ * Altyazılar. lines: [{ from, to, text, speaker?, color?, italic? }] (kare cinsinden).
+ * italic: anlatıcı satırı — eğik yazılır, metin `color` rengini alır.
  * Yazı canvas'a çizilir; satır değişince yeniden boyanır.
  */
 export class Subtitles extends THREE.Mesh {
@@ -37,7 +38,7 @@ export class Subtitles extends THREE.Mesh {
     const g = this.canvas.getContext('2d'), { width: W, height: H } = this.canvas;
     g.clearRect(0, 0, W, H);
     if (!line) return;
-    g.font = this.font;
+    g.font = line.italic ? `italic ${this.font}` : this.font;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     const label = line.speaker ? `${line.speaker}:  ` : '';
@@ -49,7 +50,7 @@ export class Subtitles extends THREE.Mesh {
     g.textAlign = 'left';
     let x = W / 2 - (w - 90) / 2;
     if (label) { g.fillStyle = st.label ?? line.color ?? '#5fd4ff'; g.fillText(label, x, H / 2 + 3); x += g.measureText(label).width; }
-    g.fillStyle = st.text ?? '#ffffff';
+    g.fillStyle = line.italic ? line.textColor ?? st.text ?? '#ffffff' : st.text ?? '#ffffff';
     g.fillText(line.text, x, H / 2 + 3);
   }
   update({ frame }) {

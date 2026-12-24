@@ -15,9 +15,9 @@ vithree is built in three layers. Each one is usable alone, and each higher laye
 ## Next
 
 **Screenplay**
-- More actions: eat, carry on the head, push and pull; emotions that blend instead of switch.
+- More actions: eat, carry on the head, push and pull.
 - More props and set pieces (door, vehicle, food); interiors; weather and time of day.
-- Narration and title-card-only scenes; per-scene music mood.
+- `carry`; food props; per-scene tempo. (Narration, chapter cards, per-scene music and animal sounds exist.)
 - Camera language: tracking, whip pan, rack focus (depth of field). (Over-the-shoulder, orbit, push and shake exist.)
 - A `vithree write "<idea>"` command that asks a language model for a screenplay and validates it against the schema.
 
@@ -42,7 +42,7 @@ vithree is built in three layers. Each one is usable alone, and each higher laye
 - Stems and per-scene music; a larger instrument and sound-effect library; score that follows scene mood.
 
 **Engine**
-- Publish to npm (it installs from GitHub and runs in any folder today) and `npm create vithree`; TypeScript types.
+- Publish to npm (it installs from GitHub and runs in any folder today) and `npm create vithree`. (Type declarations exist.)
 - WebGPU / TSL renderer path; motion blur by sub-frame accumulation; alpha output (ProRes 4444, WebM).
 - Distributed rendering (frames are independent, so this is a scheduling problem) (a Render workflow for GitHub Actions exists).
 - Verified Windows rendering and Linux with a GPU (software GL works today, slowly); faster readback under software GL.

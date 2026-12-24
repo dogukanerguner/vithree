@@ -79,6 +79,20 @@ function mouth(g, x, y, e, k) {
   g.stroke();
 }
 
+// Ruh hali geçişi: eski ve yeni yüz ayrı tuvallere çizilir, sonra çapraz eritilir. Kareler arasında durum tutulmaz:
+// e.from (önceki ruh hali) ve e.k (0→1) pozdan gelir. Geçiş yokken yüz doğrudan çizilir.
+let _fa = null, _fb = null;
+function blendFace(g, W, H, e, paint) {
+  const k = e.k ?? 1;
+  if (!e.from || e.from === e.mood || k >= 1) return paint(g, e);
+  if (!_fa) [_fa, _fb] = [0, 1].map(() => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c.getContext('2d'); });
+  paint(_fa, { ...e, mood: e.from }); paint(_fb, e);
+  g.clearRect(0, 0, W, H);
+  g.globalAlpha = 1 - k; g.drawImage(_fa.canvas, 0, 0);
+  g.globalCompositeOperation = 'lighter'; g.globalAlpha = k; g.drawImage(_fb.canvas, 0, 0); // toplamalı: tam doğrusal eritme
+  g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+}
+
 const KINDS = {
   robot: { head: 'box', face: 'screen', ears: 'bolts', topper: 'antenna', bodyR: 0.4, bodyH: 0.3, headY: 1.22, shoulder: 0.5 },
   critter: { head: 'ball', face: 'skin', ears: 'bunny', topper: null, bodyR: 0.37, bodyH: 0.26, headY: 1.16, shoulder: 0.45, headR: 0.58 },
@@ -343,7 +357,8 @@ export function createCharacter(spec = {}) {
   const height = K.headY + headTop + 0.1;
 
   outline(root, { aspect });
-  const draw = K.face === 'screen' ? (e) => drawScreenFace(g, 512, 320, e, eye, faceStyle) : (e) => drawSkinFace(g, 512, 320, e, faceStyle);
+  const paint = K.face === 'screen' ? (c, e) => drawScreenFace(c, 512, 320, e, eye, faceStyle) : (c, e) => drawSkinFace(c, 512, 320, e, faceStyle);
+  const draw = (e) => blendFace(g, 512, 320, e, paint);
 
   return {
     root, kind, height: height * scale,
@@ -403,6 +418,12 @@ const QUAD_PARTS = { ears: ['none', 'floppy', 'cat', 'bunny', 'bear', 'round', '
 export const QUAD_KINDS = Object.keys(QUADS);
 export const ANIMAL_SPECIES = Object.keys(SPECIES);
 CHARACTER_KINDS.push(...QUAD_KINDS);
+
+/** Bir hayvanın türü: 'dog', 'cat' ya da 'animal' için kalıp adı (species; yoksa tohumun seçtiği). Ses katmanı bununla tını seçer. */
+export function animalSpecies(spec = {}) {
+  if (spec.kind !== 'animal') return QUADS[spec.kind] ? spec.kind : null;
+  return spec.species ?? (spec.seed != null && spec.seed !== false ? quadVariant('animal', spec.seed).species : null);
+}
 
 function quadVariant(kind, seed, species) {
   const R = mulberry32(strSeed(seed) * 2654435761 + strSeed(kind)), r = (a, b) => a + (b - a) * R(), pick = (l) => l[Math.floor(R() * l.length)], chance = (p) => R() < p;
@@ -595,9 +616,13 @@ function createQuadruped(spec) {
   // alçakta durduğundan boy baş merkezinden türetilir; gerçek tepe (top) yalnız duygu balonu içindir.
   const top = H + neckY + headTop + 0.1, height = (H + neckY + cy) / 0.74;
   outline(root, { aspect });
-  const hasJaw = !!jaw, dropMax = H - R * 0.32;
+  const hasJaw = !!jaw, dropMax = H - R * 0.32, paintFace = (c, e) => drawSkinFace(c, 512, 320, e, faceStyle);
   const liftOf = (arm, swing) => Math.max(1.9 * clamp(((arm ?? 0.12) - 0.12) / 2.4, 0, 1.25), clamp(-(swing ?? 0), 0, 2.4));
-  const NO_REAR = { jump: 0, hop: 0, spin: 0, fall: 0, shiver: 0, give: 0, throw: 0, catch: 0, sleep: 0, surprise: 0.4, dance: 0.6 };
+  const NO_REAR = { jump: 0, hop: 0, spin: 0, fall: 0, shiver: 0, give: 0, throw: 0, catch: 0, sleep: 0, eat: 0, surprise: 0.4, dance: 0.6 };
+  // Ruh haline bağlı duruş: kulak dikliği, kuyruk [hız, genlik, sarkma], ağız açıklığı. Geçişte iki ruh halinin değerleri harmanlanır.
+  const wg = o.wag ?? 0.6;
+  const MOOD = { happy: [0.5, 17, 0.6, 0.15, o.wag >= 1 ? 0.45 : 0], sad: [-1, 2, 0.04, -1.25, 0], wow: [1, 0, 0, 0.3, 0.5], angry: [-0.6, 9, 0.14, -0.5, 0], normal: [0, 3.4, 0.14, 0, 0] };
+  const moodPose = (m, tm) => { const [perk, spd, amp, drop, open] = MOOD[m] ?? MOOD.normal; return [perk, drop, Math.sin(tm * (wg < 1 ? 2.2 + spd * 0.2 : spd)) * amp * (wg < 1 ? 0.45 + wg : 1), open]; };
 
   return {
     root, kind, height: height * scale,
@@ -613,11 +638,15 @@ function createQuadruped(spec) {
       const rear = clamp(both / 1.3) * rk, one = clamp(Math.max(aL, aR) / 1.5) * (1 - rear) * (1 - w);
       const leap = act === 'jump' || act === 'hop' || act === 'spin' ? clamp(both / 2) : 0;
       const lie = act === 'sleep' ? env : 0; // uyurken yere yatar
+      const graze = p.graze ?? 0; // yerden yerken ön taraf alçalır, baş yere iner
+      // Ruh hali: geçiş sırasında (p.face.from, p.face.k) önceki ve yeni duruş arasında harmanlanır; tek karelik sıçrama olmaz.
+      let [perk, tDrop, tWag, mOpen] = moodPose(mood, tm);
+      if (p.face?.from && p.face.from !== mood && (p.face.k ?? 1) < 1) { const f = moodPose(p.face.from, tm), mk = p.face.k; perk = f[0] + (perk - f[0]) * mk; tDrop = f[1] + (tDrop - f[1]) * mk; tWag = f[2] + (tWag - f[2]) * mk; mOpen = f[3] + (mOpen - f[3]) * mk; }
       // Devrilme: yana düşer; geriye düşerse sırtüstü yuvarlanır.
       const roll = (p.tilt ?? 0) + Math.sin(ph) * 0.03 * w + Math.max(0, -lean - 0.3) * 1.75, down = clamp(Math.abs(roll) / 1.4);
       // Kalçalar: oturma ve doğrulma arkayı, öne eğilme (selam, üzüntü) önü indirir.
       const bow = clamp(Math.max(0, lean - 0.08 * w) * 2) * (act === 'sad' ? 0.2 : 1) * (1 - rear);
-      const dH = clamp(Math.max(sit, rear * 0.75, one * 0.55, lie)) * dropMax, dF = clamp(Math.max(bow * 0.8, lie)) * dropMax;
+      const dH = clamp(Math.max(sit, rear * 0.75, one * 0.55, lie)) * dropMax, dF = clamp(Math.max(bow * 0.8, lie, graze * 0.42)) * dropMax;
       let th = Math.asin(clamp((dF - dH) / D, -0.9, 0.9)) - rear * 0.75 - one * 0.1 + clamp(lean, -0.3, 0) * 0.8;
       if (run) th += 0.13 * Math.cos(ph) * w;
       const bob = run ? 0.14 * Math.max(0, Math.sin(ph)) * w : 0.035 * Math.abs(Math.sin(ph * 2 + 0.6)) * w;
@@ -653,23 +682,21 @@ function createQuadruped(spec) {
       if (act === 'catch') toss = -0.25 * Math.sin(Math.PI * clamp(u));
       neck.rotation.x = -th * 0.85;
       neck.position.y = neckY - lie * hr * 0.2;
-      head.rotation.set((p.headPitch ?? 0) + toss + lie * 0.12, (p.headYaw ?? 0) - cheat, p.headTilt ?? 0);
-      const open = Math.max(p.face?.mouth ?? 0, mood === 'happy' && o.wag >= 1 ? 0.45 : mood === 'wow' ? 0.5 : 0);
+      head.rotation.set((p.headPitch ?? 0) + toss + lie * 0.12 + graze * 0.5, (p.headYaw ?? 0) - cheat, p.headTilt ?? 0);
+      const open = Math.max(p.face?.mouth ?? 0, mOpen);
       if (jaw) jaw.rotation.x = open * 0.62;
-      drawSkinFace(g, 512, 320, hasJaw ? { ...p.face, beak: true } : p.face ?? {}, faceStyle);
+      blendFace(g, 512, 320, hasJaw ? { ...p.face, beak: true } : p.face ?? {}, paintFace);
       tex.needsUpdate = true;
 
       // Kulaklar: sevinçte ve şaşkınlıkta dikilir, üzüntüde düşer, öfkede arkaya yatar.
-      const perk = mood === 'happy' ? 0.5 : mood === 'wow' ? 1 : mood === 'sad' ? -1 : mood === 'angry' ? -0.6 : 0, wob = (p.topper ?? 0) * 0.35;
+      const wob = (p.topper ?? 0) * 0.35;
       for (const [e, s] of ears) {
         const b = e.userData.base ?? 0;
         if (e.userData.hang) e.rotation.set(0, 0, b + s * (0.28 * Math.max(0, perk) - 0.14 * Math.max(0, -perk)) + wob * 0.8);
         else e.rotation.set(-0.28 * Math.max(0, -perk), 0, b - s * (0.55 * Math.max(0, -perk) - 0.14 * Math.max(0, perk)) + wob * 0.4);
       }
       // Kuyruk: mutluyken hızlı sallanır, üzgünken sarkar, şaşkınken dikilir. Zamandan kapalı biçimde.
-      const wg = o.wag ?? 0.6;
-      const [spd, amp, drop] = mood === 'happy' ? [17, 0.6, 0.15] : mood === 'sad' ? [2, 0.04, -1.25] : mood === 'wow' ? [0, 0, 0.3] : mood === 'angry' ? [9, 0.14, -0.5] : [3.4, 0.14, 0];
-      tailG.rotation.set(drop - th * 0.8 - lie * 0.9, 0, Math.sin(tm * (wg < 1 ? 2.2 + spd * 0.2 : spd)) * amp * (wg < 1 ? 0.45 + wg : 1) + Math.sin(ph) * 0.2 * w);
+      tailG.rotation.set(tDrop - th * 0.8 - lie * 0.9, 0, tWag + Math.sin(ph) * 0.2 * w);
       bubble(p.emote, 0.5, top, zH);
     },
   };

@@ -237,6 +237,11 @@ async function main() {
             if (!out.has(n)) out.set(n, { name: n, kind: a.spec.kind, voice: a.spec.voice ?? null, lines: [] });
             for (const l of a.lines) if (!out.get(n).lines.includes(l.text)) out.get(n).lines.push(l.text);
           }
+          // Anlatıcı da bir sestir: replikleri "narrator" adıyla kaydedilir (film.js ses bankasında bu adla arar).
+          for (const C of sp.scenes) for (const l of C.narration ?? []) {
+            if (!out.has('narrator')) out.set('narrator', { name: 'narrator', kind: 'narrator', voice: sp.narrator ?? null, lines: [] });
+            const text = l.text ?? l; if (typeof text === 'string' && !out.get('narrator').lines.includes(text)) out.get('narrator').lines.push(text);
+          }
           return [...out.values()];
         }, id);
       } finally { await browser.close(); await server.close(); }

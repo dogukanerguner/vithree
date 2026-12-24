@@ -46,8 +46,30 @@
     "AGENTS.md",
     "llms.txt",
     "skills",
-    "THIRD_PARTY.md"
+    "THIRD_PARTY.md",
+    "types",
+    "jsconfig.json"
   ],
+  "types": "./types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./types/index.d.ts",
+      "default": "./src/core/index.js"
+    },
+    "./kit": {
+      "types": "./types/kit.d.ts",
+      "default": "./src/kit/index.js"
+    },
+    "./package.json": "./package.json",
+    "./*": "./*"
+  },
+  "typesVersions": {
+    "*": {
+      "kit": [
+        "types/kit.d.ts"
+      ]
+    }
+  },
   "bin": {
     "vithree": "cli/vithree.js"
   },
@@ -59,7 +81,8 @@
     "voice": "node cli/vithree.js voice",
     "tempo": "node cli/vithree.js tempo",
     "info": "node cli/vithree.js info",
-    "test": "node tests/run.js"
+    "test": "node tests/run.js",
+    "check-types": "node scripts/check-types.mjs"
   },
   "dependencies": {
     "@fontsource/abril-fatface": "^5.3.1",

@@ -8,7 +8,8 @@ film({
   size: [1920, 1080],      // [1080, 1920] for vertical; shots re-frame themselves
   fps: 30,
   set: 'meadow',           // or { preset: 'night', props: [{ type: 'tree', at: [3, -2], scale: 1.4 }] }
-  music: 'playful',        // 'playful' | 'gentle' | 'upbeat' | false | { style, bpm, level }
+  music: 'playful',        // 'playful' | 'gentle' | 'upbeat' | 'sad' | 'tense' | false | { style, bpm, level }
+  narrator: { pitch: 225 }, // optional: the voice of `narrate` lines (see Narration)
   subtitles: true,
   cast: { … },
   script: [ … ],
@@ -60,6 +61,7 @@ and a beak that opens when it speaks. `films/new-friend.json` uses both.
   `fall` rolls over. `wave`, `point` and `think` lift one front paw; `cheer`, `clap` and `hug` rear up on the hind legs.
 - The tail wags fast when the mood is `happy` and droops when `sad`; the ears follow the mood too. The jaw opens with speech.
 - A held prop is carried at the mouth; `give` and `throw` are a toss of the head.
+- Each species has its own sound and its own speaking voice: see [Animal sounds](#animal-sounds).
 - Standing still and facing the camera, the body turns three-quarter so it does not hide behind the head.
 - Parts, all optional: `ears` (`floppy`, `cat`, `bunny`, `bear`, `round`, `horns`, `none`), `tail` (`long`, `fluffy`, `ball`,
   `stub`, `curl`, `none`), `snout` (`short`, `long`, `wide`, `pig`, `none`), `markings` (`socks`, `patch`, `mask`, `spots`,
@@ -83,9 +85,11 @@ or exactly `for` seconds if you set it. Everything inside one step starts at the
 | `shot` | cut to a new camera set-up at the start of the step |
 | `via` | transition into that shot: `'fade'`, `'zoom'`, `'glitch'` |
 | `title`, `sub` | a title card over the picture for the length of the step |
+| `narrate` | a line from the narrator instead of a character (see [Narration](#narration)) |
+| `card` | a full-screen card that covers the set: `"LATER THAT DAY"` or `{ title, sub, color, ink, for }` (see [Cards](#cards)) |
 | `for` | force the step's length, in seconds |
 | `gap` | extra pause after the step |
-| `sfx` | `'sparkle'`, `'pop'`, `'impact'`, `'whoosh'` at the start of the step |
+| `sfx` | a sound at the start of the step: `'sparkle'`, `'pop'`, `'impact'`, `'whoosh'`, `'thud'`, `'boing'`, `'munch'`, or an animal off-screen (`'bark'`, `'meow'`, `'moo'` …) |
 | `shake` | shake the camera at the start of the step: `true` or a strength (`0.5` gentle, `2` violent) — pair it with `sfx: 'impact'` |
 
 ### Actions
@@ -95,7 +99,7 @@ or exactly `for` seconds if you set it. Everything inside one step starts at the
 | `say` | text, or `{ text, to }` | synthesized voice, lip sync and a subtitle; the step waits for the line to finish. `to` is who the line is said to: a cast member or `'camera'` (see [Who looks at whom](#who-looks-at-whom)) |
 | `walk`, `run` | `{ to: [x, z], for?, then? }` | footsteps included; afterwards the actor turns to the camera, or to `then` |
 | `look` | actor or prop name, `[x, z]`, an angle, or nothing (the camera) | body turns a little, the head does the rest, so faces stay readable. Looking at the camera follows it if it moves. Holds for its step and wins over the automatic gaze |
-| `mood` | `'normal'`, `'happy'`, `'sad'`, `'wow'`, `'angry'` | stays until changed |
+| `mood` | `'normal'`, `'happy'`, `'sad'`, `'wow'`, `'angry'` | stays until changed; the face, ears and tail ease into it over a quarter of a second |
 | `jump`, `hop` | height (optional) | anticipation, squash and stretch, landing |
 | `wave`, `nod`, `shake`, `bow`, `spin` | — | |
 | `cheer`, `surprise`, `sad` | — | compound reactions with their own sound |
@@ -106,8 +110,65 @@ or exactly `for` seconds if you set it. Everything inside one step starts at the
 | `point` | target (optional) | turns toward it and points |
 | `hug` | actor name | both actors turn and hug |
 | `sleep` | `{ for: seconds }` | eyes closed, a "z" bubble |
+| `eat` | `{ for?, finish? }` (optional) | chews with a munch on every bite. A held prop goes to the mouth, and `finish: true` makes it disappear at the end; empty-handed, two-legged characters nibble from their hands and animals eat from the ground |
+| `sound` | a sound name, or nothing | an animal makes its own sound (see [Animal sounds](#animal-sounds)) |
+| `bark`, `meow`, `purr`, `growl`, `moo`, `oink`, `squeak`, `baa`, `chirp` | times, or `{ for }` | the sound by name, for any character |
 | `emote` | `'!'`, `'?'`, `'♥'`, `'♪'` … | a bubble above the head |
 | `show`, `hide` | — | |
+
+### Narration
+
+`narrate` on a step is a line spoken by nobody on stage: a storyteller.
+
+```json
+{ "shot": "wide", "narrate": "Once upon a time, a dog lived by a meadow.", "rex": ["walk", { "to": [-1.6, 0.2] }] }
+```
+
+The step waits for the line, like `say`, and actions in the same step play under it. The narrator has a lower, slower
+voice than the cast and an italic subtitle with no speaker tag. Nobody turns to listen. Avoid a `say` in the same step:
+both would talk at once. Tune the voice at the top level:
+
+```json
+"narrator": { "pitch": 225, "rate": 10.5, "wave": "triangle", "gain": 0.36, "label": "NARRATOR" }
+```
+
+`label` adds a speaker tag to the subtitle; `labelColor` and `color` set its colours; `spread` and `formant` shape the
+voice further. With [recorded dialogue](#real-voices-and-music), a line stored under the name `narrator` is used.
+
+### Cards
+
+A `card` is a full-screen title that hides the set: a chapter break.
+
+```json
+{ "card": { "title": "MEANWHILE", "sub": "on the other side of the hill" } },
+{ "card": "LATER THAT DAY", "for": 1.8 }
+```
+
+It fades in at the start of its step and out as the next step begins, so put the new `shot` on the next step and the
+cut happens behind the card. Move or `show` and `hide` characters in the card's own step for the same reason. A card
+lasts 2.6 seconds, or its `for`. `color` is the background (the design's dark colour by default, or deep navy), `ink`
+the text. A film or a scene can open with one (the change of scene then happens behind it), and `narrate` works over it.
+
+### Animal sounds
+
+```json
+{ "rex": "bark" },
+{ "rex": ["bark", 3] },
+{ "miso": "meow" },
+{ "miso": ["purr", { "for": 3 }] },
+{ "daisy": "sound" }
+```
+
+- `sound` picks by kind and species: dog and fox `bark`, cat `meow`, cow `moo`, pig `oink`, sheep and deer `baa`,
+  bear `growl`, bunny and mouse `squeak`, and a `bird` `chirp`s. Other kinds need a name: `["sound", "squeak"]`.
+- Short sounds (`bark`, `oink`, `squeak`, `chirp`) repeat: a number, or `{ "times": 3 }`. Long ones (`purr`, `growl`)
+  take `{ "for": seconds }`. The mouth opens on every sound, with a toss of the head and a bounce; `purr` closes the
+  eyes and looks happy, `growl` lowers the head and looks angry.
+- The pitch follows the animal: a fox yips higher than a dog, a bear growls lower, and `scale` shifts it further.
+  `{ "pitch": 1.3 }` overrides.
+- When an animal has a `say` line it still speaks in letters with lip sync, in its species' voice: a mouse is high and
+  thin, a bear or a cow is low. `voice` in the cast entry overrides it as usual.
+- For an animal nobody sees, use the step's `sfx`: `{ "sfx": "bark" }`.
 
 ### Who looks at whom
 
@@ -241,6 +302,15 @@ film({
 
 `src/compositions/the-gift` is a complete two-location film with props.
 
+**Music per scene.** A scene can change the mood of the built-in score: `"music": "tense"` (any style name, or `false`
+for silence). Scenes without it play the film's style. The tempo stays the same and the chords keep going; the style
+switches on the bar line nearest to the scene change. It does not combine with a music file.
+
+`films/storybook.json` is a three-scene story with a narrator, chapter cards, a score that changes with the scene and
+animals that bark, meow, purr, moo, growl and eat.
+
+<p align="center"><img src="media/storybook.jpg" width="100%" alt="Three frames of a storybook film: a narrated meadow scene, a chapter card and a growling dog at night" /></p>
+
 ## Real voices and music
 
 **Music from a file.** Put a track in `films/music/` and name it:
@@ -250,6 +320,8 @@ music: { file: 'meadow-hello.mp3', level: 0.5, offset: 0, duck: 0.4 }
 ```
 
 It plays for the length of the film (looping if it is shorter), fades out at the end, and is turned down to `duck` under dialogue.
+
+The built-in score has five styles: `playful`, `gentle`, `upbeat`, `sad` (a dark pad and slow bells in a minor key) and `tense` (a low, insistent pulse).
 
 **Recorded dialogue.** By default characters speak in a synthesized "animalese". To give them real voices:
 

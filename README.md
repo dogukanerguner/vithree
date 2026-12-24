@@ -165,6 +165,12 @@ a woodblock print, abstract geometry, gold leaf, or a pond in three lights.
 Animals walk on four legs and take every action a person does: `dog`, `cat`, and `animal` with a `species` (fox, bunny,
 pig, sheep, bear, cow, mouse, deer) or just a `seed` (`films/fetch.json`).
 
+<p align="center"><img src="docs/media/storybook.jpg" width="100%" alt="Rex and Miso: a narrated storybook with chapter cards" /></p>
+
+Tell a story: `narrate` gives a step a narrator's voice and an italic subtitle, `card` is a full-screen chapter card,
+each scene can have its own `music` (`playful`, `gentle`, `upbeat`, `sad`, `tense`), animals `bark`, `meow`, `purr`,
+`moo`…, anyone can `eat`, and moods ease in instead of switching (`films/storybook.json`).
+
 Five kinds of two-legged characters — robot, critter, blob, kid and bird — with hair, hats and colours to tell them apart,
 and a camera that knows over-the-shoulder shots, orbits, push-ins and a shake for hard landings (`films/new-friend.json`).
 
@@ -380,6 +386,11 @@ npx vithree render my-film              # → out/my-film.mp4
 
 Your folder holds `films/*.json` (with `films/music`, `films/assets`, `films/voices`), optional code compositions in
 `compositions/*.js`, and `out/`. The engine, templates, typefaces and bundled music come from the package.
+
+## Typed, without TypeScript
+
+Editor completion and checking for `film()`, `promo()` and the whole API ship in `types/`. Add `// @ts-check` to a
+composition and an unknown action, shot or template is underlined as you type; JSON films get the same from `"$schema"`.
 
 ## Render in the cloud
 
