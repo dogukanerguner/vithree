@@ -3,6 +3,7 @@
 const modules = { ...import.meta.glob(['./*.js', './*/index.js', '!./index.js'], { eager: true }), ...import.meta.glob(['@project/compositions/*.js', '@project/compositions/*/index.js'], { eager: true }) }; // @project: bkz. vite.config.js
 
 export const compositions = {};
+export const errors = {}; // derlenemeyen film dosyaları: kimlik → { message, file } (stüdyo hatayı ekranda gösterir)
 for (const mod of Object.values(modules)) {
   for (const value of Object.values(mod)) {
     if (value && typeof value === 'object' && value.id && typeof value.setup === 'function') compositions[value.id] = value;
@@ -21,5 +22,5 @@ for (const [path, spec] of Object.entries(specs)) {
       const formats = spec.formats ?? [spec.format ?? 'wide'];
       formats.forEach((format, i) => { const fid = i ? `${id}-${format}` : id; compositions[fid] = promo({ ...spec, id: fid, format }); });
     } else compositions[id] = film({ ...spec, id });
-  } catch (e) { console.error(`${path.split('/').slice(-2).join('/')}: ${e.message}`); }
+  } catch (e) { errors[id] = { message: e.message, file: path.split('/').slice(-2).join('/') }; console.error(`${path.split('/').slice(-2).join('/')}: ${e.message}`); }
 }

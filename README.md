@@ -119,7 +119,9 @@ npm run new my-film        # scaffolds src/compositions/my-film from this templa
 npm run render my-film
 ```
 
-In the studio (`npm run dev`) every step of the screenplay is a block on the timeline: click one to jump to it.
+The studio (`npm run dev`) is a director's timeline: every step, shot and line of the screenplay is a clickable block,
+with frame-accurate keys (`←/→`, `[ ]`, `L` to loop a step, `S` to save a PNG), a searchable film picker, and live reload
+that stays on the frame you were looking at. A mistake in a screenplay is shown with its step number instead of a blank canvas.
 
 <p align="center"><img src="docs/media/studio.jpg" width="86%" alt="The studio with the screenplay's steps on the timeline" /></p>
 

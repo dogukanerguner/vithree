@@ -15,10 +15,43 @@ You also need `ffmpeg` on your PATH and Chrome or Chromium installed. If Chrome 
 npm run dev
 ```
 
-Open the printed URL. Pick a composition, scrub the timeline, press space to play with audio.
-`←` / `→` step one frame; hold shift to step one beat. Preview resolution is selectable — the picture is the same at every scale, only sharper.
+Open the printed URL. The studio and the renderer call the same `render(frame)` function, so what you scrub is what you get.
+Preview resolution is selectable — the picture is the same at every scale, only sharper.
 
-The studio and the renderer call the same `render(frame)` function, so what you scrub is what you get.
+**Pick a film.** The button next to the logo (or `/`, or `⌘K` / `Ctrl+K`) opens a searchable list grouped as
+Films (screenplays), Ads, Templates and Code. The studio reopens the film you had last. A film whose JSON has a
+mistake is listed under *Needs fixing*; opening it shows the message (`Screenplay, step 4: unknown action "fly" …`)
+instead of a blank picture.
+
+**The timeline** under the player is drawn from what the film declares:
+
+- a screenplay gets one block per step (labelled with who says or does what), a row of shots (`wide`, `close:mia`, …),
+  a row of lines and title cards, yellow diamonds for `mark`s, and a row of scenes when the film has several;
+- an ad gets one block per scene (`hero`, `feature`, `cta`, …);
+- a code composition gets a ruler with second ticks.
+
+Click a block to jump to its first frame. Drag anywhere on the timeline to scrub. Hover a block for its full text,
+start time and frame range. The block under the playhead stays highlighted while the film plays.
+Zoom a long film with `+` / `−` (or `Ctrl`/`⌘` + wheel); `0` fits it again.
+
+**Keyboard**
+
+| Key | Does |
+| --- | --- |
+| `space` | play / pause (with audio) |
+| `←` `→` | one frame back / forward |
+| `shift` + `←` `→` | one second back / forward |
+| `↑` `↓` or `[` `]` | previous / next step (scene in an ad; one second in a code composition) |
+| `home` `end` | first / last frame |
+| `L` | loop the current step: play repeats it until you press `L` again. Jump to another step and the loop follows |
+| `S` | save the current frame as a PNG (at the preview resolution; use `npm run still` for full size) |
+| `+` `−` `0` | zoom the timeline in / out / fit |
+| `/` or `⌘K` | search compositions |
+| `?` | show the shortcuts |
+
+**Live reload keeps your place.** Save a film JSON or a composition file and the studio rebuilds the film without
+reloading the page: same film, same frame, same loop, and it keeps playing if it was playing. The film and frame are
+also in the address bar (`?comp=catch&frame=120`), so a link opens exactly that frame and a browser refresh loses nothing.
 
 ## Your first composition
 
