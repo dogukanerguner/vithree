@@ -3,7 +3,7 @@
 // Dosyalar tembel yüklenir: yalnızca kullanılan yazı tipi indirilir. Latin ve Latin Extended (Türkçe dahil) birlikte gelir.
 import { loadFont, mulberry32 } from 'vithree';
 
-const FILES = import.meta.glob('../../node_modules/@fontsource/*/files/*-{latin,latin-ext}-{400,500,600,700,800,900}-{normal,italic}.woff', { query: '?url', import: 'default' });
+const FILES = import.meta.glob('@deps/@fontsource/*/files/*-{latin,latin-ext}-{400,500,600,700,800,900}-{normal,italic}.woff', { query: '?url', import: 'default' });
 const RANGE = {
   latin: 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD',
   'latin-ext': 'U+0100-02AF,U+0304,U+0308,U+0329,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF',
@@ -53,13 +53,14 @@ export function typeface(spec = 'inter') {
   return { id, display, body: text, spacing, title: (px) => css(display, px), text: (px) => css(text, px) };
 }
 
+const INDEX = new Map(Object.keys(FILES).map((k) => [k.slice(k.lastIndexOf('/@fontsource/')), k])); // anahtarın öneki takma ada bağlıdır
 const loaded = new Map();
 /** Yazı karakterinin dosyalarını yükler (bir kez). */
 export function loadTypeface(t) {
   const jobs = [];
   for (const f of [t.display, t.body]) for (const sub of ['latin', 'latin-ext']) {
-    const key = `../../node_modules/@fontsource/${f.pkg}/files/${f.pkg}-${sub}-${f.weight}-${f.style}.woff`;
-    if (!FILES[key]) { if (sub === 'latin') throw new Error(`Typeface "${t.id}": ${f.pkg} ${f.weight} ${f.style} is not installed`); continue; }
+    const key = INDEX.get(`/@fontsource/${f.pkg}/files/${f.pkg}-${sub}-${f.weight}-${f.style}.woff`);
+    if (!key) { if (sub === 'latin') throw new Error(`Typeface "${t.id}": ${f.pkg} ${f.weight} ${f.style} is not installed`); continue; }
     if (!loaded.has(key)) loaded.set(key, FILES[key]().then((url) => loadFont(f.family, url, { weight: String(f.weight), style: f.style, unicodeRange: RANGE[sub] })));
     jobs.push(loaded.get(key));
   }

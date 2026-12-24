@@ -1,0 +1,157 @@
+{
+  "id": "fetch",
+  "music": "playful",
+  "set": {
+    "preset": "meadow",
+    "weather": "petals"
+  },
+  "cast": {
+    "ada": {
+      "kind": "kid",
+      "at": [
+        -2.4,
+        0
+      ],
+      "hair": "bob",
+      "color": "#7b5cff",
+      "seed": 9
+    },
+    "rex": {
+      "kind": "dog",
+      "at": [
+        0.2,
+        0.2
+      ],
+      "seed": 2
+    },
+    "miso": {
+      "kind": "cat",
+      "at": [
+        3.4,
+        -0.8
+      ],
+      "markings": "socks"
+    },
+    "ball": {
+      "kind": "ball",
+      "color": "#ff5d73",
+      "heldBy": "ada",
+      "scale": 0.6
+    }
+  },
+  "script": [
+    {
+      "shot": "wide",
+      "title": "FETCH",
+      "sub": "a dog, a cat and one ball",
+      "for": 2.4
+    },
+    {
+      "shot": "two:ada,rex",
+      "ada": [
+        "say",
+        "Ready, Rex?"
+      ]
+    },
+    {
+      "shot": "close:rex",
+      "rex": "nod"
+    },
+    {
+      "shot": "wide",
+      "ada": [
+        "throw",
+        {
+          "prop": "ball",
+          "to": "miso"
+        }
+      ]
+    },
+    {
+      "shot": "two:rex,miso",
+      "miso": "surprise"
+    },
+    {
+      "shot": "wide",
+      "rex": [
+        "run",
+        {
+          "to": [
+            2.2,
+            -0.4
+          ],
+          "then": "miso"
+        }
+      ]
+    },
+    {
+      "shot": "two:rex,miso",
+      "rex": "sit",
+      "miso": [
+        "say",
+        "This is mine now."
+      ]
+    },
+    {
+      "rex": [
+        "mood",
+        "sad"
+      ]
+    },
+    {
+      "shot": "close:rex",
+      "rex": "sad"
+    },
+    {
+      "shot": "two:rex,miso",
+      "miso": "think"
+    },
+    {
+      "rex": [
+        "mood",
+        "happy"
+      ]
+    },
+    {
+      "shot": "two:rex,miso",
+      "miso": [
+        "give",
+        {
+          "prop": "ball",
+          "to": "rex"
+        }
+      ],
+      "rex": "stand"
+    },
+    {
+      "shot": "wide",
+      "rex": [
+        "run",
+        {
+          "to": [
+            -1.2,
+            0.2
+          ],
+          "then": "ada"
+        }
+      ],
+      "miso": [
+        "walk",
+        {
+          "to": [
+            1.6,
+            -0.2
+          ],
+          "then": "ada"
+        }
+      ]
+    },
+    {
+      "shot": "wide",
+      "ada": "clap",
+      "rex": "cheer",
+      "miso": "wave",
+      "for": 2.4
+    }
+  ]
+}

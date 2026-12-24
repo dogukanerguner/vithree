@@ -21,10 +21,12 @@ import { createPattern, patternsReady } from './patterns.js';
 import { palette as getPalette, mix, contrast, luma } from './palettes.js';
 import { typeface, loadTypeface } from './typefaces.js';
 
-const MUSIC_FILES = import.meta.glob('../../films/music/*.{mp3,wav,m4a,ogg}', { eager: true, query: '?url', import: 'default' });
+// Glob anahtarlarının öneki takma ada göre değişir (@project, @deps): dosyalar yolun sonuna göre bulunur.
+const byTail = (map, tail) => { for (const k in map) if (k.endsWith(tail)) return map[k]; };
+const MUSIC_FILES = { ...import.meta.glob('@project/films/music/*.{mp3,wav,m4a,ogg}', { eager: true, query: '?url', import: 'default' }), ...import.meta.glob('../../films/music/*.{mp3,wav,m4a,ogg}', { eager: true, query: '?url', import: 'default' }) };
 // Görseller (logo, afiş, ürün fotoğrafı): films/assets/ altına konur ve dosya adıyla anılır.
-const ASSETS = import.meta.glob('../../films/assets/*', { eager: true, query: '?url', import: 'default' });
-const asset = (name) => { const u = /^(https?:|\/|data:)/.test(name) ? name : ASSETS[`../../films/assets/${name}`]; if (!u) throw new Error(`films/assets/${name} not found`); return u; };
+const ASSETS = { ...import.meta.glob('@project/films/assets/*', { eager: true, query: '?url', import: 'default' }), ...import.meta.glob('../../films/assets/*', { eager: true, query: '?url', import: 'default' }) };
+const asset = (name) => { const u = /^(https?:|\/|data:)/.test(name) ? name : byTail(ASSETS, `/films/assets/${name}`); if (!u) throw new Error(`films/assets/${name} not found`); return u; };
 export const FORMATS = { wide: [1920, 1080], square: [1080, 1080], portrait: [1080, 1350], reel: [1080, 1920], story: [1080, 1920] };
 const DUR = { quote: 3.6, hero: 3.2, feature: 2.8, text: 2.4, stat: 2.8, cta: 3.4, compare: 5, logo: 3.2 };
 const SCENE_TYPES = ['hero', 'feature', 'text', 'stat', 'quote', 'cta', 'countdown', 'compare', 'logo'];
@@ -204,7 +206,7 @@ export function promo(spec) {
       const band = createBand(ctx);
       band.buses.sfx.gain.value = spec.sfxLevel ?? 0.4;
       if (music?.file) {
-        const url = MUSIC_FILES[`../../films/music/${music.file}`];
+        const url = byTail(MUSIC_FILES, `/films/music/${music.file}`);
         if (!url) throw new Error(`films/music/${music.file} not found`);
         const src = ctx.createBufferSource(), g = ctx.createGain(), level = music.level ?? 0.8;
         src.buffer = await loadAudio(ctx, url);

@@ -15,7 +15,9 @@ vithree runs from its repository. Use, in this order:
 
 1. The current directory, if its `package.json` has `"name": "vithree"`.
 2. `$VITHREE_HOME`, or `~/vithree`, if it exists.
-3. Otherwise ask the person before cloning, then:
+3. A project folder that already has vithree installed (`node_modules/vithree`): work there and use `npx vithree <command>` wherever this guide says `npm run <command>` (no `--` before options).
+4. Otherwise ask the person which they prefer, then either install it into their folder
+   (`npm install github:dogukanerguner/vithree`, films go in `./films`, commands are `npx vithree …`) or clone it:
    `git clone https://github.com/dogukanerguner/vithree ~/vithree && cd ~/vithree && npm install`
 
 It needs Node 20+, `ffmpeg` on the PATH, and Chrome or Chromium (`CHROME_PATH` if it is somewhere unusual).
@@ -57,7 +59,7 @@ Read `AGENTS.md` in the checkout before writing: it is the short, current guide.
 - `"design"` is any word or number. It picks a furnished, patterned room or a generated outdoor world, a
   palette, a title typeface, and a build, colour and fabric for each character. **Give every film its own
   design word** so no two films look alike. Leave `color` off the cast to let the design dress them.
-- Kinds: `kid`, `robot`, `critter`, `blob`, `bird`, `creature` (invented from the seed), and props `ball`, `gift`, `balloon`.
+- Kinds: `kid`, `robot`, `critter`, `blob`, `bird`, `creature` (invented from the seed), four-legged `dog`, `cat`, `animal` (`"species": "fox"`…), and props `ball`, `gift`, `balloon`.
 - Positions are `[x, z]`; keep actors within `x` in [-6, 6] and `z` in [-2, 2]. One idea per step.
 - Shots: `wide`, `two`, `close:<actor>`, `over:<listener>,<speaker>`. Change the shot when the subject changes.
 - Lines under about eight words. Speakers and listeners look at each other automatically.

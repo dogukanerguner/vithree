@@ -160,7 +160,12 @@ a woodblock print, abstract geometry, gold leaf, or a pond in three lights.
 
 <p align="center"><img src="docs/media/looks.jpg" width="100%" alt="Five looks: starry night, great wave, composition, gold leaf, water lilies" /></p>
 
-Five kinds of characters — robot, critter, blob, kid and bird — with hair, hats and colours to tell them apart,
+<p align="center"><img src="docs/media/animals.jpg" width="100%" alt="A dog, a cat and twelve seeded animals: fox, bunny, pig, sheep, bear, mouse, deer" /></p>
+
+Animals walk on four legs and take every action a person does: `dog`, `cat`, and `animal` with a `species` (fox, bunny,
+pig, sheep, bear, cow, mouse, deer) or just a `seed` (`films/fetch.json`).
+
+Five kinds of two-legged characters — robot, critter, blob, kid and bird — with hair, hats and colours to tell them apart,
 and a camera that knows over-the-shoulder shots, orbits, push-ins and a shake for hard landings (`films/new-friend.json`).
 
 <p align="center"><img src="docs/media/new-friend-stills.jpg" width="100%" alt="Stills from A New Friend: two kids and a bird" /></p>
@@ -362,6 +367,20 @@ vithree still  <composition> --frame 0,60,120 --out "out/frame-%d.png"
 npm test                     # seek-accuracy and determinism checks in headless Chrome
 ```
 
+## Use it in your own folder
+
+You do not have to work inside this repository. Install vithree into any folder and keep your films there:
+
+```bash
+npm install github:dogukanerguner/vithree
+npx vithree new my-film --json          # or --template product-launch
+npx vithree dev                         # preview in the studio
+npx vithree render my-film              # → out/my-film.mp4
+```
+
+Your folder holds `films/*.json` (with `films/music`, `films/assets`, `films/voices`), optional code compositions in
+`compositions/*.js`, and `out/`. The engine, templates, typefaces and bundled music come from the package.
+
 ## Render in the cloud
 
 No Node, ffmpeg or Chrome at hand? Fork the repo, edit or add `films/<id>.json` in the browser, then open
@@ -381,7 +400,7 @@ change a film get a half-size draft the same way. (GitHub's runners have no GPU,
 
 ## Status and limits
 
-vithree is young (v0.18). What is true today:
+vithree is young (v0.19). What is true today:
 
 - Only the WebGL canvas is captured. There is no HTML/CSS layer; text is a canvas texture or real 3D geometry.
 - It is used from this repo (clone and add compositions). It is not published to npm yet.

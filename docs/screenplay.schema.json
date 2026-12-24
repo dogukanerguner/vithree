@@ -820,7 +820,10 @@
             "balloon",
             "umbrella",
             "sign",
-            "creature"
+            "creature",
+            "dog",
+            "cat",
+            "animal"
           ]
         },
         "color": {
@@ -983,7 +986,8 @@
             "ball",
             "stub",
             "long",
-            "fluffy"
+            "fluffy",
+            "curl"
           ]
         },
         "nose": {
@@ -1016,9 +1020,78 @@
               "glasses",
               "scarf",
               "bowtie",
-              "backpack"
+              "backpack",
+              "collar"
             ]
           }
+        },
+        "species": {
+          "enum": [
+            "fox",
+            "bunny",
+            "pig",
+            "sheep",
+            "bear",
+            "cow",
+            "mouse",
+            "deer"
+          ],
+          "description": "kind: animal — which animal. Without it the seed picks one."
+        },
+        "snout": {
+          "enum": [
+            "none",
+            "short",
+            "long",
+            "wide",
+            "pig"
+          ],
+          "description": "kind: dog, cat, animal — the muzzle; its jaw opens when the character speaks."
+        },
+        "markings": {
+          "enum": [
+            "none",
+            "socks",
+            "patch",
+            "mask",
+            "spots",
+            "wool"
+          ],
+          "description": "kind: dog, cat, animal — coat markings (markColor)."
+        },
+        "bellyColor": {
+          "type": "string",
+          "description": "kind: dog, cat, animal — muzzle, chest, belly and tail tip."
+        },
+        "belly": {
+          "type": "boolean",
+          "description": "A light chest and belly patch."
+        },
+        "markColor": {
+          "type": "string"
+        },
+        "earColor": {
+          "type": "string"
+        },
+        "pawColor": {
+          "type": "string"
+        },
+        "snoutColor": {
+          "type": "string"
+        },
+        "tailColor": {
+          "type": "string"
+        },
+        "horns": {
+          "type": "boolean",
+          "description": "kind: dog, cat, animal — small horns as well as ears."
+        },
+        "whiskers": {
+          "type": "boolean"
+        },
+        "collar": {
+          "type": "boolean",
+          "description": "kind: dog, cat, animal — a collar in the accent colour (dogs and cats wear one by default)."
         }
       }
     },

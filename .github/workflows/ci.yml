@@ -17,5 +17,14 @@ jobs:
         env: { CHROME_PATH: /usr/bin/google-chrome, VITHREE_GL: software }
       - run: npm run render catch -- --scale 0.5 --frames 60-119 --out out/catch-ci.mp4
         env: { CHROME_PATH: /usr/bin/google-chrome, VITHREE_GL: software }
+      - name: Installed as a package, in an empty folder
+        env: { CHROME_PATH: /usr/bin/google-chrome, VITHREE_GL: software }
+        run: |
+          npm pack --silent
+          mkdir "$RUNNER_TEMP/proj" && cd "$RUNNER_TEMP/proj" && npm init -y > /dev/null
+          npm install "$GITHUB_WORKSPACE"/vithree-*.tgz
+          npx vithree new hi --json
+          npx vithree render hi --scale 0.25 --frames 30-49
+          test -s out/hi.mp4
       - uses: actions/upload-artifact@v4
         with: { name: catch-linux, path: out/catch-ci.mp4 }

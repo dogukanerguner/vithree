@@ -29,7 +29,7 @@ vithree is built in three layers. Each one is usable alone, and each higher laye
 **Characters**
 - More looks (chiaroscuro, cubist planes, ink wash) and looks for promos.
 - Designs beyond the studio room: patterned outdoor sets, furniture and set pieces drawn from the design; more title typefaces.
-- More kinds (adult, quadruped), more accessories (glasses, scarves, backpacks), and a parametric face rig with visemes.
+- More kinds (adult, birds that fly, riders; four-legged animals exist), more accessories (glasses, scarves, backpacks), and a parametric face rig with visemes.
 - glTF characters as cast members: map `walk` / `wave` / `say` onto a model's own clips.
 - Inverse kinematics for feet and hands; secondary motion (ears, tails, antennae) as closed-form springs.
 
@@ -42,7 +42,7 @@ vithree is built in three layers. Each one is usable alone, and each higher laye
 - Stems and per-scene music; a larger instrument and sound-effect library; score that follows scene mood.
 
 **Engine**
-- npm package and `npm create vithree`; TypeScript types.
+- Publish to npm (it installs from GitHub and runs in any folder today) and `npm create vithree`; TypeScript types.
 - WebGPU / TSL renderer path; motion blur by sub-frame accumulation; alpha output (ProRes 4444, WebM).
 - Distributed rendering (frames are independent, so this is a scheduling problem) (a Render workflow for GitHub Actions exists).
 - Verified Windows rendering and Linux with a GPU (software GL works today, slowly); faster readback under software GL.

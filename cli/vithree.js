@@ -15,6 +15,12 @@ import { createServer } from 'vite';
 import puppeteer from 'puppeteer-core';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+// Proje klasörü: filmler (films/), kendi kompozisyonların (compositions/) ve çıktı (out/). Depo içinde deponun kendisi;
+// `npx vithree …` başka bir klasörden çağrılınca o klasör. Motor (src/, templates/) her zaman paketten gelir.
+const cwd = process.cwd();
+const project = process.env.VITHREE_PROJECT ? resolve(process.env.VITHREE_PROJECT) : cwd === root || cwd.startsWith(root + '/') || cwd.startsWith(root + '\\') ? root : cwd;
+process.env.VITHREE_PROJECT = project;
+const RUN = project === root ? 'npm run' : 'npx vithree'; // önerilen komutların öneki
 
 function parseArgs(argv) {
   const pos = [], opt = {};
@@ -77,7 +83,7 @@ class OrderedSink {
 async function scaffold(name, opt) {
   const { mkdir, writeFile, access } = await import('node:fs/promises');
   if (!name || !/^[a-z0-9][a-z0-9-]*$/.test(name)) { console.error('Usage: vithree new <name>   (lowercase letters, digits and dashes)'); process.exit(1); }
-  const dir = resolve(root, 'src/compositions', name), file = resolve(dir, 'index.js');
+  const dir = resolve(project, project === root ? 'src/compositions' : 'compositions', name), file = resolve(dir, 'index.js');
   if (await access(file).then(() => true, () => false)) { console.error(`✖ ${file} already exists`); process.exit(1); }
   const title = name.replace(/-/g, ' ').toUpperCase();
   const screenplay = `// ${name} — a film written as a screenplay. Edit the cast and the script, then:
@@ -134,20 +140,20 @@ export default defineComposition({
     const { readFile, readdir } = await import('node:fs/promises');
     const list = (await readdir(resolve(root, 'templates'))).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5));
     if (!list.includes(String(opt.template))) { console.error(`✖ Unknown template "${opt.template}". Available: ${list.join(', ')}`); process.exit(1); }
-    const jf = resolve(root, 'films', `${name}.json`);
+    const jf = resolve(project, 'films', `${name}.json`);
     if (await access(jf).then(() => true, () => false)) { console.error(`✖ ${jf} already exists`); process.exit(1); }
-    await mkdir(resolve(root, 'films'), { recursive: true });
+    await mkdir(resolve(project, 'films'), { recursive: true });
     const spec = JSON.parse(await readFile(resolve(root, 'templates', `${opt.template}.json`), 'utf8'));
     if (typeof opt.format === 'string') { delete spec.formats; spec.format = opt.format; }
     await writeFile(jf, JSON.stringify(spec, null, 2) + '\n');
-    console.log(`✔ films/${name}.json  (template: ${opt.template})\n\n  Edit the brand, product and text, then:\n  npm run dev                 preview in the studio\n  npm run render ${name}\n`);
+    console.log(`✔ films/${name}.json  (template: ${opt.template})\n\n  Edit the brand, product and text, then:\n  ${RUN} dev                 preview in the studio\n  ${RUN} render ${name}\n`);
     return;
   }
   if (opt.json) {
     // Kod yazmadan film: films/<ad>.json
-    const jf = resolve(root, 'films', `${name}.json`);
+    const jf = resolve(project, 'films', `${name}.json`);
     if (await access(jf).then(() => true, () => false)) { console.error(`✖ ${jf} already exists`); process.exit(1); }
-    await mkdir(resolve(root, 'films'), { recursive: true });
+    await mkdir(resolve(project, 'films'), { recursive: true });
     await writeFile(jf, JSON.stringify({
       $schema: '../docs/screenplay.schema.json', set: 'meadow', music: 'playful',
       cast: { mia: { kind: 'critter', color: '#ff9ec2', at: [-4, 0] }, rob: { kind: 'robot', color: '#2ec4b6', at: [1.4, 0] } },
@@ -159,12 +165,12 @@ export default defineComposition({
         { shot: 'wide', mia: 'cheer', rob: 'wave' },
       ],
     }, null, 2) + '\n');
-    console.log(`✔ films/${name}.json\n\n  npm run dev                 preview in the studio\n  npm run render ${name}\n`);
+    console.log(`✔ films/${name}.json\n\n  ${RUN} dev                 preview in the studio\n  ${RUN} render ${name}\n`);
     return;
   }
   await mkdir(dir, { recursive: true });
   await writeFile(file, opt.blank ? blank : screenplay);
-  console.log(`✔ src/compositions/${name}/index.js\n\n  npm run dev                 preview in the studio\n  npm run render ${name}\n`);
+  console.log(`✔ ${project === root ? 'src/compositions' : 'compositions'}/${name}/index.js\n\n  ${RUN} dev                 preview in the studio\n  ${RUN} render ${name}\n`);
 }
 
 async function main() {
@@ -234,11 +240,17 @@ async function main() {
         }, id);
       } finally { await browser.close(); await server.close(); }
     };
-    try { await voice({ root, id: pos[1], opt, readScreenplay }); } catch (e) { console.error(`✖ ${e.message}`); process.exit(1); }
+    try { await voice({ root: project, id: pos[1], opt, readScreenplay }); } catch (e) { console.error(`✖ ${e.message}`); process.exit(1); }
     process.exit(0);
   }
+  if (cmd === 'dev') { // stüdyo: tarayıcıda önizleme
+    const server = await createServer({ root, server: { open: opt.open !== 'false' } });
+    await server.listen();
+    server.printUrls();
+    await new Promise(() => {});
+  }
   if (!['render', 'still'].includes(cmd)) {
-    console.log('Usage:\n  vithree info <composition> [--json]   length and, for screenplays, the step-by-step timeline\n  vithree tempo <audio file>   measure BPM and the first beat of a track\n  vithree voice <film> [--provider elevenlabs|say] [--force]  record the dialogue with a TTS voice\n  vithree new <name> [--template product-launch|reel|app-promo|sale|testimonial|event|countdown|before-after|logo-sting] [--format wide|square|portrait|reel]\n  vithree new <name> [--json|--blank]  create a film: screenplay in JS (default), in JSON, or a blank composition\n  vithree render <composition> [--out f.mp4] [--scale 1] [--concurrency 4] [--frames a-b] [--crf 19]\n  vithree still <composition> --frame N [--out f.png] [--scale 1]');
+    console.log('Usage:\n  vithree dev                           preview in the studio\n  vithree new <name> [--json | --template <t>]\n  vithree info <composition> [--json]   length and, for screenplays, the step-by-step timeline\n  vithree tempo <audio file>   measure BPM and the first beat of a track\n  vithree voice <film> [--provider elevenlabs|say] [--force]  record the dialogue with a TTS voice\n  vithree new <name> [--template product-launch|reel|app-promo|sale|testimonial|event|countdown|before-after|logo-sting] [--format wide|square|portrait|reel]\n  vithree new <name> [--json|--blank]  create a film: screenplay in JS (default), in JSON, or a blank composition\n  vithree render <composition> [--out f.mp4] [--scale 1] [--concurrency 4] [--frames a-b] [--crf 19]\n  vithree still <composition> --frame N [--out f.png] [--scale 1]');
     process.exit(cmd ? 1 : 0);
   }
   const scale = parseFloat(opt.scale ?? 1);
@@ -304,7 +316,7 @@ async function main() {
       const frames = String(opt.frame ?? 0).split(',').map((f) => parseInt(f, 10));
       const { page } = await openPage();
       for (const frame of frames) {
-        const out = resolve(root, (opt.out ?? `out/${compId}-%d.png`).replace('%d', frame));
+        const out = resolve(project, (opt.out ?? `out/${compId}-%d.png`).replace('%d', frame));
         mkdirSync(dirname(out), { recursive: true });
         const dataUrl = await page.evaluate((f) => window.__vithree.still(f), frame);
         writeFileSync(out, Buffer.from(dataUrl.split(',')[1], 'base64'));
@@ -324,7 +336,7 @@ async function main() {
     const info = workers[0].info;
     const [first, last] = opt.frames ? String(opt.frames).split('-').map(Number) : [0, info.durationInFrames - 1];
     const total = last - first + 1;
-    const out = resolve(root, opt.out ?? `out/${compId}.mp4`);
+    const out = resolve(project, opt.out ?? `out/${compId}.mp4`);
     mkdirSync(dirname(out), { recursive: true });
     console.log(` done\n▸ ${info.id}: ${info.width}×${info.height} @ ${info.fps}fps, ${total} frames · GPU: ${info.gpu}`);
 

@@ -1,6 +1,6 @@
 // Kompozisyon kaydı otomatiktir: bu klasördeki her `ad.js` ve `ad/index.js` dosyasının
 // defineComposition / film ile üretilmiş bütün dışa aktarımları stüdyoda ve CLI'de görünür.
-const modules = import.meta.glob(['./*.js', './*/index.js', '!./index.js'], { eager: true });
+const modules = { ...import.meta.glob(['./*.js', './*/index.js', '!./index.js'], { eager: true }), ...import.meta.glob(['@project/compositions/*.js', '@project/compositions/*/index.js'], { eager: true }) }; // @project: bkz. vite.config.js
 
 export const compositions = {};
 for (const mod of Object.values(modules)) {
@@ -12,7 +12,7 @@ for (const mod of Object.values(modules)) {
 // films/ ve templates/ klasörlerindeki her JSON dosyası bir videodur: kod yazmadan.
 // "template" alanı olanlar reklam/sosyal medya videosu (promo), diğerleri senaryo filmi (film).
 import { film, promo } from 'vithree/kit';
-const specs = { ...import.meta.glob('../../templates/*.json', { eager: true, import: 'default' }), ...import.meta.glob('../../films/*.json', { eager: true, import: 'default' }) };
+const specs = { ...import.meta.glob('../../templates/*.json', { eager: true, import: 'default' }), ...import.meta.glob('@project/films/*.json', { eager: true, import: 'default' }) };
 for (const [path, spec] of Object.entries(specs)) {
   const id = spec.id ?? path.split('/').pop().replace(/\.json$/, '');
   try {

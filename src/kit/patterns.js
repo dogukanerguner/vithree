@@ -11,7 +11,7 @@ import GeoPattern from 'geopattern';
 import { mulberry32 } from 'vithree';
 import { palette, rgb, mix, luma, contrast } from './palettes.js';
 
-const ICON_FILES = import.meta.glob('../../node_modules/@phosphor-icons/core/assets/{fill,regular,duotone}/*.svg', { query: '?raw', import: 'default' });
+const ICON_FILES = import.meta.glob('@deps/@phosphor-icons/core/assets/{fill,regular,duotone}/*.svg', { query: '?raw', import: 'default' });
 const ICONS = {};
 for (const path of Object.keys(ICON_FILES)) {
   const [, weight, file] = path.match(/assets\/([a-z]+)\/(.+)\.svg$/);

@@ -1,15 +1,28 @@
 import { defineConfig } from 'vite';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+import { dirname, resolve } from 'node:path';
+
+// Proje klasörü: filmlerin (films/), kendi kompozisyonlarının (compositions/) ve çıktının (out/) durduğu yer.
+// Depo içinde çalışırken deponun kendisidir; `npx vithree` ile başka bir klasörden çağrılınca o klasördür (CLI ayarlar).
+const here = dirname(fileURLToPath(import.meta.url));
+const project = process.env.VITHREE_PROJECT ? resolve(process.env.VITHREE_PROJECT) : here;
+// Bağımlılıkların durduğu node_modules: paket başka bir projeye kurulduğunda bir üst düzeye çıkar (hoisting).
+const threePath = createRequire(import.meta.url).resolve('three');
+const deps = threePath.slice(0, threePath.lastIndexOf('node_modules') + 'node_modules'.length);
 
 export default defineConfig({
   // Kompozisyonlar çatıyı paket adıyla içe aktarır: import { ... } from 'vithree'
   resolve: {
     alias: [
-      { find: /^vithree\/kit$/, replacement: fileURLToPath(new URL('./src/kit/index.js', import.meta.url)) },
-      { find: /^vithree$/, replacement: fileURLToPath(new URL('./src/core/index.js', import.meta.url)) },
+      { find: /^vithree\/kit$/, replacement: resolve(here, 'src/kit/index.js') },
+      { find: /^vithree$/, replacement: resolve(here, 'src/core/index.js') },
+      { find: /^@project\//, replacement: project + '/' },
+      { find: /^@deps\//, replacement: deps + '/' },
     ],
+    dedupe: ['three'], // proje klasöründeki kompozisyonlar da aynı three kopyasını kullanır
   },
-  server: { port: 5199, strictPort: false },
+  server: { port: 5199, strictPort: false, fs: { allow: [here, project, deps] } },
   // Bağımlılık keşfi kapalı: render sırasında "deps optimized → reload" olmasın.
   optimizeDeps: { noDiscovery: true, include: ['opentype.js', 'geopattern'] },
   build: { target: 'esnext' },

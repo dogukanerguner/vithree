@@ -56,6 +56,7 @@ Screenplay mistakes are reported with the step they are in, e.g.
 - In an object shot, `zoom` above 1 pulls the camera back, below 1 pushes in.
 - Titles sit at the top centre. Use a `wide` shot under a title so it does not cover a face; a held balloon floats above head height.
 - `high` looks down and hides the sky; prefer `wide` when the sky matters (night scenes).
+- Four-legged kinds: `dog`, `cat`, and `animal` with `"species": "fox" | "bunny" | "pig" | "sheep" | "bear" | "cow" | "mouse" | "deer"` or any `seed`. They take every action; a design leaves their coats alone. Give a prop they carry `"scale": 0.6`.
 - Character kinds: `robot`, `critter`, `blob`, `kid`, `bird`, and `model` for rigged glTF characters (`"model": "robot"` or `"fox"`). Tell kids apart with `hair`, `hairColor`, `skin`, `hat` and shirt `color`.
 - `"look"` changes the whole art direction: `starry-night`, `great-wave`, `composition`, `gold-leaf`, `water-lilies` (see docs/screenplay.md → Looks). Choose cast colours to match it.
 - `"design": "<any word or number>"` gives the film its own palette, patterned room (wall and floor), title typeface and cast outfits. Use a different one for every film so they do not all look alike; a scene can carry its own. Leave `color` off cast members to let the design dress them. Needs the `studio` set (the default when `design` is present).

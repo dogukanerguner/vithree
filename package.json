@@ -1,6 +1,6 @@
 {
   "name": "vithree",
-  "version": "0.18.0",
+  "version": "0.19.0",
   "description": "Code-driven, frame-accurate 3D video and cartoons with three.js.",
   "keywords": [
     "three.js",
@@ -15,11 +15,44 @@
   ],
   "type": "module",
   "license": "MIT",
+  "author": "Doğukan Ergüner",
+  "homepage": "https://dogukanerguner.github.io/vithree/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dogukanerguner/vithree.git"
+  },
+  "bugs": "https://github.com/dogukanerguner/vithree/issues",
+  "engines": {
+    "node": ">=20"
+  },
+  "files": [
+    "cli",
+    "src/core",
+    "src/kit",
+    "src/render-entry.js",
+    "src/studio",
+    "src/compositions/index.js",
+    "src/compositions/hello.js",
+    "templates",
+    "films/music",
+    "films/assets",
+    "public/draco",
+    "public/models",
+    "index.html",
+    "render.html",
+    "vite.config.js",
+    "docs/*.md",
+    "docs/*.json",
+    "AGENTS.md",
+    "llms.txt",
+    "skills",
+    "THIRD_PARTY.md"
+  ],
   "bin": {
     "vithree": "cli/vithree.js"
   },
   "scripts": {
-    "dev": "vite",
+    "dev": "node cli/vithree.js dev",
     "render": "node cli/vithree.js render",
     "still": "node cli/vithree.js still",
     "new": "node cli/vithree.js new",

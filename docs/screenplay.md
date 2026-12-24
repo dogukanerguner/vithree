@@ -20,7 +20,7 @@ film({
 ```js
 cast: {
   pip: {
-    kind: 'critter',            // 'robot' | 'critter' | 'blob' | 'kid' | 'bird'
+    kind: 'critter',            // 'robot' | 'critter' | 'blob' | 'kid' | 'bird' | 'dog' | 'cat' | 'animal'
     color: '#ff9ec2',           // body
     accent: '#ff6b8a',          // feet, details
     ears: 'bunny',              // critter/blob: 'bunny' | 'bear' | 'cat' | 'none'
@@ -38,6 +38,35 @@ cast: {
 A `kid` wears `color` as a shirt, `limbColor` as trousers and `accent` as shoes, and takes `skin`, `hair`
 (`'short'`, `'bob'`, `'long'`, `'spiky'`, `'bun'`, `'pigtails'`, `'none'`) and `hairColor`. A `bird` has wings for arms
 and a beak that opens when it speaks. `films/new-friend.json` uses both.
+
+### Animals
+
+`dog`, `cat` and `animal` walk on four legs and take every action the others do:
+
+```json
+"cast": {
+  "rex":  { "kind": "dog" },
+  "mia":  { "kind": "cat", "color": "#9a9aa5", "markings": "socks" },
+  "foxy": { "kind": "animal", "species": "fox" },
+  "odd":  { "kind": "animal", "seed": 7 }
+}
+```
+
+<p align="center"><img src="media/animals.jpg" width="100%" alt="A dog, a cat and twelve animals generated from seeds" /></p>
+
+- `species` for an `animal`: `fox`, `bunny`, `pig`, `sheep`, `bear`, `cow`, `mouse`, `deer`. Without it the `seed` picks one.
+  A `seed` on any of the three gives another individual: build, face, coat, and now and then a hat or a scarf.
+- They walk in diagonal pairs and bound when they `run`. `sit` drops the haunches, `sleep` lies down, `bow` is a play bow,
+  `fall` rolls over. `wave`, `point` and `think` lift one front paw; `cheer`, `clap` and `hug` rear up on the hind legs.
+- The tail wags fast when the mood is `happy` and droops when `sad`; the ears follow the mood too. The jaw opens with speech.
+- A held prop is carried at the mouth; `give` and `throw` are a toss of the head.
+- Standing still and facing the camera, the body turns three-quarter so it does not hide behind the head.
+- Parts, all optional: `ears` (`floppy`, `cat`, `bunny`, `bear`, `round`, `horns`, `none`), `tail` (`long`, `fluffy`, `ball`,
+  `stub`, `curl`, `none`), `snout` (`short`, `long`, `wide`, `pig`, `none`), `markings` (`socks`, `patch`, `mask`, `spots`,
+  `wool`, `none`), `horns`, `whiskers`, `collar`, `hat`, `accessories` (`collar`, `scarf`, `bowtie`, `glasses`), `pattern`, `scale`.
+- Colours: `color` (coat), `accent` (collar, scarf), `headColor`, `limbColor`, `bellyColor` (muzzle, chest, tail tip),
+  `markColor`, `earColor`, `pawColor`, `snoutColor`, `tailColor`.
+- A `design` dresses people, not animals: they keep their own coat unless you give them a `color` or a `pattern`.
 
 ## Script
 

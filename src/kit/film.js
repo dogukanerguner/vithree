@@ -16,7 +16,7 @@ import interBlack from '@fontsource/inter/files/inter-latin-900-normal.woff?url'
 import interBold from '@fontsource/inter/files/inter-latin-700-normal.woff?url';
 import * as THREE from 'three';
 import { defineComposition, Stage, restyle, loadFont, createOverlay, Subtitles, textLetters, textPlane, speech, recorded, loadAudio, spring, clamp, lerp, smoothstep, Easing, hash1 } from 'vithree';
-import { createCharacter } from './character.js';
+import { createCharacter, QUAD_KINDS } from './character.js';
 import { createProp, PROP_KINDS } from './props.js';
 import { createModelActor } from './modelactor.js';
 import { createSet } from './sets.js';
@@ -27,14 +27,16 @@ import { mix, luma } from './palettes.js';
 import { typeface, loadTypeface } from './typefaces.js';
 
 // Kayıtlı sesler ve müzik dosyaları: films/voices/<film>/ ve films/music/ altından otomatik bulunur.
-const VOICE_BANKS = import.meta.glob('../../films/voices/*/manifest.json', { eager: true, import: 'default' });
-const VOICE_FILES = import.meta.glob('../../films/voices/*/*.mp3', { eager: true, query: '?url', import: 'default' });
-const MUSIC_FILES = import.meta.glob('../../films/music/*.{mp3,wav,m4a,ogg}', { eager: true, query: '?url', import: 'default' });
+// Glob anahtarlarının öneki takma ada göre değişir (@project, @deps): dosyalar yolun sonuna göre bulunur.
+const byTail = (map, tail) => { for (const k in map) if (k.endsWith(tail)) return map[k]; };
+const VOICE_BANKS = import.meta.glob('@project/films/voices/*/manifest.json', { eager: true, import: 'default' });
+const VOICE_FILES = import.meta.glob('@project/films/voices/*/*.mp3', { eager: true, query: '?url', import: 'default' });
+const MUSIC_FILES = { ...import.meta.glob('@project/films/music/*.{mp3,wav,m4a,ogg}', { eager: true, query: '?url', import: 'default' }), ...import.meta.glob('../../films/music/*.{mp3,wav,m4a,ogg}', { eager: true, query: '?url', import: 'default' }) };
 const voiceBank = (id) => {
-  const m = VOICE_BANKS[`../../films/voices/${id}/manifest.json`];
+  const m = byTail(VOICE_BANKS, `/films/voices/${id}/manifest.json`);
   if (!m) return null;
   const bank = {};
-  for (const [key, v] of Object.entries(m.lines)) { const url = VOICE_FILES[`../../films/voices/${id}/${v.file}`]; if (url) bank[key] = { ...v, url }; }
+  for (const [key, v] of Object.entries(m.lines)) { const url = byTail(VOICE_FILES, `/films/voices/${id}/${v.file}`); if (url) bank[key] = { ...v, url }; }
   return bank;
 };
 
@@ -382,12 +384,12 @@ export function poseOf(C, n, t, bpm, cam) {
   };
   let sit = 0;
   for (const [st, v] of a.sits) if (t >= st) sit = lerp(sit, v, io((t - st) / 0.45));
-  if (sit > 0) { p.sit = sit; p.y -= (a.spec.kind === 'blob' ? 0.16 : 0.3) * sit; p.walk.amount *= 1 - sit; }
+  if (sit > 0) { p.sit = sit; p.y -= (QUAD_KINDS.includes(a.spec.kind) ? 0 : a.spec.kind === 'blob' ? 0.16 : 0.3) * sit; p.walk.amount *= 1 - sit; }
   let holding = null;
   for (const [ht, h] of a.holds) if (t >= ht) holding = h;
   if (holding && C.actors[holding].spec.kind === 'balloon') p.armL = 1.75; // balon yanda, kol havada
   else if (holding && RAISED.has(C.actors[holding].spec.kind)) { p.swingL = -1.25; p.armL = 0.22; } // şemsiye ve tabela tek elde, yukarıda
-  else if (holding) { p.swingL = p.swingR = -1.15; p.armL = p.armR = 0.3; }
+  else if (holding && !QUAD_KINDS.includes(a.spec.kind)) { p.swingL = p.swingR = -1.15; p.armL = p.armR = 0.3; } // dört ayaklılar ağzında taşır
 
   for (const act of a.acts) {
     if (t < act.t0 || t >= act.t1) continue;
@@ -469,6 +471,7 @@ export function poseOf(C, n, t, bpm, cam) {
       const h = poseOf(C, e.to, t, bpm, cam), hs = C.actors[e.to].spec, sc = hs.scale ?? 1, reach = (hs.kind === 'blob' ? 0.6 : 0.68) * sc;
       tx = h.x + Math.sin(h.rotY) * reach; tz = h.z + Math.cos(h.rotY) * reach;
       ty = h.y + (hs.kind === 'blob' ? 0.42 : a.spec.kind === 'ball' ? 0.66 : 0.78) * sc;
+      if (QUAD_KINDS.includes(hs.kind)) { const hh = C.heights?.[e.to] ?? 1.4 * sc; tx = h.x + Math.sin(h.rotY) * hh * 0.8; tz = h.z + Math.cos(h.rotY) * hh * 0.8; ty = h.y + hh * 0.3; } // ağzın önünde
       if (a.spec.kind === 'balloon') { // sol elin ucunda, yüzü kapatmadan
         tx = h.x + Math.cos(h.rotY) * 0.98 * sc; tz = h.z - Math.sin(h.rotY) * 0.98 * sc; ty = h.y + 1.42 * sc;
       }
@@ -590,7 +593,7 @@ export function film(spec) {
   // spec.voices: false → sentetik ses; 'başka-film' → o filmin kayıtlarını kullan (ör. dikey sürüm).
   const bank = spec.voices === false ? null : voiceBank(typeof spec.voices === 'string' ? spec.voices : spec.id);
   // "design": tek tohumdan palet, desenli duvar ve zemin, kadro renkleri ve kumaşları. Elle yazılan her alan tasarımı ezer.
-  const people = Object.keys(spec.cast).filter((n) => !PROP_KINDS.includes(spec.cast[n].kind) && spec.cast[n].kind !== 'model');
+  const people = Object.keys(spec.cast).filter((n) => !PROP_KINDS.includes(spec.cast[n].kind) && spec.cast[n].kind !== 'model' && !QUAD_KINDS.includes(spec.cast[n].kind)); // hayvanlar kendi postunu giyer
   const designOf = (seed) => (seed != null && seed !== false ? design(seed, { cast: Math.max(1, people.length) }) : null);
   const D = designOf(defs[0].design ?? spec.design), D0 = D; // başlık, yazı tipi ve ton ilk sahnenin tasarımından gelir
   const dressed = (n, D) => { // kimlik (tohum) filmin tasarımından gelir, sahneden sahneye değişmez; renk ve kumaş sahnenindir
@@ -638,7 +641,7 @@ export function film(spec) {
       band.buses.sfx.gain.value = spec.sfxLevel ?? 0.5;
       if (music?.file) {
         // Dosyadan müzik: film boyunca çalar (kısaysa döner), sonda söner, replik sırasında kısılır.
-        const url = MUSIC_FILES[`../../films/music/${music.file}`];
+        const url = byTail(MUSIC_FILES, `/films/music/${music.file}`);
         if (!url) throw new Error(`films/music/${music.file} not found`);
         const src = ctx.createBufferSource(), g = ctx.createGain(), level = music.level ?? 0.5;
         src.buffer = await loadAudio(ctx, url);

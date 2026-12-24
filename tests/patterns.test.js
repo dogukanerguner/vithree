@@ -31,8 +31,12 @@ export async function run() {
   const cd = B({ template: 'countdown', count: 3, headline: 'V', product: { kind: 'can' }, cta: { title: 'Go' } }), ba = B({ template: 'before-after', product: { kind: 'box' }, before: { title: 'a' }, after: { title: 'b' }, cta: { title: 'Go' } }), ls = B({ template: 'logo-sting', tagline: 't' });
   const perr = (o) => { try { B(o); return ''; } catch (e) { return e.message.slice(0, 30); } };
   const oc = createOcean({}), s1 = oc.sample(10, 5, 2), y1 = s1.y, nl = Math.hypot(s1.normal.x, s1.normal.y, s1.normal.z);
+  const qd = film({ id: 'tq', music: false, design: 'a', cast: { k: { kind: 'kid' }, d: { kind: 'dog' } }, script: [{ d: 'sit', k: 'sit' }] }).screenplay.scenes[0];
+  let spErr = ''; try { createCharacter({ kind: 'animal', species: 'x' }); } catch (e) { spErr = e.message.slice(0, 26); }
+  const quad = [JSON.stringify(variant('animal', 3)) === JSON.stringify(variant('animal', 3)), JSON.stringify(variant('animal', 3)) !== JSON.stringify(variant('animal', 4)), createCharacter({ kind: 'dog' }).height > createCharacter({ kind: 'cat' }).height, qd.actors.d.spec.color == null, spErr];
   const c5 = cityLayout({ seed: 5 }), c6 = cityLayout({ seed: 6 });
   return {
+    quad,
     city: [JSON.stringify(c5.parts) === JSON.stringify(cityLayout({ seed: 5 }).parts), JSON.stringify(c5.parts) !== JSON.stringify(c6.parts), c5.parts.every((p) => p.h > 0), new Set(c5.parts.map((p) => p.kind)).size >= 5, lightningFlash(-1), lightningFlash(5) < 0.01],
     ocean: [JSON.stringify(oceanWaves({ seed: 3 })) === JSON.stringify(oceanWaves({ seed: 3 })), JSON.stringify(oceanWaves({ seed: 3 })) !== JSON.stringify(oceanWaves({ seed: 4 })), oc.sample(10, 5, 2).y === y1, oc.sample(10, 5, 3).y !== y1, Math.abs(nl - 1) < 1e-3],
     templates: [types(cd).join(), cd.promo.blocks[0].t1 - cd.promo.blocks[0].t0, types(ba).join(), types(ls).join(), ls.durationInFrames / ls.fps > 3 && ls.durationInFrames / ls.fps < 5, perr({ template: 'countdown', count: 0 }), perr({ template: 'before-after', before: { title: 'a' } })],
