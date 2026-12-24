@@ -123,6 +123,9 @@ The studio (`npm run dev`) is a director's timeline: every step, shot and line o
 with frame-accurate keys (`←/→`, `[ ]`, `L` to loop a step, `S` to save a PNG), a searchable film picker, and live reload
 that stays on the frame you were looking at. A mistake in a screenplay is shown with its step number instead of a blank canvas.
 
+Press `E` to edit in the browser: a JSON editor beside the player with completion from the schema, step-level
+errors, one-click add / duplicate / move step, a new-film dialog, and save-to-file that keeps your frame.
+
 <p align="center"><img src="docs/media/studio.jpg" width="86%" alt="The studio with the screenplay's steps on the timeline" /></p>
 
 The script is plain data, so it can be written by hand, generated, or produced by a language model.

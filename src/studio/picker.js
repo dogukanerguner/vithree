@@ -4,10 +4,10 @@
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 export const GROUPS = ['Needs fixing', 'Films', 'Ads', 'Templates', 'Code'];
 
-export function createPicker({ button, panel, onPick }) {
+export function createPicker({ button, panel, onPick, onNew }) {
   let items = [], current = null, shown = [], active = 0;
-  panel.innerHTML = `<input type="search" placeholder="Search compositions…" spellcheck="false" autocomplete="off" aria-label="Search compositions" /><div class="pk-list" role="listbox"></div><div class="pk-foot"></div>`;
-  const input = panel.querySelector('input'), list = panel.querySelector('.pk-list'), foot = panel.querySelector('.pk-foot');
+  panel.innerHTML = `<input type="search" placeholder="Search compositions…" spellcheck="false" autocomplete="off" aria-label="Search compositions" /><div class="pk-list" role="listbox"></div><div class="pk-foot"><span></span>${onNew ? '<button type="button" title="Create films/<name>.json">+ New film</button>' : ''}</div>`;
+  const input = panel.querySelector('input'), list = panel.querySelector('.pk-list'), foot = panel.querySelector('.pk-foot span');
 
   function draw() {
     const terms = input.value.toLowerCase().split(/\s+/).filter(Boolean);
@@ -53,6 +53,7 @@ export function createPicker({ button, panel, onPick }) {
     else if (e.key === 'Escape') { e.preventDefault(); close(true); }
     e.stopPropagation(); // arama kutusundayken stüdyo kısayolları çalışmasın
   });
+  panel.querySelector('.pk-foot button')?.addEventListener('click', () => { close(); onNew(); });
   list.addEventListener('click', (e) => pick(shown[+e.target.closest('.pk-item')?.dataset.i]));
   list.addEventListener('pointermove', (e) => {
     const i = +e.target.closest('.pk-item')?.dataset.i;

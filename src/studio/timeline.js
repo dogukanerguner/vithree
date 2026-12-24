@@ -32,7 +32,7 @@ export function describe(comp) {
   if (sp?.steps?.length) {
     kind = 'film'; unit = 'step';
     const multi = sp.scenes.length > 1;
-    segments = sp.steps.map((st) => ({ t0: st.t, t1: st.t1, tag: multi ? `${st.scene}.${st.index}` : String(st.index), label: st.label, shot: st.shot, scene: st.scene }));
+    segments = sp.steps.map((st) => ({ t0: st.t, t1: st.t1, tag: multi ? `${st.scene}.${st.index}` : String(st.index), label: st.label, shot: st.shot, scene: st.scene, index: st.index }));
     seal(segments);
     if (multi) rows.push({ key: 'scenes', label: 'scenes', items: sp.scenes.map((C, i) => ({ t0: C.start, t1: C.end, text: `<b>scene ${i + 1}</b>${C.via ? ` ${esc(C.via)}` : ''}`, tip: `Scene ${i + 1}${C.via ? ` · enters with ${C.via}` : ''}`, cls: i % 2 ? 'alt' : '' })) });
     rows.push({ key: 'shots', label: 'shots', items: sp.scenes.flatMap((C) => C.shots.map((s) => ({ t0: s.t, t1: s.t1, text: esc(shotName(s.spec)), tip: `Shot ${shotName(s.spec)}${s.via ? ` · via ${typeof s.via === 'string' ? s.via : 'move'}` : ''}` }))) });

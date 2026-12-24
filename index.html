@@ -18,9 +18,11 @@
         <option value="0.25">¼ resolution</option>
       </select>
       <span id="meta"></span>
+      <button id="edit" title="Edit the film's JSON ( E )" aria-pressed="false">{ } edit</button>
       <button id="help" title="Keyboard shortcuts ( ? )" aria-expanded="false">? keys</button>
     </header>
     <main id="stage"><div id="veil"><span class="spin"></span>loading…</div></main>
+    <aside id="editor" aria-label="Film source"></aside>
     <footer>
       <div class="transport">
         <button id="prev" title="Previous step ( ↑ or [ )">⏮</button>
@@ -51,11 +53,13 @@
           <dt><kbd>L</kbd></dt><dd>loop the current step</dd>
           <dt><kbd>S</kbd></dt><dd>save the current frame as a PNG</dd>
           <dt><kbd>+</kbd> <kbd>−</kbd> <kbd>0</kbd></dt><dd>zoom the timeline in / out / fit (also ctrl or ⌘ + wheel)</dd>
-          <dt><kbd>/</kbd> or <kbd>⌘K</kbd></dt><dd>search compositions</dd>
+          <dt><kbd>E</kbd></dt><dd>open / close the JSON editor (<kbd>esc</kbd> leaves it, <kbd>⌘S</kbd> saves, <kbd>ctrl</kbd> + <kbd>space</kbd> completes)</dd>
+          <dt><kbd>/</kbd> or <kbd>⌘K</kbd></dt><dd>search compositions, or start a new film</dd>
           <dt><kbd>?</kbd></dt><dd>show this list</dd>
         </dl>
       </div>
     </div>
+    <div id="newfilm" hidden></div>
     <script type="module" src="/src/studio/main.js"></script>
   </body>
 </html>

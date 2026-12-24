@@ -48,7 +48,7 @@ vithree is built in three layers. Each one is usable alone, and each higher laye
 - Verified Windows rendering and Linux with a GPU (software GL works today, slowly); faster readback under software GL.
 
 **Studio**
-- Edit the screenplay in the browser and write it back to the file.
+- Drag steps on the timeline to retime them; drag characters on the stage to set positions. (Editing the JSON in the browser exists.)
 
 ## Not goals
 

@@ -58,12 +58,42 @@ Zoom a long film with `+` / `−` (or `Ctrl`/`⌘` + wheel); `0` fits it again.
 | `L` | loop the current step: play repeats it until you press `L` again. Jump to another step and the loop follows |
 | `S` | save the current frame as a PNG (at the preview resolution; use `npm run still` for full size) |
 | `+` `−` `0` | zoom the timeline in / out / fit |
-| `/` or `⌘K` | search compositions |
+| `E` | open / close the JSON editor |
+| `/` or `⌘K` | search compositions, or start a new film |
 | `?` | show the shortcuts |
 
 **Live reload keeps your place.** Save a film JSON or a composition file and the studio rebuilds the film without
 reloading the page: same film, same frame, same loop, and it keeps playing if it was playing. The film and frame are
 also in the address bar (`?comp=catch&frame=120`), so a link opens exactly that frame and a browser refresh loses nothing.
+
+**Edit the film in the browser.** Press `E` (or the `{ } edit` button): the JSON of the open film appears beside the
+player, with line numbers and colours. What you type is written back to `films/<name>.json` — exactly as you typed it,
+nothing is reformatted — and the preview rebuilds on the same frame.
+
+- **Saving.** `⌘S` / `Ctrl+S` writes the file. With *auto-save* ticked (the default) it is also written a moment after
+  you stop typing. A file that does not parse is never written: the line and column of the mistake are shown instead.
+  A mistake in the screenplay itself (`Screenplay, step 4: unknown action "fly" …`) is pinned to the lines of that step.
+- **Following the film.** The lines of the step under the playhead are highlighted, and clicking a block in the timeline
+  scrolls the editor to it. The other way round, putting the cursor in another step moves the preview to that step.
+- **Completion.** Typing a `"` offers what fits there: step options and cast names as keys, actions, shots (and after
+  `close:` the cast), kinds, sets, moods, templates, scene types… with a line about each. `Ctrl+Space` opens the list
+  anywhere, `Enter` or `Tab` accepts, `Esc` closes. The line under the editor describes the field the cursor is in;
+  hovering a key does the same. All of it comes from `docs/screenplay.schema.json` and `docs/promo.schema.json`.
+- **Quick edits.** *Add step* (a line, a walk, a shot change, a title, a chapter card, a narrator line), *Duplicate*,
+  *Delete* and *↑ ↓* work on the step the cursor or the playhead is in; in an ad they work on the scene, carousel item or
+  tour step. They change only that part of the text, and `⌘Z` in the editor undoes them.
+- **Format** rewrites the file with two-space indentation, keeping each step on one line.
+- **Typing.** Brackets and quotes close themselves, `Tab` / `Shift+Tab` indent, `Enter` keeps the indentation.
+  While the cursor is in the editor the player's shortcuts are off; `Esc` hands the keyboard back to the player.
+- **New film.** The picker (`/`) has a *New film* button: give it a name and choose a blank screenplay or one of the ad
+  templates. It creates `films/<name>.json` and opens it; an existing file is never overwritten.
+
+Bundled templates and code compositions (`.js`) are read-only here: a template is a starting point for *New film*, and a
+code composition shows its path. In a window narrower than about 980 px the editor sits under the player; drag its edge
+to resize it.
+
+The editor writes through the dev server, and only there: the endpoint exists in `npm run dev`, accepts requests from
+the studio page alone, and can only write `*.json` files directly inside your project's `films/` folder.
 
 ## Your first composition
 

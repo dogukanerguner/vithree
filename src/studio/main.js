@@ -4,6 +4,7 @@
 import { mount } from '../core/runtime.js';
 import { describe, createTimeline, segmentAt } from './timeline.js';
 import { createPicker } from './picker.js';
+import { createEditPanel } from './edit-panel.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -24,6 +25,7 @@ let playing = false, actx = null, source = null, startedAt = 0, startFrame = 0, 
 let urlFrame = q.has('frame') ? parseInt(q.get('frame'), 10) || null : null; // adres çubuğuna en son yazılan kare
 let hotPlay = false; // canlı yenileme bitince oynatma sürsün mü
 let loop = null; // { f0, f1, seg } — `L` ile açılan döngü aralığı
+let pendingOpen = null; // düzenleyicinin az önce oluşturduğu film: kayıtta görününce açılır
 
 // ── Küçük arayüz yardımcıları ──
 let toastTimer = 0;
@@ -39,7 +41,21 @@ function showError(title, message, file) {
 // ── Seçici ──
 const groupOf = (cid, c) => (!c ? 'Needs fixing' : c.screenplay ? 'Films' : c.promo ? (templateIds.some((t) => cid === t || cid.startsWith(`${t}-`)) ? 'Templates' : 'Ads') : 'Code');
 const metaOf = (c) => `${(c.durationInFrames / c.fps).toFixed(1)} s · ${c.width}×${c.height}`;
-const picker = createPicker({ button: $('pick'), panel: $('picker'), onPick: (next) => load(next, 0) });
+const picker = createPicker({ button: $('pick'), panel: $('picker'), onPick: (next) => load(next, 0), onNew: () => panel.openNew() });
+// Düzenleyici paneli: açık filmin JSON'u; diske geliştirme sunucusu üzerinden yazar (bkz. edit-panel.js, server-plugin.js).
+const panel = createEditPanel({
+  root: $('editor'), dialog: $('newfilm'), toast,
+  state: () => ({ id, comp, model, frame, playing, registry }),
+  seek: (f) => seek(f),
+  openFilm,
+  onLayout: () => fit(),
+});
+/** Yeni oluşturulan filmi açar; dosya kayıtta henüz görünmüyorsa canlı yenilemeyi bekler (gelmezse sayfayı o filmle yeniler). */
+function openFilm(name) {
+  if (registry.compositions[name] || registry.errors[name]) { pendingOpen = null; return load(name, 0); }
+  pendingOpen = name;
+  setTimeout(() => { if (pendingOpen === name) location.search = `?comp=${encodeURIComponent(name)}`; }, 5000);
+}
 function refreshPicker() {
   const items = Object.entries(registry.compositions).map(([cid, c]) => ({ id: cid, group: groupOf(cid, c), meta: metaOf(c) }));
   for (const [cid, e] of Object.entries(registry.errors)) if (!registry.compositions[cid]) items.push({ id: cid, group: 'Needs fixing', meta: e.file, error: true });
@@ -74,6 +90,7 @@ function show(f) {
     show.seg = k;
     $('now').innerHTML = s ? `<b>${model.unit} ${s.tag}</b>${s.shot ? `<em>${esc(s.shot)}</em>` : ''}<span>${esc(s.label)}</span>` : model.segments.length ? '<span>—</span>' : '<span>code composition · drag the ruler to scrub</span>';
     $('now').title = s ? s.label : '';
+    panel.setSegment(k); // düzenleyicide bu adımın satırları işaretlenir
   }
   persist();
 }
@@ -204,6 +221,7 @@ async function load(next, at = 0, { resume = false, quiet = false } = {}) {
     $('meta').textContent = ''; $('now').innerHTML = ''; $('time').textContent = '';
     showError(title, message, file);
     frame = at; persist();
+    panel.setSegment(-1); panel.sync();
   };
   if (!c) return fail(err ? `${id} has a mistake in it` : `No such composition: ${id}`, err?.message ?? `Available: ${Object.keys(registry.compositions).join(', ')}`, err?.file);
   if (!quiet || !inst) veil('<span class="spin"></span>loading…', inst ? 'busy' : '');
@@ -228,7 +246,7 @@ async function load(next, at = 0, { resume = false, quiet = false } = {}) {
   timeline = createTimeline($('timeline'), model, {
     zoom,
     onSeek: (f) => seek(f),
-    onJump: (f) => seek(f, { keepPlaying: true }),
+    onJump: (f) => { seek(f, { keepPlaying: true }); panel.reveal(); },
   });
   fit(); // çizelge kurulduktan sonra: alt bölümün yüksekliği artık belli
   show.seg = undefined; loop = null;
@@ -238,6 +256,7 @@ async function load(next, at = 0, { resume = false, quiet = false } = {}) {
   if (keepLoop != null && (keepLoop < 0 || model.segments[keepLoop])) { const s = model.segments[keepLoop]; loop = s ? { f0: s.f0, f1: Math.max(s.f1, Math.min(last, s.f0 + 1)), seg: keepLoop } : { f0: 0, f1: last, seg: -1 }; }
   timeline.setLoop(loop);
   $('loop').classList.toggle('on', !!loop); $('loop').setAttribute('aria-pressed', String(!!loop));
+  panel.sync();
   if (resume) play();
 }
 
@@ -249,6 +268,7 @@ press($('prev'), () => hop(-1));
 press($('next'), () => hop(1));
 press($('loop'), () => setLoop(!loop));
 press($('snap'), savePng);
+press($('edit'), () => panel.toggle());
 press($('zoomIn'), () => timeline?.zoomBy(1.6));
 press($('zoomOut'), () => timeline?.zoomBy(1 / 1.6));
 press($('zoomFit'), () => timeline?.fit());
@@ -265,8 +285,11 @@ keys.addEventListener('click', (e) => { if (e.target === keys || e.target.closes
 addEventListener('keydown', (e) => {
   const tag = e.target.tagName;
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); picker.isOpen() ? picker.close(true) : picker.open(); return; }
+  // ⌘S / Ctrl+S: düzenleyici açıkken dosyayı yazar (tarayıcının "sayfayı kaydet" penceresi yerine).
+  if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 's' && panel.isOpen()) { e.preventDefault(); panel.save(); return; }
   if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || e.metaKey || e.ctrlKey || e.altKey) return;
-  if (e.key === 'Escape') { toggleKeys(false); picker.close(); return; }
+  if (e.key === 'Escape') { toggleKeys(false); picker.close(); panel.closeDialog(); return; }
+  if (e.code === 'KeyE') { e.preventDefault(); panel.toggle(); return; }
   if (e.key === '/') { e.preventDefault(); picker.open(); return; }
   if (e.key === '?') { e.preventDefault(); toggleKeys(); return; }
   if (!inst) return;
@@ -321,6 +344,7 @@ if (import.meta.hot) {
   import.meta.hot.accept('../compositions/index.js', (mod) => {
     if (!mod) return;
     registry = mod;
+    if (pendingOpen && (mod.compositions[pendingOpen] || mod.errors[pendingOpen])) { openFilm(pendingOpen); return; }
     // Arka arkaya gelen güncellemelerde (tek kayıt iki olay üretebilir) oynatma niyeti kaybolmasın.
     hotPlay ||= playing;
     const g = generation + 1;
