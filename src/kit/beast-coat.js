@@ -17,7 +17,7 @@ const PAL = {
   sheep: { main: '#e9e0cf', back: '#e2d8c4', belly: '#e6dcc9', face: '#3a322d', sock: '#332c28', ear: '#3a322d', inner: '#80625a', nose: '#241c1a', lip: '#1c1614' },
   cow: { main: '#f0ebe3', back: '#f0ebe3', belly: '#eee4da', face: '#f0ebe3', mark: '#231a17', sock: '#ece5dc', ear: '#231a17', inner: '#cf9d90', nose: '#c08e84', lip: '#8f625a', tail: '#efe9e0', horn: '#3a302a' },
   deer: { main: '#a9693a', back: '#7f4a28', belly: '#efe5d6', face: '#c49a72', mark: '#f4ead9', sock: '#8f5a34', tip: '#f8f3ea', ear: '#8a5936', inner: '#dcbfae', horn: '#1c1512' },
-  retriever: { main: '#c8955a', back: '#b57f45', belly: '#ecd6b2', face: '#dcb688', sock: '#d9b483', tip: '#e8cda6', ear: '#a87238' },
+  retriever: { main: '#c8955a', back: '#b57f45', belly: '#ecd6b2', face: '#dcb688', sock: '#d2a670', tip: '#d8b27c', ear: '#a87238' },
   shepherd: { main: '#a8713e', back: '#1e1714', belly: '#c59a68', face: '#2a1e18', sock: '#b98450', tip: '#1e1714', ear: '#241b17' },
   beagle: { main: '#b0713c', back: '#211814', belly: '#f4eee4', face: '#f6f0e6', sock: '#f3ece1', tip: '#f8f3ea', ear: '#96592c' },
   husky: { main: '#6d7076', back: '#3a3c42', belly: '#f3f0ec', face: '#f6f3ee', sock: '#f0ece6', tip: '#e8e4de', ear: '#3a3c42' },
@@ -40,6 +40,11 @@ export function palette(D, spec = {}) {
   const o = {}; for (const k in P) o[k] = lin(P[k]); o.breed = D.breed ?? D.species; o.seed = 0; for (const ch of String(spec.seed ?? 0)) o.seed = (o.seed * 31 + ch.charCodeAt(0)) % 997; return o;
 }
 
+const hTop = { fox: 0.25, siamese: 0.24, bear: 0.22, husky: 0.36, beagle: 0.30 }; // arka bacakta çorap topuktan başlar: katlanan baldır buttan koyu görünmez
+/** Uzayda seyrek, düzensiz benekler (Dalmaçyalı): (u, v, q) hücre biriminde. */
+function spotAt(u, v, q, r0) {
+  let s = 0; for (let i = 0; i < 8; i++) { const a = Math.floor(u - 0.5) + (i & 1), d = Math.floor(v - 0.5) + ((i >> 1) & 1), e = Math.floor(q - 0.5) + (i >> 2), h = (o) => { const t = Math.sin(a * 127.1 + d * 311.7 + e * 74.7 + o) * 43758.5453; return t - Math.floor(t); }; s = Math.max(s, ss(0.10, 0.0, Math.hypot(u - a - 0.5 - (h(0) - 0.5) * 0.7, v - d - 0.5 - (h(3) - 0.5) * 0.7, q - e - 0.5 - (h(7) - 0.5) * 0.7) - r0 * (0.4 + 0.9 * h(11)))); } return s;
+}
 const FACE = { fox: 'mask', husky: 'mask', corgi: 'mask', beagle: 'mask', tuxedo: 'mask', deer: 'muzzle', bear: 'muzzle', shepherd: 'muzzle', retriever: 'muzzle', bunny: 'muzzle', mouse: 'muzzle', tabby: 'muzzle', ginger: 'muzzle', siamese: 'point', sheep: 'all', persian: 'muzzle', calico: 'mask' };
 /**
  * Bir köşenin postu. Q: sculpt().where çıktısı, n: normal. Döner: [r, g, b, tüy boyu (omuz birimi; eksi: çıplak parlak deri)].
@@ -51,7 +56,7 @@ export function coat(D, P, Q, n) {
   let c = mix(P.main, P.back, dors); c = mix(c, P.belly, clamp(under + front));
   let l = F.trunk; l = lerp(l, F.belly, under); l = lerp(l, F.neck, wn); l = lerp(l, F.chest, front);
   const spots = (k, t, col, o = 0) => { const s = ss(t, t + 0.035, noise(Q.sx * k + S * 1.3 + o, y * k + 2, z * k + o)); c = mix(c, col, s); return s; };
-  if (b === 'shepherd') c = mix(c, P.back, ss(0.70, 0.78, y + wob * 0.10) * (wt + 0.6 * wn));
+  if (b === 'shepherd') c = mix(c, P.back, ss(0.60, 0.68, y - 0.10 * ss(0.1, 0.35, z) + wob * 0.12) * (wt + 0.75 * wn * ss(0.1, -0.5, n[2]) + wk * ss(0.68, 0.74, y)));
   if (b === 'beagle') c = mix(c, P.back, ss(0.70, 0.76, y + wob * 0.06) * wt * (1 - under));
   if (b === 'husky') c = mix(c, P.belly, ss(0.70, 0.60, y + wob * 0.10) * wt);
   if (b === 'corgi') c = mix(c, P.belly, wn * ss(-0.1, 0.4, n[2]));
@@ -61,18 +66,18 @@ export function coat(D, P, Q, n) {
   }
   if (b === 'tabby' || b === 'ginger') { const s = ss(0.15, 0.6, Math.sin(z * 34 + 3.2 * noise(x * 7, y * 7 + S, z * 5) + y * 5)) * (wt + 0.4 * wn) * (1 - under) * 0.8; c = mix(c, P.mark, s); }
   if (b === 'cow' || b === 'calico') { const wx = 0.5 * (N(7, 4) - 0.5) + 0.18 * (N(17, 8) - 0.5), sp = (k, t, col, o) => { c = mix(c, col, ss(t, t + 0.03, noise(Q.sx * k + S * 1.3 + o + wx, y * k + 2 + wx, z * k * 0.9 + o - wx))); }; sp(3.6, 0.53, P.mark, 0); if (P.mark2) sp(4.4, 0.56, P.mark2, 11); }
-  const dots = (k, r0) => { const u = Q.sx * k + 40 + S, v = y * k + 9, q = z * k + 40; let s = 0; for (let i = 0; i < 8; i++) { const a = Math.floor(u - 0.5) + (i & 1), d = Math.floor(v - 0.5) + ((i >> 1) & 1), e = Math.floor(q - 0.5) + (i >> 2), h = (o) => { const t = Math.sin(a * 127.1 + d * 311.7 + e * 74.7 + o) * 43758.5453; return t - Math.floor(t); }; s = Math.max(s, ss(0.10, 0.0, Math.hypot(u - a - 0.5 - (h(0) - 0.5) * 0.7, v - d - 0.5 - (h(3) - 0.5) * 0.7, q - e - 0.5 - (h(7) - 0.5) * 0.7) - r0 * (0.4 + 0.9 * h(11)))); } c = mix(c, P.mark, s); };
+  const dots = (k, r0) => { c = mix(c, P.mark, spotAt(Q.sx * k + 40 + S, y * k + 9, z * k + 40, r0)); };
   if (b === 'dalmatian') dots(9, 0.34);
   // Kuyruk
   if (wl > 0.01) {
     let t = mix(P.tail ?? P.main, P.tail ?? P.back, ss(0.2, 0.9, n[1] + wob) * 0.8); if (P.tip) t = mix(t, P.tip, b === 'deer' ? ss(0.2, -0.3, n[1] + wob * 0.5) : ss(0.66, 0.74, Q.t + wob * 0.16));
     if (b === 'tabby' || b === 'ginger') t = mix(t, P.mark, ss(0.1, 0.5, Math.sin(Q.t * 40)) * 0.8); if (D.tail.tuft) t = mix(t, P.mark ?? P.back, ss(0.74, 0.84, Q.t)); if (b === 'cow') t = mix(t, P.mark, ss(0.76, 0.86, Q.t));
-    c = mix(c, t, wl); l = lerp(l, D.tail.bare ? -0.4 : D.tail.tuft ? lerp(F.tail, 0.085, ss(0.68, 0.86, Q.t)) : F.tail * (0.45 + 0.75 * Math.sin(Math.PI * Math.min(1, 0.12 + Q.t * 0.86))), ss(0.25, 0.75, wl));
+    c = mix(c, t, wl); l = lerp(l, D.tail.bare ? -0.4 : D.tail.tuft ? lerp(F.tail, 0.085, ss(0.68, 0.86, Q.t)) : F.tail * (0.45 + 0.75 * Math.sin(Math.PI * Math.min(1, 0.12 + Q.t * 0.86))) * (F.feather > 0.08 ? lerp(1.5, 0.6, ss(-0.5, 0.6, n[1])) : 1), ss(0.25, 0.75, wl));
   }
   // Bacaklar: aşağı doğru kısalan tüy, çorap, pati
   if (leg > 0.01) {
-    const top = D.breed === 'corgi' ? 0.24 : b === 'beagle' ? 0.42 : b === 'husky' ? 0.5 : b === 'sheep' ? 0.42 : b === 'tuxedo' ? 0.13 : b === 'mouse' ? 0.09 : b === 'bunny' ? 0.16 : 0.44, low = ss(top + 0.07, top - 0.09, y + wob * 0.10) * leg, soft = ['bunny', 'mouse', 'retriever', 'tabby', 'ginger', 'persian', 'pig'].includes(b) ? 0.75 : 1;
-    c = mix(c, P.sock, low * soft); l = lerp(l, lerp(F.leg, F.trunk, ss(0.40, 0.66, y)), leg); if (b === 'sheep') l = lerp(l, F.leg, ss(0.50, 0.42, y) * leg); if (b === 'cow') { const s = ss(0.56, 0.60, noise(Q.sx * 3.1 + S * 1.3, y * 3.1 + 2, z * 3.1)); c = mix(c, P.mark, s * leg * ss(0.35, 0.5, y)); } if (b === 'dalmatian') dots(9, 0.34);
+    const top = D.breed === 'corgi' ? 0.24 : b === 'beagle' ? 0.42 : b === 'husky' ? 0.5 : b === 'sheep' ? 0.42 : b === 'tuxedo' ? 0.13 : b === 'mouse' ? 0.09 : b === 'bunny' ? 0.16 : 0.44, tp = lerp(top, hTop[b] ?? top, wk / (leg || 1)), low = ss(tp + 0.07, tp - 0.09, y + wob * 0.10) * leg, soft = ['bunny', 'mouse', 'retriever', 'tabby', 'ginger', 'persian', 'pig'].includes(b) ? 0.75 : 1;
+    c = mix(c, P.sock, low * soft); l = lerp(l, lerp(F.leg, F.trunk, ss(0.40, 0.66, y)), leg); if (F.feather) l = Math.max(l, F.feather * leg * ss(0.25, 0.8, -n[2]) * ss(0.12, 0.30, y) * ss(0.80, 0.55, y)); if (b === 'sheep') l = lerp(l, F.leg, ss(0.50, 0.42, y) * leg); if (b === 'cow') { const s = ss(0.56, 0.60, noise(Q.sx * 3.1 + S * 1.3, y * 3.1 + 2, z * 3.1)); c = mix(c, P.mark, s * leg * ss(0.35, 0.5, y)); } if (b === 'dalmatian') dots(9, 0.34);
     if (D.paw.type === 'hoof') { if (y < D.paw.h * 1.12 && leg > 0.5) { c = mix(P.horn, mul(P.horn, 2.0), 0.5 * y / D.paw.h); l = -0.6; } } else { if (D.species === 'mouse' && y < 0.10) { c = P.sock; l = Math.min(l, 0.002); } if (n[1] < -0.72 && y < 0.03) { c = P.nose; l = -0.25; } }
   }
   if (wh > 0.01) { const f = head(D, P, Q, n, N, wob), k = ss(0.05, 0.7, wh); c = mix(c, f.c, k); l = f.l < 0 ? (wh > 0.5 ? f.l : l) : lerp(l, f.l, k); }
@@ -84,7 +89,7 @@ function head(D, P, Q, n, N, wob) {
   let c = P.head ?? mix(P.main, P.back, ss(0.3, 0.95, n[1] + wob * 0.4) * 0.8), l = lerp(F.face, F.crown, ss(0.35, 0.75, y)); const kind = FACE[b], cheek = ss(0.36, 0.62, x) * ss(0.55, 0.05, z) * ss(0.35, -0.1, y);
   l = lerp(l, F.cheek, cheek); l = lerp(l, F.muzzle, along); l = lerp(l, F.neck, ss(-0.35, -0.85, z) * 0.8);
   if (b === 'calico' || b === 'cow') { const s = ss(0.50, 0.55, noise(Q.sx * 3.4 + P.seed + 4, 3, Q.z * 2.0 + 1)); c = mix(c, P.mark, b === 'cow' ? ss(0.24, 0.29, x + wob * 0.10) * ss(1.12, 1.02, z + wob * 0.2) : s * ss(0.0, 0.2, y)); if (P.mark2) c = mix(c, P.mark2, ss(0.05, 0.15, -Q.sx / H.hs) * ss(-0.1, 0.1, y)); }
-  if (b === 'dalmatian') { const k = 4.2, u = (Q.sx / H.hs) * k * 0.62 + 20, v = y * k * 0.62 + 20, a = Math.floor(u), d = Math.floor(v), h = (o) => { const t = Math.sin(a * 127.1 + d * 311.7 + o + Math.floor(z * 2.2) * 9) * 43758.5453; return t - Math.floor(t); }; c = mix(c, P.mark, ss(0.08, 0, Math.hypot(u - a - 0.5, v - d - 0.5) - 0.30 * h(5) - 0.02)); }
+  if (b === 'dalmatian') c = mix(c, P.mark, spotAt((Q.sx / H.hs) * 2.7 + 40, y * 2.7 + 9, z * 2.7 + 40, 0.27));
   if (kind === 'all') { c = mix(P.face, P.main, ss(0.52, 0.70, y + wob * 0.2) * ss(0.45, 0.2, z)); }
   if (kind === 'mask') { // ağzın çevresi ve yanaklar açık renk; sınır gözün altından geçer
     const line = lerp(-0.02 - 0.10 * ss(0.4, 0.9, z), mz[3] + 0.16, along); let w = ss(line + 0.07, line - 0.07, y + wob * 0.12 - 0.22 * ss(0.5, 0.9, x) * ss(0.3, -0.2, z)); if (b === 'tuxedo') w *= ss(1.0, 0.6, x);
@@ -109,9 +114,9 @@ function head(D, P, Q, n, N, wob) {
 
 /** Kulak: loc kulak birimindeki yer [yan, uç, ön], nz: yüzeyin öne bakışı. */
 export function earCoat(D, P, loc, nl) {
-  const E = D.head.ear, t = clamp(loc[1] / E.len), hang = E.type === 'flop', inn = hang ? 0 : ss(0.05, 0.55, nl), edge = ss(0.75, 1.0, Math.abs(loc[0]) / E.w), F = D.fur, w = noise(loc[0] * 7, loc[1] * 7, 3 + P.seed) - 0.5;
+  const E = D.head.ear, t = clamp(loc[1] / E.len), hang = E.type === 'flop', rim = E.type === 'prick' ? ss(0.45, 0.95, loc[2] / E.w) * ss(0.62, 0.22, t) : 0, inn = hang ? 0 : ss(0.05, 0.55, nl) * (1 - 0.9 * rim), edge = ss(0.75, 1.0, Math.abs(loc[0]) / E.w), F = D.fur, w = noise(loc[0] * 7, loc[1] * 7, 3 + P.seed) - 0.5;
   let c = P.ear; if (P.breed === 'fox') c = mix(P.main, P.ear, ss(0.10, 0.45, t + w * 0.2)); if (P.breed === 'corgi' || P.breed === 'deer' || P.breed === 'bunny') c = mix(c, P.back, ss(0.8, 1, t)); if (P.breed === 'dalmatian') c = mix(P.main, P.ear, ss(0.5, 0.56, w + 0.5));
   const fringe = ss(0.35, 0.9, Math.abs(loc[0]) / E.w) * (1 - ss(0.5, 0.95, t)), ic = mix(mul(P.inner, 0.55 + 0.45 * t), ['pig', 'mouse', 'cow'].includes(P.breed) ? P.inner : P.belly, fringe * 0.75);
-  return [...mix(c, ic, inn), lerp(hang ? (F.ear * 1.3 + 0.22 * F.cheek) * ss(-0.05, 0.3, t) + 0.006 : F.ear, inn > 0.6 && D.species === 'mouse' ? 0 : F.ear * (0.5 + 1.3 * fringe), inn) * (1 - 0.35 * edge * (hang ? 0 : 1))];
+  return [...mix(c, ic, inn), D.species === 'mouse' ? 0.0011 : lerp(hang ? (F.ear * 1.3 + 0.22 * F.cheek) * ss(-0.05, 0.3, t) + 0.006 : F.ear, D.species === 'mouse' ? 0 : F.ear * (0.5 + 1.3 * fringe), inn) * (1 - 0.35 * edge * (hang ? 0 : 1))];
 }
 export { lin, mix };

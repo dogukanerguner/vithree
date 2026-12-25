@@ -464,6 +464,8 @@ export interface PropOptions {
   text?: string;
   /** Colour of the words on a sign. */
   ink?: string;
+  /** `real`: lit materials at the same size, no outline. In a film the default is `real` beside a person in a realistic world, else `toon`. */
+  style?: 'toon' | 'real';
 }
 
 export const PROP_KINDS: PropKind[];

@@ -1068,7 +1068,7 @@ function poseBase(C, n, t, bpm, cam, lite) {
       else if (g.type === 'perk') { br.raise += 0.5 * k * e; p.squash *= 1 + 0.025 * k * e; p.face.pupil += 0.06 * k * e; }
     }
   }
-  if (holding && quadMe && CARRY_MODE[holdKind] === 'mouth') p.face.mouth = Math.max(p.face.mouth, 0.3 * io((t - holdT) / 0.3)); // ağzında taşır: çene aralanır
+  if (holding && quadMe && CARRY_MODE[holdKind] === 'mouth') { if (a.spec.style === 'real') p.hold = { kind: holdKind, n: holding, k: io((t - holdT) / 0.3) }; else p.face.mouth = Math.max(p.face.mouth, 0.3 * io((t - holdT) / 0.3)); } // ağzında taşır: çene aralanır (gerçekçi hayvanda eşyanın kalınlığı kadar)
   if (holding && holdMode === 'carry' && !quadMe && holdKind !== 'balloon' && !RAISED.has(holdKind)) { const k = io((t - holdT) / 0.35); p.swingL = p.swingR = -0.95 * k; p.armL = p.armR = 0.12 - 0.32 * k; p.lean -= 0.05 * k; p.armLock = k; } // kucakta: kollar eşyayı sarar
   else if (holding && holdKind === 'balloon') { p.armL = 1.75; p.armLockL = 1; } // balon yanda, kol havada
   else if (holding && RAISED.has(C.actors[holding].spec.kind)) { p.swingL = -1.25; p.armL = 0.22; p.armLockL = 1; } // şemsiye ve tabela tek elde, yukarıda
@@ -1728,11 +1728,11 @@ function decorCircles(scene) {
   return out;
 }
 
-/** Gerçekçi bir dünyada (forest, lake) kadroda insan varsa hayvanlar da gerçekçi çizilir; karar film boyuncadır. `style` yazan oyuncuya dokunulmaz. */
+/** Gerçekçi bir dünyada (forest, lake) kadroda insan varsa hayvanlar ve eşyalar da gerçekçi çizilir; karar film boyuncadır. `style` yazan oyuncuya dokunulmaz. */
 function realAnimals(spec) {
   const names = Object.keys(spec.cast ?? {}), preset = (s) => (typeof s === 'string' ? s : s?.preset);
   if (spec.look || !names.some((n) => spec.cast[n]?.kind === 'person') || ![spec.set, ...(spec.scenes ?? []).map((s) => s?.set)].some((s) => WORLD_NAMES.includes(preset(s)))) return spec;
-  return { ...spec, cast: Object.fromEntries(names.map((n) => [n, QUAD_KINDS.includes(spec.cast[n]?.kind) && spec.cast[n].style == null ? { ...spec.cast[n], style: 'real' } : spec.cast[n]])) };
+  return { ...spec, cast: Object.fromEntries(names.map((n) => [n, (QUAD_KINDS.includes(spec.cast[n]?.kind) || PROP_KINDS.includes(spec.cast[n]?.kind)) && spec.cast[n].style == null ? { ...spec.cast[n], style: 'real' } : spec.cast[n]])) };
 }
 /** Oyuncunun ya da eşyanın yarı eni (kameraya dönük dururken): görünür ağların kutusundan. Kurulumda bir kez ölçülür. */
 const _box = new THREE.Box3(), _bb = new THREE.Box3();
@@ -1852,12 +1852,13 @@ export function film(spec) {
       band.buses.sfx.gain.value = spec.sfxLevel ?? 0.5;
       if (V.report.missing.length && typeof window !== 'undefined' && !window.__vithree) console.warn(`vithree: ${V.report.missing.length} line(s) have no recording: ${V.report.missing.map((l) => `${l.id} "${l.text}"`).join(', ')}`); // stüdyo; CLI kendisi bildirir
       if (plan) {
-        await Promise.all(plan.files.map(async (f) => {
+        const tracks = await Promise.all(plan.files.map((f) => loadAudio(ctx, f.url)));
+        plan.files.forEach((f, k) => { // düğümler listenin sırasıyla kurulur, dosyaların yüklenme sırasıyla değil: toplama sırası (son bit) her render'da aynı kalır
           const src = ctx.createBufferSource(), g = ctx.createGain();
-          src.buffer = await loadAudio(ctx, f.url); src.loop = true;
+          src.buffer = tracks[k]; src.loop = true;
           f.gain.forEach(([at, v], i) => (i ? g.gain.linearRampToValueAtTime(v, at) : g.gain.setValueAtTime(v, at)));
           src.connect(g).connect(band.buses.musicLevel); src.start(f.t0, f.offset); src.stop(f.t1);
-        }));
+        });
         plan.score.forEach(([at, v], i) => (i ? band.buses.score.gain.linearRampToValueAtTime(v, at) : band.buses.score.gain.setValueAtTime(v, at)));
         if (plan.sections) autoScore(band, { style: plan.sections[0].style || MUSIC_STYLES[0], bpm, duration, level: plan.base, sections: plan.sections });
       } else if (music?.file) {
@@ -1945,7 +1946,7 @@ export function film(spec) {
         const fits = {};
         for (const n of C.names) if (C.actors[n].isProp) {
           const mode = CARRY_MODE[C.actors[n].spec.kind], own = C.actors[n].spec, sized = own.scale != null && !own.natural;
-          fits[n] = sized || !mode ? 1 : Math.min(1, ...parts.flatMap((Q) => Q.actors[n].attach).filter((e) => e.to && (QUAD_KINDS.includes(C.actors[e.to].spec.kind) || (C.actors[e.to].spec.kind === 'model' && modelQuad(C.actors[e.to].spec)))).map((e) => (chars[e.to].anchor?.(mode)?.size ?? Infinity) / chars[n].size));
+          fits[n] = sized || !mode ? 1 : Math.min(1, ...parts.flatMap((Q) => Q.actors[n].attach).filter((e) => e.to && (QUAD_KINDS.includes(C.actors[e.to].spec.kind) || (C.actors[e.to].spec.kind === 'model' && modelQuad(C.actors[e.to].spec)))).map((e) => (chars[e.to].anchor?.(mode, { kind: own.kind })?.size ?? Infinity) / chars[n].size));
           heights[n] *= fits[n]; C.radii[n] *= fits[n];
         }
         const extra = await spec.setup?.({ scene: set.scene, set, chars, renderer, screenplay: C, index });
@@ -1963,7 +1964,7 @@ export function film(spec) {
         const applyWorld = (t, cam) => {
           const frames = {}, late = [];
           for (const n of C.names) {
-            const p = poseOf(C, n, t, bpm, cam); aimFlat(n, p, t, cam); if (C.drafting || cam?.shot?.far?.has(n)) p.far = true; p.bake = C.drafting;
+            const p = poseOf(C, n, t, bpm, cam); aimFlat(n, p, t, cam); if (C.drafting || cam?.shot?.far?.has(n)) p.far = true; p.bake = C.drafting; if (p.hold?.n) p.hold.size = chars[p.hold.n].size * fits[p.hold.n];
             if (C.actors[n].isProp) { late.push([n, p]); continue; }
             // Zemine oturt; iki ayaklı eğime kısmen, dört ayaklı tam yatar.
             const quad = QUAD_KINDS.includes(C.actors[n].spec.kind) || chars[n].quad, F = (frames[n] = { x: p.x, z: p.z, g: W.ground(p.x, p.z), q: new THREE.Quaternion().setFromUnitVectors(UP, W.normal(p.x, p.z, _v)) });
@@ -1995,7 +1996,7 @@ export function film(spec) {
           if (W) { applyWorld(t, cam); return; }
           set.update(t);
           const late = [];
-          for (const n of C.names) { const p = poseOf(C, n, t, bpm, cam); aimFlat(n, p, t, cam); if (C.drafting || cam?.shot?.far?.has(n)) p.far = true; p.bake = C.drafting; if (C.actors[n].isProp) p.scale = fits[n]; if (p.carry) late.push([n, p]); else chars[n].apply(p); }
+          for (const n of C.names) { const p = poseOf(C, n, t, bpm, cam); aimFlat(n, p, t, cam); if (C.drafting || cam?.shot?.far?.has(n)) p.far = true; p.bake = C.drafting; if (p.hold?.n) p.hold.size = chars[p.hold.n].size * fits[p.hold.n]; if (C.actors[n].isProp) p.scale = fits[n]; if (p.carry) late.push([n, p]); else chars[n].apply(p); }
           for (const [n, p] of late) {
             const c = p.carry, a = c.from && hand(n, c.from), b = c.to && hand(n, c.to);
             if (a || b) {

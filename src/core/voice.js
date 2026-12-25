@@ -47,6 +47,7 @@ export function speech(text, { at = 0, pitch = 320, rate = 13, wave = 'triangle'
   const step = 1 / rate;
   // Kalın sesin sözü taşıyan üst sesleri (300 Hz – 4 kHz) bu dalga biçimlerinde çok zayıftır: perde indikçe ünlü bandı açılır, ham ton kısılır.
   const chest = Math.min(1, Math.max(0, (250 - pitch) / 130)), lift = Math.pow(10, (12 * chest) / 20), body0 = 0.35 * (1 - 0.35 * chest);
+  const soft = Math.pow(10, (-3 * Math.min(1, Math.max(0, (pitch - 450) / 350))) / 20); // çok ince ses (kuş) kulağın en duyarlı bandına düşer: aynı kazançla ötekilerden 3 dB gür duyulur
   const notes = [], marks = [];
   const trimmed = text.trimEnd();
   let t = at;
@@ -97,7 +98,7 @@ export function speech(text, { at = 0, pitch = 320, rate = 13, wave = 'triangle'
         formant.Q.value = 1.2;
         const g = ctx.createGain();
         g.gain.setValueAtTime(0.0001, n.t);
-        g.gain.linearRampToValueAtTime(gain * lift * (n.vowel ? 1 : 0.6), n.t + 0.008);
+        g.gain.linearRampToValueAtTime(gain * lift * soft * (n.vowel ? 1 : 0.6), n.t + 0.008);
         g.gain.exponentialRampToValueAtTime(0.0001, n.t + n.dur);
         const dry = ctx.createGain();
         dry.gain.value = body0 / lift; // formantın altına biraz ham ton: daha "oyuncak" bir ses

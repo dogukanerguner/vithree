@@ -334,7 +334,7 @@ const member = {
         properties: { style: { enum: PERSON.hair }, color: color(), length: { type: 'number', minimum: 0.4, maximum: 1.8, description: 'Length factor (1 is the default of the style).' }, bangs: bool('false: no fringe (braids and bob have one).'), side: { enum: [1, -1], description: 'Which side the parting is on.' }, tips: color('Colour towards the ends.'), tie: color('Colour of the hair tie.') },
       }],
     },
-    age: { enum: PERSON.age, description: 'kind: person — sets height, proportions and face (default adult).' },
+    age: { enum: PERSON.age, description: 'kind: person — sets height, proportions and face (default adult); a real-style animal: child or teen is a young one.' },
     sex: { enum: ['female', 'male'], description: 'kind: person — body and face shape (default female).' },
     face: {
       type: 'object', description: 'kind: person — the face. What you leave out comes from the seed.', additionalProperties: false,
@@ -363,7 +363,7 @@ const member = {
       properties: { gap: num('Distance between the eyes (1 = default).'), size: num('Eye size (1 = default).'), shape: { enum: ['oval', 'round', 'tall', 'dot'] }, cheeks: bool(), lashes: bool(), freckles: bool(), brows: bool(), square: bool('Robots: square eyes.'), cheekColor: color() },
     },
     species: { enum: SPECIES, description: 'kind: animal — which animal. Without it the seed picks one.' },
-    style: { enum: ['toon', 'real'], description: 'kind: dog, cat, animal — how it is drawn. "real": sculpted, with fur, like an animated feature; "toon": the cartoon kind. Default: "real" when the film has a person and a realistic world (forest, lake), else "toon".' },
+    style: { enum: ['toon', 'real'], description: 'kind: dog, cat, animal and the props — how it is drawn. "real": sculpted, with fur or real materials, like an animated feature; "toon": the cartoon kind. Default: "real" when the film has a person and a realistic world (forest, lake), else "toon".' },
     breed: { enum: BREEDS, description: 'kind: dog or cat, style real — dog: retriever, shepherd, beagle, husky, corgi, dalmatian; cat: tabby, ginger, tuxedo, siamese, calico, black, persian. Without it the seed picks one.' },
     antlers: bool('kind: animal, species deer, style real — a stag with antlers.'),
     snout: { enum: ['none', 'short', 'long', 'wide', 'pig'], description: 'kind: dog, cat, animal — the muzzle; its jaw opens when the character speaks.' },

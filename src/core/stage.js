@@ -143,20 +143,24 @@ const PaintShader = {
 
 // Alan derinliği: odak uzaklığından uzaklaştıkça büyüyen bulanıklık dairesi. Sahne derinliğinden hesaplanır;
 // örnekler altın açı sarmalıyla dizilir, öndeki net nesneler arkaya taşmasın diye kendi dairelerine göre ağırlanır.
+// Sarmal (cos, sin, yarıçap) sabit bir çizelgedir: her pikselde 63 kez sinüs, kosinüs ve karekök alınmaz. (Ağırlığı sıfır örnekleri dallanarak
+// atlamak denendi: GPU'da daha yavaş çıktı.)
+const SPIRAL = Array.from({ length: 63 }, (_, i) => `vec3(${[Math.cos((i + 1) * 2.39996), Math.sin((i + 1) * 2.39996), Math.sqrt((i + 1) / 64)].map((v) => v.toFixed(9)).join(', ')})`).join(', ');
 const DofShader = {
   uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, uNear: { value: 0.1 }, uFar: { value: 1000 }, uFocus: { value: 10 }, uRange: { value: 10 }, uMax: { value: 12 }, uRes: { value: new THREE.Vector2(1920, 1080) } },
   vertexShader: QUAD_VERT,
   fragmentShader: /* glsl */ `
     uniform sampler2D tDiffuse, tDepth; uniform float uNear, uFar, uFocus, uRange, uMax; uniform vec2 uRes; varying vec2 vUv;
+    const vec3 TAP[63] = vec3[63](${SPIRAL});
     float dist(vec2 uv) { float d = texture2D(tDepth, uv).x; return uNear * uFar / (uFar - d * (uFar - uNear)); }
     float coc(float z) { return clamp(abs(z - uFocus) / uRange, 0.0, 1.0) * uMax; }
     void main() {
       float z0 = dist(vUv), c0 = coc(z0);
       vec3 sum = texture2D(tDiffuse, vUv).rgb; float w = 1.0;
       if (uMax > 0.01) {
-        for (int i = 1; i < 64; i++) {
-          float fi = float(i), r = sqrt(fi / 64.0) * uMax, a = fi * 2.39996;
-          vec2 uv = vUv + vec2(cos(a), sin(a)) * r / uRes;
+        for (int i = 0; i < 63; i++) {
+          float r = TAP[i].z * uMax;
+          vec2 uv = vUv + TAP[i].xy * r / uRes;
           float zs = dist(uv), lim = zs > z0 ? c0 : coc(zs);        // arkadaki örnek ancak bu piksel bulanıksa, öndeki örnek kendi dairesi kadar yayılır
           float k = smoothstep(r - 1.0, r + 1.0, lim + 0.5);
           sum += texture2D(tDiffuse, uv).rgb * k; w += k;
@@ -251,7 +255,7 @@ export class Stage {
     this.finishPass = new ShaderPass(FinishShader);
     this.finishPass.uniforms.uRes.value.set(width, height);
     this.composer.addPass(this.finishPass);
-    this.composer.addPass(new OutputPass());
+    this.composer.addPass(new OutputPass()); // rötuşla birleştirilmez: kazancı karede 0,05 ms, bedeli piksellerin %5'inde ±1 (aradaki yarım duyarlıklı dokunun yuvarlaması)
     this._active = null;
     this.overlay = null; // { scene, camera, update?(ctx) }
     this.gain = 1;         // pozlama kazancı (bkz. exposure.js): sahneye uygulanır, başlık ve altyazıya uygulanmaz
@@ -343,10 +347,11 @@ export class Stage {
     f.uFade.value = this.metering ? 1 : fx.fade;
     f.uFrame.value = ctx.frame;
     this.bloomPass.strength = fx.bloom;
+    this.bloomPass.enabled = fx.bloom !== 0; // sıfır parlama kareye sıfır ekler
     // Alan derinliği yalnızca perspektif kamerada; açıkken yazılar bulanmasın diye sonradan çizilir.
     const cam = this._active.a.scene.camera;
     this._dof = fx.dof && cam.isPerspectiveCamera ? fx.dof : null;
-    this.dofPass.enabled = !!this._dof;
+    this.dofPass.enabled = !!this._dof && (this._dof.max ?? 10) * (this.rtA.height / 1080) > 0.01; // sıfır yarıçap (bkz. lensBlur) düz kopyadır: geçiş atlanır, yazılar yine sonradan çizilir
     if (this._dof) {
       const d = this.dofPass.uniforms, D = this._dof;
       d.tDepth.value = this.rtA.depthTexture; d.uNear.value = cam.near; d.uFar.value = cam.far;

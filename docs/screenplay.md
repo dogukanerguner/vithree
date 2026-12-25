@@ -223,14 +223,18 @@ An `umbrella` and a `sign` keep their size. A person holds an apple, a carrot, a
 Next to a `person` in a realistic world, the same `dog`, `cat` and `animal` are drawn to match: a sculpted body with fur, eyes with
 lids, a mouth with teeth and a tongue, and feet that stay where they step. You write nothing for it, and every action works the same.
 
-<p align="center"><img src="https://raw.githubusercontent.com/dogukanerguner/vithree/main/docs/media/animals-real.jpg" width="100%" alt="A teenager in a forest at dusk with a bear, a deer, a cow, a pig, a fox, a dog, a sheep, a cat, a bunny and a mouse, all with fur" /></p>
+<p align="center"><img src="https://raw.githubusercontent.com/dogukanerguner/vithree/main/docs/media/animals-real.jpg" width="100%" alt="A teenager in a forest at dusk with a bear and its cub, a deer, a cow, a pig, a fox with an apple in its mouth, a beagle, a sheep, a cat, a bunny and a mouse" /></p>
 
 - The rule: the cast has a `person`, any scene plays in `forest` or `lake`, and the film has no painted `look`. It holds for the
   whole film, so an animal does not change between scenes. Everywhere else they are cartoons.
-- `"style": "real"` or `"style": "toon"` on an animal decides it yourself, in any set.
+- `"style": "real"` or `"style": "toon"` on an animal or a prop decides it yourself, in any set.
 - `breed`: for a `dog` `retriever`, `shepherd`, `beagle`, `husky`, `corgi`, `dalmatian`; for a `cat` `tabby`, `ginger`, `tuxedo`, `siamese`,
   `calico`, `black`, `persian`. Without it the `seed` picks one, and without a seed it is the first of the list.
 - `"antlers": true` gives a `deer` antlers.
+- `"age": "child"` makes a young one (a cub, a puppy, a fawn): a bigger head and eyes, a shorter muzzle and shorter legs.
+- Props follow the same rule: next to a person in a realistic world an apple has speckled skin and a stem, a gift paper and ribbon, a balloon
+  is see-through, a sign is painted wood. Bites, sizes, `color` and `pattern` work as before; without a `color` a prop has the colour of
+  its material. An animal opens its jaws as far as the prop needs and holds it between them, below the eyes.
 - `color`, `hat`, `accessories`, `scale` and `seed` work as above. The cartoon parts (`ears`, `tail`, `snout`, `markings`) and `pattern` are
   ignored: the species and the breed decide them.
 

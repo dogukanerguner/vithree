@@ -21,14 +21,14 @@ const CANID = {
   chest: [0.69, 0.20, 0.182, 0.245, 0.33], belly: [0.725, -0.20, 0.150, 0.182, 0.34], rump: [0.760, -0.49, 0.165, 0.185, 0.22], back: [0.885, 0.24, 0.90, -0.52, 0.055],
   neck: [[0.82, 0.34], [1.04, 0.55], 0.165, 0.140],
   front: { x: 0.105, p: [[0.665, 0.36], [0.47, 0.25], [0.175, 0.30], [0.045, 0.335]], r: [0.098, 0.062, 0.040, 0.040], mass: [0.72, 0.27, 0.075, 0.155, 0.13] },
-  hind: { x: 0.105, p: [[0.755, -0.52], [0.505, -0.36], [0.255, -0.665], [0.045, -0.575]], r: [0.125, 0.062, 0.036, 0.040], mass: [0.660, -0.465, 0.088, 0.185, 0.165] },
+  hind: { x: 0.105, p: [[0.755, -0.52], [0.490, -0.395], [0.245, -0.625], [0.045, -0.570]], r: [0.125, 0.066, 0.038, 0.040], mass: [0.650, -0.470, 0.090, 0.200, 0.160] },
   paw: { type: 'paw', r: 0.056, len: 1.32, toes: 1 },
   tail: { base: [0.835, -0.68], len: 0.9, r: [0.034, 0.05, 0.06, 0.055, 0.035, 0.012], hang: [-0.75, -0.55, -0.25, 0.0, 0.2] },
   head: {
     c: [1.140, 0.650], hs: 0.180,
     skull: [0.10, -0.12, 0.94, 0.86, 1.02], cheek: [0.50, -0.26, 0.20, 0.50], muzzle: [-0.18, 0.62, 0.46, -0.27, 1.46, 0.270], wide: 1.02, bridge: [0.36, 0.52, 0.30, -0.06, 1.42, 0.15], brow: [0.40, 0.40, 0.62, 0.17],
     nose: [-0.065, 1.700, 0.170, 0.125, 0.115], jaw: [-0.54, 0.10, 0.32, -0.52, 1.28, 0.155], hinge: [-0.30, 0.02], lip: [-0.43, 1.61], corner: 0.78, chin: 0,
-    eye: { p: [0.46, 0.15, 0.69], r: 0.245, dir: [0.50, 0.10, 0.86], w: 0.88, h: [0.74, 0.60], cant: 0.02, iris: 0.78, pupil: [0.50, 1], color: '#7a4a1c', rim: '#17100c' },
+    eye: { p: [0.45, 0.17, 0.71], r: 0.215, dir: [0.46, 0.10, 0.88], w: 0.88, h: [0.72, 0.58], cant: 0.02, iris: 0.78, pupil: [0.50, 1], color: '#7a4a1c', rim: '#17100c' },
     ear: { type: 'prick', at: [0.52, 0.72, -0.18], len: 1.10, w: 0.40, out: 0.34, back: 0.10, turn: 0.40 }, teeth: 'fang',
   },
   fur: { trunk: 0.050, belly: 0.05, neck: 0.072, chest: 0.085, tail: 0.10, leg: 0.022, face: 0.020, cheek: 0.075, crown: 0.034, ear: 0.016, muzzle: 0.007 }, gait: {}, sit: 'dog', dens: 62,
@@ -36,7 +36,7 @@ const CANID = {
 const merge = (a, b) => { const o = { ...a }; for (const k in b) o[k] = b[k] && typeof b[k] === 'object' && !Array.isArray(b[k]) && a[k] && typeof a[k] === 'object' && !Array.isArray(a[k]) ? merge(a[k], b[k]) : b[k]; return o; };
 
 const UNGULATE = merge(CANID, {
-  front: { x: 0.10, p: [[0.63, 0.40], [0.51, 0.27], [0.265, 0.29], [0.075, 0.305]], r: [0.095, 0.058, 0.032, 0.026] }, hind: { x: 0.105, p: [[0.80, -0.50], [0.585, -0.34], [0.355, -0.60], [0.075, -0.535]], r: [0.122, 0.060, 0.030, 0.026] },
+  front: { x: 0.10, p: [[0.63, 0.40], [0.51, 0.27], [0.265, 0.29], [0.075, 0.305]], r: [0.095, 0.058, 0.032, 0.026] }, hind: { x: 0.105, p: [[0.80, -0.50], [0.570, -0.385], [0.345, -0.585], [0.075, -0.540]], r: [0.122, 0.064, 0.032, 0.026] },
   paw: { type: 'hoof', r: 0.036, h: 0.075 }, sit: 'fold', head: { teeth: 'flat' },
 });
 
@@ -50,10 +50,10 @@ export const FORMS = {
   dog: merge(CANID, { tall: 0.74 }),
   cat: merge(CANID, {
     tall: 0.40, chest: [0.70, 0.20, 0.165, 0.205, 0.34], belly: [0.72, -0.22, 0.155, 0.175, 0.38], rump: [0.76, -0.60, 0.160, 0.175, 0.22], back: [0.865, 0.24, 0.885, -0.62, 0.05], neck: [[0.80, 0.35], [0.98, 0.55], 0.155, 0.145],
-    front: { x: 0.10, r: [0.092, 0.060, 0.046, 0.046] }, hind: { p: [[0.755, -0.62], [0.49, -0.43], [0.235, -0.77], [0.045, -0.655]], r: [0.125, 0.064, 0.044, 0.044], mass: [0.650, -0.555, 0.09, 0.185, 0.17] }, paw: { r: 0.064, len: 1.12 },
+    front: { x: 0.10, r: [0.092, 0.060, 0.046, 0.046] }, hind: { p: [[0.755, -0.62], [0.480, -0.480], [0.225, -0.730], [0.045, -0.650]], r: [0.125, 0.070, 0.046, 0.044], mass: [0.640, -0.560, 0.09, 0.200, 0.165] }, paw: { r: 0.064, len: 1.12 },
     tail: { base: [0.83, -0.79], len: 1.12, r: [0.044, 0.040, 0.038, 0.036, 0.034, 0.018], hang: [0.55, 0.65, 0.40, -0.35, -0.75] },
     head: { hs: 0.236, c: [1.09, 0.655], skull: [0.06, -0.08, 0.98, 0.90, 0.95], cheek: [0.52, -0.28, 0.22, 0.48], muzzle: [-0.24, 0.50, 0.38, -0.30, 0.86, 0.215], wide: 1.25, bridge: [0.30, 0.50, 0.28, -0.10, 0.92, 0.115], brow: [0.40, 0.36, 0.56, 0.16], nose: [-0.145, 1.045, 0.098, 0.068, 0.062], jaw: [-0.52, 0.10, 0.28, -0.52, 0.80, 0.14], hinge: [-0.32, 0.02], lip: [-0.415, 1.02], corner: 0.62, mw: 0.30,
-      eye: { p: [0.42, 0.10, 0.66], r: 0.275, dir: [0.36, 0.06, 0.93], w: 0.88, h: [0.74, 0.60], cant: 0.10, iris: 0.80, pupil: [0.52, 0.42], color: '#93a63a' }, ear: { len: 0.80, w: 0.46, out: 0.40, at: [0.56, 0.62, -0.10], turn: 0.30 }, pads: 1 },
+      eye: { p: [0.42, 0.10, 0.66], r: 0.275, dir: [0.36, 0.06, 0.93], w: 0.88, h: [0.76, 0.62], cant: 0.05, iris: 0.80, pupil: [0.52, 0.42], color: '#93a63a' }, ear: { len: 0.80, w: 0.46, out: 0.40, at: [0.56, 0.62, -0.10], turn: 0.30 }, pads: 1 },
     fur: { trunk: 0.036, belly: 0.05, neck: 0.045, chest: 0.055, tail: 0.040, leg: 0.022, cheek: 0.060, face: 0.022, crown: 0.026 }, dens: 56,
   }),
   bunny: merge(CANID, {
@@ -84,12 +84,12 @@ export const FORMS = {
     fur: { trunk: 0.075, belly: 0.09, neck: 0.085, chest: 0.09, tail: 0.05, leg: 0.052, face: 0.026, cheek: 0.080, crown: 0.045, ear: 0.032, muzzle: 0.010 }, dens: 60,
   }),
   pig: merge(UNGULATE, {
-    tall: 0.80, chest: [0.60, 0.22, 0.225, 0.265, 0.36], belly: [0.575, -0.16, 0.255, 0.285, 0.42], rump: [0.63, -0.52, 0.225, 0.255, 0.27], back: [0.80, 0.22, 0.83, -0.46, 0.085], neck: [[0.68, 0.42], [0.76, 0.62], 0.225, 0.205],
-    front: { x: 0.135, p: [[0.47, 0.42], [0.36, 0.29], [0.170, 0.32], [0.065, 0.335]], r: [0.115, 0.074, 0.050, 0.044], mass: [0.54, 0.28, 0.08, 0.17, 0.14] }, hind: { x: 0.135, p: [[0.55, -0.52], [0.385, -0.38], [0.215, -0.60], [0.065, -0.55]], r: [0.150, 0.092, 0.050, 0.044], mass: [0.50, -0.48, 0.10, 0.18, 0.16] }, paw: { r: 0.050, h: 0.065 },
-    tail: { base: [0.72, -0.785], len: 0.30, r: [0.020, 0.018, 0.015, 0.013, 0.010, 0.006], hang: [0.9, 1.9, 1.9, 1.9, 1.9], curl: 1, bare: 1 },
-    head: { hs: 0.205, c: [0.835, 0.82], skull: [0.10, -0.10, 0.96, 0.92, 0.98], cheek: [0.50, -0.34, 0.16, 0.56], muzzle: [-0.20, 0.50, 0.52, -0.22, 1.32, 0.300], wide: 1.0, bridge: [0.42, 0.42, 0.34, 0.00, 1.24, 0.17], brow: [0.42, 0.38, 0.52, 0.17], nose: [-0.17, 1.55, 0.315, 0.275, 0.085], jaw: [-0.62, 0.10, 0.36, -0.60, 1.10, 0.165], lip: [-0.49, 1.46], corner: 0.76, disc: 1,
-      eye: { p: [0.52, 0.17, 0.62], r: 0.195, dir: [0.58, 0.10, 0.80], w: 0.86, h: [0.68, 0.54], cant: 0.08, iris: 0.80, pupil: [0.52, 1], color: '#5b7f9c', rim: '#5a2a28' }, ear: { type: 'flop', at: [0.56, 0.76, -0.06], len: 0.98, w: 0.44, out: 0.62, back: -0.5, turn: 0.2 } },
-    fur: { trunk: 0.016, belly: 0.012, neck: 0.018, chest: 0.014, tail: 0, leg: 0.010, face: 0.008, cheek: 0.012, crown: 0.018, ear: 0.008, muzzle: 0.004 }, dens: 40, sparse: 0.86,
+    tall: 0.80, chest: [0.575, 0.20, 0.250, 0.300, 0.32], belly: [0.560, -0.10, 0.275, 0.315, 0.38], rump: [0.605, -0.37, 0.245, 0.280, 0.255], back: [0.850, 0.16, 0.845, -0.32, 0.120], neck: [[0.66, 0.36], [0.72, 0.52], 0.255, 0.225],
+    front: { x: 0.140, p: [[0.45, 0.36], [0.325, 0.25], [0.155, 0.285], [0.060, 0.300]], r: [0.120, 0.080, 0.052, 0.046], mass: [0.50, 0.24, 0.09, 0.18, 0.14] }, hind: { x: 0.140, p: [[0.52, -0.40], [0.345, -0.300], [0.195, -0.475], [0.060, -0.435]], r: [0.160, 0.096, 0.052, 0.046], mass: [0.47, -0.37, 0.11, 0.20, 0.17] }, paw: { r: 0.052, h: 0.062 },
+    tail: { base: [0.700, -0.600], len: 0.06, r: [0.020, 0.018, 0.016, 0.014, 0.012, 0.010], hang: [0.2, 0.2, 0.2, 0.2, 0.2], curl: 1, bare: 1, spiral: 1 },
+    head: { hs: 0.215, c: [0.790, 0.700], skull: [0.10, -0.10, 0.98, 0.94, 0.98], cheek: [0.52, -0.38, 0.10, 0.60], muzzle: [-0.20, 0.50, 0.55, -0.20, 1.36, 0.315], wide: 1.0, bridge: [0.42, 0.40, 0.36, 0.02, 1.26, 0.18], brow: [0.42, 0.38, 0.52, 0.17], nose: [-0.14, 1.56, 0.345, 0.300, 0.085], jaw: [-0.64, 0.10, 0.38, -0.60, 1.10, 0.175], lip: [-0.50, 1.46], corner: 0.76, disc: 1,
+      eye: { p: [0.54, 0.17, 0.62], r: 0.170, dir: [0.60, 0.10, 0.79], w: 0.86, h: [0.64, 0.50], cant: 0.08, iris: 0.86, pupil: [0.56, 1], color: '#5a3a26', rim: '#5a2a28' }, ear: { type: 'leaf', at: [0.60, 0.72, -0.10], len: 1.16, w: 0.52, out: 0.62, back: -0.78, turn: 0.55 } },
+    fur: { trunk: 0.030, belly: 0.014, neck: 0.034, chest: 0.018, tail: 0, leg: 0.013, face: 0.010, cheek: 0.016, crown: 0.028, ear: 0.014, muzzle: 0.005 }, dens: 66, sparse: 0.62,
   }),
   sheep: merge(UNGULATE, {
     tall: 0.92, chest: [0.67, 0.18, 0.235, 0.270, 0.33], belly: [0.66, -0.16, 0.265, 0.275, 0.38], rump: [0.69, -0.46, 0.235, 0.255, 0.27], back: [0.855, 0.18, 0.855, -0.42, 0.10], neck: [[0.80, 0.34], [0.98, 0.54], 0.180, 0.140],
@@ -101,7 +101,7 @@ export const FORMS = {
   }),
   cow: merge(UNGULATE, {
     tall: 1.62, chest: [0.645, 0.22, 0.225, 0.300, 0.38], belly: [0.610, -0.18, 0.275, 0.305, 0.46], rump: [0.715, -0.56, 0.225, 0.245, 0.26], back: [0.905, 0.24, 0.915, -0.62, 0.060], neck: [[0.76, 0.42], [0.92, 0.66], 0.205, 0.155],
-    front: { x: 0.115, p: [[0.585, 0.42], [0.47, 0.30], [0.255, 0.33], [0.075, 0.34]], r: [0.100, 0.066, 0.040, 0.034], mass: [0.66, 0.30, 0.08, 0.20, 0.14] }, hind: { x: 0.125, p: [[0.75, -0.58], [0.545, -0.43], [0.330, -0.68], [0.075, -0.625]], r: [0.130, 0.082, 0.038, 0.034], mass: [0.66, -0.53, 0.08, 0.19, 0.16] }, paw: { r: 0.046, h: 0.075 },
+    front: { x: 0.115, p: [[0.585, 0.42], [0.47, 0.30], [0.255, 0.33], [0.075, 0.34]], r: [0.100, 0.066, 0.040, 0.034], mass: [0.66, 0.30, 0.08, 0.20, 0.14] }, hind: { x: 0.125, p: [[0.75, -0.58], [0.535, -0.475], [0.325, -0.665], [0.075, -0.630]], r: [0.130, 0.082, 0.038, 0.034], mass: [0.66, -0.53, 0.08, 0.19, 0.16] }, paw: { r: 0.046, h: 0.075 },
     tail: { base: [0.885, -0.795], len: 0.66, r: [0.026, 0.020, 0.016, 0.015, 0.020, 0.012], hang: [-0.9, -1.5, -1.55, -1.55, -1.55], tuft: 1 },
     head: { hs: 0.138, c: [0.995, 0.810], skull: [0.14, -0.12, 0.96, 0.88, 0.98], cheek: [0.48, -0.24, 0.32, 0.50], muzzle: [-0.06, 0.68, 0.56, -0.34, 1.86, 0.375], wide: 1.05, bridge: [0.44, 0.56, 0.40, -0.02, 1.84, 0.27], brow: [0.50, 0.38, 0.50, 0.18], nose: [-0.24, 2.185, 0.300, 0.190, 0.095], jaw: [-0.54, 0.18, 0.32, -0.70, 1.72, 0.215], hinge: [-0.30, 0.06], lip: [-0.58, 2.10], corner: 1.24,
       eye: { p: [0.72, 0.20, 0.60], r: 0.235, dir: [0.80, 0.08, 0.60], w: 0.90, h: [0.70, 0.56], cant: 0.08, iris: 0.90, pupil: [0.62, 0.8], color: '#3a2012' }, ear: { type: 'leaf', at: [0.86, 0.42, -0.26], len: 1.18, w: 0.36, out: 1.50, back: 0.16, turn: 0.2 }, pads: 0.5, horns: 1 },
@@ -109,7 +109,7 @@ export const FORMS = {
   }),
   deer: merge(UNGULATE, {
     tall: 1.18, chest: [0.725, 0.20, 0.145, 0.205, 0.32], belly: [0.740, -0.18, 0.146, 0.178, 0.37], rump: [0.785, -0.50, 0.150, 0.178, 0.23], back: [0.885, 0.22, 0.895, -0.50, 0.045], neck: [[0.87, 0.36], [1.24, 0.58], 0.120, 0.080],
-    front: { x: 0.080, p: [[0.665, 0.37], [0.545, 0.26], [0.300, 0.285], [0.070, 0.295]], r: [0.076, 0.044, 0.024, 0.020], mass: [0.72, 0.27, 0.055, 0.15, 0.115] }, hind: { x: 0.085, p: [[0.815, -0.50], [0.610, -0.35], [0.395, -0.60], [0.070, -0.545]], r: [0.112, 0.062, 0.025, 0.021], mass: [0.715, -0.46, 0.075, 0.185, 0.16] }, paw: { r: 0.029, h: 0.070 },
+    front: { x: 0.080, p: [[0.665, 0.37], [0.545, 0.26], [0.300, 0.285], [0.070, 0.295]], r: [0.076, 0.044, 0.024, 0.020], mass: [0.72, 0.27, 0.055, 0.15, 0.115] }, hind: { x: 0.085, p: [[0.815, -0.50], [0.595, -0.390], [0.380, -0.590], [0.070, -0.550]], r: [0.112, 0.062, 0.025, 0.021], mass: [0.715, -0.46, 0.075, 0.185, 0.16] }, paw: { r: 0.029, h: 0.070 },
     tail: { base: [0.880, -0.70], len: 0.17, r: [0.020, 0.030, 0.034, 0.030, 0.020, 0.008], hang: [-0.8, -0.9, -1.0, -1.0, -1.0] },
     head: { hs: 0.130, c: [1.300, 0.635], skull: [0.10, -0.12, 0.90, 0.86, 1.02], cheek: [0.42, -0.24, 0.24, 0.44], muzzle: [-0.10, 0.62, 0.44, -0.28, 1.66, 0.215], wide: 0.95, bridge: [0.38, 0.52, 0.32, -0.06, 1.66, 0.14], brow: [0.46, 0.36, 0.50, 0.15], nose: [-0.150, 1.865, 0.165, 0.120, 0.085], jaw: [-0.48, 0.14, 0.24, -0.50, 1.46, 0.115], hinge: [-0.28, 0.04], lip: [-0.41, 1.78], corner: 1.00,
       eye: { p: [0.60, 0.16, 0.58], r: 0.285, dir: [0.76, 0.10, 0.64], w: 0.88, h: [0.72, 0.60], cant: 0.13, iris: 0.94, pupil: [0.62, 0.85], color: '#2e180c' }, ear: { type: 'leaf', at: [0.66, 0.56, -0.26], len: 1.62, w: 0.42, out: 0.98, back: 0.16, turn: 0.45 }, pads: 0.3 },
@@ -117,23 +117,36 @@ export const FORMS = {
   }),
 };
 
+/** Köpek burnu: küt, derin, alından basamakla ayrılan. l: uzunluk, w: kalınlık çarpanı. */
+const BLUNT = (l = 1, w = 1) => { const z = (v) => 0.62 + (v - 0.62) * l; return { skull: [0.07, -0.12, 0.96, 0.83, 1.0], muzzle: [-0.20, 0.60, 0.50 * w, -0.250, z(1.38), 0.400 * w], bridge: [0.20, 0.62, 0.30 * w, -0.010, z(1.40), 0.240 * w], brow: [0.40, 0.42, 0.62, 0.20], nose: [0.020, z(1.700), 0.190 * lerp(1, w, 0.6), 0.140 * lerp(1, w, 0.6), 0.115], jaw: [-0.56, 0.10, 0.34, -0.560, z(1.26), 0.220 * w], lip: [-0.450, z(1.64)], corner: 0.80 * lerp(1, l, 0.5), cheek: [0.50, -0.28, 0.16, 0.52] }; };
 // Köpek ve kedi cinsleri: biçimden sapmalar. Renkler beast-coat.js'tedir.
 export const BREEDS = {
   dog: {
-    retriever: { tall: 0.76, fur: { trunk: 0.060, chest: 0.09, tail: 0.115 }, head: { ear: { type: 'flop', len: 1.02, w: 0.42, at: [0.74, 0.46, -0.16], out: 2.45, back: 0.0 }, muzzle: [-0.18, 0.60, 0.50, -0.27, 1.40, 0.315], hs: 0.190 } },
-    shepherd: { tall: 0.80, head: { ear: { len: 1.18, w: 0.40 } }, tail: { r: [0.04, 0.05, 0.058, 0.055, 0.04, 0.014] } },
-    beagle: { tall: 0.58, fur: { trunk: 0.018, belly: 0.02, neck: 0.022, chest: 0.024, tail: 0.030, leg: 0.014, cheek: 0.022, face: 0.012, crown: 0.016 }, tail: { len: 0.78, hang: [0.9, 0.55, 0.25, 0.1, -0.1], r: [0.036, 0.034, 0.030, 0.026, 0.020, 0.010] }, head: { hs: 0.200, ear: { type: 'flop', len: 1.32, w: 0.46, at: [0.80, 0.36, -0.14], out: 2.45, back: 0 }, muzzle: [-0.18, 0.60, 0.48, -0.28, 1.34, 0.29], nose: [-0.075, 1.60, 0.165, 0.12, 0.11], bridge: [0.40, 0.52, 0.32, -0.04, 1.36, 0.15], jaw: [-0.54, 0.10, 0.32, -0.54, 1.18, 0.16], lip: [-0.44, 1.52] } },
-    husky: { tall: 0.80, fur: { trunk: 0.062, neck: 0.085, chest: 0.10, tail: 0.13 }, tail: { hang: [1.0, 1.0, 1.0, 0.95, 0.6], r: [0.038, 0.058, 0.066, 0.062, 0.045, 0.014] }, head: { ear: { len: 0.96, w: 0.38, out: 0.24 }, eye: { color: '#7fa9c4' } } },
-    corgi: { tall: 0.50, chest: [0.56, 0.24, 0.215, 0.275, 0.40], belly: [0.575, -0.24, 0.190, 0.215, 0.46], rump: [0.60, -0.66, 0.190, 0.215, 0.26], back: [0.79, 0.28, 0.78, -0.62, 0.07], neck: [[0.76, 0.46], [1.05, 0.72], 0.185, 0.155], front: { x: 0.125, p: [[0.52, 0.48], [0.33, 0.34], [0.135, 0.40], [0.055, 0.435]], r: [0.115, 0.080, 0.056, 0.052], mass: [0.58, 0.36, 0.09, 0.18, 0.15] }, hind: { x: 0.125, p: [[0.56, -0.68], [0.36, -0.50], [0.185, -0.78], [0.055, -0.69]], r: [0.155, 0.096, 0.052, 0.052], mass: [0.50, -0.62, 0.09, 0.19, 0.17] }, paw: { r: 0.075 }, tail: { base: [0.70, -0.89], len: 0.30 }, head: { hs: 0.215, c: [1.17, 0.83], ear: { len: 1.18, w: 0.46 } }, fur: { trunk: 0.055, chest: 0.10 } },
-    dalmatian: { tall: 0.80, fur: { trunk: 0.013, belly: 0.013, neck: 0.015, chest: 0.016, tail: 0.016, leg: 0.010, cheek: 0.014, face: 0.009, crown: 0.012 }, tail: { len: 0.95, r: [0.034, 0.028, 0.022, 0.018, 0.013, 0.006] }, head: { hs: 0.172, ear: { type: 'flop', len: 1.10, w: 0.40, at: [0.76, 0.46, -0.16], out: 2.45, back: 0 } } },
+    // Burun küt ve derin, alından buruna belirgin bir basamak (stop); gözler tilkiden küçük.
+    retriever: { tall: 0.76, neck: [[0.80, 0.34], [1.02, 0.56], 0.190, 0.165], chest: [0.665, 0.20, 0.190, 0.265, 0.33], fur: { trunk: 0.056, belly: 0.085, chest: 0.115, neck: 0.085, tail: 0.100, feather: 0.115, cheek: 0.050 }, head: { hs: 0.192, c: [1.115, 0.660], ear: { type: 'flop', len: 1.02, w: 0.50, at: [0.80, 0.42, -0.16], out: 2.52, back: 0.0 }, ...BLUNT(1.0) } },
+    shepherd: { tall: 0.82, rump: [0.725, -0.49, 0.165, 0.190, 0.22], back: [0.900, 0.24, 0.860, -0.52, 0.055], neck: [[0.82, 0.34], [1.04, 0.56], 0.185, 0.155], tail: { r: [0.04, 0.052, 0.062, 0.058, 0.042, 0.014], hang: [-1.0, -1.05, -0.75, -0.30, 0.05] }, fur: { trunk: 0.048, neck: 0.085, chest: 0.09, feather: 0.045 }, head: { hs: 0.184, ear: { len: 1.30, w: 0.44, out: 0.22, at: [0.50, 0.70, -0.20] }, ...BLUNT(1.12, 0.88) } },
+    beagle: { tall: 0.58, neck: [[0.79, 0.34], [1.00, 0.54], 0.170, 0.150], fur: { trunk: 0.018, belly: 0.02, neck: 0.022, chest: 0.024, tail: 0.030, leg: 0.014, cheek: 0.018, face: 0.012, crown: 0.014 }, tail: { len: 0.72, hang: [1.05, 1.0, 1.0, 1.1, 1.25], r: [0.036, 0.036, 0.034, 0.030, 0.024, 0.012] }, front: { r: [0.098, 0.064, 0.046, 0.046] }, hind: { r: [0.125, 0.070, 0.044, 0.044] }, head: { hs: 0.205, c: [1.085, 0.650], ear: { type: 'flop', len: 1.46, w: 0.54, at: [0.84, 0.26, -0.12], out: 2.62, back: 0 }, ...BLUNT(0.94, 0.96) } },
+    husky: { tall: 0.80, neck: [[0.82, 0.34], [1.04, 0.55], 0.185, 0.160], fur: { trunk: 0.058, neck: 0.085, chest: 0.10, tail: 0.115, cheek: 0.085 }, tail: { len: 0.96, hang: [0.80, 1.45, 2.25, 2.95, 3.60], r: [0.040, 0.056, 0.062, 0.058, 0.042, 0.014], curl: 1 }, head: { hs: 0.186, c: [1.130, 0.645], ear: { len: 0.92, w: 0.42, out: 0.22 }, eye: { color: '#7fa9c4', cant: 0.12 }, ...BLUNT(0.96, 0.84) } },
+    corgi: { tall: 0.48, chest: [0.555, 0.20, 0.215, 0.290, 0.37], belly: [0.560, -0.18, 0.200, 0.240, 0.42], rump: [0.590, -0.50, 0.195, 0.235, 0.26], back: [0.80, 0.24, 0.80, -0.46, 0.075], neck: [[0.76, 0.40], [1.02, 0.62], 0.200, 0.170], front: { x: 0.125, p: [[0.50, 0.42], [0.31, 0.29], [0.135, 0.345], [0.055, 0.375]], r: [0.120, 0.082, 0.058, 0.054], mass: [0.56, 0.30, 0.09, 0.18, 0.15] }, hind: { x: 0.125, p: [[0.54, -0.53], [0.335, -0.410], [0.180, -0.610], [0.055, -0.555]], r: [0.160, 0.100, 0.055, 0.054], mass: [0.48, -0.49, 0.09, 0.20, 0.17] }, paw: { r: 0.075 }, tail: { base: [0.70, -0.73], len: 0.14 }, head: { hs: 0.232, c: [1.150, 0.725], ear: { len: 1.24, w: 0.54, out: 0.38 }, ...BLUNT(0.96, 0.78) }, fur: { trunk: 0.050, chest: 0.10, cheek: 0.080, tail: 0.075 } },
+    dalmatian: { tall: 0.80, neck: [[0.82, 0.34], [1.05, 0.56], 0.165, 0.140], fur: { trunk: 0.013, belly: 0.013, neck: 0.015, chest: 0.016, tail: 0.016, leg: 0.010, cheek: 0.014, face: 0.009, crown: 0.012 }, tail: { len: 0.90, r: [0.034, 0.028, 0.022, 0.018, 0.013, 0.006], hang: [-0.75, -0.35, 0.1, 0.35, 0.5] }, head: { hs: 0.178, ear: { type: 'flop', len: 1.12, w: 0.48, at: [0.80, 0.42, -0.16], out: 2.52, back: 0 }, ...BLUNT(1.10, 0.96) } },
   },
-  cat: { tabby: {}, ginger: {}, tuxedo: {}, siamese: { fur: { trunk: 0.024, cheek: 0.032, neck: 0.03, chest: 0.034 }, head: { hs: 0.200, ear: { len: 1.20, w: 0.50 }, eye: { color: '#5b95c8' } } }, calico: {}, black: { head: { eye: { color: '#c9a52e' } } }, persian: { fur: { trunk: 0.085, belly: 0.10, neck: 0.11, chest: 0.13, tail: 0.13, cheek: 0.12, crown: 0.045, leg: 0.045 }, head: { ear: { len: 0.70 } } } },
+  cat: {
+    tabby: {}, ginger: {}, tuxedo: {}, black: { head: { eye: { color: '#c9a52e' } } }, calico: {},
+    siamese: { chest: [0.72, 0.20, 0.145, 0.185, 0.34], belly: [0.745, -0.22, 0.130, 0.150, 0.38], rump: [0.775, -0.60, 0.145, 0.165, 0.22], neck: [[0.81, 0.35], [1.02, 0.57], 0.130, 0.115], tail: { r: [0.036, 0.030, 0.026, 0.023, 0.020, 0.011] }, front: { r: [0.082, 0.050, 0.038, 0.040] }, hind: { r: [0.115, 0.058, 0.037, 0.040] }, fur: { trunk: 0.020, cheek: 0.020, neck: 0.022, chest: 0.026, tail: 0.018, belly: 0.026 }, head: { hs: 0.205, c: [1.125, 0.665], skull: [0.06, -0.10, 0.90, 0.86, 1.0], cheek: [0.42, -0.28, 0.22, 0.42], muzzle: [-0.24, 0.52, 0.38, -0.31, 1.04, 0.190], bridge: [0.28, 0.50, 0.28, -0.12, 1.10, 0.105], nose: [-0.155, 1.215, 0.098, 0.068, 0.062], jaw: [-0.50, 0.12, 0.26, -0.52, 0.96, 0.125], lip: [-0.425, 1.18], corner: 0.70, ear: { len: 1.24, w: 0.58, out: 0.62, at: [0.60, 0.50, -0.10] }, eye: { color: '#5b95c8', cant: 0.20, r: 0.255 } } },
+    persian: { tall: 0.36, chest: [0.66, 0.18, 0.190, 0.235, 0.32], belly: [0.665, -0.18, 0.185, 0.215, 0.36], rump: [0.72, -0.52, 0.185, 0.205, 0.22], fur: { trunk: 0.082, belly: 0.11, neck: 0.115, chest: 0.13, tail: 0.115, cheek: 0.115, crown: 0.040, leg: 0.040, feather: 0.05 }, tail: { len: 0.86 }, head: { hs: 0.250, c: [1.03, 0.625], skull: [0.08, -0.06, 1.02, 0.92, 0.92], cheek: [0.56, -0.26, 0.22, 0.52], muzzle: [-0.22, 0.44, 0.40, -0.28, 0.68, 0.240], bridge: [0.24, 0.48, 0.28, -0.04, 0.74, 0.115], nose: [-0.055, 0.905, 0.092, 0.062, 0.050], jaw: [-0.52, 0.08, 0.30, -0.52, 0.64, 0.160], lip: [-0.375, 0.88], corner: 0.56, ear: { len: 0.62, w: 0.42, out: 0.62, at: [0.66, 0.56, -0.10] }, eye: { r: 0.290, color: '#c07a24', p: [0.45, 0.10, 0.64] } } },
+  },
 };
 export const BREED_NAMES = { dog: Object.keys(BREEDS.dog), cat: Object.keys(BREEDS.cat) };
 
+/** Yavru: küçük gövde, iri baş ve göz, kısa burun, kısa bacak kalınlığına göre tombul. */
+function young(F) {
+  const H = F.head, m = H.corner, z = (v) => (v > 0.45 ? 0.45 + (v - 0.45) * 0.80 : v), pt = (a, k) => a.map((v, i) => (k.includes(i) ? z(v) : v)), fat = (q) => [q[0] - 0.01, q[1], q[2] * 1.06, q[3] * 1.05, q[4] * 0.92], leg = (L) => ({ ...L, r: L.r.map((v) => v * 1.14) });
+  return { ...F, tall: F.tall * 0.56, chest: fat(F.chest), belly: fat(F.belly), front: leg(F.front), hind: leg(F.hind), tail: { ...F.tail, len: F.tail.len * 0.78 }, paw: { ...F.paw, r: F.paw.r * 1.14 }, young: true,
+    head: { ...H, hs: H.hs * 1.30, c: [H.c[0] + 0.02, H.c[1] + 0.01], muzzle: pt(H.muzzle, [1, 4]), bridge: pt(H.bridge, [1, 4]), nose: pt(H.nose, [1]).map((v, i) => (i > 1 ? v * 0.92 : v)), jaw: pt(H.jaw, [1, 4]), lip: [H.lip[0], z(H.lip[1])], corner: 0.45 + (m - 0.45) * 0.85, eye: { ...H.eye, r: H.eye.r * 1.14 }, ear: { ...H.ear, len: H.ear.len * 0.86 } } };
+}
 /** Türün (ve cinsin) ölçüleri; r(a, b): bireysel küçük farklar. Döner: iskelet noktaları eklenmiş ölçü nesnesi. */
-export function beastDims(species, breed = null, r = null, eyeColor = null) {
-  const F = breed ? merge(FORMS[species], BREEDS[species][breed]) : FORMS[species], D = { ...F, species, breed };
+export function beastDims(species, breed = null, r = null, eyeColor = null, cub = false) {
+  const F0 = breed ? merge(FORMS[species], BREEDS[species][breed]) : FORMS[species], F = cub ? young(F0) : F0, D = { ...F, species, breed };
   if (r) { D.tall = F.tall * r(0.94, 1.07); D.head = { ...F.head, hs: F.head.hs * r(0.97, 1.05) }; D.tail = { ...F.tail, len: F.tail.len * r(0.92, 1.08) }; }
   D.head = { ...D.head, eye: { ...D.head.eye, dir: norm(D.head.eye.dir), ...(eyeColor && { color: eyeColor }) } };
   const v = (x, p) => [x, p[0], p[1]], leg = (L) => L.p.map((p, i) => v(L.x * [1, 1.04, 1, 1][i], p));
@@ -217,11 +230,11 @@ function headField(H, x, y, z) {
 }
 
 /** Kulak (kulak birimi: t boyunca 0–1; kendi eksenlerinde u yana, v uca, n öne). */
-function earField(E, u, v, n) {
+function earField(E, u, v, n, cell = 0) { // cell: ağ gözü; duvar ondan ince olursa delinir
   const L = E.len, t = clamp(v / L, 0, 1), T = E.type; let w;
   if (T === 'prick') w = E.w * (0.80 + 0.40 * Math.sin(Math.min(1, t * 1.6) * 1.9) * (1 - t)) * Math.pow(1 - t, 0.72) + 0.03; else if (T === 'round') w = E.w * Math.sqrt(Math.max(0.0015, 1 - Math.pow(Math.max(0, t * 1.42 - 0.42), 2.2))) * (0.62 + 0.38 * ss(0, 0.4, t)); else if (T === 'long') w = E.w * (0.62 + 0.38 * Math.sin(Math.PI * Math.min(1, t * 0.86 + 0.10))) * Math.pow(Math.max(0, 1 - t), 0.36) + 0.02; else w = E.w * Math.sin(Math.PI * Math.pow(clamp(t * 0.94 + 0.05), 0.62)) + 0.04;
   // Kesit: öne açık yay. Yay kapandıkça kulak külah gibi derinleşir.
-  const open = T === 'prick' ? lerp(2.15, 1.35, t) : T === 'round' ? 1.15 : T === 'long' ? lerp(1.9, 1.35, t) : T === 'leaf' ? lerp(2.0, 0.95, t) : 0.75, R = w / Math.sin(Math.min(1.57, open)) * (open > 1.57 ? 0.9 : 1), th = lerp(0.075, 0.040, t) * (T === 'flop' ? 1.25 : 1);
+  const open = T === 'prick' ? lerp(2.15, 1.35, t) : T === 'round' ? 1.15 : T === 'long' ? lerp(1.9, 1.35, t) : T === 'leaf' ? lerp(2.0, 0.95, t) : 0.75, R = w / Math.sin(Math.min(1.57, open)) * (open > 1.57 ? 0.9 : 1), th = Math.max(lerp(0.060, 0.034, t) * (T === 'flop' ? 1.45 : 1), cell * 1.05);
   const cn = R * (T === 'flop' ? 0.72 : 0.55), a = Math.atan2(Math.abs(u), -(n - cn)), rr = Math.hypot(u, n - cn); // yayın ortası öndedir
   let d = a < open ? Math.abs(rr - R) - th : Math.hypot(Math.abs(u) - R * Math.sin(open), n - cn + R * Math.cos(open)) - th;
   d = Math.max(d * 0.85, (v - L) * 0.7, -v - (T === 'flop' ? 0.12 : 0.32));
@@ -230,7 +243,7 @@ function earField(E, u, v, n) {
 /** Kulağın eksenleri (baş biriminde, sol kulak): { o, X: yana, Y: uca, Z: öne }. */
 export function earFrame(E) {
   const cs = Math.cos, sn = Math.sin, Y = norm([sn(E.out) * cs(E.back), cs(E.out) * cs(E.back), -sn(E.back)]);
-  let Z = E.type === 'flop' ? norm([0.75, 0.10, 0.62]) : norm([sn(E.turn), 0.10, cs(E.turn)]); Z = norm(add(Z, Y, -dot(Z, Y))); return { o: E.at, X: cross(Y, Z), Y, Z };
+  let Z = E.type === 'flop' ? norm([-0.95, -0.06, -0.30]) : norm([sn(E.turn), 0.10, cs(E.turn)]); Z = norm(add(Z, Y, -dot(Z, Y))); return { o: E.at, X: cross(Y, Z), Y, Z };
 }
 
 // ───────────────────────── Ağlar ─────────────────────────
@@ -269,8 +282,10 @@ export function sculpt(D) {
     const t = dot(sub([x, y, z], D.n0), nd) / nl, n2 = ss(0.25, 0.85, t), nh = ss(0.80, 1.30, t), n0 = 1 - ss(-0.35, 0.25, t); out.push([B.C, wn * n0], [B.N1, wn * (1 - n0) * (1 - n2)], [B.N2, wn * (1 - n0) * n2 * (1 - nh)], [B.H, wn * (1 - n0) * n2 * nh]);
     if (wh > 1e-3) { const j = jawAt(H, x / hs, (y - D.hc[1]) / hs, (z - D.hc[2]) / hs, J); out.push([B.H, wh * (1 - j.w)], [B.J, wh * j.w]); }
     const sF = x0 >= 0 ? B.FL : B.FR, sH = x0 >= 0 ? B.HL : B.HR;
-    if (wf > 1e-3) chain([0, 1, 2].map((i) => segD(x, y, z, D.F[i], D.F[i + 1]) - R[0][i] * 0.4).concat(hoof ? df[3] + 0.004 : df[3] + 0.010), 0.024, sF, wf, out);
-    if (wk > 1e-3) chain([0, 1, 2].map((i) => segD(x, y, z, D.H[i], D.H[i + 1]) - R[1][i] * 0.4).concat(hoof ? dh[3] + 0.004 : dh[3] + 0.010), 0.024, sH, wk, out);
+    // Kalça ve omuz: kökün çevresi gövdeyle kalır, dize doğru bacağa geçer. Dikiş yerinden oynamaz, but dönerken derisi esner.
+    const limbW = (J, r, d3, base, w, trunkB) => { const v = sub(J[1], J[0]), u = dot(sub([x, y, z], J[0]), v) / dot(v, v), k = 1 - ss(-0.30, 0.85, u); out.push([trunkB, w * k]); chain([0, 1, 2].map((i) => segD(x, y, z, J[i], J[i + 1]) - r[i] * 0.4).concat(d3 + (hoof ? 0.004 : 0.010)), 0.024, base, w * (1 - k), out); };
+    if (wf > 1e-3) limbW(D.F, R[0], df[3], sF, wf, B.C);
+    if (wk > 1e-3) limbW(D.H, R[1], dh[3], sH, wk, B.P);
     if (wl > 1e-3) chain(Array.from({ length: NT }, (_, i) => segD(x, y, z, D.tj[i], D.tj[i + 1])), D.tail.len * 0.045, B.T, wl, out);
     const acc = new Map(); for (const [b, w] of out) acc.set(b, (acc.get(b) ?? 0) + w); return [...acc];
   };
@@ -300,13 +315,13 @@ export function meshes(D, S, [cb, ch]) {
     const m = L.mass, zs = J.map((p) => p[2]), w = Math.max(m[2], D.paw.r * 1.3, L.r[0]) + 0.02, M = surfaceNets(f, [L.x - w, -0.03, Math.min(...zs, m[1] - m[4]) - L.r[0] * 0.9 - 0.02, L.x * 1.04 + w, Math.max(J[0][1] + L.r[0], m[0] + m[3]) + 0.03, Math.max(...zs, m[1] + m[4]) + Math.max(L.r[0] * 0.8, D.paw.r * D.paw.len * 2.4 || D.paw.r * 2.4) + 0.02], cb * 0.86, { ao: 0.05 }); M.part = part; return [M, { ...mirrorMesh(M), part }];
   });
   const g = [0, 0, 0]; for (const M of [body, ...limbs]) for (let v = 0; v < M.ao.length; v++) { // birleşme yerinde normal ve oyuk ortak alandan: dikiş görünmez
-    const x = M.pos[v * 3], y = M.pos[v * 3 + 1], z = M.pos[v * 3 + 2], d = S.field(x, y, z), k = ss(M.part ? -0.03 : -0.10, -0.004, d) * ss(0.03, 0.0, d); if (k > 0.01) { grad(S.field, x, y, z, 0.012, g); const n = norm([0, 1, 2].map((i) => lerp(M.nor[v * 3 + i], g[i], k))); M.nor.set(n, v * 3); M.ao[v] = lerp(M.ao[v], Math.max(M.part ? 0.8 : 0.65, occlusion(S.field, x, y, z, n, 0.05)), 0.7); }
+    const x = M.pos[v * 3], y = M.pos[v * 3 + 1], z = M.pos[v * 3 + 2], d = S.field(x, y, z), k = ss(M.part ? -0.05 : -0.10, -0.022, d) * ss(0.03, 0.0, d); if (k > 0.01) { grad(S.field, x, y, z, 0.012, g); const lift = d < -0.001 ? -d * ss(-0.036, -0.024, d) : 0; for (let i = 0; i < 3; i++) M.pos[v * 3 + i] += g[i] * lift; const n = norm([0, 1, 2].map((i) => lerp(M.nor[v * 3 + i], g[i], k))); M.nor.set(n, v * 3); M.ao[v] = lerp(M.ao[v], Math.max(0.8, occlusion(S.field, x, y, z, n, 0.05)), 0.7); }
   }
   return { body, limbs, head };
 }
 /** Kulak ağı (sol), duruş uzayında. */
 export function earMesh(D, cell) {
-  const E = D.head.ear, f = earFrame(E), hs = D.head.hs, w = E.w * 1.5 + 0.1, M = surfaceNets((u, v, n) => earField(E, u, v, n), [-w, -0.36, -0.75, w, E.len + 0.12, 0.8], cell, { ao: 0.14 });
+  const E = D.head.ear, f = earFrame(E), hs = D.head.hs, w = E.w * 1.5 + 0.1, M = surfaceNets((u, v, n) => earField(E, u, v, n, cell), [-w, -0.36, -0.75, w, E.len + 0.12, 0.8], cell, { ao: 0.14 });
   const n = M.ao.length, loc = new Float32Array(n * 3); loc.set(M.pos);
   for (let i = 0; i < n * 3; i += 3) { const [u, v, q] = [M.pos[i], M.pos[i + 1], M.pos[i + 2]], [a, b, c] = [M.nor[i], M.nor[i + 1], M.nor[i + 2]]; for (let k = 0; k < 3; k++) { M.pos[i + k] = (f.o[k] + f.X[k] * u + f.Y[k] * v + f.Z[k] * q) * hs + D.hc[k]; M.nor[i + k] = f.X[k] * a + f.Y[k] * b + f.Z[k] * c; } }
   return { ...M, loc };

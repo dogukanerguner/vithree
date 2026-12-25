@@ -531,13 +531,13 @@ const near = nearest(cmd, Object.keys(HELP));
     const encode = async ({ first, last, to, sound = false, before = 0 }) => {
       const feed = (await tcpFeed) ? createTcpServer() : null;
       if (feed) await new Promise((res, rej) => feed.once('error', rej).listen(0, '127.0.0.1', res));
-      const ff = spawn(
+      const ready = cost.format === 'yuv420p', ff = spawn(
         'ffmpeg',
         [
           '-y', '-loglevel', 'error',
-          '-f', 'rawvideo', '-pix_fmt', cost.format, '-s', `${info.width}x${info.height}`, '-framerate', String(info.fps), '-i', feed ? `tcp://127.0.0.1:${feed.address().port}` : 'pipe:0',
+          '-f', 'rawvideo', '-pix_fmt', cost.format, ...(ready ? ['-color_range', 'tv', '-colorspace', 'bt709'] : []), '-s', `${info.width}x${info.height}`, '-framerate', String(info.fps), '-i', feed ? `tcp://127.0.0.1:${feed.address().port}` : 'pipe:0',
           ...(sound ? ['-i', audioPath] : []),
-          '-vf', 'vflip,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p',
+          ...(ready ? [] : ['-vf', 'vflip,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p']), // yuv420p'yi GPU hazırladı (src/core/readback.js)
           '-c:v', 'libx264', '-preset', opt.preset ?? 'medium', '-crf', String(opt.crf ?? 19), ...(prints ? ['-g', String(Math.round(info.fps * 2))] : []), // --changed: sık anahtar kare, sonraki eklemeler kısa kalsın
           '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-color_range', 'tv',
           ...(sound ? [...audioFilter, '-c:a', 'aac', '-b:a', '256k', '-shortest'] : []),

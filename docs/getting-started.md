@@ -309,6 +309,16 @@ npm run voice my-film -- --only pip-3            # record one line again
 npm run tempo track.mp3                          # BPM and first beat of a track
 ```
 
+`--report` looks for what a listener would hear and names the second it happens at: clipping and true peaks, clicks (a wave that is cut),
+holes in the middle, ringing tones, sibilance, lines that overlap, a voice too far from the film's level, music that pumps between two
+lines, a left or right side that is louder, and music that is cut off instead of fading out. It writes `report.md`, `report.json`,
+the stems and a spectrogram of each to `out/audio-report`.
+
+The same film gives the same samples every time on the same machine: `npm test` renders every music style, effect and a film with speech
+several times and compares hashes. Between machines the last bits can differ: the browser's audio engine uses the vector instructions of
+the processor (FFT, filters, sine tables), and another Chrome or ffmpeg version may compute them in another way. The difference is far
+below what can be heard.
+
 See [Real voices and music](screenplay.md#real-voices-and-music).
 
 ## Rules for `render`

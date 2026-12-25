@@ -10,11 +10,13 @@
 //   stereo         L/R korelasyonu, genişlik (yan/orta), monoya inince kayıp, < 120 Hz'in mono oluşu
 //   sessizlik      -60 dBFS altında 0,4 sn'den uzun boşluklar; son 30 ms'nin düzeyi (birden kesilen kapanış)
 //   replikler      her repliğin düzeyi, altındaki yatağa (müzik + efekt) oranı, başka replikle çakışması
+//   kulak          kesikler, boşluklar, çınlamalar, ıslık, pompalama, sol/sağ dengesi, kesilen kapanış, replik düzeyi (audio-listen.js)
 //   ritim, armoni  vuruşların ızgaraya kilitliliği, vuruş şiddeti, ton ve akor tahmini
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve, basename } from 'node:path';
 import { STEMS, masterWav, renderSound, voiceNotes, withPage } from './audio.js';
+import { LISTEN, balance, busSwing, clicks, holes, pumping, sibilance, tail, whistles } from './audio-listen.js';
 
 // ───────────────────────── Okuma ve temel işlemler ─────────────────────────
 const dB = (x) => (x > 0 ? 20 * Math.log10(x) : -Infinity);
@@ -231,6 +233,8 @@ export function analyze(path, { bpm = null, pre = null, gain = null, rhythmFrom 
   const w = readWav(path), R = { file: path, seconds: r1(w.n / w.sr, 2), ...ebur128(path), ...levels(w), silence: silences(w), spectrum: spectrum(w) };
   if (R.silence.allSilent) return R;
   if (pre && gain != null) R.limiter = limiterWork(readWav(pre), gain);
+  const { k } = power([w], w.sr);
+  R.listen = { clicks: clicks(w), holes: holes(k, R.I ?? -14), whistles: whistles(w, fft), balance: balance(w), tail: tail(k, R.I ?? -14) };
   const rw = rhythmFrom && existsSync(rhythmFrom) ? readWav(rhythmFrom) : w, hw = harmonyFrom && existsSync(harmonyFrom) ? readWav(harmonyFrom) : w;
   R.rhythm = onsets(rw, bpm);
   R.harmony = harmony(hw, bpm);
@@ -298,11 +302,25 @@ export function judge(R) {
   add('L/R correlation', R.corr, R.corr >= BAR.corr, `≥ ${BAR.corr}`);
   add('mono loss dB', R.monoLoss, R.monoLoss >= BAR.monoLoss, `≥ ${BAR.monoLoss}`);
   add('low end L/R correlation', s.lowCorr, s.lowCorr >= BAR.lowCorr, `≥ ${BAR.lowCorr}`);
+  const E = R.listen, spots = (a, f) => (a.length ? `${a.length} (${a.slice(0, 5).map(f).join(', ')}${a.length > 5 ? ', …' : ''})` : 0);
+  if (E) {
+    add('clicks', spots(E.clicks, (c) => `${c.t} s${c.stem ? ` ${c.stem}` : ''}`), !E.clicks.length, '0');
+    add('holes in the middle', spots(E.holes, (h) => `${h.seconds} s at ${h.t} s`), !E.holes.length, `none over ${LISTEN.hole} s`);
+    add('ringing tones', spots(E.whistles, (h) => `${h.hz} Hz for ${h.seconds} s at ${h.t} s`), !E.whistles.length, `none over ${LISTEN.whistle} s`);
+    add('left/right balance dB', E.balance.all, Math.abs(E.balance.all) <= LISTEN.balance, `within ±${LISTEN.balance}`);
+    add(`left/right balance, worst 3 s (at ${E.balance.at} s) dB`, E.balance.worst, Math.abs(E.balance.worst) <= LISTEN.balanceWindow, `within ±${LISTEN.balanceWindow}`);
+    add('level just before the closing fade, LU over the film', E.tail, E.tail <= LISTEN.tail, `≤ ${LISTEN.tail}`);
+    add('sibilance dB', E.sibilance, E.sibilance <= LISTEN.sibilance, `≤ ${LISTEN.sibilance}`);
+    add('music pumping between lines', E.pumping && spots(E.pumping.blips, (b) => `${b.seconds} s at ${b.t} s`), !E.pumping?.blips.length, `no rise under ${LISTEN.pumpGap} s`);
+    add('limiter breathing dB', E.bus, E.bus <= LISTEN.bus, `≤ ${LISTEN.bus}`);
+  }
   add('silent gaps', R.silence.gaps.length, R.silence.gaps.length === 0, '0');
   add('last 30 ms dBFS', R.silence.ending, R.silence.ending <= BAR.ending, `≤ ${BAR.ending}`);
   if (R.lines?.length) {
     const bad = R.lines.filter((l) => l.flags.some((f) => /MASKED|SILENT/.test(f))), low = Math.min(...R.lines.map((l) => l.band ?? 0));
     add('quietest line over the bed (speech band) dB', low, !bad.length, `≥ ${BAR.speechMasked}`);
+    const lv = R.lines.map((l) => l.level).filter((v) => v != null).map((v) => r1(v - R.I)), lo = Math.min(...lv), hi = Math.max(...lv);
+    if (lv.length) { add('quietest line, LU over the film', lo, lo >= LISTEN.voice[0], `≥ ${LISTEN.voice[0]}`); add('loudest line, LU over the film', hi, hi <= LISTEN.voice[1], `≤ ${LISTEN.voice[1]}`); }
     add('overlapping lines', R.lines.filter((l) => l.clash.length).length, !R.lines.some((l) => l.clash.length), '0');
   }
   return out;
@@ -339,6 +357,7 @@ function finish(results, outDir, extra = '') {
     if (R.lines?.length) md += `\n${n}: lines (over bed = loudness over music + effects, dB; speech band = the same between 300 Hz and 4 kHz; under ${BAR.speechMasked} is MASKED, under ${BAR.speechTight} tight)\n\n${lineTable(R)}\n`;
     for (const c of bad) md += `\n✖ ${n}: ${c.name} is ${c.value} (want ${c.want})`;
     for (const v of voiceNotes(R.voices)) md += `\n⚠ ${n}: ${v}`;
+    if (R.listen?.inFile?.length) md += `\n· ${n}: ${R.listen.inFile.length} sharp ticks come from the music file itself (${R.listen.inFile.slice(0, 5).map((c) => `${c.t} s`).join(', ')})`;
     if (bad.length) md += '\n';
   }
   md += `\n${LEGEND}\n${extra}`;
@@ -346,6 +365,12 @@ function finish(results, outDir, extra = '') {
   writeFileSync(resolve(outDir, 'report.json'), JSON.stringify(results, null, 2));
   console.log(`${md}\nDetails, wavs and spectrograms: ${outDir}`);
   return names.every((n) => results[n].checks.every((c) => c.ok));
+}
+
+/** Yalın müzikte olmayan müzik kesikleri plak çıtırtısıdır (lofi): bilerek konmuştur, bulgu sayılmaz. Limitleyicinin gecikmesi ~5 ms. */
+function dropCrackle(E, bare, gain) {
+  const real = clicks(bare, { gain });
+  E.clicks = E.clicks.filter((c) => (c.stem && c.stem !== 'music') || real.some((x) => Math.abs(x.t - c.t) < 0.008));
 }
 
 /** Kompozisyonlar: miks ve üç kanal tek tarayıcı oturumunda render edilir, ölçülür. Hepsi geçerse true. */
@@ -359,15 +384,28 @@ export async function reportCompositions(ids, { root, outDir, opt = {} }) {
       writeFileSync(p(id, '.engine'), mix.wav);
       const gain = masterWav(mix.wav, p(id, ''), opt), scale = {};
       for (const s of STEMS) { const r = await renderSound(page, id, s); writeFileSync(p(id, `.${s}`), r.wav); scale[s] = r.scale; }
+      const free = await renderSound(page, id, 'music', { bare: true });
+      writeFileSync(p(id, '.music-bare'), free.wav);
       const R = analyze(p(id, ''), { bpm: mix.bpm, pre: p(id, '.engine'), gain, rhythmFrom: p(id, '.music'), harmonyFrom: p(id, '.music') });
       R.engine = mix.mastering; R.voices = mix.voices;
       R.stems = {};
       const st = Object.fromEntries(STEMS.map((s) => [s, { ...readWav(p(id, `.${s}`)), scale: scale[s] }]));
       for (const s of STEMS) { const lv = levels(st[s]), up = -dB(scale[s]); R.stems[s] = { loudness: r1((ebur128(p(id, `.${s}`)).I ?? -70) + up), peak: r1(lv.peak + up, 2), corr: lv.corr }; spectrogram(p(id, `.${s}`), resolve(outDir, `${id}.${s}.png`)); }
+      const sr = st.music.sr, all = power(STEMS.map((s) => st[s]), sr), fin = power([readWav(p(id, ''))], sr), sum = (a) => a.reduce((x, y) => x + y, 0), up = dBp(sum(fin.k) / (sum(all.k) || 1e-30));
+      // Kesiğin hangi kanaldan geldiği: aynı anda o kanalda da sıçrama varsa adı yazılır.
+      const own = STEMS.map((s) => [s, clicks(st[s], { gain: Math.pow(10, up / 20) / scale[s] })]);
+      if (R.listen) {
+        for (const c of R.listen.clicks) c.stem = own.map(([s, a]) => [s, a.find((x) => Math.abs(x.t - c.t) < 0.006)?.score ?? 0]).sort((a, b) => b[1] - a[1]).filter((x) => x[1])[0]?.[0] ?? null;
+        dropCrackle(R.listen, readWav(p(id, '.music-bare')), Math.pow(10, up / 20) / free.scale);
+        if (mix.musicFile) { R.listen.inFile = R.listen.clicks.filter((c) => c.stem === 'music'); R.listen.clicks = R.listen.clicks.filter((c) => c.stem !== 'music'); } // hazır parçanın kendi vuruşu
+        R.listen.stemClicks = Object.fromEntries(own.filter(([, a]) => a.length));
+        if (mix.built) R.listen.bus = busSwing(fin.k, all.k); // koddan kurulan ses kanalları kullanmayabilir: o zaman karşılaştıracak toplam yoktur
+      }
       if (mix.lines.length) {
-        const sr = st.voice.sr, voice = power([st.voice], sr), bed = power([st.music, st.sfx], sr), all = power([st.music, st.voice, st.sfx], sr), fin = power([readWav(p(id, ''))], sr);
-        const sum = (a) => a.reduce((x, y) => x + y, 0);
-        R.lines = measureLines(mix.lines, voice, bed, dBp(sum(fin.k) / (sum(all.k) || 1e-30)));
+        const voice = power([st.voice], sr), music = power([st.music], sr).k;
+        R.lines = measureLines(mix.lines, voice, power([st.music, st.sfx], sr), up);
+        R.listen.sibilance = sibilance(st.voice, mix.lines, fft);
+        if (sum(music) > 0) R.listen.pumping = pumping(music, power([{ ...readWav(p(id, '.music-bare')), scale: free.scale }], sr).k);
       }
       spectrogram(p(id, ''), resolve(outDir, `${id}.png`));
       R.checks = judge(R);
@@ -386,7 +424,7 @@ export function reportFiles(files, { outDir, opt = {} }) {
 }
 
 // Tek başına bir tarz ya da efekt. Dönen: 16 bit wav. Miks, renderer'la aynı zincirden geçer.
-const renderSnippet = async (page, kind, name, seconds, stem, bpm) => Buffer.from(await page.evaluate(async (kind, name, seconds, stem, bpm) => {
+const renderSnippet = async (page, kind, name, seconds, stem, bpm, bare = false) => Buffer.from(await page.evaluate(async (kind, name, seconds, stem, bpm, bare) => {
   const { renderAudio, encodeWav } = await import('/src/core/audio.js');
   const { createBand, autoScore } = await import('/src/kit/sound.js');
   const comp = { fps: 30, durationInFrames: Math.round(seconds * 30), bpm, audio(ctx) {
@@ -395,11 +433,11 @@ const renderSnippet = async (page, kind, name, seconds, stem, bpm) => Buffer.fro
     const f = band.sfx[name];
     for (let i = 0; i < 3; i++) { const t = 0.1 + i * (seconds / 3); if (name === 'whoosh') f(t, t + 0.6); else if (name === 'slide') f(t, t + 0.6, 520, 260); else f(t); }
   } };
-  const { buffer } = await renderAudio(comp, stem ? { stem, raw: true } : {});
+  const { buffer } = await renderAudio(comp, stem ? { stem, raw: true, bare } : {});
   const bytes = new Uint8Array(encodeWav(buffer)); let bin = '';
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
   return btoa(bin);
-}, kind, name, seconds, stem, bpm), 'base64');
+}, kind, name, seconds, stem, bpm, bare), 'base64');
 
 /** Müzik tarzları tek başına. */
 export async function reportStyles(names, { root, outDir, opt = {} }) {
@@ -414,6 +452,7 @@ export async function reportStyles(names, { root, outDir, opt = {} }) {
       writeFileSync(p('.music'), await renderSnippet(page, 'style', name, seconds, 'music', bpm));
       const R = analyze(p(''), { bpm, pre: p('.engine'), gain, rhythmFrom: p('.music'), harmonyFrom: p('.music') });
       R.stems = { music: { loudness: ebur128(p('.music')).I } };
+      if (R.listen.clicks.length) { writeFileSync(p('.music-bare'), await renderSnippet(page, 'style', name, seconds, 'music', bpm, true)); for (const c of R.listen.clicks) c.stem = 'music'; dropCrackle(R.listen, readWav(p('.music-bare')), Math.pow(10, (R.I - R.stems.music.loudness) / 20)); }
       spectrogram(p(''), resolve(outDir, `style-${name}.png`));
       R.checks = judge(R);
       results[name] = R;

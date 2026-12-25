@@ -15,7 +15,8 @@ export function buildMusic(ctx, { bpm }) {
   const limiter = ctx.createDynamicsCompressor();
   limiter.threshold.value = -9; limiter.ratio.value = 6; limiter.attack.value = 0.003; limiter.release.value = 0.12; limiter.knee.value = 6;
   limiter.connect(ctx.destination);
-  const master = G(0.85, limiter);
+  const rumble = ctx.createBiquadFilter(); rumble.type = 'highpass'; rumble.frequency.value = 25; rumble.connect(limiter); // duyulmayan en alt ve DC kayması atılır: sınırlayıcının başına boşuna yük olmasın
+  const master = G(0.85, rumble);
   const drums = G(1, master);
   const duck = G(1, master); // kick'e göre "pompalanan" müzik yolu
   const music = G(1, duck);

@@ -101,13 +101,15 @@ function orderedMixing(ctx) {
 
 /**
  * Kompozisyonun sesini render eder. stem: 'music' | 'voice' | 'sfx' → yalnızca o kanal (createBand'in kanalları; ölçüm
- * içindir). raw: tepe normalizasyonu yapılmaz.
+ * içindir). raw: tepe normalizasyonu yapılmaz. bare: ölçüm için müziğin yalın hâli; söz altında kısılmaz,
+ * lofi'nin plak çıtırtısı yoktur (kısılmanın eğrisi iki hâlin oranıdır; çıtırtı da kesik sanılmaz).
  */
-export async function renderAudio(comp, { stem = null, raw = false } = {}) {
+export async function renderAudio(comp, { stem = null, raw = false, bare = false } = {}) {
   const duration = comp.durationInFrames / comp.fps;
   const ctx = new OfflineAudioContext(2, Math.ceil(duration * SAMPLE_RATE), SAMPLE_RATE);
   orderedMixing(ctx);
   if (stem) ctx.vithreeStem = stem;
+  if (bare) ctx.vithreeBare = true;
   // Otomatik müzik (kit: autoScore) audio() bittikten sonra yazılır: replikler ve efektler o zaman bellidir, müzik
   // onlara göre düzenlenir. vithreeCues: müziğin vurgulayacağı anlar (sn) — kompozisyonun `cues` alanı, yoksa
   // reklamın sahne başlangıçları ya da senaryonun sahne geçişleri.
@@ -136,7 +138,7 @@ export async function renderAudio(comp, { stem = null, raw = false } = {}) {
   fadeEnd(buffer, 0.3); // yankı kuyruğu filmin son karesinde birden kesilmesin
   const mastering = raw ? null : master(buffer, comp.crest ?? 12.5);
   if (!raw) normalize(buffer, comp.peak ?? 0.89);
-  return { buffer, mastering, lines: compositionLines(comp, clips), ...analysis };
+  return { buffer, mastering, lines: compositionLines(comp, clips), files: ctx.vithreeFiles ?? [], ...analysis };
 }
 
 // ───────────────────────── Yükseklik ve son sınırlama ─────────────────────────
@@ -406,8 +408,8 @@ async function playClips(ctx, list, info) {
     const start = c.at ?? 0, buffer = buffers[i], off = c.offset ?? 0, own = c.duration ?? (c.loop ? Infinity : buffer.duration - off), end = Math.min(info.duration, start + own);
     if (end > start) clips.push({ role: c.role, id: c.id ?? `audio-${i + 1}`, text: c.text ?? c.file.split('/').pop().split('?')[0], start, end, cut: start + own > info.duration + 0.01, spec: c, buffer, off });
   }
-  // Söz varken müzik kısılır; birbirine yakın sözler tek aralıktır.
-  const said = []; for (const c of clips.filter((x) => x.role === 'voice').sort((a, b) => a.start - b.start)) { const l = said.at(-1); if (l && c.start - l[1] < 0.9) l[1] = Math.max(l[1], c.end); else said.push([c.start, c.end]); }
+  // Söz varken müzik kısılır; birbirine 1,6 sn'den yakın sözler tek aralıktır (bkz. kit/sound.js: duckMusic).
+  const said = []; for (const c of clips.filter((x) => x.role === 'voice').sort((a, b) => a.start - b.start)) { const l = said.at(-1); if (l && c.start - l[1] < 1.6) l[1] = Math.max(l[1], c.end); else said.push([c.start, c.end]); }
   for (const { role, start, end, cut, spec, buffer, off } of clips) {
     const s = ctx.createBufferSource(), g = ctx.createGain(), v = spec.gain ?? 1, len = end - start;
     let a = spec.fadeIn ?? 0, b = spec.fadeOut ?? (cut || spec.duration != null ? 0.3 : 0); // filmin sonunda kesilen parça tık sesi bırakmasın
@@ -417,7 +419,7 @@ async function playClips(ctx, list, info) {
     if (b) { g.gain.setValueAtTime(v, end - b); g.gain.linearRampToValueAtTime(0, end); }
     s.connect(g);
     const duck = spec.duck ?? 0.35;
-    if (role === 'music' && said.length && duck < 1) { const d = ctx.createGain(); for (const [p, q] of said) { d.gain.setTargetAtTime(duck, Math.max(0, p - 0.3), 0.09); d.gain.setTargetAtTime(1, q + 0.05, 0.22); } g.connect(d).connect(bus.music); } else g.connect(bus[role]);
+    if (role === 'music' && said.length && duck < 1 && !ctx.vithreeBare) { const d = ctx.createGain(); for (const [p, q] of said) { d.gain.setTargetAtTime(duck, Math.max(0, p - 0.3), 0.09); d.gain.setTargetAtTime(1, q + 0.05, 0.22); } g.connect(d).connect(bus.music); } else g.connect(bus[role]);
     s.start(start, off); s.stop(end);
   }
   return clips;
@@ -447,6 +449,7 @@ export function encodeWav(buffer) {
 
 /** Bir ses dosyasını (mp3, wav, m4a…) AudioBuffer olarak yükler. audio(ctx) içinde kullanılır. */
 export async function loadAudio(ctx, url) {
+  (ctx.vithreeFiles ??= []).push(url); // rapor: bu ses hangi dosyalardan geliyor
   const res = await fetch(url);
   if (!res.ok) throw new Error(`Could not load audio file: ${url} (${res.status})`);
   return ctx.decodeAudioData(await res.arrayBuffer());

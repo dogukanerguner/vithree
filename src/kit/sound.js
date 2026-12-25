@@ -101,15 +101,18 @@ export function createBand(ctx, { seed = 404, reverb: wet = 0.4 } = {}) {
   const rev = hall(even);             // müziğin salonu: müzikle birlikte kısılır
   const fxWet = hall(sfxBus);          // efektlerin salonu
   voice.connect(G(0.1, hall(stem('voice', master))));
-  // Gecikme (tempo bilinince kurulur: bkz. setTempo): sol noktalı sekizlik, sağ dörtlük, çapraz geri besleme.
+  // Gecikme (tempo bilinince kurulur: bkz. setTempo): sol noktalı sekizlik, sağ dörtlük, çapraz yankılar.
+  // Geri besleme döngüsü yoktur; yankılar art arda dizilmiş gecikmelerdir. Döngüde WebAudio düğümleri bağlanma sırasıyla değil bellek
+  // adresine göre çeker: hangisi önce çekilirse döngü 128 örnek kayar, aynı film iki render'da iki başka ses verirdi (fark 0,017'ye kadar).
   const delayIn = G(1); let delayBuilt = false;
   const setTempo = (beat) => {
     if (delayBuilt) return; delayBuilt = true;
-    const dl = ctx.createDelay(2), dr = ctx.createDelay(2), fb = 0.32;
-    dl.delayTime.value = beat * 0.75; dr.delayTime.value = beat;
-    const tone2 = filt('bandpass', 1500, 0.5);
-    delayIn.connect(tone2); tone2.connect(dl); dl.connect(G(fb, dr)); dr.connect(G(fb, dl));
-    dl.connect(pan(-0.6, music)); dr.connect(pan(0.6, music)); dl.connect(G(0.3, rev));
+    const fb = 0.32, left = G(1, pan(-0.6, music)), right = G(1, pan(0.6, music)), tone2 = filt('bandpass', 1500, 0.5);
+    left.connect(G(0.3, rev)); delayIn.connect(tone2);
+    for (let n = 0, from = tone2; n < 8; n++) { // sekizinci yankı -72 dB'dedir
+      const d = ctx.createDelay(2); d.delayTime.value = beat * (n % 2 ? 1 : 0.75);
+      from.connect(d); d.connect(n % 2 ? right : left); d.connect(from = G(fb));
+    }
   };
 
   const osc = (type, f, t, dur, detune = 0) => { const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; o.detune.value = detune; o.start(t); o.stop(t + dur); return o; };
@@ -157,10 +160,12 @@ export function createBand(ctx, { seed = 404, reverb: wet = 0.4 } = {}) {
   };
 
   // Ped ve yaylılar: her nota için sola ve sağa açılmış, hafif akortsuz testere dalgaları; süzgeç yavaşça nefes alır.
-  const ens = (dest, t, notes, dur, level, bright, { attack = Math.min(0.6, dur * 0.3), release = 0.6, vib = 0, det = 10, send = 0.7, octave = 0 } = {}) => {
+  const ens = (dest, t, notes, dur, level, bright, { attack = Math.min(0.6, dur * 0.3), release = 0.6, vib = 0, det = 10, send = 0.7, octave = 0, ring = false } = {}) => {
     const g = G(0), end = t + dur;
     g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(level, t + attack);
-    g.gain.setValueAtTime(level, Math.max(end - 0.3, t + attack + 0.01)); g.gain.linearRampToValueAtTime(0.0001, end + release);
+    g.gain.setValueAtTime(level, Math.max(end - 0.3, t + attack + 0.01));
+    if (ring) g.gain.exponentialRampToValueAtTime(level * 0.07, end + release - 0.15); // ring: bırakılan tel gibi üstel söner; son 0,15 sn'de sıfıra iner (osilatör duyulur düzeyde durmaz)
+    g.gain.linearRampToValueAtTime(0.0001, end + release);
     const lfo = vib ? osc('sine', 5.3, t, dur + release + 0.1) : null, lg = vib ? G(0) : null;
     if (vib) { lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(vib, t + Math.min(0.5, dur * 0.5)); lfo.connect(lg); }
     for (const side of [-1, 1]) {
@@ -282,17 +287,17 @@ export function createBand(ctx, { seed = 404, reverb: wet = 0.4 } = {}) {
       const g = G(0, bassIn); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.24 * vel, t + 0.006); g.gain.exponentialRampToValueAtTime(0.075 * vel, t + dur); g.gain.linearRampToValueAtTime(0.0001, t + dur + 0.025);
       osc('sawtooth', hz(m), t, dur + 0.05).connect(f); osc('sine', hz(m), t, dur + 0.05).connect(G(0.55, g)); f.connect(g);
     },
-    /** Alt bas: sinüs ve çok az ikinci armonik. glide (yarım ses) verilirse nota oradan kayarak gelir. */
-    sub(t, m, dur, vel = 1, glide = 0) {
-      const g = G(0, bassIn), o = osc('sine', hz(m), t, dur + 0.12);
+    /** Alt bas: sinüs ve çok az ikinci armonik. glide (yarım ses) verilirse nota oradan kayarak gelir; release: sönme süresi (sn). */
+    sub(t, m, dur, vel = 1, glide = 0, release = 0.06) {
+      const g = G(0, bassIn), len = dur + release + 0.06, o = osc('sine', hz(m), t, len);
       if (glide) { o.frequency.setValueAtTime(hz(m + glide), t); o.frequency.exponentialRampToValueAtTime(hz(m), t + 0.07); }
-      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.1 * vel, t + 0.012); g.gain.setValueAtTime(0.1 * vel, t + Math.max(0.02, dur - 0.03)); g.gain.linearRampToValueAtTime(0.0001, t + dur + 0.06);
-      o.connect(g); osc('triangle', hz(m) * 2, t, dur + 0.12).connect(G(0.18, g));
+      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.1 * vel, t + 0.012); g.gain.setValueAtTime(0.1 * vel, t + Math.max(0.02, dur - 0.03)); g.gain.linearRampToValueAtTime(0.0001, t + dur + release);
+      o.connect(g); osc('triangle', hz(m) * 2, t, len).connect(G(0.18, g));
     },
     /** Ped: notes'taki her nota için geniş, akortsuz testereler. level nota başına düzey, bright süzgecin açıklığı (Hz). */
     pad(t, notes, dur, level = 0.045, bright = 1600, opts) { ens(sc, t, notes, dur, level * 0.62, bright, opts); },
     /** Yaylı grubu: vibratolu, yavaş girişli ped. */
-    strings(t, notes, dur, level = 0.04, bright = 1800) { ens(music, t, notes, dur, level * 0.62, bright, { attack: Math.min(0.35, dur * 0.4), vib: 7, det: 7, send: 0.6 }); },
+    strings(t, notes, dur, level = 0.04, bright = 1800, opts) { ens(music, t, notes, dur, level * 0.62, bright, { attack: Math.min(0.35, dur * 0.4), vib: 7, det: 7, send: 0.6, ...opts }); },
     // ── Davullar ──
     /** Kick: perdesi düşen gövde + kısa tık. tone: 'punch' | 'soft' | 'deep'. Bas ve pedleri de bir an çökertir (band.pump derinliği). */
     kick(t, vel = 1, tone = 'punch') {
@@ -440,16 +445,16 @@ export function createBand(ctx, { seed = 404, reverb: wet = 0.4 } = {}) {
     },
     /**
      * Verilen aralıklarda (sn) müziği kısar: diyalog öne çıksın. to: müziğin replik altında kaldığı düzey (1 = dokunma).
-     * Birbirine 0,9 sn'den yakın replikler tek aralık sayılır (müzik replik aralarında inip çıkmaz). Müzik `to`
+     * Birbirine 1,6 sn'den yakın replikler tek aralık sayılır: arada bir saniyeden kısa süren yükseliş pompalama gibi duyulur. Müzik `to`
      * düzeyine iner; konuşma bandı (1–3 kHz) bunun üstüne yarısı kadar daha çekilir. Otomatik müzik de bu aralıklarda ezgiyi susturur.
      * Aralığın üçüncü öğesi konuşanın sesidir ({ pitch, formant }, bkz. speech): kalın sesin sözü taşıyan üst sesleri zayıftır ve daha
      * alçakta durur; o konuşurken müzik biraz daha iner, çukur derinleşir ve o banda kayar. Sesi bilinmeyen (kayıtlı) replik ortadadır.
      */
     duckMusic(ranges, to = 0.5) {
       const merged = [];
-      for (const [a, b, v] of [...ranges].sort((x, y) => x[0] - y[0])) { const last = merged[merged.length - 1], deep = v?.pitch ? clamp((330 - v.pitch) / 200, 0, 1) : 0.3; if (last && a - last[1] < 0.9) { last[1] = Math.max(last[1], b); last[2] = Math.max(last[2], deep); } else merged.push([a, b, deep]); }
+      for (const [a, b, v] of [...ranges].sort((x, y) => x[0] - y[0])) { const last = merged[merged.length - 1], deep = v?.pitch ? clamp((330 - v.pitch) / 200, 0, 1) : 0.3; if (last && a - last[1] < 1.6) { last[1] = Math.max(last[1], b); last[2] = Math.max(last[2], deep); } else merged.push([a, b, deep]); }
       band.speech.push(...merged);
-      if (to >= 1) return;
+      if (to >= 1 || ctx.vithreeBare) return;
       const depth = 20 * Math.log10(Math.max(0.02, to));
       for (const [a, b, deep] of merged) {
         const t0 = Math.max(0, a - 0.3);
@@ -465,6 +470,7 @@ export function createBand(ctx, { seed = 404, reverb: wet = 0.4 } = {}) {
     color(t, lp = 20000, wobble = 0, gain = 1, [low = 0, high = 0] = [], db = 0) { wobbles = wobble; const lv = Math.pow(10, db / 20); const t0 = Math.max(0, t - 0.05); eqLow.gain.setTargetAtTime(low, t0, 0.05); eqHigh.gain.setTargetAtTime(high, t0, 0.05); tone.frequency.setTargetAtTime(lp, t0, 0.08); wow.gain.setTargetAtTime(wobble, t0, 0.2); if (t0 === 0) even.gain.setValueAtTime(lv, 0); else even.gain.setTargetAtTime(lv, t0, 0.05); if (t0 === 0) trim.gain.setValueAtTime(gain, 0); else trim.gain.setTargetAtTime(gain, t0, 0.05); },
     /** Plak cızırtısı: seyrek çıtırtılar ve hafif bir hışırtı. */
     vinyl(t0, t1, level = 0.05) {
+      if (ctx.vithreeBare) return;
       const buf = ctx.createBuffer(2, sr * 4, sr), r = mulberry32(seed + 99);
       for (let c = 0; c < 2; c++) { const d = buf.getChannelData(c); let lp = 0; for (let i = 0; i < d.length; i++) { lp += ((r() * 2 - 1) - lp) * 0.25; d[i] += lp * 0.12; if (r() < 9 / sr) { const a = Math.pow(r(), 3) * (r() < 0.5 ? -1 : 1); for (let k = 0; k < 6 && i + k < d.length; k++) d[i + k] += a * Math.exp(-k * 0.9); } } }
       const s = ctx.createBufferSource(), g = G(0, music); s.buffer = buf; s.loop = true;
@@ -790,15 +796,16 @@ function compose(band, { style = 'playful', bpm = 112, duration, sections = null
   const closing = styleAt(bars);
   const finale = () => {
     const S = STYLES[closing], ch = parseChord(S.end), vo = voicing(ch, prevVo), hold = Math.max(0.8, duration - end - 0.6), root = inRange(ch.bass, 36);
+    const held = hold * 0.55, fade = { release: Math.max(0.6, duration - end - held - 0.05), ring: true }; // kapanış akoru filmin sonuna dek yavaşça söner: son karede kesilmez
     band.pump = 0; plan.chords.push(S.end);
     if (lastNote != null && sing[closing]) { // ezgi de çözülür: son notaya en yakın kök ya da üçlü
       const m = [ch.pcs[0], ch.pcs[1]].flatMap((pc) => [inRange(pc, lastNote - 6), inRange(pc, lastNote - 6) - 12]).reduce((a, b) => (Math.abs(b - lastNote) < Math.abs(a - lastNote) ? b : a));
       sing[closing](end, m, Math.min(hold, 1.4), 0.8, false);
       plan.melody.push({ bar: bars, pos: 0, m, chord: ch.sym, tone: true, inScale: true });
     }
-    if (closing === 'sad' || closing === 'tense' || closing === 'cinematic') band.strings(end, [root + 12, ...vo], hold, 0.04, closing === 'cinematic' ? 2000 : 1100);
-    else band.pad(end, [root + 12, ...vo], hold, 0.05, closing === 'lofi' ? 1400 : 2400);
-    band.sub(end, root, Math.min(hold, 1.6), 0.45);
+    if (closing === 'sad' || closing === 'tense' || closing === 'cinematic') band.strings(end, [root + 12, ...vo], held, 0.04, closing === 'cinematic' ? 2000 : 1100, fade);
+    else band.pad(end, [root + 12, ...vo], held, 0.05, closing === 'lofi' ? 1400 : 2400, fade);
+    band.sub(end, root, Math.min(held, 0.9), 0.45, 0, 0.6);
     if (closing === 'cinematic' || closing === 'tense') { band.boom(end, 1); if (closing === 'cinematic') { band.crash(end, 0.7); vo.forEach((m) => band.horn(end, m, hold * 0.8, 0.7)); } }
     else if (closing === 'upbeat' || closing === 'electronic') { band.kick(end, 1); band.crash(end, 0.7); vo.forEach((m, i) => band.pluck(end + i * 0.012, m + 12, 0.6)); }
     else if (closing === 'lofi' || closing === 'sad' || closing === 'corporate') { vo.forEach((m, i) => band.keys(end + i * 0.035, m, hold, 0.5)); if (closing === 'corporate') { band.kick(end, 0.7, 'soft'); band.crash(end, 0.4); } }

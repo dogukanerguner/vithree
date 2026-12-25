@@ -2103,7 +2103,7 @@
             "adult",
             "elder"
           ],
-          "description": "kind: person — sets height, proportions and face (default adult)."
+          "description": "kind: person — sets height, proportions and face (default adult); a real-style animal: child or teen is a young one."
         },
         "sex": {
           "enum": [
@@ -2697,7 +2697,7 @@
             "toon",
             "real"
           ],
-          "description": "kind: dog, cat, animal — how it is drawn. \"real\": sculpted, with fur, like an animated feature; \"toon\": the cartoon kind. Default: \"real\" when the film has a person and a realistic world (forest, lake), else \"toon\"."
+          "description": "kind: dog, cat, animal and the props — how it is drawn. \"real\": sculpted, with fur or real materials, like an animated feature; \"toon\": the cartoon kind. Default: \"real\" when the film has a person and a realistic world (forest, lake), else \"toon\"."
         },
         "breed": {
           "enum": [

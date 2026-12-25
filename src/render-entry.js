@@ -173,7 +173,7 @@ window.__vithree = {
     return { T: probe.timeline(), subs: await probe.subtitles() };
   },
   lintFrame: (frame, subjects) => probe.frame(frame, { subjects }),
-  /** Sesin özeti (50 ms'lik dilimlerin gücü ve örnekten örneğe değişimi): `--changed` yalnız sesin değiştiğini de görsün. Tam eşitlik aranmaz: ses, yüklemeden yüklemeye son basamakta oynar. */
+  /** Sesin özeti (50 ms'lik dilimlerin gücü ve örnekten örneğe değişimi): `--changed` yalnız sesin değiştiğini de görsün. Ses aynı makinede bit bit aynıdır; yuvarlanması, eski özetlerle ve başka bir Chrome sürümüyle de karşılaştırılabilsin diyedir. */
   audioPrint() {
     const b = inst.audio?.buffer, out = [];
     if (!b) return null;

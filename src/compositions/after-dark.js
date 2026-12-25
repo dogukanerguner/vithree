@@ -32,7 +32,7 @@ export default defineComposition({
     const rg = ctx.createGain(); rg.gain.setValueAtTime(0, 0); rg.gain.linearRampToValueAtTime(0.07, 1.5); rg.gain.setValueAtTime(0.07, CUT_IN - 0.05);
     rg.gain.linearRampToValueAtTime(0.16, CUT_IN + 0.05); rg.gain.setValueAtTime(0.16, CUT_OUT - 0.05); rg.gain.linearRampToValueAtTime(0.07, CUT_OUT + 0.05);   // sokakta yağmur yakın
     rg.gain.setValueAtTime(0.07, SECONDS - 1.5); rg.gain.linearRampToValueAtTime(0, SECONDS);
-    noise(0, SECONDS).connect(filt('highpass', 900)).connect(filt('lowpass', 7000)).connect(rg).connect(out);
+    noise(0, SECONDS).connect(filt('highpass', 900)).connect(filt('lowpass', 2600, 0.5)).connect(rg).connect(out);
     for (const [t, level] of [[STRIKE_1 + 0.5, 0.55], [STRIKE_2 + 1.3, 0.32]]) {
       const g = ctx.createGain(), lp = filt('lowpass', 420, 0.5);
       g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(level, t + 0.06); g.gain.exponentialRampToValueAtTime(level * 0.35, t + 0.7); g.gain.exponentialRampToValueAtTime(0.001, t + 4.5);

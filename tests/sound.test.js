@@ -10,6 +10,7 @@ import { collectLines, resolveVoices, similarity } from '../src/kit/voicelines.j
 import { musicCues, sfxCues } from '../src/kit/soundcues.js';
 import { recorded, shiftVoice, speech } from '../src/core/voice.js';
 import { importVoices, voice } from '../cli/voice.js';
+import { balance, clicks, holes, pumping, tail } from '../cli/audio-listen.js';
 
 const STYLES = ['playful', 'gentle', 'tense'];
 const script = (...lines) => [lines.map(([who, text]) => ({ [who]: ['say', text] }))];
@@ -120,4 +121,30 @@ test('içe alma: wav klasörü → banka; sessizlik kırpılır, düzeyler eşit
     await voice({ root, id: 'demo', opt: { list: true }, readScreenplay: three });
     assert.ok(said.some((s) => /pip-1 .*text changed/.test(s)) && said.some((s) => /3 lines, 2 recorded/.test(s)), said.join('\n'));
   } finally { console.log = log; rmSync(root, { recursive: true, force: true }); }
+});
+
+// ───────────────────────── Dinleme (cli/audio-listen.js): kusur bulunur, temiz ses suçlanmaz ─────────────────────────
+const track = (f, secs = 3, sr = 48000) => { const n = secs * sr, L = Float32Array.from({ length: n }, (_, i) => f(i / sr, i)); return { L, R: L.slice(), n, sr }; };
+const tone = (t) => 0.3 * Math.sin(2 * Math.PI * 220 * t) + 0.1 * Math.sin(2 * Math.PI * 1330 * t);
+
+test('dinleme: kesilen dalga tık sayılır; temiz ton, gürültülü vuruş ve testere dişi sayılmaz', () => {
+  const cut = clicks(track((t) => (t < 1.2345 ? tone(t) : 0)));
+  assert.equal(cut.length, 1);
+  assert.ok(Math.abs(cut[0].t - 1.2345) < 0.001);
+  assert.deepEqual(clicks(track(tone)), []);
+  let s = 7; const rnd = () => ((s = (s * 16807) % 2147483647) / 1073741823.5) - 1;
+  assert.deepEqual(clicks(track((t) => (t % 0.5 < 0.2 && t > 0.4 ? 0.4 * rnd() * Math.min(1, (t % 0.5) / 0.001) * Math.exp(-(t % 0.5) * 20) : 0))), []);
+  assert.deepEqual(clicks(track((t) => 0.3 * (2 * ((t * 55) % 1) - 1))), []);
+});
+
+test('dinleme: ortadaki boşluk, sol/sağ farkı, kesilen kapanış ve pompalama', () => {
+  const k = (f, secs = 10) => Float64Array.from({ length: secs * 50 }, (_, i) => f(i / 50)), loud = 10 ** ((-14 + 0.691) / 10);
+  assert.deepEqual(holes(k((t) => (t > 4 && t < 7 ? 1e-9 : loud)), -14).length, 1);
+  assert.deepEqual(holes(k((t) => (t < 1 || t > 9 ? 1e-9 : loud)), -14), []); // baş ve son boşluk değildir
+  const half = track(tone); half.R = half.R.map((v) => v / 2);
+  assert.ok(Math.abs(balance(half).all - 6) < 0.1);
+  assert.ok(tail(k(() => loud), -14) > -1 && tail(k((t) => (t > 9 ? loud / 1000 : loud)), -14) < -20);
+  const duck = (t, a, b) => (t > a && t < b ? 0.1 : 1), free = k(() => loud);
+  assert.equal(pumping(k((t) => loud * duck(t, 2, 4) * duck(t, 4.6, 6)), free).blips.length, 1); // 0,6 sn'lik yükseliş
+  assert.equal(pumping(k((t) => loud * duck(t, 2, 4) * duck(t, 7, 8)), free).blips.length, 0);
 });

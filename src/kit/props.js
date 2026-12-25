@@ -5,14 +5,17 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { toon, outline } from 'vithree';
 import { createPattern } from './patterns.js';
+import { buildRealProp } from './props-real.js';
 
 export const PROP_KINDS = ['ball', 'gift', 'balloon', 'umbrella', 'sign', 'apple', 'carrot', 'bone', 'fish', 'cake', 'cup'];
 /** Yenebilen eşyalar: `eat` bunlardan ısırık alır. */
 export const FOOD_KINDS = ['apple', 'carrot', 'bone', 'fish', 'cake', 'cup'];
 const FOOD_COLORS = { apple: ['#e5383b', '#6ddc7a'], carrot: ['#ff8a3d', '#58b368'], bone: ['#f6f2ea', '#e3dccd'], fish: ['#5fb7e5', '#ffd23f'], cake: ['#ff9ec2', '#d8d2e6'], cup: ['#6f8cff', '#ff5d73'] };
 
-export function createProp({ kind = 'ball', color, accent, pattern, scale = 1, aspect = 16 / 9, text = '', ink } = {}) {
+export function createProp({ kind = 'ball', color, accent, pattern, scale = 1, aspect = 16 / 9, text = '', ink, style } = {}) {
+  if (style != null && style !== 'toon' && style !== 'real') throw new Error(`Unknown prop style "${style}" (known: toon, real)`);
   if (!PROP_KINDS.includes(kind)) throw new Error(`Unknown prop kind "${kind}" (known: ${PROP_KINDS.join(', ')})`);
+  const given = { color, accent, text, ink }; // yazılmamış renk gerçekçi eşyada malzemenin kendi rengidir
   color ??= FOOD_COLORS[kind]?.[0] ?? '#ff5d73'; accent ??= FOOD_COLORS[kind]?.[1] ?? '#ffd23f';
   const root = new THREE.Group(), body = new THREE.Group();
   root.add(body);
@@ -29,7 +32,10 @@ export function createProp({ kind = 'ball', color, accent, pattern, scale = 1, a
   // size: taşıyana sığdırmak için genişlik; grip: ağızda taşınırken tutulan noktanın (ortanın) yüksekliği.
   let height = 0.6, spinner = null, size = 0.6, grip = 0.3, bite = null;
   const cream = '#fff3d6';
-  if (kind === 'ball') {
+  if (style === 'real') { // insanın yanında: gerçek malzemeler (props-real.js); film.js bunu hayvanlarla aynı kurala göre seçer
+    const R = buildRealProp(kind, given, body, skin && ((rx, ry) => skin(rx, ry).map));
+    height = R.height; size = R.size; grip = R.grip; spinner = R.spinner ?? null; bite = R.bite ?? null;
+  } else if (kind === 'ball') {
     spinner = new THREE.Group();
     spinner.position.y = 0.3;
     body.add(spinner);
@@ -147,7 +153,7 @@ export function createProp({ kind = 'ball', color, accent, pattern, scale = 1, a
     add(new THREE.CylinderGeometry(0.008, 0.008, 0.68, 5), toon('#fff6e0'), 0, 0.34, 0).userData.noOutline = true;
     height = 1.6; size = 0.72; grip = 0;
   }
-  outline(root, { aspect });
+  if (style !== 'real') outline(root, { aspect });
   bite?.(0);
   return {
     root, kind, isProp: true, height: height * scale, size: size * scale, grip: grip * scale,

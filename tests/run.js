@@ -280,18 +280,54 @@ for (const [id, frames] of [['open-water', [30, 100]], ['beach-day', [45, 490]]]
 }
 }, { heavy: true });
 
-// Ses de saf olmalı: aynı grafik iki kez render edildiğinde örnekler bit bit aynı çıkar (sıralı toplama, bkz. core/audio.js).
-block('ses saflığı', 7, async () => {
-const audioSame = await page.evaluate(async () => {
-  const { compositions } = await import('/src/compositions/index.js');
-  const { renderAudio } = await import('/src/core/index.js');
-  const a = await renderAudio(compositions.catch), b = await renderAudio(compositions.catch);
-  const x = a.buffer.getChannelData(0), y = b.buffer.getChannelData(0);
-  let diff = 0;
-  for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) diff++;
-  return diff;
+// Ses de saf olmalı: aynı girdi her render'da bit bit aynı PCM'i verir (kodlamadan önce özetlenir). Yankılı tarzlar üç kez üretilir: yankının
+// eski geri besleme döngüsü render'ların yaklaşık üçte birinde 128 örnek kayıyordu (bkz. kit/sound.js: setTempo).
+block('ses saflığı', 20, async () => {
+const same = await page.evaluate(async () => {
+  const { compositions } = await import('/src/compositions/index.js'), { renderAudio, encodeWav } = await import('/src/core/audio.js'), { film, createBand, autoScore, MUSIC_STYLES } = await import('/src/kit/index.js');
+  const digest = async (comp) => { const { buffer } = await renderAudio(comp), raw = new Uint8Array(await crypto.subtle.digest('SHA-256', buffer.getChannelData(0))), wav = new Uint8Array(await crypto.subtle.digest('SHA-256', encodeWav(buffer))); return [...raw, ...wav].join(); };
+  const steady = async (comp, times) => { const first = await digest(comp); for (let i = 1; i < times; i++) if (await digest(comp) !== first) return false; return true; };
+  const comp = (seconds, audio) => ({ id: 'x', fps: 30, durationInFrames: seconds * 30, bpm: 112, audio });
+  const styles = {}; for (const style of MUSIC_STYLES) styles[style] = await steady(comp(4, (ctx) => { autoScore(createBand(ctx), { style, bpm: 112, duration: 4 }); }), ['playful', 'upbeat', 'corporate', 'electronic', 'lofi'].includes(style) ? 3 : 2);
+  const effects = await steady(comp(4, (ctx) => { const band = createBand(ctx); Object.keys(band.sfx).forEach((n, i) => band.play(n, 0.1 + i * 0.15, { gain: 0.6 })); }), 2);
+  const talk = film({ id: 'speech', music: 'corporate', cast: { a: { kind: 'kid' }, b: { kind: 'robot' } }, script: [{ narrate: 'Once upon a time…' }, { a: ['say', 'Did you hear that?'], sfx: 'whoosh' }, { b: ['say', 'Every single sample!'] }, { b: 'jump' }] });
+  return { styles, effects, spoken: talk.screenplay.scenes[0].actors.a.lines.length, speech: await steady(talk, 2), recorded: await steady(compositions.catch, 2) };
 });
-check('ses: aynı grafik → aynı örnekler', audioSame, 0);
+check('ses: her müzik tarzı her render\'da bit bit aynı', Object.entries(same.styles).filter(([, ok]) => !ok).map(([k]) => k), []);
+check('ses: dokuz tarz sınandı', Object.keys(same.styles).length, 9);
+check('ses: bütün efektler bit bit aynı', same.effects, true);
+check('ses: konuşmalı film (sentetik ses, anlatıcı, müzik, efekt) ve kayıtlı replikli film bit bit aynı', [same.spoken, same.speech, same.recorded], [1, true, true]);
+});
+
+// Bir dakikadan uzun filmde ölçüler render sırasında yazılır ve çalınınca sökülür (ctx.suspend): örnekler yine bit bit aynı olmalı.
+block('ses saflığı: uzun film', 12, async () => {
+const same = await page.evaluate(async () => {
+  const { renderAudio } = await import('/src/core/audio.js'), { createBand, autoScore } = await import('/src/kit/index.js'), out = [];
+  for (let i = 0; i < 2; i++) { const { buffer } = await renderAudio({ id: 'x', fps: 30, durationInFrames: 62 * 30, bpm: 112, audio: (ctx) => { autoScore(createBand(ctx), { style: 'lofi', bpm: 112, duration: 62 }); } }, { raw: true }); out.push(new Uint8Array(await crypto.subtle.digest('SHA-256', buffer.getChannelData(0))).join()); }
+  return out[0] === out[1];
+});
+check('ses: ölçü ölçü yazılan uzun müzik bit bit aynı', same, true);
+}, { heavy: true });
+
+// Kodlayıcıya giden yuv420p (core/readback.js) tuvalin piksellerinden ffmpeg'in formülüyle hesaplananla aynı mı (en çok 1 düzey)?
+block('kare okuma', 1, async () => {
+const r = await page.evaluate(async () => {
+  const THREE = await import('/node_modules/three/build/three.module.js').catch(() => import('three')), { createReader } = await import('/src/core/readback.js');
+  const W = 64, H = 36, renderer = new THREE.WebGLRenderer({ canvas: document.createElement('canvas'), preserveDrawingBuffer: true }); renderer.setSize(W, H, false);
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ vertexShader: 'varying vec2 v; void main() { v = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: 'varying vec2 v; void main() { gl_FragColor = vec4(v, fract(v.x * 7.0 + v.y * 5.0), 1.0); }' }));
+  quad.frustumCulled = false; renderer.render(quad, new THREE.Camera());
+  const gl = renderer.getContext(), rgba = new Uint8Array(W * H * 4); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
+  const reader = createReader(renderer, W, H), yuv = (await reader.finish(reader.start())).slice(), px = (x, row) => { const i = ((H - 1 - row) * W + x) * 4; return [rgba[i], rgba[i + 1], rgba[i + 2]]; }, luma = ([R, G, B]) => 0.2126 * R + 0.7152 * G + 0.0722 * B;
+  let worst = 0; const see = (i, v) => { worst = Math.max(worst, Math.abs(yuv[i] - v)); };
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) see(y * W + x, 16 + (219 / 255) * luma(px(x, y)));
+  for (let y = 0; y < H / 2; y++) for (let x = 0; x < W / 2; x++) {
+    const c = [0, 1, 2].map((k) => (px(2 * x, 2 * y)[k] + px(2 * x + 1, 2 * y)[k] + px(2 * x, 2 * y + 1)[k] + px(2 * x + 1, 2 * y + 1)[k]) / 4), l = luma(c), i = W * H + (y * W) / 2 + x;
+    see(i, 128 + ((224 / 255) * (c[2] - l)) / 1.8556); see(i + (W * H) / 4, 128 + ((224 / 255) * (c[0] - l)) / 1.5748);
+  }
+  const odd = createReader(renderer, W - 2, H).format; renderer.dispose();
+  return { format: reader.format, bytes: yuv.length === W * H * 1.5, close: worst < 1, odd };
+});
+check('okuma: yuv420p düzlemleri üstten alta, BT.709 sınırlı aralık; 4\'ün katı olmayan genişlik RGBA', [r.format, r.bytes, r.close, r.odd], ['yuv420p', true, true, 'rgba']);
 });
 
 // Belirlenimcilik: aynı kare iki kez (arada başka kare çizilerek) aynı pikselleri vermeli.
@@ -1037,6 +1073,13 @@ block('hayvan', 20, async () => {
     }
     out.shapes = ANIMAL_SPECIES.filter((species) => !Object.values(quadShape({ kind: 'animal', species, style: 'real' })).every(Number.isFinite)); out.is = [isBeast({ kind: 'dog', style: 'real' }), isBeast({ kind: 'dog' }), isBeast({ kind: 'kid', style: 'real' })];
     try { createCharacter({ kind: 'dog', breed: 'poodle', style: 'real' }); } catch (e) { out.err = e.message; }
+    // Yürürken ve koşarken hiçbir patinin kemiği zeminin altına inmez.
+    out.low = []; for (const species of ANIMAL_SPECIES) { const spec = { kind: 'animal', species, style: 'real', at: [-3, 0] }, a = createCharacter(spec), dip = () => { let y = 9; a.root.traverse((m) => { if (m.bones0 && m.parent !== a.root.userData.head) for (const i of [12, 16, 20, 24]) y = Math.min(y, m.bones0[i].p[1]); }); return y; }; // baş ağının kemikleri baş uzayındadır: sayılmaz
+      for (const [act, sec] of [['walk', 3], ['run', 1.6]]) { const C = compileScript({ cast: { a: spec }, script: [{ a: [act, { to: [3, 0], for: sec }] }] }); let y = 9; for (let k = 6; k < 34; k++) { a.apply(poseOf(C, 'a', (C.duration * k) / 40)); y = Math.min(y, dip()); } if (!(y > 0)) out.low.push(`${species} ${act} ${y.toFixed(3)}`); } }
+    // Gerçekçi eşya: her tür kurulur, ısırılır, ölçüsü çizgi film eşyasına yakındır.
+    const { createProp, PROP_KINDS } = await import('/src/kit/index.js'); out.props = PROP_KINDS.filter((kind) => { const a = createProp({ kind }), b = createProp({ kind, style: 'real' }); for (const eaten of [0, 0.5, 1]) b.apply({ x: 0, z: 0, eaten }); return !(Math.abs(b.size / a.size - 1) < 0.25 && Math.abs(b.height / a.height - 1) < 0.3); });
+    try { createProp({ kind: 'apple', style: 'photo' }); } catch (e) { out.propErr = e.message; }
+    { const m = createCharacter({ kind: 'animal', species: 'fox', style: 'real' }), eye = m.lod.eye, h = m.anchor('mouth', { kind: 'apple', size: 0.1 }); m.apply({ x: 0, z: 0 }); m.root.updateMatrixWorld(true); out.mouth = h.exact === true && h.y < eye; }
     const shot = async (frames) => { const canvas = document.createElement('canvas'), inst = await mount(film({ id: 'h', music: false, voices: false, size: [480, 270], set: 'studio', cast: { a: { kind: 'dog', style: 'real', breed: 'beagle' } }, script: [{ shot: 'full:a', a: ['walk', { to: [1, 0] }] }, { a: 'sit' }] }), { canvas, scale: 0.5 }), got = {}; for (const f of frames) { await inst.prepareFrame(f); inst.renderFrame(f); got[f] = canvas.toDataURL(); } inst.dispose(); inst.renderer.forceContextLoss(); return got; };
     const s1 = await shot([20, 45]), s2 = await shot([45, 20]); out.same = [s1[20] === s2[20], s1[45] === s2[45], s1[20] !== s1[45]];
     return out;
@@ -1045,6 +1088,9 @@ block('hayvan', 20, async () => {
   check('hayvan: her eylem derlenir, kemikler ve ağız yeri sonludur', r.bad, []);
   check('hayvan: her türün ölçüsü sonludur; isBeast yalnız dört ayaklı ve gerçekçi olana doğru der', [r.shapes, r.is], [[], [true, false, false]]);
   check('hayvan: bilinmeyen cins bilinenleri sayarak hata verir', /poodle.*retriever/.test(r.err ?? ''), true);
+  check('hayvan: yürürken ve koşarken pati zemine girmez', r.low, []);
+  check('gerçekçi eşya: her tür kurulur ve ısırılır, boyu korunur; bilinmeyen stil hata verir', [r.props, /photo.*toon, real/.test(r.propErr ?? '')], [[], true]);
+  check('hayvan: ağızdaki eşya gözlerin altında tutulur', r.mouth, true);
   check('hayvan: yeniden kurulum ve ters kare sırası aynı pikselleri verir', r.same, [true, true, true]);
 });
 

@@ -41,14 +41,14 @@ export async function withPage(root, fn) {
  * Bir kompozisyonun sesini render eder. stem: null (miks: motorun çıktısı) ya da 'music' | 'voice' | 'sfx' (ham kanal).
  * Dönen: { wav, scale, bpm, fps, frames, mastering, lines, voices } · scale: 16 bite sığsın diye ham kanala uygulanan çarpan.
  */
-export async function renderSound(page, id, stem = null) {
-  const r = await page.evaluate(async (id, stem) => {
+export async function renderSound(page, id, stem = null, { bare = false } = {}) {
+  const r = await page.evaluate(async (id, stem, bare) => {
     const { loadComposition, problemText } = await import('/src/registry.js');
     const { renderAudio, encodeWav } = await import('/src/core/audio.js');
     const found = await loadComposition(id), c = found.comp;
     if (!c) return { problem: problemText(id, found) };
     if (!c.audio) return { silent: true };
-    const { buffer, mastering, lines } = await renderAudio(c, stem ? { stem, raw: true } : {});
+    const { buffer, mastering, lines, files } = await renderAudio(c, stem ? { stem, raw: true, bare } : {});
     let peak = 0;
     for (let k = 0; k < buffer.numberOfChannels; k++) for (const v of buffer.getChannelData(k)) peak = Math.max(peak, Math.abs(v));
     const scale = peak > 0.99 ? 0.99 / peak : 1;
@@ -56,8 +56,8 @@ export async function renderSound(page, id, stem = null) {
     const bytes = new Uint8Array(encodeWav(buffer));
     let bin = '';
     for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-    return { wav: btoa(bin), scale, bpm: c.bpm ?? null, fps: c.fps, frames: c.durationInFrames, mastering, lines, voices: c.screenplay?.voices ?? null };
-  }, id, stem);
+    return { wav: btoa(bin), scale, bpm: c.bpm ?? null, fps: c.fps, frames: c.durationInFrames, mastering, lines, built: !!(c.screenplay || c.promo), musicFile: files.some((f) => /\/films\/music\//.test(f)), voices: c.screenplay?.voices ?? null };
+  }, id, stem, bare);
   if (r.problem) throw new Error(r.problem);
   return r.silent ? null : { ...r, wav: Buffer.from(r.wav, 'base64') };
 }
