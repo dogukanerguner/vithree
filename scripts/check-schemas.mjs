@@ -233,6 +233,11 @@ same('promo', `${SP}.template.anyOf.0.enum`, () => objectKeys(promo, 'TEMPLATES'
 same('promo', `${SP}.scenes.items.properties.type.enum`, () => stringList(promo, 'SCENE_TYPES'), 'SCENE_TYPES in src/kit/promo.js');
 for (const path of [`${SP}.format.enum`, `${SP}.formats.items.enum`]) same('promo', path, () => objectKeys(promo, 'FORMATS'), 'FORMATS in src/kit/promo.js');
 same('promo', `${SP}.product.properties.kind.enum`, () => stringList('src/kit/products.js', 'PRODUCT_KINDS'), 'PRODUCT_KINDS in src/kit/products.js');
+const DEV = 'src/kit/devices.js', SC = `${SP}.scenes.items.properties`;
+for (const path of [`${SC}.device.enum`, `${SP}.product.properties.beside.properties.kind.enum`]) same('promo', path, () => stringList(DEV, 'DEVICE_KINDS'), 'DEVICE_KINDS in src/kit/devices.js');
+same('promo', `${SC}.transition.enum`, () => stringList(DEV, 'SCREEN_TRANSITIONS'), 'SCREEN_TRANSITIONS in src/kit/devices.js');
+same('promo', `${SC}.badges.items.oneOf.0.enum`, () => objectKeys(promo, 'BADGES'), 'BADGES in src/kit/promo.js');
+same('promo', `${SC}.scroll.oneOf.1.properties.ease.enum`, () => objectKeys('src/core/anim.js', 'Easing'), 'Easing in src/core/anim.js');
 same('promo', `${SP}.shapeStyle.properties.family.enum`, () => objectKeys(promo, 'FAMILY'), 'FAMILY in src/kit/promo.js');
 same('promo', `${SP}.shapeStyle.properties.finish.enum`, () => objectKeys(promo, 'FINISH'), 'FINISH in src/kit/promo.js');
 same('promo', `${SP}.music.oneOf.0.enum`, MUSIC, 'STYLES in src/kit/sound.js', { extra: ['false'] });

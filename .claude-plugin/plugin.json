@@ -1,7 +1,7 @@
 {
   "name": "vithree",
   "description": "Make cartoons, ads and social videos from one JSON file, rendered with three.js",
-  "version": "0.23.0",
+  "version": "0.24.0",
   "author": {
     "name": "Doğukan Ergüner"
   },

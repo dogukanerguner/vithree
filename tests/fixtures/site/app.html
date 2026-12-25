@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quillmoor – Dashboard</title>
+<meta name="description" content="Every invoice, every reminder, one calm screen.">
+<meta property="og:site_name" content="Quillmoor">
+<link rel="icon" href="/icon.svg">
+<style>
+@font-face { font-family: Inter; font-weight: 400; src: url(/fonts/inter-latin-400-normal.woff2) }
+@font-face { font-family: Inter; font-weight: 600; src: url(/fonts/inter-latin-600-normal.woff2) }
+@font-face { font-family: Inter; font-weight: 800; src: url(/fonts/inter-latin-800-normal.woff2) }
+* { box-sizing: border-box; margin: 0 }
+body { background: #fdf8f0; color: #231a15; font: 400 17px/1.4 Inter, "Helvetica Neue", Arial, sans-serif; height: 100vh; overflow: hidden; display: grid; grid-template-columns: 250px 1fr; -webkit-font-smoothing: antialiased }
+aside { background: #231a15; color: #cdbfb3; padding: 28px 20px; display: flex; flex-direction: column; gap: 6px }
+.logo { display: flex; gap: 11px; align-items: center; color: #fff7ec; font-weight: 800; font-size: 21px; margin: 0 8px 28px } .logo img { width: 32px }
+aside button { all: unset; cursor: pointer; font-weight: 600; padding: 13px 16px; border-radius: 13px } aside button.on { background: #f0502a; color: #fff }
+main { padding: 34px 44px; display: flex; flex-direction: column; gap: 24px; min-width: 0 }
+.top { display: flex; align-items: center; justify-content: space-between } h1 { font-weight: 800; font-size: 38px; letter-spacing: -.035em }
+.btn { all: unset; cursor: pointer; background: #f0502a; color: #fff; font-weight: 600; font-size: 18px; padding: 15px 24px; border-radius: 99px }
+.kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px }
+.card { background: #fff; border: 1px solid #ecdfcf; border-radius: 20px; padding: 24px }
+.kpi span { color: #7d6f65; font-weight: 600 } .kpi b { display: block; font-weight: 800; font-size: 42px; letter-spacing: -.035em; margin-top: 6px }
+.tab { display: grid; grid-template-columns: 1.6fr 1.2fr 1fr .9fr; align-items: center; padding: 16px 6px; border-top: 1px solid #f1e7da; font-size: 18px } .tab:first-child { border: 0; color: #7d6f65; font-weight: 600; font-size: 15px; padding-top: 0 }
+.tab b { font-weight: 600 } .p { justify-self: start; font-weight: 600; font-size: 15px; padding: 6px 13px; border-radius: 99px; background: #fde6da; color: #d8421e } .p.ok { background: #dcf1e6; color: #1d7a51 } .p.new { background: #231a15; color: #fff }
+.veil { position: fixed; inset: 0; background: rgba(35, 26, 21, .45); display: none; place-items: center } .veil.on { display: grid }
+.modal { width: 640px; background: #fff; border-radius: 28px; padding: 38px } .modal h2 { font-weight: 800; font-size: 32px; letter-spacing: -.03em; margin-bottom: 20px }
+.line { font-weight: 600; font-size: 23px; border: 2px solid #f0502a; border-radius: 16px; padding: 20px 22px; margin-bottom: 14px }
+.li { display: flex; justify-content: space-between; padding: 13px 4px; border-top: 1px solid #f1e7da; font-size: 18px } .li span { color: #7d6f65 } .li:nth-of-type(2) { border: 0 }
+.modal .btn { display: block; text-align: center; margin-top: 20px }
+#cash { display: none } .cash main #cash { display: block } .cash #list, .cash .kpis { display: none }
+.bars { display: flex; align-items: flex-end; gap: 22px; height: 380px; margin-top: 24px } .bars i { flex: 1; border-radius: 14px 14px 5px 5px; background: #fde6da } .bars i.on { background: #f0502a }
+.wk { display: flex; gap: 22px; color: #7d6f65; font-weight: 600; margin-top: 12px } .wk span { flex: 1; text-align: center }
+</style>
+</head>
+<body>
+<aside><div class="logo"><img src="/icon.svg" alt="">Quillmoor</div><button class="on" id="n1">Invoices</button><button id="n2">Forecast</button><button>Clients</button><button>Reminders</button></aside>
+<main>
+  <div class="top"><h1 id="h">Good morning, Ines</h1><button class="btn" id="new">New invoice</button></div>
+  <div class="kpis"><div class="card kpi"><span>Paid this month</span><b>$9,640</b></div><div class="card kpi"><span>On its way</span><b id="way">$4,120</b></div><div class="card kpi"><span>Average wait</span><b>6 days</b></div></div>
+  <div class="card" id="list"><div class="tab"><span>Client</span><span>Amount</span><span>Due</span><span>Status</span></div><div class="tab"><b>Harbor Lane Studio</b><span>$2,480.00</span><span>17 March</span><span class="p ok">Paid</span></div><div class="tab"><b>Oat &amp; Ember</b><span>$1,150.00</span><span>19 March</span><span class="p">Nudged</span></div><div class="tab"><b>Tilde Architects</b><span>$2,970.00</span><span>24 March</span><span class="p">Sent</span></div><div class="tab"><b>Night Garden Co.</b><span>$860.00</span><span>28 March</span><span class="p ok">Paid</span></div></div>
+  <div class="card" id="cash"><b>Expected, next 8 weeks</b><div class="bars"><i style="height:34%"></i><i style="height:52%"></i><i style="height:44%"></i><i style="height:63%"></i><i class="on" style="height:96%"></i><i style="height:58%"></i><i style="height:71%"></i><i style="height:80%"></i></div><div class="wk"><span>W11</span><span>W12</span><span>W13</span><span>W14</span><span>W15</span><span>W16</span><span>W17</span><span>W18</span></div></div>
+</main>
+<div class="veil" id="veil"><div class="modal"><h2>New invoice</h2><div class="line">Bill Foxglove Press $1,900 for the cover set</div><div class="li"><span>Client</span><b>Foxglove Press</b></div><div class="li"><span>Due</span><b>31 March</b></div><div class="li"><span>Reminders</span><b>3, polite</b></div><button class="btn" id="send">Send it</button></div></div>
+<script>
+const $ = (id) => document.getElementById(id);
+$('new').onclick = () => $('veil').classList.add('on');
+$('send').onclick = () => { $('veil').classList.remove('on'); $('way').textContent = '$6,020'; $('list').children[0].insertAdjacentHTML('afterend', '<div class="tab"><b>Foxglove Press</b><span>$1,900.00</span><span>31 March</span><span class="p new">Just sent</span></div>'); };
+const go = (cash) => { document.body.classList.toggle('cash', cash); $('n1').classList.toggle('on', !cash); $('n2').classList.toggle('on', cash); $('h').textContent = cash ? 'See the money coming' : 'Good morning, Ines'; };
+$('n1').onclick = () => go(false); $('n2').onclick = () => go(true);
+</script>
+</body>
+</html>

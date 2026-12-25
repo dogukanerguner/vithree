@@ -7,6 +7,7 @@ export * from './cutout.js';
 export * from './looks.js';
 export * from './props.js';
 export * from './products.js';
+export { createDevice, DEVICE_KINDS, DEVICE_VIEWPORTS, SCREEN_TRANSITIONS } from './devices.js';
 export * from './promo.js';
 export * from './landscape.js';
 export * from './modelactor.js';

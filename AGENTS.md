@@ -39,12 +39,14 @@ Start from a working file instead of a blank one:
 npm run new <id> -- --json                       # screenplay
 npm run new <id> -- --template product-launch    # promo (also: reel, app-promo, sale, testimonial, event,
                                                  #   countdown, before-after, logo-sting, carousel, feature-tour,
-                                                 #   unboxing, comparison, price-drop, premium)
+                                                 #   unboxing, comparison, price-drop, premium,
+                                                 #   website-launch, saas-demo, app-launch, changelog)
 ```
 
 In a folder that has vithree installed instead of a checkout (`node_modules/vithree`), the commands are
 `npx vithree new <id> --json`, `npx vithree info <id>`, `npx vithree still <id> --frame 30`, `npx vithree render <id>`
-(no `--` before the options); films go in `./films` and code compositions in `./compositions`.
+(no `--` before the options); the files named in this guide (`films/catch.json`, `templates/`, `docs/`) are in
+`node_modules/vithree/`; your films go in `./films` and code compositions in `./compositions`.
 
 ## Check your work — you can see it
 
@@ -71,17 +73,19 @@ npm run sheet <id>                               # → out/<id>-sheet.png; `-- -
 ```
 
 
-Screenplay mistakes are reported with the step they are in, e.g.
-`Screenplay, step 4: unknown action "fly" for pip (known: say, walk, run, …)`. Fix and re-run.
+Every command checks the whole file first. A mistake names its place and the nearest word that works, e.g.
+`✖ films/ad.json: Promo, scene 3: unknown field "subtitle" (did you mean "title"? allowed: …)`. Fix and re-run.
+`npx vithree list` shows every film and template; `npx vithree <command> --help` shows the options of one command.
 
 ## Writing a good screenplay
 
 - Positions are `[x, z]` on the ground. The camera looks from `+z`; keep actors within about `x ∈ [-6, 6]`, `z ∈ [-2, 2]`.
-- One idea per step. A step lasts as long as its longest action; use `for` to hold a beat and `gap` to pause after it.
+- One idea per step, and one timed action per character in it; a mood or a look can join it: `"mia": [["mood", "sad"], ["say", "Oh no."]]`. A step lasts as long as its longest action; use `for` to hold a beat and `gap` to pause after it.
 - Change the `shot` when the subject changes: `wide` to establish, `two` or `over:<listener>,<speaker>` for dialogue, `close:<actor>` for a reaction.
 - For a landing or a crash, add `"shake": true` and `"sfx": "impact"` to the step.
 - Keep lines short (under ~8 words). Let actions carry the story: `look`, `mood`, `emote`, `surprise`, `cheer`, `laugh`, `think`, `shrug`, `clap`, `facepalm`, `fall`, `shiver`, `yawn`, `stretch`. `whisper` is a quiet `say`.
 - Acting is automatic: mouths follow the letters of the line, a question tilts the head and lifts the brows, an exclamation makes a bigger pose, "no" shakes and "yes" nods, "you" points at the listener, and listeners nod and blink. Write the line the way it should be played (`?`, `!`, `…`).
+- Moods, for every character: `normal`, `happy`, `sad`, `wow`, `angry`, `scared`, `sleepy`, `shy`, `proud`, `disgusted`, `curious`.
 - Walks follow the mood (`happy` bounces, `sad` shuffles). To choose: `["walk", { "to": [x, z], "gait": "sneak" }]` (`bouncy`, `skip`, `shuffle`, `tired`, `sneak`, `march`, `stomp`).
 - Gaze is automatic: speakers look at who they talk to (the previous or next speaker, or the nearest character), and listeners look at the speaker. You do not need `look` in a conversation. For a line to the audience, write `["say", { "text": "…", "to": "camera" }]`. The speaker then follows the camera through moves and cuts. A `look` in the same step as a `say` wins.
 - Storytelling: `"narrate": "Once upon a time…"` on a step (a narrator speaks, nobody turns), `"card": { "title": "MEANWHILE" }` for a full-screen chapter card (put the new `shot` on the step after it), `"music"` per scene (`playful`, `gentle`, `upbeat`, `sad`, `tense`, `cinematic`, `lofi`, `corporate`, `electronic`), animal sounds (`bark`, `meow`, `purr`, `growl`, `moo`, `oink`, `squeak`, `baa`, `chirp`, or `sound` to pick by species), and `eat`. Do not put `say` and `narrate` in the same step.
@@ -94,7 +98,7 @@ Screenplay mistakes are reported with the step they are in, e.g.
 - `high` looks down and hides the sky; prefer `wide` when the sky matters (night scenes).
 - Cast kinds, all of them. Two-legged: `robot`, `critter`, `blob`, `kid`, `bird`, `creature` (invented from its `seed`), `person` (a stylised-realistic human). Four-legged: `dog`, `cat`, and `animal` with `"species": "fox" | "bunny" | "pig" | "sheep" | "bear" | "cow" | "mouse" | "deer"` or any `seed`. Rigged glTF: `model` (`"model": "robot"` or `"fox"`). Flat picture: `cutout`. Props: `ball`, `gift`, `balloon`, `umbrella`, and `sign` with `"text"` for words a character holds up. Any other kind is an error.
 - A drawing as a character: `{ "kind": "cutout", "image": "girl.png" }` (transparent PNG, WebP or SVG in `films/assets/`) or `"video": "girl.webm"` (VP9 with alpha). Optional `frames: { idle, talk, walk }` as file names, or row numbers with `grid: [columns, rows]` (docs/screenplay.md → Cut-out figures).
-- A `person`: `{ "kind": "person", "seed": "omar" }` invents one; or write `age` (`child`, `teen`, `adult`, `elder`), `sex`, `build`, `skin`, `hair: { style, color }`, `face`, `top`, `bottom`, `dress`, `coat`, `shoes`, `gloves`, `hat`, `accessories` (docs/screenplay.md → People). Give two people different ages, hair and coat colours; shoot lines in `close`.
+- A `person`: `{ "kind": "person", "seed": "omar" }` invents one; or write `age` (`child`, `teen`, `adult`, `elder`), `sex`, `build`, `skin`, `hair: { style, color }`, `face`, `top`, `bottom`, `dress`, `coat`, `shoes`, `gloves`, `hat`, `accessories` (docs/screenplay.md → People). Give two people different ages, hair and coat colours; shoot lines in `close`. `sit` brings a seat that fits the set (`["sit", "chair"]` chooses: `stool`, `chair`, `log`, `rock`, `ground`, or a `gift` by name) and `sleep` lies down. For a `hug`, stand them about 0.7 apart. Example indoors: `films/quality-control.json`.
 - Tell kids apart with `hair`, `hairColor`, `skin`, `hat` and shirt `color`. Animals take every action; a design leaves their coats alone. They carry a prop in the mouth or on the back and it shrinks to fit; no `scale` needed.
 - Tell any character apart with `"accessories": ["glasses" | "scarf" | "bowtie" | "backpack" | "bow" | "headphones"]` (animals: `collar`, `scarf`, `bowtie`, `glasses`, `bow`).
 - Food props get eaten bite by bite by `eat`: `apple`, `carrot`, `bone`, `fish`, `cake`, `cup` (`"finish": true` eats it up). `carry` hugs a prop in both arms for walking with it; `hold` presents it in front.
@@ -110,6 +114,7 @@ Screenplay mistakes are reported with the step they are in, e.g.
 - Keep `"$schema": "../docs/screenplay.schema.json"` (or `promo.schema.json`) as the first key: the schema lists every field and every allowed word, and the loader ignores the key.
 - Ads: `unboxing` drops a box, opens it and lifts the `product` out (`box`, `features` with a `callout` that points at the product); `comparison` is "us vs them" (`us`, `them`, 2 to 6 `rows: [{ label, us, them }]` that tick or cross on the beat, `claim`; do not name real competitors); `price-drop` strikes `was` and rolls the digits down to `now` (`badge`, `ends` or a ticking `timer`). Products also come as `watch` and `speaker`.
 - Ads, photoreal: `"template": "premium"` (or `"stage": true | "softbox" | "strips" | "bright"` on any ad with a `product`) shoots on a light stage with real glass, liquid and metal: `product.kind` `perfume`, `tumbler` (`ice`, `bubbles`), `jar`, `flacon` (a cut-glass fragrance with an atomiser), `lipstick` (`shade`), `serum`, `wine`, `coffee`, `earbuds`, and `bottle`, `can`, `watch`, `speaker` look right there (`liquid`, `glass`, `cap: "gold"`, `condensation: true`). `details: [{ part: "cap", from: "label", title }]` are macro shots with a focus pull, `splash` drops a crown of water, `spray` presses the atomiser of a `flacon` (example `films/asli.json`); stage scenes are `reveal`, `hero`, `detail`, `splash`, `spray`, `feature`, `stat`, `text`, `quote`, `cta` (docs/promo.md → Light stage). Fictional brands only.
+- A video for my own site or app: capture, then template. `npm run new <id> -- --template website-launch --from <url>` (also `saas-demo`, `app-launch`, `changelog`) takes the pictures, colours and words; the words are only a starting point, so shorten them. `npm run capture <url> -- --device phone --click "text=New"` takes pictures alone and prints the JSON. Show them with `product.kind` `browser`, `laptop`, `desktop`, `tablet` or `phone` and `demo` scenes (`screens`, `cursor`, `zoom`, `highlight`, `scroll`; places are fractions of the whole picture). Only capture pages the person asked for (docs/promo.md → A video for your own site or app).
 - Ads: `carousel` swipes through 2 to 8 `items` (an image, a video or a product, with `title` and `caption`); `feature-tour` walks a phone through 2 to 6 `steps` with a `callout` that points at `at: [x, y]` on the screen. Images and videos are files in `films/assets/`. A brand shared by several ads lives in `films/brands/<name>.json` and is used with `"brand": "<name>"`.
 - Characters speak in a synthesized voice by default, so a film works with no API key and no assets.
 - Sound: you cannot listen, so measure. `npm run audio <id> -- --report` prints every spoken line and marks those `MASKED` by the music. Place music and effects by step names: `"mark": "storm"` on a step, then `"music": ["gentle", { "style": "tense", "from": "storm", "to": "calm" }]` and `"sfx": [{ "type": "impact", "at": "storm" }]`. For recordings give lines an `"id"` and use `npm run voice import <folder> -- --film <id>`.

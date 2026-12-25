@@ -31,13 +31,14 @@
 - Cast kinds: `robot`, `critter`, `blob`, `kid`, `bird`, `creature`, four-legged `dog`, `cat` and `animal` (`species`: fox, bunny, pig, sheep, bear, cow, mouse, deer), `model` (rigged glTF: `robot`, `fox`), and props `ball`, `gift`, `balloon`, `umbrella`, `sign`.
 - Sets: `meadow`, `night`, `studio`, `beach`, `world` (generated from a seed), and the looks `starry-night`, `great-wave`, `composition`, `gold-leaf`, `water-lilies`. Weather on any set: `rain`, `snow`, `leaves`, `petals`.
 - Storytelling: `narrate` (a narrator's line on a step), `card` (a full-screen chapter card), `scenes` with their own `set`, `design` and `music`.
-- Music: `playful`, `gentle`, `upbeat`, `sad`, `tense`, `false`, or a file in `films/music/`.
+- Music: `playful`, `gentle`, `upbeat`, `sad`, `tense`, `cinematic`, `lofi`, `corporate`, `electronic`, `false`, or a file in `films/music/`.
 - Animal sounds as actions or step `sfx`: `bark`, `meow`, `purr`, `growl`, `moo`, `oink`, `squeak`, `baa`, `chirp`; `sound` picks the animal's own.
 - `"design": "<any word or number>"` picks a palette, a patterned room or an outdoor world, a typeface and an outfit and build for each character. `"typeface"` chooses one of 25 pairings by name.
 
 ## What an ad can use
 
 - Templates: `product-launch`, `reel`, `app-promo`, `sale`, `testimonial`, `event`, `countdown`, `before-after`, `logo-sting`, `carousel`, `feature-tour`, `unboxing` (a box opens and the product rises out), `comparison` (us vs them, rows tick or cross on the beat), `price-drop` (old price struck through, digits roll down to the new one), `premium` (a photographic light stage: real glass, liquid and metal, macro `details` with a focus pull, a `splash` or, for a `flacon`, a `spray` of mist; `"stage": true` puts any ad with a product on it; products `perfume`, `flacon`, `tumbler`, `jar`, `lipstick`, `serum`, `wine`, `coffee`, `earbuds`).
+- Your own site or app: `npx vithree new <name> --template website-launch --from <url>` takes the pictures, colours and words (a starting point) and writes the film; templates `website-launch`, `saas-demo`, `app-launch`, `changelog`; `npx vithree capture <url>` only takes pictures. Devices: `browser`, `laptop`, `desktop`, `tablet`, `phone`; scene `demo` with `screens`, `cursor`, `zoom`, `highlight`, `scroll`. See docs/promo.md → A video for your own site or app.
 - Products: `can`, `bottle`, `box`, `phone` (drawn screens, screenshots, screen recordings), `image` (a transparent picture becomes a cut-out), `video`, `model`.
 - Formats: `wide`, `square`, `portrait`, `reel`, `story`; `"formats": [...]` renders several from one file.
 - Brand kits: `films/brands/<name>.json`, used with `"brand": "<name>"`.

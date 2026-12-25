@@ -2,10 +2,10 @@
 import { mount } from './core/runtime.js';
 import { encodeWav, renderAudio } from './core/audio.js';
 import { createReader } from './core/readback.js';
-import { compositions } from './compositions/index.js';
+import { loadComposition, problemText } from './registry.js';
 
 const q = new URLSearchParams(location.search);
-const comp = compositions[q.get('comp')];
+let comp = null; // yalnız istenen film yüklenir: başka bir dosyadaki yanlış buraya ulaşmaz (bkz. registry.js)
 const canvas = document.getElementById('c');
 const sink = q.get('sink');
 let inst, ws, probe, reader;
@@ -43,9 +43,18 @@ const lost = () => new Error('CLI bağlantısı koptu');
 function send(head, body) { ws.send(head); ws.send(body); }
 
 window.__vithree = {
+  problem: null, // film bulunamadıysa ya da hatalıysa { text, code } (CLI bunu yazar; code: tarayıcının ayrıntısını söylemediği JavaScript dosyası)
+  /** ?comp= verilmemişse sayfa boş durur: `vithree info`, `list`, `audio` ve `voice` kendi yükleyeceğini kendi yükler. */
   ready: (async () => {
-    if (!comp) throw new Error(`No such composition: ${q.get('comp')} (available: ${Object.keys(compositions).join(', ')})`);
-    inst = await mount(comp, { canvas, scale: parseFloat(q.get('scale') ?? '1'), ...(q.get('audio') === 'shared' && { sound: sharedAudio }) });
+    const id = q.get('comp');
+    if (!id) return null;
+    const found = await loadComposition(id);
+    if (!found.comp) { window.__vithree.problem = { text: problemText(id, found), code: found.error?.code ?? null }; throw new Error(window.__vithree.problem.text); }
+    comp = found.comp;
+    inst = await mount(comp, { canvas, scale: q.has('width') ? Math.min(1, q.get('width') / comp.width) : parseFloat(q.get('scale') ?? '1'), ...(q.get('audio') === 'shared' && { sound: sharedAudio }) }).catch((e) => {
+      if (found.file && e instanceof Error && e.constructor === Error) window.__vithree.problem = { text: `${found.file}: ${e.message}` }; // JSON filmin kurulum hatası (bulunamayan görsel gibi): dosyanın adıyla, kod yığını olmadan
+      throw e;
+    });
     if (inst.audio) offerAudio(inst.audio, comp.durationInFrames);
     const gl = inst.renderer.getContext();
     const dbg = gl.getExtension('WEBGL_debug_renderer_info');
@@ -120,6 +129,36 @@ window.__vithree = {
     return canvas.toDataURL('image/png');
   },
 
+  /**
+   * Kontak sayfası: `every` saniyede bir kare, `cols` sütunda; her hücrenin üstünde zamanı, karesi ve adımı (reklamda sahnesi) yazar.
+   * Hücre, kendi süresinin ortasındaki kareyi gösterir (ilk kare siyahtır). Döner: { png, count, width }.
+   */
+  async sheet({ every, cols, labels }) {
+    const N = comp.durationInFrames, S = every * comp.fps, frames = [];
+    for (let k = 0; ; k++) { const f = Math.ceil((k + 0.5) * S - 1e-6); if (f >= N) break; frames.push(f); }
+    if (!frames.length) frames.push(N >> 1);
+    const rows = Math.ceil(frames.length / cols), ratio = inst.height / inst.width, MAX = 16000; // tarayıcının en büyük tuvali
+    const bar = (w) => (labels ? Math.max(14, Math.round(w * 0.05)) : 0);
+    let w = inst.width; while (w > 40 && (rows * (Math.round(w * ratio) + bar(w)) > MAX || cols * w > MAX)) w -= 2;
+    const h = Math.round(w * ratio), b = bar(w), used = Math.min(cols, frames.length), page = document.createElement('canvas'), g = page.getContext('2d');
+    page.width = used * w; page.height = rows * (h + b);
+    g.fillStyle = '#15151b'; g.fillRect(0, 0, page.width, page.height); g.textBaseline = 'middle'; g.imageSmoothingQuality = 'high';
+    const parts = comp.screenplay?.steps?.map((s) => ({ t: s.t, t1: s.t1, name: `step ${comp.screenplay.scenes.length > 1 ? `${s.scene}.` : ''}${s.index}` })) ?? comp.promo?.blocks.map((s, i, B) => ({ t: s.t0, t1: i === B.length - 1 ? Infinity : s.t1, name: `scene ${i + 1} ${s.type}` })) ?? [];
+    for (const [i, f] of frames.entries()) {
+      const x = (i % cols) * w, y = Math.floor(i / cols) * (h + b), t = f / comp.fps;
+      await inst.prepareFrame(f); inst.renderFrame(f);
+      g.drawImage(canvas, x, y + b, w, h);
+      if (!b) continue;
+      const px = Math.round(b * 0.62), part = parts.find((p) => t >= p.t - 1e-6 && t < p.t1 - 1e-6)?.name ?? '';
+      g.font = `600 ${px}px ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", monospace`;
+      g.fillStyle = '#ffd98a'; g.textAlign = 'left'; g.fillText(`${t.toFixed(1)} s`, x + px * 0.5, y + b / 2 + 1);
+      const at = g.measureText(`${t.toFixed(1)} s`).width; g.fillStyle = '#9a9aa8'; g.fillText(`frame ${f}`, x + px * 1.4 + at, y + b / 2 + 1);
+      g.fillStyle = '#ffffff'; g.textAlign = 'right'; g.fillText(part, x + w - px * 0.5, y + b / 2 + 1, w * 0.5);
+      g.fillStyle = '#3a3a46'; g.fillRect(x, y, 1, h + b);
+    }
+    return { png: page.toDataURL('image/png'), count: frames.length, width: w };
+  },
+
   // ── Denetim ve parmak izi (kareleri değiştirmez; yalnız istendiğinde yüklenir) ──
   /** Son çizilen durağan karenin pozlaması: `vithree still` uyarısı için. */
   async stillExposure(frame) {
@@ -152,3 +191,4 @@ window.__vithree = {
     return out;
   },
 };
+window.__vithree.ready.catch(() => {}); // bekleyen, hatayı kendisi alır; "yakalanmamış söz" iletisi yinelenmesin

@@ -93,6 +93,10 @@ check('promo: bilinmeyen şablon açık hata verir', pr.err, 'Promo: unknown tem
 check('promo: bilinmeyen müzik tarzı bilinenleri sayarak hata verir', pr.vocab.slice(0, 2), Array(2).fill('Promo: unknown music style "jazz" (known: playful, gentle, upbeat, sad, tense, cinematic, lofi, corporate, electronic; or false for silence, or { "file": "<track in films/music/>" })'));
 check('promo: eksik müzik dosyası, bilinmeyen şekil ailesi, yüzey ve format hata verir', pr.vocab.slice(2).map((m) => m.slice(0, 34)), ['Promo: films/music/no-such-track.m', 'Promo: unknown shape family "cubes', 'Promo: unknown shape finish "chrom', 'Promo: unknown format "tall" (know']);
 check('promo: bilinen değerler ve tohum olarak yazı karakteri kabul edilir', pr.fine, ['', '', '', '', '', '']);
+const DV = pr.devices;
+check('reklam: website-launch, saas-demo, app-launch ve changelog sahneleri; her formatta derlenir', [DV.types, DV.formats], [['hero,demo,demo,cta', 'hero,demo,demo,cta', 'hero,demo,cta', 'release,demo,demo,cta'], []]);
+check('reklam: imleç yarım vuruşa oturur, her tıklama sıradaki ekranı açar', DV.clicks, [2, true, 2, true]);
+check('reklam: aygıt sahnesi hataları sahneyi ve bilinenleri söyler', DV.errors, ["Promo, scene 1: \"zoom\" must be a part of ","Promo, scene 1: \"highlight\": true lifts the par","Promo, scene 1: unknown transition \"spin\" (","Promo, scene 1: \"cursor\" must be [x, y], ","Promo, scene 1: \"scroll\" must be a place","Promo, scene 1: \"screen\" is 9, but","Promo, scene 1: a \"demo\" scene shows your product on a device: add","Promo, scene 1: release needs a \"version\"","Promo, scene 1: \"badges\" must be a list o","Promo, scene 1: a \"splash\" scene cannot be shown with a lapt"]);
 const N = pr.news;
 check('reklam: unboxing, comparison ve price-drop sahneleri; her formatta derlenir', [N.types, N.formats], [['unbox,feature,feature,cta', 'versus,cta', 'price,cta'], true]);
 check('reklam: kutu vuruşta açılır; etiketli özellik ürünü gösterir', N.unbox, [true, true, [0.5, 0.3], '01']);
@@ -209,6 +213,15 @@ block('reklam yüklemeleri: premium', 48, async () => {
   const stageLoads = await freshLoads(3, 'premium-square', 0.25, stills, [230, 290]);
   check('reklam: premium (ışık sahnesi) her sayfa yüklemesinde aynı pikselleri verir', [230, 290].filter((_, i) => stageLoads.some((l) => l[i] !== stageLoads[0][i])), []);
   check('reklam: premium kareleri boş değil ve birbirinden farklı', [stageLoads[0].every((u) => u.length > 5000), new Set(stageLoads[0]).size], [true, 2]);
+}, { heavy: true });
+// Aygıtlar: tarayıcı penceresi ve dizüstü; ekran görüntüsü, imleç, vurgu ve kayan sayfa. Çeyrek boy, iki yükleme.
+block('reklam yüklemeleri: aygıtlar', 20, async () => {
+  const bad = [];
+  for (const [id, f] of [['website-launch', [190, 330]], ['saas-demo-square', [160, 420]]]) {
+    const l = await freshLoads(2, id, 0.25, stills, f);
+    f.forEach((n, i) => { if (l[0][i] !== l[1][i] || l[0][i].length < 5000) bad.push(`${id} ${n}`); });
+  }
+  check('reklam: aygıtlar her sayfa yüklemesinde aynı pikselleri verir', bad, []);
 }, { heavy: true });
 block('reklam yüklemeleri: ASLI', 27, async () => {
   // Kesme cam, etiket ve püskürtülen sis: iki yükleme yeter.
@@ -899,20 +912,72 @@ block('insan', 25, async () => {
     } catch (e) { out.bad.push(`${act}: ${e.message}`); }
     const err = (o) => { try { createCharacter({ kind: 'person', quality: 'draft', ...o }); return null; } catch (e) { return e.message; } };
     out.err = err({ hair: 'mohawk' });
+    { // Yeni ruh hâlleri, oturma yeri ve uyku: hepsi derlenir; oturan alçalır, yatan daha da alçalır
+      const cast = { a: { kind: 'person', age: 'child' }, g: { kind: 'gift', at: [2, 0] } }, seat = (arg) => { const C = compileScript({ cast, script: [{ a: arg ? ['sit', arg] : 'sit', for: 2 }] }); poseOf(C, 'a', 1.5); return C.seats.map((s) => s.kind).join(); };
+      out.seats = [seat(), seat('log'), seat('rock'), seat('ground')]; try { seat('sofa'); out.noSeat = null; } catch (e) { out.noSeat = e.message; }
+      out.moods = ['scared', 'sleepy', 'shy', 'proud', 'disgusted', 'curious'].filter((m) => { const C = compileScript({ cast, script: [{ a: ['mood', m], for: 1 }] }); a.apply(poseOf(C, 'a', 0.9)); let ok = true; a.root.traverse((o) => { if (o.isMesh && !Number.isFinite(o.geometry.attributes.position.array[0])) ok = false; }); return !ok; });
+      const head = (act) => { const C = compileScript({ cast, script: [{ a: act, for: 4 }] }); a.apply(poseOf(C, 'a', 3)); a.root.updateMatrixWorld(true); let top = -9; a.root.traverse((o) => { if (o.isMesh && o.visible) { const q = o.geometry.attributes.position, v = a.root.position.clone(); for (let i = 0; i < q.count; i += 53) top = Math.max(top, v.fromBufferAttribute(q, i).applyMatrix4(o.matrixWorld).y); } }); return top; }; out.low = [head('nod'), head('sit'), head(['sleep', { for: 4 }])];
+    }
     out.seed = JSON.stringify(personVariant(7)) === JSON.stringify(personVariant(7)) && JSON.stringify(personVariant(7)) !== JSON.stringify(personVariant(8));
     return out;
   });
   const shoot = async (frames) => {
     const { film } = await import('/src/kit/index.js'), { mount } = await import('/src/core/index.js');
-    const spec = { id: 'person', music: false, voices: false, size: [480, 270], set: 'studio', cast: { a: { kind: 'person', seed: 1, quality: 'draft', at: [-0.7, 0] } }, script: [{ shot: 'medium:a', a: ['say', 'Hello, I am made of code.'] }, { a: 'wave' }] };
+    const spec = { id: 'person', music: false, voices: false, size: [480, 270], set: 'studio', cast: { a: { kind: 'person', seed: 1, at: [-0.7, 0] } }, script: [{ shot: 'medium:a', a: ['say', 'Hello, I am made of code.'] }, { a: 'wave' }] };
     const canvas = document.createElement('canvas'), inst = await mount(film(spec), { canvas, scale: 0.6 }), got = {};
     for (const f of frames) { await inst.prepareFrame(f); inst.renderFrame(f); got[f] = canvas.toDataURL(); } inst.dispose(); inst.renderer.forceContextLoss(); return got;
   };
   const q = await open(), s1 = await p.evaluate(shoot, [30, 80]), s2 = await q.evaluate(shoot, [80, 30]);
   await p.close(); await q.close();
   check('insan: her eylem derlenir, köşeler ve el yeri sonludur; tohum hep aynı kişiyi verir', [r.bad, r.seed], [[], true]);
+  check('insan: oturma yeri seçilir, bilinmeyeni bilinenleri sayarak hata verir; yeni ruh hâlleri sonlu poz verir', [r.seats, r.noSeat?.includes('unknown seat "sofa" for a (known: stool, chair, log, rock, ground'), r.moods], [['stool', 'log', 'rock', ''], true, []]);
+  check('insan: oturan ayaktakinden, uyuyan oturandan alçaktadır', [r.low[0] > r.low[1] + 0.2, r.low[1] > r.low[2] + 0.2], [true, true]);
   check('insan: bilinmeyen saç biçimi bilinenleri sayarak hata verir', r.err?.startsWith('Character: unknown hair style "mohawk" for person (known: bald, buzz, short'), true);
   check('insan: ayrı sayfa yüklemesi ve ters kare sırası aynı pikselleri verir', [s1[30] === s2[30], s1[80] === s2[80], s1[30] !== s1[80]], [true, true, true]);
+});
+
+// ───────────────────────── Film kaydı: her dosya ayrı yüklenir, ileti yalnız istenen filmindir ─────────────────────────
+block('film kaydı', 2, async () => {
+  const p = await browser.newPage(); await p.goto(`http://127.0.0.1:${port}/render.html`);
+  const r = await p.evaluate(async () => {
+    const { loadComposition, problemText, readJSON } = await import('/src/registry.js'), text = async (id) => problemText(id, await loadComposition(id));
+    const bad = (t) => { try { readJSON(t); return null; } catch (e) { return e.message; } };
+    return { ok: (await loadComposition('catch')).comp?.id, format: (await loadComposition('product-launch-reel')).comp?.width, code: (await loadComposition('hello')).comp?.id, near: await text('ctach'),
+      json: bad('{\n  "id": "x",\n  "cast": { "a": 1 "b": 2 }\n}'), twice: bad('{ "a": 1,\n  "a": 2 }') };
+  });
+  await p.goto(`http://127.0.0.1:${port}/render.html?comp=ctach`);
+  const page = await p.evaluate(() => window.__vithree.ready.then(() => null, () => window.__vithree.problem.text));
+  await p.close();
+  check('kayıt: JSON film, formatı ve JavaScript kompozisyonu tek tek yüklenir', [r.ok, r.format, r.code], ['catch', 1080, 'hello']);
+  check('kayıt: bilinmeyen ad en yakınını önerir, bütün adları dökmez', [/"ctach"\. Did you mean "catch"\? `vithree list` shows all \d+\.$/.test(r.near), page === r.near], [true, true]);
+  check('kayıt: JSON yazım hatası satırı, sütunu ve satırın kendisini gösterir', /^line 3, column 20: [\s\S]*\n {4}3 \| {3}"cast": \{ "a": 1 "b": 2 \}\n[\s\S]*\^$/.test(r.json), true);
+  check('kayıt: iki kez yazılmış anahtar söylenir', /^line 2, column 3: "a" is written twice/.test(r.twice), true);
+});
+
+// ───────────────────────── Hareketin kolu ve başlık bandı ─────────────────────────
+block('kameraya yakın kol ve başlık bandı', 6, async () => {
+  const p = await browser.newPage(); await p.goto(`http://127.0.0.1:${port}/render.html`);
+  const r = await p.evaluate(async () => {
+    const { poseOf, film } = await import('/src/kit/index.js'), { mount } = await import('/src/core/index.js'), THREE = await import('/node_modules/three/build/three.module.js');
+    /** Filmi kurar, f karesini çizer; fn(sahne, kamera, C, t) sonucunu döndürür. */
+    const shot = async (spec, at, fn) => {
+      const comp = film({ id: 'x', music: false, voices: false, size: [320, 180], set: 'studio', ...spec }), inst = await mount(comp, { canvas: document.createElement('canvas') }), C = comp.screenplay.scenes[0], R = inst.renderer, draw = R.render;
+      let cam = null, stage = null; R.render = function (s, c) { if (c.isPerspectiveCamera) { cam = c; stage = s; } return draw.call(R, s, c); };
+      const f = at(C, comp.fps); await inst.prepareFrame(f); inst.renderFrame(f);
+      const out = fn(stage, cam, C, f / comp.fps); R.render = draw; inst.dispose(); R.forceContextLoss(); return out;
+    };
+    const mid = (C, fps) => { const a = C.actors.a.acts[0]; return Math.round(((a.t0 + a.t1) / 2) * fps); };
+    const arm = (az, act) => shot({ cast: { a: { kind: 'critter' } }, script: [{ shot: { type: 'medium', on: 'a', az }, a: act }] }, mid, (_, cam, C, t) => poseOf(C, 'a', t, 120, cam.userData.eye).act.arm);
+    // Başların tepesi (ekranda, −1…1) başlık ekrandayken.
+    const heads = (title) => shot({ cast: { a: { kind: 'kid', at: [-1, 0], hat: 'party' }, b: { kind: 'robot', at: [0, 0] }, c: { kind: 'kid', at: [1, 0] } }, script: [{ shot: 'wide', ...(title && { title: 'HELLO', sub: 'a small film' }), for: 3 }] }, () => 45, (stage, cam) => {
+      const tops = []; stage.traverse((o) => { const h = o.userData.head; if (!h) return; const b = new THREE.Box3().setFromObject(h), v = b.getCenter(new THREE.Vector3()); v.y = b.max.y; tops.push(v.project(cam).y); }); return Math.max(...tops);
+    });
+    return { arms: [await arm(70, 'facepalm'), await arm(-70, 'facepalm'), await arm(0, 'facepalm'), await arm(70, 'think'), await arm(-70, 'wave')], bare: await heads(false), titled: await heads(true) };
+  });
+  await p.close();
+  // Kamera oyuncunun soluna (+x) geçince sol kol, sağına geçince sağ kol; önden alışılmış kol.
+  check('hareket: tek kollu hareket kameraya yakın kolla yapılır', r.arms, ['L', 'R', 'R', 'L', 'R']);
+  check(`kadraj: başlık varken başlar başlık bandının altında (${r.bare.toFixed(2)} → ${r.titled.toFixed(2)})`, r.titled < 0.42, true);
 });
 
 // ───────────────────────── Tarayıcı istemeyen dosyalar ─────────────────────────

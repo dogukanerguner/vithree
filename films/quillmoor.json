@@ -1,0 +1,114 @@
+{
+  "$schema": "../docs/promo.schema.json",
+  "formats": [
+    "wide",
+    "reel"
+  ],
+  "stage": true,
+  "brand": {
+    "name": "Quillmoor",
+    "logo": "quillmoor/icon.svg",
+    "typeface": "grotesk",
+    "handle": "quillmoor.example",
+    "colors": {
+      "bg": [
+        "#3a241b",
+        "#150e0b"
+      ],
+      "accent": "#ff6a42",
+      "text": "#fff6ec",
+      "glow": "#ff8a62",
+      "shapes": [
+        "#ff6a42",
+        "#7a3a24",
+        "#fdf8f0"
+      ],
+      "buttonText": "#1a0f0a"
+    }
+  },
+  "shapes": false,
+  "product": {
+    "kind": "laptop",
+    "screens": [
+      {
+        "image": "quillmoor/app-view.webp"
+      },
+      {
+        "image": "quillmoor/app-step-1.webp"
+      },
+      {
+        "image": "quillmoor/app-step-2.webp"
+      },
+      {
+        "image": "quillmoor/app-step-3.webp"
+      }
+    ]
+  },
+  "scenes": [
+    {
+      "type": "hero",
+      "kicker": "Quillmoor for studios",
+      "title": "Your invoices,\non autopilot",
+      "tagline": "From done to paid in three clicks.",
+      "for": 4
+    },
+    {
+      "type": "demo",
+      "kicker": "One line",
+      "title": "Write it like a text",
+      "body": "Quillmoor fills in the rest.",
+      "screens": [
+        0,
+        1,
+        2
+      ],
+      "cursor": [
+        [
+          0.916,
+          0.068
+        ],
+        [
+          0.342,
+          0.684
+        ]
+      ],
+      "for": 6
+    },
+    {
+      "type": "demo",
+      "kicker": "One list",
+      "title": "Watch it get paid",
+      "screen": 2,
+      "zoom": [
+        0.205,
+        0.31,
+        0.765,
+        0.46
+      ],
+      "for": 4
+    },
+    {
+      "type": "demo",
+      "kicker": "No surprises",
+      "title": "See the money coming",
+      "body": "Eight weeks ahead.",
+      "screens": [
+        2,
+        3
+      ],
+      "cursor": [
+        0.087,
+        0.194
+      ],
+      "for": 4
+    },
+    {
+      "type": "cta",
+      "title": "Get paid. Stay friends.",
+      "button": "Start free",
+      "handle": "quillmoor.example",
+      "for": 4
+    }
+  ],
+  "music": "cinematic"
+}

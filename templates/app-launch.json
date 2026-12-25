@@ -1,0 +1,111 @@
+{
+  "$schema": "../docs/promo.schema.json",
+  "template": "app-launch",
+  "formats": [
+    "reel",
+    "portrait",
+    "square",
+    "wide"
+  ],
+  "brand": {
+    "name": "Mosswick",
+    "typeface": "grotesk",
+    "handle": "mosswick.example",
+    "colors": {
+      "bg": [
+        "#1d4a39",
+        "#0a1a14"
+      ],
+      "accent": "#c8f169",
+      "text": "#f3f9ec",
+      "glow": "#7fdca0",
+      "shapes": [
+        "#c8f169",
+        "#2f7a5a",
+        "#f3f9ec"
+      ],
+      "buttonText": "#0e1f1a"
+    }
+  },
+  "shapes": false,
+  "product": {
+    "kind": "phone",
+    "screens": [
+      {
+        "image": "mosswick/phone-view.webp",
+        "bar": true
+      },
+      {
+        "image": "mosswick/phone-step-1.webp",
+        "bar": true
+      },
+      {
+        "image": "mosswick/phone-step-2.webp",
+        "bar": true
+      }
+    ],
+    "beside": {
+      "kind": "tablet",
+      "screens": [
+        {
+          "image": "mosswick/tablet-view.webp"
+        },
+        {
+          "image": "mosswick/tablet-step-1.webp"
+        },
+        {
+          "image": "mosswick/tablet-step-2.webp"
+        }
+      ]
+    }
+  },
+  "kicker": "New",
+  "headline": "Quiet walks, from your door",
+  "tagline": "Tell Mosswick how long you have.",
+  "features": [
+    {
+      "kicker": "Plan",
+      "title": "Pick your minutes",
+      "body": "Get a loop that brings you home.",
+      "screen": 0,
+      "zoom": [
+        0.05,
+        0.13,
+        0.9,
+        0.453
+      ]
+    },
+    {
+      "kicker": "Choose",
+      "title": "Sorted by quiet",
+      "body": "The calmest path comes first.",
+      "screens": [
+        0,
+        1
+      ],
+      "cursor": [
+        0.5,
+        0.937
+      ]
+    },
+    {
+      "kicker": "Keep going",
+      "title": "Close the ring",
+      "body": "Every loop counts.",
+      "device": "tablet",
+      "screens": [
+        0,
+        2
+      ]
+    }
+  ],
+  "cta": {
+    "title": "Go the long way home",
+    "badges": [
+      "phone",
+      "tablet"
+    ],
+    "handle": "mosswick.example"
+  },
+  "music": "gentle"
+}

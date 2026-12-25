@@ -156,11 +156,13 @@ export function createProbe(inst) {
 
   // ── Yazılar ──
   /** Çizilen sahnelerdeki okunacak yazılar: üst katman ve kameraya sabit (derinlik sınaması kapalı) yazılar. */
-  function texts(seen) {
+  function texts(seen, parts = null) {
     const found = [];
     for (const { scene, camera } of seen) {
       const visit = (o) => {
         if (!o.visible) return;
+        // Üst katmanın yazı olmayan parçaları (düğme, gösterge, logo) kendilerini userData.lint = { kind } ile tanıtır (bkz. promo.js).
+        if (parts && o.userData.lint && camera.isOrthographicCamera) { const box = boxOf(o, camera); if (box) parts.set(o, { kind: o.userData.lint.kind, text: o.userData.text ?? null, box }); }
         if (o.isSubtitles) {
           if (o.current && o.material.opacity > 0.95) found.push({ kind: 'subtitle', text: o.current.text, camera, meshes: [o], map: () => o.glyphs(o.current), key: o.current });
           const U = o.upper;
@@ -170,7 +172,7 @@ export function createProbe(inst) {
         if (typeof o.userData.text === 'string' && o.userData.text.trim()) {
           const meshes = o.isMesh ? [o] : o.children.filter((m) => typeof m.userData.text === 'string');
           const settled = meshes.length && meshes.every((m) => m.visible && m.material.opacity > 0.95);
-          if (settled && (camera.isOrthographicCamera || !meshes[0].material.depthTest)) found.push({ kind: 'text', text: o.userData.text, camera, meshes });
+          if (settled && (camera.isOrthographicCamera || !meshes[0].material.depthTest)) found.push({ kind: 'text', text: o.userData.text, camera, meshes, root: o, on: o.userData.lint?.kind ?? null });
           return;
         }
         for (const c of o.children) visit(c);
@@ -181,6 +183,34 @@ export function createProbe(inst) {
     const top = new Map();
     for (const t of found) top.set(`${t.kind}|${t.text}`, t);
     return [...top.values()];
+  }
+  /** Bir üst katman parçasının ekrandaki kutusu [x0, y0, x1, y1] (0–1, sol alttan); görünmüyorsa null. */
+  function boxOf(root, camera) {
+    const b = [9, 9, -9, -9];
+    root.updateWorldMatrix(true, true);
+    root.traverseVisible((o) => {
+      if (!o.isMesh || o.material.opacity < 0.25) return;
+      if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+      const { min, max } = o.geometry.boundingBox;
+      for (const x of [min.x, max.x]) for (const y of [min.y, max.y]) { _v.set(x, y, 0).applyMatrix4(o.matrixWorld).project(camera); const X = (_v.x + 1) / 2, Y = (_v.y + 1) / 2; b[0] = Math.min(b[0], X); b[1] = Math.min(b[1], Y); b[2] = Math.max(b[2], X); b[3] = Math.max(b[3], Y); }
+    });
+    return b[2] > b[0] ? b : null;
+  }
+  /** Konuşmacı etiketinin (MANGO:) karşıtlığı: etiketin rengi oyuncunundur, levhada okunmayabilir. Etiket yoksa null. */
+  const tags = new WeakMap();
+  function measureTag(t) {
+    const o = t.meshes[0].isSubtitles ? t.meshes[0] : t.meshes[0].parent, line = t.key;
+    if (!line?.speaker || !o?.isSubtitles || (o.styled && o.styled.speaker === false)) return null;
+    if (!tags.has(line)) { // yalnız etiket: levha ve replik saydam çizilir
+      const canvas = document.createElement('canvas'), S = o.styled, st = o.style, none = 'rgba(0, 0, 0, 0)';
+      canvas.width = o.canvas.width; canvas.height = o.canvas.height;
+      const look = { bg: none, text: none, label: '#ffffff' };
+      if (S) { const keep = { ...S }; Object.assign(S, { style: look, color: none, box: false, stroke: null, shadow: null }); try { o.paint(line, canvas); } finally { Object.assign(S, keep); } }
+      else { o.style = look; try { o.paint({ ...line, textColor: none }, canvas); } finally { o.style = st; } }
+      tags.set(line, { canvas, key: {} });
+    }
+    const { canvas, key } = tags.get(line), r = measureText({ ...t, kind: 'tag', text: line.speaker, map: () => canvas, key });
+    return r;
   }
   function maskOf(mesh, map, key = mesh) {
     if (masks.has(key)) return masks.get(key);
@@ -202,7 +232,42 @@ export function createProbe(inst) {
     pass(S, t.camera, { buf });
     for (const m of made) m.dispose();
     const r = textContrast(px, buf, W, H);
-    return r && { kind: t.kind, text: t.text, ...r };
+    if (!r) return null;
+    // Punto ve taban çizgisi (kadraj yüksekliğine oranla): çok küçük yazıyı, alt alta satırları ve tek sözcüklük son satırı bulmak için.
+    const o = t.root, m = t.meshes[0], em = m.userData.em;
+    let size = null, base = null;
+    if (o && em && t.camera.isOrthographicCamera) { m.getWorldScale(_w); size = (em * _w.y * t.camera.zoom) / (t.camera.top - t.camera.bottom); o.getWorldPosition(_v).project(t.camera); base = (_v.y + 1) / 2; }
+    return { kind: t.kind, text: t.text, ...(t.on && { on: t.on }), ...(size && { size, base }), ...r };
+  }
+
+  /**
+   * Reklamın ürünleri ve aygıtları: kadrajın içindeki pay, ekrandaki alan, ön yüzünün kameraya açısı ve yazıların altında kalan pay.
+   * texts: karede ölçülen yazılar (her birine `over`: kutusunun ürünün üstüne gelen payı yazılır).
+   */
+  const FACED = new Set(['phone', 'tablet', 'laptop', 'desktop', 'browser', 'watch']); // ekranı olan: arkası gösterilmez
+  function products(scene, camera, texts) {
+    const list = [];
+    scene.traverseVisible((o) => { if (o.userData.lint?.kind === 'product') list.push({ root: o, head: null, name: o.userData.lint.name }); });
+    if (!list.length) return [];
+    const undo = encode(list, true), out = [];
+    try {
+      const cam = camera.clone(); camera.updateWorldMatrix(true, false);
+      camera.matrixWorld.decompose(cam.position, cam.quaternion, cam.scale); cam.parent = null; cam.layers.set(LAYER);
+      const count = (each) => { pass(scene, cam, { buf, solo: true }); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const c = code(buf, (y * W + x) * 4); if (c >= 0) each(c, x, y); } };
+      cam.fov = THREE.MathUtils.radToDeg(2 * Math.atan(2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)))); cam.updateProjectionMatrix();
+      const all = list.map(() => 0), inside = list.map(() => 0);
+      count((c, x, y) => { all[c]++; if (Math.abs((x + 0.5) / W * 2 - 1) <= 0.5 && Math.abs((y + 0.5) / H * 2 - 1) <= 0.5) inside[c]++; });
+      cam.fov = camera.fov; cam.updateProjectionMatrix();
+      const under = texts.map(() => 0);
+      count((c, x, y) => texts.forEach((t, i) => { const [a, b, d, e] = t.box, X = (x + 0.5) / W, Y = (y + 0.5) / H; if (X >= a && X < d && Y >= b && Y < e) under[i]++; }));
+      texts.forEach((t, i) => { const [a, b, c, d] = t.box; t.over = Math.min(1, under[i] / Math.max(1, (c - a) * W * (d - b) * H)); });
+      list.forEach((p, i) => {
+        const P = { name: p.name, inFrame: all[i] ? inside[i] / all[i] : 0, area: (inside[i] * 4) / (W * H) };
+        if (FACED.has(p.name)) { p.root.getWorldQuaternion(_q); _v.set(0, 0, 1).applyQuaternion(_q); p.root.getWorldPosition(_w); P.turned = THREE.MathUtils.radToDeg(_v.angleTo(_w2.copy(cam.position).sub(_w))); }
+        if (all[i]) out.push(P);
+      });
+    } finally { undo(); }
+    return out;
   }
 
   // ── Oyuncular ──
@@ -219,7 +284,7 @@ export function createProbe(inst) {
   };
   const LAYER = 30;
   /** Oyuncuları düz renk kodlarına boyar: kırmızı = sıra, yeşil = baş mı, mavi = 255. Döner: geri alma işlevi. */
-  function encode(list) {
+  function encode(list, shop = false) { // shop: reklam ürünü; gölge ve ışıma levhaları (derinliğe yazmayan saydamlar) üründen sayılmaz
     const undo = [];
     list.forEach(({ root, head }, i) => {
       root.traverse((o) => {
@@ -227,7 +292,7 @@ export function createProbe(inst) {
         let inHead = false;
         for (let p = o; p && p !== root.parent; p = p.parent) if (p === head) { inHead = true; break; }
         const was = o.material, layers = o.layers.mask, one = Array.isArray(was) ? was[0] : was;
-        if (one.transparent && one.opacity < 0.5) return;
+        if (one.transparent && (one.opacity < 0.5 || (shop && (one.depthWrite === false || one.blending === THREE.AdditiveBlending)))) return;
         o.material = one.alphaTest > 0 && one.map ? holed((i + 1) * 12, one) : flat((i + 1) * 12, inHead ? 255 : 0, 255, one.side);
         o.layers.enable(LAYER);
         undo.push(() => { o.material = was; o.layers.mask = layers; });
@@ -348,7 +413,11 @@ export function createProbe(inst) {
       const F = { frame: f, exposure: await exposure(f, true) };
       F.sig = signature(px, W, H);
       const worlds = [...new Map(seen.filter((c) => c.camera.isPerspectiveCamera).map((c) => [c.camera.uuid, c])).values()];
-      F.texts = texts(seen).map(measureText).filter(Boolean);
+      const parts = new Map(), found = texts(seen, parts);
+      F.texts = found.flatMap((t) => [measureText(t), t.kind === 'subtitle' ? measureTag(t) : null]).filter(Boolean);
+      F.parts = [...parts.values()];
+      const shop = comp.promo && worlds.findLast((c) => { let hit = false; c.scene.traverseVisible((o) => { if (o.userData.lint?.kind === 'product') hit = true; }); return hit && Math.abs(c.camera.aspect - W / H) < 0.05; });
+      F.products = shop ? products(shop.scene, shop.camera, F.texts) : [];
       const staged = worlds.filter((c) => { let hit = false; c.scene.traverse((o) => { if (o.userData.actor) hit = true; }); return hit; });
       F.transition = staged.length > 1;
       F.actors = {}; F.faces = [];

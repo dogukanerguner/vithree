@@ -21,6 +21,17 @@ npm run check-types              # types/ declares every export and every word o
 npm run check-schemas            # docs/*.schema.json match the source and the bundled films
 ```
 
+`npm run check-pack` checks that every file the documentation mentions is in the npm package.
+
+To try your checkout as an installed package, pack it first. `npm install ../vithree` only makes a symlink to the checkout, so it hides
+files that are missing from the package:
+
+```bash
+npm pack --pack-destination /tmp         # in the checkout → /tmp/vithree-<version>.tgz
+mkdir /tmp/try && cd /tmp/try && npm init -y && npm install /tmp/vithree-*.tgz
+npx vithree new hello --json && npx vithree info hello
+```
+
 ### What CI runs where
 
 | Job | Runs |

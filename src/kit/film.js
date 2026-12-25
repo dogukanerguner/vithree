@@ -22,6 +22,8 @@ import { defineComposition, Stage, restyle, outline, loadFont, createOverlay, Su
 import { createCharacter, CHARACTER_KINDS, QUAD_KINDS, animalSpecies, legOf } from './character.js';
 import { GAITS, GAIT_NAMES, QUAD_GAITS, moodGait, quadGaitFor, planStride, travel, travelInv, settle, springKernel, springLag, visemeTrack, mouthShape, lineCues, saccade, glances, planBlinks, blinkAt, hash2 } from './motion.js';
 import { createProp, PROP_KINDS, FOOD_KINDS } from './props.js';
+import { personSeat } from './person.js';
+import { createSeat, SEATS } from './person-seat.js';
 import { createCutout, checkCutout } from './cutout.js';
 import { createModelActor, MODEL_PRESETS } from './modelactor.js';
 import { createSet, setStyle } from './sets.js';
@@ -37,6 +39,8 @@ import { typeface, loadTypeface } from './typefaces.js';
 import { subtitleOptions } from '../core/textlook.js';
 import { exposureOptions } from '../core/exposure.js';
 import { faceHit } from './lint.js';
+import { checkFields } from './validate.js';
+import SCHEMA from '../../docs/screenplay.schema.json';
 import { walkPath, pathAt, pathHeading, freeSpot, meanAngle, faceAzimuth } from './staging.js';
 
 // Kayıtlı sesler ve müzik dosyaları: films/voices/<film>/ ve films/music/ altından otomatik bulunur.
@@ -67,6 +71,13 @@ function takeOf(base, line, what) {
 const WALK_SPEED = 1.7; // birim/sn
 const CHEW = 3.2; // çiğneme hızı (1/sn): poz ve ses aynı sayıyı kullanır
 const STRIDE = 3.4; // radyan/birim (iskeletli modeller; öteki oyuncularda adım bacak boyundan hesaplanır: bkz. motion.js → planStride)
+// Altyazıdaki ad etiketi koyu bir bant üstünde durur: oyuncunun rengi koyuysa okunana kadar beyaza yaklaştırılır.
+const tagColor = (c) => {
+  if (typeof c !== 'string' || !/^#[0-9a-f]{6}$/i.test(c)) return '#5fd4ff';
+  let out = c;
+  for (let k = 0; k < 8 && luma(out) < 0.4; k++) out = mix(out, '#ffffff', 0.25);
+  return out;
+};
 const STEP_KEYS = new Set(['shot', 'via', 'title', 'sub', 'for', 'gap', 'sfx', 'mark', 'note', 'shake', 'narrate', 'card']);
 const STEP_SFX = ['sparkle', 'pop', 'impact', 'whoosh', 'thud', 'boing', 'step', 'clap', 'slide', 'bark', 'meow', 'purr', 'growl', 'moo', 'oink', 'squeak', 'baa', 'chirp', 'munch'];
 // Hayvan sesleri: n tekrar, each tekrarlar arası süre, pulse tek sesin süresi (sn). hold: tek ve uzun bir ses (`for` ile uzar).
@@ -103,7 +114,10 @@ const FOOD_BITE = { apple: 0.19, carrot: 0.1, bone: 0.1, fish: 0.13, cake: 0.36,
 const modelPreset = (c) => MODEL_PRESETS[c.model ?? (c.url || c.actor ? '' : 'robot')]; // kendi modelin (url) ya da kendi oyuncun (actor) hazır robotun ayarlarını almaz
 const modelQuad = (c) => c.quad ?? modelPreset(c)?.quad ?? false; // dört ayaklı model: eşyayı ağzında taşır
 const modelSits = (c) => !!{ ...modelPreset(c)?.clips, ...c.clips }.sit; // modelin oturma klibi var mı
-const MOOD_NAMES = ['normal', 'happy', 'sad', 'wow', 'angry'];
+const MOOD_NAMES = ['normal', 'happy', 'sad', 'wow', 'angry', 'scared', 'sleepy', 'shy', 'proud', 'disgusted', 'curious'];
+// Yeni ruh hallerinin duruşa verdiği: [öne eğilme, baş eğimi, başın yana yatışı, baş dönüşü, boy, göz kapağı, bakış aşağı]. Eski beşi yalnız yüzden okunur.
+const MOOD_BODY = { scared: [-0.07, -0.02, 0, 0, 0.975, 0, 0], sleepy: [0.03, 0.15, 0.05, 0, 0.985, 0.18, 0.2], shy: [0.02, 0.15, 0.11, 0.12, 0.985, 0, 0.35], proud: [-0.06, -0.10, 0, 0, 1.02, 0, 0.1], disgusted: [-0.08, -0.03, -0.07, 0.14, 1, 0, 0.1], curious: [0.09, 0.02, 0.17, 0, 1.005, 0, 0] };
+const SEAT_WORDS = [...SEATS, 'ground'];
 const TURN_LEAD = 0.2; // yürüyüşten bu kadar önce (sn) gidilecek yöne dönülür
 const TURN_BACK = 0.42; // yürüyüş bitince son duruşa dönüş süresi (sn)
 // Yürüyenin ve yolundaki şeylerin yarı eni (birim, ölçek 1): derleme sırasında, model kurulmadan önce kullanılır. Yiyecek engel sayılmaz.
@@ -111,12 +125,24 @@ const GIRTH = { blob: 0.46, dog: 0.44, cat: 0.38, animal: 0.44, bird: 0.38, mode
 const SET_PROP_GIRTH = { tree: 0.75, rock: 0.45, bush: 0.6, mushroom: 0.28 };
 const girth = (a) => (FOOD_KINDS.includes(a.spec.kind) ? 0 : (GIRTH[a.spec.kind] ?? 0.36) * (a.spec.scale ?? 1));
 const INSTANT = new Set(['look', 'mood', 'face', 'hide', 'show']);
+const PLAIN = new Set(['jump', 'hop', 'wave', 'nod', 'shake', 'bow', 'spin', 'cheer', 'surprise', 'sad', 'dance', 'clap', 'laugh', 'think', 'shrug', 'shiver', 'facepalm', 'yawn', 'stretch', 'sleep', 'pause', 'sit', 'stand', 'eat', 'show', 'hide']); // yazı almayan eylemler: ["cheer", "wave"] iki eylem demek istemiştir
 const SAYS = new Set(['say', 'whisper']); // replik eylemleri: fısıltı, alçak sesle ve eğilerek söylenen bir repliktir
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const bump = (u) => Math.sin(Math.PI * clamp(u)); // 0→1→0
 const io = (u) => Easing.inOutCubic(clamp(u));
 
-/** Senaryoyu zaman çizelgesine çevirir. Saf veri işler; three.js gerektirmez. */
+/**
+ * Bir oyuncunun adımdaki eylemleri: "wave" · ["say", "Hi"] · ya da liste: [["mood", "sad"], ["say", "Hi"]]. Listede anlık eylemler
+ * (look, mood, face, hide, show) ve en çok bir süreli eylem bulunur; anlıklar önce uygulanır. fail(ileti): hata bildirici.
+ */
+function actionsOf(raw, fail = (m) => { throw new Error(m); }) {
+  if (!Array.isArray(raw) || !Array.isArray(raw[0])) return [raw];
+  const name = (v) => (Array.isArray(v) ? v[0] : v), timed = raw.filter((v) => !INSTANT.has(name(v))), kinds = raw.map(name);
+  if (timed.length > 1) fail(`${timed.map((v) => `"${name(v)}"`).join(' and ')} cannot share a step: a character does one timed action per step. Put them in two steps (only ${[...INSTANT].filter((x) => x !== 'face').join(', ')} may stand next to a timed action)`);
+  for (const k of INSTANT) if (kinds.filter((x) => x === k).length > 1) fail(`"${k}" is written twice in one step`);
+  return [...raw.filter((v) => INSTANT.has(name(v))), ...timed];
+}
+
 /** Bir adımın tek satırlık özeti: zaman çizelgesi ve `vithree info` için. */
 function describeStep(step, A) {
   const out = [];
@@ -125,15 +151,18 @@ function describeStep(step, A) {
   if (step.narrate != null) out.push(`narrate "${typeof step.narrate === 'string' ? step.narrate : step.narrate?.text ?? ''}"`);
   for (const [k, v] of Object.entries(step)) {
     if (!A[k]) continue;
-    const [name, arg] = Array.isArray(v) ? v : [v];
+    for (const one of actionsOf(v, () => {})) {
+    const [name, arg] = Array.isArray(one) ? one : [one];
     const detail = typeof arg === 'string' ? (SAYS.has(name) ? ` "${arg}"` : ` ${arg}`)
       : SAYS.has(name) && arg?.text ? ` "${arg.text}"${arg.to ? ` → ${arg.to}` : ''}`
       : arg?.to ? ` → ${Array.isArray(arg.to) ? `[${arg.to.join(', ')}]` : arg.to}` : '';
     out.push(`${k} ${name}${detail}`);
+    }
   }
   return out.join(' · ') || (step.shot ? 'cut' : 'pause');
 }
 
+/** Senaryoyu zaman çizelgesine çevirir. Saf veri işler; three.js gerektirmez. */
 export function compileScript(spec) {
   const names = Object.keys(spec.cast);
   const A = {};
@@ -164,6 +193,8 @@ export function compileScript(spec) {
     for (const k of Object.keys(step)) if (!STEP_KEYS.has(k) && !A[k]) fail(si, `"${k}" is neither a step option nor a cast member (cast: ${names.join(', ')})`);
     if (step.shot && typeof step.shot === 'object' && step.shot.type != null && !SHOTS[step.shot.type]) fail(si, `unknown shot type "${step.shot.type}" (known: ${Object.keys(SHOTS).join(', ')})`);
     if (step.shot && typeof step.shot === 'string' && !SHOTS[step.shot.split(':')[0]]) fail(si, `unknown shot "${step.shot}" (known: ${Object.keys(SHOTS).join(', ')})`);
+    const seen = typeof step.shot === 'string' ? step.shot.split(':')[1]?.split(',') : step.shot?.on; // çekimin adlandırdıkları kadroda olmalı
+    for (const n of seen ? [].concat(seen) : []) if (!A[n]) fail(si, `unknown name "${n}" in the shot (known: ${names.join(', ')})`);
     if (step.mark) marks[step.mark] = t;
     if (step.shake) shakes.push({ t, amp: step.shake === true ? 1 : +step.shake });
     steps.push({ index: si + 1, t, label: describeStep(step, A), shot: step.shot ? (typeof step.shot === 'string' ? step.shot : step.shot.type ?? 'full') : null });
@@ -201,11 +232,15 @@ export function compileScript(spec) {
 
     for (const n of names) {
       if (!(n in step)) continue;
-      const a = A[n], raw = step[n];
+      const a = A[n];
+      for (const raw of actionsOf(step[n], (m) => fail(si, `${n}: ${m}`))) {
       const [type, arg] = Array.isArray(raw) ? raw : [raw, undefined];
+      if (ACTIONS.has(type) && (Array.isArray(arg) ? ACTIONS.has(arg[0]) : typeof arg === 'string' && ACTIONS.has(arg) && PLAIN.has(type))) fail(si, `${n}: write several actions as a list of lists: [["${type}"], ${JSON.stringify(arg)}] (one timed action per step)`);
       if (!ACTIONS.has(type)) fail(si, `unknown action "${type}" for ${n} (known: ${[...ACTIONS].join(', ')})`);
       const addr = SAYS.has(type) && arg?.to != null ? arg.to : null; // say'in muhatabı: oyuncu adı ya da 'camera'
       for (const ref of [type === 'hold' || type === 'carry' || type === 'drop' ? arg : null, arg?.prop, arg?.to && !Array.isArray(arg.to) && addr !== 'camera' && typeof addr !== 'number' ? arg.to : null, type === 'hug' ? arg : null]) if (ref != null && !A[ref]) fail(si, `"${ref}" is not in the cast`);
+      const toward = type === 'look' || type === 'point' ? arg : type === 'walk' || type === 'run' ? arg?.then : null;
+      if (typeof toward === 'string' && toward !== 'camera' && !A[toward]) fail(si, `unknown name "${toward}" for ${n} to look at (known: ${names.join(', ')}, camera)`);
       if (type === 'hug' && typeof arg !== 'string') fail(si, `hug needs who to hug: ["hug", "<name>"]`);
       if (type === 'throw' && (typeof arg?.to !== 'string' || typeof arg?.prop !== 'string')) fail(si, 'throw needs { prop: "<prop name>", to: "<who catches it>" }');
       if (type === 'mood' && A[n].spec.kind !== 'model' && !MOOD_NAMES.includes(arg)) fail(si, `unknown mood "${arg}" for ${n} (known: ${MOOD_NAMES.join(', ')})`);
@@ -213,6 +248,11 @@ export function compileScript(spec) {
       if (SAYS.has(type) && typeof arg !== 'string' && typeof arg?.text !== 'string') fail(si, `${type} needs the line as text, or { text, to }`);
       if ((type === 'walk' || type === 'run') && arg.gait != null && !GAIT_NAMES.includes(arg.gait)) fail(si, `unknown gait "${arg.gait}" for ${n} (known: ${GAIT_NAMES.join(', ')})`);
       if (SAYS.has(type) && arg?.face != null && typeof arg.face !== 'boolean') fail(si, `${type}: "face" must be true or false`);
+      if (type === 'sit' && arg != null) {
+        const on = typeof arg === 'string' ? arg : arg.on;
+        if (a.spec.kind !== 'person') fail(si, `"sit" takes a seat only for a person; ${n} sits on the ground: "${n}": "sit"`);
+        if (!SEAT_WORDS.includes(on) && A[on]?.spec.kind !== 'gift') fail(si, `unknown seat "${on}" for ${n} (known: ${SEAT_WORDS.join(', ')}, or a "gift" from the cast)`);
+      }
       if (addr === n) fail(si, `${n} cannot say a line to themselves; use "camera" or another cast member`);
       if (SAYS.has(type)) {
         const text = typeof arg === 'string' ? arg : arg.text, hush = type === 'whisper' ? 0.45 : 1; // fısıltı: aynı süre, alçak ses
@@ -223,7 +263,7 @@ export function compileScript(spec) {
         a.lines.push(line);
         line.track = visemeTrack(text); // dudak izi: yazıdan ağız biçimleri (bkz. motion.js)
         talks.push({ who: n, t0: t, t1: line.end, to: addr, face: arg?.face, step: si, line, whisper: type === 'whisper' });
-        subtitles.push({ t0: t, t1: line.end + 0.45, text, speaker: a.spec.label ?? n.toUpperCase(), color: a.spec.labelColor ?? a.spec.color ?? '#5fd4ff' });
+        subtitles.push({ t0: t, t1: line.end + 0.45, text, speaker: a.spec.label ?? n.toUpperCase(), color: a.spec.labelColor ?? tagColor(a.spec.color) });
         dur = Math.max(dur, line.end - t + 0.3);
       } else if (type === 'walk' || type === 'run') {
         const to = arg.to, d = Math.hypot(to[0] - a.pos[0], to[1] - a.pos[1]), run = type === 'run';
@@ -269,7 +309,7 @@ export function compileScript(spec) {
         A[arg.to].acts.push({ t0: t + 0.6, t1: t + 1.1, type: 'catch' });
         sfx.push({ t: t + 0.3, type: 'whoosh', len: 0.6 }, { t: t + 1.0, type: 'pop' });
         dur = Math.max(dur, 1.3);
-      } else if (type === 'sit' || type === 'stand') { a.sits.push([t, type === 'sit' ? 1 : 0]); dur = Math.max(dur, 0.5); }
+      } else if (type === 'sit' || type === 'stand') { a.sits.push([t, type === 'sit' ? 1 : 0, typeof arg === 'string' ? arg : arg?.on ?? null]); dur = Math.max(dur, 0.5); }
       else if (type === 'give' && A[arg?.prop] && A[arg?.to]) {
         // Uzat (0,5 sn) → eşya karşıdakinin eline geçer.
         a.acts.push({ t0: t, t1: t + 1.0, type: 'give' });
@@ -327,6 +367,7 @@ export function compileScript(spec) {
         if (type === 'yawn') sfx.push({ t: t + len * 0.12, type: 'whoosh', len: len * 0.45 }); // nefes
         dur = Math.max(dur, len);
       }
+      }
     }
     if (step.for != null) dur = step.for;
     t += dur + (step.gap ?? 0);
@@ -347,7 +388,7 @@ export function compileScript(spec) {
   const C = { actors: A, names, shots, titles, subtitles, sfx, marks, steps, shakes, narration, cards, cries, talks, start, end, duration, warnings: [], label: spec.sceneLabel ?? '' };
   C.obstacles = (typeof spec.set === 'object' && Array.isArray(spec.set?.props) ? spec.set.props : []).filter((p) => SET_PROP_GIRTH[p.type] && Array.isArray(p.at)).map((p) => ({ x: p.at[0], z: p.at[1], r: SET_PROP_GIRTH[p.type] * (p.scale ?? 1), name: `the ${p.type}` }));
   planWalks(C);
-  planFalls(C);
+  planFalls(C); planSeats(C);
   // Adım sesleri ayağın yere değdiği anlara oturur (iki ayaklıda her adım, dört ayaklıda her ayak çifti).
   for (const n of names) for (const m of A[n].moves) for (let k = 0; k < m.steps; k++) {
     const e = m.legacy || A[n].leg.quad ? (k + 0.5) / m.steps : (k + 1 - m.duty) / m.steps;
@@ -443,6 +484,51 @@ function planFalls(C) {
     const a = C.actors[n], y = facing(C, a, n, locate(a, x.t0 + 0.1), x.t0 + 0.1, null).yaw, z = { left: Math.sin(y), right: -Math.sin(y), back: -Math.cos(y) };
     if (z[x.arg] > 0.5) x.arg = Object.keys(z).sort((p, q) => z[p] - z[q])[0];
   }
+}
+
+/**
+ * İnsanların oturakları ve uykuları. Oturan insan ayaklarını yerinde bırakır, kalçası arkasındaki oturağa iner; oturak sahne boyunca durur.
+ * Yönü, oturduğu sürede baktığı yönlerin ortalamasıdır: gövde sandalyeyle kalır, baş döner. Yürüyüş yolları yeniden çıkarılınca bu da yenilenir.
+ */
+function planSeats(C) {
+  const set = typeof C.set === 'string' ? { preset: C.set } : C.set ?? {}, indoor = !C.world && (set.preset ?? 'studio') === 'studio';
+  C.seats = [];
+  for (const n of C.names) {
+    const a = C.actors[n]; a.seats = []; a.naps = [];
+    if (a.spec.kind !== 'person') continue;
+    const Q = (a.seatDims ??= personSeat(a.spec)), next = (t) => a.sits.find(([s, v]) => v === 0 && s > t)?.[0] ?? C.end, walk = (t) => a.moves.find((m) => m.t0 >= t)?.t0 ?? C.end;
+    for (const [t0, v, on] of a.sits) if (v) {
+      if (on === 'ground') continue;
+      const t1 = Math.min(next(t0), walk(t0)), L = locate(a, t0 + 0.01); let sx = 0, sz = 0;
+      for (let k = 0; k < 9; k++) { const y = facing(C, a, n, L, lerp(Math.min(t0 + 0.5, t1), t1 - 0.01, k / 8), null).yaw; sx += Math.sin(y); sz += Math.cos(y); }
+      const yaw = Math.atan2(sx, sz), prop = on && C.actors[on]?.isProp ? C.actors[on] : null, kind = prop ? null : on ?? (indoor ? (Q.old ? 'chair' : 'stool') : 'log');
+      const E = { t0, yaw, kind, who: n, h: Q.h, w: Q.w, x: L.x - Math.sin(yaw) * Q.back, z: L.z - Math.cos(yaw) * Q.back };
+      if (prop) { const q = locate(prop, t0); E.x = q.x; E.z = q.z; E.h = 0.57 * (prop.spec.scale ?? 1); }
+      a.seats.push(E);
+      if (kind && !C.seats.some((s) => s.kind === kind && Math.hypot(s.x - E.x, s.z - E.z) < 0.2)) C.seats.push(E);
+    }
+    for (const x of a.acts) if (x.type === 'sleep') { const b = a.naps.at(-1); if (b && x.t0 - b.t1 < 0.7) b.t1 = x.t1; else a.naps.push({ t0: x.t0, t1: x.t1, in: x.t0 > C.start + 0.05, out: true }); }
+    for (const b of a.naps) if (b.t1 >= C.end - 0.05) b.out = false; // sahne uykuda biterse kalkmaz
+    for (const b of a.naps) b.yaw = facing(C, a, n, locate(a, b.t0), b.t0, null).yaw; // uyurken dönmez
+  }
+}
+/** Oturma (0–1), oturduğu yer ve yatma (0–1). Saf. */
+function resting(a, t) {
+  let sit = 0, seat = null, lie = 0, yaw = 0;
+  for (const [st, v] of a.sits) if (t >= st) sit = lerp(sit, v, io((t - st) / (a.seats?.length ? 0.7 : 0.45)));
+  if (a.seats?.length) for (const s of a.seats) if (t >= s.t0) seat = s;
+  if (seat && a.sits.some(([st, v, on]) => v && on === 'ground' && st > seat.t0 && t >= st)) seat = null;
+  for (const b of a.naps ?? []) if (t > b.t0 && t < b.t1) { yaw = b.yaw ?? 0; const r = Math.min(1.1, (b.t1 - b.t0) * 0.35); lie = Math.min(b.in ? io((t - b.t0) / r) : 1, b.out ? io((b.t1 - t) / r) : 1); }
+  return { sit, seat, lie, yaw };
+}
+/** Oyuncunun gövdesinin yeri ve başının ayaktakine göre ne kadar alçaldığı (oturan ve yatan insan). Diğerlerinde locate ile aynıdır. */
+function spot(C, n, t, head = 1) {
+  const a = C.actors[n], L = locate(a, t), Q = a.seatDims;
+  if (!Q || (!a.sits.length && !a.naps?.length)) return L;
+  const { sit, seat, lie, yaw: y } = resting(a, t), flat = lie * (1 - sit); if (sit <= 0 && lie <= 0) return L;
+  let x = L.x, z = L.z, low = seat ? Q.low + Q.h - seat.h : Q.floor; if (seat) { x = lerp(x, seat.x, sit); z = lerp(z, seat.z, sit); }
+  low = lerp(low * sit, Q.lie, flat); if (flat > 0) { x -= Math.cos(y) * Q.len * 0.8 * flat * head; z += Math.sin(y) * Q.len * 0.8 * flat * head; }
+  return { ...L, x, z, low };
 }
 
 const lastAngle = (a) => { let y = 0; for (const e of a.faces) if (e.kind === 'angle') y = e.value; return y; };
@@ -648,8 +734,8 @@ function lastMoodCut(a, t) {
   return null;
 }
 // Kaşlar: [kalkıklık, eğim (+ üzgün: iç uçlar yukarı, − kızgın: iç uçlar aşağı)] ve gözbebeği büyüklüğü, ruh haline göre.
-const BROW = { normal: [0, 0], happy: [0.3, 0], sad: [0.15, 1], angry: [-0.45, -1], wow: [1, 0] };
-const PUPIL = { normal: 1, happy: 1.04, sad: 0.97, angry: 0.9, wow: 1.14 };
+const BROW = { normal: [0, 0], happy: [0.3, 0], sad: [0.15, 1], angry: [-0.45, -1], wow: [1, 0], scared: [0.75, 0.85], sleepy: [-0.1, 0.3], shy: [0.25, 0.5], proud: [0.4, -0.12], disgusted: [-0.4, -0.65], curious: [0.75, 0.12] };
+const PUPIL = { normal: 1, happy: 1.04, sad: 0.97, angry: 0.9, wow: 1.14, scared: 0.84, sleepy: 0.95, shy: 1.05, proud: 1, disgusted: 0.92, curious: 1.1 };
 const BROW_LEAD = 0.1; // kaşlar ifadeden bu kadar önce davranır (30 kare/sn'de 3 kare)
 function browAt(a, t) {
   const tt = t + BROW_LEAD, to = BROW[moodAt(a, tt)] ?? BROW.normal, cut = lastMoodCut(a, tt);
@@ -671,8 +757,8 @@ function gazeAim(C, n, L, to, t, cam, how) {
   }
   const o = C.actors[to];
   if (!o) return [0, 0];
-  const p = locate(o, t), dx = p.x - L.x, dz = p.z - L.z, h1 = C.heights?.[to];
-  const pitch = h0 && h1 ? clamp(-Math.atan2(h1 * eyeOf(C, to) - h0 * eyeOf(C, n) + groundAt(C, p.x, p.z) - groundAt(C, L.x, L.z), Math.hypot(dx, dz) || 1) * 0.6, -0.25, 0.25) : 0;
+  const p = spot(C, to, t), dx = p.x - L.x, dz = p.z - L.z, h1 = C.heights?.[to], dip = (p.low ?? 0) - (spot(C, n, t).low ?? 0); // oturanın gözü alçaktadır
+  const pitch = h0 && h1 ? clamp(-Math.atan2(h1 * eyeOf(C, to) - h0 * eyeOf(C, n) - dip + groundAt(C, p.x, p.z) - groundAt(C, L.x, L.z), Math.hypot(dx, dz) || 1) * 0.6, -0.25, 0.25) : 0;
   return [Math.atan2(dx, dz) * (how === 'full' ? 1 : 1 - GAZE.cheat), pitch];
 }
 
@@ -744,6 +830,21 @@ function standing(C, a, n, L, t, cam) {
 // Üst üste binen hareket: gözler baştan önce (EYE_LEAD), baş gövdeden önce (BODY_LAG) döner. Saf fonksiyon ileriye ve geriye
 // bakabildiği için gecikme, yönün başka bir andaki değerini okumaktan ibarettir.
 const EYE_LEAD = 0.11, BODY_LAG = 0.09;
+const NEAR_ARM = new Set(['facepalm', 'think', 'point', 'wave', 'yawn']), ARMS = new WeakMap();
+/**
+ * Tek kollu hareketi hangi kol yapar: 'L' ya da 'R'. Oyuncu çekimde yandan görünüyorsa kameraya yakın kol (uzaktaki, başın ve gövdenin
+ * arkasında kalır); aşağı yukarı önden görünüyorsa hareketin alışılmış kolu. Çekim boyunca değişmez. Saf (sonuç önbelleğe alınır).
+ */
+function nearArm(C, n, act, shot, usual) {
+  let per = ARMS.get(shot); if (!per) ARMS.set(shot, (per = {}));
+  return (per[`${n}|${act.t0}|${act.type}`] ??= (() => {
+    const a = C.actors[n], t = clamp((act.t0 + act.t1) / 2, shot.t, shot.t1), cam = new THREE.PerspectiveCamera(), L = locate(a, t);
+    aimCamera(cam, shot, C, C.heights ?? {}, t, C.aspect ?? 16 / 9);
+    const e = cam.userData.eye, F = facing(C, a, n, L, t, e), yaw = F.yaw * (act.type === 'wave' ? 1 - 0.6 * (1 - F.pair) : 1); // el sallarken kameraya döner
+    const side = Math.sin(Math.atan2(e.x - L.x, e.z - L.z) - yaw);
+    return Math.abs(side) < 0.25 ? usual : side > 0 ? 'L' : 'R'; // sol kol gövdenin +x yanındadır
+  })());
+}
 // Anahtar kareler arası yumuşak geçiş: K = [[u, değer], …] (u artan). Uçların dışında ilk ve son değer geçerlidir.
 const keys = (u, K) => { if (u <= K[0][0]) return K[0][1]; for (let i = 1; i < K.length; i++) if (u < K[i][0]) return lerp(K[i - 1][1], K[i][1], smoothstep(K[i - 1][0], K[i][0], u)); return K.at(-1)[1]; };
 // Ayakta dururken ağırlık bir bacaktan ötekine geçer: birkaç saniyede bir, tohumlu anlarda, 0,9 sn'de. Döner: −1 … 1.
@@ -819,7 +920,7 @@ function poseBase(C, n, t, bpm, cam, lite) {
   if (actor) {
     let pant = 0;
     for (const m of a.moves) if (m.run && t > m.t1 && t < m.t1 + 3) pant = Math.max(pant, 1 - (t - m.t1) / 3);
-    const rate = (mood === 'angry' ? 3.3 : mood === 'sad' ? 1.5 : mood === 'happy' ? 2.5 : 2.1) + 3.2 * pant, b0 = Math.sin(t * rate + a.seed * 2);
+    const rate = (mood === 'angry' || mood === 'scared' ? 3.3 : mood === 'sad' || mood === 'sleepy' ? 1.5 : mood === 'happy' ? 2.5 : 2.1) + 3.2 * pant, b0 = Math.sin(t * rate + a.seed * 2);
     p.breath = (mood === 'sad' ? 1.5 : mood === 'wow' ? 0.5 : 1) * (1 + 1.6 * pant) * (mood === 'sad' ? b0 * (0.6 + 0.4 * b0) : b0); // üzgün: uzun iç çekiş
     p.weight = weightShift(a.seed, t) * (1 - L.amount);
     p.armL += 0.014 * Math.sin(t * 1.3 + a.seed); p.armR += 0.014 * Math.sin(t * 1.1 + s3);
@@ -847,8 +948,20 @@ function poseBase(C, n, t, bpm, cam, lite) {
   p.lean = wl; p.walk.lean = wl;
   if (talk > 0) p.talk = talk;
   if (moodFrom) { p.face.from = moodFrom; p.face.k = moodK; }
-  let sit = 0;
-  for (const [st, v] of a.sits) if (t >= st) sit = lerp(sit, v, io((t - st) / 0.45));
+  if (actor) for (const [m, k] of moodFrom ? [[moodFrom, 1 - moodK], [mood, moodK]] : [[mood, 1]]) {
+    const B = MOOD_BODY[m]; if (!B) continue;
+    const calm = k * (1 - L.amount * 0.6), sd = Math.sin(a.seed * 5) >= 0 ? 1 : -1;
+    p.lean += B[0] * calm; p.headPitch += B[1] * calm; p.headTilt += B[2] * calm * sd; p.headYaw += B[3] * calm * sd; p.squash *= 1 + (B[4] - 1) * calm;
+    p.face.blink = Math.max(p.face.blink, B[5] * k); p.face.lookY = clamp(p.face.lookY + B[6] * k, -1, 1);
+    if (m === 'scared') p.x += 0.006 * Math.sin(t * 47) * k; // ince titreme
+    if (m === 'sleepy') p.headPitch += 0.07 * k * Math.max(0, Math.sin(t * 0.9 + a.seed)) ** 3; // başı düşer, toparlar
+  }
+  const rest = resting(a, t), chair = rest.seat, flat = a.spec.kind === 'person' ? rest.lie * (1 - rest.sit) : 0; let sit = rest.sit;
+  if (chair && sit > 0) { // gövde oturağın yönünde kalır, artan dönüşü baş alır
+    const d = wrap(p.rotY - chair.yaw), y = chair.yaw + clamp(d, -0.22, 0.22), r = p.rotY + wrap(y - p.rotY) * sit;
+    p.headYaw = clamp(p.headYaw + wrap(p.rotY - r), -1.05, 1.05); p.rotY = r; p.x += (chair.x - L.x) * sit; p.z += (chair.z - L.z) * sit; p.seat = chair.h;
+  }
+  if (flat > 0) { p.lie = flat; sit = Math.max(sit, flat); p.rotY += wrap(rest.yaw - p.rotY) * flat; }
   if (sit > 0) { p.sit = sit; p.y -= (quadMe || (model && !modelSits(a.spec)) ? 0 : a.spec.kind === 'blob' ? 0.16 : 0.3) * sit; p.walk.amount *= 1 - sit; if (p.weight) p.weight *= 1 - sit; }
   let holding = null, holdT = 0, holdMode = null;
   for (const [ht, h, hm] of a.holds) if (t >= ht) { holding = h; holdT = ht; holdMode = hm; }
@@ -900,6 +1013,9 @@ function poseBase(C, n, t, bpm, cam, lite) {
     const arg = act.arg;
     p.act = { type: act.type, u, env, t0: act.t0 };
     if (arg?.held) p.act.held = true;
+    const usual = act.type === 'wave' ? 'L' : 'R', oneArm = NEAR_ARM.has(act.type) && biped && !holding && cam?.shot; // eli doluyken kol değişmez
+    if (oneArm) p.act.arm = nearArm(C, n, act, cam.shot, usual);
+    const other = !!oneArm && p.act.arm !== usual && !a.spec.actor, arms0 = other ? [p.armL, p.armR, p.swingL, p.swingR] : null; // kendi oyuncun p.act.arm değerini kendisi okur; insan hem aynalanan kolları hem onu kullanır (person-body.js)
     if (act.type === 'hug' && a.spec.kind === 'person') { const o = act.with ?? arg, q = C.actors[o] && locate(C.actors[o], t); if (q) p.act.hug = { d: Math.hypot(q.x - p.x, q.z - p.z), h: C.heights?.[o] ?? 2 }; } // insan: kollar karşıdakini sarar
     if (p.weight) p.weight *= 1 - env;
     if (act.cry) { // hayvan sesi: her seste ağız açılır, baş ve gövde sese eşlik eder (anlar derleyicideki seslerle aynı)
@@ -963,7 +1079,11 @@ function poseBase(C, n, t, bpm, cam, lite) {
       case 'catch': p.swingL = p.swingR = -1.15 * io(u * 2); p.armL = p.armR = 0.3; p.squash *= 1 - 0.07 * bump(clamp((u - 0.7) / 0.3)); p.lean -= 0.07 * bump(clamp((u - 0.68) / 0.32)); break;
       case 'point': p.swingR = -1.5 * env; p.armR = 0.12 + 0.15 * env; p.lean += 0.06 * env; break;
       case 'hug': p.swingL = p.swingR = -1.05 * env; p.armL = p.armR = 0.12 + 0.55 * env; p.lean += 0.14 * env; p.headTilt += 0.18 * env; break;
-      case 'sleep': p.face.blink = Math.max(p.face.blink, env); p.headTilt += 0.22 * env; p.headPitch += 0.12 * env; p.squash *= 1 + 0.03 * Math.sin(t * 2) * env;
+      case 'sleep': if (a.spec.kind === 'person') { // yere kıvrılır; oturuyorsa başı göğsüne düşer
+        const e = rest.lie, sl = e * rest.sit; p.act.env = e; p.face.blink = Math.max(p.face.blink, smoothstep(0.05, 0.4, e)); p.headPitch += 0.42 * sl + 0.10 * (e - sl) + 0.02 * Math.sin(t * 1.6) * e; p.headYaw *= 1 - 0.8 * e; p.headTilt += 0.16 * sl; p.lean += 0.10 * sl; p.breath = (p.breath ?? 0) * (1 - e) + 1.6 * e * Math.sin(t * 1.6);
+        p.emote = { char: 'z', k: smoothstep(0.8, 1, e) * (0.8 + 0.2 * Math.sin(t * 3)) }; break;
+      }
+        p.face.blink = Math.max(p.face.blink, env); p.headTilt += 0.22 * env; p.headPitch += 0.12 * env; p.squash *= 1 + 0.03 * Math.sin(t * 2) * env;
         p.emote = { char: 'z', k: env * (0.8 + 0.2 * Math.sin(t * 3)) }; break;
       case 'give': p.swingL = p.swingR = -1.15 - 0.35 * bump(u); p.armL = p.armR = 0.3; p.lean += 0.12 * bump(u); break;
       case 'bow': p.lean += 0.32 * bump(u); p.headPitch += 0.5 * bump(u); p.armL = p.armR = 0.05; break;
@@ -987,7 +1107,7 @@ function poseBase(C, n, t, bpm, cam, lite) {
         break;
       }
       case 'shiver': p.x += Math.sin(t * 46) * 0.018 * env; p.swingL = p.swingR = -0.95 * env; p.armL = p.armR = 0.12 - 0.42 * env; p.squash *= 1 - 0.04 * env; p.headPitch += 0.1 * env; break;
-      case 'facepalm': p.swingR = -2.35 * env; p.armR = 0.12 - 0.34 * env; p.headPitch += 0.3 * env; p.face.blink = Math.max(p.face.blink, env); break;
+      case 'facepalm': if (a.spec.kind === 'person' || a.spec.actor) { p.swingR = -2.35 * env; p.armR = 0.12 - 0.34 * env; p.headPitch += 0.3 * env; } else { p.swingR = -1.84 * env; p.armR = 0.12 - 0.42 * env; p.headPitch += 0.2 * env; p.lean += 0.05 * env; } /* baş büyük, kol kısa: yüz ele iner, el başın içinde kalmaz */ p.face.blink = Math.max(p.face.blink, env); break;
       case 'yawn': { // esneme: ağız kocaman açılır, gözler kısılır, baş geriye gider, bir el ağza kalkar; sonunda omuzlar düşer
         const o = keys(u, [[0, 0], [0.34, 1], [0.6, 1], [0.86, 0]]);
         p.face.mouth = Math.max(p.face.mouth, 0.96 * o); p.face.vis = { w: -0.3, t: 0.15, g: 0.5 }; p.face.blink = Math.max(p.face.blink, smoothstep(0.25, 0.8, o));
@@ -1011,6 +1131,12 @@ function poseBase(C, n, t, bpm, cam, lite) {
         p.squash *= 1 + 0.07 * Math.abs(s) * env; p.headTilt += -0.14 * s * env;
         break;
       }
+    }
+    if (other) { // hareketi öteki kola aktar: oynayan kolun değeri karşıya geçer, kendi yeri eski hâline döner
+      const [aL, aR, sL, sR] = arms0;
+      if (usual === 'R') { p.armL = p.armR; p.swingL = p.swingR; p.armR = aR; p.swingR = sR; } else { p.armR = p.armL; p.swingR = p.swingL; p.armL = aL; p.swingL = sL; }
+      if (act.type === 'think' || act.type === 'wave') p.headTilt -= 2 * env * (act.type === 'think' ? 0.17 : 0.12); // baş da öteki yana eğilir
+      if (act.type === 'think') p.face.lookX = -p.face.lookX;
     }
   }
   return p;
@@ -1159,7 +1285,7 @@ export function fitGroup(P, cx, cy, cz, az, el, dist, T) {
 }
 function aimCamera(cam, shot, C, heights, t, aspect) {
   const u = clamp((t - shot.t) / Math.max(0.01, shot.t1 - shot.t)), tan = Math.tan(THREE.MathUtils.degToRad(shot.fov) / 2);
-  const P = shot.on.filter((n) => C.actors[n]).map((n) => ({ ...locate(C.actors[n], t), h: heights[n], r: C.radii?.[n] ?? 0.5 }));
+  const P = shot.on.filter((n) => C.actors[n]).map((n) => { const q = spot(C, n, t, shot.frame === 'one' ? 1 : 0.5); return { ...q, h: heights[n] - (q.low ?? 0), r: C.radii?.[n] ?? 0.5 }; });
   // Dünyada zemin düz değildir: her oyuncunun ayağı g yüksekliğindedir, kadraj ortalama zemine (gm) göre kurulur.
   let gm = 0;
   if (C.ground) { for (const p of P) { p.g = C.ground(p.x, p.z); gm += p.g / P.length; } for (const p of P) p.h += p.g - gm; }
@@ -1189,7 +1315,7 @@ function aimCamera(cam, shot, C, heights, t, aspect) {
   let cy, dist, sx = 0;
   if (shot.frame === 'one') {
     // İnsanın başı boyunun altıda biridir: yakın çekim başı ve omuzları, orta çekim belden yukarısını alır.
-    const pr = C.portraits?.[shot.on[0]], hp = pr && pr.head / heights[shot.on[0]], close = shot.from >= 0.3, from = pr ? (close ? 1 - 1.62 * hp : 0.50) : shot.from, to = pr ? 1 + (close ? 0.24 : 0.4) * hp : shot.to;
+    const pr = C.portraits?.[shot.on[0]], hp = pr && pr.head / hMax, close = shot.from >= 0.3, from = pr ? (close ? 1 - 1.62 * hp : 1 - 0.50 * heights[shot.on[0]] / hMax) : shot.from, to = pr ? 1 + (close ? 0.24 : 0.4) * hp : shot.to;
     cy = hMax * (from + to) / 2;
     const H = hMax * (to - from) * (pr ? 1.12 : 1.3);
     dist = Math.max(H / 2 / tan, (hMax * 0.95 * (pr ? to - from : 1)) / 2 / (tan * aspect));
@@ -1229,6 +1355,7 @@ function shakeCamera(cam, C, t) {
   if (!x && !y) return;
   cam.position.x += x; cam.position.y += y; cam.rotation.z += r;
 }
+const _far = new THREE.PerspectiveCamera();
 const FLIPS = new WeakMap();
 /**
  * Kesme figürün bu çekimdeki yönü: 1 çizildiği gibi, −1 aynalı; arada kısa bir dönüş. Figür, ekranda baktığı ya da yürüdüğü yana bakar;
@@ -1348,6 +1475,39 @@ function motionFit(C, shot, heights, aspect) {
   }
   return pick;
 }
+/** Başlığın boyu (kadraj birimi; kadraj yüksekliği 2). */
+const titleSize = (text, aspect) => Math.min(0.3, (aspect * 1.7) / Math.max(4, text.length));
+/**
+ * Grup çekiminde başlık varsa başlar (saç ve şapkayla) onun bandının altında kalır: kadraj yukarı kayar, yetmezse kamera geri çekilir (çekim
+ * boyunca sabit). tops(t) → o anda başların tepe noktaları [[x, y, z]]. fix: motionFit'in ya da açı aramasının sonucu. Döner: yeni fix.
+ */
+function titleFit(C, shot, fix, heights, aspect, tops) {
+  if (shot.frame !== 'all' && shot.frame !== 'group') return fix;
+  const on = C.titles.filter((T) => T.t < shot.t1 - 0.05 && T.t + T.dur > shot.t + 0.05);
+  if (!on.length) return fix;
+  const cam = new THREE.PerspectiveCamera(50, aspect), feet = shot.on.filter((n) => C.actors[n]), S = [];
+  for (const T of on) {
+    const size = titleSize(T.text, aspect), a = Math.max(shot.t, T.t), b = Math.min(shot.t1, T.t + T.dur), wide = Math.max(T.text.length * size * 0.38, (T.sub?.length ?? 0) * 0.026) / aspect + 0.04;
+    for (const u of [0.1, 0.35, 0.6, 0.85]) { const t = lerp(a, b, u); S.push({ t, wide, floor: 0.6 - (T.sub ? size * 0.8 + 0.05 : size * 0.1) - 0.03, P: tops(t) }); }
+  }
+  const miss = (f) => { // en kötü taşma: başın banda girdiği ya da ayağın kadrajdan çıktığı miktar
+    let head = 0, foot = 0;
+    for (const { t, wide, floor, P } of S) {
+      aimCamera(cam, { ...shot, fix: f }, C, heights, t, aspect); cam.updateMatrixWorld();
+      for (const p of P) { _v.set(p[0], p[1], p[2]).project(cam); if (Math.abs(_v.x) < wide + (p[3] ?? 0) / (cam.userData.focus * Math.tan(deg(cam.fov / 2)) * aspect)) head = Math.max(head, _v.y - floor); }
+      for (const n of feet) { const L = locate(C.actors[n], t); foot = Math.max(foot, -0.92 - _v.set(L.x, groundAt(C, L.x, L.z), L.z).project(cam).y); }
+    }
+    return [head, foot];
+  };
+  if (miss(fix)[0] <= 0) return fix;
+  let best = Infinity, pick = fix;
+  for (let z = 0; z <= 16; z++) for (let l = 0; l <= 14; l++) {
+    const f = { ...fix, zoom: (fix?.zoom ?? 1) * (1 + z * 0.05), lift: (fix?.lift ?? 0) + l * 0.04 }, [h, g] = miss(f);
+    if (h <= 0 && g <= 0) return f;
+    if (h + g < best - 1e-3) { best = h + g; pick = f; }
+  }
+  return pick;
+}
 const deg = THREE.MathUtils.degToRad;
 const FACE_GRID = [-1, -0.5, 0, 0.5, 1].flatMap((x) => [[x, 0.55], [x, -0.45]]); // yüzde sınanan noktalar (yüzün yarı eni ve boyu cinsinden)
 const tris = (o) => (o.geometry.index?.count ?? o.geometry.attributes.position?.count ?? 0) / 3;
@@ -1380,6 +1540,16 @@ function solids(root) {
 function composeShot(shot, C, { W, heights, aspect, chars, scene, crew, apply }) {
   const fit = motionFit(C, shot, heights, aspect), cam = new THREE.PerspectiveCamera(50, aspect), over = shot.frame === 'over', one = shot.frame === 'one', type = shot.type ?? 'full';
   const who = shot.on.filter((n) => C.actors[n]).slice(...(over ? [1, 2] : one ? [0, 1] : [0])), people = who.filter((n) => !C.actors[n].isProp && chars[n].root.userData.head);
+  const _t = new THREE.Vector3(), tops = (t) => { // başların o andaki gerçek tepesi: baş grubunun içindeki saç, kulak ve şapka da sayılır
+    apply(t, start); (W ? W.stage : scene).updateMatrixWorld(true);
+    return people.filter((n) => chars[n].root.visible !== false).map((n) => {
+      const head = chars[n].root.userData.head, box = new THREE.Box3(), L = locate(C.actors[n], t), r = C.radii?.[n] ?? 0.5;
+      if (!head.isBone) head.traverseVisible((o) => { if (!o.isMesh || !o.geometry?.attributes.position || o.geometry.type === 'PlaneGeometry' || o.material?.opacity < 0.05) return; if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); box.union(new THREE.Box3().copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld)); });
+      if (box.isEmpty()) return [L.x, groundAt(C, L.x, L.z) + heights[n] * 1.03, L.z, r * 0.7];
+      box.getCenter(_t); _t.y = box.max.y; if (W) W.toLocal(_t);
+      return [_t.x, _t.y, _t.z, r * 0.7];
+    });
+  }, titled = (f) => titleFit(C, shot, f, heights, aspect, tops);
   const mixed = (c) => (c ? { ...fit, ...c, zoom: (fit?.zoom ?? 1) * (c.zoom ?? 1) } : fit), view = (c, t) => { aimCamera(cam, { ...shot, fix: mixed(c) }, C, heights, t, aspect); return cam.userData.eye; };
   // Örnek anlar: çekimin geçtiği her adımdan beşer an (adımın başındaki dönüşler dışında).
   const steps = C.steps.map((s) => [Math.max(s.t, shot.t), Math.min(s.t1, shot.t1)]).filter(([a, b]) => b - a > 0.05), times = steps.flatMap(([a, b], k) => [0.22, 0.4, 0.58, 0.76, 0.94].map((u) => [lerp(a, b, u), k]));
@@ -1413,7 +1583,7 @@ function composeShot(shot, C, { W, heights, aspect, chars, scene, crew, apply })
   const trunks = (c) => { if (!W) return 0; let s = 0; for (const u of SAMPLES) { const t = lerp(shot.t, shot.t1, u); s += viewCost(W, view(c, t), who.map((n) => { const L = locate(C.actors[n], t); return { x: L.x, z: L.z, y: W.ground(L.x, L.z), h: heights[n], r: C.radii[n] }; })); } return s / SAMPLES.length; };
   // Küçük bir örtülme çekimi yerinden oynatmaz; oynatılacaksa yüzün tamamını açan yer aranır.
   const before = hidden()[0], behind = trunks(null);
-  if (faces(before, over || one ? 0.17 : 0.5) + behind < 0.01) return fit;
+  if (faces(before, over || one ? 0.17 : 0.5) + behind < 0.01) return titled(fit);
   const now = faces(before, 0) + behind;
   // Adaylar: [aday, değişikliğin bedeli]. Elle verilen açı (az) dekor yüzünden değiştirilmez; yalnız dünyada, gövdeden kaçmak için.
   const opts = [];
@@ -1426,7 +1596,7 @@ function composeShot(shot, C, { W, heights, aspect, chars, scene, crew, apply })
   const H = hidden(), turned = one && shot.az == null && !C.actors[who[0]].isProp ? list.map((c) => { let s = 0; for (const [t] of times) { const e = view(c, t), p = poseBase(C, who[0], t, null, null, true); s += Math.max(0, Math.abs(wrap(p.rotY + p.headYaw - Math.atan2(e.x - p.x, e.z - p.z))) - 0.95); } return s / times.length; }) : null;
   let best = now, pick = null;
   list.forEach((c, j) => { const v = faces(H[j], 0) + trunks(c) + ok[j][1] * 0.5 + (turned ? turned[j] : 0); if (v < best - 1e-6) { best = v; pick = c; } });
-  return mixed(pick);
+  return titled(mixed(pick));
 }
 const poseYaw = (C, n, t) => poseOf(C, n, t).rotY;
 
@@ -1502,6 +1672,7 @@ function halfWidth(ch) {
  * `false` verilen oyuncu o sahnede yoktur.
  */
 export function film(spec) {
+  checkFields(spec, SCHEMA, 'screenplay', { js: true }); // yazım yanlışı olan alan sessizce atlanmaz
   const [width, height] = spec.size ?? [1920, 1080], fps = spec.fps ?? 30;
   const defs = spec.scenes ?? [{ set: spec.set, script: spec.script }];
   // Görsel dil: açıkça verilir ya da ilk setin adından anlaşılır ("set": "great-wave" tek başına yeter).
@@ -1639,7 +1810,7 @@ export function film(spec) {
       const stage = new Stage({ renderer, width, height, bloom: { strength: 0.16, radius: 0.5, threshold: 1.0 } });
 
       // Dünyalar önce kurulur: aynı dünyada geçen sahneler onu paylaşır (kurulumu pahalıdır). Açıklık bütün o sahnelerin yerine göre açılır.
-      for (const C of parts) { planWalks(C); planFalls(C); } // önceki kurulumun dekora göre çıkardığı yollar silinir: her kurulum aynı yerden başlar
+      for (const C of parts) { planWalks(C); planFalls(C); planSeats(C); } // önceki kurulumun dekora göre çıkardığı yollar silinir: her kurulum aynı yerden başlar
       const films = []; // videolu kesme figürler: kare, çizimden önce hazırlanır
       const worlds = new Map(), worldKey = (w) => (typeof w === 'function' ? w : JSON.stringify(w)), feet = new Map();
       for (const C of parts) if (C.world) { const k = worldKey(C.world), z = footprint(C, aspect), e = worlds.get(k) ?? { spec: C.world, actors: [], cameras: [] }; e.actors.push(...z.actors); e.cameras.push(...z.cameras); worlds.set(k, e); }
@@ -1655,16 +1826,21 @@ export function film(spec) {
         const set = W ? { scene: W.scene, stage: crew, world: W.raw, sun: W.raw.sun ?? null, style: look ? setStyle(look.set ?? lookName) : null, heightAt: W.ground, update() {} } : createSet(C.set, { aspect });
         if (W) { W.stage.add(crew); (W.crews ??= []).push(crew); C.ground = W.flat ? null : W.ground; }
         if (C.names.some((n) => C.actors[n].moves.length)) { // yürüyüş yolları, kurulan dekorun (dünyada gövdelerin ve suyun) çevresinden yeniden çıkarılır
-          planWalks(C, W ? { obstacles: W.trunks.map((T) => ({ x: T.x, z: T.z, r: T.r, name: 'a tree' })), wet: W.wet } : { obstacles: decorCircles(set.scene) }); planFalls(C);
+          planWalks(C, W ? { obstacles: W.trunks.map((T) => ({ x: T.x, z: T.z, r: T.r, name: 'a tree' })), wet: W.wet } : { obstacles: decorCircles(set.scene) }); planFalls(C); planSeats(C);
         }
         if (W && typeof C.set === 'object') groundProps(W, crew, C.set.props, aspect);
+        const cold = C.set?.season === 'winter' || C.set?.weather === 'snow'; // karda paltolu insan, tersi yazılmadıkça eldivenlidir
+        for (const [i, s] of C.seats.entries()) {
+          const g = createSeat(s.kind, { h: s.h, w: s.w, seed: i + s.x * 3 + s.z, snow: cold && !!W }), yq = new THREE.Quaternion().setFromAxisAngle(UP, s.yaw + g.rotation.y); g.quaternion.copy(yq); { const b = s.kind === 'rock' ? 0.16 : 0.10, x = s.x - Math.sin(s.yaw) * b, z = s.z - Math.cos(s.yaw) * b; g.position.set(x, W ? W.ground(x, z) - 0.02 : 0, z); } g.name = `the ${s.kind}`;
+          if (W) { g.quaternion.premultiply(W.quat(s.x, s.z).slerp(IDENT, 0.4)); crew.add(W.dress(g)); } else { set.scene.add(g); if (set.style) restyle(g, set.style, aspect); }
+        }
         for (const w of C.warnings) console.warn(`vithree: ${w}`);
         let sun = set.sun ?? null; if (W && !sun?.isLight) { sun = null; W.scene.traverse((o) => { if (o.isDirectionalLight && o.castShadow) sun ??= o; }); }
         const chars = {}, heights = {};
         C.portraits = {}; C.radii = {}; // kadraj: grubun gerçek yatay kaplamı
         for (const n of C.names) {
           const c = C.actors[n];
-          chars[n] = c.isProp ? createProp({ ...c.spec, aspect }) : c.spec.actor ? customActor(n, await c.spec.actor({ renderer, width, height, aspect, name: n, spec: c.spec })) : c.spec.kind === 'model' ? await createModelActor(c.spec) : c.spec.kind === 'cutout' ? await createCutout(c.spec, { name: n, sun, contact: !W }) : createCharacter({ ...c.spec, aspect });
+          chars[n] = c.isProp ? createProp({ ...c.spec, aspect }) : c.spec.actor ? customActor(n, await c.spec.actor({ renderer, width, height, aspect, name: n, spec: c.spec })) : c.spec.kind === 'model' ? await createModelActor(c.spec) : c.spec.kind === 'cutout' ? await createCutout(c.spec, { name: n, sun, contact: !W }) : createCharacter({ ...(cold && c.spec.kind === 'person' && c.spec.coat && c.spec.gloves === undefined && { gloves: true }), ...c.spec, aspect });
           if (chars[n].prepare) films.push(chars[n]);
           if (set.style && c.spec.kind !== 'cutout') restyle(chars[n].root, set.style, aspect); // oyuncular setin çizim diline bürünür
           heights[n] = chars[n].height; C.radii[n] = halfWidth(chars[n]); if (chars[n].portrait) C.portraits[n] = chars[n].portrait;
@@ -1689,7 +1865,7 @@ export function film(spec) {
         const applyWorld = (t, cam) => {
           const frames = {}, late = [];
           for (const n of C.names) {
-            const p = poseOf(C, n, t, bpm, cam); aimFlat(n, p, t, cam);
+            const p = poseOf(C, n, t, bpm, cam); aimFlat(n, p, t, cam); if (C.drafting || cam?.shot?.far?.has(n)) p.far = true;
             if (C.actors[n].isProp) { late.push([n, p]); continue; }
             // Zemine oturt; iki ayaklı eğime kısmen, dört ayaklı tam yatar.
             const quad = QUAD_KINDS.includes(C.actors[n].spec.kind) || chars[n].quad, F = (frames[n] = { x: p.x, z: p.z, g: W.ground(p.x, p.z), q: new THREE.Quaternion().setFromUnitVectors(UP, W.normal(p.x, p.z, _v)) });
@@ -1720,7 +1896,7 @@ export function film(spec) {
           if (W) { applyWorld(t, cam); return; }
           set.update(t);
           const late = [];
-          for (const n of C.names) { const p = poseOf(C, n, t, bpm, cam); aimFlat(n, p, t, cam); if (p.carry) late.push([n, p]); else chars[n].apply(p); }
+          for (const n of C.names) { const p = poseOf(C, n, t, bpm, cam); aimFlat(n, p, t, cam); if (C.drafting || cam?.shot?.far?.has(n)) p.far = true; if (p.carry) late.push([n, p]); else chars[n].apply(p); }
           for (const [n, p] of late) {
             const c = p.carry, a = c.from && hand(n, c.from), b = c.to && hand(n, c.to);
             if (a || b) {
@@ -1735,7 +1911,9 @@ export function film(spec) {
         C.shots.forEach((s, k) => {
           const shot = shotOf(C, s);
           s.frame = { type: shot.type ?? 'full', on: shot.on }; // vithree lint: çekimin türü ve kadrajdakiler
+          C.drafting = true; // kamera aranırken insanlar seyrek çizilir: ışın sınamaları ve giydirme ucuzlar
           shot.fix = composeShot(shot, C, { W, heights, aspect, chars, scene: set.scene, crew, apply });
+          C.drafting = false; shot.far = new Set(C.names.filter((n) => C.portraits[n] && [0, 0.5, 1].every((u) => { const t = lerp(shot.t, shot.t1, u), e = (aimCamera(_far, shot, C, heights, t, aspect), _far.userData.eye), q = spot(C, n, t); return (C.portraits[n].head * 540) / (Math.hypot(e.x - q.x, e.z - q.z, e.y - heights[n] * 0.6) * Math.tan(THREE.MathUtils.degToRad(shot.fov) / 2)) < 64; }))); // başı 1080p'de 64 pikselden küçük kalan insan bu çekimde seyrek saçla çizilir
           const camera = new THREE.PerspectiveCamera(shot.fov, aspect, W ? W.near : 0.1, W ? W.far : 1000);
           if (W) {
             // Kare hazırlığı: kamera (yerel → dünya), oyuncular, dünyanın kendi güncellemesi. Dünyanın durumu kameraya bağlıdır; geçişte iki
@@ -1779,7 +1957,8 @@ export function film(spec) {
       await patternsReady(); // SVG ve ikon desenleri çizilmeden ilk kare alınmaz
       const overlay = createOverlay(aspect);
       stage.overlay = overlay;
-      stage.paint = look?.paint ?? null;
+      const brush = look?.paint, folk = brush?.stroke && parts.some((C) => C.names.some((n) => C.actors[n].spec.kind === 'person')); // insan yüzü geniş fırça darbesinde kaybolur: darbeler küçülür
+      stage.paint = folk ? { ...brush, size: brush.size * 0.5, stretch: Math.min(brush.stretch ?? 2.5, 2.2) } : brush ?? null;
       if (look?.fx?.tone === 'neutral' || (D && !look && !parts[0].world)) renderer.toneMapping = THREE.NeutralToneMapping; // düz renkli diller: palet olduğu gibi kalsın
       // Tasarımda başlık paletten renk ve tohumdan yazı tipi alır.
       const DT = D && D.place !== 'world' ? { color: D.palette.dark ? '#ffffff' : D.ink, ink: D.palette.dark ? D.ink : D.cast[0].color } : null;
@@ -1791,12 +1970,12 @@ export function film(spec) {
       for (const T of parts.flatMap((C) => C.titles)) {
         const f0 = T.t * fps, f1 = (T.t + T.dur) * fps;
         if (scrimOn) {
-          const sz = Math.min(0.3, (aspect * 1.7) / Math.max(4, T.text.length)), hh = sz * (T.sub ? 3.3 : 1.7); // alt satır varsa bant onu da kapsar
+          const sz = titleSize(T.text, aspect), hh = sz * (T.sub ? 3.3 : 1.7); // alt satır varsa bant onu da kapsar
           const band = new THREE.Mesh(new THREE.PlaneGeometry(aspect * 2.2, hh), new THREE.MeshBasicMaterial({ map: scrimTex, color: scrimC, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
           band.position.set(0, 0.6 + sz * (T.sub ? -0.12 : 0.36), -2);
           overlay.add(band, ({ frame }) => { band.visible = frame >= f0 - 1 && frame <= f1; band.material.opacity = scrimK * smoothstep(f0, f0 + fps * 0.35, frame) * (1 - smoothstep(f1 - fps * 0.4, f1, frame)); });
         }
-        const size = Math.min(0.3, (aspect * 1.7) / Math.max(4, T.text.length));
+        const size = titleSize(T.text, aspect);
         const ink = overlay.add(textLetters(T.text, { font: TS.font, size, letterSpacing: TS.spacing, color: TS.ink, ...hud }), null);
         ink.position.set(size * 0.045, 0.6 - size * 0.06, -1);
         const main = overlay.add(textLetters(T.text, { font: TS.font, size, letterSpacing: TS.spacing, color: TS.color, intensity: TS.intensity, ...hud }), ({ frame }) => {

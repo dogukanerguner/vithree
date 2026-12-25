@@ -130,7 +130,7 @@ return {
 ```
 
 Encode clips with keyframes only (`ffmpeg -g 1`) so every seek is exact, and put them under `public/`. Compositions that
-use clips render in a single tab, because browsers stop decoding video in background tabs. `src/compositions/promo-tr.js`
+use clips render in a single tab, because browsers stop decoding video in background tabs. [`promo-tr.js`](https://github.com/dogukanerguner/vithree/blob/main/src/compositions/promo-tr.js)
 is a full example; `scripts/promo-clips.sh` builds its clips from the renders in `out/`.
 
 ## Models
@@ -595,6 +595,7 @@ Every name exported by the two entry points, in source order. "→" says where i
 | `createBand(ctx, options)`, `autoScore(band, options)`, `MUSIC_STYLES` | a synthesized band, generated music, the style names | [Kit](#kit-vithreekit), [cartoon guide](cartoon-guide.md) |
 | `promo(spec)`, `TEMPLATES`, `FORMATS` | ads and social videos | [promo.md](promo.md) |
 | `promoDesign(seed)` | the look a design seed gives an ad | [Promo](#promo) |
+| `createDevice(options)`, `DEVICE_KINDS`, `DEVICE_VIEWPORTS`, `SCREEN_TRANSITIONS` | a browser window, laptop, desktop, tablet or phone with real screens | [promo.md → Devices and screens](promo.md#devices-and-screens) |
 | `createProduct(options)`, `PRODUCT_KINDS` | a 3D product; the kinds | [Promo](#promo), [promo.md → Product](promo.md#product) |
 | `createPattern(spec, defaults)`, `patternsReady()` | a tileable pattern texture; waits for patterns that draw asynchronously | [patterns.md → In code](patterns.md#in-code) |
 | `MAKER_NAMES`, `HERO_NAMES`, `GEO_NAMES`, `ICON_NAMES`, `PATTERN_FAMILIES` | pattern names by family | [patterns.md](patterns.md#patterns-by-hand) |

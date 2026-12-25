@@ -109,7 +109,7 @@ and the food `apple`, `carrot`, `bone`, `fish`, `cake`, `cup` ([Props](#props)).
 `scarf`, `bowtie`, `backpack`, `bow` (on the head) and `headphones`; they are drawn in the `accent` colour. Animals take
 `collar`, `scarf`, `bowtie`, `glasses` and `bow`. A name the kind cannot wear, or an unknown `hat`, is an error that lists the choices.
 
-<p align="center"><img src="media/accessories.jpg" width="100%" alt="Kids, robots and animals wearing glasses, a scarf, a bow, headphones, a backpack and a bowtie" /></p>
+<p align="center"><img src="https://raw.githubusercontent.com/dogukanerguner/vithree/main/docs/media/accessories.jpg" width="100%" alt="Kids, robots and animals wearing glasses, a scarf, a bow, headphones, a backpack and a bowtie" /></p>
 
 A `seed` on a cast member generates another individual of its kind: proportions, face, ears, tail, hair and
 accessories. To choose them yourself there are also `tail`, `nose`, `topper`, `body`, `belly`, `accessories`, `headColor`,
@@ -129,7 +129,7 @@ strands and woven cloth. Stylised like a modern animated feature, not photoreal.
 }
 ```
 
-<p align="center"><img src="media/people.jpg" width="100%" alt="Eight people generated from seeds: children, a teenager, adults and elders" /></p>
+<p align="center"><img src="https://raw.githubusercontent.com/dogukanerguner/vithree/main/docs/media/people.jpg" width="100%" alt="Nine people made from code: children, teenagers, adults and elders, two of them sitting" /></p>
 
 - A `seed` invents a whole person (age, build, face, skin, hair, clothes), the same one every time. Fields you write win. Without a
   seed you get a plain adult; `age` and `sex` still choose the proportions.
@@ -144,10 +144,16 @@ strands and woven cloth. Stylised like a modern animated feature, not photoreal.
   Each is a style, a `"#colour"`, or `{ style, color, fabric, pattern, stripes }`. Fabrics: `cotton`, `knit`, `denim`, `wool`, `puffer`, `leather`, `fleece`.
   `color` dresses the upper body, `limbColor` the legs, `accent` the accessories; `scarfColor` and `hatColor` set those alone.
 - `hat` and `accessories` are those of the other two-legged kinds. Every action, gait and mood works, and props sit in the hands.
+- `sit` brings a seat that fits the place: a stool indoors (a chair for an elder), a log outdoors. Choose one with `["sit", "rock"]`, or sit on
+  a present from the cast with `["sit", { "on": "box" }]`. The seat stands behind the person for the whole scene, so leave room there.
+- `sleep` lies down on the ground; someone who is sitting nods off in the seat.
+- In a winter set or falling snow a person in a `coat` wears gloves. `"gloves": false` keeps the hands bare.
+- For a `hug`, let the two stand about 0.7 units apart; from further away the arms do not close.
 - Faces are drawn for close shots: use `close` for lines, and `"dof": true`. Building a person takes about a second.
-- Not possible: a photoreal person, a likeness of a real one, or clothes that come off during a film. `sleep` is played standing up.
+- Not possible: a photoreal person, a likeness of a real one, or clothes that come off during a film.
 
-Example: `films/snowflake.json`, a child and her grandmother in a winter forest.
+Examples: `films/snowflake.json`, a child and her grandmother in a winter forest, and `films/quality-control.json`, a grandfather, a cake
+and a missing slice.
 
 ### Animals
 
@@ -162,7 +168,7 @@ Example: `films/snowflake.json`, a child and her grandmother in a winter forest.
 }
 ```
 
-<p align="center"><img src="media/animals.jpg" width="100%" alt="A dog, a cat and twelve animals generated from seeds" /></p>
+<p align="center"><img src="https://raw.githubusercontent.com/dogukanerguner/vithree/main/docs/media/animals.jpg" width="100%" alt="A dog, a cat and twelve animals generated from seeds" /></p>
 
 - `species` for an `animal`: `fox`, `bunny`, `pig`, `sheep`, `bear`, `cow`, `mouse`, `deer`. Without it the `seed` picks one.
   A `seed` on any of the three gives another individual: build, face, coat, and now and then a hat or a scarf.
@@ -196,7 +202,7 @@ or exactly `for` seconds if you set it. Everything inside one step starts at the
 | `<actor>: action` | an action, as `'name'` or `['name', argument]` |
 | `shot` | cut to a new camera set-up at the start of the step |
 | `via` | transition into that shot: `'fade'`, `'zoom'`, `'glitch'` |
-| `title`, `sub` | a title card over the picture for the length of the step |
+| `title`, `sub` | a title over the picture for the length of the step. `wide`, `two` and `full` shots keep every head (with hair and hat) below it; a `close` or `medium` shot does not make room |
 | `narrate` | a line from the narrator instead of a character (see [Narration](#narration)) |
 | `card` | a full-screen card that covers the set: `"LATER THAT DAY"` or `{ title, sub, color, ink, for }` (see [Cards](#cards)) |
 | `for` | force the step's length, in seconds |
@@ -216,7 +222,7 @@ Any other key in a step is the name of a cast member. A name that is not in the 
 | `whisper` | text, or `{ text, to }` | a `say` at low volume: the speaker leans in with a hand by the mouth |
 | `walk`, `run` | `{ to: [x, z], for?, then?, gait? }` | the feet plant and do not slide; footsteps sound when a foot lands. The body turns on the spot before the first step (small steps if the turn is large) and leaves on a curve. The path goes around other characters, props, the decor, trees and water; see [Walking around things](#walking-around-things). Starts with a lean, ends with a settle; afterwards the actor turns to `then`, or to whoever they speak with next, or to the camera. `gait`: `bouncy`, `skip`, `shuffle`, `tired`, `sneak`, `march`, `stomp`. Without it the mood picks (`happy` is bouncy, `sad` shuffles). Four-legged animals walk, trot or gallop by their speed |
 | `look` | actor or prop name, `[x, z]`, an angle, or nothing (the camera) | body turns a little, the head does the rest, so faces stay readable. Looking at the camera follows it if it moves. Holds for its step and wins over the automatic gaze |
-| `mood` | `'normal'`, `'happy'`, `'sad'`, `'wow'`, `'angry'` | stays until changed; the face, ears and tail ease into it over a quarter of a second |
+| `mood` | `'normal'`, `'happy'`, `'sad'`, `'wow'`, `'angry'`, `'scared'`, `'sleepy'`, `'shy'`, `'proud'`, `'disgusted'`, `'curious'` | stays until changed; the face, ears and tail ease into it over a quarter of a second |
 | `jump`, `hop` | height, or `{ height, for }` (optional) | anticipation, squash and stretch, landing. Default height 1 for `jump`, 0.35 for `hop` |
 | `wave`, `nod`, `shake`, `bow`, `spin` | — | |
 | `cheer`, `surprise`, `sad` | — | compound reactions with their own sound |
@@ -224,7 +230,7 @@ Any other key in a step is the name of a cast member. A name that is not in the 
 | `yawn`, `stretch` | `{ for }` (optional) | a big yawn with a hand to the mouth; arms up on tiptoe (animals bow down and stretch their backs) |
 | `fall` | `'left'`, `'right'`, `'back'` (optional) | tips over with a thud, lies there, gets up; picks the side with room by default |
 | `dance` | `{ for: seconds }` | on the beat of the music |
-| `sit`, `stand` | — | sitting lasts until `stand` |
+| `sit`, `stand` | — ; a person also takes a seat: `'stool'`, `'chair'`, `'log'`, `'rock'`, `'ground'` or the name of a `gift` | sitting lasts until `stand`. A person gets a real seat, see [People](#people) |
 | `point` | target (optional) | turns toward it and points |
 | `hug` | actor name | both actors turn and hug |
 | `sleep` | `{ for: seconds }` | eyes closed, a "z" bubble |
@@ -234,6 +240,19 @@ Any other key in a step is the name of a cast member. A name that is not in the 
 | `emote` | `'!'`, `'?'`, `'♥'`, `'♪'` … | a bubble above the head (`'!'` without an argument) |
 | `show`, `hide` | — | |
 | `pause` | `{ for: seconds }` (optional) | does nothing for half a second, or for `for`: makes a step wait without `for` on the step |
+
+**One timed action per character and step.** A character can set a mood or a look and do something in the same step: write a list of
+actions, each a name or a `[name, argument]` pair.
+
+```json
+{ "mia": [["mood", "sad"], ["look", "bolt"], ["say", "I lost it."]] }
+```
+
+`look`, `mood`, `show` and `hide` take no time and all count; next to them goes at most one timed action (`say`, `walk`, `wave` …). For two
+timed actions of the same character, write two steps. A step with only a `mood` or a `look` has no length: it takes effect and the next step
+starts at the same frame (`vithree info` shows it as `at 236`).
+
+`facepalm`, `think`, `point`, `wave` and `yawn` use the arm nearer to the camera when the character is seen from the side.
 
 Actions with a fixed length (`wave`, `nod`, `cheer`, `think` …) also take `{ for: seconds }` to play slower or faster.
 `hold`, `carry`, `give`, `drop` and `throw` are in [Props](#props).
@@ -648,7 +667,7 @@ switches on the bar line nearest to the scene change. It does not combine with a
 `films/storybook.json` is a three-scene story with a narrator, chapter cards, a score that changes with the scene and
 animals that bark, meow, purr, moo, growl and eat.
 
-<p align="center"><img src="media/storybook.jpg" width="100%" alt="Three frames of a storybook film: a narrated meadow scene, a chapter card and a growling dog at night" /></p>
+<p align="center"><img src="https://raw.githubusercontent.com/dogukanerguner/vithree/main/docs/media/storybook.jpg" width="100%" alt="Three frames of a storybook film: a narrated meadow scene, a chapter card and a growling dog at night" /></p>
 
 ## Real voices and music
 

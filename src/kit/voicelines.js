@@ -25,7 +25,7 @@ export function collectLines(scripts, castNames) {
   };
   for (const script of scripts) for (const step of script ?? []) {
     if (step.narrate != null) add('narrator', step.narrate);
-    for (const n of castNames) { const v = step[n]; if (Array.isArray(v) && SAYS.includes(v[0])) add(n, v[1]); }
+    for (const n of castNames) { const w = step[n]; for (const v of Array.isArray(w) && Array.isArray(w[0]) ? w : [w]) if (Array.isArray(v) && SAYS.includes(v[0])) add(n, v[1]); } // eylem listesi de olabilir (bkz. film.js → actionsOf)
   }
   return [...out.values()];
 }

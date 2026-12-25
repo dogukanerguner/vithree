@@ -250,6 +250,15 @@ npm run render my-ad
 
 <p align="center"><img src="docs/media/ads-unboxing-comparison-price.jpg" width="100%" alt="An unboxing with confetti, an us-versus-them comparison table, and a price drop with a countdown" /></p>
 
+**Your own site or app.** Point it at your running site. It takes the pictures, reads the colours and the words, and
+writes a film you can edit (the words are a starting point):
+
+```bash
+npm run new launch -- --template website-launch --from http://localhost:3000   # also saas-demo, app-launch, changelog
+```
+
+<p align="center"><img src="docs/media/ads-launch.jpg" width="100%" alt="Launch videos for made-up products: a website in a browser window, a web app on a laptop with a cursor, a release on a desktop screen, and an app on a phone and a tablet" /></p>
+
 `"template": "premium"` (or `"stage": true` on any ad with a product) shoots the same JSON on a photographic light
 stage: real glass with liquid, brushed metal, a mirror floor, macro details with a focus pull, a splash.
 
@@ -257,7 +266,7 @@ stage: real glass with liquid, brushed metal, a mirror floor, macro details with
 
 <p align="center"><img src="docs/media/ads-products.jpg" width="100%" alt="Products on the light stage: perfume, cut-glass flacon, serum, lipstick, jar, tumbler with ice, wine, coffee, can, bottle, earbuds and watch" /></p>
 
-Templates: `product-launch`, `reel`, `app-promo`, `sale`, `testimonial`, `event`, `countdown`, `before-after`, `logo-sting`, `carousel`, `feature-tour`, `unboxing`, `comparison`, `price-drop`, `premium`. Products: can, bottle, box, watch, speaker, perfume, flacon, tumbler, jar, lipstick, serum, wine, coffee, earbuds, phone with app screens (drawn, screenshots or screen recordings), your own image (a poster, or a product photo with a transparent background that stands as a cut-out), a video, or a glTF model. Add a logo with `brand.logo`, and share one brand between ads with a kit in `films/brands/`.
+Templates: `product-launch`, `reel`, `app-promo`, `sale`, `testimonial`, `event`, `countdown`, `before-after`, `logo-sting`, `carousel`, `feature-tour`, `unboxing`, `comparison`, `price-drop`, `premium`, `website-launch`, `saas-demo`, `app-launch`, `changelog`. Products: browser, laptop, desktop and tablet with your own screens, can, bottle, box, watch, speaker, perfume, flacon, tumbler, jar, lipstick, serum, wine, coffee, earbuds, phone with app screens (drawn, screenshots or screen recordings), your own image (a poster, or a product photo with a transparent background that stands as a cut-out), a video, or a glTF model. Add a logo with `brand.logo`, and share one brand between ads with a kit in `films/brands/`.
 The brands in the examples are made up. → **[Ads and social videos](docs/promo.md)**
 
 ## A different look every time
@@ -327,7 +336,10 @@ feature, not a photograph. They blink, lip-sync, look at each other and take eve
 "ela":  { "kind": "person", "age": "child", "hair": { "style": "braids", "color": "#6b452a" }, "coat": "#b03a30", "hat": "beanie" }
 ```
 
-`films/snowflake.json` is a thirty-second scene with two of them (`npm run render snowflake`).
+<p align="center"><img src="docs/media/people.jpg" width="100%" alt="Nine people made from code: children, teenagers, adults and elders with different hair, skin and clothes, two of them sitting" /></p>
+
+`films/snowflake.json` is a thirty-second scene with two of them (`npm run render snowflake`), and `films/quality-control.json` is a
+grandfather, a cake and a missing slice.
 → [People](docs/screenplay.md#people)
 
 ## First snow
@@ -480,7 +492,9 @@ where the time went ([render speed](docs/getting-started.md#render-speed)).
 ```bash
 vithree dev                                 # the studio
 vithree new    <name> [--template <name>] [--format reel]
+vithree new    <name> --template website-launch --from <url>      # filled from your own site
 vithree new    <name> [--json | --blank]
+vithree capture <url> [--device phone] [--scroll] [--click "text=New"] [--dark] [--palette]
 vithree info   <composition> [--json]       # length and, for screenplays, each step's time and frames
 vithree tempo  <audio file>                 # BPM and first beat, for cutting promos on the beat
 vithree voice  <film> [--provider elevenlabs | say | import --from <dir>] [--script] [--force]

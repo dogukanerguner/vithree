@@ -190,7 +190,9 @@ export default defineComposition({
 Every `name.js` or `name/index.js` in `src/compositions` is registered automatically.
 `npm run new my-film` creates a screenplay-based film in `src/compositions/my-film/index.js`; add `-- --blank` for an
 empty composition like the one above, `-- --json` for a screenplay in `films/my-film.json`, or
-`-- --template product-launch` for an ad.
+`-- --template product-launch` for an ad. For a video of your own site or app, start it and run
+`npm run new launch -- --template website-launch --from http://localhost:3000`; `npm run capture <url>` only takes the
+pictures ([a video for your own site or app](promo.md#a-video-for-your-own-site-or-app)).
 
 ## Render
 
@@ -201,7 +203,25 @@ npm run render my-film -- --frames 40-100    # only part of it (no audio)
 npm run still  my-film -- --frame 70         # one PNG: out/my-film-70.png
 npm run still  my-film -- --frame 0,60,120 --out "out/my-film-%d.png"
 npm run info   my-film                       # length; for a screenplay, every step with its time and frames
+npm run sheet  my-film                       # the whole film in one picture: out/my-film-sheet.png
+npm run list                                 # every film, template and composition: id, kind, size, length
 ```
+
+`npx vithree <command> --help` prints the options of one command with an example. Each cell of `sheet` is labelled with its time, frame
+and step or scene (`--no-labels` leaves the labels out).
+
+### When a film has a mistake
+
+Every command checks the film before it draws anything. A field that does not exist, a wrong word and a wrong type are errors, at every
+level of the file, with the place and the nearest name that would work:
+
+```
+✖ films/launch.json: Promo, scene 3: unknown field "subtitle" (did you mean "title"? allowed: type, for, …)
+✖ films/hello.json: line 7, column 24: not valid JSON. …
+✖ No film or composition is called "helo". Did you mean "hello"? `vithree list` shows all 52.
+```
+
+Only the film you ask for is read, so a mistake in another file does not get in the way; `vithree list` names the files that have one.
 
 Other options of `render`: `--out <file>`, `--concurrency <tabs>` (default: 1 to 4, from the measured cost of a frame), `--crf <n>` (default 19), `--preset <x264 preset>`
 and `--debug`.
@@ -228,7 +248,8 @@ an error, 0 when there are only warnings.
 | --- | --- |
 | Light | `blown-out`, `too-dark`, `low-contrast` |
 | Framing (screenplays) | `out-of-frame`, `cropped`, `occluded`, `facing-away`, `too-small`, `camera-inside` |
-| Text | `text-contrast`, `text-safe-area`, `text-over-face`, `text-overlap`, `subtitle-too-long`, `subtitle-hidden`, `subtitle-late`, `subtitle-too-fast` |
+| Text | `text-contrast`, `name-tag-contrast` (the speaker's name in a subtitle), `text-safe-area`, `text-under-ui` (vertical videos: the strips where Reels, TikTok and Shorts draw their own interface), `text-too-small`, `text-orphan` (one word alone on the last line), `text-over-face`, `text-overlap` (with other text, a button, the logo or the progress bar), `subtitle-too-long`, `subtitle-hidden`, `subtitle-late`, `subtitle-too-fast` |
+| Ads | `text-over-product`, `device-back` (a phone or laptop turns its blank back to the camera), `product-out-of-frame` |
 | Timing and sound | `line-too-long`, `line-cut`, `missing-recording`, `stale-recording`, `dead-air`, `first-frame`, `silent`, `no-audio` (a note) |
 
 Framing and line checks need to know who is in the shot, so they work on screenplays. Text checks see `textPlane`, `textLetters`

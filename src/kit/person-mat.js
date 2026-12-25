@@ -43,6 +43,9 @@ const SKIN_LIGHT = /* glsl */ `
   r.directSpecular += nl * L.color * BRDF_GGX(L.direction, V, N, m) * 0.75;
   r.directDiffuse += L.color * m.diffuseContribution * 0.09 * pow(1.0 - saturate(dot(N, V)), 3.0) * saturate(ndl + 0.45);`;
 
+// Koyu ten gölgede kaybolmasın: dolaylı ışıktan payı artar (fotoğrafta koyu tene verilen dolgu ışığı gibi), en karanlıkta da biçim seçilir.
+const SKIN_FILL = 'outgoingLight += reflectedLight.indirectDiffuse * 1.1 * (1.0 - smoothstep(0.03, 0.30, dot(uSkin, vec3(0.299, 0.587, 0.114)))) + diffuseColor.rgb * 0.02;'
+  + ' { float mL = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)); if (mL > 0.62) outgoingLight *= (0.62 + 0.26 * (1.0 - exp((0.62 - mL) / 0.7))) / mL; outgoingLight = max(vec3(0.0), mix(vec3(dot(outgoingLight, vec3(0.299, 0.587, 0.114))), outgoingLight, 1.0 + 0.55 * smoothstep(0.5, 1.8, mL))); }'; // alçak güneşte açık ten beyaza yanmasın: parlaklık yumuşakça sınırlanır, renk oranı korunur
 export const LID_N = 2.4, LID_P = 0.62;
 /** Göz kapağı eğrisi (JS ve GLSL aynı): X ∈ [−1, 1] (−: buruna yakın köşe), h: açıklık, sk: tepe kayması, cant: köşe eğimi. */
 export const lidCurve = (X, h, sk, cant) => { const q = Math.min(1, Math.abs(X + sk * (1 - X * X))); return cant * X + h * Math.pow(Math.max(0, 1 - Math.pow(q, LID_N)), LID_P); };
@@ -51,16 +54,16 @@ const LID = /* glsl */ `float lidCurve(float X, float h, float sk, float cant) {
 /** Yüz ve boyun teni. U: yüzün ortak sayıları (head.js doldurur). */
 export function skinHeadMaterial(U) {
   return hook(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.56, metalness: 0, envMapIntensity: 0.7, alphaToCoverage: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }), {
-    key: 'head', uniforms: U,
+    key: 'head', uniforms: U, end: SKIN_FILL,
     vPars: 'attribute vec3 aRest; attribute vec2 aIn; varying vec3 vR, vH; varying vec2 vIn;', vMain: 'vR = aRest; vH = position; vIn = aIn;',
     pars: /* glsl */ `varying vec3 vR, vH; varying vec2 vIn;
       uniform vec3 uSkin, uLip, uBrowC, uHairC, uEyeC; uniform vec4 uLid[2], uFace, uMouthP, uBrow, uBrow2, uMarks; uniform float uHairline[8], uScalp, uHH, uLashK, uMakeup, uStubble; uniform vec3 uCheek;
       ${LID}
-      float pLine; float pBrowA; float pLipA; float pHairA; float pLidA; float pCrease;
+      float pWr; float pLine; float pBrowA; float pLipA; float pHairA; float pLidA; float pCrease;
       float hairEdge(vec3 p) { float a = atan(abs(p.x), p.z + 0.05) * 2.2281692; int i = int(clamp(floor(a), 0.0, 6.0)); float t = a - float(i); t = t * t * (3.0 - 2.0 * t); float h0 = uHairline[i], h1 = uHairline[i + 1]; return p.y - mix(h0, h1, t); }`,
     color: /* glsl */ `
       vec3 R = vR; float ax = abs(R.x), front = smoothstep(0.02, 0.14, R.z), sd = R.x > 0.0 ? 1.0 : -1.0;
-      pLine = 0.0; pBrowA = 0.0; pLipA = 0.0; pLidA = 0.0; pCrease = 0.0;
+      pWr = 0.0; pLine = 0.0; pBrowA = 0.0; pLipA = 0.0; pLidA = 0.0; pCrease = 0.0;
       vec3 C = uSkin;
       // Lekelenme ve kan rengi: yanak, burun ucu, kulak ve göz kapağı daha sıcak; alın ve çene daha soluk.
       float mot = pF(R * 9.0) - 0.5; C *= 1.0 + 0.09 * mot; 
@@ -105,7 +108,10 @@ export function skinHeadMaterial(U) {
       { vec3 d = (R - vec3(sd * uMarks.z, uFace.w - 0.036, 0.0)) * vec3(1.0, 1.55, 0.0); float n = exp(-pow(length(d) / 0.0145, 4.0)) * smoothstep(0.3, 0.34, R.z); C = mix(C, C * vec3(0.24, 0.12, 0.1), n * (0.7 - 0.45 * uMarks.w)); }
       // Yaş: ağız kenarı, göz kenarı ve alın çizgileri
       if (uMarks.y > 0.0) { float nl = abs(ax - (0.062 + 0.095 * smoothstep(-0.13, -0.32, R.y))), a = exp(-pow(nl / 0.0065, 2.0)) * smoothstep(-0.36, -0.29, R.y) * smoothstep(-0.13, -0.17, R.y); 
-        float cf = smoothstep(0.55, 1.0, sin(atan(e2.y, e2.x - 0.05) * 17.0)) * exp(-pow((length(e2 - vec2(0.135, 0.0)) - 0.0) / 0.036, 2.0)), fw = smoothstep(0.72, 1.0, sin((R.y + 0.018 * cos(R.x * 9.0)) * 118.0)) * smoothstep(0.16, 0.19, R.y) * smoothstep(0.29, 0.24, R.y) * smoothstep(0.24, 0.1, ax); C *= 1.0 - front * uMarks.y * (0.24 * a + 0.2 * cf + 0.16 * fw); }
+        float cf = smoothstep(0.55, 1.0, sin(atan(e2.y, e2.x - 0.05) * 17.0)) * exp(-pow((length(e2 - vec2(0.135, 0.0)) - 0.0) / 0.036, 2.0)), fw = smoothstep(0.72, 1.0, sin((R.y + 0.018 * cos(R.x * 9.0)) * 118.0)) * smoothstep(0.16, 0.19, R.y) * smoothstep(0.29, 0.24, R.y) * smoothstep(0.24, 0.1, ax); float ub = exp(-pow((e2.y + 0.074 + 0.03 * X * X) / 0.0045, 2.0)) * smoothstep(1.15, 0.5, abs(X)), nk = smoothstep(0.78, 1.0, sin(R.y * 74.0 + 2.0 * pN(R * 6.0))) * smoothstep(-0.46, -0.56, R.y), fine = pN(vec3(R.x * 34.0, R.y * 88.0, R.z * 34.0)) * smoothstep(0.05, 0.14, ax) * smoothstep(0.02, -0.08, R.y) * smoothstep(-0.44, -0.36, R.y);
+        pWr = uMarks.y * (front * (0.8 * a + 0.75 * cf + 0.7 * fw + 0.6 * ub) + 0.6 * nk + 0.22 * fine);
+        float sp = smoothstep(0.70, 0.80, pN(R * 21.0 + 4.0)) * smoothstep(-0.28, -0.05, R.y) * smoothstep(0.12, 0.22, ax + 0.4 * max(0.0, R.y)); C = mix(C, C * vec3(0.78, 0.66, 0.56), 0.55 * uMarks.y * sp); // yaşlılık lekesi
+        C *= 1.0 - uMarks.y * (front * (0.22 * a + 0.2 * cf + 0.15 * fw + 0.13 * ub) + 0.12 * nk); }
       // Sakal gölgesi
       if (uStubble > 0.0) { float b = smoothstep(-0.14, -0.27, R.y + 0.32 * max(0.0, ax - 0.2)) * smoothstep(-0.07, 0.06, R.z) * smoothstep(-0.62, -0.5, R.y), mu = exp(-pow((R.y - uMouthP.y - 0.05) / 0.024, 2.0)) * smoothstep(0.13, 0.09, ax) * front; C = mix(C, C * mix(vec3(0.42), uHairC * 2.0, 0.3), clamp(max(b, mu) * uStubble * (0.55 + 0.45 * pN(R * 260.0)), 0.0, 1.0) * (1.0 - pLipA)); }
       // Saç dibi: seyrek saçın altından ten değil saç rengi görünür.
@@ -114,14 +120,14 @@ export function skinHeadMaterial(U) {
       C = mix(C, vec3(0.16, 0.022, 0.024) * (1.0 - 0.75 * vIn.x), smoothstep(0.08, 0.6, vIn.x));
       diffuseColor.rgb = C; diffuseColor.a = coverage; if (coverage < 0.02) discard;`,
     rough: 'roughnessFactor = mix(roughnessFactor, 0.36, pLipA * 0.85); roughnessFactor += 0.07 * (pN(vR * 70.0) - 0.5) - 0.07 * ns + 0.25 * pHairA + 0.2 * pBrowA; if (vIn.x > 0.1) roughnessFactor = 0.6;',
-    normal: /* glsl */ `{ float far = clamp(1.0 - 22.0 * length(fwidth(vR)), 0.0, 1.0), h = 0.0005 * (pN(vR * 95.0) + 0.6 * pN(vR * 190.0)) * far - 0.0045 * pCrease + 0.0032 * pBrowA + 0.0016 * pLipA * pN(vec3(vR.x * 190.0, vR.y * 22.0, 4.0)) + 0.002 * pLine; normal = pBump(-vViewPosition, normal, h * uHH); }`,
+    normal: /* glsl */ `{ float far = clamp(1.0 - 22.0 * length(fwidth(vR)), 0.0, 1.0), h = 0.0005 * (pN(vR * 95.0) + 0.6 * pN(vR * 190.0)) * far - 0.0045 * pCrease - 0.0042 * pWr + 0.0032 * pBrowA + 0.0016 * pLipA * pN(vec3(vR.x * 190.0, vR.y * 22.0, 4.0)) + 0.002 * pLine; normal = pBump(-vViewPosition, normal, h * uHH); }`,
     direct: 'float inK = 1.0 - 0.94 * smoothstep(0.08, 0.45, vIn.x);' + SKIN_LIGHT.replaceAll('L.color', '(L.color * inK)'), ao: 'mix(1.0, vIn.y, 0.85) * (1.0 - 0.75 * smoothstep(0.08, 0.5, vIn.x))', // ağzın içine güneş girmez
   });
 }
 /** Gövde, kol ve kulak teni (boyasız). uSkin ortak; knuckle: parmak boğumları ve uçları daha sıcak. */
 export function skinBodyMaterial(U) {
   return hook(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.6, metalness: 0, envMapIntensity: 0.65 }), {
-    key: 'skin', uniforms: { uSkin: U.uSkin, uHH: U.uHH },
+    key: 'skin', uniforms: { uSkin: U.uSkin, uHH: U.uHH }, end: SKIN_FILL,
     vPars: 'attribute vec3 aRest; attribute vec2 aIn; varying vec3 vR; varying vec2 vIn;', vMain: 'vR = aRest; vIn = aIn;',
     pars: 'varying vec3 vR; varying vec2 vIn; uniform vec3 uSkin; uniform float uHH;',
     color: 'vec3 C = uSkin * (1.0 + 0.09 * (pF(vR * 30.0) - 0.5)); C = mix(C, C * vec3(1.08, 0.7, 0.64), clamp(vIn.x, 0.0, 1.0) * 0.6); if (vIn.x > 1.0) C = mix(C, uSkin * vec3(1.12, 0.86, 0.84), clamp(vIn.x - 1.0, 0.0, 1.0)); diffuseColor.rgb = C;',
@@ -146,7 +152,7 @@ export function eyeMaterial(U) {
       iris *= mix(1.0, 0.2, smoothstep(0.7, 1.0, r / ri)); float aa = fwidth(r) + 0.012;
       vec3 C = mix(iris, white, smoothstep(ri - aa, ri + aa * 1.6, r)); C = mix(vec3(0.006), C, smoothstep(pu - aa, pu + aa, r));
       vec4 Ld = vSd > 0.0 ? uLid[0] : uLid[1]; vec2 e2 = vec2(abs(vH.x) - uFace.x, vH.y - uFace.y); float X = clamp(e2.x / uFace.z, -1.0, 1.0), yU = lidCurve(X, Ld.x, Ld.z, Ld.w), yL = lidCurve(X, -Ld.y, -Ld.z, Ld.w);
-      pAOe = mix(0.34, 1.0, smoothstep(-0.002, 0.03, yU - e2.y)) * mix(0.72, 1.0, smoothstep(0.0, 0.014, e2.y - yL)) * mix(0.6, 1.0, smoothstep(1.02, 0.7, abs(X)));
+      float dist = smoothstep(0.05, 0.2, fwidth(r)); C *= 1.0 - 0.22 * dist * smoothstep(ri - 0.02, ri + 0.1, r); pAOe = mix(0.34, 1.0, smoothstep(-0.002, 0.03, yU - e2.y)) * mix(0.72, 1.0, smoothstep(0.0, 0.014, e2.y - yL)) * mix(0.6, 1.0, smoothstep(1.02, 0.7, abs(X)));
       diffuseColor.rgb = C * pAOe;`,
     direct: 'vec3 irr = clamp((ndl + 0.35) / 1.55, 0.0, 1.0) * L.color; r.directDiffuse += irr * BRDF_Lambert(m.diffuseContribution);', // parlama glintMaterial'da
     ao: 'pAOe', end: 'outgoingLight -= totalSpecular * 0.85;', // gökyüzü göz bebeğini ağartmasın
@@ -161,7 +167,7 @@ export function glintMaterial(U) {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vVN, vN2; varying float vSd; varying vec2 vGz; uniform vec3 uGaze[2]; uniform vec2 uIris; uniform float uGlint;')
       .replace('#include <map_fragment>', `vec3 vg = normalize(vVN), g = vSd > 0.0 ? uGaze[0] : uGaze[1]; float ri = length(vN2 - g);
         vec2 p = vg.xy - 0.72 * vGz; float k1 = smoothstep(0.105, 0.075, length((p - vec2(-0.2, 0.25)) * vec2(1.0, 0.86))), k2 = 0.3 * smoothstep(0.06, 0.03, length(p - vec2(0.17, -0.2)));
-        diffuseColor.rgb = vec3(1.0, 0.98, 0.95) * uGlint; diffuseColor.a = (0.92 * k1 + k2) * step(0.1, vg.z);`);
+        diffuseColor.rgb = vec3(1.0, 0.98, 0.95) * uGlint; diffuseColor.a = (0.92 * k1 + k2) * step(0.1, vg.z) * mix(1.0, 0.45, smoothstep(0.06, 0.22, length(fwidth(vVN)))); // uzakta sönükleşir: gözler cam gibi parlamaz`);
   };
   m.customProgramCacheKey = () => 'person-glint';
   return m;
@@ -215,7 +221,7 @@ export function clothMaterial({ color, color2 = null, fabric = 'cotton', pattern
       float tex = 0.0; vec2 s;
       ${[
     's = q * 150.0; float w = sin(s.x * 6.283) * sin(s.y * 6.283); tex = w * 0.5 * clamp(1.0 - px * 250.0, 0.0, 1.0); gH = 0.00035 * tex; C *= 0.97 + 0.05 * tex;',
-    's = q * vec2(46.0, 62.0); float fk = clamp(1.25 - px * 70.0, 0.0, 1.0), k = knit(s); if (rib > 0.5) k = mix(k, sin(q.x * 46.0 * 6.283) * 0.5 + 0.5, 0.8); tex = k; gH = 0.0055 * k * fk; C *= mix(1.0, 0.62 + 0.52 * k, fk);',
+    's = q * vec2(46.0, 62.0); float fk = clamp(1.18 - px * 130.0, 0.12, 1.0), k = knit(s); if (rib > 0.5) k = mix(k, sin(q.x * 46.0 * 6.283) * 0.5 + 0.5, 0.8); tex = k; gH = 0.0055 * k * fk; C *= mix(1.0, 0.62 + 0.52 * k, fk);',
     's = q * 210.0; float tw = sin((s.x + s.y) * 3.1416); tex = tw * clamp(1.0 - px * 230.0, 0.0, 1.0); gH = 0.0004 * tex; C *= (0.93 + 0.08 * tex) * (0.86 + 0.28 * pF(vR / uU * 26.0)); C = mix(C, C * 1.25 + 0.02, 0.35 * smoothstep(0.4, 0.75, pF(vR / uU * 9.0)));',
     'float f = pF(vR / uU * vec3(150.0, 150.0, 150.0)); float fk = clamp(1.0 - px * 90.0, 0.0, 1.0); gH = 0.0022 * f * fk; C *= mix(1.0, 0.72 + 0.56 * f, fk); C *= 0.92 + 0.16 * pF(vR / uU * 24.0);',
     'float row = rib > 0.5 ? 0.0 : pow(abs(sin(3.14159 * q.y * 15.0)), 0.42); gH = 0.017 * row + 0.0035 * row * pF(vec3(q * vec2(30.0, 60.0), 1.0)); C *= mix(0.7, 1.0, row);',
@@ -223,7 +229,9 @@ export function clothMaterial({ color, color2 = null, fabric = 'cotton', pattern
     'float f = pF(vR / uU * 62.0); gH = 0.010 * f * clamp(1.2 - px * 40.0, 0.0, 1.0); C *= 0.62 + 0.62 * f;',
   ][F]}
       // Kıvrımlar: eklemlerde ve belde kumaş katlanır.
-      vec3 fq = vR / uU; gFold = vC.z * (pF(vec3(fq.x * 9.0, fq.y * 26.0 + 2.5 * pN(fq * 7.0), fq.z * 9.0)) - 0.5) + 0.35 * (pF(fq * 8.0) - 0.5);
+      vec3 fq = vR / uU; float fa = 2.6 * (pN(fq * vec3(2.6, 3.4, 2.6) + 11.0) - 0.5), ca = cos(fa), sa = sin(fa); vec3 fp = vec3(ca * fq.x - sa * fq.y, sa * fq.x + ca * fq.y, fq.z);
+      float n1 = pN(vec3(fp.x * 3.4, fp.y * 15.0, fp.z * 4.6) + 5.0) - 0.5, n2 = pN(vec3(fp.x * 6.5, fp.y * 30.0, fp.z * 8.0) + 9.0) - 0.5; // kırışık: yönü yer yer dönen, seyrek ve yumuşak sırtlar
+      gFold = vC.z * (0.62 * exp(-n1 * n1 * 30.0) + 0.16 * exp(-n2 * n2 * 36.0) - 0.36) + 0.30 * (pN(fq * 4.5) - 0.5); gFold *= mix(1.0, 0.5, smoothstep(0.0015, 0.005, px)); // uzakta kırışık sönükleşir
       gH += ${F === 4 ? '0.010' : '0.020'} * gFold; C *= 1.0 + 0.16 * gFold; diffuseColor.rgb = C;`,
     normal: 'normal = pBump(-vViewPosition, normal, gH * uU);',
     direct: /* glsl */ `r.directDiffuse += L.color * clamp((ndl + 0.12) / 1.18, 0.0, 1.0) * BRDF_Lambert(m.diffuseContribution);

@@ -11,18 +11,19 @@
 // (alfa kanalından türetilen zemin gölgesi) ürünle birlikte dönmesin diye ayrı verilir.
 import * as THREE from 'three';
 import { loadClip, context2d, textPlane, mulberry32 } from 'vithree';
+import { createDevice, loadPicture, phoneScreen, DEVICE_KINDS, STATUS_BAR } from './devices.js';
 import { glassMaterial, waterMaterial, liquidMaterial, metalMaterial, lacquerMaterial, foilLabel, createVessel, createDroplets, createBubbles } from './lightstage.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-export const PRODUCT_KINDS = ['can', 'bottle', 'box', 'phone', 'watch', 'speaker', 'image', 'video', 'model', 'perfume', 'tumbler', 'jar', 'flacon', 'lipstick', 'serum', 'wine', 'coffee', 'earbuds'];
+export const PRODUCT_KINDS = ['can', 'bottle', 'box', 'phone', 'watch', 'speaker', 'image', 'video', 'model', 'perfume', 'tumbler', 'jar', 'flacon', 'lipstick', 'serum', 'wine', 'coffee', 'earbuds', 'laptop', 'browser', 'desktop', 'tablet'];
 /** Kapak ve metal parçaların hazır renkleri ("cap": "gold"); bir renk de yazılabilir. */
 export const CAP_METALS = { gold: '#e7c697', silver: '#e2e5ea', rose: '#e9b9a6', copper: '#cf9166', steel: '#aab1bb', black: '#2a2a30' };
 /**
  * Ürünün adlandırılmış yerleri: detay çekimi ("part") ve etiket ("at") bunlara bakar. `top`, `middle` ve `base` her türde vardır
  * (PRODUCT_ANY_PART); buradakiler türe özgüdür.
  */
-export const PRODUCT_PARTS = { perfume: ['cap', 'label', 'liquid', 'glass'], tumbler: ['rim', 'ice', 'liquid'], jar: ['lid', 'label'], bottle: ['cap', 'neck', 'label', 'liquid'], can: ['tab', 'label'], watch: ['face', 'crown', 'strap'], speaker: ['ring', 'grille'], phone: ['screen'], box: ['label'],
+export const PRODUCT_PARTS = { perfume: ['cap', 'label', 'liquid', 'glass'], tumbler: ['rim', 'ice', 'liquid'], jar: ['lid', 'label'], bottle: ['cap', 'neck', 'label', 'liquid'], can: ['tab', 'label'], watch: ['face', 'crown', 'strap'], speaker: ['ring', 'grille'], phone: ['screen'], laptop: ['screen'], browser: ['screen'], desktop: ['screen'], tablet: ['screen'], box: ['label'],
   flacon: ['atomiser', 'collar', 'label', 'liquid', 'facets'], lipstick: ['bullet', 'sleeve', 'cap', 'label'], serum: ['dropper', 'pipette', 'drop', 'label', 'liquid'], wine: ['capsule', 'neck', 'label', 'glass', 'liquid', 'stem'], coffee: ['steam', 'crema', 'handle', 'label', 'saucer'], earbuds: ['lid', 'buds', 'led', 'hinge'] };
 export const PRODUCT_ANY_PART = ['top', 'middle', 'base'];
 /** Püskürtme başlığı olan türler: "spray" sahnesi yalnız bunlarla çekilir. */
@@ -92,40 +93,6 @@ function flatLabel({ color, accent, ink = '#ffffff', label = 'BRAND', sub = '', 
   }, stable);
 }
 
-/** Telefon ekranı: basit ama gerçekçi bir uygulama arayüzü çizer. screen: { title, value, items: [..], chart } */
-function phoneScreen(s, accent, stable) {
-  return canvasTex(720, 1520, (g, W, H) => {
-    g.clearRect(0, 0, W, H);
-    g.fillStyle = s.bg ?? '#0f1226'; g.beginPath(); g.roundRect(0, 0, W, H, 86); g.fill();
-    g.save(); g.clip();
-    const a = s.accent ?? accent;
-    const grad = g.createLinearGradient(0, 0, W, 560); grad.addColorStop(0, a); grad.addColorStop(1, s.accent2 ?? '#7b5cff');
-    g.fillStyle = grad; g.beginPath(); g.roundRect(40, 150, W - 80, 400, 48); g.fill();
-    g.fillStyle = '#ffffff'; g.textBaseline = 'middle';
-    g.font = '700 40px Inter, system-ui, sans-serif'; g.globalAlpha = 0.85; g.fillText(s.title ?? 'Overview', 84, 232); g.globalAlpha = 1;
-    g.font = '900 112px Inter, system-ui, sans-serif'; g.fillText(s.value ?? '', 84, 370);
-    if (s.note) { g.font = '700 36px Inter, system-ui, sans-serif'; g.globalAlpha = 0.85; g.fillText(s.note, 84, 480); g.globalAlpha = 1; }
-    g.fillStyle = '#ffffff'; g.font = '900 44px Inter, system-ui, sans-serif'; g.fillText(s.heading ?? 'Recent', 56, 650);
-    let y = 730;
-    if (s.chart) {
-      const n = s.chart.length, bw = (W - 112) / n;
-      s.chart.forEach((v, i) => { g.fillStyle = i === n - 1 ? a : 'rgba(255,255,255,0.16)'; g.beginPath(); g.roundRect(56 + i * bw + 10, y + 300 - v * 280, bw - 20, v * 280, 16); g.fill(); });
-      y += 360;
-    }
-    for (const [i, it] of (s.items ?? []).entries()) {
-      if (y > H - 190) break;
-      g.fillStyle = 'rgba(255,255,255,0.07)'; g.beginPath(); g.roundRect(40, y, W - 80, 132, 34); g.fill();
-      g.fillStyle = [a, '#ffd23f', '#3fcfb4', '#ff7eb6'][i % 4]; g.beginPath(); g.arc(108, y + 66, 34, 0, 7); g.fill();
-      g.fillStyle = '#ffffff'; g.font = '700 40px Inter, system-ui, sans-serif'; g.textAlign = 'left'; g.fillText(it[0], 168, y + 66);
-      g.textAlign = 'right'; g.globalAlpha = 0.8; g.fillText(it[1] ?? '', W - 76, y + 66); g.globalAlpha = 1; g.textAlign = 'left';
-      y += 156;
-    }
-    g.fillStyle = '#000000'; g.beginPath(); g.roundRect(W / 2 - 110, 34, 220, 58, 29); g.fill();
-    g.fillStyle = 'rgba(255,255,255,0.5)'; g.beginPath(); g.roundRect(W / 2 - 130, H - 42, 260, 12, 6); g.fill();
-    g.restore();
-  }, stable);
-}
-
 // Telefon ekranının çentiği ve alt çizgisi: görsel ve video ekranlarının üstüne çizilir.
 function phoneChrome(g, W, H) {
   g.fillStyle = '#000000'; g.beginPath(); g.roundRect(W / 2 - 110, 34, 220, 58, 29); g.fill();
@@ -171,8 +138,14 @@ function silhouette(img, W, H, color, stable) {
   return c;
 }
 
-export async function createProduct({ kind = 'can', color: color0, accent = '#ffd23f', ink, label = 'BRAND', sub = '', screens = [], url, fps = 30, loop = true, cutout, shadow, glow, stable = true, stage = false, ...real } = {}) {
+export async function createProduct({ kind = 'can', color: color0, accent = '#ffd23f', ink, label = 'BRAND', logo = null, sub = '', screens = [], url, fps = 30, loop = true, cutout, shadow, glow, stable = true, stage = false, ...real } = {}) {
   const color = color0 ?? '#ff7a1a';
+  // Aygıtlar (devices.js): karusel sayfası gibi yerlerde duran bir nesne olarak, 1 birim yükseklikte. Hareketli kullanımı promo() yönetir.
+  if (DEVICE_KINDS.includes(kind) && kind !== 'phone') {
+    const d = await createDevice({ ...real, kind, color: color0, accent, label, screens, url, fps, stable, stage }), wrap = new THREE.Group(), k = 1 / Math.max(d.height, d.width * 0.8);
+    d.root.scale.setScalar(k); d.root.position.y = (-d.height * k) / 2; wrap.add(d.root);
+    return { root: wrap, kind, sway: true, setScreen: (i) => d.show({ a: Math.max(0, Math.min(d.pages.length - 1, i)) }), clips: d.clips, flat: false, ground: null, setLift: null, front: 0, real: null };
+  }
   // Gerçek malzemeli türler (ve ışık sahnesinde can ile bottle) metre ölçüsünde kurulur. Sahne dışında 1 birime getirilip ortalanır.
   if (REAL_BUILD[kind] && (stage || !LEGACY.includes(kind))) {
     const P = REAL_BUILD[kind]({ color: color0, accent, ink, label, sub, stable, ...real }), root = new THREE.Group();
@@ -189,6 +162,18 @@ export async function createProduct({ kind = 'can', color: color0, accent = '#ff
   let setScreen = null, sway = false, flat = false, ground = null, setLift = null;
   const clips = []; // { clip, screen? }: screen verilmişse yalnızca o telefon ekranı görünürken aranır
 
+  // Arka yüz: geçişte ürün dönerken markanın rengi ve logosu (yoksa adı) görünür, boş bir levha değil.
+  const backFace = async (w, h, z, r, mat) => {
+    const mark = logo ? await loadPicture(logo, { stable, px: 512 }).catch(() => null) : null, q = 1520 / Math.max(w, h);
+    const map = canvasTex(Math.round(w * q), Math.round(h * q), (g, W, H) => {
+      const c = new THREE.Color(accent), m = Math.min(W, H), light = 0.3 * c.r + 0.59 * c.g + 0.11 * c.b > 0.4, gr = g.createLinearGradient(0, 0, W, H);
+      gr.addColorStop(0, accent); gr.addColorStop(1, `#${c.clone().multiplyScalar(0.55).getHexString()}`);
+      g.clearRect(0, 0, W, H); g.fillStyle = gr; g.beginPath(); g.roundRect(0, 0, W, H, r * q); g.fill();
+      if (mark) { const k = (m * 0.42) / Math.max(mark.width, mark.height); g.fillStyle = '#ffffff'; g.beginPath(); g.arc(W / 2, H / 2, m * 0.33, 0, 7); g.fill(); g.drawImage(mark, W / 2 - (mark.width * k) / 2, H / 2 - (mark.height * k) / 2, mark.width * k, mark.height * k); }
+      else if (label) { const px = m * 0.18; g.fillStyle = light ? '#14121c' : '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `900 ${px}px Inter, system-ui, sans-serif`; g.font = `900 ${px * Math.min(1, (m * 0.78) / g.measureText(label).width)}px Inter, system-ui, sans-serif`; g.fillText(label, W / 2, H / 2); }
+    }, stable);
+    mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshPhysicalMaterial({ map, transparent: true, ...mat }), 0, 0, z).rotation.y = Math.PI;
+  };
   if (kind === 'can') {
     const map = wrapLabel({ color, accent, ink, label, sub, stable });
     mesh(new THREE.CylinderGeometry(0.27, 0.27, 0.86, 72, 1, true), new THREE.MeshPhysicalMaterial({ map, metalness: 0.75, roughness: 0.3, clearcoat: 0.6, clearcoatRoughness: 0.2 }));
@@ -222,13 +207,15 @@ export async function createProduct({ kind = 'can', color: color0, accent = '#ff
         clips.push({ clip, screen: i, start: s.start ?? 0 });
         mats.push(new THREE.MeshBasicMaterial({ map: cover(clip.texture, clip.aspect, SW / SH), alphaMap: mask, transparent: true, toneMapped: false }));
       } else if (s.image) {
-        const img = await new THREE.ImageLoader().loadAsync(s.image), ar = img.width / img.height, T = 720 / 1520;
-        const map = canvasTex(720, 1520, (g, W, H) => {
-          g.fillStyle = s.bg ?? '#0f1226'; g.beginPath(); g.roundRect(0, 0, W, H, 86); g.fill();
-          g.save(); g.clip();
-          const w = ar > T ? H * ar : W, h = ar > T ? H : W / ar;
-          g.drawImage(img, (W - w) / 2, (H - h) / 2, w, h);
-          if (s.chrome !== false) phoneChrome(g, W, H);
+        const img = await loadPicture(s.image, { stable, px: 1080 }), ar = img.width / img.height, T = 720 / 1520;
+        const map = canvasTex(1080, 2280, (g, W, H) => {
+          g.fillStyle = s.bg ?? '#0f1226'; g.beginPath(); g.roundRect(0, 0, W, H, 129); g.fill();
+          g.save(); g.clip(); g.imageSmoothingQuality = 'high';
+          if (s.bar) { // çentiğin payı sayfanın üst rengiyle dolar, sayfa altında başlar (`vithree capture --device phone`)
+            const y = Math.round(H * STATUS_BAR);
+            g.drawImage(img, 0, 0, img.width, 1, 0, 0, W, y + 1); g.drawImage(img, 0, y, W, W / ar);
+          } else { const w = ar > T ? H * ar : W, h = ar > T ? H : W / ar; g.drawImage(img, (W - w) / 2, (H - h) / 2, w, h); }
+          if (s.chrome !== false) { g.scale(W / 720, W / 720); phoneChrome(g, 720, 1520); }
           g.restore();
         }, stable);
         mats.push(new THREE.MeshBasicMaterial({ map, transparent: true, toneMapped: false }));
@@ -241,6 +228,7 @@ export async function createProduct({ kind = 'can', color: color0, accent = '#ff
     setScreen = (i) => { const k = Math.max(0, Math.min(mats.length - 1, i)); screen.material = mats[k]; if (chrome) chrome.visible = !!list[k].video && list[k].chrome !== false; };
     setScreen(0);
     mesh(new RoundedBoxGeometry(0.16, 0.16, 0.02, 4, 0.04), new THREE.MeshPhysicalMaterial({ color: '#0c0d11', metalness: 0.9, roughness: 0.2 }), -0.12, 0.34, -0.03);
+    await backFace(0.47, 0.98, -0.0258, 62 / 1520 * 0.98, { metalness: 0.2, roughness: 0.4, clearcoat: 1, clearcoatRoughness: 0.15 });
   } else if (kind === 'watch') {
     // Akıllı saat: kapalı kordonunun üstünde durur (vitrin duruşu); kadranı çizilir. color: kordon, accent: kadran halkaları.
     sway = true;
@@ -390,6 +378,7 @@ export async function createProduct({ kind = 'can', color: color0, accent = '#ff
       const map = canvasTex(Math.round(1024 * Math.min(1, ar)), Math.round(1024 * Math.min(1, 1 / ar)), (g, W, H) => { g.beginPath(); g.roundRect(0, 0, W, H, Math.min(W, H) * 0.045); g.clip(); g.drawImage(img, 0, 0, W, H); }, stable);
       mesh(new RoundedBoxGeometry(w, h, 0.03, 4, 0.014), new THREE.MeshPhysicalMaterial({ color: '#f4f1ea', roughness: 0.5 }));
       mesh(new THREE.PlaneGeometry(w * 0.985, h * 0.985), new THREE.MeshPhysicalMaterial({ map, transparent: true, roughness: 0.35, clearcoat: 0.5 }), 0, 0, 0.0156);
+      await backFace(w * 0.985, h * 0.985, -0.0156, Math.min(w, h) * 0.045, { roughness: 0.4, clearcoat: 0.5 });
       root.scale.setScalar(1 / Math.max(h, w * 0.8));
     }
   } else if (kind === 'video') {
@@ -400,6 +389,7 @@ export async function createProduct({ kind = 'can', color: color0, accent = '#ff
     mesh(new RoundedBoxGeometry(w, h, 0.03, 4, 0.014), new THREE.MeshPhysicalMaterial({ color: '#f4f1ea', roughness: 0.5 }));
     const MW = Math.round(512 * Math.min(1, ar)), MH = Math.round(512 * Math.min(1, 1 / ar));
     mesh(new THREE.PlaneGeometry(w * 0.985, h * 0.985), new THREE.MeshBasicMaterial({ map: clip.texture, alphaMap: roundMask(MW, MH, Math.min(MW, MH) * 0.045, stable), transparent: true, toneMapped: false }), 0, 0, 0.0156);
+    await backFace(w * 0.985, h * 0.985, -0.0156, Math.min(w, h) * 0.045, { roughness: 0.4, clearcoat: 0.5 });
     root.scale.setScalar(1 / Math.max(h, w * 0.8));
   } else if (kind === 'model') {
     // Kendi ürününüz: bir glTF/GLB dosyası. Kutusu ölçülüp 1 birim yüksekliğe getirilir.

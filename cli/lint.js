@@ -20,6 +20,13 @@ export const LIMITS = {
   safe: 0.035,                           // kenar payı (kadrajın kısa kenarı değil, her yönün kendi oranı)
   faceCover: 0.3, faceLine: 0.08,        // başın, yazının altında kalan payı (altyazı ince bir şerittir: daha azı yeter)
   dead: 3, deadDiff: 0.12, deadMax: 1.6, // hareketsizlik: saniye ve özet farkı (0–255)
+  tall: 0.7, uiTop: 0.92, uiBottom: 0.1, // dikey video (en/boy < 0,7): uygulamanın kendi düğme ve yazılarının durduğu üst ve alt şerit
+  tiny: 0.019,                           // punto / kadrajın kısa kenarı (1080'de 22 piksel): telefonda okunmaz
+  orphan: 0.5,                           // tek sözcüklük son satırın en uzun satıra oranı bundan küçükse yetim
+  tag: 1.8,                              // konuşmacı etiketinin karşıtlığı
+  onProduct: 0.35,                       // yazının ürünün üstüne gelen payı
+  back: 110, backArea: 0.015,            // ekranlı aygıtın arkası: açı (°) ve kadrajdaki alanı
+  goneIn: 0.5, goneArea: 0.06,           // kadrajdan çıkan ürün: içeride kalan payı ve alanı (yakın çekim kadrajı doldurur, sayılmaz)
   read: 24,                              // okuma hızı (harf/sn)
 };
 
@@ -27,6 +34,7 @@ export const LIMITS = {
 export function plan(T, every = 1) {
   const set = new Set(), last = T.frames - 1, put = (t) => set.add(Math.min(last, Math.max(0, Math.round(t * T.fps))));
   for (const s of T.segments) for (const k of [0.25, 0.5, 0.75]) put(s.t0 + (s.t1 - s.t0) * k);
+  if (T.kind === 'promo') for (const s of T.segments) if (s.t0) put(s.t0 + 0.25); // sahne değişimi: dönen aygıtın arkası yalnız burada görünür
   for (let t = 0; t * T.fps <= last; t += every) put(t);
   return [...set].sort((a, b) => a - b);
 }
@@ -40,7 +48,8 @@ export function judge(S, T, subs = []) {
   const add = (level, code, seg, frame, message, fix, text = null) => out.push({ ...(text && { text }), level, code, where: seg?.name ?? null, time: Math.round((frame / T.fps) * 100) / 100, frame, message, fix });
   const time = (s) => s.frame / T.fps, onCard = (t) => T.cards.some(([a, b]) => t >= a && t <= b), edge = (t) => t < 0.6 || t > len - 0.9;
   const at = (t) => segs.find((g) => t >= g.t0 - 1e-6 && t < g.t1 - 1e-6) ?? segs.at(-1);
-  const inSeg = segs.map((g) => S.filter((s) => at(time(s)) === g));
+  const swap = (s) => T.kind === 'promo' && segs.some((g) => g.t0 && time(s) >= g.t0 && time(s) < g.t0 + 0.3); // reklamda sahne değişiminin ilk anları: yazılar kayar, yalnız aygıtın arkasına bakılır
+  const inSeg = segs.map((g) => S.filter((s) => at(time(s)) === g && !swap(s)));
   /** Bir bölümün ardışık örneklerinde süren kusuru bulur (tek örneklik anlar geçiş sayılır). worst: en kötü örneği seçen ölçü. */
   const lasting = (list, test, worst) => {
     let best = null, run = [];
@@ -86,13 +95,53 @@ export function judge(S, T, subs = []) {
       if (small) add('warning', 'too-small', g, small.s.frame, `${n}'s head is only ${pct(F(small.s).headSize)} of the frame height in the ${label(small.s)}`, 'use "zoom" below 1, or a "close" shot');
     }
 
+    // ── Reklam: ürün ve aygıt ──
+    const every = S.filter((s) => at(time(s)) === g);
+    for (const n of new Set(every.flatMap((s) => (s.products ?? []).map((p) => p.name)))) {
+      const list = every.filter((s) => !edge(time(s))).map((s) => ({ s, frame: s.frame, p: (s.products ?? []).filter((p) => p.name === n).sort((p, q) => q.area - p.area)[0] })).filter((x) => x.p);
+      const back = list.filter((x) => x.p.turned > LIMITS.back && x.p.area > LIMITS.backArea).sort((p, q) => q.p.turned - p.p.turned)[0];
+      if (back) add('warning', 'device-back', g, back.frame, `the ${n} shows its blank back to the camera (turned ${Math.round(back.p.turned)}°)`, 'keep the same screen in neighbouring scenes, or make the scene longer so that the turn is quick; in code, keep the turn below 90°');
+      const gone = lasting(list.filter((x) => !swap(x.s) && !x.s.products.some((p) => p.inFrame > LIMITS.goneIn && p.area > 0.02) /* yanındaki aygıt kadrajda: bu bilerek çekilmiştir */), (x) => x.p.inFrame > 0.02 && /* bütünüyle dışarıdaysa bilerek çekilmiştir */ x.p.inFrame < LIMITS.goneIn && x.p.area < LIMITS.goneArea, (x) => -x.p.inFrame);
+      if (gone) add('warning', 'product-out-of-frame', g, gone.s.frame, `only ${pct(gone.s.p.inFrame)} of the ${n} is inside the frame`, 'shorten the text beside it, or use another "format" for this ad');
+    }
+
+    // ── Yazılar: birbirinin, düğmenin, göstergenin ya da ürünün üstünde ──
+    const pairs = new Map();
+    for (const s of all.filter((x) => !edge(time(x)))) {
+      const L = s.texts.filter((t) => t.kind === 'text'), put = (a, b, what) => { const k = `${a.text}|${what}`; if (!pairs.has(k)) pairs.set(k, { a, what, frames: [] }); pairs.get(k).frames.push(s.frame); };
+      L.forEach((a, i) => {
+        for (const b of L.slice(i + 1)) if (crosses(a.box, b.box, 0.3)) put(a, b, `the text ${quote(b.text)}`);
+        for (const p of s.parts ?? []) if (p.kind !== 'product' && p.text !== a.text && !(p.text && a.on) && crosses(a.box, room(p.box, (a.box[3] - a.box[1]) * 0.2), 0.15)) put(a, p, `the ${p.kind}${p.text ? ` ${quote(p.text)}` : ''}`);
+      });
+    }
+    for (const { a, what, frames } of pairs.values()) if (frames.length >= Math.min(2, all.length)) add('error', 'text-overlap', g, frames[0], `text ${quote(a.text)} runs into ${what}`, 'shorten the text of this scene, split it into two scenes, or use a "format" with more room', a.text);
+    if (T.kind === 'promo' && !MACRO.includes(g.what)) for (const text of new Set(all.flatMap((s) => s.texts.filter((t) => t.kind === 'text' && !t.on).map((t) => t.text)))) {
+      const on = lasting(all.filter((s) => !edge(time(s))).map((s) => ({ s, frame: s.frame, t: s.texts.find((t) => t.kind === 'text' && t.text === text) })).filter((x) => x.t), (x) => x.t.over > LIMITS.onProduct, (x) => x.t.over);
+      if (on) add('warning', 'text-over-product', g, on.s.frame, `text ${quote(text)} lies on the product: ${pct(on.s.t.over)} of it`, 'shorten the text, or give the scene a "callout" instead', text);
+    }
+    // Tek sözcükle biten yazı: aynı boyda, alt alta duran satırlar bir yazıdır.
+    const last = all.filter((s) => !edge(time(s))).at(-1);
+    for (const P of paragraphs(last?.texts ?? [])) {
+      const end = P.at(-1), wide = Math.max(...P.map((t) => t.box[2] - t.box[0]));
+      if (P.length > 1 && P.map((t) => t.text).join(' ').trim().split(/\s+/).length > 3 && !/\s/.test(end.text.trim()) && P.some((t) => /\s/.test(t.text.trim())) && end.box[2] - end.box[0] < wide * LIMITS.orphan) add('warning', 'text-orphan', g, last.frame, `${quote(P.map((t) => t.text).join(' / '), 60)} leaves one word alone on its last line`, 'reword it, or break the line yourself with \\n in the text', end.text);
+    }
+
     // ── Yazılar ──
     for (const key of new Set(all.flatMap((s) => s.texts.map((t) => `${t.kind}|${t.text}`)))) {
       const own = all.filter((s) => !edge(time(s))).map((s) => ({ s, t: s.texts.find((t) => `${t.kind}|${t.text}` === key), frame: s.frame })).filter((x) => x.t), what = (x) => `${x.t.kind === 'subtitle' ? 'subtitle' : 'text'} ${quote(x.t.text)}`;
       if (!own.length) continue;
+      if (own[0].t.kind === 'tag') { // konuşmacı etiketi: yalnız karşıtlık
+        const dim = lasting(own, (x) => x.t.ratio != null && x.t.ratio < LIMITS.tag, (x) => -x.t.ratio);
+        if (dim) add('warning', 'name-tag-contrast', g, dim.s.frame, `the name ${quote(dim.s.t.text)} in the subtitle is hard to read: contrast ${dim.s.t.ratio.toFixed(1)}:1 against its background`, 'give the character a lighter "labelColor", e.g. "labelColor": "#ffd98a", or hide names with "subtitles": { "speaker": false }', dim.s.t.text);
+        continue;
+      }
+      const small = own.find((x) => x.t.size && (x.t.size * T.height) / Math.min(T.width, T.height) < LIMITS.tiny);
+      if (small) add('warning', 'text-too-small', g, small.frame, `${what(small)} is ${Math.round(small.t.size * T.height)} px high in a ${T.width}×${T.height} video: too small on a phone`, 'shorten it so that it can be drawn larger', small.t.text);
+      const ui = T.width / T.height < LIMITS.tall && lasting(own, (x) => x.t.box[3] > LIMITS.uiTop || x.t.box[1] < LIMITS.uiBottom, (x) => Math.max(x.t.box[3], 1 - x.t.box[1]));
+      if (ui) add('warning', 'text-under-ui', g, ui.s.frame, `${what(ui.s)} is in the ${ui.s.t.box[3] > LIMITS.uiTop ? 'top' : 'bottom'} strip, where Reels, TikTok and Shorts draw their own buttons and captions`, ui.s.t.kind === 'subtitle' ? 'use "subtitles": { "position": "middle" }' : 'shorten the text of this scene so that the column ends higher', ui.s.t.text);
       const faint = lasting(own, (x) => x.t.ratio != null && (x.t.ratio < need(x.t) || x.t.weak > LIMITS.textWeak), (x) => -x.t.ratio);
       if (faint) { const t = faint.s.t, whole = t.ratio < need(t); add(t.ratio < LIMITS.textError ? 'error' : 'warning', 'text-contrast', g, faint.s.frame, `${what(faint.s)} is hard to read: contrast ${t.ratio.toFixed(1)}:1 against what is behind it${whole ? '' : `, and ${pct(t.weak)} of it is below 1.5:1`}`, t.kind === 'subtitle' ? 'turn the box back on, or give "subtitles" a "stroke" and a "shadow"' : T.kind === 'code' ? 'give textPlane a stroke, shadow or backdrop' : 'change the text or background colour, or keep "titleScrim" on', t.kind === 'text' ? quote(t.text) : null); }
-      const off = lasting(own, (x) => { const [a, b, c, d] = x.t.box; return a < LIMITS.safe || b < LIMITS.safe || c > 1 - LIMITS.safe || d > 1 - LIMITS.safe; }, (x) => Math.max(-x.t.box[0], -x.t.box[1], x.t.box[2] - 1, x.t.box[3] - 1));
+      const off = lasting(own, (x) => { const [a, b, c, d] = x.t.box, m = x.t.on ? 0.01 : LIMITS.safe; return a < m || b < m || c > 1 - m || d > 1 - m; }, (x) => Math.max(-x.t.box[0], -x.t.box[1], x.t.box[2] - 1, x.t.box[3] - 1));
       if (off) { const b = off.s.t.box, cut = b[0] <= 0.001 || b[1] <= 0.001 || b[2] >= 0.999 || b[3] >= 0.999; add(cut ? 'error' : 'warning', 'text-safe-area', g, off.s.frame, `${what(off.s)} ${cut ? 'runs off the edge of the frame' : 'sits closer to the edge than the title-safe area'}`, 'shorten it, make it smaller, or split it in two'); }
       const face = lasting(own.filter((x) => !onCard(time(x.s))), (x) => (x.s.faces ?? []).some((f) => cover(x.t.box, f.box) > (x.t.kind === 'subtitle' ? LIMITS.faceLine : LIMITS.faceCover)), () => 0);
       if (face) { const f = face.s.s.faces.map((q) => [q.name, cover(face.s.t.box, q.box)]).sort((p, q) => q[1] - p[1])[0]; add('warning', 'text-over-face', g, face.s.frame, `${what(face.s)} covers ${pct(f[1])} of ${f[0]}'s face`, face.s.t.kind === 'subtitle' ? 'use "subtitles": { "position": "top" }, or a wider shot' : 'put the title on a "wide" shot'); }
@@ -136,12 +185,27 @@ export function judge(S, T, subs = []) {
   // Aynı kusur art arda adımlarda sürüyorsa (tek uzun çekim) bir kez bildirilir.
   const rank = { error: 0, warning: 1, note: 2 }, kept = [];
   for (const i of out) {
-    const same = kept.find((k) => k.code === i.code && (i.text && k.text ? k.level === i.level : k.message.replace(/[\d.]+/g, '#') === i.message.replace(/[\d.]+/g, '#')) && ['text-contrast', 'text-safe-area', 'text-over-face', 'blown-out', 'too-dark', 'low-contrast', 'occluded', 'cropped', 'out-of-frame', 'camera-inside', 'too-small', 'facing-away'].includes(i.code));
+    const same = kept.find((k) => k.code === i.code && (i.text && k.text ? k.level === i.level : k.message.replace(/[\d.]+/g, '#') === i.message.replace(/[\d.]+/g, '#')) && ['text-contrast', 'text-overlap', 'text-over-product', 'text-orphan', 'text-too-small', 'text-under-ui', 'name-tag-contrast', 'device-back', 'product-out-of-frame', 'text-safe-area', 'text-over-face', 'blown-out', 'too-dark', 'low-contrast', 'occluded', 'cropped', 'out-of-frame', 'camera-inside', 'too-small', 'facing-away'].includes(i.code));
     if (same) { (same.also ??= []).push(i.text && i.text !== same.text ? `${i.text}${i.where ? `, ${i.where}` : ''}` : i.where ?? sec(i.time)); if (rank[i.level] < rank[same.level]) same.level = i.level; } else kept.push(i);
   }
   return kept.sort((a, b) => rank[a.level] - rank[b.level] || a.frame - b.frame);
 }
 const need = (t) => (t.tint > LIMITS.tint ? LIMITS.textTinted : t.box[3] - t.box[1] >= LIMITS.large ? LIMITS.textLarge : LIMITS.textRatio);
+/** Ürünün bilerek kadrajı doldurduğu ışık sahnesi türleri: yazı ürünün önündedir. */
+const MACRO = ['detail', 'splash', 'spray', 'text', 'quote', 'countdown', 'before-after', 'compare'];
+/** Bir parçanın çevresinde yazının girmemesi gereken pay: değen yazı da üst üste binmiş gibi okunur. */
+const room = ([a, b, c, d], m) => [a, b - m, c, d + m];
+/** İki kutu gerçekten kesişiyor mu? v: kısa olanın yüksekliğinden kesişmesi gereken pay (alt alta satırların kuyrukları değebilir). */
+const crosses = (a, b, v) => { const w = Math.min(a[2], b[2]) - Math.max(a[0], b[0]), h = Math.min(a[3], b[3]) - Math.max(a[1], b[1]); return w > 0.03 * Math.min(a[2] - a[0], b[2] - b[0]) && h > v * Math.min(a[3] - a[1], b[3] - b[1]); };
+/** Aynı boyda, satır aralığıyla alt alta duran yazılar → [[satır, …]]. */
+function paragraphs(texts) {
+  const rows = texts.filter((t) => t.kind === 'text' && t.size && !t.on).sort((a, b) => b.base - a.base), out = [];
+  for (const t of rows) {
+    const P = out.find((p) => { const q = p.at(-1), gap = (q.base - t.base) / t.size; return Math.abs(q.size / t.size - 1) < 0.03 && gap > 0.8 && gap < 1.55 && t.box[0] < q.box[2] && t.box[2] > q.box[0]; });
+    if (P) P.push(t); else out.push([t]);
+  }
+  return out;
+}
 const isDark = (e, dim = true) => (e.mean < LIMITS.darkMean && e.black > LIMITS.darkBlack) || (dim && e.mean < LIMITS.dimMean && e.high < LIMITS.dimHigh);
 const darkText = (e, what = 'picture') => (e.black > LIMITS.darkBlack ? `the ${what} is almost black: mean brightness ${pct(e.mean)}, ${pct(e.black)} pure black` : `the ${what} is very dark: mean brightness ${pct(e.mean)}, and nothing in it is brighter than ${pct(e.high)}`);
 /** b kutusunun a tarafından örtülen payı. */

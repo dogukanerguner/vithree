@@ -44,7 +44,7 @@ and follows it with three cameras.
 Seasons, snow, falling leaves, rain and the shader hook: [api.md → Forest: seasons, hooks and precipitation](api.md#forest-seasons-hooks-and-precipitation).
 A cartoon cast in this forest from one JSON file: `"set": { "preset": "forest" }` ([screenplay.md](screenplay.md)).
 
-![Deep Forest: a push through the grass, shafts between the trunks, the valley from above](media/deep-forest.jpg)
+![Deep Forest: a push through the grass, shafts between the trunks, the valley from above](https://raw.githubusercontent.com/dogukanerguner/vithree/main/docs/media/deep-forest.jpg)
 
 `deep-forest.js` is a forest at dawn with no downloaded assets: about 93,000 instanced trees of two species, undergrowth
 that sways in the wind, light shafts through the trunks and across the valley, mist in the river bends, meadows with shrubs,
@@ -83,7 +83,7 @@ forest.update(t, camera, { sun: [7, 232], fog: { mist: 0.012 }, rays: { gain: 1.
 
 ## Open water
 
-![Open water: a skim towards the sun, a buoy riding the swell, the reveal](media/open-water.jpg)
+![Open water: a skim towards the sun, a buoy riding the swell, the reveal](https://raw.githubusercontent.com/dogukanerguner/vithree/main/docs/media/open-water.jpg)
 
 ```js
 import { createOcean } from 'vithree/kit';

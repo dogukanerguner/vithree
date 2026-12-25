@@ -59,8 +59,20 @@ export function run() {
     parts: ['flacon', 'lipstick', 'serum', 'wine', 'coffee', 'earbuds'].flatMap((kind) => ['wide', 'square', 'portrait', 'reel'].map((format) => errOf({ format, scenes: PRODUCT_PARTS[kind].map((part) => ({ type: 'detail', part })), product: { kind } }))).filter(Boolean),
     options: [{ kind: 'lipstick', shade: '#b3122d', twist: 0.8, cap: 'gold' }, { kind: 'serum', fill: 0.5, condensation: true }, { kind: 'wine', glass: false }, { kind: 'coffee', steam: false }, { kind: 'earbuds', open: 1, accent: '#7dffb0' }].map((product) => errOf({ stage: true, scenes: [{ type: 'hero', title: 'A' }], product })).filter(Boolean),
   };
+  // Aygıtlı reklamlar: site, uygulama ve sürüm tanıtımı. Ekran görüntüleri depodaki uydurma markalardan.
+  const shot = (image) => ({ image }), app = { kind: 'laptop', screens: [0, 1, 2, 3].map((i) => shot(i ? `quillmoor/app-step-${i}.webp` : 'quillmoor/app-view.webp')) }, page = { kind: 'browser', screens: [shot('quillmoor/page.webp')] };
+  const demo = (o, product = app, n = 120) => errOf({ product, scenes: [{ type: 'demo', title: 'A', ...o }] }, n);
+  const launch = { 'website-launch': { product: page, headline: 'H', tour: { title: 'T' }, features: [{ title: 'A', zoom: [0.5, 0.2, 0.3, 0.2] }] }, 'saas-demo': { product: app, headline: 'H', steps: [{ title: 'A', screens: [0, 1], cursor: [0.9, 0.1] }, { title: 'B', screen: 1 }] }, 'app-launch': { product: { kind: 'phone', screens: [shot('mosswick/phone-view.webp')], beside: { kind: 'tablet', screens: [shot('mosswick/tablet-view.webp')] } }, headline: 'H', features: [{ title: 'A' }] }, changelog: { product: { ...app, kind: 'desktop' }, version: 'v2', items: [{ tag: 'New', title: 'A' }, { title: 'B' }] } };
+  const two = mk({ product: app, scenes: [{ type: 'demo', title: 'A', screens: [0, 1, 2], cursor: [[0.9, 0.1], { at: [0.4, 0.7], click: true }], for: 6 }] }).promo.blocks[0];
+  const devices = {
+    types: Object.entries(launch).map(([template, o]) => mk({ template, ...o }).promo.blocks.map((x) => x.type).join()),
+    formats: Object.entries(launch).flatMap(([template, o]) => Object.keys(FORMATS).map((format) => errOf({ template, ...o, format }))).filter(Boolean),
+    clicks: [two.moves.filter((m) => m.click).length, two.moves.filter((m) => m.click).every((m) => onBeat(m.t * 2)), two.shows.length, two.shows.every((x, i, L) => !i || x.t > L[i - 1].t)],
+    errors: [demo({ zoom: [0.5, 0.5, 0.8, 0.2] }, app, 41), demo({ highlight: true }, app, 47), demo({ transition: 'spin' }, app, 43), demo({ cursor: [2, 0] }, app, 41), demo({ scroll: 3 }, app, 40), demo({ screen: 9 }, app, 34), demo({}, { kind: 'can' }, 66),
+      errOf({ scenes: [{ type: 'release', title: 'A' }] }, 41), errOf({ scenes: [{ type: 'cta', title: 'A', badges: ['store'] }] }, 41), errOf({ product: app, stage: true, scenes: [{ type: 'splash' }] }, 60)],
+  };
   return {
-    news, stage, kinds,
+    news, stage, kinds, devices,
     types: b.map((x) => x.type),
     onBeat: b.every((x) => Math.abs((x.t1 - x.t0) / 0.5 - Math.round((x.t1 - x.t0) / 0.5)) < 1e-9),
     contiguous: b.every((x, i) => i === 0 || x.t0 === b[i - 1].t1),

@@ -1,6 +1,6 @@
 {
   "name": "vithree",
-  "version": "0.23.0",
+  "version": "0.24.0",
   "description": "Code-driven, frame-accurate 3D video and cartoons with three.js.",
   "keywords": [
     "three.js",
@@ -31,9 +31,11 @@
     "src/kit",
     "src/render-entry.js",
     "src/studio",
-    "src/compositions/index.js",
-    "src/compositions/hello.js",
+    "src/registry.js",
+    "src/compositions",
+    "!src/compositions/promo-tr.js",
     "templates",
+    "films/*.json",
     "films/music",
     "films/assets",
     "films/brands",
@@ -82,14 +84,17 @@
     "voice": "node cli/vithree.js voice",
     "tempo": "node cli/vithree.js tempo",
     "info": "node cli/vithree.js info",
+    "list": "node cli/vithree.js list",
     "sheet": "node cli/vithree.js sheet",
+    "capture": "node cli/vithree.js capture",
     "lint": "node cli/vithree.js lint",
     "audio": "node cli/vithree.js audio",
     "test": "node tests/run.js",
     "test:fast": "node tests/run.js --fast",
     "test:node": "node tests/run.js --node",
     "check-types": "node scripts/check-types.mjs",
-    "check-schemas": "node scripts/check-schemas.mjs"
+    "check-schemas": "node scripts/check-schemas.mjs",
+    "check-pack": "node scripts/check-pack.mjs"
   },
   "dependencies": {
     "@fontsource/abril-fatface": "^5.3.1",

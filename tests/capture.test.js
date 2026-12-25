@@ -1,0 +1,64 @@
+// vithree capture: yerel örnek siteye karşı (tests/fixtures/site). İnternet gerekmez.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { brandColors, brandOf, capture, newFrom, parseCapture } from '../cli/capture.js';
+import { serveSite } from './fixtures/site-server.mjs';
+
+// WebP ölçüsü (VP8 kayıplı biçim).
+const webp = (f) => { const b = readFileSync(f); assert.equal(b.toString('latin1', 8, 15), 'WEBPVP8'); return b.toString('latin1', 12, 16) === 'VP8X' ? [b.readUIntLE(24, 3) + 1, b.readUIntLE(27, 3) + 1] : [b.readUInt16LE(26) & 0x3fff, b.readUInt16LE(28) & 0x3fff]; };
+const project = mkdtempSync(join(tmpdir(), 'vithree-capture-')), file = (n) => join(project, 'films/assets', n);
+let site;
+test.before(async () => { site = await serveSite(); });
+test.after(async () => { await site.close(); rmSync(project, { recursive: true, force: true }); });
+
+test('bayraklar yazıldıkları sırada okunur; bilinmeyen ve değersiz bayrak hata verir', () => {
+  const o = parseCapture(['http://x.example', '--click', 'text=A', '--wait', '200', '--type=#q=a=b', '--click', '#b', '--selector', '#p', '--dark']);
+  assert.deepEqual([o.url, o.steps, o.selectors, o.dark], ['http://x.example', [{ click: 'text=A' }, { wait: '200' }, { type: '#q=a=b' }, { click: '#b' }], ['#p'], true]);
+  assert.throws(() => parseCapture(['x', '--clik', 'a']), /Unknown option --clik/);
+  assert.throws(() => parseCapture(['x', '--click', '--dark']), /--click needs a value/);
+});
+
+test('uzun sayfa: ölçüler, bölümler, renkler; yalnız verilen kök istenir', async () => {
+  const cap = await capture(site.url, { project, scroll: true, selectors: ['#send'] }), { brand } = await brandOf(cap);
+  assert.equal(cap.page.image, 'quillmoor/page.webp');
+  assert.deepEqual(webp(file('quillmoor/view.webp')), [2880, 1800]);
+  assert.deepEqual(webp(file('quillmoor/page.webp')), [2880, cap.page.height * 2]);
+  assert.equal(cap.info.sections[0].title, 'One line is the whole form');
+  for (const s of cap.info.sections) assert.ok(s.region.every((v) => v >= 0 && v <= 1) && s.region[1] + s.region[3] <= 1.001, s.title);
+  assert.equal(cap.info.colors.accent, '#f0502a');
+  assert.equal(cap.elements[0].region.length, 4);
+  assert.deepEqual([brand.name, brand.logo, brand.handle], ['Quillmoor', 'quillmoor/icon.svg', 'quillmoor.example']);
+  assert.ok(!site.log.some((p) => /app|walk/.test(p)), 'bağlantılar izlenmez');
+});
+
+test('adımlar: her tıklama bir görüntü, tıklanan yer kesir olarak; telefon ekranı 1170 × 2325', async () => {
+  const cap = await capture(`${site.url}/walk.html`, { project, out: 'films/assets/walk', device: 'phone', steps: [{ click: 'text=Walks' }, { wait: '50' }, { click: 'text=Log' }] });
+  assert.deepEqual(cap.steps.map((s) => [s.before, s.image]), [['walk/view.webp', 'walk/step-1.webp'], ['walk/step-1.webp', 'walk/step-2.webp']]);
+  assert.ok(cap.steps.every((s) => s.at[1] > 0.88 && s.at[1] < 1));
+  assert.deepEqual(webp(file('walk/step-2.webp')), [1170, 2325]);
+});
+
+test('new --from: şablon sayfayla dolar, uydurma sayı yazmaz', async () => {
+  const { spec, file: f } = await newFrom('mine', 'website-launch', ['mine', '--template', 'website-launch', '--from', site.url, '--format=reel'], { project, repo: false });
+  assert.ok(existsSync(f));
+  assert.deepEqual([spec.template, spec.format, spec.headline, spec.product.kind, spec.features.length, 'stat' in spec], ['website-launch', 'reel', 'Invoices that chase themselves.', 'browser', 3, false]);
+  assert.ok(existsSync(file(spec.product.screens[0].image)));
+});
+
+test('hatalar: dosya adresi, cevapsız sunucu, klasör dışı çıktı, olmayan öge, uygun olmayan şablon', async () => {
+  await assert.rejects(capture('file:///etc/hosts', { project }), /Only http/);
+  await assert.rejects(capture('http://127.0.0.1:9', { project }), /dev server running|Could not open/);
+  await assert.rejects(capture(site.url, { project, out: '../x' }), /inside films\/assets/);
+  await assert.rejects(capture(site.url, { project, steps: [{ click: 'text=Nowhere' }] }), /--click "text=Nowhere"/);
+  await assert.rejects(newFrom('x', 'reel', ['x', '--from', site.url], { project, repo: false }), /website-launch, saas-demo, app-launch, changelog/);
+});
+
+test('marka renkleri: vurgu fonda en az 3:1 okunur', () => {
+  for (const c of [{ background: '#ffffff', accent: '#ffe14d', text: '#111111' }, { background: '#0e1f1a', accent: '#1f3a30', text: '#ffffff' }]) {
+    const b = brandColors(c), L = (h) => { const [r, g, k] = [1, 3, 5].map((i) => { const v = parseInt(h.slice(i, i + 2), 16) / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * k; };
+    for (const bg of b.bg) { const [x, y] = [L(b.accent), L(bg)].sort((p, q) => q - p); assert.ok((x + 0.05) / (y + 0.05) >= 2.9); }
+  }
+});

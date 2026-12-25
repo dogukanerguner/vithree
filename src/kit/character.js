@@ -10,13 +10,15 @@ import { GAITS, QUAD_GAITS, bipedGait, quadLeg, squashScale } from './motion.js'
 import { createPerson, personStride, personVariant } from './person.js';
 
 const INK = '#2b1b3a';
+// Sonradan eklenen ruh halleri: göz açıklığı, göz boyu ve ağız [yarı en, kıvrım, dinlenme açıklığı, yuvarlaklık]. Kaşlar film.js → BROW'dan gelir.
+const FEEL = { scared: [1, 1.2, [21, -7, 0.24, 0.1]], sleepy: [0.42, 1, [13, 3, 0.06, 0.8]], shy: [0.8, 0.94, [13, 9, 0, 0]], proud: [0.62, 1, [23, 13, 0, 0]], disgusted: [0.55, 0.95, [19, -9, 0.1, 0]], curious: [1, 1.12, [11, 2, 0.16, 0.9]] };
 
 function drawScreenFace(g, W, H, e, eye, F = {}) {
   g.clearRect(0, 0, W, H);
   g.fillStyle = '#0b1030';
   g.beginPath(); g.roundRect(0, 0, W, H, 70); g.fill();
   g.fillStyle = g.strokeStyle = eye; g.lineCap = 'round';
-  const lx = (e.lookX ?? 0) * 30, ly = (e.lookY ?? 0) * 22, open = 1 - (e.blink ?? 0), pu = e.pupil ?? 1;
+  const lx = (e.lookX ?? 0) * 30, ly = (e.lookY ?? 0) * 22, fe = FEEL[e.mood], open = (1 - (e.blink ?? 0)) * (fe ? fe[0] : 1), pu = (e.pupil ?? 1) * (fe ? fe[1] : 1);
   // Kaşlar ekranda göz kapağıdır: eğim gözün üst köşesini keser, kalkıklık gözü yukarı çeker. İfadeden birkaç kare önce davranırlar.
   const sl = e.brow ? e.brow.slant : e.mood === 'sad' ? 1 : e.mood === 'angry' ? -1 : 0, up = (e.brow?.raise ?? 0) * 7;
   for (const s of [-1, 1]) {
@@ -41,7 +43,7 @@ function drawScreenFace(g, W, H, e, eye, F = {}) {
 
 function drawSkinFace(g, W, H, e, F = {}) {
   g.clearRect(0, 0, W, H);
-  const lx = (e.lookX ?? 0) * 22, ly = (e.lookY ?? 0) * 16, open = 1 - (e.blink ?? 0), pu = e.pupil ?? 1;
+  const lx = (e.lookX ?? 0) * 22, ly = (e.lookY ?? 0) * 16, fe = FEEL[e.mood], open = (1 - (e.blink ?? 0)) * (fe ? fe[0] : 1), pu = (e.pupil ?? 1) * (fe ? fe[1] : 1);
   // Yüz stili (F): göz aralığı, boyu ve biçimi, yanak, kirpik, çil, kaş. Tohumlu karakterlerde her yüz başkadır.
   const gap = 92 * (F.gap ?? 1), sz = F.size ?? 1, ex = F.shape === 'round' ? 1.25 : F.shape === 'tall' ? 0.8 : 1, ey = F.shape === 'round' ? 0.86 : F.shape === 'tall' ? 1.12 : 1;
   if (F.patch) { g.fillStyle = F.patch.color; for (const s of F.patch.sides) { g.beginPath(); g.ellipse(W / 2 + s * gap, 140, 80, 90, s * 0.2, 0, 7); g.fill(); } } // göz lekesi (hayvanlar)
@@ -79,7 +81,7 @@ function drawSkinFace(g, W, H, e, F = {}) {
 // ink: çizgi ve ağız içi, teeth: diş rengi, tongue: dil rengi (null: çizilmez).
 function mouth(g, x, y, e, k, ink, teeth, tongue) {
   const m = Math.min(1, Math.max(0, e.mouth ?? 0)), V = e.vis, mood = e.mood;
-  const B = mood === 'sad' || mood === 'angry' ? [16, -8, 0, 0] : mood === 'wow' ? [18, 0, 0.46, 1] : mood === 'happy' ? [22, 12, 0, 0] : [18.6, 10, 0, 0]; // [yarı en, kıvrım, dinlenme açıklığı, yuvarlaklık]
+  const B = FEEL[mood] ? FEEL[mood][2] : mood === 'sad' || mood === 'angry' ? [16, -8, 0, 0] : mood === 'wow' ? [18, 0, 0.46, 1] : mood === 'happy' ? [22, 12, 0, 0] : [18.6, 10, 0, 0]; // [yarı en, kıvrım, dinlenme açıklığı, yuvarlaklık]
   const talk = Math.min(1, m * 4), wide = V ? V.w : 0, o = Math.max(m, B[2] * (1 - talk));
   const rnd = Math.max(B[3] * (1 - talk), Math.max(0, -wide) * talk);
   const hw = B[0] * k * (1 + (0.22 + 0.3 * Math.max(0, wide)) * talk) * (1 - 0.5 * rnd), c = B[1] * k * (1 - 0.75 * Math.min(1, o * 2.2)) * (1 - rnd);
@@ -470,7 +472,7 @@ export function createCharacter(spec = {}) {
     /**
      * { x, y, z, rotY, squash, lean, tilt, headYaw, headPitch, headTilt, armL, armR, swingL, swingR,
      *   walk: { phase, amount, run, gait, F, duty, dir, lean, bank }, topper, bulb, visible, breath, weight, toes, tuck,
-     *   face: { mood: 'normal'|'happy'|'sad'|'wow'|'angry', blink, lookX, lookY, mouth, vis: { w, t, g }, brow: { raise, slant }, pupil },
+     *   face: { mood: 'normal'|'happy'|'sad'|'wow'|'angry'|'scared'|'sleepy'|'shy'|'proud'|'disgusted'|'curious', blink, lookX, lookY, mouth, vis: { w, t, g }, brow: { raise, slant }, pupil },
      *   sec: { f, s, y, yaw, pitch } (ikincil hareket: [sıkı yay, gevşek yay]), emote: { char, k } }
      * Saf: yalnız p'ye bağlıdır.
      */
@@ -811,7 +813,7 @@ function createQuadruped(spec) {
   const QL = [{}, {}, {}, {}], c1 = (v, m) => Math.max(-m, Math.min(m, v)); // yürüyüş çözücüsünün çıktısı: her apply() baştan doldurur
   // Ruh haline bağlı duruş: kulak dikliği, kuyruk [hız, genlik, sarkma], ağız açıklığı. Geçişte iki ruh halinin değerleri harmanlanır.
   const wg = o.wag ?? 0.6;
-  const MOOD = { happy: [0.5, 17, 0.6, 0.15, o.wag >= 1 ? 0.45 : 0], sad: [-1, 2, 0.04, -1.6, 0], wow: [1, 0, 0, 0.3, 0.5], angry: [-0.6, 9, 0.14, -0.5, 0], normal: [0, 3.4, 0.14, 0, 0] };
+  const MOOD = { happy: [0.5, 17, 0.6, 0.15, o.wag >= 1 ? 0.45 : 0], sad: [-1, 2, 0.04, -1.6, 0], wow: [1, 0, 0, 0.3, 0.5], angry: [-0.6, 9, 0.14, -0.5, 0], scared: [-1, 6, 0.05, -1.5, 0.1], sleepy: [-0.5, 1.5, 0.05, -0.6, 0], shy: [-0.6, 5, 0.16, -0.8, 0], proud: [0.7, 6, 0.3, 0.5, 0], disgusted: [-0.7, 2, 0.05, -0.4, 0.1], curious: [1, 5, 0.2, 0.25, 0], normal: [0, 3.4, 0.14, 0, 0] };
   const moodPose = (m, tm) => { const [perk, spd, amp, drop, open] = MOOD[m] ?? MOOD.normal; return [perk, drop, Math.sin(tm * (wg < 1 ? 2.2 + spd * 0.2 : spd)) * amp * (wg < 1 ? 0.45 + wg : 1), open]; };
 
   return {

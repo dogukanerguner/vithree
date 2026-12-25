@@ -238,7 +238,9 @@ export type CutoutFacing = 'right' | 'left' | 'front';
 /** Pictures of a `cutout`: file names in `films/assets/`, or row numbers of a sprite sheet with `grid`. */
 export type CutoutFrames = Partial<Record<'idle' | 'talk' | 'walk', string | readonly string[] | number>>;
 
-export type Mood = 'normal' | 'happy' | 'sad' | 'wow' | 'angry';
+export type Mood = 'normal' | 'happy' | 'sad' | 'wow' | 'angry' | 'scared' | 'sleepy' | 'shy' | 'proud' | 'disgusted' | 'curious';
+/** What a `person` can sit on. */
+export type SeatName = 'stool' | 'chair' | 'log' | 'rock' | 'ground';
 export type Ears = 'none' | 'bolts' | 'bunny' | 'bear' | 'human' | 'cat' | 'horns' | 'round' | 'floppy';
 export type Hair = 'short' | 'bob' | 'long' | 'spiky' | 'bun' | 'pigtails' | 'none';
 export type Hat = 'cap' | 'party' | 'beanie' | 'crown' | 'top';
@@ -774,14 +776,25 @@ export interface Line<C extends string = string> extends TakeOptions {
 }
 
 /**
- * One action: a bare name, or `[name, argument]`.
+ * What a character does in a step: a bare name, `[name, argument]`, or a list of those (see `ActionList`).
  *
  * @example
  * { pip: ['say', 'Hello!'], bolt: ['look', 'pip'] }
  * { pip: ['walk', { to: [-0.4, 0], then: 'bolt' }] }
  * { pip: 'cheer' }
  */
-export type Action<C extends string = string> =
+export type Action<C extends string = string> = OneAction<C> | ActionList<C>;
+
+/**
+ * Several actions of one character in one step: any of `look`, `mood`, `show`, `hide`, plus at most one timed action.
+ *
+ * @example
+ * { pip: [['mood', 'sad'], ['say', 'Oh no.']] }
+ */
+export type ActionList<C extends string = string> = ReadonlyArray<OneAction<C>>;
+
+/** A bare name or `[name, argument]`. */
+export type OneAction<C extends string = string> =
   | SimpleAction
   /** Synthesized voice, lip sync and a subtitle; the step waits for the line to finish. Keep lines under about 8 words. */
   | readonly ['say', string | Line<C>]
@@ -798,6 +811,8 @@ export type Action<C extends string = string> =
   | readonly ['fall', ('left' | 'right' | 'back')?]
   /** A bubble above the head: `'!'`, `'?'`, `'♥'`, `'♪'`… */
   | readonly ['emote', string]
+  /** A `person` sits on a seat that fits the set; name one, or a `gift` from the cast, to choose. Lasts until `stand`. */
+  | readonly ['sit', SeatName | C | { on: SeatName | C }]
   /** Both actors turn and hug. */
   | readonly ['hug', C]
   /** `hold`: the prop glides into the actor's hands. `drop`: it is put on the ground beside them. */
@@ -1296,13 +1311,24 @@ export interface PromoTemplates {
   'price-drop': true;
   /** A photographic light stage: light sweep → hero → macro details → features → splash or spray → call to action. `kicker`, `headline`, `tagline`, `details`, `features`, `splash`, `spray`, `cta`, `stage`. */
   premium: true;
+  /** Your site in a browser window: the address is typed → a scroll through the page → close-ups → call to action. `kicker`, `headline`, `tagline`, `tour`, `features`, `cta`, `product.screens`. */
+  'website-launch': true;
+  /** Your app on a laptop that opens: steps with a cursor, zooms and new screens → one figure → call to action. `kicker`, `headline`, `tagline`, `steps`, `stepLabel`, `every`, `stat`, `cta`. */
+  'saas-demo': true;
+  /** A phone, with a tablet `beside` it if you like → features → call to action with badges. `kicker`, `headline`, `tagline`, `features`, `cta.badges`. */
+  'app-launch': true;
+  /** "What's new": a version badge → 1 to 6 changes on the screen → call to action. `version`, `headline`, `date`, `items`, `every`, `cta`. */
+  changelog: true;
 }
 
 export type TemplateName = keyof PromoTemplates;
 /** `wide` 1920×1080 · `square` 1080×1080 · `portrait` 1080×1350 · `reel`, `story` 1080×1920. */
 export type FormatName = 'wide' | 'square' | 'portrait' | 'reel' | 'story';
-export type SceneType = 'hero' | 'feature' | 'text' | 'stat' | 'quote' | 'cta' | 'countdown' | 'compare' | 'logo' | 'slide' | 'step' | 'unbox' | 'versus' | 'price' | 'detail' | 'splash' | 'spray' | 'reveal';
-export type ProductKind = 'can' | 'bottle' | 'box' | 'phone' | 'watch' | 'speaker' | 'image' | 'video' | 'model' | 'perfume' | 'tumbler' | 'jar' | 'flacon' | 'lipstick' | 'serum' | 'wine' | 'coffee' | 'earbuds';
+export type SceneType = 'hero' | 'feature' | 'text' | 'stat' | 'quote' | 'cta' | 'countdown' | 'compare' | 'logo' | 'slide' | 'step' | 'unbox' | 'versus' | 'price' | 'detail' | 'splash' | 'spray' | 'reveal' | 'demo' | 'release';
+export type ProductKind = 'can' | 'bottle' | 'box' | 'phone' | 'watch' | 'speaker' | 'image' | 'video' | 'model' | 'perfume' | 'tumbler' | 'jar' | 'flacon' | 'lipstick' | 'serum' | 'wine' | 'coffee' | 'earbuds' | 'laptop' | 'browser' | 'desktop' | 'tablet';
+/** Products that show screenshots of your own site or app. */
+export type DeviceKind = 'phone' | 'tablet' | 'laptop' | 'desktop' | 'browser';
+export type ScreenTransition = 'push' | 'fade' | 'swap';
 export type ShapeFamily = 'mixed' | 'balls' | 'rings' | 'gems' | 'soft' | 'blocks' | 'sharp' | 'loops' | 'toys';
 export type ShapeFinish = 'glossy' | 'matte' | 'metal' | 'candy';
 
@@ -1343,7 +1369,30 @@ export interface Brand {
   url?: string;
 }
 
-/** One screen of a `phone` product. */
+/** Where a tall screenshot is scrolled to: 0 (top) to 1 (bottom), or a scroll during the scene. */
+export type ScreenScroll = number | { from?: number; to?: number; ease?: import('vithree').EasingName };
+/** A stop of the pointer: `[x, y]` on the picture, 0…1; `click: false` only moves there. */
+export type CursorStop = readonly [x: number, y: number] | { at: readonly [x: number, y: number]; click?: boolean };
+/** What a `demo` scene can do. All places are fractions of the whole screenshot, from its top-left corner. */
+export interface DemoOptions {
+  /** Several screens in turn: each click of the cursor opens the next one; without a cursor they change on the beat. */
+  screens?: readonly (number | PhoneScreen)[];
+  /** Default `push` on phones and tablets, `fade` after a click on the others. */
+  transition?: ScreenTransition;
+  scroll?: ScreenScroll;
+  /** The camera moves in on `[x, y, width, height]`. */
+  zoom?: readonly [x: number, y: number, width: number, height: number];
+  /** The part that lifts off the screen. Default: the `zoom`, when the screen does not change. */
+  highlight?: boolean | readonly [x: number, y: number, width: number, height: number];
+  cursor?: CursorStop | readonly CursorStop[];
+  /** Which device, when the product has one `beside` it. */
+  device?: DeviceKind;
+}
+export type BadgeName = 'phone' | 'tablet' | 'desktop' | 'web';
+/** A generic "Get it on your phone" badge. */
+export type Badge = BadgeName | { icon: BadgeName; small?: string; label?: string };
+
+/** One screen of a phone or another device. */
 export interface PhoneScreen {
   title?: string;
   value?: string;
@@ -1366,6 +1415,10 @@ export interface PhoneScreen {
   loop?: boolean;
   /** `false` hides the notch and home bar. */
   chrome?: boolean;
+  /** `phone`: keep the strip with the notch free, in the colour of the top of the page (`vithree capture --device phone`). */
+  bar?: boolean;
+  /** Devices: a tall screenshot scrolls. */
+  scroll?: ScreenScroll;
 }
 
 /** Fields shared by anything that shows a picture or clip from `films/assets/`. */
@@ -1382,7 +1435,10 @@ export interface MediaOptions {
 }
 
 /** One page of a `carousel`. */
-export interface CarouselItem extends MediaOptions {
+export interface CarouselItem extends MediaOptions, DemoOptions {
+  /** `changelog`: "New", "Improved", "Fixed"… */
+  tag?: string;
+  screen?: number | PhoneScreen;
   product?: Product;
   kicker?: string;
   title?: string | readonly string[];
@@ -1392,7 +1448,7 @@ export interface CarouselItem extends MediaOptions {
 }
 
 /** One step of a `feature-tour`. */
-export interface TourStep {
+export interface TourStep extends DemoOptions {
   title?: string | readonly string[];
   body?: string;
   /** A short label with a line to a point on the screen. */
@@ -1418,9 +1474,15 @@ export interface Product extends MediaOptions {
   accent?: string;
   /** Colour of the label text. */
   ink?: string;
-  /** `kind: 'model'`: your own glTF/GLB in `public/`. */
+  /** `model`: your own glTF/GLB in `public/`. `browser`: the address in the bar (default `brand.url` or `brand.handle`). */
   url?: string;
-  /** `kind: 'phone'`. */
+  /** `browser`: the name on the tab, its icon (a file in `films/assets/`) and the frame. */
+  tab?: string;
+  icon?: string;
+  theme?: 'light' | 'dark';
+  /** A second, different device next to this one. */
+  beside?: { kind: DeviceKind; screens?: readonly PhoneScreen[]; color?: string; url?: string; tab?: string; theme?: 'light' | 'dark'; label?: string };
+  /** `phone`, `tablet`, `laptop`, `desktop`, `browser`. */
   screens?: readonly PhoneScreen[];
   /** `perfume`, `tumbler`, `bottle`, `flacon`, `serum`, `wine`, `coffee`: the colour of the liquid. */
   liquid?: string;
@@ -1479,6 +1541,8 @@ export interface PromoDetail {
 }
 
 export interface CallToAction {
+  kicker?: string;
+  badges?: readonly Badge[];
   title?: string;
   button?: string;
   handle?: string;
@@ -1510,8 +1574,8 @@ export interface VersusRow {
 /** A column of a `comparison`: its name, or `{ name }`. */
 export type VersusSide = string | { name?: string };
 
-/** A feature scene of `product-launch`, `app-promo` or `unboxing`. */
-export interface PromoFeature {
+/** A feature scene of `product-launch`, `app-promo` or `unboxing`; a `demo` scene of `website-launch` or `app-launch`. */
+export interface PromoFeature extends DemoOptions {
   kicker?: string;
   title?: string | readonly string[];
   body?: string;
@@ -1540,7 +1604,7 @@ export interface CompareSide {
 export type CountValue = number | string | readonly (string | number)[];
 
 /** One scene of an ad you structure yourself. Which fields matter depends on `type`. */
-export interface PromoScene extends MediaOptions {
+export interface PromoScene extends MediaOptions, DemoOptions {
   type: SceneType;
   /** `slide`. */
   product?: Product;
@@ -1564,7 +1628,11 @@ export interface PromoScene extends MediaOptions {
   author?: string;
   role?: string;
   stars?: number;
+  /** `release`. */
+  version?: string | number;
+  date?: string | number;
   /** `cta`. */
+  badges?: readonly Badge[];
   button?: string;
   handle?: string;
   /** Phone screen to show: an index into `product.screens`, or a screen drawn inline. */
@@ -1636,10 +1704,17 @@ export interface Promo {
   fps?: number;
   /** An object, or the name of a kit in `films/brands/`. */
   brand?: Brand | string;
-  /** `carousel`: 2 to 8 pages. */
+  /** `carousel`: 2 to 8 pages. `changelog`: 1 to 6 changes. */
   items?: readonly CarouselItem[];
-  /** `feature-tour`: 2 to 6 steps. */
+  /** `feature-tour`: 2 to 6 steps. `saas-demo`: 1 to 6. */
   steps?: readonly TourStep[];
+  /** `saas-demo`: the word before the step number (default `Step`) and one figure before the call to action. */
+  stepLabel?: string;
+  stat?: { value: string | number; label?: string; kicker?: string; for?: number };
+  /** `website-launch`: words for the scroll through the page; `false` leaves it out. */
+  tour?: boolean | { kicker?: string; title?: string | readonly string[]; body?: string; scroll?: ScreenScroll; for?: number };
+  /** `changelog`. */
+  version?: string | number;
   /** `carousel`: `false` hides the page dots. */
   pager?: boolean;
   /** `unboxing`: the box the product comes out of. */
@@ -1761,6 +1836,24 @@ export interface PromoDesign {
 export function promoDesign(seed: Seed): PromoDesign;
 
 export const PRODUCT_KINDS: ProductKind[];
+export const DEVICE_KINDS: DeviceKind[];
+export const SCREEN_TRANSITIONS: ScreenTransition[];
+/** `[width, height, pixel ratio]` of the screenshot each device wants, in CSS pixels. */
+export const DEVICE_VIEWPORTS: Record<DeviceKind, [width: number, height: number, ratio: number]>;
+/** A device in metres, standing on y = 0, whose screen shows pictures sharply. `promo()` drives it in `demo` scenes; use it in your own scenes too. */
+export function createDevice(options?: { kind?: DeviceKind; screens?: readonly PhoneScreen[]; color?: string; accent?: string; label?: string; url?: string; tab?: string; icon?: string; theme?: 'light' | 'dark'; windowRatio?: number; fps?: number; stable?: boolean; stage?: boolean; maxTexture?: number; anisotropy?: number }): Promise<{
+  root: THREE.Group; kind: DeviceKind; width: number; height: number; depth: number;
+  /** What is on the screen: a transition of `mix` 0…1 from screen `a` to `b`, each scrolled 0…1. */
+  show(state?: { a?: number; b?: number; mix?: number; mode?: ScreenTransition; scrollA?: number; scrollB?: number; power?: number }): void;
+  /** `laptop`: the lid, 0 (closed) to 1. */
+  open(amount: number): void;
+  /** `browser`: how much of the address is typed, 0…1. */
+  address(amount: number, caret?: boolean): void;
+  /** Lifts `[x0, y0, x1, y1]` (fractions of the visible screen) off it. */
+  highlight(box: readonly number[] | null, amount?: number, options?: { dim?: number; grow?: number }): void;
+  /** The pointer at `[x, y]` (fractions of the visible screen); `null` hides it. */
+  cursor(at: readonly number[] | null, options?: { size?: number; alpha?: number; press?: number; ring?: number }): void;
+}>;
 /**
  * A 3D product, 1 unit tall. For `image` and `model`, `url` is the address of the file.
  * `stable: true` draws labels and screens with the software rasteriser: the same pixels on every page load (the default).

@@ -1,0 +1,57 @@
+// Komutların yardımı: `vithree --help` hepsini birer satırla, `vithree <komut> --help` o komutu seçenekleri ve bir örnekle yazar.
+import { readdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+const FILM = '<film>   the name of a file in films/ without .json, or the id of a composition (all of them: vithree list)';
+/** komut → { use: kullanım satırları, does: ne yapar, options: [[bayrak, açıklama]], example: [komutlar], more: ek satırlar } */
+export const HELP = {
+  new: {
+    use: ['new <name> --json', 'new <name> --template <template> [--format wide|square|portrait|reel]', 'new <name> --template website-launch|saas-demo|app-launch|changelog --from <url> [capture options]', 'new <name> [--blank]'],
+    does: 'Create a film to start from. <name> is lowercase letters, digits and dashes.',
+    options: [['--json', 'a cartoon as a screenplay in films/<name>.json (no code)'], ['--template <t>', 'an ad in films/<name>.json, from one of: {templates}'], ['--format <f>', 'one format instead of those of the template'], ['--from <url>', 'with one of the four launch templates: fill it with pictures, colours and words of your own site or app'], ['--blank', 'an empty three.js composition in JavaScript'], ['(none)', 'a screenplay written in JavaScript']],
+    example: ['new hello --json', 'new launch --template product-launch --format reel'],
+  },
+  list: { use: ['list [--json]'], does: 'Every film, template and composition: id, kind, size and length. Files with a mistake are listed at the end with their error.', options: [['--json', 'the same as data']], example: ['list'] },
+  info: { use: ['info <film> [--json]'], does: 'Length, size and the timeline: step by step for a screenplay, scene by scene for an ad, with frame ranges. Also the quickest check for mistakes in the file.', options: [['--json', 'the same as data']], example: ['info launch'] },
+  still: { use: ['still <film> --frame <n[,n,…]> [--out <file>] [--scale 1]'], does: 'Draw single frames as PNG files.', options: [['--frame 30,90', 'which frames (films fade in: frame 0 is black)'], ['--out "out/x-%d.png"', '%d becomes the frame number (default out/<film>-%d.png)'], ['--scale 0.5', 'half size']], example: ['still launch --frame 30,90,180'] },
+  sheet: { use: ['sheet <film> [--every 1] [--cols 6] [--width 480] [--out <file>]'], does: 'The whole film in one picture: one frame per second, each cell labelled with its time, frame and step or scene.', options: [['--every 0.5', 'seconds between two cells'], ['--cols 6', 'cells per row'], ['--width 480', 'width of a cell in pixels'], ['--no-labels', 'the bare frames'], ['--out <file>', 'default out/<film>-sheet.png']], example: ['sheet launch --every 0.5'] },
+  lint: { use: ['lint <film…> [--json] [--every 1] [--scale 0.5] [--strict]'], does: 'Look for problems: burnt or dark pictures, hidden or cropped faces, text that is unreadable, overlapping or off the safe area, cut lines, dead air. Exits with 1 when there is an error.', options: [['--strict', 'warnings also exit with 1'], ['--every 0.5', 'look at more frames'], ['--json', 'the findings as data']], example: ['lint launch'] },
+  render: {
+    use: ['render <film> [--out <file>] [--scale 1] [--frames a-b] [--crf 19] [--preset medium] [--concurrency 4] [--loudness -14|off] [--debug]', 'render <film> --changed', 'render <film> --splice [<file>] --frames a-b[,c-d]'],
+    does: 'Make the mp4 (default out/<film>.mp4).',
+    options: [['--scale 0.5', 'a quick half-size draft'], ['--changed', 'find the frames that differ from the last --changed render and replace only those'], ['--splice [file]', 'render only --frames again and put them into the existing file; the rest is copied, not re-encoded'], ['--frames a-b', 'only this range (without sound)'], ['--crf, --preset', 'x264 quality and speed'], ['--debug', 'print where the time went']],
+    more: ['VITHREE_GL=software renders without a GPU · VITHREE_FEED=stdin pipes frames to ffmpeg through stdin instead of a local TCP socket'],
+    example: ['render launch --scale 0.5', 'render launch'],
+  },
+  audio: { use: ['audio <film…> [--out "out/%s.wav"] [--stem music|voice|sfx|all] [--loudness -14|off]', 'audio <film…> --report [folder]'], does: 'The soundtrack alone, as it goes into the mp4; or a measured report of it.', options: [['--report', 'loudness, balance, stereo, and every spoken line against the music under it (MASKED means the music covers it)'], ['--stem <s>', 'one channel, raw'], ['--loudness <n>', 'LUFS, or off']], example: ['audio hello --report'] },
+  voice: { use: ['voice <film> [--provider elevenlabs|say] [--only e1,pip-3] [--force] [--list]', 'voice import <folder> --film <film> [--only e1,pip-3]'], does: 'Record the dialogue with a text-to-speech voice, or use recordings made elsewhere (files named after line ids, or an index.json).', options: [['--list', 'the lines, their ids and which are recorded'], ['--only <ids>', 'just these lines'], ['--force', 'record again']], example: ['voice hello --list', 'voice import takes --film hello'] },
+  tempo: { use: ['tempo <audio file>'], does: 'Measure the BPM and the first beat of a track, ready to paste into "music".', example: ['tempo films/music/track.mp3'] },
+  capture: { use: ['capture <url> [--out films/assets/<name>] [--device desktop|laptop|tablet|phone] [--dark] [--scroll] [--full] [--selector <css>] [--click <css|text=…>] [--type <css=text>] [--wait <ms|css>] [--palette]'], does: 'Take sharp pictures of your own site or app for an ad, and print the JSON to paste. Only the address you give is opened. `vithree capture` alone explains every option.', example: ['capture http://localhost:3000 --scroll --palette', 'capture http://localhost:3000/app --device laptop --click "text=New" --click "text=Save"'] },
+  dev: { use: ['dev [--open false]'], does: 'Open the studio: preview, timeline and editor in the browser.', options: [['--open false', 'only print the address']], example: ['dev'] },
+};
+
+/** Bir projede yeni filmin ardından yapılacaklar: döngünün tamamı. run: "npm run" ya da "npx vithree"; dash: npm'in ayırdığı "--". */
+export function nextSteps(name, { run, root, project }) {
+  const dash = run === 'npm run' ? ' --' : '', guide = root === project ? 'AGENTS.md' : 'node_modules/vithree/AGENTS.md';
+  const rows = [[`info ${name}`, 'what happens when, and any mistake in the file'], [`still ${name}${dash} --frame 30,90`, 'look at frames'], [`sheet ${name}`, 'the whole film in one picture'], [`lint ${name}`, 'what you missed'], [`render ${name}`, `the video: out/${name}.mp4`]];
+  const w = Math.max(...rows.map(([c]) => c.length)) + 3;
+  return `${rows.map(([c, what]) => `  ${run} ${c.padEnd(w)}${what}`).join('\n')}\n\n  ${run} ${'dev'.padEnd(w)}preview and edit in the studio\n  Guide: ${guide}\n`;
+}
+
+const templates = (root) => readdirSync(resolve(root, 'templates')).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)).join(', ');
+/** Bir komutun yardımı. */
+export function helpFor(cmd, root) {
+  const H = HELP[cmd], w = Math.max(0, ...(H.options ?? []).map(([o]) => o.length)) + 2;
+  return [
+    H.does, '', 'Usage:', ...H.use.map((u) => `  vithree ${u}`),
+    ...(H.use.some((u) => /<film/.test(u)) ? ['', `  ${FILM}`] : []),
+    ...(H.options?.length ? ['', 'Options:', ...H.options.map(([o, d]) => `  ${o.padEnd(w)}${d.replace('{templates}', () => templates(root))}`)] : []),
+    ...(H.more ? ['', ...H.more] : []),
+    '', H.example.length > 1 ? 'Examples:' : 'Example:', ...H.example.map((e) => `  npx vithree ${e}`),
+  ].join('\n');
+}
+/** Bütün komutlar. */
+export function helpAll({ root, project }) {
+  const w = Math.max(...Object.keys(HELP).map((c) => c.length)) + 3;
+  return `Usage: vithree <command>\n\n${Object.entries(HELP).map(([c, H]) => `  ${c.padEnd(w)}${H.does.split(/(?<=[^.]\.) /)[0]}`).join('\n')}\n\n  vithree <command> --help   its options and an example\n  Guide: ${root === project ? 'AGENTS.md' : 'node_modules/vithree/AGENTS.md'}`;
+}

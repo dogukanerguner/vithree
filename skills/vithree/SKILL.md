@@ -52,6 +52,7 @@ missed) → `render`. After a small fix, `render --changed` draws only the frame
 | --- | --- | --- |
 | A cartoon: characters who walk, talk and react | `films/<id>.json`, a screenplay | `npm run new <id> -- --json` |
 | An ad, reel, app promo, sale post, testimonial, event teaser | `films/<id>.json`, a promo | `npm run new <id> -- --template product-launch` (also `reel`, `app-promo`, `sale`, `testimonial`, `event`, `countdown`, `before-after`, `logo-sting`, `carousel`, `feature-tour`, `unboxing`, `comparison`, `price-drop`, `premium`) |
+| A video for their own site or app | `films/<id>.json`, filled from the running site | `npm run new <id> -- --template website-launch --from <url>` (also `saas-demo`, `app-launch`, `changelog`); shorten the words it pulled. Pictures alone: `npm run capture <url>` |
 | Anything else three.js can draw | `src/compositions/<id>.js` (`compositions/<id>.js` in a project folder) | `docs/getting-started.md`; `orbital-dawn.js` shows `createPlanet`, a planet from a seed |
 
 Read `AGENTS.md` in the checkout before writing: it is the short, current guide. The full references are

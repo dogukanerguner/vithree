@@ -21,19 +21,19 @@ export function loudnessFilter(audioPath, opt = {}, log = console.log) {
   return ['-af', `volume=${gain.toFixed(2)}dB,aresample=192000,alimiter=limit=0.88:attack=5:release=80:level=false,aresample=48000`];
 }
 
-/** Boş bir sayfa açar (vite + başsız Chrome), fn(page) bitince ikisini de kapatır. */
+/** Boş bir sayfa açar (vite + başsız Chrome), fn(page, server) bitince ikisini de kapatır. */
 export async function withPage(root, fn) {
   const { createServer } = await import('vite');
   const puppeteer = (await import('puppeteer-core')).default;
-  const server = await createServer({ root, logLevel: 'error', server: { port: 0, host: '127.0.0.1', hmr: false, watch: null } });
+  const server = await createServer({ root, logLevel: 'silent', server: { port: 0, host: '127.0.0.1', hmr: false, watch: null } }); // yüklenemeyen modülü sayfa söyler; sebebini explainModule bulur (cli/compositions.js)
   await server.listen();
   const browser = await puppeteer.launch({ executablePath: findChrome(), headless: true, protocolTimeout: 0 });
   try {
     const page = await browser.newPage();
     page.on('pageerror', (e) => console.error('[page error]', e.message));
-    page.on('console', (m) => ['error', 'warn'].includes(m.type()) && console.error(`[browser ${m.type()}]`, m.text()));
-    await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/render.html?comp=hello&scale=0.1`);
-    return await fn(page);
+    page.on('console', (m) => ['error', 'warn'].includes(m.type()) && !/^Failed to load resource/.test(m.text()) && console.error(`[browser ${m.type()}]`, m.text()));
+    await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/render.html`);
+    return await fn(page, server);
   } finally { await browser.close(); await server.close(); }
 }
 
@@ -43,10 +43,10 @@ export async function withPage(root, fn) {
  */
 export async function renderSound(page, id, stem = null) {
   const r = await page.evaluate(async (id, stem) => {
-    const { compositions } = await import('/src/compositions/index.js');
+    const { loadComposition, problemText } = await import('/src/registry.js');
     const { renderAudio, encodeWav } = await import('/src/core/audio.js');
-    const c = compositions[id];
-    if (!c) return { missing: Object.keys(compositions) };
+    const found = await loadComposition(id), c = found.comp;
+    if (!c) return { problem: problemText(id, found) };
     if (!c.audio) return { silent: true };
     const { buffer, mastering, lines } = await renderAudio(c, stem ? { stem, raw: true } : {});
     let peak = 0;
@@ -58,7 +58,7 @@ export async function renderSound(page, id, stem = null) {
     for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
     return { wav: btoa(bin), scale, bpm: c.bpm ?? null, fps: c.fps, frames: c.durationInFrames, mastering, lines, voices: c.screenplay?.voices ?? null };
   }, id, stem);
-  if (r.missing) throw new Error(`No such composition: ${id} (available: ${r.missing.join(', ')})`);
+  if (r.problem) throw new Error(r.problem);
   return r.silent ? null : { ...r, wav: Buffer.from(r.wav, 'base64') };
 }
 

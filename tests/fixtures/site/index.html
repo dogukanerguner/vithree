@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quillmoor – Invoices that chase themselves</title>
+<meta name="description" content="Write one line, get a finished invoice. Quillmoor sends it, follows up politely and tells you when the money lands.">
+<meta property="og:site_name" content="Quillmoor">
+<meta property="og:image" content="/card.svg">
+<link rel="icon" href="/icon.svg">
+<!-- Quillmoor is a fictional product made for vithree's own demos and tests. -->
+<style>
+@font-face { font-family: Inter; font-weight: 400; src: url(/fonts/inter-latin-400-normal.woff2) }
+@font-face { font-family: Inter; font-weight: 600; src: url(/fonts/inter-latin-600-normal.woff2) }
+@font-face { font-family: Inter; font-weight: 800; src: url(/fonts/inter-latin-800-normal.woff2) }
+:root { --bg: #fdf8f0; --ink: #231a15; --soft: #7d6f65; --line: #ecdfcf; --card: #ffffff; --accent: #f0502a; --tint: #fde6da; --good: #1d8a5b }
+@media (prefers-color-scheme: dark) { :root { --bg: #17110e; --ink: #fbf1e6; --soft: #b3a297; --line: #35291f; --card: #221914; --tint: #3b2016; --good: #59d39b } }
+* { box-sizing: border-box; margin: 0 }
+body { background: var(--bg); color: var(--ink); font: 400 18px/1.5 Inter, "Helvetica Neue", Arial, sans-serif; -webkit-font-smoothing: antialiased }
+.wrap { max-width: 1200px; margin: 0 auto; padding: 0 32px }
+nav { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line) }
+nav .wrap { display: flex; align-items: center; gap: 36px; height: 76px }
+.logo { display: flex; align-items: center; gap: 12px; font-weight: 800; font-size: 22px; letter-spacing: -.02em; margin-right: auto }
+.logo img { width: 34px }
+nav a { color: var(--soft); text-decoration: none; font-size: 16px; font-weight: 600 }
+.btn { display: inline-block; background: var(--accent); color: #fff; font: 600 17px/1 Inter, Arial, sans-serif; padding: 17px 26px; border: 0; border-radius: 999px; text-decoration: none }
+nav .btn { color: #fff; padding: 13px 20px; font-size: 15px }
+.btn.ghost { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--line) }
+h1 { font-weight: 800; font-size: 84px; line-height: .98; letter-spacing: -.045em }
+h2 { font-weight: 800; font-size: 46px; line-height: 1.05; letter-spacing: -.035em }
+.hero { display: grid; grid-template-columns: 1.1fr .9fr; gap: 64px; align-items: center; padding: 84px 32px 96px }
+.hero p { font-size: 22px; color: var(--soft); margin: 28px 0 34px; max-width: 520px }
+.row { display: flex; gap: 14px }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 24px; box-shadow: 0 24px 60px -30px rgba(90, 45, 15, .35) }
+.inv { padding: 32px }
+.inv header { display: flex; justify-content: space-between; align-items: center; font-weight: 600 }
+.pill { background: var(--tint); color: var(--accent); font-weight: 600; font-size: 14px; padding: 7px 14px; border-radius: 99px }
+.pill.ok { background: color-mix(in srgb, var(--good) 16%, transparent); color: var(--good) }
+.inv .big { font-weight: 800; font-size: 58px; letter-spacing: -.04em; margin: 22px 0 18px }
+.li { display: flex; justify-content: space-between; padding: 14px 0; border-top: 1px solid var(--line); font-size: 17px }
+.li span:first-child { color: var(--soft) }
+.feat { display: grid; grid-template-columns: 1fr 1fr; gap: 72px; align-items: center; padding: 84px 32px }
+.feat p { font-size: 20px; color: var(--soft); margin-top: 18px; max-width: 460px }
+@media (min-width: 801px) { #remind > :first-child { order: 2 } }
+.feat .card { padding: 34px; min-height: 340px; display: flex; flex-direction: column; justify-content: center }
+.band { background: var(--ink); color: var(--bg); margin: 56px 0 }
+.band .wrap { display: grid; grid-template-columns: repeat(3, 1fr); padding: 64px 32px }
+.band b { display: block; font-size: 72px; line-height: 1; letter-spacing: -.04em; font-weight: 800 }
+.band span { opacity: .7 }
+.line { font: 600 25px/1.4 Inter, Arial, sans-serif; border: 2px solid var(--accent); border-radius: 16px; padding: 20px 22px }
+.line i { display: inline-block; width: 3px; height: 26px; background: var(--accent); vertical-align: -5px; margin-left: 3px }
+.step { display: grid; grid-template-columns: 22px 1fr auto; gap: 16px; align-items: center; padding: 15px 0; font-weight: 600 }
+.step::before { content: ""; width: 16px; height: 16px; border-radius: 50%; background: var(--accent) }
+.step.done::before { background: var(--good) }
+.step small { color: var(--soft); font-weight: 400; font-size: 16px }
+.bars { display: flex; align-items: flex-end; gap: 14px; height: 210px; margin-top: 22px }
+.bars i { flex: 1; border-radius: 10px 10px 4px 4px; background: var(--tint) }
+.bars i.on { background: var(--accent) }
+.end { text-align: center; padding: 96px 32px 120px }
+.end h2 { font-size: 64px; margin-bottom: 32px }
+@media (max-width: 800px) {
+  .wrap, .hero, .feat, .end { padding-left: 22px; padding-right: 22px } nav a:not(.btn) { display: none } nav .wrap { height: 60px }
+  .hero, .feat { grid-template-columns: 1fr; gap: 34px; padding-top: 44px; padding-bottom: 44px } h1 { font-size: 50px } h2 { font-size: 34px } .hero p, .feat p { font-size: 18px; margin: 18px 0 22px }
+  .band .wrap { grid-template-columns: 1fr; gap: 28px } .feat .card { min-height: 0; padding: 24px } .line { font-size: 20px } .end h2 { font-size: 42px } .row { flex-wrap: wrap }
+}
+</style>
+</head>
+<body>
+<nav><div class="wrap"><div class="logo"><img src="/icon.svg" alt="">Quillmoor</div><a href="#send">Send</a><a href="#remind">Reminders</a><a href="#forecast">Forecast</a><a class="btn" href="/app.html">Start free</a></div></nav>
+<main>
+<section class="hero wrap">
+  <div><h1>Invoices that chase themselves.</h1><p>Write one line, get a finished invoice. Quillmoor sends it, follows up politely and tells you when the money lands.</p><div class="row"><a class="btn" href="/app.html">Start free</a><a class="btn ghost" href="#send">See how it works</a></div></div>
+  <div class="card inv"><header><span>Invoice 0142</span><span class="pill ok">Paid</span></header><div class="big">$2,480.00</div><div class="li"><span>Client</span><b>Harbor Lane Studio</b></div><div class="li"><span>Sent</span><b>3 March</b></div><div class="li"><span>Reminders</span><b>2, both polite</b></div><div class="li"><span>Paid</span><b>9 March</b></div></div>
+</section>
+<section class="feat wrap" id="send">
+  <div><h2>One line is the whole form</h2><p>Type who, what and how much. The invoice writes itself.</p></div>
+  <div class="card"><div class="line">Bill Harbor Lane $2,480 for the March site<i></i></div><div class="li" style="border:0;margin-top:22px"><span>Client</span><b>Harbor Lane Studio</b></div><div class="li"><span>Due</span><b>17 March</b></div><div class="li"><span>Total</span><b>$2,480.00</b></div></div>
+</section>
+<section class="feat wrap" id="remind">
+  <div><h2>Reminders with manners</h2><p>Three notes, each a little firmer. You never write one again.</p></div>
+  <div class="card"><div class="step done">Invoice sent<small>3 March</small></div><div class="step done">A friendly nudge<small>7 March</small></div><div class="step done">“Just checking in”<small>8 March</small></div><div class="step">Paid in full<small>9 March</small></div></div>
+</section>
+<section class="feat wrap" id="forecast">
+  <div><h2>See the money coming</h2><p>A forecast built from how your clients really pay.</p></div>
+  <div class="card"><b>Next 8 weeks</b><div class="bars"><i style="height:34%"></i><i style="height:52%"></i><i style="height:44%"></i><i style="height:63%"></i><i class="on" style="height:96%"></i><i style="height:58%"></i><i style="height:71%"></i><i style="height:80%"></i></div></div>
+</section>
+<section class="band"><div class="wrap"><div><b>11 days</b><span>faster to get paid</span></div><div><b>0</b><span>awkward emails</span></div><div><b>1 line</b><span>per invoice</span></div></div></section>
+<section class="end wrap"><h2>Get paid. Stay friends.</h2><a class="btn" href="/app.html">Start free</a></section>
+</main>
+</body>
+</html>

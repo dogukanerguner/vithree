@@ -18,7 +18,8 @@ const GAITS = ['bouncy', 'skip', 'shuffle', 'tired', 'sneak', 'march', 'stomp'];
 const SHOTS = ['wide', 'high', 'two', 'full', 'medium', 'close', 'low', 'over'];
 const SFX = ['sparkle', 'pop', 'impact', 'whoosh', 'thud', 'boing', 'step', 'clap', 'slide', 'bark', 'meow', 'purr', 'growl', 'moo', 'oink', 'squeak', 'baa', 'chirp', 'munch'];
 const VIA = ['fade', 'glitch', 'zoom'];
-const MOODS = ['normal', 'happy', 'sad', 'wow', 'angry'];
+const MOODS = ['normal', 'happy', 'sad', 'wow', 'angry', 'scared', 'sleepy', 'shy', 'proud', 'disgusted', 'curious'];
+const SEATS = ['stool', 'chair', 'log', 'rock'];
 const MUSIC = ['playful', 'gentle', 'upbeat', 'sad', 'tense', 'cinematic', 'lofi', 'corporate', 'electronic'];
 const WAVES = ['sine', 'triangle', 'square', 'sawtooth'];
 const SETS = ['meadow', 'night', 'studio', 'starry-night', 'great-wave', 'composition', 'gold-leaf', 'water-lilies', 'world', 'beach', 'forest', 'lake'];
@@ -47,10 +48,14 @@ const SEASONS = ['spring', 'summer', 'autumn', 'winter'];
 const HORIZONS = ['hills', 'mountains', 'dunes', 'mesas', 'none'];
 const WEATHER = ['rain', 'snow', 'leaves', 'petals'];
 const SET_PROPS = ['tree', 'rock', 'mushroom', 'flower', 'bush'];
-const TEMPLATES = ['product-launch', 'reel', 'app-promo', 'testimonial', 'event', 'sale', 'countdown', 'before-after', 'logo-sting', 'carousel', 'feature-tour', 'unboxing', 'comparison', 'price-drop', 'premium'];
-const SCENE_TYPES = ['hero', 'feature', 'text', 'stat', 'quote', 'cta', 'countdown', 'compare', 'logo', 'slide', 'step', 'unbox', 'versus', 'price', 'detail', 'splash', 'spray', 'reveal'];
+const TEMPLATES = ['product-launch', 'reel', 'app-promo', 'testimonial', 'event', 'sale', 'countdown', 'before-after', 'logo-sting', 'carousel', 'feature-tour', 'unboxing', 'comparison', 'price-drop', 'premium', 'website-launch', 'saas-demo', 'app-launch', 'changelog'];
+const SCENE_TYPES = ['hero', 'feature', 'text', 'stat', 'quote', 'cta', 'countdown', 'compare', 'logo', 'slide', 'step', 'unbox', 'versus', 'price', 'detail', 'splash', 'spray', 'reveal', 'demo', 'release'];
 const FORMATS = ['wide', 'square', 'portrait', 'reel', 'story'];
-const PRODUCTS = ['can', 'bottle', 'box', 'phone', 'watch', 'speaker', 'image', 'video', 'model', 'perfume', 'tumbler', 'jar', 'flacon', 'lipstick', 'serum', 'wine', 'coffee', 'earbuds'];
+const DEVICES = ['phone', 'tablet', 'laptop', 'desktop', 'browser'];
+const SCREEN_TRANSITIONS = ['push', 'fade', 'swap'];
+const BADGES = ['phone', 'tablet', 'desktop', 'web'];
+const EASES = ['linear', 'inQuad', 'outQuad', 'inOutQuad', 'inCubic', 'outCubic', 'inOutCubic', 'inQuart', 'outQuart', 'inExpo', 'outExpo', 'inOutExpo', 'inOutSine', 'outBack', 'outElastic'];
+const PRODUCTS = ['can', 'bottle', 'box', 'phone', 'watch', 'speaker', 'image', 'video', 'model', 'perfume', 'tumbler', 'jar', 'flacon', 'lipstick', 'serum', 'wine', 'coffee', 'earbuds', 'laptop', 'browser', 'desktop', 'tablet'];
 const STAGE_RIGS = ['softbox', 'strips', 'bright'];
 const STAGE_FLOORS = ['gloss', 'wet', 'seamless'];
 const STAGE_GRADES = ['neutral', 'warm', 'cool', 'rich', 'mono'];
@@ -170,6 +175,7 @@ const argOf = {
   carry: str('The prop to carry in both arms, close to the body (a cast member with a prop kind).'),
   drop: str('The prop to put down.'),
   hug: str('The cast member to hug.'),
+  sit: { description: 'For a person: what to sit on. "stool", "chair", "log", "rock", "ground", or a "gift" from the cast by name; also { "on": … }. Without it a seat that fits the set: a stool or chair indoors, a log outdoors.', anyOf: [{ enum: [...SEATS, 'ground'] }, str('A cast member with kind "gift".'), { type: 'object', required: ['on'], properties: { on: str('The seat.') }, additionalProperties: false }] },
   give: { type: 'object', required: ['prop', 'to'], properties: { prop: str('The prop to hand over.'), to: str('The cast member who receives it.') }, additionalProperties: false },
   throw: { type: 'object', required: ['prop', 'to'], properties: { prop: str('The prop to throw.'), to: str('The cast member who catches it.'), arc: num('Height of the arc (default 1.3).') }, additionalProperties: false },
   fall: { description: 'Which way to fall. Without it the character falls away from the others.', anyOf: [{ enum: ['left', 'right', 'back'] }, { $ref: '#/$defs/hold' }] },
@@ -180,10 +186,10 @@ const argOf = {
   },
 };
 for (const c of CRIES) argOf[c] = { $ref: '#/$defs/cry' };
-for (const a of ACTIONS) if (!argOf[a] && !['show', 'hide', 'sit', 'stand'].includes(a)) argOf[a] = { $ref: '#/$defs/hold' };
+for (const a of ACTIONS) if (!argOf[a] && !['show', 'hide', 'stand'].includes(a)) argOf[a] = { $ref: '#/$defs/hold' };
 
 const action = {
-  description: 'An action: "name" or ["name", argument]. say and whisper take the line as text, or { "text": …, "to": actor | "camera" }. walk and run take { "to": [x, z], "gait": … }. Timed actions take { "for": seconds }. Animal sounds: "sound" picks the species\' own, or name one (bark, meow, purr, growl, moo, oink, squeak, baa, chirp); a number repeats short ones (["bark", 3]). eat takes { for, finish }.',
+  description: 'An action: "name" or ["name", argument]. say and whisper take the line as text, or { "text": …, "to": actor | "camera" }. walk and run take { "to": [x, z], "gait": … }. Timed actions take { "for": seconds }. Animal sounds: "sound" picks the species\' own, or name one (bark, meow, purr, growl, moo, oink, squeak, baa, chirp); a number repeats short ones (["bark", 3]). eat takes { for, finish }. A list of actions sets a mood or a look together with one timed action: [["mood", "sad"], ["say", "Oh no."]].',
   oneOf: [
     { enum: ACTIONS.filter((a) => !NEEDS_ARG.includes(a)), description: 'Actions that work without an argument.' },
     {
@@ -196,6 +202,11 @@ const action = {
           Object.entries(argOf).reduce((m, [a, s]) => { const k = JSON.stringify(s); (m[k] ??= []).push(a); return m; }, {}),
         ).map(([k, names]) => ({ if: { prefixItems: [names.length === 1 ? { const: names[0] } : { enum: names }] }, then: { prefixItems: [true, JSON.parse(k)] } })),
       ],
+    },
+    {
+      type: 'array', minItems: 1,
+      description: 'Several actions in one step: any of look, mood, hide and show, plus at most one timed action. [["mood", "sad"], ["say", "Oh no."]]',
+      items: { anyOf: [{ enum: ACTIONS.filter((a) => !NEEDS_ARG.includes(a)) }, { $ref: '#/$defs/action/oneOf/1' }] },
     },
   ],
 };
@@ -733,6 +744,21 @@ const stageField = {
     },
   ],
 };
+// Aygıtlar ve "demo" sahnesi (src/kit/devices.js, devicefilm.js).
+const unit01 = { type: 'number', minimum: 0, maximum: 1 }, spotXY = { type: 'array', items: unit01, minItems: 2, maxItems: 2 }, regionXY = { type: 'array', items: unit01, minItems: 4, maxItems: 4 };
+const scrollField = { description: 'Where a tall screenshot is scrolled to: 0 (top) to 1 (bottom), or { from, to, ease } to scroll through it during the scene. A `zoom` scrolls to its part by itself.', oneOf: [unit01, { type: 'object', properties: { from: unit01, to: unit01, ease: { type: 'string', enum: EASES, description: 'The easing (default inOutCubic).' } }, additionalProperties: false }] };
+const cursorStop = { type: 'object', required: ['at'], properties: { at: { ...spotXY, description: '[x, y] on the picture, 0…1 from its top-left corner.' }, click: bool('false only moves there (default true).') }, additionalProperties: false };
+const demoFields = {
+  screen: { ...sceneFields.screen, description: 'Which screen of the device: an index into its screens, or a screen written here.' },
+  screens: { type: 'array', minItems: 1, items: sceneFields.screen, description: 'demo scene: several screens in turn. The first click of the cursor opens the second one, and so on; without a cursor they change on the beat.' },
+  transition: { enum: SCREEN_TRANSITIONS, description: 'demo scene: how the screen changes. push (slides in; default on phones and tablets), fade (default when a cursor clicks) or swap.' },
+  scroll: scrollField,
+  zoom: { ...regionXY, description: 'demo scene: the camera moves in on this part of the picture: [x, y, width, height], 0…1, from the top-left corner of the whole screenshot (tall ones too). `vithree capture` prints it.' },
+  highlight: { description: 'demo scene: a part that lifts off the screen, [x, y, width, height]. Default: the part you zoom into, when the screen does not change; false for none.', oneOf: [{ type: 'boolean' }, regionXY] },
+  cursor: { description: 'demo scene: a mouse pointer (a fingertip on phones and tablets). [x, y] moves there and clicks; { at, click }; or a list of those.', oneOf: [spotXY, cursorStop, { type: 'array', minItems: 1, items: { oneOf: [spotXY, cursorStop] } }] },
+  device: { enum: DEVICES, description: 'demo scene: which device, when the product has one `beside` it (default: the product).' },
+};
+const badges = { type: 'array', minItems: 1, maxItems: 3, description: 'cta scene: generic "Get it on your phone" badges. A name, or your own words.', items: { oneOf: [{ enum: BADGES }, { type: 'object', required: ['icon'], properties: { icon: { enum: BADGES }, small: str('The small line.'), label: str('The big word.') }, additionalProperties: false }] } };
 const promoScene = {
   type: 'object', required: ['type'],
   properties: {
@@ -751,6 +777,9 @@ const promoScene = {
     product: slideFields.product,
     callout: { ...stepFields.callout, description: 'step scene: a short label that points at a place on the phone screen. feature scene: a label that points at the product.' },
     side: { enum: ['left', 'right'], description: 'step, feature: which side of the product the callout label sits on.' },
+    ...demoFields,
+    version: { type: ['string', 'number'], description: 'release scene: the version in the badge, e.g. "v2.0".' }, date: { type: ['string', 'number'], description: 'release scene: a line under the title.' },
+    badges,
     logo: str('logo scene: an image in films/assets/ (default brand.logo).'),
     box: boxField,
     us: vsSide('our', 'brand.name'), them: vsSide('the other', '"Others"'), rows: vsRows,
@@ -821,7 +850,9 @@ const promo = {
         image: str('kind image: a file in films/assets/. A picture with a transparent background stands as a cut-out with a ground shadow; any other is a rounded card. On a phone with no `screens`: the screen.'),
         video: str('kind video: a video file in films/assets/, shown as a framed card. On a phone with no `screens`: the screen.'),
         loop: mediaFields.loop, cutout: mediaFields.cutout, shadow: mediaFields.shadow, glow: mediaFields.glow,
-        url: str('A glTF/GLB in public/, e.g. "/models/shoe.glb" (kind: model).'),
+        url: str('kind model: a glTF/GLB in public/, e.g. "/models/shoe.glb". kind browser: the address typed into the bar (default: brand.url or brand.handle).'),
+        tab: str('browser: the name on the tab (default: the label).'), theme: { enum: ['light', 'dark'], description: 'browser: the window frame. Default: chosen from the page.' }, icon: str('browser: the icon on the tab, a file in films/assets/ (default: brand.logo).'),
+        beside: { type: 'object', required: ['kind'], description: 'A second, different device next to this one (app-launch: a tablet beside the phone).', properties: { kind: { enum: DEVICES }, screens: { type: 'array', items: { $ref: '#/$defs/screen' } }, color: color(), url: str(), tab: str(), theme: { enum: ['light', 'dark'] }, label: str() }, additionalProperties: false },
         liquid: color('perfume, tumbler, bottle, flacon, serum, wine, coffee: the colour of the liquid.'),
         shade: color('lipstick: the colour of the lipstick itself (`color` is the lacquer of the case).'),
         glass: { description: 'perfume, tumbler, bottle, flacon, serum: a colour tints the glass; true or nothing leaves it clear (a bottle on the stage takes `color`). wine: false removes the wine glass that stands beside the bottle (`color` tints the bottle).', oneOf: [{ type: 'boolean' }, color()] },
@@ -834,7 +865,7 @@ const promo = {
         ice: { description: 'tumbler: ice cubes; true is three, or a number from 0 to 5.', oneOf: [{ type: 'boolean' }, { type: 'integer', minimum: 0, maximum: 5 }] },
         fill: { type: 'number', minimum: 0, maximum: 1, description: 'perfume, tumbler, bottle, flacon, serum: how full, 0 (empty) to 1. wine: how full the wine glass is.' },
         screens: {
-          type: 'array', description: 'kind: phone — the app screens; scenes pick one with `screen`.',
+          type: 'array', description: 'phone, tablet, laptop, desktop, browser: the screens; scenes pick one with `screen` or `screens`. hero shows the first; stat and cta keep the last one shown unless they name one (on a phone without demo scenes, cta goes back to the first).',
           items: { $ref: '#/$defs/screen' },
         },
       },
@@ -854,20 +885,24 @@ const promo = {
     kicker: str('reel, testimonial, sale, countdown, before-after, carousel, comparison, price-drop: small heading above. feature-tour: the word before the step number (default "Step"). unboxing: the words shown before the box opens (default "Just landed"). premium: the small words over the opening light sweep.'),
     hook: { ...text, description: 'reel: the opening lines.' },
     points: { type: 'array', description: 'reel: one scene each.', items: item() },
-    features: { type: 'array', description: 'product-launch, app-promo, unboxing, premium: one scene each. With a `callout`, a label points at the product.', items: item({ screen: sceneFields.screen, ...calloutFields }) },
+    features: { type: 'array', description: 'product-launch, app-promo, unboxing, premium: one scene each. With a `callout`, a label points at the product. website-launch, app-launch: one demo scene each, with `zoom`, `screens`, `cursor` and the rest.', items: item({ screen: sceneFields.screen, ...calloutFields, ...demoFields }) },
     quotes: { type: 'array', description: 'testimonial: one scene each.', items: { type: 'object', properties: { quote: str(), author: str(), role: str(), stars: sceneFields.stars, kicker: str(), for: sceneFields.for }, additionalProperties: false } },
-    cta: { type: 'object', description: 'The closing call to action.', properties: { kicker: str(), title: sceneFields.title, body: str(), button: str(), handle: sceneFields.handle, screen: sceneFields.screen, for: sceneFields.for }, additionalProperties: false },
+    cta: { type: 'object', description: 'The closing call to action.', properties: { kicker: str(), title: sceneFields.title, body: str(), button: str(), handle: sceneFields.handle, screen: sceneFields.screen, badges, for: sceneFields.for }, additionalProperties: false },
     discount: { type: ['string', 'number'], description: 'sale: the big figure, e.g. "-40%".' },
     lines: { type: 'array', items: { type: 'string' }, description: 'sale: detail lines.' },
-    date: { type: ['string', 'number'], description: 'event: the big figure.' },
+    date: { type: ['string', 'number'], description: 'event: the big figure. changelog: the line under the title.' },
     place: str('event: the line under the date.'),
     lineup: { ...text, description: 'event: names, one per line.' },
     lineupTitle: str('event: heading of the line-up scene (default "Line-up").'),
     count: { ...count, description: 'countdown: 3 counts 3, 2, 1. A list is shown as written: ["3", "2", "1", "GO"]; one value (["3"] with label "days left") holds still.' },
     label: str('countdown: a line under the number, e.g. "days to go".'),
     every: num('countdown: seconds per number (default 1). carousel: seconds per page (default 2.8). feature-tour: seconds per step (default 3.4). comparison: seconds per row (default two beats). Rounded to whole beats.'),
-    items: { type: 'array', minItems: 2, maxItems: 8, description: 'carousel: the pages, 2 to 8. Each has an image, a video or a product, or only text.', items: { type: 'object', properties: slideFields, additionalProperties: false } },
-    steps: { type: 'array', minItems: 2, maxItems: 6, description: 'feature-tour: the steps, 2 to 6. Each needs a title or a callout. Step n shows phone screen n unless it names or carries its own.', items: { type: 'object', properties: stepFields, additionalProperties: false } },
+    items: { type: 'array', minItems: 1, maxItems: 8, description: 'carousel: the pages, 2 to 8. Each has an image, a video or a product, or only text. changelog: the changes, 1 to 6, one demo scene each.', items: { type: 'object', properties: { ...slideFields, tag: str('changelog: the word before the number, e.g. "New", "Improved", "Fixed".'), ...calloutFields, ...demoFields }, additionalProperties: false } },
+    steps: { type: 'array', minItems: 1, maxItems: 6, description: 'feature-tour: the steps, 2 to 6. Each needs a title or a callout. Step n shows phone screen n unless it names or carries its own. saas-demo: the steps, 1 to 6, one demo scene each.', items: { type: 'object', properties: { ...stepFields, ...demoFields }, additionalProperties: false } },
+    stepLabel: str('saas-demo: the word before the step number (default "Step").'),
+    stat: { type: 'object', description: 'saas-demo: one figure before the call to action. Use a number you can prove.', properties: { value: { type: ['string', 'number'] }, label: str(), kicker: str(), for: sceneFields.for }, additionalProperties: false },
+    tour: { description: 'website-launch: the scene that scrolls through the whole page. Words for it, or false to leave it out.', oneOf: [{ type: 'boolean' }, { type: 'object', properties: { kicker: str(), title: sceneFields.title, body: str(), scroll: scrollField, for: sceneFields.for }, additionalProperties: false }] },
+    version: { type: ['string', 'number'], description: 'changelog: the version in the opening badge, e.g. "v2.0".' },
     pager: { type: 'boolean', description: 'carousel, feature-tour: false hides the page dots / step bar.' },
     box: boxField,
     us: vsSide('our', 'brand.name'), them: vsSide('the other', '"Others"'), rows: vsRows,
@@ -887,7 +922,7 @@ const promo = {
     before: side('before'), after: side('after'),
     screen: {
       type: 'object',
-      description: 'One phone screen: a drawn app screen (title, value, note, heading, chart, items), an image, or a video.',
+      description: 'One screen of a phone or another device: a drawn app screen (title, value, note, heading, chart, items), an image, or a video.',
       properties: {
         title: str('Drawn screen: the small line in the card (default "Overview").'), value: str('Drawn screen: the big figure.'), note: str('Drawn screen: a line under the figure.'), heading: str('Drawn screen: heading of the list (default "Recent").'),
         chart: { type: 'array', items: { type: 'number', minimum: 0, maximum: 1 }, description: 'Drawn screen: bar heights, 0…1.' },
@@ -897,6 +932,7 @@ const promo = {
         video: str('A screen recording in films/assets/; it fills the screen.'),
         loop: mediaFields.loop,
         start: num('video: seconds into the clip at which it begins each time the screen appears (default 0).'),
+        scroll: scrollField, bar: bool('phone: keep the strip with the notch free, in the colour of the top of the page (screenshots from `vithree capture --device phone`).'),
         chrome: { type: 'boolean', description: 'image, video: false leaves out the drawn notch and home bar.' },
       },
       additionalProperties: false,

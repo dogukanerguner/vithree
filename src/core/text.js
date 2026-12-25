@@ -108,6 +108,7 @@ export function textPlane(str, { font = '900 160px Inter', size = 1, color = '#f
   const mesh = new THREE.Mesh(geo, mat);
   if (hud) mesh.renderOrder = 1000;
   mesh.userData.width = width;
+  mesh.userData.em = size;
   mesh.userData.pad = pad * k;
   // Denetim (vithree lint) için: ne yazdığı ve yalnız harflerin maskesi. Çizimi etkilemez.
   if (!under) {

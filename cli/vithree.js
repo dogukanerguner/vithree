@@ -18,6 +18,9 @@ import puppeteer from 'puppeteer-core';
 import { findChrome, softwareGL, SOFTWARE_GL_ARGS } from './chrome.js';
 import { audioCommand, loudnessFilter, voiceNotes, withPage } from './audio.js';
 import { lintPage, report, stillWarning } from './lint.js';
+import { HELP, helpAll, helpFor, nextSteps } from './help.js';
+import { explainModule, listCompositions, requireComposition } from './compositions.js';
+import { nearest } from '../src/kit/validate.js';
 import { FINGERPRINT_SCALE, checkSpliceable, probeVideo, readSidecar, sameSound, sidecarOf, spliceVideo, toKeyframes, toRanges, writeSidecar } from './splice.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -174,6 +177,7 @@ export default defineComposition({
   },
 });
 `;
+  if (opt.from != null && !opt.template) { console.error('✖ --from fills a template: add --template website-launch (or saas-demo, app-launch, changelog)'); process.exit(1); }
   if (opt.template) {
     // Şablondan reklam / sosyal medya videosu: templates/<şablon>.json → films/<ad>.json
     const { readFile, readdir } = await import('node:fs/promises');
@@ -181,12 +185,18 @@ export default defineComposition({
     if (!list.includes(String(opt.template))) { console.error(`✖ Unknown template "${opt.template}". Available: ${list.join(', ')}`); process.exit(1); }
     const jf = resolve(project, 'films', `${name}.json`);
     if (await access(jf).then(() => true, () => false)) { console.error(`✖ ${jf} already exists`); process.exit(1); }
+    if (opt.from != null) { // --from <adres>: şablon, o sayfanın ekran görüntüleri, renkleri ve metinleriyle dolar
+      if (opt.from === true) { console.error('✖ --from needs the address of your site, like --from http://localhost:3000'); process.exit(1); }
+      try { await (await import('./capture.js')).newFrom(name, String(opt.template), process.argv.slice(3), { project, repo: project === root }); } catch (e) { console.error(`✖ ${e.message}`); process.exit(1); }
+      console.log(`✔ films/${name}.json  (template: ${opt.template})\n\n  The words come from your page and are only a starting point: read them, shorten them, check the pictures. Then:\n${nextSteps(name, { run: RUN, root, project })}`);
+      process.exit(0);
+    }
     await mkdir(resolve(project, 'films'), { recursive: true });
     const spec = JSON.parse(await readFile(resolve(root, 'templates', `${opt.template}.json`), 'utf8'));
     if (typeof opt.format === 'string') { delete spec.formats; spec.format = opt.format; }
     if (spec.$schema && project !== root) spec.$schema = '../node_modules/vithree/docs/promo.schema.json';
     await writeFile(jf, JSON.stringify(spec, null, 2) + '\n');
-    console.log(`✔ films/${name}.json  (template: ${opt.template})\n\n  Edit the brand, product and text, then:\n  ${RUN} dev                 preview in the studio\n  ${RUN} render ${name}\n`);
+    console.log(`✔ films/${name}.json  (template: ${opt.template})\n\n  Edit the brand, product and text, then:\n${nextSteps(name, { run: RUN, root, project })}`);
     return;
   }
   if (opt.json) {
@@ -205,19 +215,25 @@ export default defineComposition({
         { shot: 'wide', mia: 'cheer', rob: 'wave' },
       ],
     }, null, 2) + '\n');
-    console.log(`✔ films/${name}.json\n\n  ${RUN} dev                 preview in the studio\n  ${RUN} render ${name}\n`);
+    console.log(`✔ films/${name}.json\n\n  Edit the cast and the script, then:\n${nextSteps(name, { run: RUN, root, project })}`);
     return;
   }
   await mkdir(dir, { recursive: true });
   await writeFile(file, opt.blank ? blank : screenplay);
-  console.log(`✔ ${project === root ? 'src/compositions' : 'compositions'}/${name}/index.js\n\n  ${RUN} dev                 preview in the studio\n  ${RUN} render ${name}\n`);
+  console.log(`✔ ${project === root ? 'src/compositions' : 'compositions'}/${name}/index.js\n\n  Edit it, then:\n${nextSteps(name, { run: RUN, root, project })}`);
 }
 
 async function main() {
   const { pos, opt } = parseArgs(process.argv.slice(2));
-  const [cmd0, compId = 'showreel'] = pos;
-  const cmd = 'help' in opt || 'h' in opt ? 'help' : cmd0; // --help hiçbir şey render etmez, kullanımı yazar
+  const [cmd0, compId] = pos;
+  // --help hiçbir şey render etmez: o komutun kullanımını yazar (vithree new kedi --help, vithree help render). `-h` parseArgs'ta konum sayılır.
+  const wantsHelp = 'help' in opt || 'h' in opt || pos.includes('-h'), topic = cmd0 === 'help' ? pos[1] : typeof opt.help === 'string' && !HELP[cmd0] ? opt.help : cmd0;
+  if ((wantsHelp || cmd0 === 'help' || !cmd0) && !(cmd0 === 'capture' && wantsHelp)) { console.log(HELP[topic] ? helpFor(topic, root) : helpAll({ root, project })); process.exit(0); }
+  const cmd = cmd0;
   if (cmd === 'new') return scaffold(pos[1], opt);
+  if (cmd === 'capture') { // kendi sitenin ekran görüntüleri → films/assets/ (cli/capture.js)
+    try { await (await import('./capture.js')).captureCommand(process.argv.slice(3), { project }); process.exit(0); } catch (e) { console.error(`✖ ${e.message}`); process.exit(1); }
+  }
   if (cmd === 'tempo') {
     if (!pos[1]) { console.error('Usage: vithree tempo <audio file>'); process.exit(1); }
     const { tempo } = await import('./tempo.js');
@@ -230,37 +246,22 @@ async function main() {
     try { await audioCommand(pos.slice(1), opt, { root, project }); } catch (e) { console.error(`✖ ${e.message}`); process.exit(1); }
     process.exit(0);
   }
-  if (cmd === 'sheet') {
-    // Kontak sayfası: filmin tamamı tek görselde. Küçük bir taslak render edilir, ffmpeg kareleri döşer.
-    if (!pos[1]) { console.error('Usage: vithree sheet <composition> [--every 1] [--cols 6] [--width 480] [--out out/<id>-sheet.png]'); process.exit(1); }
-    const every = Math.max(0.05, parseFloat(opt.every ?? 1)), cols = Math.max(1, parseInt(opt.cols ?? 6, 10)), width = Math.max(64, parseInt(opt.width ?? 480, 10));
-    const out = resolve(process.cwd(), opt.out ?? `out/${pos[1]}-sheet.png`);
-    const draft = resolve(tmpdir(), `vithree-sheet-${process.pid}.mp4`);
-    mkdirSync(dirname(out), { recursive: true });
-    const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), 'render', pos[1], '--scale', String(opt.scale ?? 0.25), '--out', draft], { stdio: ['ignore', 'ignore', 'inherit'], env: process.env });
-    if (r.status !== 0) process.exit(r.status ?? 1);
-    const probe = spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', draft], { encoding: 'utf8' });
-    const count = Math.max(1, Math.ceil(parseFloat(probe.stdout) / every)), rows = Math.ceil(count / cols);
-    const f = spawnSync('ffmpeg', ['-y', '-v', 'error', '-i', draft, '-vf', `fps=1/${every},scale=${width}:-2,tile=${cols}x${rows}`, '-frames:v', '1', out], { stdio: 'inherit' });
-    rmSync(draft, { force: true });
-    if (f.status !== 0) process.exit(f.status ?? 1);
-    console.log(`✔ ${out}  (${count} frames, one every ${every} s, ${cols} per row)`);
+  if (cmd === 'list') {
+    const { films, broken } = await withPage(root, (page, server) => listCompositions(page, server, { root, project }));
+    if (opt.json) { console.log(JSON.stringify({ films, broken }, null, 2)); process.exit(0); }
+    const w = Math.max(...films.map((f) => f.id.length), 4) + 2;
+    console.log(`  ${'id'.padEnd(w)}${'kind'.padEnd(9)}${'size'.padEnd(12)}length`);
+    for (const f of films.sort((a, b) => a.id.localeCompare(b.id, 'en'))) console.log(`  ${f.id.padEnd(w)}${f.kind.padEnd(9)}${`${f.width}×${f.height}`.padEnd(12)}${f.seconds.toFixed(1).padStart(5)} s`);
+    if (broken.length) console.log(`\n  With a mistake (${broken.length}):\n${broken.map((b) => `  ✖ ${b.file}: ${b.message.split('\n')[0]}`).join('\n')}`);
     process.exit(0);
   }
   if (cmd === 'info') {
     if (!pos[1]) { console.error('Usage: vithree info <composition>'); process.exit(1); }
     // Kompozisyonu tarayıcıda derleyip süresini ve (senaryoysa adım adım, reklamsa sahne sahne) zaman çizelgesini yazar.
-    const server = await createServer({ root, logLevel: 'error', server: { port: 0, host: '127.0.0.1', hmr: false, watch: null } });
-    await server.listen();
-    const browser = await puppeteer.launch({ executablePath: findChrome(), headless: true });
-    let info;
-    try {
-      const page = await browser.newPage();
-      await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/render.html?comp=hello&scale=0.1`);
-      info = await page.evaluate(async (id) => {
-        const { compositions } = await import('/src/compositions/index.js');
-        const c = compositions[id];
-        if (!c) return { missing: Object.keys(compositions) };
+    const info = await withPage(root, async (page, server) => {
+      await requireComposition(page, pos[1], { server, root, project });
+      return page.evaluate(async (id) => {
+        const c = (await (await import('/src/registry.js')).loadComposition(id)).comp;
         const out = { id: c.id, width: c.width, height: c.height, fps: c.fps, frames: c.durationInFrames, bpm: c.bpm ?? null, steps: c.screenplay?.steps ?? null, scenes: c.screenplay?.scenes.length ?? 0, voices: c.screenplay?.voices ?? null };
         if (c.promo) {
           // Reklam: her sahnenin türü, zamanı, etkin olduğu kareler ve ekrandaki ana yazısı. Son sahne kapanışa kadar ekranda kalır.
@@ -273,8 +274,7 @@ async function main() {
         }
         return out;
       }, pos[1]);
-    } finally { await browser.close(); await server.close(); }
-    if (info.missing) { console.error(`✖ No such composition: ${pos[1]} (available: ${info.missing.join(', ')})`); process.exit(1); }
+    });
     if (opt.json) { console.log(JSON.stringify(info, null, 2)); process.exit(0); }
     console.log(`${info.id}: ${info.width}×${info.height} @ ${info.fps} fps · ${info.frames} frames · ${(info.frames / info.fps).toFixed(2)} s${info.bpm ? ` · ${info.bpm} BPM` : ''}`);
     if (info.steps) {
@@ -282,9 +282,9 @@ async function main() {
       for (const st of info.steps) {
         const f0 = Math.ceil(st.t * info.fps - 1e-6), f1 = Math.ceil(st.t1 * info.fps - 1e-6) - 1; // adımın gerçekten etkin olduğu ilk ve son kare (stüdyoyla aynı)
         const tag = info.scenes > 1 ? `${st.scene}.${st.index}` : String(st.index);
-        console.log(`  ${tag.padEnd(5)}  ${st.t.toFixed(2).padStart(6)} s  ${`${f0}–${f1}`.padEnd(11)}  ${(st.shot ?? '').padEnd(18)}  ${st.label}`);
+        console.log(`  ${tag.padEnd(5)}  ${st.t.toFixed(2).padStart(6)} s  ${(f1 < f0 ? `at ${f0}` : f1 === f0 ? `${f0}` : `${f0}–${f1}`).padEnd(11)}  ${(st.shot ?? '').padEnd(18)}  ${st.label}`);
       }
-      console.log(`\n  A good still per step is the middle of its frame range.`);
+      console.log(`\n  A good still per step is the middle of its frame range.${info.steps.some((st) => Math.ceil(st.t1 * info.fps - 1e-6) <= Math.ceil(st.t * info.fps - 1e-6)) ? ' "at" marks a step with no length: its mood or look takes effect at that frame.' : ''}`);
     }
     for (const n of voiceNotes(info.voices)) console.log(`\n  ⚠ ${n}`);
     if (info.promo) {
@@ -299,16 +299,15 @@ async function main() {
     if (!film || film === true || (importing && !pos[2])) { console.error('Usage: vithree voice <film> [--provider elevenlabs|say] [--only e1,pip-3] [--force] [--list]\n       vithree voice import <folder> --film <film> [--only e1,pip-3]'); process.exit(1); }
     const { voice, importVoices } = await import('./voice.js');
     // Senaryoyu tarayıcıda derleyip replikleri okur (filmler tarayıcı modülleridir).
-    const readScreenplay = (id) => withPage(root, (page) => page.evaluate(async (id) => {
-      const { compositions } = await import('/src/compositions/index.js');
-      const sp = compositions[id]?.screenplay;
+    const readScreenplay = (id) => withPage(root, async (page, server) => { await requireComposition(page, id, { server, root, project }); return page.evaluate(async (id) => {
+      const sp = (await (await import('/src/registry.js')).loadComposition(id)).comp.screenplay;
       if (!sp) return null;
       const actors = new Map(), lines = sp.voices.lines;
       for (const C of sp.scenes) for (const n of C.names) if (!actors.has(n)) actors.set(n, { name: n, kind: C.actors[n].spec.kind, voice: C.actors[n].spec.voice ?? null });
       // Anlatıcı da bir sestir: replikleri "narrator" adıyla kaydedilir.
       if (lines.some((l) => l.speaker === 'narrator')) actors.set('narrator', { name: 'narrator', kind: 'narrator', voice: sp.narrator ?? null });
       return { actors: [...actors.values()], lines };
-    }, id));
+    }, id); });
     try { if (importing) await importVoices({ root: project, folder: pos[2], id: film, opt, readScreenplay }); else await voice({ root: project, id: film, opt, readScreenplay }); } catch (e) { console.error(`✖ ${e.message}`); process.exit(1); }
     process.exit(0);
   }
@@ -318,11 +317,12 @@ async function main() {
     server.printUrls();
     await new Promise(() => {});
   }
-  if (!['render', 'still', 'lint'].includes(cmd)) {
-    console.log('Usage:\n  vithree dev                           preview in the studio\n  vithree new <name> [--json | --template <t>]\n  vithree info <composition> [--json]   length and the timeline: step by step for screenplays, scene by scene for ads\n  vithree tempo <audio file>   measure BPM and the first beat of a track\n  vithree voice <film> [--provider elevenlabs|say] [--only e1,pip-3] [--force] [--list]  record the dialogue with a TTS voice\n  vithree voice import <folder> --film <film>   use recordings made elsewhere: files named after line ids, or an index.json\n  vithree new <name> [--template product-launch|reel|app-promo|sale|testimonial|event|countdown|before-after|logo-sting|carousel|feature-tour|unboxing|comparison|price-drop|premium] [--format wide|square|portrait|reel]\n  vithree new <name> [--json|--blank]  create a film: screenplay in JS (default), in JSON, or a blank composition\n  vithree render <composition> [--out f.mp4] [--scale 1] [--concurrency 4] [--frames a-b] [--crf 19] [--preset medium] [--debug]\n      --scale 0.5 is a quick draft · --debug prints where the time went\n      VITHREE_GL=software renders without a GPU · VITHREE_FEED=stdin pipes frames to ffmpeg through stdin instead of a local TCP socket\n  vithree render <composition> --splice [out/f.mp4] --frames a-b[,c-d]   render only those frames again and put them into the existing file; the rest is copied, not re-encoded\n  vithree render <composition> --changed   find the frames that look different from the last --changed render and replace only those\n  vithree still <composition> --frame N [--out f.png] [--scale 1]\n  vithree lint <composition…> [--json] [--every 1] [--strict]   look for blown-out or dark pictures, hidden or cropped faces, unreadable text, cut lines and dead air\n  vithree sheet <composition> [--every 1] [--cols 6]   the whole film in one image: a contact sheet, one frame per second\n  vithree audio <composition…> [--out "out/%s.wav"] [--stem music|voice|sfx|all] [--loudness -14|off]   the soundtrack alone, as it goes into the mp4\n  vithree audio <composition…> --report [folder]   measure it: loudness, balance, stereo, and every spoken line against the music under it');
-    process.exit(cmd && cmd !== 'help' ? 1 : 0);
+  if (!['render', 'still', 'lint', 'sheet'].includes(cmd)) {
+const near = nearest(cmd, Object.keys(HELP));
+    console.error(`✖ Unknown command "${cmd}".${near.length ? ` Did you mean "${near[0]}"?` : ''}\n\n${helpAll({ root, project })}`);
+    process.exit(1);
   }
-  if (cmd === 'lint' && !pos[1]) { console.error('Usage: vithree lint <composition…> [--json] [--every 1] [--scale 0.5] [--strict]'); process.exit(1); }
+  if (!pos[1]) { console.error(`✖ vithree ${cmd} needs the name of a film (vithree list shows them)\n\n${helpFor(cmd, root)}`); process.exit(1); }
   if (opt.splice && !opt.frames) { console.error('Usage: vithree render <composition> --splice [out/f.mp4] --frames a-b   (--changed finds the frames by itself)'); process.exit(1); }
   const scale = parseFloat(opt.scale ?? (cmd === 'lint' ? 0.5 : 1));
   let sink = null, audioPath = null;
@@ -331,7 +331,7 @@ async function main() {
 
   const server = await createServer({
     root,
-    logLevel: 'error',
+    logLevel: 'silent',
     server: { port: 0, host: '127.0.0.1', hmr: false, watch: null },
   });
   await server.listen();
@@ -376,12 +376,15 @@ async function main() {
     ],
   });
 
-  const openPage = async ({ id = compId, size = scale, shared = false } = {}) => { // shared: sesi, onu üretmiş olan açık sekmeden al
+  const openPage = async ({ id = compId, size = scale, shared = false, width = null } = {}) => { // shared: sesi, onu üretmiş olan açık sekmeden al
     const page = await browser.newPage();
     page.on('pageerror', (e) => console.error('\n[page error]', e.message));
     page.on('console', (m) => ['error', 'warn'].includes(m.type()) && console.error(`\n[browser ${m.type()}]`, m.text()));
-    await page.goto(urlOf(id, size, shared), { waitUntil: 'load' });
-    const info = await page.evaluate(() => window.__vithree.ready);
+    await page.goto(`${urlOf(id, size, shared)}${width ? `&width=${width}` : ''}`, { waitUntil: 'load' });
+    const info = await page.evaluate(() => window.__vithree.ready).catch(async (e) => {
+      const p = await page.evaluate(() => window.__vithree?.problem ?? null).catch(() => null); // film yok ya da hatalı: yalnız kendi iletisi yazılır
+      throw p ? new Error(p.code ? await explainModule(server, p.text, { root, project }) : p.text) : e;
+    });
     return { page, info };
   };
 
@@ -402,6 +405,17 @@ async function main() {
       return;
     }
 
+    if (cmd === 'sheet') {
+      // Kontak sayfası: filmin tamamı tek görselde, her hücrede zamanı ve adımı. Yalnız gereken kareler çizilir (bkz. render-entry.js → sheet).
+      const every = Math.max(0.05, parseFloat(opt.every ?? 1) || 1), cols = Math.max(1, parseInt(opt.cols ?? 6, 10) || 6), width = Math.max(64, parseInt(opt.width ?? 480, 10) || 480);
+      const out = resolve(project, opt.out ?? `out/${compId}-sheet.png`), { page } = await openPage({ width });
+      const r = await page.evaluate((o) => window.__vithree.sheet(o), { every, cols, labels: !('no-labels' in opt) });
+      mkdirSync(dirname(out), { recursive: true });
+      writeFileSync(out, Buffer.from(r.png.split(',')[1], 'base64'));
+      console.log(`✔ ${out}  (${r.count} frame${r.count === 1 ? '' : 's'}, one every ${every} s, ${cols} per row${r.width < width - 1 && opt.width ? `; cells are ${r.width} px wide` : ''})`);
+      return;
+    }
+
     if (cmd === 'lint') {
       // Denetim: örnek kareler küçük çizilir ve ölçülür (bkz. lint.js). Hata varsa çıkış kodu 1; --strict uyarıları da hata sayar.
       const done = [];
@@ -415,7 +429,7 @@ async function main() {
           if (opt.samples) for (const s of res.samples) delete s.sig; else delete res.samples; // --samples: her karenin bütün ölçümleri de yazılır
           done.push(res);
           if (!opt.json) console.log(`${tty ? '\r\x1b[K' : ''}${report(res)}`);
-        } catch (e) { broken = true; const message = e.message.split('\n')[0]; done.push({ id, error: message }); if (!opt.json) console.error(`✖ ${id}: ${message}`); }
+        } catch (e) { broken = true; const message = e.message; done.push({ id, error: message }); if (!opt.json) console.error(`✖ ${message.includes(id) ? '' : `${id}: `}${message}`); }
       }
       if (opt.json) console.log(JSON.stringify(pos.length > 2 ? done : done[0], null, 2));
       if (broken || done.some((d) => d.errors || (opt.strict && d.warnings))) process.exitCode = 1;

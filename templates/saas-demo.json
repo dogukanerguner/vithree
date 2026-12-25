@@ -1,0 +1,117 @@
+{
+  "$schema": "../docs/promo.schema.json",
+  "template": "saas-demo",
+  "formats": [
+    "wide",
+    "square",
+    "portrait",
+    "reel"
+  ],
+  "brand": {
+    "name": "Quillmoor",
+    "logo": "quillmoor/icon.svg",
+    "typeface": "grotesk",
+    "handle": "quillmoor.example",
+    "colors": {
+      "bg": [
+        "#3a241b",
+        "#150e0b"
+      ],
+      "accent": "#ff6a42",
+      "text": "#fff6ec",
+      "glow": "#ff8a62",
+      "shapes": [
+        "#ff6a42",
+        "#7a3a24",
+        "#fdf8f0"
+      ],
+      "buttonText": "#1a0f0a"
+    }
+  },
+  "shapes": false,
+  "product": {
+    "kind": "laptop",
+    "screens": [
+      {
+        "image": "quillmoor/app-view.webp"
+      },
+      {
+        "image": "quillmoor/app-step-1.webp"
+      },
+      {
+        "image": "quillmoor/app-step-2.webp"
+      },
+      {
+        "image": "quillmoor/app-step-3.webp"
+      }
+    ]
+  },
+  "kicker": "Quillmoor for studios",
+  "headline": "Your invoices, on autopilot",
+  "tagline": "From done to paid in three clicks.",
+  "steps": [
+    {
+      "title": "Start with one click",
+      "body": "No forms to hunt for.",
+      "screens": [
+        0,
+        1
+      ],
+      "cursor": [
+        0.916,
+        0.068
+      ]
+    },
+    {
+      "title": "Write it like a text",
+      "body": "Quillmoor fills in the rest.",
+      "screens": [
+        1,
+        2
+      ],
+      "cursor": [
+        0.342,
+        0.684
+      ],
+      "zoom": [
+        0.2,
+        0.18,
+        0.6,
+        0.62
+      ]
+    },
+    {
+      "title": "Watch it get paid",
+      "body": "Every client, one honest list.",
+      "screen": 2,
+      "zoom": [
+        0.205,
+        0.31,
+        0.765,
+        0.46
+      ]
+    },
+    {
+      "title": "Know what is coming",
+      "body": "Eight weeks ahead.",
+      "screens": [
+        2,
+        3
+      ],
+      "cursor": [
+        0.087,
+        0.194
+      ]
+    }
+  ],
+  "stat": {
+    "value": "11 days",
+    "label": "faster to get paid"
+  },
+  "cta": {
+    "title": "Send your first one today",
+    "button": "Start free",
+    "handle": "quillmoor.example"
+  },
+  "music": "electronic"
+}

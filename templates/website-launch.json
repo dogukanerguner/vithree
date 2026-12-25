@@ -1,0 +1,86 @@
+{
+  "$schema": "../docs/promo.schema.json",
+  "template": "website-launch",
+  "formats": [
+    "wide",
+    "square",
+    "portrait",
+    "reel"
+  ],
+  "brand": {
+    "name": "Quillmoor",
+    "logo": "quillmoor/icon.svg",
+    "typeface": "grotesk",
+    "handle": "quillmoor.example",
+    "colors": {
+      "bg": [
+        "#fde9dc",
+        "#f9c7b0"
+      ],
+      "accent": "#c93a18",
+      "text": "#231a15",
+      "glow": "#ffffff",
+      "shapes": [
+        "#f0502a",
+        "#ffb59b",
+        "#fdf8f0"
+      ],
+      "buttonText": "#ffffff"
+    }
+  },
+  "shapes": false,
+  "product": {
+    "kind": "browser",
+    "url": "quillmoor.example",
+    "screens": [
+      {
+        "image": "quillmoor/page.webp"
+      }
+    ]
+  },
+  "kicker": "Introducing",
+  "headline": "Invoices that chase themselves",
+  "tagline": "Write one line. Get paid.",
+  "tour": {
+    "kicker": "The tour",
+    "title": "One page, no paperwork"
+  },
+  "features": [
+    {
+      "title": "One line is the whole form",
+      "body": "Who, what and how much.",
+      "zoom": [
+        0.525,
+        0.269,
+        0.369,
+        0.124
+      ]
+    },
+    {
+      "title": "Reminders with manners",
+      "body": "You never write one again.",
+      "zoom": [
+        0.105,
+        0.449,
+        0.369,
+        0.114
+      ]
+    },
+    {
+      "title": "See the money coming",
+      "body": "A forecast from real habits.",
+      "zoom": [
+        0.525,
+        0.62,
+        0.369,
+        0.114
+      ]
+    }
+  ],
+  "cta": {
+    "title": "Get paid. Stay friends.",
+    "button": "Start free",
+    "handle": "quillmoor.example"
+  },
+  "music": "upbeat"
+}

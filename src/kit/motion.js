@@ -120,7 +120,7 @@ export const GAITS = {
 };
 export const GAIT_NAMES = Object.keys(GAITS).filter((g) => g !== 'walk' && g !== 'run');
 /** Ruh halinden yürüyüş tarzı: üzgün ayak sürür, mutlu yaylanır, kızgın basarak yürür. */
-export const moodGait = (mood, run) => (run ? 'run' : mood === 'sad' ? 'shuffle' : mood === 'happy' ? 'bouncy' : mood === 'angry' ? 'stomp' : 'walk');
+export const moodGait = (mood, run) => (run ? 'run' : mood === 'sad' ? 'shuffle' : mood === 'happy' ? 'bouncy' : mood === 'angry' ? 'stomp' : mood === 'scared' ? 'sneak' : mood === 'sleepy' ? 'tired' : mood === 'shy' ? 'shuffle' : mood === 'proud' ? 'march' : 'walk');
 
 const FOOT = { sole: 0.17, toe: 0.27, heel: 0.13 }; // ayak bileğinden tabana, parmak ucuna ve topuğa (karakter birimi)
 const A_MAX = 0.84; // sin(en büyük salınım açısı)

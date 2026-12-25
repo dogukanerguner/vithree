@@ -774,7 +774,7 @@
       "additionalProperties": false
     },
     "action": {
-      "description": "An action: \"name\" or [\"name\", argument]. say and whisper take the line as text, or { \"text\": …, \"to\": actor | \"camera\" }. walk and run take { \"to\": [x, z], \"gait\": … }. Timed actions take { \"for\": seconds }. Animal sounds: \"sound\" picks the species' own, or name one (bark, meow, purr, growl, moo, oink, squeak, baa, chirp); a number repeats short ones ([\"bark\", 3]). eat takes { for, finish }.",
+      "description": "An action: \"name\" or [\"name\", argument]. say and whisper take the line as text, or { \"text\": …, \"to\": actor | \"camera\" }. walk and run take { \"to\": [x, z], \"gait\": … }. Timed actions take { \"for\": seconds }. Animal sounds: \"sound\" picks the species' own, or name one (bark, meow, purr, growl, moo, oink, squeak, baa, chirp); a number repeats short ones ([\"bark\", 3]). eat takes { for, finish }. A list of actions sets a mood or a look together with one timed action: [[\"mood\", \"sad\"], [\"say\", \"Oh no.\"]].",
       "oneOf": [
         {
           "enum": [
@@ -1017,7 +1017,13 @@
                       "happy",
                       "sad",
                       "wow",
-                      "angry"
+                      "angry",
+                      "scared",
+                      "sleepy",
+                      "shy",
+                      "proud",
+                      "disgusted",
+                      "curious"
                     ]
                   }
                 ]
@@ -1162,6 +1168,51 @@
                   {
                     "type": "string",
                     "description": "The cast member to hug."
+                  }
+                ]
+              }
+            },
+            {
+              "if": {
+                "prefixItems": [
+                  {
+                    "const": "sit"
+                  }
+                ]
+              },
+              "then": {
+                "prefixItems": [
+                  true,
+                  {
+                    "description": "For a person: what to sit on. \"stool\", \"chair\", \"log\", \"rock\", \"ground\", or a \"gift\" from the cast by name; also { \"on\": … }. Without it a seat that fits the set: a stool or chair indoors, a log outdoors.",
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "stool",
+                          "chair",
+                          "log",
+                          "rock",
+                          "ground"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "description": "A cast member with kind \"gift\"."
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "on"
+                        ],
+                        "properties": {
+                          "on": {
+                            "type": "string",
+                            "description": "The seat."
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    ]
                   }
                 ]
               }
@@ -1424,6 +1475,62 @@
               }
             }
           ]
+        },
+        {
+          "type": "array",
+          "minItems": 1,
+          "description": "Several actions in one step: any of look, mood, hide and show, plus at most one timed action. [[\"mood\", \"sad\"], [\"say\", \"Oh no.\"]]",
+          "items": {
+            "anyOf": [
+              {
+                "enum": [
+                  "look",
+                  "jump",
+                  "hop",
+                  "wave",
+                  "nod",
+                  "shake",
+                  "bow",
+                  "spin",
+                  "cheer",
+                  "surprise",
+                  "sad",
+                  "dance",
+                  "emote",
+                  "show",
+                  "hide",
+                  "sit",
+                  "stand",
+                  "point",
+                  "sleep",
+                  "pause",
+                  "clap",
+                  "laugh",
+                  "think",
+                  "shrug",
+                  "fall",
+                  "shiver",
+                  "facepalm",
+                  "eat",
+                  "yawn",
+                  "stretch",
+                  "sound",
+                  "bark",
+                  "meow",
+                  "purr",
+                  "growl",
+                  "moo",
+                  "oink",
+                  "squeak",
+                  "baa",
+                  "chirp"
+                ]
+              },
+              {
+                "$ref": "#/$defs/action/oneOf/1"
+              }
+            ]
+          }
         }
       ]
     },
@@ -1754,7 +1861,13 @@
             "happy",
             "sad",
             "wow",
-            "angry"
+            "angry",
+            "scared",
+            "sleepy",
+            "shy",
+            "proud",
+            "disgusted",
+            "curious"
           ]
         },
         "hidden": {

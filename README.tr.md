@@ -228,7 +228,7 @@ npm run render my-ad
 
 <p align="center"><img src="docs/media/ads-products.jpg" width="100%" alt="Işık sahnesindeki ürünler: parfüm, kesme cam flakon, serum, ruj, kavanoz, buzlu bardak, şarap, kahve, kutu içecek, şişe, kulaklık ve saat" /></p>
 
-Şablonlar: `product-launch`, `reel`, `app-promo`, `sale`, `testimonial`, `event`, `countdown`, `before-after`, `logo-sting`, `carousel`, `feature-tour`, `unboxing`, `comparison`, `price-drop`, `premium`. Ürünler: kutu içecek, şişe, kutu, saat, hoparlör, parfüm, flakon, içki bardağı, kavanoz, ruj, serum, şarap, kahve, kulaklık, uygulama ekranları olan telefon (çizilmiş ekranlar, ekran görüntüleri ya da ekran kayıtları), kendi görseliniz (bir afiş ya da saydam arka planlı, dekupe duran bir ürün fotoğrafı), bir video ya da bir glTF modeli. Logoyu `brand.logo` ile ekleyin; tek bir markayı `films/brands/` altındaki bir kitle birkaç reklam arasında paylaşın.
+Şablonlar: `product-launch`, `reel`, `app-promo`, `sale`, `testimonial`, `event`, `countdown`, `before-after`, `logo-sting`, `carousel`, `feature-tour`, `unboxing`, `comparison`, `price-drop`, `premium`, `website-launch`, `saas-demo`, `app-launch`, `changelog`. Kendi siteniz ya da uygulamanız için: `npm run new tanitim -- --template website-launch --from http://localhost:3000` (ekran görüntülerini, renkleri ve metinleri alır; metinler yalnızca bir başlangıçtır). Ürünler: kutu içecek, şişe, kutu, saat, hoparlör, parfüm, flakon, içki bardağı, kavanoz, ruj, serum, şarap, kahve, kulaklık, uygulama ekranları olan telefon (çizilmiş ekranlar, ekran görüntüleri ya da ekran kayıtları), kendi görseliniz (bir afiş ya da saydam arka planlı, dekupe duran bir ürün fotoğrafı), bir video ya da bir glTF modeli. Logoyu `brand.logo` ile ekleyin; tek bir markayı `films/brands/` altındaki bir kitle birkaç reklam arasında paylaşın.
 Örneklerdeki markalar uydurmadır. → **[Reklamlar ve sosyal medya videoları](docs/promo.md)**
 
 ## Her seferinde başka bir görünüm
@@ -417,6 +417,8 @@ sürer. `--debug` sürenin nereye gittiğini yazar ([render hızı](docs/getting
 ```bash
 vithree dev                                 # stüdyo
 vithree new    <name> [--template <name>] [--format reel]
+vithree new    <name> --template website-launch --from <url>
+vithree capture <url> [--device phone] [--scroll] [--click "text=New"] [--palette]
 vithree new    <name> [--json | --blank]
 vithree info   <composition> [--json]       # uzunluk ve, senaryolarda, her adımın zamanı ve kareleri
 vithree tempo  <audio file>                 # BPM ve ilk vuruş; tanıtımları vuruşa göre kesmek için

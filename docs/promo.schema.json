@@ -24,7 +24,7 @@
       "description": "Composition id. Default: the file name."
     },
     "template": {
-      "description": "Which template turns the content fields into scenes. Built in: product-launch, reel, app-promo, testimonial, event, sale, countdown, before-after, logo-sting, carousel, feature-tour, unboxing, comparison, price-drop, premium. Other names are accepted here because JavaScript can register more (TEMPLATES in vithree/kit); an unknown name is reported when the film is compiled.",
+      "description": "Which template turns the content fields into scenes. Built in: product-launch, reel, app-promo, testimonial, event, sale, countdown, before-after, logo-sting, carousel, feature-tour, unboxing, comparison, price-drop, premium, website-launch, saas-demo, app-launch, changelog. Other names are accepted here because JavaScript can register more (TEMPLATES in vithree/kit); an unknown name is reported when the film is compiled.",
       "anyOf": [
         {
           "enum": [
@@ -42,7 +42,11 @@
             "unboxing",
             "comparison",
             "price-drop",
-            "premium"
+            "premium",
+            "website-launch",
+            "saas-demo",
+            "app-launch",
+            "changelog"
           ]
         },
         {
@@ -321,7 +325,11 @@
             "serum",
             "wine",
             "coffee",
-            "earbuds"
+            "earbuds",
+            "laptop",
+            "browser",
+            "desktop",
+            "tablet"
           ],
           "description": "Default: video when `video` is given, image when `image` is given, else can."
         },
@@ -377,7 +385,66 @@
         },
         "url": {
           "type": "string",
-          "description": "A glTF/GLB in public/, e.g. \"/models/shoe.glb\" (kind: model)."
+          "description": "kind model: a glTF/GLB in public/, e.g. \"/models/shoe.glb\". kind browser: the address typed into the bar (default: brand.url or brand.handle)."
+        },
+        "tab": {
+          "type": "string",
+          "description": "browser: the name on the tab (default: the label)."
+        },
+        "theme": {
+          "enum": [
+            "light",
+            "dark"
+          ],
+          "description": "browser: the window frame. Default: chosen from the page."
+        },
+        "icon": {
+          "type": "string",
+          "description": "browser: the icon on the tab, a file in films/assets/ (default: brand.logo)."
+        },
+        "beside": {
+          "type": "object",
+          "required": [
+            "kind"
+          ],
+          "description": "A second, different device next to this one (app-launch: a tablet beside the phone).",
+          "properties": {
+            "kind": {
+              "enum": [
+                "phone",
+                "tablet",
+                "laptop",
+                "desktop",
+                "browser"
+              ]
+            },
+            "screens": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/screen"
+              }
+            },
+            "color": {
+              "type": "string",
+              "description": "A CSS colour, e.g. \"#ff6a13\"."
+            },
+            "url": {
+              "type": "string"
+            },
+            "tab": {
+              "type": "string"
+            },
+            "theme": {
+              "enum": [
+                "light",
+                "dark"
+              ]
+            },
+            "label": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
         },
         "liquid": {
           "type": "string",
@@ -463,7 +530,7 @@
         },
         "screens": {
           "type": "array",
-          "description": "kind: phone — the app screens; scenes pick one with `screen`.",
+          "description": "phone, tablet, laptop, desktop, browser: the screens; scenes pick one with `screen` or `screens`. hero shows the first; stat and cta keep the last one shown unless they name one (on a phone without demo scenes, cta goes back to the first).",
           "items": {
             "$ref": "#/$defs/screen"
           }
@@ -611,7 +678,7 @@
     },
     "features": {
       "type": "array",
-      "description": "product-launch, app-promo, unboxing, premium: one scene each. With a `callout`, a label points at the product.",
+      "description": "product-launch, app-promo, unboxing, premium: one scene each. With a `callout`, a label points at the product. website-launch, app-launch: one demo scene each, with `zoom`, `screens`, `cursor` and the rest.",
       "items": {
         "type": "object",
         "properties": {
@@ -646,7 +713,7 @@
             "description": "Length in seconds; rounded to whole beats."
           },
           "screen": {
-            "description": "Phone products: which screen to show. An index into product.screens, or a screen written here ({ \"title\": …, \"value\": … }, { \"image\": … } or { \"video\": … }).",
+            "description": "Which screen of the device: an index into its screens, or a screen written here.",
             "oneOf": [
               {
                 "type": "integer",
@@ -686,6 +753,198 @@
               "right"
             ],
             "description": "Which side of the product the callout label sits on (default: left when the product stands beside the text, else right)."
+          },
+          "screens": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "description": "Phone products: which screen to show. An index into product.screens, or a screen written here ({ \"title\": …, \"value\": … }, { \"image\": … } or { \"video\": … }).",
+              "oneOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "$ref": "#/$defs/screen"
+                }
+              ]
+            },
+            "description": "demo scene: several screens in turn. The first click of the cursor opens the second one, and so on; without a cursor they change on the beat."
+          },
+          "transition": {
+            "enum": [
+              "push",
+              "fade",
+              "swap"
+            ],
+            "description": "demo scene: how the screen changes. push (slides in; default on phones and tablets), fade (default when a cursor clicks) or swap."
+          },
+          "scroll": {
+            "description": "Where a tall screenshot is scrolled to: 0 (top) to 1 (bottom), or { from, to, ease } to scroll through it during the scene. A `zoom` scrolls to its part by itself.",
+            "oneOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "from": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "to": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "ease": {
+                    "type": "string",
+                    "enum": [
+                      "linear",
+                      "inQuad",
+                      "outQuad",
+                      "inOutQuad",
+                      "inCubic",
+                      "outCubic",
+                      "inOutCubic",
+                      "inQuart",
+                      "outQuart",
+                      "inExpo",
+                      "outExpo",
+                      "inOutExpo",
+                      "inOutSine",
+                      "outBack",
+                      "outElastic"
+                    ],
+                    "description": "The easing (default inOutCubic)."
+                  }
+                },
+                "additionalProperties": false
+              }
+            ]
+          },
+          "zoom": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "minItems": 4,
+            "maxItems": 4,
+            "description": "demo scene: the camera moves in on this part of the picture: [x, y, width, height], 0…1, from the top-left corner of the whole screenshot (tall ones too). `vithree capture` prints it."
+          },
+          "highlight": {
+            "description": "demo scene: a part that lifts off the screen, [x, y, width, height]. Default: the part you zoom into, when the screen does not change; false for none.",
+            "oneOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "minItems": 4,
+                "maxItems": 4
+              }
+            ]
+          },
+          "cursor": {
+            "description": "demo scene: a mouse pointer (a fingertip on phones and tablets). [x, y] moves there and clicks; { at, click }; or a list of those.",
+            "oneOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "minItems": 2,
+                "maxItems": 2
+              },
+              {
+                "type": "object",
+                "required": [
+                  "at"
+                ],
+                "properties": {
+                  "at": {
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "minItems": 2,
+                    "maxItems": 2,
+                    "description": "[x, y] on the picture, 0…1 from its top-left corner."
+                  },
+                  "click": {
+                    "type": "boolean",
+                    "description": "false only moves there (default true)."
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "minItems": 2,
+                      "maxItems": 2
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "at"
+                      ],
+                      "properties": {
+                        "at": {
+                          "type": "array",
+                          "items": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          "minItems": 2,
+                          "maxItems": 2,
+                          "description": "[x, y] on the picture, 0…1 from its top-left corner."
+                        },
+                        "click": {
+                          "type": "boolean",
+                          "description": "false only moves there (default true)."
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "device": {
+            "enum": [
+              "phone",
+              "tablet",
+              "laptop",
+              "desktop",
+              "browser"
+            ],
+            "description": "demo scene: which device, when the product has one `beside` it (default: the product)."
           }
         },
         "additionalProperties": false
@@ -765,6 +1024,49 @@
             }
           ]
         },
+        "badges": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 3,
+          "description": "cta scene: generic \"Get it on your phone\" badges. A name, or your own words.",
+          "items": {
+            "oneOf": [
+              {
+                "enum": [
+                  "phone",
+                  "tablet",
+                  "desktop",
+                  "web"
+                ]
+              },
+              {
+                "type": "object",
+                "required": [
+                  "icon"
+                ],
+                "properties": {
+                  "icon": {
+                    "enum": [
+                      "phone",
+                      "tablet",
+                      "desktop",
+                      "web"
+                    ]
+                  },
+                  "small": {
+                    "type": "string",
+                    "description": "The small line."
+                  },
+                  "label": {
+                    "type": "string",
+                    "description": "The big word."
+                  }
+                },
+                "additionalProperties": false
+              }
+            ]
+          }
+        },
         "for": {
           "type": "number",
           "description": "Length in seconds; rounded to whole beats."
@@ -791,7 +1093,7 @@
         "string",
         "number"
       ],
-      "description": "event: the big figure."
+      "description": "event: the big figure. changelog: the line under the title."
     },
     "place": {
       "type": "string",
@@ -848,9 +1150,9 @@
     },
     "items": {
       "type": "array",
-      "minItems": 2,
+      "minItems": 1,
       "maxItems": 8,
-      "description": "carousel: the pages, 2 to 8. Each has an image, a video or a product, or only text.",
+      "description": "carousel: the pages, 2 to 8. Each has an image, a video or a product, or only text. changelog: the changes, 1 to 6, one demo scene each.",
       "items": {
         "type": "object",
         "properties": {
@@ -916,6 +1218,244 @@
           "for": {
             "type": "number",
             "description": "Length in seconds; rounded to whole beats."
+          },
+          "tag": {
+            "type": "string",
+            "description": "changelog: the word before the number, e.g. \"New\", \"Improved\", \"Fixed\"."
+          },
+          "callout": {
+            "type": "string",
+            "description": "A short label that points at the product (needs a product)."
+          },
+          "at": {
+            "description": "Where the callout points: [x, y] on the product, 0…1, [0, 0] is its top-left corner (default [0.5, 0.36]). On the stage it can also be the name of a part of the product, e.g. \"cap\".",
+            "oneOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "Where the callout points: [x, y] on the screen, 0…1, [0, 0] is the top-left corner. Default: three places in turn down the middle."
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "side": {
+            "enum": [
+              "left",
+              "right"
+            ],
+            "description": "Which side of the product the callout label sits on (default: left when the product stands beside the text, else right)."
+          },
+          "screen": {
+            "description": "Which screen of the device: an index into its screens, or a screen written here.",
+            "oneOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "$ref": "#/$defs/screen"
+              }
+            ]
+          },
+          "screens": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "description": "Phone products: which screen to show. An index into product.screens, or a screen written here ({ \"title\": …, \"value\": … }, { \"image\": … } or { \"video\": … }).",
+              "oneOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "$ref": "#/$defs/screen"
+                }
+              ]
+            },
+            "description": "demo scene: several screens in turn. The first click of the cursor opens the second one, and so on; without a cursor they change on the beat."
+          },
+          "transition": {
+            "enum": [
+              "push",
+              "fade",
+              "swap"
+            ],
+            "description": "demo scene: how the screen changes. push (slides in; default on phones and tablets), fade (default when a cursor clicks) or swap."
+          },
+          "scroll": {
+            "description": "Where a tall screenshot is scrolled to: 0 (top) to 1 (bottom), or { from, to, ease } to scroll through it during the scene. A `zoom` scrolls to its part by itself.",
+            "oneOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "from": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "to": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "ease": {
+                    "type": "string",
+                    "enum": [
+                      "linear",
+                      "inQuad",
+                      "outQuad",
+                      "inOutQuad",
+                      "inCubic",
+                      "outCubic",
+                      "inOutCubic",
+                      "inQuart",
+                      "outQuart",
+                      "inExpo",
+                      "outExpo",
+                      "inOutExpo",
+                      "inOutSine",
+                      "outBack",
+                      "outElastic"
+                    ],
+                    "description": "The easing (default inOutCubic)."
+                  }
+                },
+                "additionalProperties": false
+              }
+            ]
+          },
+          "zoom": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "minItems": 4,
+            "maxItems": 4,
+            "description": "demo scene: the camera moves in on this part of the picture: [x, y, width, height], 0…1, from the top-left corner of the whole screenshot (tall ones too). `vithree capture` prints it."
+          },
+          "highlight": {
+            "description": "demo scene: a part that lifts off the screen, [x, y, width, height]. Default: the part you zoom into, when the screen does not change; false for none.",
+            "oneOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "minItems": 4,
+                "maxItems": 4
+              }
+            ]
+          },
+          "cursor": {
+            "description": "demo scene: a mouse pointer (a fingertip on phones and tablets). [x, y] moves there and clicks; { at, click }; or a list of those.",
+            "oneOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "minItems": 2,
+                "maxItems": 2
+              },
+              {
+                "type": "object",
+                "required": [
+                  "at"
+                ],
+                "properties": {
+                  "at": {
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "minItems": 2,
+                    "maxItems": 2,
+                    "description": "[x, y] on the picture, 0…1 from its top-left corner."
+                  },
+                  "click": {
+                    "type": "boolean",
+                    "description": "false only moves there (default true)."
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "minItems": 2,
+                      "maxItems": 2
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "at"
+                      ],
+                      "properties": {
+                        "at": {
+                          "type": "array",
+                          "items": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          "minItems": 2,
+                          "maxItems": 2,
+                          "description": "[x, y] on the picture, 0…1 from its top-left corner."
+                        },
+                        "click": {
+                          "type": "boolean",
+                          "description": "false only moves there (default true)."
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "device": {
+            "enum": [
+              "phone",
+              "tablet",
+              "laptop",
+              "desktop",
+              "browser"
+            ],
+            "description": "demo scene: which device, when the product has one `beside` it (default: the product)."
           }
         },
         "additionalProperties": false
@@ -923,9 +1463,9 @@
     },
     "steps": {
       "type": "array",
-      "minItems": 2,
+      "minItems": 1,
       "maxItems": 6,
-      "description": "feature-tour: the steps, 2 to 6. Each needs a title or a callout. Step n shows phone screen n unless it names or carries its own.",
+      "description": "feature-tour: the steps, 2 to 6. Each needs a title or a callout. Step n shows phone screen n unless it names or carries its own. saas-demo: the steps, 1 to 6, one demo scene each.",
       "items": {
         "type": "object",
         "properties": {
@@ -973,7 +1513,7 @@
             "description": "Which side of the phone the callout label sits on (default right)."
           },
           "screen": {
-            "description": "Phone products: which screen to show. An index into product.screens, or a screen written here ({ \"title\": …, \"value\": … }, { \"image\": … } or { \"video\": … }).",
+            "description": "Which screen of the device: an index into its screens, or a screen written here.",
             "oneOf": [
               {
                 "type": "integer",
@@ -999,10 +1539,321 @@
           "for": {
             "type": "number",
             "description": "Length in seconds; rounded to whole beats."
+          },
+          "screens": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "description": "Phone products: which screen to show. An index into product.screens, or a screen written here ({ \"title\": …, \"value\": … }, { \"image\": … } or { \"video\": … }).",
+              "oneOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "$ref": "#/$defs/screen"
+                }
+              ]
+            },
+            "description": "demo scene: several screens in turn. The first click of the cursor opens the second one, and so on; without a cursor they change on the beat."
+          },
+          "transition": {
+            "enum": [
+              "push",
+              "fade",
+              "swap"
+            ],
+            "description": "demo scene: how the screen changes. push (slides in; default on phones and tablets), fade (default when a cursor clicks) or swap."
+          },
+          "scroll": {
+            "description": "Where a tall screenshot is scrolled to: 0 (top) to 1 (bottom), or { from, to, ease } to scroll through it during the scene. A `zoom` scrolls to its part by itself.",
+            "oneOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "from": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "to": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "ease": {
+                    "type": "string",
+                    "enum": [
+                      "linear",
+                      "inQuad",
+                      "outQuad",
+                      "inOutQuad",
+                      "inCubic",
+                      "outCubic",
+                      "inOutCubic",
+                      "inQuart",
+                      "outQuart",
+                      "inExpo",
+                      "outExpo",
+                      "inOutExpo",
+                      "inOutSine",
+                      "outBack",
+                      "outElastic"
+                    ],
+                    "description": "The easing (default inOutCubic)."
+                  }
+                },
+                "additionalProperties": false
+              }
+            ]
+          },
+          "zoom": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "minItems": 4,
+            "maxItems": 4,
+            "description": "demo scene: the camera moves in on this part of the picture: [x, y, width, height], 0…1, from the top-left corner of the whole screenshot (tall ones too). `vithree capture` prints it."
+          },
+          "highlight": {
+            "description": "demo scene: a part that lifts off the screen, [x, y, width, height]. Default: the part you zoom into, when the screen does not change; false for none.",
+            "oneOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "minItems": 4,
+                "maxItems": 4
+              }
+            ]
+          },
+          "cursor": {
+            "description": "demo scene: a mouse pointer (a fingertip on phones and tablets). [x, y] moves there and clicks; { at, click }; or a list of those.",
+            "oneOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "minItems": 2,
+                "maxItems": 2
+              },
+              {
+                "type": "object",
+                "required": [
+                  "at"
+                ],
+                "properties": {
+                  "at": {
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "minItems": 2,
+                    "maxItems": 2,
+                    "description": "[x, y] on the picture, 0…1 from its top-left corner."
+                  },
+                  "click": {
+                    "type": "boolean",
+                    "description": "false only moves there (default true)."
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "minItems": 2,
+                      "maxItems": 2
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "at"
+                      ],
+                      "properties": {
+                        "at": {
+                          "type": "array",
+                          "items": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          "minItems": 2,
+                          "maxItems": 2,
+                          "description": "[x, y] on the picture, 0…1 from its top-left corner."
+                        },
+                        "click": {
+                          "type": "boolean",
+                          "description": "false only moves there (default true)."
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "device": {
+            "enum": [
+              "phone",
+              "tablet",
+              "laptop",
+              "desktop",
+              "browser"
+            ],
+            "description": "demo scene: which device, when the product has one `beside` it (default: the product)."
           }
         },
         "additionalProperties": false
       }
+    },
+    "stepLabel": {
+      "type": "string",
+      "description": "saas-demo: the word before the step number (default \"Step\")."
+    },
+    "stat": {
+      "type": "object",
+      "description": "saas-demo: one figure before the call to action. Use a number you can prove.",
+      "properties": {
+        "value": {
+          "type": [
+            "string",
+            "number"
+          ]
+        },
+        "label": {
+          "type": "string"
+        },
+        "kicker": {
+          "type": "string"
+        },
+        "for": {
+          "type": "number",
+          "description": "Length in seconds; rounded to whole beats."
+        }
+      },
+      "additionalProperties": false
+    },
+    "tour": {
+      "description": "website-launch: the scene that scrolls through the whole page. Words for it, or false to leave it out.",
+      "oneOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kicker": {
+              "type": "string"
+            },
+            "title": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "A string is wrapped; a list is shown line by line."
+            },
+            "body": {
+              "type": "string"
+            },
+            "scroll": {
+              "description": "Where a tall screenshot is scrolled to: 0 (top) to 1 (bottom), or { from, to, ease } to scroll through it during the scene. A `zoom` scrolls to its part by itself.",
+              "oneOf": [
+                {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "from": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "to": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "ease": {
+                      "type": "string",
+                      "enum": [
+                        "linear",
+                        "inQuad",
+                        "outQuad",
+                        "inOutQuad",
+                        "inCubic",
+                        "outCubic",
+                        "inOutCubic",
+                        "inQuart",
+                        "outQuart",
+                        "inExpo",
+                        "outExpo",
+                        "inOutExpo",
+                        "inOutSine",
+                        "outBack",
+                        "outElastic"
+                      ],
+                      "description": "The easing (default inOutCubic)."
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "for": {
+              "type": "number",
+              "description": "Length in seconds; rounded to whole beats."
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "version": {
+      "type": [
+        "string",
+        "number"
+      ],
+      "description": "changelog: the version in the opening badge, e.g. \"v2.0\"."
     },
     "pager": {
       "type": "boolean",
@@ -1419,7 +2270,9 @@
               "detail",
               "splash",
               "spray",
-              "reveal"
+              "reveal",
+              "demo",
+              "release"
             ]
           },
           "for": {
@@ -1491,7 +2344,7 @@
             "description": "A handle or URL under the button."
           },
           "screen": {
-            "description": "Phone products: which screen to show. An index into product.screens, or a screen written here ({ \"title\": …, \"value\": … }, { \"image\": … } or { \"video\": … }).",
+            "description": "Which screen of the device: an index into its screens, or a screen written here.",
             "oneOf": [
               {
                 "type": "integer",
@@ -1615,6 +2468,255 @@
               "right"
             ],
             "description": "step, feature: which side of the product the callout label sits on."
+          },
+          "screens": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "description": "Phone products: which screen to show. An index into product.screens, or a screen written here ({ \"title\": …, \"value\": … }, { \"image\": … } or { \"video\": … }).",
+              "oneOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "$ref": "#/$defs/screen"
+                }
+              ]
+            },
+            "description": "demo scene: several screens in turn. The first click of the cursor opens the second one, and so on; without a cursor they change on the beat."
+          },
+          "transition": {
+            "enum": [
+              "push",
+              "fade",
+              "swap"
+            ],
+            "description": "demo scene: how the screen changes. push (slides in; default on phones and tablets), fade (default when a cursor clicks) or swap."
+          },
+          "scroll": {
+            "description": "Where a tall screenshot is scrolled to: 0 (top) to 1 (bottom), or { from, to, ease } to scroll through it during the scene. A `zoom` scrolls to its part by itself.",
+            "oneOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "from": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "to": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "ease": {
+                    "type": "string",
+                    "enum": [
+                      "linear",
+                      "inQuad",
+                      "outQuad",
+                      "inOutQuad",
+                      "inCubic",
+                      "outCubic",
+                      "inOutCubic",
+                      "inQuart",
+                      "outQuart",
+                      "inExpo",
+                      "outExpo",
+                      "inOutExpo",
+                      "inOutSine",
+                      "outBack",
+                      "outElastic"
+                    ],
+                    "description": "The easing (default inOutCubic)."
+                  }
+                },
+                "additionalProperties": false
+              }
+            ]
+          },
+          "zoom": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "minItems": 4,
+            "maxItems": 4,
+            "description": "demo scene: the camera moves in on this part of the picture: [x, y, width, height], 0…1, from the top-left corner of the whole screenshot (tall ones too). `vithree capture` prints it."
+          },
+          "highlight": {
+            "description": "demo scene: a part that lifts off the screen, [x, y, width, height]. Default: the part you zoom into, when the screen does not change; false for none.",
+            "oneOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "minItems": 4,
+                "maxItems": 4
+              }
+            ]
+          },
+          "cursor": {
+            "description": "demo scene: a mouse pointer (a fingertip on phones and tablets). [x, y] moves there and clicks; { at, click }; or a list of those.",
+            "oneOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "minItems": 2,
+                "maxItems": 2
+              },
+              {
+                "type": "object",
+                "required": [
+                  "at"
+                ],
+                "properties": {
+                  "at": {
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "minItems": 2,
+                    "maxItems": 2,
+                    "description": "[x, y] on the picture, 0…1 from its top-left corner."
+                  },
+                  "click": {
+                    "type": "boolean",
+                    "description": "false only moves there (default true)."
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "minItems": 2,
+                      "maxItems": 2
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "at"
+                      ],
+                      "properties": {
+                        "at": {
+                          "type": "array",
+                          "items": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          "minItems": 2,
+                          "maxItems": 2,
+                          "description": "[x, y] on the picture, 0…1 from its top-left corner."
+                        },
+                        "click": {
+                          "type": "boolean",
+                          "description": "false only moves there (default true)."
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "device": {
+            "enum": [
+              "phone",
+              "tablet",
+              "laptop",
+              "desktop",
+              "browser"
+            ],
+            "description": "demo scene: which device, when the product has one `beside` it (default: the product)."
+          },
+          "version": {
+            "type": [
+              "string",
+              "number"
+            ],
+            "description": "release scene: the version in the badge, e.g. \"v2.0\"."
+          },
+          "date": {
+            "type": [
+              "string",
+              "number"
+            ],
+            "description": "release scene: a line under the title."
+          },
+          "badges": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 3,
+            "description": "cta scene: generic \"Get it on your phone\" badges. A name, or your own words.",
+            "items": {
+              "oneOf": [
+                {
+                  "enum": [
+                    "phone",
+                    "tablet",
+                    "desktop",
+                    "web"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "icon"
+                  ],
+                  "properties": {
+                    "icon": {
+                      "enum": [
+                        "phone",
+                        "tablet",
+                        "desktop",
+                        "web"
+                      ]
+                    },
+                    "small": {
+                      "type": "string",
+                      "description": "The small line."
+                    },
+                    "label": {
+                      "type": "string",
+                      "description": "The big word."
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              ]
+            }
           },
           "logo": {
             "type": "string",
@@ -1836,7 +2938,7 @@
     },
     "screen": {
       "type": "object",
-      "description": "One phone screen: a drawn app screen (title, value, note, heading, chart, items), an image, or a video.",
+      "description": "One screen of a phone or another device: a drawn app screen (title, value, note, heading, chart, items), an image, or a video.",
       "properties": {
         "title": {
           "type": "string",
@@ -1902,6 +3004,57 @@
         "start": {
           "type": "number",
           "description": "video: seconds into the clip at which it begins each time the screen appears (default 0)."
+        },
+        "scroll": {
+          "description": "Where a tall screenshot is scrolled to: 0 (top) to 1 (bottom), or { from, to, ease } to scroll through it during the scene. A `zoom` scrolls to its part by itself.",
+          "oneOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "to": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "ease": {
+                  "type": "string",
+                  "enum": [
+                    "linear",
+                    "inQuad",
+                    "outQuad",
+                    "inOutQuad",
+                    "inCubic",
+                    "outCubic",
+                    "inOutCubic",
+                    "inQuart",
+                    "outQuart",
+                    "inExpo",
+                    "outExpo",
+                    "inOutExpo",
+                    "inOutSine",
+                    "outBack",
+                    "outElastic"
+                  ],
+                  "description": "The easing (default inOutCubic)."
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "bar": {
+          "type": "boolean",
+          "description": "phone: keep the strip with the notch free, in the colour of the top of the page (screenshots from `vithree capture --device phone`)."
         },
         "chrome": {
           "type": "boolean",

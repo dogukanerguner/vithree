@@ -74,6 +74,22 @@ test('kurallar: kadraj', () => {
   assert.deepEqual(close({ headSize: 0.08 }), ['warning too-small step 2']);
   assert.deepEqual(close({}, { inside: 'b' }), ['error camera-inside step 2']);
 });
+test('kurallar: reklamın yerleşimi', () => {
+  const ad = { kind: 'promo', shots: [], width: 1080, height: 1920, segments: [{ name: 'scene 1', t0: 0, t1: 3, what: 'feature' }, { name: 'scene 2', t0: 3, t1: 6, what: 'cta' }] };
+  const line = (text, base, o) => ({ kind: 'text', text, ratio: 9, weak: 0, size: 0.03, base, box: [0.2, base, 0.8, base + 0.025], ...o });
+  const run = (texts, o = {}) => codes((t) => (t < 3 ? { actors: {}, texts, parts: [], products: [], ...o } : { actors: {} }), ad), bar = { kind: 'progress bar', text: null, box: [0.24, 0.396, 0.76, 0.404] };
+  assert.deepEqual(run([line('Miss a day.', 0.5), line('Keep your count.', 0.46)], { parts: [bar] }), []);
+  assert.deepEqual(run([line('Keep your count.', 0.39)], { parts: [bar] }), ['error text-overlap scene 1']);
+  assert.deepEqual(run([line('Keep your count.', 0.5), line('One mark a day', 0.51, { size: 0.05 })]), ['error text-overlap scene 1']);
+  assert.deepEqual(run([line('Did it? Tap', 0.5), line('it.', 0.46, { box: [0.45, 0.46, 0.55, 0.485] })]), ['warning text-orphan scene 1']);
+  assert.deepEqual(run([line('tally.example', 0.05)]), ['warning text-under-ui scene 1']);
+  assert.deepEqual(run([line('tiny print here', 0.5, { size: 0.008 })]), ['warning text-too-small scene 1']);
+  assert.deepEqual(run([line('On the can', 0.5, { over: 0.8 })]), ['warning text-over-product scene 1']);
+  assert.deepEqual(run([], { products: [{ name: 'phone', inFrame: 1, area: 0.1, turned: 160 }] }), ['warning device-back scene 1']);
+  assert.deepEqual(run([], { products: [{ name: 'can', inFrame: 0.2, area: 0.03 }] }), ['warning product-out-of-frame scene 1']);
+  assert.deepEqual(run([], { products: [{ name: 'can', inFrame: 0.3, area: 0.6 }] }), []); // yakın çekim
+  assert.deepEqual(codes((t) => (t < 3 ? { texts: [{ kind: 'tag', text: 'OTTO', ratio: 1.3, weak: 1, box: [0.3, 0.1, 0.4, 0.14] }] } : {})), ['warning name-tag-contrast step 1']);
+});
 test('kurallar: yazılar', () => {
   const text = (o, faces = []) => codes((t) => (t < 3 ? { texts: [{ kind: 'text', text: 'TITLE', ratio: 9, weak: 0, box: [0.3, 0.7, 0.7, 0.85], ...o }], faces } : {}));
   assert.deepEqual(text({}), []);

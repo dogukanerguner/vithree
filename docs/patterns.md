@@ -4,7 +4,7 @@ Every surface in a film can carry a seamless pattern: walls, floors, shirts, pro
 Patterns come from four families behind one interface, colours from four palette collections, and a single
 `"design"` seed picks a whole art direction from them.
 
-<p align="center"><img src="media/designs.jpg" width="100%" alt="Sixteen films that differ only in their design seed" /></p>
+<p align="center"><img src="https://raw.githubusercontent.com/dogukanerguner/vithree/main/docs/media/designs.jpg" width="100%" alt="Sixteen films that differ only in their design seed" /></p>
 
 ## One word, a whole world
 
@@ -22,7 +22,7 @@ world. Anything you write by hand wins: a cast member with its own `color` keeps
 
 ## Characters from a seed
 
-<p align="center"><img src="media/cast.jpg" width="100%" alt="Twenty-four characters generated from seeds" /></p>
+<p align="center"><img src="https://raw.githubusercontent.com/dogukanerguner/vithree/main/docs/media/cast.jpg" width="100%" alt="Twenty-four characters generated from seeds" /></p>
 
 `"seed"` on a cast member makes another individual of the same kind: body and head proportions, face (eye
 shape, size and spacing, lashes, freckles, brows), ears, tail, nose, hair, hat and accessories all come from the
@@ -52,7 +52,7 @@ Every piece is built from parameters, so no two plants or shelves are the same.
 "set": { "preset": "studio", "wall": "hero:moroccan", "floor": "herringbone", "furnish": "attic" }
 ```
 
-<p align="center"><img src="media/rooms.jpg" width="100%" alt="Six furnished rooms" /></p>
+<p align="center"><img src="https://raw.githubusercontent.com/dogukanerguner/vithree/main/docs/media/rooms.jpg" width="100%" alt="Six furnished rooms" /></p>
 
 `furnish` also takes `{ seed, items: ["sofa", "plant"], art: ["frames"], rug: false }`.
 
@@ -66,7 +66,7 @@ Pin what matters: `time` (`day` `dusk` `night` `dawn`), `climate` (`grass` `teal
 to 1.3), `sea: true` for a shore, and `palette` to take the ground and foliage colours from a palette.
 `"set": "beach"` is a world pinned to sand, palms and a sea.
 
-<p align="center"><img src="media/worlds.jpg" width="100%" alt="Six generated worlds" /></p>
+<p align="center"><img src="https://raw.githubusercontent.com/dogukanerguner/vithree/main/docs/media/worlds.jpg" width="100%" alt="Six generated worlds" /></p>
 
 ## Patterns by hand
 
@@ -95,7 +95,7 @@ On a cast member or prop, a pattern without colours uses the member's `color` an
 
 Each one is a seeded generator: a new `seed` changes counts, widths, angles and arrangement.
 
-<p align="center"><img src="media/patterns-make.jpg" width="100%" alt="The built-in generators" /></p>
+<p align="center"><img src="https://raw.githubusercontent.com/dogukanerguner/vithree/main/docs/media/patterns-make.jpg" width="100%" alt="The built-in generators" /></p>
 
 `dots` `rings` `stripes` `checker` `gingham` `tartan` `chevron` `herringbone` `scales` `seigaiha` `asanoha`
 `shippo` `triangles` `truchet` `maze` `bauhaus` `quilt` `memphis` `terrazzo` `confetti` `honeycomb` `cubes`
@@ -107,7 +107,7 @@ Each one is a seeded generator: a new `seed` changes counts, widths, angles and 
 All 87 patterns from [Hero Patterns](https://heropatterns.com) by Steve Schoger, e.g. `hero:topography`,
 `hero:jigsaw`, `hero:circuitBoard`, `hero:moroccan`, `hero:bamboo`.
 
-<p align="center"><img src="media/patterns-hero.jpg" width="100%" alt="Hero Patterns" /></p>
+<p align="center"><img src="https://raw.githubusercontent.com/dogukanerguner/vithree/main/docs/media/patterns-hero.jpg" width="100%" alt="Hero Patterns" /></p>
 
 ### `geo:` GeoPattern and `icon:` motif tilings
 
@@ -118,13 +118,13 @@ All 87 patterns from [Hero Patterns](https://heropatterns.com) by Steve Schoger,
 `icon:` tiles any of the 1,512 [Phosphor](https://phosphoricons.com) icons: `icon:star`, `icon:paw-print`,
 `icon:leaf`. Mix several with commas: `icon:pizza,hamburger`.
 
-<p align="center"><img src="media/patterns-geo-icons.jpg" width="100%" alt="GeoPattern and icon tilings" /></p>
+<p align="center"><img src="https://raw.githubusercontent.com/dogukanerguner/vithree/main/docs/media/patterns-geo-icons.jpg" width="100%" alt="GeoPattern and icon tilings" /></p>
 
 ### A number is enough
 
 `"wall": 4821` picks a family, a pattern and a palette from the seed.
 
-<p align="center"><img src="media/patterns-seeds.jpg" width="100%" alt="Fifty consecutive seeds" /></p>
+<p align="center"><img src="https://raw.githubusercontent.com/dogukanerguner/vithree/main/docs/media/patterns-seeds.jpg" width="100%" alt="Fifty consecutive seeds" /></p>
 
 ## Palettes
 

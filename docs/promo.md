@@ -14,7 +14,7 @@ npm run render my-ad
 and a language model can be handed the schema with this page. Mistakes name what is wrong:
 
 ```
-Promo, scene 2: unknown type "hook" (known: hero, feature, text, stat, quote, cta, countdown, compare, logo, slide, step, unbox, versus, price, detail, splash, spray, reveal)
+Promo, scene 2: unknown type "hook" (known: hero, feature, text, stat, quote, cta, countdown, compare, logo, slide, step, unbox, versus, price, detail, splash, spray, reveal, demo, release)
 ```
 
 A file in `films/` is read as an ad when it has a `template`, or `scenes` whose first entry has a `type`; otherwise it is
@@ -39,12 +39,17 @@ a [screenplay](screenplay.md).
 | `comparison` | "us vs them": rows tick or cross on the beat, the winning column lifts forward → claim → call to action | `kicker`, `headline`, `us`, `them`, `rows: [{ label, us, them }]`, `claim`, `every`, `cta` |
 | `price-drop` | the old price is struck through, the digits roll down to the new one and land on a beat; a saving sticker and a deadline → call to action | `kicker`, `headline`, `was`, `now`, `badge`, `ends`, `timer`, `cta` |
 | `premium` | a photographic light stage: a light sweeps over the product → its name → macro details with a focus pull → features → a splash or a spray → call to action | `kicker`, `headline`, `tagline`, `details: [{ part, from, kicker, title, body }]`, `features`, `splash: { kicker, title }`, `spray: { kicker, title }`, `cta`, `stage`, a `product` |
+| `website-launch` | a site: headline over the page → a scroll through all of it → sections close up → call to action | `kicker`, `headline`, `tagline`, `tour: { kicker, title }` (`false` leaves it out), `features: [{ title, body, zoom }]`, `cta`, a `product` that is a device |
+| `saas-demo` | a web app in use: a cursor clicks through real screens → a number → call to action | `kicker`, `headline`, `tagline`, `steps: [{ title, body, screens, cursor, zoom }]` (1 to 6), `stepLabel`, `every`, `stat: { value, label }`, `cta` |
+| `app-launch` | a phone app, with a tablet beside it if you like → features → badges | `kicker`, `headline`, `tagline`, `features`, `cta` with `badges` |
+| `changelog` | a release: the version number → what is new, one thing at a time → call to action | `version`, `headline`, `date`, `items: [{ tag, title, zoom }]` (1 to 6), `every`, `cta` |
 
 `cta` is `{ title, button, handle }` (also `kicker`, `body`, `for`, and `screen` for a phone). The entries of `features`,
 `points`, `quotes`, `items` and `steps` take `for` (seconds) to set the length of their scene. Each template is a
 complete, renderable example in `templates/`: `npm run render product-launch`, `reel`, `app-promo`, `sale`,
 `testimonial`, `event`, `countdown`, `before-after`, `logo-sting`, `carousel`, `feature-tour`, `unboxing`, `comparison`,
-`price-drop`, `premium`.
+`price-drop`, `premium`, `website-launch`, `saas-demo`, `app-launch`, `changelog`.
+The last four show your own site or app on a device: [A video for your own site or app](#a-video-for-your-own-site-or-app).
 
 ### Countdown
 
@@ -277,6 +282,113 @@ The stage costs more to draw than a flat ad: a 13.6-second `premium` renders in 
 GPU; on software GL it drops to `draft` quality by itself. A dark stage wants light text (`brand.colors.text`) and a
 `glow` near the colour of the product; a liquid in front of a glow of the opposite colour (amber on blue) goes dark.
 
+## A video for your own site or app
+
+Start your site, then let one command take the pictures, read the colours and the words, and fill a template:
+
+```bash
+npx vithree new launch --template website-launch --from http://localhost:3000
+npx vithree sheet launch          # look at it
+npx vithree render launch
+```
+
+In this repository: `npm run new launch -- --template website-launch --from http://localhost:3000`. **The text it pulls
+from your page is a starting point.** Web copy is longer than video copy: open `films/launch.json`, shorten the titles,
+check the pictures. `saas-demo`, `app-launch` and `changelog` work the same way and take the capture options below
+(`--click` makes the steps of a `saas-demo`).
+
+### Taking the pictures: `vithree capture`
+
+```bash
+npx vithree capture http://localhost:3000 --scroll --palette
+npx vithree capture http://localhost:3000/app --device laptop --click "text=New" --click "text=Save"
+npx vithree capture http://localhost:3000/app --device phone --dark
+```
+
+The pictures go to `films/assets/<name>/`, and the command prints the JSON to paste, with the place of every click and
+section already filled in. It opens the address you give and nothing else: no links are followed.
+
+| Option | |
+| --- | --- |
+| `--device desktop \| laptop \| tablet \| phone` | the size of the picture (table below) |
+| `--scroll` | also the whole page as one tall picture (up to 8192 px; `--full` for longer), with its sections |
+| `--click <css \| text=…>`, `--type "<css>=text"`, `--wait <ms \| css>` | steps, in the order written; each click gives a picture and the place that was clicked |
+| `--selector <css>` | a picture of one element, and its place on the page to use as `zoom` or `highlight` |
+| `--dark` | the site's dark scheme |
+| `--palette` | colours, name and logo of the page as a [brand kit](#brand-kits) in `films/brands/<name>.json` (`--force` overwrites one) |
+| `--out films/assets/<name>` | another folder in `films/assets/` |
+
+If you take screenshots yourself, use these sizes:
+
+| Device | Picture | Keep clear |
+| --- | --- | --- |
+| `desktop`, `laptop`, `browser` | 2880×1800 (1440×900 at 2×); `browser` also takes a tall page 2880 wide | nothing: the window or frame is drawn around it |
+| `tablet` | 1668×2224 (834×1112 at 2×) | nothing |
+| `phone` | 1170×2325 with `"bar": true` on the screen: a status bar is drawn above your picture (this is what `capture` makes) | nothing |
+| `phone`, your own full screenshot | about 1080×2300 | the top 190 px: the camera cut-out sits there |
+
+### Devices and screens
+
+```json
+"product": {
+  "kind": "laptop",
+  "screens": [{ "image": "quillmoor/app-view.webp" }, { "image": "quillmoor/app-step-1.webp" }],
+  "beside": { "kind": "phone", "screens": [{ "image": "mosswick/phone-view.webp", "bar": true }] }
+}
+```
+
+`kind` is `browser` (a window with `url`, `tab` and `icon`; `theme`: `light` or `dark`), `laptop`, `desktop`, `tablet` or
+`phone`; `beside` puts a second one next to it. Screens are images, screen recordings (`video`) or, on a phone, drawn ones.
+A `demo` scene shows them in use:
+
+```json
+{ "type": "demo", "kicker": "One line", "title": "Write it like a text", "body": "It fills in the rest.",
+  "screens": [0, 1, 2], "cursor": [[0.916, 0.068], [0.342, 0.684]], "for": 6 }
+```
+
+| Field | |
+| --- | --- |
+| `screen` or `screens` | which pictures, by index. Each click of the cursor opens the next one; without a cursor they change on the beat |
+| `cursor` | `[x, y]`, or a list of stops; `{ "at": [x, y], "click": false }` only points. On a phone or tablet it is a touch |
+| `zoom` | `[x, y, width, height]`: the camera moves in on this part |
+| `highlight` | the part that stays bright while the rest dims (`false` turns it off, `true` uses the `zoom`) |
+| `scroll` | travel down a tall page: `1`, or `{ "from": 0, "to": 0.6, "ease": "inOutSine" }` |
+| `callout`, `at`, `side` | a label that points at a place |
+| `transition` | between screens: `push`, `fade` or `swap` |
+| `device` | with `beside`: which of the two to show |
+
+All places are fractions of the **whole picture**, from its top left corner, also for a tall page.
+`{ "type": "release", "version": "v2.4", "title": "…", "date": "…" }` opens a changelog, and `cta.badges`
+(`["phone", "tablet"]`, also `desktop`, `web`, or `{ "icon": "phone", "small": "Get it on your", "label": "Phone" }`)
+draws plain badges with generic words. App store badges are trademarks: add the official ones yourself if you may.
+
+**Which screen is shown?** `hero` shows the first. On a device ad, `stat` and `cta` keep the last one shown; on an
+`app-promo` or `feature-tour` phone, `cta` returns to the first. Write `"screen": 2` on any scene to choose.
+
+`"stage": true` puts a device on the [light stage](#light-stage) (example `films/quillmoor.json`).
+
+### An app video in five minutes
+
+```json
+{
+  "formats": ["reel", "wide"],
+  "brand": { "name": "Mosswick", "typeface": "grotesk",
+    "colors": { "bg": ["#2f6b4a", "#12392c"], "accent": "#c8f56a", "text": "#f4fbef" } },
+  "product": { "kind": "phone", "screens": [
+    { "image": "mosswick/phone-view.webp", "bar": true }, { "image": "mosswick/phone-step-1.webp", "bar": true }] },
+  "scenes": [
+    { "type": "text", "lines": ["Twenty minutes free?", "Go outside."], "for": 2.5 },
+    { "type": "hero", "title": "Quiet walks,\nfrom your door", "tagline": "Tell it how long you have.", "for": 3.5 },
+    { "type": "demo", "title": "Pick a loop", "screens": [0, 1], "cursor": [0.5, 0.95], "for": 4 },
+    { "type": "cta", "title": "Go the long way home", "badges": ["phone"], "handle": "mosswick.example", "for": 3.5 }
+  ],
+  "music": "lofi"
+}
+```
+
+1. `capture` your app with `--device phone --palette` and one `--click` for each screen. 2. Paste what it prints. 3. One idea
+per scene. 4. `sheet`, then `lint`, then `render`.
+
 ## Formats
 
 | `format` | Size | Use |
@@ -293,6 +405,19 @@ The layout re-flows for every format: side by side when wide, stacked when tall.
 ```
 
 This registers `my-ad`, `my-ad-reel` and `my-ad-square`, all with identical timing.
+
+**How long a title can be.** Text wraps into lines of about equal length, and `\n` in a `title`, `body`, `tagline` or
+`headline` breaks where you want. A title reads best in one or two lines:
+
+| Format | Title, characters per line | Body, characters per line |
+| --- | --- | --- |
+| `wide` (beside the product) | 12 | 31 |
+| `square` | 20 | 53 |
+| `portrait` | 18 | 46 |
+| `reel`, `story` | 14 | 33 |
+
+These are for `feature`, `step` and `demo` scenes in the default typeface; a wide typeface fits fewer. A `hero` title is
+larger: count on a third less.
 
 ## Brand
 
@@ -337,6 +462,7 @@ in the ad win, colour by colour. A kit that does not exist is an error that list
 | `box` | `label`, `sub`, `color`, `accent` |
 | `watch` | a smartwatch on its closed strap: `label`, `color` (strap), `accent` (rings on the face), `sub` (the time, e.g. `"9:41"`) |
 | `speaker` | a smart speaker: knitted fabric grille, a touch top with a light ring, a base with a light line and a small name plate. `label` (plate), `color` (fabric), `accent` (lights) |
+| `browser`, `laptop`, `desktop`, `tablet` | your site or app on a screen: [Devices and screens](#devices-and-screens) |
 | `phone` | `screens`: a list of drawn screens `{ title, value, note, heading, chart: [0..1], items: [[name, amount]], bg, accent, accent2 }`, screenshots `{ image }` and screen recordings `{ video, loop, start }` |
 | `image` | `image`: a file in `films/assets/` (PNG, JPG, SVG, WebP): a poster, a product photo, a cover |
 | `video` | `video`: a video file in `films/assets/`, shown as a framed card; `loop: false` holds the last frame |
@@ -394,7 +520,7 @@ npm run tempo films/music/fizz-pop.mp3
 
 Paste the printed line into the promo. Every scene lasts a whole number of beats of that tempo, and `offset` is where
 in the track the video starts — add whole bars to it (4 × 60 / bpm seconds each) to skip an intro.
-`"music": "upbeat"` uses the built-in score instead (also `playful`, `gentle`, `sad`, `tense`; `{ style, bpm, level }` for
+`"music": "upbeat"` uses the built-in score instead (all nine: `playful`, `gentle`, `upbeat`, `sad`, `tense`, `cinematic`, `lofi`, `corporate`, `electronic`; `{ style, bpm, level }` for
 more control; default `upbeat` at 118 BPM), and `false` is silence. A style that does not exist, or a `file` that is
 not in `films/music/`, is an error when the film is compiled. `sfxLevel` (default 0.4) sets the volume of the
 whooshes and pops between scenes, and `peak` (default 0.75) the level of the finished mix.
@@ -422,6 +548,8 @@ Skip the template and write the scenes yourself:
   { "type": "splash", "title": "…" },
   { "type": "spray", "title": "…" },
   { "type": "reveal", "kicker": "…" },
+  { "type": "demo", "title": "…", "screens": [0, 1], "cursor": [0.9, 0.1] },
+  { "type": "release", "version": "v2.4", "title": "…", "date": "…" },
   { "type": "cta", "title": "…", "button": "…", "handle": "…" }
 ]
 ```
