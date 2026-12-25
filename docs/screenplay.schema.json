@@ -3212,6 +3212,27 @@
               "type": "number",
               "description": "forest only: ferns and grass, 0…1."
             },
+            "radius": {
+              "type": "number",
+              "description": "forest only: how far the trees reach from the acting area. Smaller is faster."
+            },
+            "inner": {
+              "type": "number",
+              "description": "forest only: the radius planted with full-detail trees."
+            },
+            "segments": {
+              "type": "integer",
+              "minimum": 8,
+              "description": "forest only: ground mesh resolution."
+            },
+            "motes": {
+              "type": "number",
+              "description": "forest only: floating dust in the light, 0 turns it off."
+            },
+            "shadow": {
+              "type": "object",
+              "description": "forest only: shadow map options, e.g. { \"size\": 1024 }."
+            },
             "wind": {
               "type": "array",
               "items": {
