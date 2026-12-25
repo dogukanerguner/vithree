@@ -1,5 +1,5 @@
 // Desen, palet ve tasarım sınaması (tarayıcıda çalışır).
-import { createPattern, patternsReady, palette, design, film, variant, createCharacter, createSet, worldPreset, typeface, loadTypeface, oceanWaves, createOcean, forestLayout, forestHeight, forestCover, cityLayout, lightningFlash, promo, promoDesign, TYPEFACE_NAMES, MAKER_NAMES, HERO_NAMES, GEO_NAMES, ICON_NAMES, PALETTE_COUNT } from 'vithree/kit';
+import { createPattern, patternsReady, palette, design, film, variant, createCharacter, createSet, worldPreset, luma, typeface, loadTypeface, oceanWaves, createOcean, forestLayout, forestHeight, forestCover, cityLayout, lightningFlash, promo, promoDesign, TYPEFACE_NAMES, MAKER_NAMES, HERO_NAMES, GEO_NAMES, ICON_NAMES, PALETTE_COUNT } from 'vithree/kit';
 
 const sum = (canvas) => { const d = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data; let h = 0; for (let i = 0; i < d.length; i += 97) h = (Math.imul(h, 31) + d[i]) >>> 0; return h; };
 
@@ -65,7 +65,8 @@ export async function run() {
     type: [tf.title(100), typeface(5).id === typeface(5).id, new Set(Array.from({ length: 40 }, (_, i) => typeface(i).id)).size > 12, fonts >= 2, allFaces.every((x) => x === true) || allFaces.filter((x) => x !== true)],
     promoDesign: [JSON.stringify(pd) === JSON.stringify(promoDesign('neon')), pd.colors.bg.length, !!pd.shapes.family, ad.durationInFrames > 0],
     variety: [JSON.stringify(va) === JSON.stringify(vb), JSON.stringify(va) !== JSON.stringify(vc), ch.height > 0.5 && ch.height !== plain.height, tri(ch.root) > 10],
-    worlds: [JSON.stringify(w1.world) === JSON.stringify(w2.world), worlds.size > 20, tri(world.scene) > 40, tri(room.scene) > tri(bare.scene) + 10],
+    worlds: [JSON.stringify(w1.world) === JSON.stringify(w2.world), worlds.size > 20, tri(world.scene) > 40, tri(room.scene) > tri(bare.scene) + 10,
+      ['harbour', 'dune', ...Array.from({ length: 60 }, (_, i) => i)].filter((s) => { const w = worldPreset(s), [x, y, z] = w.sun[2]; return (Math.max(...w.ground.map(luma)) * (w.hemi[2] + (w.sun[1] * y) / Math.hypot(x, y, z))) / Math.PI > 0.92; })],
     identity: [two[0].actors.a.spec.seed === two[1].actors.a.spec.seed, two[0].actors.a.spec.color !== two[1].actors.a.spec.color || two[0].set.preset !== two[1].set.preset],
     counts: [MAKER_NAMES.length, HERO_NAMES.length, GEO_NAMES.length, ICON_NAMES.length > 1000, PALETTE_COUNT > 1500],
     drawn: all.every((p) => new Set(p.canvas.getContext('2d').getImageData(0, 0, 128, 128).data).size > 3),

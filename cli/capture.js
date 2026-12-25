@@ -175,19 +175,28 @@ export const FROM_TEMPLATES = Object.keys(DEVICE_OF);
 
 /** Çekimden reklam: şablonun alanları sayfanın başlığı, açıklaması, renkleri ve bölümleriyle dolar. Metin bir başlangıçtır, uydurulmaz. */
 export function fillTemplate(template, caps, brand) {
-  const cap = caps[0], I = cap.info, main = cap.page ?? cap.view, bar = cap.device === 'phone' ? { bar: true } : {}, S = I.sections, headline = cut(I.headline ?? brand.name, 48), tagline = cut(I.description, 72), cta = { title: headline === brand.name ? 'Try it today' : headline, button: cut(I.button ?? 'Try it now', 22), handle: brand.handle };
+  const cap = caps[0], I = cap.info, main = cap.page ?? cap.view, bar = cap.device === 'phone' ? { bar: true } : {}, S = I.sections;
+  // Aynı cümle reklamda iki kez geçmez: her alan, daha önce kullanılmamış ilk adayı alır. Biri ötekini içeriyorsa da tekrar sayılır.
+  const used = [], key = (t) => String(t).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(), said = (t) => { const k = key(t); return !k || used.some((u) => u === k || (Math.min(u.length, k.length) > 11 && (u.includes(k) || k.includes(u)))); };
+  const take = (list, n, whole = false) => { for (const t of list) { const c = cut(t, n); if (t && !said(c) && !(whole && c.endsWith('…'))) { used.push(key(c)); return c; } } return null; };
+  const sentences = (t) => (t ?? '').replace(/\s+/g, ' ').trim().split(/(?<=[.!?])\s+/);
+  const headline = take([I.headline, (I.title ?? '').split(/\s[–—|·:-]\s/).at(-1), brand.name], 48) ?? brand.name, desc = sentences(I.description);
+  const tag = take(desc, 60, true) ?? take(desc, 60), tagline = tag ? { tagline: tag } : {};
   // Görseli olan bölümler önce gelir, sayfadaki sıra korunur.
   const pick = (n) => { const good = S.filter((s) => s.visual), use = new Set([...good, ...S.filter((s) => !s.visual)].slice(0, n)); return S.filter((s) => use.has(s)); };
-  const scenes = (n) => pick(n).map((s) => ({ title: cut(s.title, 42), ...(s.body ? { body: cut(s.body, 72) } : {}), zoom: s.region })), head = { $schema: '../docs/promo.schema.json', template, formats: ['wide', 'reel', 'square'], brand, shapes: false };
-  if (template === 'website-launch') return { ...head, kicker: 'Introducing', headline, tagline, product: { kind: 'browser', url: brand.handle, screens: [{ image: main.image }] }, features: scenes(3), cta };
-  if (template === 'changelog') return { ...head, version: 'v2.0', headline: "What's new", product: { kind: 'browser', url: brand.handle, screens: [{ image: main.image }] }, items: scenes(5).map((s, i) => ({ tag: i ? 'Improved' : 'New', ...s })), cta };
+  const scenes = (n) => pick(n).flatMap((s) => { const title = take([s.title, ...sentences(s.body)], 42), body = title && s.body ? take(sentences(s.body), 60) : null; return title ? [{ title, ...(body ? { body } : {}), zoom: s.region }] : []; });
+  // Çağrı: sayfanın kapanış başlığı, yoksa açıklamanın kalan kısa bir cümlesi, yoksa markanın adı; düğme sayfanın ana düğmesidir. Özelliklerden sonra kurulur.
+  const cta = () => { const end = S.at(-1), button = cut(I.button ?? 'Try it now', 22); used.push(key(button)); return { title: take([end && !end.visual ? end.title : null, ...desc], 32, true) ?? `Try ${brand.name} today`, button, handle: brand.handle }; };
+  const head = { $schema: '../docs/promo.schema.json', template, formats: ['wide', 'reel', 'square'], brand, shapes: false };
+  if (template === 'website-launch') return { ...head, kicker: 'Introducing', headline, ...tagline, product: { kind: 'browser', url: brand.handle, screens: [{ image: main.image }] }, features: scenes(3), cta: cta() };
+  if (template === 'changelog') return { ...head, version: 'v2.0', headline: "What's new", product: { kind: 'browser', url: brand.handle, screens: [{ image: main.image }] }, items: scenes(5).map((s, i) => ({ tag: i ? 'Improved' : 'New', ...s })), cta: cta() };
   if (template === 'saas-demo') {
     const images = [main.image], at = (img) => { if (!images.includes(img)) images.push(img); return images.indexOf(img); };
-    const steps = cap.steps.length ? cap.steps.slice(0, 5).map((s) => ({ title: cut(s.title || s.label || 'Next', 42), screens: [at(s.before), at(s.image)], cursor: { at: s.at, click: s.click } })) : scenes(5);
-    return { ...head, kicker: 'Introducing', headline, tagline, product: { kind: 'laptop', screens: images.map((image) => ({ image })) }, steps, cta };
+    const steps = cap.steps.length ? cap.steps.slice(0, 5).map((s, i) => ({ title: take([s.title, s.label], 42) ?? `Step ${i + 1}`, screens: [at(s.before), at(s.image)], cursor: { at: s.at, click: s.click } })) : scenes(5);
+    return { ...head, kicker: 'Introducing', headline, ...tagline, product: { kind: 'laptop', screens: images.map((image) => ({ image })) }, steps, cta: cta() };
   }
   const second = caps[1], phones = [main.image, ...cap.steps.map((s) => s.image)], points = scenes(3).map((s) => ({ ...s, screen: 0 }));
-  return { ...head, formats: ['reel', 'wide', 'square'], kicker: 'Introducing', headline, tagline, product: { kind: 'phone', screens: phones.map((image) => ({ image, ...bar })), ...(second ? { beside: { kind: 'tablet', screens: [second.page ?? second.view, ...second.steps].map((p) => ({ image: p.image })) } } : {}) }, features: points.length ? points : phones.map((_, i) => ({ title: i ? cap.steps[i - 1].label ?? headline : headline, screen: i })), cta: { ...cta, badges: ['phone', 'tablet'] } };
+  return { ...head, formats: ['reel', 'wide', 'square'], kicker: 'Introducing', headline, ...tagline, product: { kind: 'phone', screens: phones.map((image) => ({ image, ...bar })), ...(second ? { beside: { kind: 'tablet', screens: [second.page ?? second.view, ...second.steps].map((p) => ({ image: p.image })) } } : {}) }, features: points.length ? points : phones.map((_, i) => ({ title: (i ? take([cap.steps[i - 1].title, cap.steps[i - 1].label], 42) : null) ?? (i ? `Step ${i}` : `Meet ${brand.name}`), screen: i })), cta: { ...cta(), badges: ['phone', 'tablet'] } };
 }
 
 const kb = (n) => (n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.round(n / 1e3)} KB`);

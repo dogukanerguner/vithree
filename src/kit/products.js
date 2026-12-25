@@ -222,6 +222,7 @@ export async function createProduct({ kind = 'can', color: color0, accent = '#ff
       } else mats.push(new THREE.MeshBasicMaterial({ map: phoneScreen(s, accent, stable), transparent: true, toneMapped: false }));
     }
     const screen = mesh(new THREE.PlaneGeometry(SW, SH), mats[0], 0, 0, 0.0262);
+    screen.userData.lint = { kind: 'screen' }; // kendi ışığını verir: denetim onu yanmış saymaz
     // Video ekranında çentik ayrı bir katmandır (video dokusuna çizilemez).
     const chrome = clips.length ? mesh(new THREE.PlaneGeometry(SW, SH), new THREE.MeshBasicMaterial({ map: canvasTex(720, 1520, (g, W, H) => { g.clearRect(0, 0, W, H); phoneChrome(g, W, H); }, stable), transparent: true, toneMapped: false }), 0, 0, 0.0268) : null;
     if (chrome) chrome.renderOrder = 1;

@@ -56,6 +56,8 @@ export function createDirector({ blocks, devices, aspect, fps, project, stage = 
   const P3 = (d, p) => p.clone().applyMatrix4(d.root.matrix), cornersOf = (list) => list.flatMap((d) => d.corners.map((p) => P3(d, p)));
   const deviceOf = (b) => (b.device && mate && b.device !== main.kind ? mate : main), duo = (b) => !!mate && (b.type === 'hero' || b.type === 'cta' || b.type === 'stat');
 
+  const windowed = (d) => wide && d.kind === 'browser';
+
   // ── Ekran ve kaydırma çizelgesi: bloklar sırayla gezilir, her aygıtın son hâli bir sonrakine geçer ──
   const track = new Map(devices.map((d) => [d, [{ t: -9, i: 0, mode: 'push' }]])), rolls = new Map(devices.map((d) => [d, []])), endScroll = new Map(devices.map((d) => [d, 0]));
   for (const b of blocks) {
@@ -64,7 +66,8 @@ export function createDirector({ blocks, devices, aspect, fps, project, stage = 
       D = b.t1 - b.t0;
     if (ids[0] !== cur) T.push({ t: b.t0 + (b === blocks[0] ? -9 : 0.12), i: ids[0], mode });
     ids.slice(1).forEach((i, k) => T.push({ t: b.shows[k].t, i, mode }));
-    const prev = ids[0] === cur ? endScroll.get(d) : 0, want = b.region ?? b.box, spec = b.scroll ?? d.specs[last]?.scroll ?? (want ? d.scrollTo(last, want[1] + want[3] / 2) : b.type === 'hero' || b.type === 'cta' || last !== cur ? 0 : prev);
+    const prev = ids[0] === cur ? endScroll.get(d) : 0, want = b.region ?? b.box, high = b.region && windowed(d) ? 0.06 + b.region[3] / d.pages[last].f / 2 : undefined, // geniş kadrajda bölge pencerenin üstüne yakın durur: çubuk kadrajda kalırken yakınlaşılabilir
+      spec = b.scroll ?? d.specs[last]?.scroll ?? (want ? d.scrollTo(last, want[1] + want[3] / 2, high) : b.type === 'hero' || b.type === 'cta' || last !== cur ? 0 : prev);
     const from = isObj(spec) ? spec.from ?? 0 : spec, to = isObj(spec) ? spec.to ?? 1 : spec, ease = Easing[isObj(spec) ? spec.ease ?? 'inOutCubic' : 'inOutCubic'];
     rolls.get(d).push({ t0: b.t0, prev: ids[0] === cur ? prev : from, at: (time) => lerp(from, to, ease(clamp((time - b.t0 - 0.45) / Math.max(0.3, D - 1)))) });
     endScroll.set(d, to); b.scrollEnd = to; b.last = last;
@@ -77,7 +80,7 @@ export function createDirector({ blocks, devices, aspect, fps, project, stage = 
     const d = deviceOf(b), both = duo(b), list = both ? devices : [d], corners = cornersOf(list), box = b.region;
     let region = null;
     if (box) { const g = 0.03, a = d.toView(b.last, [box[0], box[1]], b.scrollEnd), z = d.toView(b.last, [box[0] + box[2], box[1] + box[3]], b.scrollEnd), c = clamp; region = [[a[0], a[1]], [z[0], a[1]], [z[0], z[1]], [a[0], z[1]]].map(([u, v], i) => P3(d, d.view(c(u + (i === 0 || i === 3 ? -g : g) * (z[0] - a[0])), c(v + (i < 2 ? -g : g) * (z[1] - a[1])), 0.02))); }
-    const lean = d.tilt * (region ? 0.92 : 0.62), S = (ry, rx, k = 1) => { const p = frameDevice({ project, corners, region, zone, edge, frame: aspect, ry, rx: rx + lean, bleed: o.bleed ?? 0, maxZoom: o.maxZoom ?? 3 }); p.S *= k; return p; };
+    const lean = d.tilt * (region ? 0.92 : 0.62), S = (ry, rx, k = 1) => { const p = frameDevice({ project, corners, region, zone, edge, frame: aspect, ry, rx: rx + lean, bleed: o.bleed ?? 0, maxZoom: o.maxZoom ?? 3, roof: region && windowed(d) ? 0.93 : null }); p.S *= k; return p; };
     const [r0, r1] = o.ry ?? [0.1, 0.04], [x0, x1] = o.rx ?? [0.05, 0.03];
     return { a: S(r0, x0, region ? 0.95 : 0.975), b: S(r1, x1) };
   };

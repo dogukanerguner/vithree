@@ -171,8 +171,11 @@ export function suggestIn(message) {
 export const isPromo = (spec) => !!(spec?.template || spec?.scenes?.[0]?.type);
 const namesOf = (spec) => (spec && typeof spec.cast === 'object' && spec.cast ? Object.keys(spec.cast) : null);
 
-/** Bilinmeyen alan varsa hata fırlatır. film() bununla başlar: JavaScript'ten yazılmış filmdeki yazım yanlışı da yakalanır. */
-export function checkFields(spec, schema, kind, opt = {}) {
+const COMMON = ['brand', 'product', 'music', 'stage', 'shapeStyle'];
+/** Bilinmeyen alan varsa hata fırlatır. film() ve promo() bununla başlar: JavaScript'ten yazılmış filmdeki yazım yanlışı da yakalanır.
+ * own: şablon kullanıcınındır (TEMPLATES['…'] = …) ve içerik alanlarını kendi seçer; yalnız her reklamda ortak olan alanların içi denetlenir. */
+export function checkFields(spec, schema, kind, { own = false, ...opt } = {}) {
+  if (own && spec) spec = Object.fromEntries(COMMON.filter((k) => spec[k] !== undefined).map((k) => [k, spec[k]]));
   const e = validate(spec, schema, { names: kind === 'promo' ? null : namesOf(spec), ...opt }).find((x) => x.code === 'unknown');
   if (e) throw new Error(explain(e, kind, spec));
 }

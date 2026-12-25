@@ -33,6 +33,8 @@ export function checkCutout(c, name) {
     }
     if (c.image == null && c.frames.idle == null) bad('needs an "image" or "frames.idle"');
   }
+  // Eksik dosya derlemede söylenir: info, lint ve list de still ile aynı iletiyi verir.
+  for (const f of [c.image, c.video, ...(c.grid ? [] : Object.values(c.frames ?? {}).flat())]) if (f != null) urlOf(f, name);
 }
 const urlOf = (name, who) => {
   if (/^(https?:|\/|data:|blob:)/.test(name)) return name;

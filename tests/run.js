@@ -111,7 +111,7 @@ const SG = pr.stage;
 check('reklam: premium ışık sahnesinde açılış, kahraman, makro, özellik, sıçrama ve çağrı üretir; her formatta aynı sürede', [SG.types, SG.formats], ['reveal,hero,detail,detail,feature,splash,cta', true]);
 check('reklam: sahne blokları ve damlanın düşüşü vuruşta; makro çekim yerini ve odağın başladığı yeri taşır', SG.timing, [true, true, true, 'cap', 'glass']);
 check('reklam: "stage" seçenekleri, sahnede bilinen sahneler ve gerçek malzemeli ürünler kabul edilir', SG.fine, ['', '', '', '', '']);
-check('reklam: ışık sahnesinin hataları sahne numarasıyla ve bilinenlerin listesiyle bildirilir', SG.errors, ['Promo, stage: unknown rig "softbx" (know', 'Promo, stage: unknown floor "ice" (known', 'Promo, stage: unknown option "lights" (known', 'Promo, scene 1: the stage needs a "product" ', 'Promo, scene 3: unknown part "lid" on a perfume (known: cap, label, liquid, glass, top, middle, ', 'Promo, scene 3: detail needs "',
+check('reklam: ışık sahnesinin hataları sahne numarasıyla ve bilinenlerin listesiyle bildirilir', SG.errors, ['Promo, stage: unknown rig "softbx" (know', 'Promo, stage: unknown floor "ice" (known', 'Promo, stage: unknown field "lights" (allowe', 'Promo, scene 1: the stage needs a "product" ', 'Promo, scene 3: unknown part "lid" on a perfume (known: cap, label, liquid, glass, top, middle, ', 'Promo, scene 3: detail needs "',
   'Promo, scene 2: a "versus" scene cannot be shot on the sta', 'Promo, scene 2: a "splash" scene is shot on the st', 'Promo, scene 1: "at": "cap" names a plac', 'Promo, scene 7: a "spray" scene needs a product with an atomiser (flaco', 'Promo, scene 1: a "spray" scene needs a product with an atomiser (', 'Promo, product: "twist" must be a', 'Promo, product: "shade" must be a', 'Promo, product: "open" must be a', 'Promo, product: "steam" must be t', 'Promo, product: "cap" must be ', 'Promo, product: "ice" must be ', 'Promo, product: "fill" must be']);
 check('reklam: püskürtme sahnesi vuruşta basar; yalnız püskürtme başlığı olan ürünle çekilir', pr.kinds.spray, ['reveal,hero,spray,cta', true, true, 'flacon']);
 check('reklam: yeni ürün türlerinin bütün yerleri ve seçenekleri kabul edilir', [pr.kinds.parts, pr.kinds.options], [[], []]);
@@ -128,7 +128,7 @@ check('palet: ad, dizin ve renk dizisi çözülür', pt.palettes, ['chromotome:s
 check('design: tohum kararlı, tohumlar ayrışır, kadro sayısı kadar kıyafet', pt.design, [true, true, 5]);
 check('design: film stüdyoyu odaya çevirir; elle verilen renk korunur', pt.filmDesign, ['studio', true, true, true, '#123456', true]);
 check('karakter: tohum kararlı, tohumlar ayrışır, boy değişir', pt.variety, [true, true, true, true]);
-check('dekor: dünya tohumu kararlı ve çeşitli; oda döşenir', pt.worlds, [true, true, true, true]);
+check('dekor: dünya tohumu kararlı ve çeşitli; oda döşenir; hiçbir zemin ışıma eşiğini aşmaz', pt.worlds, [true, true, true, true, []]);
 check('design: kimlik sahneler arasında sabit, görünüm değişir', pt.identity, [true, true]);
 check('yazı: ad ve tohum çözülür, bütün yazı karakterleri yüklenir', pt.type, ['400 100px "Bebas Neue"', true, true, true, true]);
 check('promo: design tohumu kararlı; renk, şekil ailesi ve film üretir', pt.promoDesign, [true, 2, true, true]);
@@ -736,6 +736,44 @@ block('forest-friends', 25, async () => {
   else check('forest-friends: yeniden kurulum ve ayrı sayfa yüklemesi aynı pikselleri verir', [same2(f1, runs[0][1]), same2(f1, runs[1][0]), f1[60] !== f1[330]], [true, true, true]);
   check('forest-friends: pozlama ölçülü (beyaza yanmaz, karanlıkta kalmaz)', f1.light, [[true, true], [true, true]]);
 }, { heavy: true });
+
+// ── Aygıt ekranı ile yanık kare, tek kollu hareketin kolu, eksik görsel, reklamda yazım denetimi, başlık yazısı ──
+block('denetim: ekran, kol, görsel ve alanlar', 25, async () => {
+  const p = await browser.newPage();
+  await p.goto(`http://127.0.0.1:${port}/render.html?comp=hello&scale=0.25`);
+  const r = await p.evaluate(async () => {
+    const { film, promo, TEMPLATES, compileScript, poseOf, createModelActor } = await import('/src/kit/index.js'), { mount } = await import('/src/core/index.js'), { createProbe } = await import('/src/kit/lint.js'), { seededFace } = await import('/src/kit/titleface.js'), out = {};
+    const err = (f) => { try { f(); return null; } catch (e) { return e.message; } };
+    // Bembeyaz bir ekran yanık sayılmaz; aynı karenin ışığı gerçekten açılınca ekranın dışı yine yakalanır.
+    const c = document.createElement('canvas'); c.width = 64; c.height = 40; const g = c.getContext('2d'); g.fillStyle = '#ffffff'; g.fillRect(0, 0, 64, 40);
+    const inst = await mount(promo({ id: 'w', music: false, format: 'square', shapes: false, brand: { name: 'X', colors: { bg: '#20304a' } }, product: { kind: 'browser', screens: [{ image: c.toDataURL() }] }, scenes: [{ type: 'demo', title: 'A', for: 3 }] }), { canvas: document.createElement('canvas'), scale: 0.25 }), probe = createProbe(inst);
+    const E = await probe.exposure(60); out.screen = [E.white > 0.2, E.lost < 0.02];
+    probe.dispose(); inst.dispose(); inst.renderer.forceContextLoss();
+    const F = await mount(film({ id: 'b', music: false, voices: false, set: 'studio', size: [640, 360], exposure: 9, cast: { a: { kind: 'kid' } }, script: [{ shot: 'wide', for: 1 }] }), { canvas: document.createElement('canvas'), scale: 0.4 }), burnt = createProbe(F);
+    out.burnt = (await burnt.exposure(20)).lost > 0.15;
+    burnt.dispose(); F.dispose(); F.renderer.forceContextLoss();
+    // Rigli modelde "düşün": el, seçilen kolun tarafındadır; öbür kol yerinde kalır.
+    const C = compileScript({ cast: { a: { kind: 'model', model: 'robot' } }, script: [{ a: 'think' }] }), bot = await createModelActor({ model: 'robot' }), pose = { ...poseOf(C, 'a', 0.8), armL: 0.12, armR: 0.12, swingL: 0, swingR: 0 };
+    const fores = {}; bot.root.traverse((o) => { const m = o.isBone && /^(?:LowerArm|ForeArm)[._]?([LR])$/i.exec(o.name); if (m) fores[m[1].toUpperCase()] = o; });
+    const at = (act) => { bot.apply({ ...pose, act }); bot.root.updateMatrixWorld(true); return Object.fromEntries(['L', 'R'].map((s) => [s, fores[s].quaternion.toArray()])); };
+    const none = at(null), moved = (arm) => { const q = at({ type: 'think', u: 0.5, env: 1, t0: 0, arm }); return ['L', 'R'].filter((s) => Math.max(...q[s].map((v, i) => Math.abs(v - none[s][i]))) > 0.2).join(); };
+    out.arm = [moved(undefined), moved('R'), moved('L')];
+    // Eksik görsel derlemede; reklamda yazım yanlışı JavaScript'ten de yakalanır, kullanıcının kendi şablonu kendi alanlarını okur.
+    out.missing = [{ image: 'no.png' }, { frames: { idle: 'no-idle.png' } }, { video: 'no.webm' }].map((o) => err(() => compileScript({ cast: { a: { kind: 'cutout', ...o } }, script: [{ a: 'nod' }] })));
+    TEMPLATES['own-test'] = (s) => [{ type: 'hero', title: s.myTitle }];
+    out.fields = [err(() => promo({ template: 'sale', headlin: 'x', cta: { title: 'a' } }))?.slice(0, 62), err(() => promo({ id: 'own', template: 'own-test', myTitle: 'A' })), err(() => promo({ template: 'own-test', myTitle: 'A', brand: { nme: 'x' } }))?.slice(0, 40)];
+    delete TEMPLATES['own-test'];
+    const ids = (t) => new Set(Array.from({ length: 80 }, (_, i) => seededFace(i, [t]).id)), low = ids('Hello there'), caps = ids('HELLO THERE');
+    out.faces = [low.has('pacifico') || low.has('caveat'), caps.has('pacifico') || caps.has('caveat'), caps.size > 5];
+    return out;
+  });
+  await p.close();
+  check('denetim: beyaz arayüz yanık sayılmaz, gerçekten yanan kare sayılır', [r.screen, r.burnt], [[true, true], true]);
+  check('rigli model: tek kollu harekette filmin seçtiği kol oynar', r.arm, ['R', 'R', 'L']);
+  check('kesme figür: eksik görsel derlemede bildirilir', r.missing, ['no.png', 'no-idle.png', 'no.webm'].map((f) => `Screenplay: cutout "a": films/assets/${f} not found`));
+  check('reklam: bilinmeyen alan JavaScript yazımında da yakalanır, kendi şablonun alanları serbesttir', r.fields, ['Promo: unknown field "headlin" (did you mean "headline"? allow', null, 'Promo, brand: unknown field "nme" (did y']);
+  check('başlık: büyük harfli başlığa tohumdan el yazısı düşmez', r.faces, [true, false, true]);
+});
 
 // ── Denetim (vithree lint), otomatik pozlama, altyazı ve yazı süsleri ──
 block('denetim ve pozlama', 50, async () => {

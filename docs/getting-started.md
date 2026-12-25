@@ -246,7 +246,7 @@ an error, 0 when there are only warnings.
 
 | Group | Codes |
 | --- | --- |
-| Light | `blown-out`, `too-dark`, `low-contrast` |
+| Light | `blown-out` (the screen of a phone, laptop or browser does not count: a white app is not a burnt frame), `too-dark`, `low-contrast` |
 | Framing (screenplays) | `out-of-frame`, `cropped`, `occluded`, `facing-away`, `too-small`, `camera-inside` |
 | Text | `text-contrast`, `name-tag-contrast` (the speaker's name in a subtitle), `text-safe-area`, `text-under-ui` (vertical videos: the strips where Reels, TikTok and Shorts draw their own interface), `text-too-small`, `text-orphan` (one word alone on the last line), `text-over-face`, `text-overlap` (with other text, a button, the logo or the progress bar), `subtitle-too-long`, `subtitle-hidden`, `subtitle-late`, `subtitle-too-fast` |
 | Ads | `text-over-product`, `device-back` (a phone or laptop turns its blank back to the camera), `product-out-of-frame` |

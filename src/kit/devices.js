@@ -252,6 +252,8 @@ export async function createDevice({ kind = 'laptop', screens = [], color, accen
   const glass = add(new THREE.Mesh(new THREE.PlaneGeometry(SW, SH), new THREE.ShaderMaterial({ uniforms: U, vertexShader: SCREEN_VERT, fragmentShader: SCREEN_FRAG, transparent: true })), 0, 0, lift, face);
   const flatMat = (map, o = {}) => new THREE.ShaderMaterial({ uniforms: { tA: { value: map }, uAces: aces, uGain: gain, uAlpha: { value: 1 }, uClip: { value: 1 } }, vertexShader: SCREEN_VERT, fragmentShader: `${COMMON} uniform sampler2D tA; uniform float uAlpha, uClip; void main() { vec4 c = texture2D(tA, vec2(vUv.x * uClip, 1.0 - vUv.y), -0.3); gl_FragColor = vec4(emit(c.rgb), c.a * uAlpha); }`, transparent: true, depthWrite: false, ...o });
 
+  const lit = (m) => { m.userData.lint = { kind: 'screen' }; return m; }; // kendi ışığını veren yüzey: denetim onu yanmış saymaz
+  lit(glass);
   let address = () => {};
   if (kind === 'phone') {
     // Çentik ve alt çizgi görüntünün üstünde ayrı bir katmandır.
@@ -279,11 +281,11 @@ export async function createDevice({ kind = 'laptop', screens = [], color, accen
       g.beginPath(); g.arc(122 * K, y, 9 * K, 0.6, 5.6); g.stroke(); g.globalAlpha = 1;
       g.fillStyle = pill; g.beginPath(); g.roundRect(PX, y - 20 * K, PW, 40 * K, 20 * K); g.fill();
     }, stable, anisotropy);
-    add(new THREE.Mesh(new THREE.PlaneGeometry(W, (CH + 60) / px), flatMat(bar)), 0, SH / 2 + BAR - (CH + 60) / px / 2, 0.0001, face);
+    add(lit(new THREE.Mesh(new THREE.PlaneGeometry(W, (CH + 60) / px), flatMat(bar))), 0, SH / 2 + BAR - (CH + 60) / px / 2, 0.0001, face);
     U.uRadius.value = R; glass.renderOrder = 1; U.uOff.value.set(light ? '#ffffff' : '#1c1e24'); // sayfa yüklenene kadar boş sekme
     // Sayfanın üst köşeleri düzdür: ekran levhası yukarı doğru biraz çubuğun altına uzamaz, köşe yarıçapı yalnız altta görünür.
     const corner = new THREE.Mesh(new THREE.PlaneGeometry(W, R * 1.2), new THREE.ShaderMaterial({ uniforms: { ...U, uSize: { value: new THREE.Vector2(W, SH) }, uRadius: { value: 0 } }, vertexShader: `varying vec2 vUv; void main() { vUv = vec2(uv.x, (1.0 - uv.y) * ${((R * 1.2) / SH).toFixed(6)}); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`, fragmentShader: SCREEN_FRAG }));
-    add(corner, 0, SH / 2 - R * 0.6, lift - 0.00005, face);
+    add(lit(corner), 0, SH / 2 - R * 0.6, lift - 0.00005, face);
     // Adres: harf harf açılır; imleç son harfin ardında yanıp söner.
     if (address0) {
       const probe = context2d(document.createElement('canvas'), stable); probe.font = fA;
@@ -314,7 +316,7 @@ export async function createDevice({ kind = 'laptop', screens = [], color, accen
   const plane = (frag, uniforms, order) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ uniforms, vertexShader: SCREEN_VERT, fragmentShader: frag, transparent: true, depthWrite: false })); m.renderOrder = order; m.visible = false; face.add(m); return m; };
   const CU = { tA: U.tA, uA: { value: new THREE.Vector4(1, 1, 0, 0) }, uBox: { value: new THREE.Vector4() }, uBarA: U.uBarA, uBarColA: U.uBarColA, uRadius: { value: 0.003 }, uAlpha: { value: 1 }, uRing: { value: 0 }, uRingCol: { value: new THREE.Color(accent) }, uSize: { value: new THREE.Vector2() }, uAces: aces, uGain: gain };
   const SU = { uSize: { value: new THREE.Vector2() }, uBody: { value: new THREE.Vector2() }, uRadius: { value: 0.003 }, uBlur: { value: 0.01 }, uAlpha: { value: 0 }, uColor: { value: new THREE.Color('#0a0608') } };
-  const under = plane(SHADOW_FRAG, SU, 4), card = plane(CARD_FRAG, CU, 5);
+  const under = plane(SHADOW_FRAG, SU, 4), card = lit(plane(CARD_FRAG, CU, 5));
   const pointer = add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1).translate(touch ? 0 : 0.32, touch ? 0 : -0.4, 0), flatMat(canvasTex(256, 256, (g) => {
     if (touch) { const r = g.createRadialGradient(128, 128, 60, 128, 128, 120); r.addColorStop(0, 'rgba(255,255,255,0.75)'); r.addColorStop(0.72, 'rgba(255,255,255,0.6)'); r.addColorStop(0.8, 'rgba(20,20,30,0.35)'); r.addColorStop(1, 'rgba(20,20,30,0)'); g.fillStyle = r; g.fillRect(0, 0, 256, 256); return; }
     g.shadowColor = 'rgba(0,0,0,0.45)'; g.shadowBlur = 16; g.shadowOffsetY = 8; g.lineJoin = 'round'; g.lineWidth = 15; g.strokeStyle = '#ffffff'; g.fillStyle = '#121318';
@@ -367,8 +369,9 @@ const clamp01 = (v) => Math.min(1, Math.max(0, v));
  * Aygıtın kadraja oturtulması. project(pose, p) → [x, y] ekran yeri (yarım ekran yüksekliği birimi); pose = { f, x, y, S, ry, rx }: aygıtın f noktası
  * ekranın (x, y) yerine düşer, S ölçektir. zone: [x0, x1, y0, y1] boş alan. region: ekranda öne çıkarılacak bölgenin köşeleri (yoksa aygıtın tamamı).
  * edge: aygıtın geçemeyeceği kenar, yani yazının durduğu taraf ('left' | 'right' | 'top'); öteki kenarlardan kadrajın dışına taşabilir.
+ * roof: aygıtın üst kenarının çıkabileceği en yüksek yer; yakın planda tarayıcının çubuğu kadrajda kalır (yoksa pencere düz bir sayfaya döner).
  */
-export function frameDevice({ project, corners, region = null, zone, edge = null, frame, ry = 0, rx = 0, bleed = 0, maxZoom = 3 }) {
+export function frameDevice({ project, corners, region = null, zone, edge = null, frame, ry = 0, rx = 0, bleed = 0, maxZoom = 3, roof = null }) {
   const [x0, x1, y0, y1] = zone, zw = x1 - x0, zh = y1 - y0, pts = region ?? corners, f = pts.reduce((a, p) => a.add(p), new THREE.Vector3()).multiplyScalar(1 / pts.length);
   const box = (pose, list) => { let a = [9, -9, 9, -9]; for (const p of list) { const [x, y] = project(pose, p); a = [Math.min(a[0], x), Math.max(a[1], x), Math.min(a[2], y), Math.max(a[3], y)]; } return a; };
   const pose = { f, x: (x0 + x1) / 2, y: (y0 + y1) / 2, S: 1, ry, rx };
@@ -390,6 +393,7 @@ export function frameDevice({ project, corners, region = null, zone, edge = null
     if (edge === 'left') { dx = Math.max(0, x0 - d[0]); if (r[1] + dx > x1) k = (x1 - x0) / (r[1] - d[0]); }
     if (edge === 'right') { dx = Math.min(0, x1 - d[1]); if (r[0] + dx < x0) k = (x1 - x0) / (d[1] - r[0]); }
     if (edge === 'top') { dy = Math.min(0, y1 - d[3]); if (r[2] + dy < y0) k = Math.min(k, (y1 - y0) / (d[3] - r[2])); }
+    if (roof != null && d[3] + dy > roof) { dy = roof - d[3]; if (r[2] + dy < y0) k = Math.min(k, (roof - y0) / (d[3] - r[2])); }
     pose.x += dx; pose.y += dy;
     if (k > 0.999) break;
     pose.S *= k;

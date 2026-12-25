@@ -25,14 +25,16 @@ export function exposureStats(px) {
 /**
  * Beyaza yanmış yerlerde ayrıntı kaybolmuş mu? a: kare, b: aynı kare dörtte bir pozlamayla. Döner: karenin, ayrıntısı kaybolmuş payı (0–1).
  * Düz beyaz bir duvar ya da kâğıt pozlama kısılınca tek düze gri olur (kayıp yok); yanmış bir gökyüzü ya da yüzey ya hâlâ beyazdır
- * ya da altından doku çıkar.
+ * ya da altından doku çıkar. skip: aynı boyda maske (RGBA, kırmızı kanal): aygıt ekranlarının pikselleri sayılmaz, çünkü ekran kendi
+ * ışığını verir ve pozlamadan etkilenmez; açık renkli bir arayüz yanık değildir. Pay yine karenin tamamına bölünür.
  */
-export function lostDetail(a, b, w, h, tile = Math.max(4, Math.round(h / 34))) {
+export function lostDetail(a, b, w, h, tile = Math.max(4, Math.round(h / 34)), skip = null) {
   let lost = 0;
   for (let y = 0; y + tile <= h; y += tile) for (let x = 0; x + tile <= w; x += tile) {
     let clipped = 0, lo = 255, hi = 0, sum = 0;
     for (let j = 0; j < tile; j++) for (let i = 0; i < tile; i++) {
       const k = ((y + j) * w + x + i) * 4;
+      if (skip && skip[k] > 127) continue;
       if (a[k] < PALE || a[k + 1] < PALE || a[k + 2] < PALE || 0.2126 * a[k] + 0.7152 * a[k + 1] + 0.0722 * a[k + 2] < WHITE) continue;
       const v = 0.2126 * b[k] + 0.7152 * b[k + 1] + 0.0722 * b[k + 2];
       clipped++; sum += v; if (v < lo) lo = v; if (v > hi) hi = v;
@@ -133,8 +135,8 @@ export function createProbe(inst) {
   }
 
   /** Karenin pozlaması; belirgin beyaz varsa kare dörtte bir pozlamayla yeniden çizilip ayrıntı kaybı ölçülür. */
-  async function exposure(f, drawn = false) {
-    if (!drawn) await shoot(f);
+  async function exposure(f, drawn = null) {
+    const seen = drawn ?? await shoot(f);
     inst.readPixels(px);
     const s = exposureStats(px);
     s.lost = 0;
@@ -148,10 +150,33 @@ export function createProbe(inst) {
         Object.defineProperty(host, key, desc);
       };
       shot(1, buf); shot(0.25, px2);
-      s.lost = lostDetail(buf, px2, W, H);
+      const own = buf.slice(), lit = screens(seen); // maske geçişi buf'a yazar
+      s.lost = lostDetail(own, px2, W, H, undefined, lit);
       inst.renderFrame(f); // sahne ve tuval yeniden bu karenin asıl hâlinde
     }
     return s;
+  }
+
+  /** Karedeki aygıt ekranlarının maskesi (devices.js ve products.js ekran levhalarını userData.lint = { kind: 'screen' } ile tanıtır); ekran yoksa null. */
+  function screens(seen) {
+    const done = new Set(), out = [];
+    for (const { scene, camera } of seen) {
+      if (!camera.isPerspectiveCamera || done.has(scene) || Math.abs(camera.aspect - W / H) > 0.05) continue;
+      done.add(scene);
+      const list = [];
+      scene.traverseVisible((o) => { if (o.isMesh && o.userData.lint?.kind === 'screen') list.push([o, o.material, o.layers.mask]); });
+      if (list.length) out.push({ scene, camera, list });
+    }
+    if (!out.length) return null;
+    const mask = new Uint8Array(W * H * 4);
+    for (const { scene, camera, list } of out) {
+      const was = camera.layers.mask;
+      for (const [o] of list) { o.material = flat(255, 255, 255, THREE.DoubleSide); o.layers.enable(LAYER); }
+      camera.layers.set(LAYER);
+      try { pass(scene, camera, { buf, solo: true }); } finally { camera.layers.mask = was; for (const [o, m, l] of list) { o.material = m; o.layers.mask = l; } }
+      for (let i = 0; i < mask.length; i += 4) if (buf[i] > 127) mask[i] = 255;
+    }
+    return mask;
   }
 
   // ── Yazılar ──
@@ -162,7 +187,7 @@ export function createProbe(inst) {
       const visit = (o) => {
         if (!o.visible) return;
         // Üst katmanın yazı olmayan parçaları (düğme, gösterge, logo) kendilerini userData.lint = { kind } ile tanıtır (bkz. promo.js).
-        if (parts && o.userData.lint && camera.isOrthographicCamera) { const box = boxOf(o, camera); if (box) parts.set(o, { kind: o.userData.lint.kind, text: o.userData.text ?? null, box }); }
+        if (parts && o.userData.lint && o.userData.lint.kind !== 'screen' && camera.isOrthographicCamera) { const box = boxOf(o, camera); if (box) parts.set(o, { kind: o.userData.lint.kind, text: o.userData.text ?? null, box }); }
         if (o.isSubtitles) {
           if (o.current && o.material.opacity > 0.95) found.push({ kind: 'subtitle', text: o.current.text, camera, meshes: [o], map: () => o.glyphs(o.current), key: o.current });
           const U = o.upper;
@@ -410,7 +435,7 @@ export function createProbe(inst) {
     /** Bir karenin bütün ölçümleri. subjects: çekimin oyuncuları (senaryo). */
     async frame(f, { subjects = [] } = {}) {
       let seen = await shoot(f);
-      const F = { frame: f, exposure: await exposure(f, true) };
+      const F = { frame: f, exposure: await exposure(f, seen) };
       F.sig = signature(px, W, H);
       const worlds = [...new Map(seen.filter((c) => c.camera.isPerspectiveCamera).map((c) => [c.camera.uuid, c])).values()];
       const parts = new Map(), found = texts(seen, parts);

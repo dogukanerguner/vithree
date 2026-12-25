@@ -252,6 +252,10 @@ export function worldPreset(seed = 0, o = {}) {
   let ground = CLIMATES[climate] ?? CLIMATES.grass;
   if (P) { const base = T.pick(pc.filter((c) => luma(c) > 0.12 && luma(c) < 0.8).concat(pc).slice(0, 3)); ground = [base, mix(base, '#000000', 0.1), mix(base, '#ffffff', 0.14)]; }
   if (T.night) ground = ground.map((c) => mix(c, '#101a3a', 0.55));
+  // Parlak zemin (kar, açık renkli palet): güneş altındaki parlaklığı 1'i aşarsa bütün zemin ışıma (bloom) eşiğine girer ve kareyi süt gibi
+  // bir sis kaplar. Fazlası zeminle ışık arasında paylaştırılır; eşiğin altındaki dünyalar olduğu gibi kalır. sunX önce çekilmez: en dik açı alınır.
+  const [HEMI, SUN] = [SKY[4][1], SKY[5][1]], sunY = time === 'day' ? 10 : 6, lit = (Math.max(...ground.map(luma)) * (HEMI + (SUN * sunY) / Math.hypot(3, sunY, 7))) / Math.PI, calm = Math.sqrt(Math.min(1, 0.9 / lit));
+  if (calm < 1) ground = ground.map((c) => '#' + new THREE.Color(c).multiplyScalar(calm).getHexString());
   const g0 = ground[0];
   const LEAVES = { grass: ['#3fa873', '#7fd65c', '#ff8fb3', '#ffb14d', '#3fcfb4'], teal: ['#7b6bd6', '#3fa3b4', '#c264b8', '#4d8fd9'], sand: ['#5fae6a', '#8fbf5a', '#3f9a7a'], snow: ['#2f6f5e', '#3f8a72', '#e8f1f6', '#7fb7c9'], autumn: ['#e8742c', '#d9482b', '#f2b134', '#a8562a'], candy: ['#ff5d8f', '#7fe0d0', '#ffd23f', '#b48cff'], moss: ['#4d7a3a', '#6a9a4a', '#35603a'], lava: ['#ff6b35', '#ffb14d', '#b5462c', '#7b5cff'], lilac: ['#7b5cff', '#ff8fb3', '#5ee6c4', '#fff1a8'] };
   let leaves = P ? pc.filter((c) => c !== g0) : LEAVES[climate] ?? LEAVES.grass;
@@ -267,7 +271,7 @@ export function worldPreset(seed = 0, o = {}) {
   const sunX = T.pick([-1, 1]) * T.r(3, 7), far = mix(g0, hx(SKY[1]), 0.45);
   return {
     skyTop: SKY[0], skyBottom: SKY[1], glow: SKY[2], stars: SKY[3], ground,
-    hemi: [SKY[4][0], mix(g0, '#000000', 0.3), SKY[4][1]], sun: [SKY[5][0], SKY[5][1], [sunX, time === 'day' ? 10 : 6, 7]], rim: [T.night ? '#b48cff' : '#9ec5ff', 0.5],
+    hemi: [SKY[4][0], mix(g0, '#000000', 0.3), HEMI * calm], sun: [SKY[5][0], SUN * calm, [sunX, sunY, 7]], rim: [T.night ? '#b48cff' : '#9ec5ff', 0.5],
     trees: [], props: 0, clouds: T.night ? 0 : T.int(0, 9), hills: null, moon: T.night || (time === 'dusk' && T.chance(0.4)), fireflies: T.night ? T.int(30, 80) : 0,
     world: { time, climate, trees: treeKinds, horizon, houses },
     build({ scene, decor }) {

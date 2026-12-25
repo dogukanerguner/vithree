@@ -34,8 +34,9 @@ import { collectLines, resolveVoices, lineKey } from './voicelines.js';
 import { musicCues, sfxCues, sfxItem } from './soundcues.js';
 import { soundFile } from '../core/audio.js';
 import { design, patternsReady } from './patterns.js';
-import { mix, luma } from './palettes.js';
+import { mix, luma, contrast } from './palettes.js';
 import { typeface, loadTypeface } from './typefaces.js';
+import { seededFace } from './titleface.js';
 import { subtitleOptions } from '../core/textlook.js';
 import { exposureOptions } from '../core/exposure.js';
 import { faceHit } from './lint.js';
@@ -1700,7 +1701,8 @@ export function film(spec) {
     return { furnish: D.seed, palette: [D.backdrop, ...D.palette.colors], backdrop: D.backdrop, floor: D.floor, wall: D.wall, hemi: ['#ffffff', mix(D.backdrop, '#ffffff', 0.4), 1.6], rim: [mix(D.backdrop, '#ffffff', 0.6), 0.4], ...o };
   };
   // Tasarımın yazı karakteri: görsel dillerin yazı tiplerinden biri (ya da Inter).
-  const typo = spec.typeface != null || (D && !look) ? typeface(spec.typeface ?? D.seed) : null; // "typeface": ad ya da tohum
+  const titles = defs.flatMap((sc) => (Array.isArray(sc.script) ? sc.script : []).flatMap((st) => [st?.title, st?.card?.title ?? st?.card].flat()));
+  const typo = spec.typeface != null ? typeface(spec.typeface) : D && !look ? seededFace(D.seed, titles) : null; // "typeface": ad ya da tohum
   // Altyazı görünümü ve pozlama: hatalar derlemede bildirilir. Altyazı yazı tipi bir ad ("bebas") ya da CSS yazısı ("700 60px Inter") olabilir.
   const SO = subtitleOptions(spec.subtitles, 'Screenplay: subtitles'), subType = SO?.font && !/\dpx/.test(SO.font) ? typeface(SO.font) : null;
   exposureOptions(spec.exposure);
@@ -1967,18 +1969,22 @@ export function film(spec) {
       // Başlık perdesi: döşenmiş odalarda başlık duvardaki tabloların üstüne biner; arkasına yumuşak kenarlı bir bant girer.
       const scrimTex = (() => { const c = document.createElement('canvas'); c.width = 8; c.height = 128; const g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 128); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.3, 'rgba(255,255,255,1)'); gr.addColorStop(0.7, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 8, 128); return new THREE.CanvasTexture(c); })();
       const scrimOn = spec.titleScrim ?? true, scrimK = DT ? 0.7 : 0.34, scrimC = luma(TS.color) > 0.5 ? (DT ? mix(TS.ink, '#000000', 0.45) : TS.ink) : '#ffffff'; // yazının tersine: koyu yazıya açık bant
+      // Kontur: başlık hangi dekorun önüne düşerse düşsün okunur. Açık yazıya koyu, koyu yazıya açık çizilir; tasarımın gölge rengi buna uymuyorsa (lacivert yazıya mavi) kullanılmaz.
+      const edge = (S) => (luma(S.color) > 0.35 ? (contrast(S.color, S.ink) >= 3 ? S.ink : '#1a1326') : luma(S.ink) > 0.6 ? S.ink : '#ffffff'), edgeT = edge(TS), edgeS = edge(SS);
       for (const T of parts.flatMap((C) => C.titles)) {
         const f0 = T.t * fps, f1 = (T.t + T.dur) * fps;
         if (scrimOn) {
-          const sz = titleSize(T.text, aspect), hh = sz * (T.sub ? 3.3 : 1.7); // alt satır varsa bant onu da kapsar
+          const sz = titleSize(T.text, aspect), y1 = 0.6 + sz * 0.75, y0 = T.sub ? 0.6 - sz * 0.8 - 0.02 * narrow : 0.6; // yazıların gerçek yüksekliği (alt satır dahil)
+          const own = sz * (T.sub ? 3.3 : 1.7), need = (y1 - y0) / 0.5, hh = Math.max(own, need); // dik kadrajda alt satır başlığa göre büyüktür: bant ona göre açılır
           const band = new THREE.Mesh(new THREE.PlaneGeometry(aspect * 2.2, hh), new THREE.MeshBasicMaterial({ map: scrimTex, color: scrimC, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
-          band.position.set(0, 0.6 + sz * (T.sub ? -0.12 : 0.36), -2);
+          band.position.set(0, need > own + 1e-6 ? (y0 + y1) / 2 : 0.6 + sz * (T.sub ? -0.12 : 0.36), -2);
           overlay.add(band, ({ frame }) => { band.visible = frame >= f0 - 1 && frame <= f1; band.material.opacity = scrimK * smoothstep(f0, f0 + fps * 0.35, frame) * (1 - smoothstep(f1 - fps * 0.4, f1, frame)); });
         }
         const size = titleSize(T.text, aspect);
         const ink = overlay.add(textLetters(T.text, { font: TS.font, size, letterSpacing: TS.spacing, color: TS.ink, ...hud }), null);
         ink.position.set(size * 0.045, 0.6 - size * 0.06, -1);
-        const main = overlay.add(textLetters(T.text, { font: TS.font, size, letterSpacing: TS.spacing, color: TS.color, intensity: TS.intensity, ...hud }), ({ frame }) => {
+        for (const k of ink.children) k.renderOrder = 998; // sıra: gölge, kontur, harf
+        const main = overlay.add(textLetters(T.text, { font: TS.font, size, letterSpacing: TS.spacing, color: TS.color, intensity: TS.intensity, stroke: { color: edgeT, width: clamp(0.013 / size, 0.045, 0.16) }, ...hud }), ({ frame }) => {
           const out = 1 - smoothstep(f1 - fps * 0.4, f1, frame);
           main.visible = ink.visible = frame >= f0 - 1 && frame <= f1;
           for (const m of main.children) {
@@ -1993,7 +1999,7 @@ export function film(spec) {
         main.position.y = 0.6;
         if (T.sub) {
           const subInk = overlay.add(textPlane(T.sub, { font: SS.font, size: 0.085 * narrow, color: SS.ink, ...hud }), null);
-          const sub = overlay.add(textPlane(T.sub, { font: SS.font, size: 0.085 * narrow, color: SS.color, stroke: { color: SS.ink, width: 0.16 }, ...hud }), ({ frame }) => { // kontur: açık zeminde de okunur
+          const sub = overlay.add(textPlane(T.sub, { font: SS.font, size: 0.085 * narrow, color: SS.color, stroke: { color: edgeS, width: clamp(0.0136 / (0.085 * narrow), 0.16, 0.28) }, ...hud }), ({ frame }) => { // kontur: açık zeminde de okunur
             sub.material.opacity = smoothstep(f0 + fps * 0.5, f0 + fps * 0.9, frame) * (1 - smoothstep(f1 - fps * 0.4, f1, frame));
             subInk.material.opacity = sub.material.opacity * 0.9;
           });

@@ -29,6 +29,9 @@ import { createBand, autoScore, MUSIC_STYLES } from './sound.js';
 import { createPattern, patternsReady, PATTERN_FAMILIES } from './patterns.js';
 import { palette as getPalette, mix, contrast, luma } from './palettes.js';
 import { typeface, loadTypeface } from './typefaces.js';
+import { seededFace } from './titleface.js';
+import { checkFields } from './validate.js';
+import SCHEMA from '../../docs/promo.schema.json';
 
 // Glob anahtarlarının öneki takma ada göre değişir (@project, @deps): dosyalar yolun sonuna göre bulunur.
 const byTail = (map, tail) => { for (const k in map) if (k.endsWith(tail)) return map[k]; };
@@ -116,7 +119,6 @@ const FINISH = { glossy: { roughness: 0.25, metalness: 0.1, clearcoat: 1, clearc
 const WIPE = 0.9; // önce/sonra silme çizgisinin ekranı geçme süresi (sn)
 // Uygulama rozetleri: genel çizimler, hiçbir mağazanın logosu ya da adı değildir.
 const BADGES = { phone: ['Get it on your', 'Phone'], tablet: ['Get it on your', 'Tablet'], desktop: ['Get it on your', 'Computer'], web: ['Open it in your', 'Browser'] };
-const SCRIPT_FACES = ['pacifico', 'caveat']; // büyük harfle dizilmeyen el yazısı karakterler
 const SWIPE = 0.5; // karusel sayfasının kayarak değişme süresi (sn)
 const CALL = 0.8; // tur adımında etiketin belirmesi: telefon dönüşünü bitirdikten sonra (sn)
 const list = (v, name, tpl, min, max, like) => { if (!Array.isArray(v) || v.length < min || v.length > max) throw new Error(`Promo: ${tpl} needs "${name}": a list of ${min} to ${max} entries like ${like}`); return v; };
@@ -144,6 +146,7 @@ function checkPattern(v) {
   else if (!PATTERN_FAMILIES[family].includes(name)) throw new Error(`Promo: unknown brand.pattern "${use}" (known ${family} patterns: ${PATTERN_FAMILIES[family].join(', ')})`);
 }
 
+const BUILT_IN = SCHEMA.properties.template.anyOf[0].enum; // kullanıcının TEMPLATES'e eklediği şablon kendi alanlarını okuyabilir
 /** Şablonlar: içerik → blok listesi. */
 export const TEMPLATES = {
   // Ürün reklamı: açılış → özellikler → fiyat/çağrı.
@@ -386,6 +389,7 @@ export function promoDesign(seed) {
 }
 
 export function promo(spec) {
+  checkFields(spec, SCHEMA, 'promo', { js: true, own: !!spec?.template && !BUILT_IN.includes(spec.template) }); // yazım yanlışı olan alan sessizce atlanmaz (JavaScript'ten yazılan reklam da)
   spec = withBrand(spec);
   if (spec.format && !FORMATS[spec.format] && !spec.size) throw new Error(`Promo: unknown format "${spec.format}" (known: ${Object.keys(FORMATS).join(', ')})`);
   const [width, height] = spec.size ?? FORMATS[spec.format ?? 'wide'] ?? FORMATS.wide, fps = spec.fps ?? 30, aspect = width / height;
@@ -592,9 +596,8 @@ export function promo(spec) {
   const brandPattern = spec.brand?.pattern ?? PD?.pattern, shapeStyle = { ...PD?.shapes, ...spec.shapeStyle };
   if (shapeStyle.family != null && !FAMILY[shapeStyle.family]) throw new Error(`Promo: unknown shape family "${shapeStyle.family}" (known: ${Object.keys(FAMILY).join(', ')})`);
   if (shapeStyle.finish != null && !FINISH[shapeStyle.finish]) throw new Error(`Promo: unknown shape finish "${shapeStyle.finish}" (known: ${Object.keys(FINISH).join(', ')})`);
-  let face = spec.brand?.typeface != null || PD ? typeface(spec.brand?.typeface ?? PD.seed) : null;
-  // Tohumun seçtiği el yazısı karakter büyük harfli başlıkta okunmaz: başlıklardan biri tümüyle büyük harfse sıradaki tohum denenir.
-  if (spec.brand?.typeface == null && blocks.some((b) => linesOf(b.type === 'text' ? b.lines : b.title).some((s) => /\p{Lu}{2}/u.test(s) && s === s.toUpperCase()))) for (let n = 1; SCRIPT_FACES.includes(face?.id) && n < 40; n++) face = typeface(PD.seed + n);
+  // Tohumun seçtiği el yazısı karakter büyük harfli başlıkta okunmaz: o zaman sıradaki tohum denenir (titleface.js).
+  const face = spec.brand?.typeface != null ? typeface(spec.brand.typeface) : PD ? seededFace(PD.seed, blocks.flatMap((b) => linesOf(b.type === 'text' ? b.lines : b.title))) : null;
   if (typeof C.bg === 'string') C.bg = [C.bg, C.bg];
   const has = !!prod;
 
@@ -778,6 +781,8 @@ export function promo(spec) {
         for (const [x0, x1, y0, y1] of b.rects ?? []) d = Math.min(d, Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(y0 - y, 0, y - y1)) - r);
         return smoothstep(-0.02, 0.14, d);
       };
+      // Dik kadrajda (Reels, TikTok, Shorts) yazıların kaldığı bant: altta ve üstte platform kendi düğmelerini çizer (denetim: text-under-ui).
+      const BAND = aspect < 0.7 ? [-0.77, 0.84] : null;
       const pagerY = aspect < 0.7 ? -0.8 : -0.89;
       const F9 = face ? face.title : (px) => `900 ${px}px Inter`, F7 = face ? face.text : (px) => `700 ${px}px Inter`;
       const ruler = context2d(document.createElement('canvas'), true);
@@ -795,6 +800,12 @@ export function promo(spec) {
         // Tur adımında altta adım çubuğu vardır: uzun yazı ona değmesin diye ürün küçülür, sütun yukarı kayar.
         if (b.type === 'step' && b.layout?.product.size && col.mode === 'top' && steps > 1 && spec.pager !== false) { const d = total - (col.y - pagerY - 0.09); if (d > 0) { const P = b.layout.product; b.layout = { ...b.layout, product: { ...P, size: P.size - d / 2, sy: P.sy + d / 2 } }; col = { ...col, y: col.y + d }; } }
         let y = col.mode === 'top' ? col.y : col.y + total / 2;
+        // Dik kadraj: sütun platform düğmelerinin altına inmez. Taşan pay kadar yukarı çıkar; üstünde ürün varsa ürün küçülüp yer açar.
+        if (BAND) {
+          const d = BAND[0] - (y - total), P = b.layout?.product;
+          if (d > 0) { y += d; if (P?.size && P.sy > y - d - total / 2) { const k = Math.min(d / 2, P.size * 0.5); b.layout = { ...b.layout, product: { ...P, size: P.size - k, sy: P.sy + k } }; } }
+          y = Math.min(y, BAND[1]);
+        }
         // Başlık yerine oturmadan altındaki satır gelmez: harfler uçarken gövde yazısının üstünden geçmesin. Ürün çekilirken yazı bekler.
         const w0 = extra?.t0 == null ? waitOf(b) : 0;
         let hold = 0;
@@ -1030,14 +1041,14 @@ export function promo(spec) {
       // Karşılaştırma tablosu: solda satır adları, yanında "biz" ve "ötekiler" sütunları (3B levhalar). İşaretler vuruşla belirir;
       // sonunda bizim sütun öne çıkar, öteki geri çekilip solar. Başlık o anda sava (claim) dönüşür.
       const buildVersus = (b) => {
-        // T: geniş formatta tablo ve yazıları büyür (kadrajın sağ yarısını doldurur); başlık da solda büyük durur.
+        // T: geniş formatta tablo ve yazıları büyür (kadrajın sağ yarısını doldurur; son sütunun yazıları salınırken de güvenli alanda kalır); başlık da solda büyük durur.
         const n = b.rows.length, wide = aspect > 1.25, final = b === lastBlock, tWin = b.t0 + b.win, T = wide ? 1.28 : 1;
         const col = wide ? { x: -aspect * 0.9, align: 'left', maxW: aspect * 0.64, mode: 'center', y: 0.02, scale: 1.6 } : { x: 0, align: 'center', maxW: aspect * 1.7, mode: 'top', y: aspect < 0.7 ? 0.8 : 0.9 };
         const head = { kicker: b.kicker ?? `${b.usName} vs ${b.themName}`, title: b.title, balanced: true };
         if (b.claim) { flow(b, head, 'feature', col, { t1: tWin + 0.05, fade: 0.2 }); flow(b, { kicker: b.usName, title: b.claim, balanced: true }, 'feature', col, { t0: tWin + 0.2 }); } else flow(b, head, 'feature', col);
         // Tablo: geniş formatta sağda, ötekilerde başlığın altında (başlığın bittiği yerden alt kenara kadar).
         // Üstteki boşluk: kazanan sütun öne çıkınca büyür ve konfeti saçar; sav yazısına değmesin.
-        const Wt = wide ? Math.min(aspect * 1.14, 2.1) : Math.min(aspect * 1.8, 1.7), cx = wide ? aspect - 0.09 - Wt / 2 : 0, hh = 0.16 * T, low = aspect < 0.7 ? -0.76 : -0.86;
+        const Wt = wide ? Math.min(aspect * 1.09, 2.02) : Math.min(aspect * 1.8, 1.7), cx = wide ? aspect - 0.17 - Wt / 2 : 0, hh = 0.16 * T, low = aspect < 0.7 ? -0.76 : -0.86;
         const topY = wide ? null : Math.min(...b.rects.map((r) => r[2])) - 0.17, rh = wide ? Math.min(0.26, 1.4 / n) : Math.min(0.21, (topY - low - hh) / n), Ht = hh + n * rh, yc = wide ? -0.02 : topY - Ht / 2 - (topY - low - Ht) * 0.35; // az satırlı tablo boşluğun ortasına yakın durur
         const cw = clamp(Wt * 0.2, 0.19, 0.3 * T), gap = 0.028 * T, lw = Wt - 2 * cw - 2 * gap, xl = -Wt / 2, xu = xl + lw + gap + cw / 2, xt = xu + cw + gap, yRow = (j) => Ht / 2 - hh - (j + 0.5) * rh;
         const tbl = new THREE.Group(), usG = new THREE.Group(), themG = new THREE.Group(), themCol = mix(C.bg[1], C.text, 0.16), fade = [];
@@ -1141,7 +1152,7 @@ export function promo(spec) {
         // Alt alta diziliş: sütunun yüksekliği içeriğe göre değişir (iki satırlık başlık, saat). Ürün kalan yeri doldurur:
         // kısa sütunda büyür, uzun sütunda küçülür; ikisi birlikte kadrajı üstten alta kaplar.
         if (stacked) {
-          const top = 0.88, low = -0.82, gap = product?.ground ? 0.145 : 0.1, room = top - low - gap - total, size = clamp(room / 2, 0.2, Math.min(0.36, aspect * 0.6)), slack = Math.max(0, room - 2 * size);
+          const top = 0.88, low = BAND ? BAND[0] : -0.82, gap = product?.ground ? 0.145 : 0.1, room = top - low - gap - total, size = clamp(room / 2, 0.2, Math.min(0.36, aspect * 0.6)), slack = Math.max(0, room - 2 * size);
           const sy = top - slack * 0.4 - size;
           b.layout = { ...b.layout, product: { sx: 0, sy, size }, col: { ...b.layout.col, y: sy - size - gap - slack * 0.15 } };
         }
@@ -1390,8 +1401,8 @@ export function promo(spec) {
           const w0 = waitOf(b), one = linesOf(b.title), wide1 = one.length === 1 && Lb.title ? widthOf(one[0], F9(220), Lb.title.size) / Lb.title.maxW : 1, tl = one.length === 1 && wide1 > 1.5 ? balance(one[0], Math.ceil(one[0].length / 2) + 2) : one;
           if (Lb.side) return stack(b, [...(b.kicker ? [{ obj: textPlane(String(b.kicker).toUpperCase(), { font: F9(110), size: 0.056, color: C.accent, align: 'left', letterSpacing: 0.12, ...hud }), size: 0.056, kind: 'plane', gap: 0.7 }] : []), ...wrapTo(b.title, F9(220), 0.26, Lb.side.maxW).map((ln, j, L) => ({ obj: textLetters(ln, { font: F9(260), size: 0.26, color: C.text, align: 'left', letterSpacing: -0.01, ...hud }), size: 0.26, kind: 'letters', gap: j === L.length - 1 ? 0.42 : 0.1 })), ...wrapTo(b.tagline, F7(110), 0.088, Lb.side.maxW).map((ln) => ({ obj: textPlane(ln, { font: F7(120), size: 0.088, color: C.text, align: 'left', ...hud }), size: 0.088, kind: 'plane', gap: 0.4 }))], Lb.side);
           // Birden çok satır: başlık bandına sığacak kadar küçülür, satırlar yukarıdan aşağı dizilir.
-          const sH = tl.length > 1 ? Math.min(Lb.title.size, 0.36 / tl.length) : Lb.title.size;
-          tl.forEach((ln, j) => put(b, textLetters(ln, { font: F9(220), size: sH, color: C.text, align: 'center', letterSpacing: -0.01, ...hud }), Lb.title, Lb.title.y + (tl.length > 1 ? (tl.length - 1 - j) * sH * 1.08 - 0.02 : 0), w0 + 0.1 + j * 0.12, 'letters'));
+          const sH = tl.length > 1 ? Math.min(Lb.title.size, 0.36 / tl.length) : Lb.title.size, up = (tl.length > 1 ? (tl.length - 1) * sH * 1.08 - 0.02 : 0), y0 = Lb.title.y + up - (BAND ? Math.max(0, Lb.title.y + up + sH * 0.78 - BAND[1] + 0.03) : 0);
+          tl.forEach((ln, j) => put(b, textLetters(ln, { font: F9(220), size: sH, color: C.text, align: 'center', letterSpacing: -0.01, ...hud }), Lb.title, y0 - j * sH * 1.08, w0 + 0.1 + j * 0.12, 'letters'));
           wrapText(b.tagline, Math.max(22, Math.round(aspect * 26))).forEach((ln, i) => put(b, textPlane(ln, { font: F7(90), size: Lb.tagline.size, color: C.text, align: 'center', ...hud }), Lb.tagline, Lb.tagline.y - i * Lb.tagline.size * 1.35, w0 + 0.55 + i * 0.1, 'plane'));
           return;
         }

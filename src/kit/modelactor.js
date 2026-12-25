@@ -272,7 +272,10 @@ export async function createModelActor({ model: modelName, url, clips, moods, he
       const quiet = act ? 1 - k : 1; // klipli eylem sürerken baş ve gövde eklemeleri klibe bırakılır
       if (bend) turnAxis(spine, X, bend * 1.2);
       if (hasArms) {
-        const G = act ? null : ARM_ACT[type]?.(u, p.act.env, p);
+        let G = act ? null : ARM_ACT[type]?.(u, p.act.env, p);
+        // Tek kollu eylemde kolu film seçer (p.act.arm: kameraya yakın olan). Tablonun sayıları iki yanda aynıdır: girdi öbür kola taşınır.
+        const one = G && !(G.L && G.R) ? G.L ?? G.R : null;
+        if (one && (p.act.arm === 'L' || p.act.arm === 'R')) G = { [p.act.arm]: one };
         // Konuşurken eller hafifçe eşlik eder (yürürken ve eşya tutarken değil).
         const beat = talk * (1 - w) * (p.act ? 1 - p.act.env : 1), by = 0.5 + 0.5 * Math.sin((p.time ?? 0) * 3.1);
         for (const s of ['L', 'R']) {

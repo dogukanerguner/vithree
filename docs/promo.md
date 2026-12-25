@@ -293,7 +293,8 @@ npx vithree render launch
 ```
 
 In this repository: `npm run new launch -- --template website-launch --from http://localhost:3000`. **The text it pulls
-from your page is a starting point.** Web copy is longer than video copy: open `films/launch.json`, shorten the titles,
+from your page is a starting point.** The headline comes from the `h1`, the tagline from the meta description, the features
+from the `h2`/`h3` sections and the call to action from the closing heading and the main button; no sentence is used twice. Web copy is longer than video copy: open `films/launch.json`, shorten the titles,
 check the pictures. `saas-demo`, `app-launch` and `changelog` work the same way and take the capture options below
 (`--click` makes the steps of a `saas-demo`).
 
@@ -568,7 +569,8 @@ TEMPLATES['my-format'] = (spec) => [{ type: 'hero', title: spec.headline }, { ty
 ```
 
 That is why the schema accepts any well-formed `template` name: a misspelt one is not underlined in the editor, but
-compiling the film reports it with the list of known templates.
+compiling the film reports it with the list of known templates. `promo()` also reports a field it does not know, as a JSON
+file does; your own template may read any top-level field it likes.
 
 ## Background patterns
 

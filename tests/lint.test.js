@@ -169,3 +169,11 @@ test('ekleme: aralık yenilenir, öteki kareler ve ses bit bit aynı kalır', ()
     writeFileSync(at('old.mp4'), 'x'); assert.equal(readSidecar(at('old.mp4')), null); assert.ok(existsSync(at('old.mp4')));
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('yanık payı: aygıt ekranının pikselleri sayılmaz, ekranın dışındaki yanık yine sayılır', () => {
+  const a = image((x) => (x < W / 2 ? 255 : 90)), still = image((x) => (x < W / 2 ? 255 : 30)), screen = image((x) => (x < W / 2 ? 255 : 0));
+  assert.ok(lostDetail(a, still, W, H) > 0.4);
+  assert.equal(lostDetail(a, still, W, H, undefined, screen), 0);
+  const all = image(() => 255);
+  assert.ok(lostDetail(all, all, W, H, undefined, screen) > 0.4);
+});

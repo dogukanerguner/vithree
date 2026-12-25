@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { brandColors, brandOf, capture, newFrom, parseCapture } from '../cli/capture.js';
+import { brandColors, brandOf, capture, fillTemplate, newFrom, parseCapture } from '../cli/capture.js';
 import { serveSite } from './fixtures/site-server.mjs';
 
 // WebP ölçüsü (VP8 kayıplı biçim).
@@ -46,6 +46,18 @@ test('new --from: şablon sayfayla dolar, uydurma sayı yazmaz', async () => {
   assert.ok(existsSync(f));
   assert.deepEqual([spec.template, spec.format, spec.headline, spec.product.kind, spec.features.length, 'stat' in spec], ['website-launch', 'reel', 'Invoices that chase themselves.', 'browser', 3, false]);
   assert.ok(existsSync(file(spec.product.screens[0].image)));
+  // Aynı cümle iki kez geçmez; çağrı sayfanın kapanış başlığını ve ana düğmesini alır.
+  assert.deepEqual([spec.tagline, spec.cta.title, spec.cta.button], ['Write one line, get a finished invoice.', 'Get paid. Stay friends.', 'Start free']);
+  const said = [spec.headline, spec.tagline, spec.cta.title, spec.cta.button, ...spec.features.flatMap((x) => [x.title, x.body])];
+  assert.equal(new Set(said).size, said.length);
+  assert.ok(said.every((t) => t && t.length <= 60), said.join(' | '));
+});
+
+test('sayfa az şey söylüyorsa: tekrar yerine marka adıyla kısa çağrı', () => {
+  const cap = (o) => [{ device: 'desktop', view: { image: 'a/view.webp' }, page: null, steps: [], info: { title: 'Humm', headline: 'Sound that fits.', description: 'Sound that fits', button: null, sections: [], ...o } }], brand = { name: 'Humm', handle: 'humm.example' };
+  for (const t of ['website-launch', 'saas-demo', 'app-launch']) { const s = fillTemplate(t, cap(), brand); assert.deepEqual([s.headline, 'tagline' in s, s.cta.title, s.cta.button], ['Sound that fits.', false, 'Try Humm today', 'Try it now'], t); }
+  const s = fillTemplate('website-launch', cap({ sections: [{ title: 'Sound that fits.', body: 'Three sizes. Three sizes.', visual: true, region: [0, 0, 1, 0.2] }] }), brand);
+  assert.deepEqual(s.features, [{ title: 'Three sizes.', zoom: [0, 0, 1, 0.2] }]);
 });
 
 test('hatalar: dosya adresi, cevapsız sunucu, klasör dışı çıktı, olmayan öge, uygun olmayan şablon', async () => {
