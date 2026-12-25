@@ -13,10 +13,29 @@ Not sure where to start? The [good first issues](https://github.com/dogukanergun
 ```bash
 npm install
 npm run dev      # studio
-npm test         # seek-accuracy and determinism checks (needs Chrome)
+npm test         # every check (needs Chrome); prints the time of each block and the ten slowest
+npm run test:fast                # without the heavy picture checks
+npm run test:node                # only the files that need no browser
+npm test -- --only forest-friends,denetim   # blocks whose name contains one of these; `npm test -- --list` shows them all
 npm run check-types              # types/ declares every export and every word of the vocabularies
 npm run check-schemas            # docs/*.schema.json match the source and the bundled films
 ```
+
+### What CI runs where
+
+| Job | Runs |
+| --- | --- |
+| linux tests 1/3, 2/3, 3/3 | every block of `npm test`, split into three parts of about equal cost (`--shard 1/3`) |
+| windows tests 1/2, 2/2 | every block of `npm test`, in two parts |
+| linux, macos, windows | types, schemas, the studio's save endpoints, a draft render, the package installed in an empty folder, stills for the pixel comparison |
+| macos, also | `npm run test:fast` (everything except the blocks marked `heavy`), a render on Metal with frames through stdin |
+| windows, also | `cmd.exe`, PowerShell 5.1, Git Bash, Edge instead of Chrome, no processes or temp files left behind |
+
+CI has no GPU, so it uses `VITHREE_GL=software`. Under software GL `amber-light`, `orbital-dawn`, `open-water` and `forest-friends`
+get a smaller version of their check (one mount, smaller frames); run `npm test` on a machine with a GPU for the full one.
+
+A new check goes into a `block('name', cost, async () => { … })` in `tests/run.js`. `cost` is about how many seconds it takes in CI and
+only balances the parts. Add `{ heavy: true }` if it mounts whole films. A new `tests/*.test.js` that uses `node:test` is found by itself.
 
 ## Ground rules
 

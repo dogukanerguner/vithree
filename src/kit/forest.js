@@ -1100,9 +1100,9 @@ export function createForest({
     return s;
   };
   const sky = mkSky(1), envSky = mkSky(0), envScene = new THREE.Scene();
-  envScene.add(envSky); scene.add(sky);
+  envScene.add(envSky); scene.add(sky); sky.renderOrder = 1;                 // opak nesnelerin sonunda: pahalı gölgelendiricisi yalnız açıkta kalan piksellerde çalışır
   const cubeCam = new THREE.CubeCamera(1, 50000, cubeRT), pmrem = renderer ? new THREE.PMREMGenerator(renderer) : null;
-  let envRT = null;
+  let envRT = null, skyWas = '';
   const sun = new THREE.DirectionalLight('#ffffff', 3), hemi = new THREE.HemisphereLight('#a8c0e8', '#2a2a1c', 0.3);
   sun.castShadow = true; sun.shadow.mapSize.set(SHD.size, SHD.size); sun.shadow.radius = 2.2;
   scene.add(sun, sun.target, hemi);
@@ -1158,6 +1158,34 @@ export function createForest({
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); g.attributes.aInst.setUsage(THREE.DynamicDrawUsage);
     scene.add(m); meshes.push([m, plantMat, plantDepth]);
     return m;
+  };
+
+  // Bir örnek ağının gölge eşi: gölge geçişi yalnız ışığın kutusuna, asıl geçişler yalnız kameranın görüş hacmine giren örnekleri çizsin diye
+  // ayrıdır. Örnek sayısı gölge geçişinin dışında sıfırdır, yani başka hiçbir geçişte görünmez.
+  const caster = (m) => {
+    const g = new THREE.BufferGeometry(); for (const k in m.geometry.attributes) if (k !== 'aInst') g.setAttribute(k, m.geometry.attributes[k]); g.setIndex(m.geometry.index);
+    const c = instanced(g, m.instanceMatrix.count); m.castShadow = false; c.userData.shown = 0;
+    c.onBeforeShadow = () => { c.count = c.userData.shown; }; c.onAfterShadow = () => { c.count = 0; };
+    return c;
+  };
+  // Yerinden kıpırdamayan bitkiler (uzak ağaçlar, serpinti): örnekler dünyaya çakılı gözlere bölünür, her karede yalnız görünen gözlerdekiler
+  // ağa kopyalanır. Kurulumdaki sıra korunur: çok uzakta derinlik değerleri eşitlenir ve son çizilen kazanır, sıra değişirse pikseller de değişir.
+  const statics = [];
+  const planted = (geo, M4, T4, size, opts) => {
+    const n = M4.length / 16, m = instanced(geo, Math.max(1, n), opts), c = opts.cast ? caster(m) : null;
+    m.instanceMatrix.setUsage(THREE.StaticDrawUsage); geo.attributes.aInst.setUsage(THREE.StaticDrawUsage); c?.instanceMatrix.setUsage(THREE.StaticDrawUsage); c?.geometry.attributes.aInst.setUsage(THREE.StaticDrawUsage);
+    if (geo.boundingBox === null) geo.computeBoundingBox();
+    const bb = geo.boundingBox, rx = Math.hypot(Math.max(-bb.min.x, bb.max.x), Math.max(-bb.min.z, bb.max.z)), ids = new Map(), boxes = [], cell = new Uint16Array(n), all = new THREE.Box3(), v = new THREE.Vector3();
+    for (let i = 0; i < n; i++) {
+      const o = i * 16, x = M4[o + 12], y = M4[o + 13], z = M4[o + 14], r = rx * Math.hypot(M4[o], M4[o + 2]) + 2, sy = M4[o + 5], key = `${Math.floor(x / size)},${Math.floor(z / size)}`;
+      if (!ids.has(key)) { ids.set(key, boxes.length); boxes.push(new THREE.Box3()); }
+      const b = boxes[(cell[i] = ids.get(key))]; b.expandByPoint(v.set(x - r, y + bb.min.y * sy - 2, z - r)); b.expandByPoint(v.set(x + r, y + bb.max.y * sy + 2, z + r));
+    }
+    for (const b of boxes) all.union(b);
+    m.boundingBox = all;
+    const st = { m, c, n, M4: Float32Array.from(M4), T4: Float32Array.from(T4), cell, spheres: boxes.map((b) => b.getBoundingSphere(new THREE.Sphere())), see: new Uint8Array(boxes.length), dirty: true };
+    statics.push(st);
+    return st;
   };
 
   // ── Arazi ──
@@ -1217,7 +1245,23 @@ export function createForest({
   const terrain = new THREE.Mesh(terrainGeo, terrainMat);
   terrain.receiveShadow = terrain.castShadow = true; terrain.frustumCulled = false; terrain.userData.noOutline = true;
   const depthOnly = new THREE.MeshBasicMaterial({ colorWrite: false });
-  scene.add(terrain); meshes.push([terrain, terrainMat, depthOnly]);
+  scene.add(terrain);
+  // Çizilen, arazinin karolarıdır: köşe verisi ortaktır, her karonun kendi dizini ve sınır küresi vardır; görüş hacmine girmeyen karo hiçbir geçişte
+  // çizilmez. Ana ağ (forest.terrain) malzemenin, gölge ayarının ve bütün geometrinin sahibi olarak kalır ama kendisi çizilmez.
+  const terrainTiles = [];
+  {
+    const T = Math.max(1, Math.round(N / 54)), pos = terrainGeo.attributes.position.array, all = terrainGeo.index.array, cut = (t) => Math.round((t * N) / T);
+    for (let tj = 0; tj < T; tj++) for (let ti = 0; ti < T; ti++) {
+      const i0 = cut(ti), i1 = cut(ti + 1), j0 = cut(tj), j1 = cut(tj + 1), idx = new Uint32Array((i1 - i0) * (j1 - j0) * 6), g = new THREE.BufferGeometry(), box = new THREE.Box3(), v = new THREE.Vector3();
+      for (let j = j0, n = 0; j < j1; j++, n += (i1 - i0) * 6) idx.set(all.subarray((j * N + i0) * 6, (j * N + i1) * 6), n);
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) box.expandByPoint(v.fromArray(pos, (j * M + i) * 3));
+      for (const k in terrainGeo.attributes) g.setAttribute(k, terrainGeo.attributes[k]);
+      g.setIndex(new THREE.BufferAttribute(idx, 1)); g.boundingBox = box; g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+      const m = new THREE.Mesh(g, terrainMat); m.receiveShadow = m.castShadow = true; m.userData.noOutline = true;
+      terrain.add(m); terrainTiles.push(m); meshes.push([m, terrainMat, depthOnly]);
+    }
+  }
+  terrainGeo.setDrawRange(0, 0);
 
   // Yükseklik + örtü dokusu: su derinliği ve yansımadaki kıyı çizgisi buradan okunur.
   const hData = new Uint16Array(M * M * 2);
@@ -1288,14 +1332,15 @@ ${seasonal ? WATER_SEASON : ''}${H.at(['water'], 'color', 'col', seasonal ? 'fSn
   }
   const caps = [600, 1e9];
   const tree = [0, 1].map((sp) => [instanced(GEO[sp][0], Math.min(caps[0], bySpecies[sp])), instanced(GEO[sp][1], Math.min(caps[1], bySpecies[sp])), instanced(GEO[sp][2], Math.max(1, bySpecies[sp]))]);
+  const treeCast = tree.map((row) => row.map(caster));
+  // Ağacın orta noktasından en uzak köşesine uzaklık (boy çarpanı 1 iken): görünürlük küresi bütün düzeyleri, her dönüşte sarar.
+  const REACH = GEO.map((lods, sp) => Math.max(...lods.map((g) => { const p = g.attributes.position; let r = 0; for (let i = 0; i < p.count; i++) r = Math.max(r, Math.hypot(p.getX(i), p.getZ(i), Math.max(Math.abs(p.getY(i) * 0.92 - TH[sp] / 2), Math.abs(p.getY(i) * 1.12 - TH[sp] / 2)))); return r; })));
   // Dış halka: hiç değişmez. Gölge düşürür (sırt çizgisindeki ağaçlar havadan çekimde huzmeleri tarar), gölge almaz.
-  const farTrees = [0, 1].map((sp) => instanced(GEO[sp][3], Math.max(1, bySpeciesFar[sp]), { cast: true, receive: false }));
-  for (let i = ND, n = [0, 0]; i < NT; i++) {
-    const sp = D[i * 8 + 5], m = farTrees[sp], k = n[sp]++;
-    m.instanceMatrix.array.set(mats.subarray(i * 16, i * 16 + 16), k * 16); m.geometry.attributes.aInst.array.set([tints[i * 3], tints[i * 3 + 1], tints[i * 3 + 2], 1], k * 4);
-    m.count = n[sp];
-  }
-  for (const m of farTrees) { m.instanceMatrix.setUsage(THREE.StaticDrawUsage); m.geometry.attributes.aInst.setUsage(THREE.StaticDrawUsage); }
+  const farTrees = [0, 1].map((sp) => {
+    const M4 = new Float32Array(bySpeciesFar[sp] * 16), T4 = new Float32Array(bySpeciesFar[sp] * 4);
+    for (let i = ND, k = 0; i < NT; i++) if (D[i * 8 + 5] === sp) { for (let q = 0; q < 16; q++) M4[k * 16 + q] = mats[i * 16 + q]; for (let q = 0; q < 3; q++) T4[k * 4 + q] = tints[i * 3 + q]; T4[k * 4 + 3] = 1; k++; }
+    return planted(GEO[sp][3], M4, T4, 220, { cast: true, receive: false });
+  });
 
   // ── Serpinti: çayırda ve orman kenarında çalılar, çayırda ve dere boyunda kaya öbekleri. Bir kez yerleştirilir, hiç değişmez;
   //    havadan bakınca çayırı ölçeklendirir ve ormanla çayır arasındaki geçişi yumuşatır. Elle açılan açıklıklara (kamera yolları) konmaz. ──
@@ -1319,9 +1364,7 @@ ${seasonal ? WATER_SEASON : ''}${H.at(['water'], 'color', 'col', seasonal ? 'fSn
         const lum = 0.7 + 0.5 * ihash(i, j, st.s + 6), warm = ihash(i, j, st.s + 7);
         T4.push(lum * (0.85 + 0.4 * warm), lum, lum * (0.95 - 0.35 * warm), 1);
       }
-      const m = instanced(st.geo, Math.max(1, M4.length / 16), { cast: st.cast });
-      m.instanceMatrix.array.set(M4); m.geometry.attributes.aInst.array.set(T4); m.count = M4.length / 16; scattered.push(m);
-      m.instanceMatrix.setUsage(THREE.StaticDrawUsage); m.geometry.attributes.aInst.setUsage(THREE.StaticDrawUsage);
+      scattered.push(planted(st.geo, M4, T4, 90, { cast: st.cast }));
     }
   }
 
@@ -1335,10 +1378,14 @@ ${seasonal ? WATER_SEASON : ''}${H.at(['water'], 'color', 'col', seasonal ? 'fSn
   ] : [];
   // Ot ayarı: ormanın tamamı için bir çarpan, açıklık başına ayrı çarpan, eşya için temizlenmiş yerler (kenarı yumuşak).
   const meadows = clearings.map((c) => ({ e: asClearing(c), g: (Array.isArray(c) ? c[5] : c)?.grass })).filter((m) => m.g), spots = [], G0 = { height: 1, density: 1, ...grass }, tuned = meadows.length > 0 || G0.height !== 1 || G0.density !== 1;
+  // Temizlenen yerler 6 metrelik gözlere dizilir: bir noktaya yalnız onu etkileyebilecek yerler (ekleniş sırasıyla) sorulur.
+  const SPOT = 6, spotGrid = new Map(), NONE = [], spotKey = (a, b) => a * 65536 + b;
+  const near = (x, z) => (spots.length ? spotGrid.get(spotKey(Math.floor(x / SPOT), Math.floor(z / SPOT))) ?? NONE : NONE);
+  const addSpot = (x, z, r) => { const s = [x, z, r], R = r * 1.35 + 0.25; spots.push(s); for (let i = Math.floor((x - R) / SPOT); i <= Math.floor((x + R) / SPOT); i++) for (let j = Math.floor((z - R) / SPOT); j <= Math.floor((z + R) / SPOT); j++) { const k = spotKey(i, j), l = spotGrid.get(k); if (l) l.push(s); else spotGrid.set(k, [s]); } };
   const grassAt = (x, z) => {
     let h = G0.height, d = G0.density;
     for (const { e, g } of meadows) { const k = sstep(1.12, 0.9, clearingDistance(x, z, e)); h *= lerp(1, g.height ?? 1, k); d *= lerp(1, g.density ?? 1, k); }
-    for (const [sx, sz, r] of spots) { const k = sstep(r, r * 1.35 + 0.25, Math.hypot(x - sx, z - sz)); h *= k; d *= k; }
+    for (const [sx, sz, r] of near(x, z)) { const k = sstep(r, r * 1.35 + 0.25, Math.hypot(x - sx, z - sz)); h *= k; d *= k; }
     return { height: h, density: d };
   };
 
@@ -1451,18 +1498,38 @@ ${seasonal ? WATER_SEASON : ''}${H.at(['water'], 'color', 'col', seasonal ? 'fSn
   scene.add(rays);
 
   // Eşya için yer aç: r yarıçapında ot, eğrelti, kaya, çalı ve gövdesi içeride kalan ağaç kalmaz. Kurulumda çağrılır (update'te değil: kare saf kalmalı).
-  let gone = null;
+  let gone = null, spotGen = 0;
   function clear(x, z, r) {
-    spots.push([x, z, r]); gone ??= new Uint8Array(NT);
-    for (let i = 0; i < NT; i++) if (Math.hypot(D[i * 8] - x, D[i * 8 + 2] - z) < r + 0.4) gone[i] = 1;
-    for (const m of [...farTrees, ...scattered]) { const a = m.instanceMatrix.array; for (let k = 0; k < m.count; k++) if (Math.hypot(a[k * 16 + 12] - x, a[k * 16 + 14] - z) < r + 0.5 * Math.hypot(a[k * 16], a[k * 16 + 2])) { a.fill(0, k * 16, k * 16 + 11); m.instanceMatrix.needsUpdate = true; } }
+    addSpot(x, z, r); gone ??= new Uint8Array(NT); spotGen++;
+    for (let i = 0; i < NT; i++) if (Math.abs(D[i * 8] - x) < r + 0.5 && Math.hypot(D[i * 8] - x, D[i * 8 + 2] - z) < r + 0.4) gone[i] = 1;
+    for (const st of statics) { const a = st.M4; for (let k = 0; k < st.n; k++) if (Math.abs(a[k * 16 + 12] - x) < r + 4 * Math.abs(a[k * 16 + 5]) + 1 && Math.hypot(a[k * 16 + 12] - x, a[k * 16 + 14] - z) < r + 0.5 * Math.hypot(a[k * 16], a[k * 16 + 2])) { a.fill(0, k * 16, k * 16 + 11); st.dirty = true; } }
   }
   const normalAt = (x, z, out = new THREE.Vector3()) => out.set(heightAt(x - 0.5, z) - heightAt(x + 0.5, z), 1, heightAt(x, z - 0.5) - heightAt(x, z + 0.5)).normalize();
 
   // ── Her kare ──
   const frustum = new THREE.Frustum(), pv = new THREE.Matrix4(), sph = new THREE.Sphere(), right = new THREE.Vector3(), upL = new THREE.Vector3(), foc = new THREE.Vector3(), camPos = new THREE.Vector3();
-  const lists = [0, 1].map(() => [[], [], []]);
-  const put = (m, n, i, fade) => { m.instanceMatrix.array.set(mats.subarray(i * 16, i * 16 + 16), n * 16); const a = m.geometry.attributes.aInst.array, k = n * 4; a[k] = tints[i * 3]; a[k + 1] = tints[i * 3 + 1]; a[k + 2] = tints[i * 3 + 2]; a[k + 3] = fade; };
+  // Kare başına çalışan her şey önceden ayrılmış dizilerde yürür. id: ağaç, dist: uzaklık, fade: geçiş, see: 1 kamera · 2 gölge; order: çizim sırası.
+  const lists = bySpecies.map((c) => [0, 1, 2].map(() => ({ n: 0, id: new Int32Array(c), dist: new Float64Array(c), fade: new Float64Array(c), see: new Uint8Array(c), order: new Uint32Array(c) })));
+  const put = (m, n, i, fade) => { const A = m.instanceMatrix.array, a = m.geometry.attributes.aInst.array, o = n * 16, p = i * 16, k = n * 4; for (let q = 0; q < 16; q++) A[o + q] = mats[p + q]; a[k] = tints[i * 3]; a[k + 1] = tints[i * 3 + 1]; a[k + 2] = tints[i * 3 + 2]; a[k + 3] = fade; };
+  // GPU'ya yalnız dolu bölüm yüklenir.
+  const upload = (a, n) => { a.clearUpdateRanges(); a.addUpdateRange(0, Math.max(1, n) * a.itemSize); a.needsUpdate = true; };
+  const uploadMesh = (m, n) => { upload(m.instanceMatrix, n); upload(m.geometry.attributes.aInst, n); };
+  const add = (l, i, d, fade, see) => { const k = l.n++; l.id[k] = i; l.dist[k] = d; l.fade[k] = fade; l.see[k] = see; };
+  // Orman altının hücreleri dünyaya çakılıdır: yeri, yüksekliği, örtüsü ve rastgele sayıları kareden kareye değişmez. Kameranın çevresindeki
+  // hücreler halka biçiminde sarılan bir tabloda durur; tablo yalnız saf işlevlerin sonucunu saklar, kareler yine birbirinden bağımsızdır.
+  const CELL = 13;
+  for (const ly of layers) { const W = Math.ceil((2 * ly.radius) / ly.cell) + 4; ly.W = W; ly.tagI = new Int32Array(W * W).fill(-2147483648); ly.tagJ = new Int32Array(W * W); ly.tab = new Float64Array(W * W * CELL); ly.gGen = new Int32Array(W * W).fill(-1); ly.gH = new Float64Array(W * W); ly.gD = new Float64Array(W * W); }
+  const cellAt = (ly, i, j) => {
+    const W = ly.W, c = (((i % W) + W) % W) * W + (((j % W) + W) % W);
+    if (ly.tagI[c] === i && ly.tagJ[c] === j) return c;
+    ly.tagI[c] = i; ly.tagJ[c] = j; ly.gGen[c] = -1;
+    const t = ly.tab, o = c * CELL, { cell, s, size } = ly, x = (i + ihash(i, j, s + 1)) * cell, z = (j + ihash(i, j, s + 2)) * cell, y = heightAt(x, z), on = !(ihash(i, j, s + 3) > ly.prob(coverAt(x, z), y));
+    t[o] = x; t[o + 1] = z; t[o + 2] = y; t[o + 3] = on ? 1 : 0; if (!on) return c;
+    const u = ihash(i, j, s + 4), v = ihash(i, j, s + 5), a = v * TAU, lum = 0.75 + 0.5 * ihash(i, j, s + 6), warm = ihash(i, j, s + 7);
+    t[o + 4] = lerp(size[0], size[1], u * u); t[o + 5] = Math.cos(a); t[o + 6] = Math.sin(a); t[o + 7] = ly.rock ? 1 : 0.8 + 0.5 * v;
+    t[o + 8] = lum * (0.9 + 0.35 * warm); t[o + 9] = lum; t[o + 10] = lum * (1 - 0.3 * warm); t[o + 11] = ihash(i, j, s + 8); t[o + 12] = ihash(i, j, s + 9);
+    return c;
+  };
   let prepass = false, autoShadow = true;
   scene.onAfterRender = () => { if (!prepass && renderer) renderer.shadowMap.autoUpdate = autoShadow; };
 
@@ -1472,6 +1539,7 @@ ${seasonal ? WATER_SEASON : ''}${H.at(['water'], 'color', 'col', seasonal ? 'fSn
     else if (opts.season != null || SEASON_KEYS.some((k) => opts[k] != null)) throw new Error('Forest: this forest was built without seasons; pass season (or snow, leaves, …) to createForest first');
     const { sun: s = sunOpt ?? light?.sun ?? sun0, sunColor: sunTint = sunColor0, sky: skyOpt = {}, fog = {}, rays: rayOpt = {}, shadow = {}, wind = wind0, motes: moteGain = W?.motes ?? 1 } = opts;
     const F = light ? { ...FOGB, ...light.fog, ...fog0, ...fog } : { ...FOGD, ...fog }, RY = { ...RAYD, ...rayOpt }, SH = { ...SHD, ...shadow }, SKY = { ...SKYD, ...skyOpt };
+    for (const t of terrainTiles) { t.castShadow = terrain.castShadow; t.receiveShadow = terrain.receiveShadow; }
     camera.updateMatrixWorld(); camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
     camPos.setFromMatrixPosition(camera.matrixWorld);
     const cx = camPos.x, cy = camPos.y, cz = camPos.z;
@@ -1505,59 +1573,89 @@ ${seasonal ? WATER_SEASON : ''}${H.at(['water'], 'color', 'col', seasonal ? 'fSn
     // Ağaçlar: uzaklığa göre düzey; geçiş bandında iki düzey birden (tamamlayan noktalı desenle).
     frustum.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const [a0, a1, b0, b1] = lod, am = (a0 + a1) / 2, bm = (b0 + b1) / 2, castR = span * 0.62;
-    for (const sp of lists) for (const l of sp) l.length = 0;
+    const half = span / 2, sunNear = SH.reach ?? span * 2, fr = foc.dot(right), fu = foc.dot(upL), fs = foc.dot(sunDir);
+    const inLight = (p, r) => { const lx = p.dot(right) - fr, ly = p.dot(upL) - fu, lz = p.dot(sunDir) - fs; return Math.abs(lx) < half + r && Math.abs(ly) < half + r && lz < sunNear + r && lz > -span * 2 - r; };
+    // three.js aynı malzemeli ağları sınır kürelerinin uzaklığına göre dizer ve örnekli ağın küresini ilk çizimde bir kez hesaplar. Küre, yakındaki
+    // bütün ağaçlardan (elenenler dahil) hesaplanır: eleme çizim sırasını, dolayısıyla uzakta eşit derinlikli pikselleri değiştirmesin.
+    const first = tree[0][0].boundingSphere === null;
+    for (const sp of lists) for (const l of sp) l.n = 0;
     for (let i = 0; i < ND; i++) {
       if (gone !== null && gone[i]) continue;
-      const o = i * 8, x = D[o], y = D[o + 1], z = D[o + 2], sc = D[o + 3], sp = D[o + 5], h = TH[sp] * sc, d = Math.hypot(x - cx, y + h * 0.5 - cy, z - cz);
-      if (d > castR) { sph.center.set(x, y + h * 0.5, z); sph.radius = h * 0.75; if (!frustum.intersectsSphere(sph)) continue; }
+      const o = i * 8, x = D[o], y = D[o + 1], z = D[o + 2], sc = D[o + 3], sp = D[o + 5], h = TH[sp] * sc, my = y + h * 0.5, d = Math.hypot(x - cx, my - cy, z - cz), out = REACH[sp] * sc + 2;
+      // Uzak ağaç yalnız görüş hacmindeyse vardır; yakındaki her zaman vardır (gölgesi kadraja düşebilir). Hangi geçişte çizileceğini payı geniş tutulmuş bir küre belirler.
+      sph.center.set(x, my, z);
+      let see = 0;
+      if (d > castR) { sph.radius = h * 0.75; if (!frustum.intersectsSphere(sph)) continue; see = 1; } else { sph.radius = out; if (frustum.intersectsSphere(sph)) see = 1; }
+      if (inLight(sph.center, out)) see |= 2;
+      if (see === 0 && !first) continue;
       const L = lists[sp];
       // Geçiş bandının ilk yarısında uzak düzey belirir, ikinci yarısında yakın düzey söner: arada delik açılmaz.
-      if (d < a1) L[0].push(i, d, d < am ? 1 : (a1 - d) / (a1 - am));
-      if (d >= a0 && d < b1) L[1].push(i, d, d < am ? -Math.max(0.001, (d - a0) / (am - a0)) : d < bm ? 1 : (b1 - d) / (b1 - bm));
-      if (d >= b0) L[2].push(i, d, d < bm ? -Math.max(0.001, (d - b0) / (bm - b0)) : 1);
+      if (d < a1) add(L[0], i, d, d < am ? 1 : (a1 - d) / (a1 - am), see);
+      if (d >= a0 && d < b1) add(L[1], i, d, d < am ? -Math.max(0.001, (d - a0) / (am - a0)) : d < bm ? 1 : (b1 - d) / (b1 - bm), see);
+      if (d >= b0) add(L[2], i, d, d < bm ? -Math.max(0.001, (d - b0) / (bm - b0)) : 1, see);
+    }
+    for (const st of statics) {
+      const { m, c, n: N0, M4, T4, cell, spheres, see } = st; let same = !st.dirty;
+      for (let k = 0; k < spheres.length; k++) { const q = (frustum.intersectsSphere(spheres[k]) ? 1 : 0) | (c && inLight(spheres[k].center, spheres[k].radius) ? 2 : 0); if (q !== see[k]) { see[k] = q; same = false; } }
+      if (same) continue;
+      if (m.boundingSphere === null) { m.instanceMatrix.array.set(M4); m.count = N0; m.computeBoundingSphere(); }                     // çizim sırası: aşağıya bakın
+      st.dirty = false;
+      for (const [mesh, bit] of [[m, 1], [c, 2]]) {
+        if (!mesh) continue;
+        const A = mesh.instanceMatrix.array, T = mesh.geometry.attributes.aInst.array; let n = 0;
+        for (let i = 0; i < N0; i++) { if (!(see[cell[i]] & bit)) continue; const o = n * 16, p = i * 16; for (let q = 0; q < 16; q++) A[o + q] = M4[p + q]; for (let q = 0; q < 4; q++) T[n * 4 + q] = T4[i * 4 + q]; n++; }
+        if (bit === 2) mesh.userData.shown = n; else mesh.count = n;
+        uploadMesh(mesh, n);
+      }
     }
     for (let sp = 0; sp < 2; sp++) for (let l = 0; l < 3; l++) {
-      const L = lists[sp][l], m = tree[sp][l], cap = m.instanceMatrix.count;
-      let order = null;
-      if (l < 2) { order = Array.from({ length: L.length / 3 }, (_, k) => k); order.sort((p, q) => L[p * 3 + 1] - L[q * 3 + 1] || p - q); }     // önden arkaya: erken derinlik reddi
-      const n = Math.min(cap, L.length / 3);
-      for (let k = 0; k < n; k++) { const e = (order ? order[k] : k) * 3; put(m, k, L[e], L[e + 2]); }
-      m.count = n; m.instanceMatrix.needsUpdate = true; m.geometry.attributes.aInst.needsUpdate = true;
+      const L = lists[sp][l], m = tree[sp][l], c = treeCast[sp][l], cap = m.instanceMatrix.count, order = L.order.subarray(0, L.n), dist = L.dist;
+      for (let k = 0; k < L.n; k++) order[k] = k;
+      if (l < 2) order.sort((p, q) => dist[p] - dist[q] || p - q);                                             // önden arkaya: erken derinlik reddi
+      let n = 0, nc = 0;
+      if (first) { for (let k = 0; k < Math.min(cap, L.n); k++) put(m, k, L.id[order[k]], 1); m.count = Math.min(cap, L.n); m.computeBoundingSphere(); }
+      for (let k = 0; k < Math.min(cap, L.n); k++) { const e = order[k]; if (L.see[e] & 1) put(m, n++, L.id[e], L.fade[e]); if (L.see[e] & 2) put(c, nc++, L.id[e], L.fade[e]); }
+      m.count = n; c.userData.shown = nc; c.count = 0; uploadMesh(m, n); uploadMesh(c, nc);
     }
 
     // Orman altı
     for (const ly of layers) {
-      const { mesh: m, cell, radius: R } = ly, A = m.instanceMatrix.array, T = m.geometry.attributes.aInst.array, cap = m.instanceMatrix.count;
+      const { mesh: m, cell, radius: R, tab: C } = ly, A = m.instanceMatrix.array, T = m.geometry.attributes.aInst.array, cap = m.instanceMatrix.count, blade = !ly.rock && !ly.litter, fern = ly.radius === 58;
       const i0 = Math.floor((cx - R) / cell), i1 = Math.ceil((cx + R) / cell), j0 = Math.floor((cz - R) / cell), j1 = Math.ceil((cz + R) / cell);
       let n = 0;
       for (let j = j0; j <= j1 && n < cap; j++) for (let i = i0; i <= i1 && n < cap; i++) {
-        const x = (i + ihash(i, j, ly.s + 1)) * cell, z = (j + ihash(i, j, ly.s + 2)) * cell, d = Math.hypot(x - cx, z - cz);
+        const cc = cellAt(ly, i, j), o = cc * CELL;
+        if (C[o + 3] === 0) continue;
+        const x = C[o], z = C[o + 1], d = Math.hypot(x - cx, z - cz);
         if (d > R || (ly.inner && d < ly.inner[0])) continue;
-        const y = heightAt(x, z), near = ly.rock ? 1 : sstep(0.3, 1.0, Math.hypot(d, cy - y - 0.3));   // merceğe değecek kadar yakın olanlar küçülür
+        const y = C[o + 2], near = ly.rock ? 1 : sstep(0.3, 1.0, Math.hypot(d, cy - y - 0.3));   // merceğe değecek kadar yakın olanlar küçülür
         if (d > ly.keep) { sph.center.set(x, y + 0.4, z); sph.radius = 1.6; if (!frustum.intersectsSphere(sph)) continue; }
-        if (ihash(i, j, ly.s + 3) > ly.prob(coverAt(x, z), y)) continue;
         // Mevsim ve ot ayarı yalnızca boyu değiştirir, tutamı birden silmez: değerler canlandırılınca hiçbir şey zıplamaz.
         let hk = 1, wk = 1;
-        if (tuned || spots.length) { const g = grassAt(x, z), blade = !ly.rock && !ly.litter; wk = blade ? sstep(0, 0.12, g.density - ihash(i, j, ly.s + 8) * 0.999) : spots.length ? (g.density > 0 || G0.density === 0 ? 1 : 0) : 1; if (blade && ly.radius === 58) wk *= Math.min(1, g.height); hk = wk * (blade && ly.radius !== 58 ? g.height : 1); if (hk <= 0.002) continue; }
-        if (seasonal) {
-          const q = ihash(i, j, ly.s + 9);
-          if (ly.litter) { const a = sstep(q * 0.8, q * 0.8 + 0.25, W.autumn * (0.3 + 0.9 * (1 - W.leaves))) * (1 - sstep(0.25 + 0.3 * q, 0.5 + 0.4 * q, W.snow)); wk *= a; hk *= a; if (a < 0.01) continue; }
-          else if (!ly.rock) { const fern = ly.radius === 58, tall = !fern && q > 0.86, bury = fern ? 1 - sstep(0.2 + 0.2 * q, 0.75 + 0.2 * q, W.snow) : 1 - (tall ? 0.3 : 0.9) * sstep(0.15 + 0.25 * q, 0.7 + 0.3 * q, W.snow); hk *= bury * (fern ? 1 - 0.35 * W.dry : 1 - 0.25 * W.dry); if (fern) wk *= Math.sqrt(bury); if (bury < 0.02) continue; }
+        if (tuned || spots.length) {
+          if (ly.gGen[cc] !== spotGen) { const g = grassAt(x, z); ly.gH[cc] = g.height; ly.gD[cc] = g.density; ly.gGen[cc] = spotGen; }
+          const gh = ly.gH[cc], gd = ly.gD[cc];
+          wk = blade ? sstep(0, 0.12, gd - C[o + 11] * 0.999) : spots.length ? (gd > 0 || G0.density === 0 ? 1 : 0) : 1; if (blade && fern) wk *= Math.min(1, gh); hk = wk * (blade && !fern ? gh : 1); if (hk <= 0.002) continue;
         }
-        const u = ihash(i, j, ly.s + 4), v = ihash(i, j, ly.s + 5), sz = wk * lerp(ly.size[0], ly.size[1], u * u) * sstep(R, R * 0.68, d) * near * (ly.inner ? sstep(ly.inner[0], ly.inner[1], d) : 1), a = v * TAU, c = Math.cos(a) * sz, sn = Math.sin(a) * sz, k = n * 16;
-        A[k] = c; A[k + 1] = 0; A[k + 2] = -sn; A[k + 3] = 0; A[k + 4] = 0; A[k + 5] = sz * (ly.rock ? 1 : 0.8 + 0.5 * v) * (wk > 0 ? hk / wk : 1); A[k + 6] = 0; A[k + 7] = 0; A[k + 8] = sn; A[k + 9] = 0; A[k + 10] = c; A[k + 11] = 0; A[k + 12] = x; A[k + 13] = y - (ly.rock ? 0.25 * sz : 0.02); A[k + 14] = z; A[k + 15] = 1;
-        const lum = 0.75 + 0.5 * ihash(i, j, ly.s + 6), warm = ihash(i, j, ly.s + 7);
-        T[n * 4] = lum * (0.9 + 0.35 * warm); T[n * 4 + 1] = lum; T[n * 4 + 2] = lum * (1 - 0.3 * warm); T[n * 4 + 3] = 1;
+        if (seasonal) {
+          const q = C[o + 12];
+          if (ly.litter) { const a = sstep(q * 0.8, q * 0.8 + 0.25, W.autumn * (0.3 + 0.9 * (1 - W.leaves))) * (1 - sstep(0.25 + 0.3 * q, 0.5 + 0.4 * q, W.snow)); wk *= a; hk *= a; if (a < 0.01) continue; }
+          else if (!ly.rock) { const tall = !fern && q > 0.86, bury = fern ? 1 - sstep(0.2 + 0.2 * q, 0.75 + 0.2 * q, W.snow) : 1 - (tall ? 0.3 : 0.9) * sstep(0.15 + 0.25 * q, 0.7 + 0.3 * q, W.snow); hk *= bury * (fern ? 1 - 0.35 * W.dry : 1 - 0.25 * W.dry); if (fern) wk *= Math.sqrt(bury); if (bury < 0.02) continue; }
+        }
+        const sz = wk * C[o + 4] * sstep(R, R * 0.68, d) * near * (ly.inner ? sstep(ly.inner[0], ly.inner[1], d) : 1), c = C[o + 5] * sz, sn = C[o + 6] * sz, k = n * 16;
+        A[k] = c; A[k + 1] = 0; A[k + 2] = -sn; A[k + 3] = 0; A[k + 4] = 0; A[k + 5] = sz * C[o + 7] * (wk > 0 ? hk / wk : 1); A[k + 6] = 0; A[k + 7] = 0; A[k + 8] = sn; A[k + 9] = 0; A[k + 10] = c; A[k + 11] = 0; A[k + 12] = x; A[k + 13] = y - (ly.rock ? 0.25 * sz : 0.02); A[k + 14] = z; A[k + 15] = 1;
+        T[n * 4] = C[o + 8]; T[n * 4 + 1] = C[o + 9]; T[n * 4 + 2] = C[o + 10]; T[n * 4 + 3] = 1;
         n++;
       }
-      m.count = n; m.instanceMatrix.needsUpdate = true; m.geometry.attributes.aInst.needsUpdate = true;
+      m.count = n; uploadMesh(m, n);
     }
 
     if (!renderer) return;
     const target = renderer.getRenderTarget();
     // Gökyüzü küpü: sisin rengi ve ortam ışığı buradan gelir.
-    cubeCam.position.set(0, 2, 0); cubeCam.update(renderer, envScene);
-    envRT?.dispose(); envRT = pmrem.fromCubemap(cubeRT.texture); scene.environment = envRT.texture;
+    // Yalnız göğü değiştiren bir şey (güneş, hava, bulutlar varsa zaman) değiştiğinde yeniden çizilir: aynı girdiler aynı küpü verir.
+    const skyIs = `${sunDir.x},${sunDir.y},${sunDir.z},${SKY.rayleigh},${SKY.mie},${SKY.mieG},${clouds > 0 ? time : 0}`;
+    if (skyIs !== skyWas) { skyWas = skyIs; cubeCam.position.set(0, 2, 0); cubeCam.update(renderer, envScene); envRT = pmrem.fromCubemap(cubeRT.texture, envRT); scene.environment = envRT.texture; }
 
     // Derinlik ön geçişi (gölge haritası da burada, karede bir kez çizilir).
     const sm = renderer.shadowMap;
@@ -1591,7 +1689,7 @@ ${seasonal ? WATER_SEASON : ''}${H.at(['water'], 'color', 'col', seasonal ? 'fSn
   return {
     scene, layout, uniforms: U, sun, hemi, sunDir, sky, terrain, water, motes, heightAt, coverAt, normalAt, grassAt, clear, seasonal, draft, height, update,
     dispose() {
-      for (const [m] of meshes) m.geometry.dispose();
+      for (const [m] of meshes) m.geometry.dispose(); terrainGeo.dispose();
       for (const m of [plantMat, plantDepth, terrainMat, depthOnly, waterMat, moteMat, volMat, blurMat, rayMat]) m.dispose();
       moteGeo.dispose(); rays.geometry.dispose(); for (const k in tex) tex[k].dispose?.(); for (const t of [...Object.values(tex.aux), ...Object.values(wtex)]) t.dispose(); fsq.dispose(); sky.dispose?.(); envSky.dispose?.();
       for (const t of [cubeRT, depthRT, volA, volB, hTex]) t.dispose();

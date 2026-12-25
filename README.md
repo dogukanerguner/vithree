@@ -348,7 +348,7 @@ from 0 to 1. `createPrecipitation()` adds snow, rain, leaves, petals or pollen a
 `amber-light` is sixteen seconds of product film for a perfume that does not exist: dew on bevelled glass with a rack
 focus, a strip light crossing brushed metal, a drop that lands and stops in mid-crown, and a clean hero frame. No assets
 and no simulation: glass, liquid, droplets and the splash are functions of the frame number. The studio behind it is
-`createLightStage()` with its glass, liquid and metal materials (`npm run render amber-light`, about 16 seconds on an
+`createLightStage()` with its glass, liquid and metal materials (`npm run render amber-light`, about 18 seconds on an
 Apple M-series laptop).
 → [docs/api.md](docs/api.md#light-stage)
 
@@ -460,7 +460,7 @@ composition (three.js)
       │  render(frame)
       ▼
 headless Chrome + GPU ───── N tabs in parallel
-      │  gl.readPixels → raw RGBA over a binary WebSocket (lossless, no base64)
+      │  gl.readPixels → raw RGB over a binary WebSocket (lossless, no base64)
       ▼
 ordered sink (reorders frames, applies back-pressure)
       │  stdin
@@ -471,8 +471,8 @@ ffmpeg → H.264 (bt709) + AAC → mp4
 Audio takes the same road: your `audio(ctx)` builds a WebAudio graph, an `OfflineAudioContext` renders it,
 and the result is both muxed into the mp4 and analysed per frame (level + 32 FFT bands) for the visuals.
 
-On an Apple M5 with 4 tabs, the 40-second 1080p60 short (2,400 frames) renders in about 50 seconds and a 24-second
-1080p30 cartoon (`catch`, 731 frames) in about 11; a half-size draft of the cartoon takes under 7. `--debug` prints
+On an Apple M5, a 24-second 1080p30 cartoon (`catch`, 731 frames) renders in about 10 seconds and a 16-second ad
+(`product-launch`, 479 frames) in about 8, warm-up included; a film in the forest takes 30 to 50. `--debug` prints
 where the time went ([render speed](docs/getting-started.md#render-speed)).
 
 ## CLI

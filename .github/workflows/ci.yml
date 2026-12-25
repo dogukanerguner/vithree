@@ -5,10 +5,29 @@ on:
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+# Neyin nerede çalıştığı: CONTRIBUTING.md, "What CI runs where".
 jobs:
+  # Bütün sınamalar, üç eşit parçada (tests/run.js bölümleri maliyetlerine göre dağıtır; birleşimleri `npm test`tir).
+  test:
+    name: linux tests ${{ matrix.part }}/3
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix: { part: [1, 2, 3] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: command -v ffmpeg || (sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends ffmpeg)
+        timeout-minutes: 6
+      - run: npm ci
+      - run: npm test -- --shard ${{ matrix.part }}/3
+        env: { CHROME_PATH: /usr/bin/google-chrome, VITHREE_GL: software }
+
   linux:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -19,9 +38,7 @@ jobs:
       - run: npm run check-types
       - run: npm run check-schemas
       - run: node tests/studio-server.mjs
-      - run: npm test
-        env: { CHROME_PATH: /usr/bin/google-chrome, VITHREE_GL: software }
-      - run: npm run render catch -- --scale 0.5 --frames 60-119 --out out/px/catch-ci.mp4
+      - run: npm run render catch -- --scale 0.5 --frames 60-89 --out out/px/catch-ci.mp4
         env: { CHROME_PATH: /usr/bin/google-chrome, VITHREE_GL: software }
       - run: node scripts/ci-probe.mjs streams out/px/catch-ci.mp4 video
       - name: Installed as a package, in an empty folder
@@ -31,7 +48,7 @@ jobs:
           mkdir "$RUNNER_TEMP/proj" && cd "$RUNNER_TEMP/proj" && npm init -y > /dev/null
           npm install "$GITHUB_WORKSPACE"/vithree-*.tgz
           npx vithree new hi --json
-          npx vithree render hi --scale 0.25 --frames 30-49
+          npx vithree render hi --scale 0.25 --frames 30-39
           test -s out/hi.mp4
           # Sesli kısa film: tam render (kare aralığı verilince ses eklenmez)
           cp "$GITHUB_WORKSPACE/tests/fixtures/ci-short.json" films/
@@ -64,9 +81,9 @@ jobs:
         if: ${{ !cancelled() }}
       - run: node tests/studio-server.mjs
         if: ${{ !cancelled() }}
-      - run: npm test
+      - run: npm run test:fast
         if: ${{ !cancelled() }}
-      - run: npm run render catch -- --scale 0.5 --frames 60-119 --out out/px/catch-ci.mp4 --debug
+      - run: npm run render catch -- --scale 0.5 --frames 60-89 --out out/px/catch-ci.mp4 --debug
         if: ${{ !cancelled() }}
       - run: node scripts/ci-probe.mjs streams out/px/catch-ci.mp4 video
         if: ${{ !cancelled() }}
@@ -77,7 +94,7 @@ jobs:
           mkdir "$RUNNER_TEMP/proj" && cd "$RUNNER_TEMP/proj" && npm init -y > /dev/null
           npm install "$GITHUB_WORKSPACE"/vithree-*.tgz
           npx vithree new hi --json
-          npx vithree render hi --scale 0.25 --frames 30-49
+          npx vithree render hi --scale 0.25 --frames 30-39
           test -s out/hi.mp4
           cp "$GITHUB_WORKSPACE/tests/fixtures/ci-short.json" films/
           npx vithree render ci-short --scale 0.25 --concurrency 2
@@ -98,6 +115,28 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with: { name: pixels-macos, path: out/px }
+
+  test-windows:
+    name: windows tests ${{ matrix.part }}/2
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix: { part: [1, 2] }
+    env: { VITHREE_GL: software }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - name: ffmpeg
+        timeout-minutes: 10
+        run: |
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { choco install ffmpeg -y --no-progress; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } }
+          ffmpeg -version | Select-Object -First 1
+          Get-ChildItem 'C:\Program Files\Google\Chrome\Application\chrome.exe', 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe' -ErrorAction SilentlyContinue | ForEach-Object { "$($_.FullName) $($_.VersionInfo.ProductVersion)" }
+          git config core.autocrlf
+      - run: npm ci
+      - run: npm test -- --shard ${{ matrix.part }}/2
 
   # Windows: adımlar PowerShell'de (varsayılan kabuk) çalışır; belgelerdeki komut biçimleri burada doğrulanır.
   windows:
@@ -122,11 +161,9 @@ jobs:
         if: ${{ !cancelled() }}
       - run: node tests/studio-server.mjs
         if: ${{ !cancelled() }}
-      - run: npm test
-        if: ${{ !cancelled() }}
       - name: Render (PowerShell, npm run … -- …)
         if: ${{ !cancelled() }}
-        run: npm run render catch -- --scale 0.5 --frames 60-119 --out out/px/catch-ci.mp4 --debug
+        run: npm run render catch -- --scale 0.5 --frames 60-89 --out out/px/catch-ci.mp4 --debug
       - run: node scripts/ci-probe.mjs streams out/px/catch-ci.mp4 video
         if: ${{ !cancelled() }}
       - name: Installed as a package, in an empty folder
@@ -139,7 +176,7 @@ jobs:
           npm init -y | Out-Null; Check
           npm install (Get-Item "$env:GITHUB_WORKSPACE\vithree-*.tgz").FullName; Check
           npx vithree new hi --json; Check
-          npx vithree render hi --scale 0.25 --frames 30-49; Check
+          npx vithree render hi --scale 0.25 --frames 30-39; Check
           if (-not (Get-Item out\hi.mp4).Length) { throw 'out\hi.mp4 is empty' }
           Copy-Item "$env:GITHUB_WORKSPACE\tests\fixtures\ci-short.json" films\
           npx vithree render ci-short --scale 0.25 --concurrency 2; Check

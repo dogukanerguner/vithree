@@ -86,6 +86,8 @@
     "lint": "node cli/vithree.js lint",
     "audio": "node cli/vithree.js audio",
     "test": "node tests/run.js",
+    "test:fast": "node tests/run.js --fast",
+    "test:node": "node tests/run.js --node",
     "check-types": "node scripts/check-types.mjs",
     "check-schemas": "node scripts/check-schemas.mjs"
   },
