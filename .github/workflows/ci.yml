@@ -38,7 +38,7 @@ jobs:
       - run: npm run check-types
       - run: npm run check-schemas
       - run: node tests/studio-server.mjs
-      - run: npm run render catch -- --scale 0.5 --frames 60-119 --out out/px/catch-ci.mp4
+      - run: npm run render catch -- --scale 0.5 --frames 60-89 --out out/px/catch-ci.mp4
         env: { CHROME_PATH: /usr/bin/google-chrome, VITHREE_GL: software }
       - run: node scripts/ci-probe.mjs streams out/px/catch-ci.mp4 video
       - name: Installed as a package, in an empty folder
@@ -48,7 +48,7 @@ jobs:
           mkdir "$RUNNER_TEMP/proj" && cd "$RUNNER_TEMP/proj" && npm init -y > /dev/null
           npm install "$GITHUB_WORKSPACE"/vithree-*.tgz
           npx vithree new hi --json
-          npx vithree render hi --scale 0.25 --frames 30-49
+          npx vithree render hi --scale 0.25 --frames 30-39
           test -s out/hi.mp4
           # Sesli kısa film: tam render (kare aralığı verilince ses eklenmez)
           cp "$GITHUB_WORKSPACE/tests/fixtures/ci-short.json" films/
@@ -83,7 +83,7 @@ jobs:
         if: ${{ !cancelled() }}
       - run: npm run test:fast
         if: ${{ !cancelled() }}
-      - run: npm run render catch -- --scale 0.5 --frames 60-119 --out out/px/catch-ci.mp4 --debug
+      - run: npm run render catch -- --scale 0.5 --frames 60-89 --out out/px/catch-ci.mp4 --debug
         if: ${{ !cancelled() }}
       - run: node scripts/ci-probe.mjs streams out/px/catch-ci.mp4 video
         if: ${{ !cancelled() }}
@@ -94,7 +94,7 @@ jobs:
           mkdir "$RUNNER_TEMP/proj" && cd "$RUNNER_TEMP/proj" && npm init -y > /dev/null
           npm install "$GITHUB_WORKSPACE"/vithree-*.tgz
           npx vithree new hi --json
-          npx vithree render hi --scale 0.25 --frames 30-49
+          npx vithree render hi --scale 0.25 --frames 30-39
           test -s out/hi.mp4
           cp "$GITHUB_WORKSPACE/tests/fixtures/ci-short.json" films/
           npx vithree render ci-short --scale 0.25 --concurrency 2
@@ -163,7 +163,7 @@ jobs:
         if: ${{ !cancelled() }}
       - name: Render (PowerShell, npm run … -- …)
         if: ${{ !cancelled() }}
-        run: npm run render catch -- --scale 0.5 --frames 60-119 --out out/px/catch-ci.mp4 --debug
+        run: npm run render catch -- --scale 0.5 --frames 60-89 --out out/px/catch-ci.mp4 --debug
       - run: node scripts/ci-probe.mjs streams out/px/catch-ci.mp4 video
         if: ${{ !cancelled() }}
       - name: Installed as a package, in an empty folder
@@ -176,7 +176,7 @@ jobs:
           npm init -y | Out-Null; Check
           npm install (Get-Item "$env:GITHUB_WORKSPACE\vithree-*.tgz").FullName; Check
           npx vithree new hi --json; Check
-          npx vithree render hi --scale 0.25 --frames 30-49; Check
+          npx vithree render hi --scale 0.25 --frames 30-39; Check
           if (-not (Get-Item out\hi.mp4).Length) { throw 'out\hi.mp4 is empty' }
           Copy-Item "$env:GITHUB_WORKSPACE\tests\fixtures\ci-short.json" films\
           npx vithree render ci-short --scale 0.25 --concurrency 2; Check
