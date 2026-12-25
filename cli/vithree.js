@@ -78,6 +78,16 @@ class OrderedSink {
 }
 
 /**
+ * Kaç sekme? Bütün sekmeler tek GPU sürecini paylaşır: GPU'nun boğduğu sahnede ikinci sekme yalnız JavaScript'in ve okumanın beklemesini
+ * örter, fazlası yalnız ısınma ve bellek harcar; JavaScript ağırsa sekme arttıkça hız artar. Isınması, kalan işten uzun sürecek sekme hiç açılmaz.
+ * cost: { cpu, gpu } bir karenin süreleri (ms) · frames: çizilecek kare · warmup: ilk sekmenin ısınması (ms). ENCODE: 1080p'de kodlayıcının bir karesi (ms).
+ */
+function tabsFor({ cpu, gpu }, frames, warmup, ENCODE = 8) {
+  const slowest = Math.max(gpu, ENCODE), tabs = Math.min(4, Math.max(2, Math.ceil((cpu + gpu + 12) / slowest)));
+  return frames * (cpu + gpu + 12) < warmup ? 1 : tabs;
+}
+
+/**
  * Tarayıcıyı kapatır. Bu noktada çıktı diske yazılmıştır; Chrome'un sekmeleri kibarca yıkması beklenmez
  * (çizilen kare başına ~40 ms tutuyor: 700 karelik bir filmde yarım dakika). Süreç ağacı doğrudan sonlandırılır,
  * puppeteer'ın kendi son çaresi gibi; geçici profil klasörünü puppeteer süreç çıkışında yine kendisi siler.
@@ -315,7 +325,7 @@ async function main() {
   if (cmd === 'lint' && !pos[1]) { console.error('Usage: vithree lint <composition…> [--json] [--every 1] [--scale 0.5] [--strict]'); process.exit(1); }
   if (opt.splice && !opt.frames) { console.error('Usage: vithree render <composition> --splice [out/f.mp4] --frames a-b   (--changed finds the frames by itself)'); process.exit(1); }
   const scale = parseFloat(opt.scale ?? (cmd === 'lint' ? 0.5 : 1));
-  let sink = null, audioPath = null, onDone = null;
+  let sink = null, audioPath = null;
   const tStart = Date.now();
   const tcpFeed = cmd === 'render' ? ffmpegHasTcp() : null; // sekmeler ısınırken sorulur
 
@@ -327,8 +337,11 @@ async function main() {
   await server.listen();
   const { port } = server.httpServer.address();
 
-  // Kareler WebSocket ile gelir: önce metin başlık ("frame 120" / "audio"), ardından ikili gövde.
-  // Yanıt ("ok") kare sıraya alınınca döner; sekme bir sonraki kareyi ancak o zaman çizer.
+  // Kareler WebSocket ile gelir: önce metin başlık ("frame 120" / "audio"), ardından ikili gövde. Kare numaralarını CLI dağıtır: hazır
+  // olan sekme ("ready") IN_FLIGHT kare alır, gönderdiği her kare sıraya girince bir yenisini. Böylece sekmeler ısındıkça işe katılır,
+  // hızlı olan çok çizer, ffmpeg yetişemezse hepsi bekler.
+  const IN_FLIGHT = 3;
+  let job = null; // { grant(ws), done(stats) }: o an çizilen kare aralığı
   const receiver = new WebSocketServer({ host: '127.0.0.1', port: 0, maxPayload: 1 << 30 });
   await new Promise((r) => receiver.once('listening', r));
   receiver.on('connection', (ws) => {
@@ -336,19 +349,18 @@ async function main() {
     ws.on('message', async (data, isBinary) => {
       if (!isBinary) {
         head = data.toString().split(' ');
-        if (head[0] === 'done') onDone?.(JSON.parse(head.slice(1).join(' ')));
+        if (head[0] === 'done') job?.done(JSON.parse(head.slice(1).join(' ')));
+        else if (head[0] === 'ready') for (let n = 0; n < IN_FLIGHT; n++) job?.grant(ws);
         return;
       }
-      if (head[0] === 'frame') await sink.push(+head[1], data);
-      else {
-        audioPath = resolve(tmpdir(), `vithree-${process.pid}.wav`);
-        writeFileSync(audioPath, data);
-      }
+      if (head[0] === 'frame') { await sink.push(+head[1], data); job?.grant(ws); return; }
+      audioPath = resolve(tmpdir(), `vithree-${process.pid}.wav`);
+      writeFileSync(audioPath, data);
       ws.send('ok');
     });
   });
   const sinkUrl = `ws://127.0.0.1:${receiver.address().port}`;
-  const urlOf = (id, size) => `http://127.0.0.1:${port}/render.html?comp=${id}&scale=${size}&sink=${encodeURIComponent(sinkUrl)}`;
+  const urlOf = (id, size, shared) => `http://127.0.0.1:${port}/render.html?comp=${id}&scale=${size}&sink=${encodeURIComponent(sinkUrl)}${shared ? '&audio=shared' : ''}`;
 
   const browser = await puppeteer.launch({
     executablePath: findChrome(),
@@ -364,11 +376,11 @@ async function main() {
     ],
   });
 
-  const openPage = async ({ id = compId, size = scale } = {}) => {
+  const openPage = async ({ id = compId, size = scale, shared = false } = {}) => { // shared: sesi, onu üretmiş olan açık sekmeden al
     const page = await browser.newPage();
     page.on('pageerror', (e) => console.error('\n[page error]', e.message));
     page.on('console', (m) => ['error', 'warn'].includes(m.type()) && console.error(`\n[browser ${m.type()}]`, m.text()));
-    await page.goto(urlOf(id, size), { waitUntil: 'load' });
+    await page.goto(urlOf(id, size, shared), { waitUntil: 'load' });
     const info = await page.evaluate(() => window.__vithree.ready);
     return { page, info };
   };
@@ -411,7 +423,7 @@ async function main() {
     }
 
     const t0 = Date.now();
-    let concurrency = Math.max(1, parseInt(opt.concurrency ?? 4, 10));
+    let concurrency = Math.max(1, parseInt(opt.concurrency ?? 4, 10)), keep = null; // keep: sesi üretmiş olan küçük sekme
     // Yalnız değişen kısım: --splice (aralık elle verilir) ya da --changed (aralık parmak izinden bulunur). Bkz. splice.js.
     const patchFile = opt.splice ? resolve(project, opt.splice === true ? `out/${compId}.mp4` : opt.splice) : opt.changed ? resolve(project, opt.out ?? `out/${compId}.mp4`) : null;
     let patch = null, prints = null; // patch: { ranges, video, audio: 'new' | 'keep' }
@@ -419,7 +431,7 @@ async function main() {
     if (opt.changed) {
       process.stdout.write('▸ comparing with the last render…');
       const small = [await openPage({ size: FINGERPRINT_SCALE })], I = small[0].info;
-      if (!I.serial) small.push(...await Promise.all(Array.from({ length: concurrency - 1 }, () => openPage({ size: FINGERPRINT_SCALE }))));
+      if (!I.serial) small.push(...await Promise.all(Array.from({ length: concurrency - 1 }, () => openPage({ size: FINGERPRINT_SCALE, shared: true }))));
       const parts = await Promise.all(small.map(({ page }, k) => page.evaluate((a) => window.__vithree.fingerprint(a), { first: 0, last: I.durationInFrames - 1, step: small.length, offset: k })));
       const frames = []; for (const p of parts) for (const [f, h] of p) frames[f] = h;
       prints = { scale, crf: String(opt.crf ?? 19), preset: opt.preset ?? 'medium', loudness: String(opt.loudness ?? -14), audio: await small[0].page.evaluate(() => window.__vithree.audioPrint()), frames };
@@ -430,20 +442,28 @@ async function main() {
         if (!diff.length && sound === 'keep') { console.log(`✔ ${patchFile} is up to date`); return; }
         patch = { ranges: toRanges(diff, Math.round(I.fps / 2)), video: probeVideo(patchFile), audio: sound };
       } else console.log(` ${!old ? 'nothing to compare with' : !alike ? 'made with other settings' : `the length changed (${old.frames.length} → ${frames.length} frames)`}: rendering the whole film`);
-      for (const { page } of small) await page.close();
+      for (const { page } of small.slice(1)) await page.close();
+      if (I.serial) await small[0].page.close(); else keep = small[0].page;
     }
-    process.stdout.write(`▸ ${concurrency} tabs warming up (shader compilation + audio synthesis)…`);
-    // Video klibi kullanan kompozisyonlar (loadClip) yalnızca öndeki sekmede kare çözebilir: tek sekmeyle render edilir.
-    const workers = [await openPage()];
-    if (workers[0].info.serial) concurrency = 1;
-    else workers.push(...await Promise.all(Array.from({ length: concurrency - 1 }, () => openPage())));
+    process.stdout.write('▸ warming up (shader compilation + audio synthesis)…');
     // puppeteer her sekmede DevTools'un Network alanını açar; açıkken Chrome, giden her WebSocket iletisini
     // (yani her kareyi, base64 olarak) DevTools bağlantısından Node'a da yollar. Sayfa yüklendikten sonra bu
     // bildirimler gereksizdir; kapatınca tam boyutta render hızı ölçümlerde 1,6 katına çıktı. _client() puppeteer'ın
     // iç arayüzüdür: bulunamazsa render yine çalışır, yalnızca yavaş yoldan (--debug hangisi olduğunu yazar).
-    const quiet = (await Promise.all(workers.map(({ page }) => Promise.resolve().then(() => page._client().send('Network.disable')).then(() => true, () => false)))).every(Boolean);
+    let quiet = true;
+    const openWorker = async (shared) => {
+      const w = await openPage({ shared });
+      await Promise.resolve().then(() => w.page._client().send('Network.disable')).catch(() => { quiet = false; });
+      return w;
+    };
+    // İlk sekme sesi üretir ve hemen çizmeye başlar; ötekiler o çizerken ısınır, sesi ondan alır ve hazır oldukça katılır.
+    const workers = [await openWorker(!!keep)];
+    await keep?.close();
     const tReady = Date.now();
     const info = workers[0].info;
+    // Bir karenin maliyeti filmin iki yerinde ölçülür; sekme sayısı buna göre seçilir (--concurrency verilmişse o kadar).
+    const range = opt.frames && !patch ? String(opt.frames).split('-').map(Number) : [0, info.durationInFrames - 1];
+    const cost = await workers[0].page.evaluate((f) => window.__vithree.measure(f), [0.35, 0.7].map((u) => Math.round(range[0] + ((range[1] ?? range[0]) - range[0]) * u)));
     if (patch) {
       const N = info.durationInFrames;
       checkSpliceable(patchFile, patch.video, info);
@@ -455,8 +475,14 @@ async function main() {
     const total = patch ? patch.ranges.reduce((n, [a, b]) => n + b - a + 1, 0) : last - first + 1;
     const out = resolve(project, opt.out ?? patchFile ?? `out/${compId}.mp4`);
     mkdirSync(dirname(out), { recursive: true });
+    if (opt.debug) console.log(` one frame: ${cost.cpu.toFixed(1)} ms of JavaScript and draw calls, ${cost.gpu.toFixed(1)} ms of GPU`);
     console.log(` done\n▸ ${info.id}: ${info.width}×${info.height} @ ${info.fps}fps, ${total}${patch ? ` of ${info.durationInFrames}` : ''} frames · GPU: ${info.gpu}`);
     if (patch) console.log(`▸ replacing ${patch.ranges.length ? `frames ${patch.ranges.map((r) => r.join('–')).join(', ')} (widened to the nearest keyframes)` : 'the sound'}; the rest is copied`);
+
+    // Video klibi kullanan kompozisyonlar (loadClip) yalnızca öndeki sekmede kare çözebilir: tek sekmeyle render edilir.
+    concurrency = info.serial ? 1 : opt.concurrency ? concurrency : tabsFor(cost, total, tReady - t0);
+    let finished = false, late = null, startOn = null; // startOn(sekme): süren işe katar
+    for (let n = 1; n < concurrency; n++) openWorker(info.hasAudio).then((w) => { workers.push(w); startOn?.(w); }, (e) => { if (!finished) late?.(e); });
 
     const withAudio = patch ? patch.audio === 'new' : info.hasAudio && !opt.frames && opt.audio !== 'false';
     if (withAudio) await workers[0].page.evaluate(() => window.__vithree.sendAudio());
@@ -475,7 +501,7 @@ async function main() {
         'ffmpeg',
         [
           '-y', '-loglevel', 'error',
-          '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${info.width}x${info.height}`, '-framerate', String(info.fps), '-i', feed ? `tcp://127.0.0.1:${feed.address().port}` : 'pipe:0',
+          '-f', 'rawvideo', '-pix_fmt', cost.format, '-s', `${info.width}x${info.height}`, '-framerate', String(info.fps), '-i', feed ? `tcp://127.0.0.1:${feed.address().port}` : 'pipe:0',
           ...(sound ? ['-i', audioPath] : []),
           '-vf', 'vflip,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p',
           '-c:v', 'libx264', '-preset', opt.preset ?? 'medium', '-crf', String(opt.crf ?? 19), ...(prints ? ['-g', String(Math.round(info.fps * 2))] : []), // --changed: sık anahtar kare, sonraki eklemeler kısa kalsın
@@ -507,13 +533,23 @@ async function main() {
 
       // Bitiş, evaluate dönüşünden değil WebSocket'ten beklenir (arka plan sekmelerinde dönüş gecikebiliyor).
       const got = await new Promise((res, rej) => {
-        const all = [];
-        onDone = (s) => all.push(s) === concurrency && res(all);
-        for (const [k, { page }] of workers.entries())
-          page.evaluate((a) => void window.__vithree.renderFrames(a), { first, last, step: concurrency, offset: k }).catch(rej);
-        for (const { page } of workers) page.once('pageerror', (e) => rej(new Error(e.message)));
+        const all = [], told = new Set(), last1 = last + 1;
+        let next = first, busy = 0;
+        job = {
+          grant(ws) { if (next < last1) ws.send(`frame ${next++}`); else if (!told.has(ws)) { told.add(ws); ws.send('end'); } },
+          done(s) { all.push(s); if (--busy === 0 && next >= last1) res(all); },
+        };
+        late = rej;
+        startOn = ({ page }) => {
+          if (next >= last1) return; // kare kalmadı: geç kalan sekmeye iş yok
+          busy++;
+          page.once('pageerror', (e) => rej(new Error(e.message)));
+          page.evaluate(() => void window.__vithree.renderFrames().catch((e) => setTimeout(() => { throw e; }))).catch((e) => { if (!finished) rej(e); });
+        };
+        for (const w of workers) startOn(w);
         ffDone.then(() => rej(new Error('ffmpeg stopped before the last frame')), rej); // kareler biterken ffmpeg hâlâ çalışıyor olmalı
       });
+      job = startOn = null;
       tWorkers = Date.now();
       await sink.chain;
       tFrames = Date.now();
@@ -523,6 +559,7 @@ async function main() {
       return got;
     };
     let stats;
+    try {
     if (patch) {
       const parts = [], made = [];
       try {
@@ -535,6 +572,7 @@ async function main() {
         spliceVideo({ file: patchFile, out, video: patch.video, parts, audio: patch.audio === 'new' ? { file: audioPath, filter: audioFilter } : patch.audio });
       } finally { for (const f of made) rmSync(f, { force: true }); }
     } else stats = await encode({ first, last, to: out, sound: withAudio });
+    } finally { finished = true; }
     if (prints) writeSidecar(out, prints); else rmSync(sidecarOf(out), { force: true }); // eski parmak izi artık bu dosyanın değil
     if (opt.debug && stats?.length) {
       const s = (ms) => (ms / 1000).toFixed(1);
@@ -542,10 +580,10 @@ async function main() {
       console.log(`  start-up (dev server + Chrome): ${s(t0 - tStart)} s · audio + loudness: ${s(tRender - tReady)} s · rendering: ${s(tWorkers - tRender)} s at ${(total / ((tWorkers - tRender) / 1000)).toFixed(1)} fps · encoder held the frame queue for ${s(blocked)} s (${feedKind} feed) · DevTools network events ${quiet ? 'off' : 'still on (slow path)'}`);
     }
     if (!stats?.length) { console.log(`✔ ${out}  (${((Date.now() - t0) / 1000).toFixed(1)} s)`); return; } // yalnız ses değişti
-    const sum = stats.reduce((a, s) => ({ draw: a.draw + s.draw, read: a.read + s.read, send: a.send + s.send, frames: a.frames + s.frames }));
+    const sum = stats.reduce((a, s) => ({ draw: a.draw + s.draw, read: a.read + s.read, wait: a.wait + s.wait, frames: a.frames + s.frames }));
     const per = (v) => (v / sum.frames).toFixed(1);
     console.log(`\n✔ ${out}  (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
-    console.log(`  per frame avg: draw ${per(sum.draw)} ms · GPU wait+readback ${per(sum.read)} ms · transfer+encode ${per(sum.send)} ms`);
+    console.log(`  per frame avg: draw ${per(sum.draw)} ms · GPU wait+readback ${per(sum.read)} ms · waiting for the encoder ${per(sum.wait)} ms · ${stats.length} tab${stats.length > 1 ? 's' : ''}`);
   } finally {
     await closeBrowser(browser);
     await server.close().catch(() => {});

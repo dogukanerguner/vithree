@@ -1,39 +1,63 @@
 #!/usr/bin/env node
-// Sınamaları başsız Chrome'da çalıştırır: npm test
+// Bütün sınamalar:  npm test
+//   npm run test:fast                 ağır görüntü bölümleri olmadan
+//   npm run test:node                 yalnız tarayıcı istemeyen dosyalar (tests/*.test.js içinden node:test kullananlar)
+//   npm test -- --only orman,denetim  adı bu sözcüklerden birini içeren bölümler
+//   npm test -- --shard 2/3           üç eşit parçanın ikincisi (CI); parçaların birleşimi bütün sınamalardır
+//   npm test -- --list                bölümler, maliyetleri ve hangi parçada oldukları
+// Bölüm eklemek: block('ad', maliyet, async () => { … check(…) … }). Maliyet, yazılımsal GL'de (CI) kabaca kaç saniye sürdüğüdür; parçalar buna
+// göre dengelenir. { heavy: true }: sahne kuran, saniyeler süren bölüm; hızlı katmanda atlanır, Linux'ta her zaman çalışır.
+import { spawnSync } from 'node:child_process';
+import { appendFileSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 import { createServer } from 'vite';
 import puppeteer from 'puppeteer-core';
 import { findChrome, softwareGL, SOFTWARE_GL_ARGS } from '../cli/chrome.js';
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const chrome = findChrome();
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..'), soft = softwareGL();
+const { values: opt } = parseArgs({ options: { fast: { type: 'boolean' }, node: { type: 'boolean' }, only: { type: 'string' }, shard: { type: 'string' }, list: { type: 'boolean' } } });
 
-const server = await createServer({ root, logLevel: 'error', server: { port: 0, host: '127.0.0.1', hmr: false, watch: null } });
-await server.listen();
-const browser = await puppeteer.launch({
-  executablePath: chrome, headless: true,
-  // GPU'suz makinelerde (CI) yazılımsal GL
-  args: softwareGL() ? [...SOFTWARE_GL_ARGS, '--ignore-gpu-blocklist'] : [],
-});
-const page = await browser.newPage();
-await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/render.html?comp=hello&scale=0.25`);
+let server, browser, page, port; // ilk tarayıcılı bölümden önce açılır (aşağıda, "Çalıştırma")
+const blocks = [];
+/**
+ * Bir filmi art arda n taze sayfada açar, fn(arg) sonuçlarını döndürür. İlk sayfa sona kadar açık kalır ve sesini ötekilere verir (?audio=shared, render'daki
+ * gibi): sınanan görüntüdür, sesin her üretimde aynı çıktığını "ses saflığı" sınar.
+ */
+const freshLoads = async (n, id, scale, fn, arg) => {
+  const pages = [], out = [];
+  for (let i = 0; i < n; i++) {
+    const p = await browser.newPage(); pages.push(p);
+    await p.goto(`http://127.0.0.1:${port}/render.html?comp=${id}&scale=${scale}${i ? '&audio=shared' : ''}`);
+    out.push(await p.evaluate(fn, arg));
+    if (i) await pages.pop().close();
+  }
+  await pages[0].close();
+  return out;
+};
+/** Sayfa içinde: istenen kareler, bir dizi olarak. */
+const stills = async (frames) => { await window.__vithree.ready; const out = []; for (const f of frames) out.push(await window.__vithree.still(f)); return out; };
+const block = (name, cost, run, { heavy = false, node = false } = {}) => blocks.push({ name, cost, run, heavy, node });
 
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-let failed = 0;
+let failed = 0, checks = 0;
 const check = (name, got, want) => {
   const ok = eq(got, want);
-  if (!ok) failed++;
+  checks++; if (!ok) failed++;
   console.log(`${ok ? '✔' : '✖'} ${name}${ok ? '' : `\n    beklenen ${JSON.stringify(want)}\n    gelen    ${JSON.stringify(got)}`}`);
 };
 
+block('actor', 1, async () => {
 const actor = await page.evaluate(async () => (await import('/tests/actor.test.js')).run());
 check('actor: klipler okunur', actor.clips, ['Move', 'Rise']);
 check('actor: kare 15 → 0,5 sn', actor.f15, [2.5, 0, 0]);
 check('actor: döngü + geçiş ortası harmanı', actor.f75, [1.25, 1, 0]);
 check('actor: döngüsüz klip son pozda kalır', actor.f120, [0, 4, 0]);
 check('actor: geriye atlama aynı pozu verir', actor.f15again, actor.f15);
+});
 
+block('senaryo', 2, async () => {
 const sp = await page.evaluate(async () => (await import('/tests/screenplay.test.js')).run());
 check('screenplay: çekimler adım sürelerinden türetilir', sp.shots.slice(0, 1), [['wide', 0, 3]]);
 check('screenplay: yürüyüş kendi süresince sürer', sp.move, [[2, 3, [1.7, 0]]]);
@@ -58,7 +82,9 @@ check('gaze: dönüşler yumuşak, baş sınırı aşılmaz', G.smooth, [true, t
 console.log('    en büyük kare-arası dönüş (rad, 60 kare/sn):', G.jump.map((x) => +x.toFixed(3)).join(' @ '));
 check('gaze: kameraya konuşan kamera kayarken onu izler', G.camErr, [0, 0, 0]);
 check('gaze: "gaze": false kapatır; poz saf', [G.off, G.pure], [true, true]);
+});
 
+block('reklam', 2, async () => {
 const pr = await page.evaluate(async () => (await import('/tests/promo.test.js')).run());
 check('promo: şablon blokları üretir', pr.types, ['hero', 'feature', 'feature', 'cta']);
 check('promo: bloklar vuruşa oturur ve art arda dizilir', [pr.onBeat, pr.contiguous], [true, true]);
@@ -87,7 +113,9 @@ check('reklam: püskürtme sahnesi vuruşta basar; yalnız püskürtme başlığ
 check('reklam: yeni ürün türlerinin bütün yerleri ve seçenekleri kabul edilir', [pr.kinds.parts, pr.kinds.options], [[], []]);
 const ids = await page.evaluate(async () => Object.keys((await import('/src/compositions/index.js')).compositions));
 check('promo: şablonlar ve format türevleri kayıtlı', ['product-launch', 'product-launch-reel', 'product-launch-square', 'reel', 'app-promo', 'sale', 'testimonial', 'event', 'event-wide'].every((i) => ids.includes(i)), true);
+});
 
+block('desen ve üreteçler', 8, async () => {
 const pt = await page.evaluate(async () => (await import('/tests/patterns.test.js')).run());
 check('desen: aileler dolu (41 üreteç, 87 hero, 16 geo, ikonlar, paletler)', pt.counts, [41, 87, 16, true, true]);
 check('desen: her üreteç çizer; aynı tohum aynı pikseller, başka tohum başka desen', [pt.drawn, pt.same, pt.seedChanges], [true, true, true]);
@@ -113,8 +141,10 @@ check('set: hava dört türde zamana bağlı ve saf; bilinmeyen tür hata verir'
 check('set: kumsal kurulur, deniz zamana bağlı ve saf', pt.beach, [true, true, true]);
 check('eylem: clap üç ses verir, fall boş tarafa düşer, şemsiye ve tabela eşyadır', pt.acts, [3, 'right', true]);
 check('desen: bilinmeyen adlar açık hata verir', pt.errors, ['Unknown pattern "nope" (', 'Unknown pattern "hero:no', 'Unknown palette "nope" (', 'Unknown icon "not-an-ico']);
+});
 
 // Stüdyonun doğrudan düzenleme mantığı (src/studio/edits.js, json-tools.js): saf fonksiyonlar, DOM yok.
+block('stüdyo', 1, async () => {
 const sd = await page.evaluate(async () => (await import('/tests/studio.test.js')).run());
 check('stüdyo: setProp var olan değeri yerinde değiştirir, yoksa nesnenin yazımıyla ekler', sd.setProp, [[11], '    { "shot": "wide", "title": "HI", "for": 3.5 },', '    { "b": "wave", "for": 1.2 },', '    "c": {|      "kind": "kid",|      "at": [1, 2]|    },', '{ "x": { "at": [0, 0] } }', '    {   "b": ["say", "Bye."], "gap": 0.25   }']);
 check('stüdyo: moveItemTo öğeyi taşır, ayraçları ve geri kalan metni korur', sd.move, [[0, 2, 3, 4, 1], [4, 0, 1, 2, 3], [12, 13, 14, 15], '{ "a": ["say",', '{   "b": [', '    { "a": ["say", "Hello there!"] }', null, null, true]);
@@ -125,23 +155,26 @@ check('stüdyo: adım sahne içinde yeni sırasına taşınır; bırakma sıras�
 check('stüdyo: oyuncunun yerini yürüyüş hedefi, sahnenin ya da kadronun "at" değeri belirler', sd.targets, ['cast:cast.a.at', 'cast:cast.a.at', 'walk:script.2.a.1.to@2', 'walk:script.2.a.1.to@2', 'cast:cast.b.at', null, 'run:scenes.0.script.0.a.1.to@0', 'scene:scenes.1.cast.a.at', null, 'cast:cast.a.at:shared', 'cast:cast.b.at:shared']);
 check('stüdyo: yer değişikliği yalnızca o alanı yazar ("at" yoksa eklenir, "then" korunur)', sd.restage, [[3], '    "a": { "kind": "critter", "at": [-1.25, 0.5] },', 'a to [-1.25, 0.5]', [13], '    { "a":  ["walk", { "to": [2.4, -0.3], "then": "b" }], "gap": 0.5 },', '    "b": { "kind": "robot", "at": [3, 0] },', '    "c": {|      "kind": "kid",|      "at": [0, 1.1]|    },', true, null]);
 check('stüdyo: geri alma yığını yazıyı birleştirir, hareketleri ayrı tutar, ileri dalı siler', sd.history, [5, true, false, 'X', null, 'abc!', 'drag', 'abc', 'a', null, false, 'abc', 'X', 'drag', true, false, 'abc', false, 3]);
+});
 
 // Aynı sayfada yeniden kurulum: ikinci kurulum ilkiyle aynı pikselleri vermeli (stüdyo kompozisyon değiştirirken
 // sayfayı yenilemez). Taze bir sayfada yapılır: ilk tur sayfanın gerçekten ilk kurulumlarıdır; ikinci tur, araya başka
 // filmler girdikten sonra onlarla karşılaştırılır. Kontur malzemesi önbelleği kurulumlar arasında paylaşılırken
 // sayfadaki ilk kurulum sonrakilerden birkaç kenar pikselinde ayrışıyordu (issue #7).
+block('yeniden kurulum', 50, async () => {
 const page2 = await browser.newPage();
-await page2.goto(`http://127.0.0.1:${server.httpServer.address().port}/render.html?comp=hello&scale=0.25`);
+await page2.goto(`http://127.0.0.1:${port}/render.html?comp=hello&scale=0.25`);
 const remount = await page2.evaluate(async () => {
   const { compositions } = await import('/src/compositions/index.js');
-  const { mount } = await import('/src/core/index.js');
+  const { mount, renderAudio } = await import('/src/core/index.js');
+  const heard = new Map(), sound = async (comp) => heard.get(comp) ?? heard.set(comp, await renderAudio(comp)).get(comp); // ses bir kez üretilir: sınanan görüntüdür
   // countdown: yazısı en yoğun reklam (dev rakamlar, başlık, düğme, kutu etiketi).
   const films = [['first-hello', [150, 300]], ['beach-day', [120, 500]], ['fetch', [250]], ['countdown', [45, 140, 250]]];
   const shots = async () => {
     const out = [];
     for (const [id, frames] of films) {
       const canvas = document.createElement('canvas');
-      const inst = await mount(compositions[id], { canvas, scale: 0.25 });
+      const inst = await mount(compositions[id], { canvas, scale: 0.25, sound });
       for (const f of frames) { await inst.prepareFrame(f); inst.renderFrame(f); out.push([`${id}:${f}`, canvas.toDataURL()]); }
       inst.dispose();
       inst.renderer.forceContextLoss();
@@ -153,58 +186,40 @@ const remount = await page2.evaluate(async () => {
 });
 await page2.close();
 check('film: aynı sayfada yeniden kurulum aynı pikselleri verir', remount, []);
+}, { heavy: true });
 
 // Reklam yazıları sayfa yüklemeleri arasında da aynı olmalı (issue #10): GPU hızlandırmalı 2B tuvalde yazı kenarları
 // yüklemeden yüklemeye ±1 oynuyordu; promo() yazılarını yazılımsal çizer. Her tur taze bir sayfadır.
-const loads = [];
-for (let n = 0; n < 4; n++) {
-  const p = await browser.newPage();
-  await p.goto(`http://127.0.0.1:${server.httpServer.address().port}/render.html?comp=countdown&scale=0.5`);
-  loads.push(await p.evaluate(async () => { await window.__vithree.ready; return [await window.__vithree.still(45), await window.__vithree.still(140), await window.__vithree.still(250)]; }));
-  await p.close();
-}
+block('reklam yüklemeleri: countdown', 20, async () => {
+const loads = await freshLoads(4, 'countdown', 0.5, stills, [45, 140, 250]);
 check('reklam: aynı kare her sayfa yüklemesinde aynı pikselleri verir', [45, 140, 250].filter((_, i) => loads.some((l) => l[i] !== loads[0][i])), []);
+}, { heavy: true });
 // Yeni şablonlar da öyle: kutu (kapak açıldıktan sonra: ışık, konfeti, etiketler), tablo (kazanan öne çıkmış), fiyat (rakam oturmuş, saat işliyor).
+block('reklam yüklemeleri: unboxing, comparison, price-drop', 55, async () => {
 const adLoads = {};
 // Her şablondan iki kare (aynı sayfa yüklemesinde, ucuz) ve kare olmayan bir format (geniş tablo: yerleşimi ayrıdır).
 for (const [id, f] of [['unboxing', [70, 200]], ['comparison', [215, 100]], ['price-drop', [120, 60]], ['comparison-wide', [215]]]) {
-  adLoads[id] = [];
-  for (let n = 0; n < 3; n++) {
-    const p = await browser.newPage();
-    await p.goto(`http://127.0.0.1:${server.httpServer.address().port}/render.html?comp=${id}&scale=0.5`);
-    adLoads[id].push(await p.evaluate(async (frames) => { await window.__vithree.ready; const out = []; for (const fr of frames) out.push(await window.__vithree.still(fr)); return out.join('|'); }, f));
-    await p.close();
-  }
+  adLoads[id] = (await freshLoads(3, id, 0.5, stills, f)).map((l) => l.join('|'));
 }
 check('reklam: unboxing, comparison ve price-drop her sayfa yüklemesinde aynı pikselleri verir', Object.keys(adLoads).filter((id) => adLoads[id].some((u) => u !== adLoads[id][0])), []);
+}, { heavy: true });
 // Işık sahnesindeki reklam da öyle (cam, sıvı, ayna zemin, alan derinliği, yazı). Ucuz tutulur: çeyrek boy, iki kare (camın
 // ardındaki etikete makro; sıçrama), üç yükleme. Yazılımsal GL'de sahne kendiliğinden taslak kaliteye iner.
-{
-  const stageLoads = [];
-  for (let n = 0; n < 3; n++) {
-    const p = await browser.newPage();
-    await p.goto(`http://127.0.0.1:${server.httpServer.address().port}/render.html?comp=premium-square&scale=0.25`);
-    stageLoads.push(await p.evaluate(async () => { await window.__vithree.ready; return [await window.__vithree.still(230), await window.__vithree.still(290)]; }));
-    await p.close();
-  }
+block('reklam yüklemeleri: premium', 33, async () => {
+  const stageLoads = await freshLoads(3, 'premium-square', 0.25, stills, [230, 290]);
   check('reklam: premium (ışık sahnesi) her sayfa yüklemesinde aynı pikselleri verir', [230, 290].filter((_, i) => stageLoads.some((l) => l[i] !== stageLoads[0][i])), []);
-  // Kesme cam, etiket ve püskürtülen sis (ASLI): iki yükleme yeter.
-  const sprayLoads = [];
-  for (let n = 0; n < 2; n++) {
-    const p = await browser.newPage();
-    await p.goto(`http://127.0.0.1:${server.httpServer.address().port}/render.html?comp=asli-square&scale=0.25`);
-    sprayLoads.push(await p.evaluate(async () => { await window.__vithree.ready; return [await window.__vithree.still(225), await window.__vithree.still(285)]; }));
-    await p.close();
-  }
-  check('reklam: ASLI (kesme cam ve sis) her sayfa yüklemesinde aynı pikselleri verir', [225, 285].filter((_, i) => sprayLoads[0][i] !== sprayLoads[1][i]), []);
   check('reklam: premium kareleri boş değil ve birbirinden farklı', [stageLoads[0].every((u) => u.length > 5000), new Set(stageLoads[0]).size], [true, 2]);
-}
+}, { heavy: true });
+block('reklam yüklemeleri: ASLI', 18, async () => {
+  // Kesme cam, etiket ve püskürtülen sis: iki yükleme yeter.
+  const sprayLoads = await freshLoads(2, 'asli-square', 0.25, stills, [225, 285]);
+  check('reklam: ASLI (kesme cam ve sis) her sayfa yüklemesinde aynı pikselleri verir', [225, 285].filter((_, i) => sprayLoads[0][i] !== sprayLoads[1][i]), []);
+}, { heavy: true });
 
 // Film ve gösteri yazıları da öyle. Kök neden: GPU hızlandırmalı 2B tuvalde büyük harfler (ölçüm: 160 piksel kararlı, 170 ve
 // üstü değil; Skia bu boydan sonra harfi GPU'da yol olarak çizer) yüklemeden yüklemeye ±1-2 oynar. Başlıklar 200-240 piksel
 // yazılır, sonra küçültülür: karede birkaç piksellik 1-2 LSB fark kalır. Yazı tuvalleri artık yazılımsal çizilir
 // (core/text.js → context2d). Sekmeler bilerek birlikte açılır: fark en çok o zaman çıkar.
-const port = server.httpServer.address().port, soft = process.env.VITHREE_GL === 'software';
 const tabs = async (rounds, n, url, fn, arg) => {
   const out = [];
   for (let r = 0; r < rounds; r++) out.push(...await Promise.all(Array.from({ length: n }, async () => {
@@ -216,6 +231,7 @@ const tabs = async (rounds, n, url, fn, arg) => {
 const differing = (names, runs) => names.filter((_, i) => runs.some((r) => r[i] !== runs[0][i]));
 // 1) Tuvalin kendisi: başlık (textPlane, textLetters), alt başlık, altyazı, tabela ve duygu balonu. Ucuzdur ve en duyarlısıdır
 //    (düzeltmeden önce her çalıştırmada yakalıyordu).
+block('yazı tuvalleri', 4, async () => {
 const textNames = ['textPlane 240px', 'textPlane 80px', 'textLetters 240px', 'altyazı', 'tabela', 'duygu balonu'];
 const textRuns = await tabs(2, 4, `http://127.0.0.1:${port}/render.html?comp=hello&scale=0.1`, async () => {
   await window.__vithree.ready;
@@ -235,8 +251,10 @@ const textRuns = await tabs(2, 4, `http://127.0.0.1:${port}/render.html?comp=hel
   ];
 });
 check('yazı: tuvaller her sayfa yüklemesinde aynı pikselleri verir (birlikte açılan sekmeler)', [differing(textNames, textRuns), textRuns[0].every((u) => typeof u === 'string' && u.length > 1000)], [[], true]);
+});
 // 2) Bütün kare: bir gösteri (başlığı textPlane) ve bir senaryo filmi (başlık harfleri, tabela, altyazı). Yazılımsal GL'de
 //    (CI) sahneleri kurmak pahalıdır: orada yalnızca film, iki sekme ve küçük kare; asıl bekçi yukarıdaki tuval sınamasıdır.
+block('film yüklemeleri: open-water, beach-day', 15, async () => {
 for (const [id, frames] of [['open-water', [30, 100]], ['beach-day', [45, 490]]].slice(soft ? 1 : 0)) {
   const runs = await tabs(1, soft ? 2 : 4, `http://127.0.0.1:${port}/render.html?comp=${id}&scale=${soft ? 0.25 : 0.5}`, async (fr) => {
     await window.__vithree.ready;
@@ -246,8 +264,10 @@ for (const [id, frames] of [['open-water', [30, 100]], ['beach-day', [45, 490]]]
   }, frames);
   check(`film: ${id} her sayfa yüklemesinde aynı pikselleri verir (birlikte açılan sekmeler)`, differing(frames, runs), []);
 }
+}, { heavy: true });
 
 // Ses de saf olmalı: aynı grafik iki kez render edildiğinde örnekler bit bit aynı çıkar (sıralı toplama, bkz. core/audio.js).
+block('ses saflığı', 5, async () => {
 const audioSame = await page.evaluate(async () => {
   const { compositions } = await import('/src/compositions/index.js');
   const { renderAudio } = await import('/src/core/index.js');
@@ -258,8 +278,10 @@ const audioSame = await page.evaluate(async () => {
   return diff;
 });
 check('ses: aynı grafik → aynı örnekler', audioSame, 0);
+});
 
 // Belirlenimcilik: aynı kare iki kez (arada başka kare çizilerek) aynı pikselleri vermeli.
+block('aynı kare', 1, async () => {
 const same = await page.evaluate(async () => {
   await window.__vithree.ready;
   const a = await window.__vithree.still(40);
@@ -267,9 +289,10 @@ const same = await page.evaluate(async () => {
   return a === (await window.__vithree.still(40));
 });
 check('render: aynı kare → aynı pikseller', same, true);
+});
 
 // ───────────────────────── İskeletli model hareketleri · grup kadrajı · eşya tutarak yürüme ─────────────────────────
-{
+block('kadraj ve eşya tutma', 1, async () => {
   const g = await page.evaluate(async () => {
     const { compileScript, poseOf, fitGroup } = await import('/src/kit/film.js');
     const out = {};
@@ -300,31 +323,23 @@ check('render: aynı kare → aynı pikseller', same, true);
   check('model: konuşma zarfı replik boyunca 1, sonrasında 0', g.talk, [1, 0]);
   check('kadraj: 2, 5 ve 8 kişi her en-boyda (yatay, kare, dikey) ve yandan bakışta pay içinde kalır', g.fits, true);
   check('kadraj: zaten sığan grup aynen kalır', g.roomy, [12, 0]);
+});
 
+block('iskeletli model', 30, async () => {
   // İskeletli model: kemik katmanı kareler arasında birikmez (aynı kare, arada başka kareler çizilse de aynı pikseller) ve
   // sayfa yeniden yüklendiğinde de aynı çıkar. Kareler: yürüme, klipli el sallama, konuşma, klipsiz dans (tilki koşarken).
-  const shots = [];
-  for (let i = 0; i < 2; i++) {
-    const p = await browser.newPage();
-    await p.goto(`http://127.0.0.1:${server.httpServer.address().port}/render.html?comp=robot-and-fox&scale=0.25`);
-    shots.push(await p.evaluate(async (again) => {
-      await window.__vithree.ready;
-      const fr = [105, 148, 210, 440], a = [];
-      for (const f of fr) a.push(await window.__vithree.still(f));
-      if (!again) return a;
-      const b = [];
-      for (const f of [...fr].reverse()) b.unshift(await window.__vithree.still(f));
-      return [a, b];
-    }, i === 0));
-    await p.close();
-  }
-  const [[first, back], fresh] = shots;
+  const fr = [105, 148, 210, 440], keep = await browser.newPage();
+  await keep.goto(`http://127.0.0.1:${port}/render.html?comp=robot-and-fox&scale=0.25`);
+  const first = await keep.evaluate(stills, fr), back = (await keep.evaluate(stills, [...fr].reverse())).reverse(), p = await browser.newPage();
+  await p.goto(`http://127.0.0.1:${port}/render.html?comp=robot-and-fox&scale=0.25&audio=shared`);
+  const fresh = await p.evaluate(stills, fr);
+  await p.close(); await keep.close();
   check('model: aynı kare, arada başka kareler çizilse de aynı pikseller', [105, 148, 210, 440].filter((_, i) => first[i] !== back[i]), []);
   check('model: aynı kare her sayfa yüklemesinde aynı pikseller', [105, 148, 210, 440].filter((_, i) => first[i] !== fresh[i]), []);
-}
+}, { heavy: true });
 
 // ───────────────────────── Işık sahnesi (lightstage): yerleşim, kapalı biçimli hareket, yeniden kurulum ─────────────────────────
-{
+block('ışık sahnesi', 3, async () => {
   const L = await page.evaluate(async () => {
     const K = await import('/src/kit/index.js');
     const out = {};
@@ -383,15 +398,17 @@ check('render: aynı kare → aynı pikseller', same, true);
   check('ışık sahnesi: taç parmakları tohumla kararlı ve düzensiz (aralık, boy); irregular 0 → eşit', L.fingers, [true, true, true, true, true]);
   check('ışık sahnesi: three.js iletim parçasında isinf/isnan kalmadı (bütün iletimli malzemeler sayfa yüklemeleri arasında bayt-özdeş)', L.stable, { transmission: true });
   check('ışık sahnesi: cam iletimli, sıvı opak, metal anizotropik, lake vernikli; düzenler ve nitelik düzeyleri', L.materials, [1, 0, true, 1, 'softbox,strips,bright', 'draft,standard,high']);
+});
 
+block('amber-light', 8, async () => {
   // Film: aynı kare, arada başka kareler çizilse de aynı; aynı sayfada yeniden kurulum ve taze sayfa da aynı pikselleri verir.
   // Yazılımsal GL'de (CI) her kurulum pahalıdır (ortam küpü, onlarca gölgelendirici, işlemcide iletim geçişleri): orada tek sayfa,
   // tek kurulum, küçük kare; yalnız "kare, araya başka kare girse de aynı" sınanır. Yeniden kurulum ve taze sayfa GPU'da sınanır.
-  const soft = process.env.VITHREE_GL === 'software', frames = soft ? [300, 60] : [60, 300, 440];
+  const frames = soft ? [300, 60] : [60, 300, 440];
   const shots = [];
   for (let i = 0; i < (soft ? 1 : 2); i++) {
     const p = await browser.newPage();
-    await p.goto(`http://127.0.0.1:${server.httpServer.address().port}/render.html?comp=hello&scale=0.25`);
+    await p.goto(`http://127.0.0.1:${port}/render.html?comp=hello&scale=0.25`);
     shots.push(await p.evaluate(async (again, frames, scale, revisit) => {
       const { compositions } = await import('/src/compositions/index.js');
       const { mount } = await import('/src/core/index.js');
@@ -416,12 +433,12 @@ check('render: aynı kare → aynı pikseller', same, true);
     check('amber-light: aynı kare her sayfa yüklemesinde aynı pikselleri verir', frames.filter((_, i) => first[i] !== fresh[i]), []);
   }
   check('amber-light: kareler boş değil ve birbirinden farklı', [first.every((u) => u.length > (soft ? 1500 : 5000)), new Set(first).size], [true, frames.length]);
-}
+}, { heavy: true });
 
 // Gezegen: tarif ve yardımcılar saf ve tohumla kararlı; film aynı kareyi yeniden kurulumda ve taze sayfada aynı piksellerle verir.
-{
+block('gezegen', 3, async () => {
   const page2 = await browser.newPage();
-  await page2.goto(`http://127.0.0.1:${server.httpServer.address().port}/render.html?comp=hello&scale=0.25`);
+  await page2.goto(`http://127.0.0.1:${port}/render.html?comp=hello&scale=0.25`);
   const P = await page2.evaluate(async () => {
     const K = await import('/src/kit/index.js');
     const out = {}, J = (v) => JSON.stringify(v);
@@ -455,13 +472,15 @@ check('render: aynı kare → aynı pikseller', same, true);
   check('gezegen: ay yörüngesinde, konumu saf', P.moon, [1, true, true]);
   check('gezegen: bilinmeyen tür, nitelik ve eksik renderer açık hata verir', P.errors, ['Planet: unknown type "lava" (k', 'Planet: unknown quality "ultra', 'Planet: "renderer" is required']);
   check('gezegen: türler ve nitelik düzeyleri', P.names, ['terran,desert,ice,gas', 'draft,standard,high', true]);
+});
 
+block('orbital-dawn', 8, async () => {
   // Film: yazılımsal GL'de (CI) tek sayfa, tek kurulum, küçük kare: "kare, araya başka kare girse de aynı". GPU'da yeniden kurulum ve taze sayfa da.
-  const soft = process.env.VITHREE_GL === 'software', frames = soft ? [250, 60] : [60, 250];
+  const frames = soft ? [250, 60] : [60, 250];
   const shots = [];
   for (let i = 0; i < (soft ? 1 : 2); i++) {
     const p = await browser.newPage();
-    await p.goto(`http://127.0.0.1:${server.httpServer.address().port}/render.html?comp=hello&scale=0.25`);
+    await p.goto(`http://127.0.0.1:${port}/render.html?comp=hello&scale=0.25`);
     shots.push(await p.evaluate(async (again, frames, scale, revisit) => {
       const { compositions } = await import('/src/compositions/index.js');
       const { mount } = await import('/src/core/index.js');
@@ -485,10 +504,10 @@ check('render: aynı kare → aynı pikseller', same, true);
     check('orbital-dawn: aynı kare her sayfa yüklemesinde aynı pikselleri verir', frames.filter((_, i) => first[i] !== shots[1][0][i]), []);
   }
   check('orbital-dawn: kareler boş değil ve birbirinden farklı', [first.every((u) => u.length > (soft ? 1200 : 5000)), new Set(first).size], [true, frames.length]);
-}
+}, { heavy: true });
 
 // ───────────────────────── Canlandırma: ağız şekilleri · kaymayan ayak · hacmi koruyan ezilme · belirlenimcilik ─────────────────────────
-{
+block('canlandırma', 3, async () => {
   const an = await page.evaluate(async () => {
     const { compileScript, poseOf } = await import('/src/kit/film.js');
     const { createCharacter } = await import('/src/kit/character.js');
@@ -587,10 +606,10 @@ check('render: aynı kare → aynı pikseller', same, true);
   check('canlandırma: pozlar sonlu sayılar; kırpma planı sıralı', [an.finite, an.blinks], [true, [true, true]]);
   check('canlandırma: replikten jest ve dinleyici tepkisi', [an.cues, an.acting], [[true, true, 2], [true, true]]);
   check('canlandırma: bilinmeyen yürüyüş tarzı bilinenleri sayarak hata verir', an.badGait, 'Screenplay, step 1: unknown gait "moonwalk" for a (known: bouncy, skip, shuffle, tired, sneak, march, stomp)');
-}
+});
 
 // ─────────────── Orman: mevsimler, açıklıklar, gölgelendirme kancası ve yağış ───────────────
-{
+block('orman', 16, async () => {
   const fo = await page.evaluate(async () => {
     const THREE = await import('/node_modules/three/build/three.module.js').catch(() => import('three'));
     const { forestSeason, forestCover, forestHeight, createForest, createPrecipitation, FOREST_SEASONS, PRECIPITATION_KINDS } = await import('/src/kit/index.js');
@@ -625,10 +644,10 @@ check('render: aynı kare → aynı pikseller', same, true);
   check('orman: aynı kare aynı pikseller; kar zemini aydınlatır; GL hatası yok', [fo.pure, fo.snowy, fo.glError], [true, true, 0]);
   check('orman: onShade her parça için çağrılır ve zemini boyar; bilinmeyen anahtar hata verir', [fo.parts, fo.painted, fo.badHook], ['ground,bark,leaf,needle,fern,grass,rock,water', true, 'Forest, onShade("ground"): unknown key "vertex" (known: pars, color, light)']);
   check('orman: bilinmeyen mevsim ve yağış hata verir; mevsimsiz orman kar kabul etmez', [fo.errors, fo.plain], [['Forest: unknown season "monsoon" (known: spring, summer, autumn, winter)', 'Precipitation: unknown kind "frogs" (known: snow, rain, leaves, petals, pollen)'], [false, 'Forest: this forest was built without seasons; pass season (or snow, leaves, …) to createForest first']]);
-}
+});
 
 // ─────────────── Dünyalar: film() gerçekçi bir mekânda, kendi oyuncun ve yüz yüze konuşma ───────────────
-{
+block('dünyalar ve sahneleme', 6, async () => {
   const wo = await page.evaluate(async () => {
     const THREE = await import('/node_modules/three/build/three.module.js').catch(() => import('three'));
     const { film, mount } = { ...(await import('/src/kit/index.js')), ...(await import('/src/core/index.js')) };
@@ -673,47 +692,43 @@ check('render: aynı kare → aynı pikseller', same, true);
   check('sahneleme: konuşanlar yüz yüze döner; face ve açı; yürüyen yan yan gitmez', [wo.face, wo.walk], [[true, true, true, true, true], true]);
   check('model: klipler adından bulunur, yanlış klip dosyadakileri sayar; ARKit ve Oculus anahtarları', [wo.clips, wo.noClip, wo.morph], [{ idle: 'Survey', walk: 'Walk', run: 'Run' }, 'Model "/models/RobotExpressive.glb": clip "Idel" for "idle" n', [true, 1, 1, false, true, true, true, null]]);
   console.log(`    zemine en büyük uzaklık ${wo.gap} · yan kayma payı ${wo.side}`);
+});
 
+block('forest-friends', 40, async () => {
   // forest-friends, taslak ormanda ve küçük boyda: yeniden kurulum (kareler ters sırayla) ve ayrı sayfa yüklemeleri aynı pikselleri verir; beyaza yanan yer yok.
-  // Yazılım GL'de (CI) orman üç kez kurulamayacak kadar yavaştır (protokol zaman aşımı): bu iki denetim yalnızca GPU'da koşar.
-  if (process.env.VITHREE_GL === 'software') console.log('    forest-friends piksel denetimi yazılım GL\'de atlandı');
-  else {
+  // Yazılımsal GL'de (CI) orman çok yavaştır: tek kurulum, daha küçük kare; aynı kare araya başka kare girdikten sonra bir daha çizilir.
   const runs = [];
-  for (let i = 0; i < 2; i++) {
+  for (let i = 0; i < (soft ? 1 : 2); i++) {
     const p = await browser.newPage();
-    await p.goto(`http://127.0.0.1:${server.httpServer.address().port}/render.html?comp=hello&scale=0.25`);
-    runs.push(await p.evaluate(async (turns) => {
+    await p.goto(`http://127.0.0.1:${port}/render.html?comp=hello&scale=0.25`);
+    runs.push(await p.evaluate(async (turns, soft) => {
       const { film } = await import('/src/kit/index.js'), { mount } = await import('/src/core/index.js'), { default: json } = await import('/films/forest-friends.json');
       const F = film({ ...json, id: 'ff', set: { ...json.set, quality: 'draft' } }), out = [];
       for (let k = 0; k < turns; k++) {
-        const canvas = document.createElement('canvas'), inst = await mount(F, { canvas, scale: 0.125 }), got = {};
+        const canvas = document.createElement('canvas'), inst = await mount(F, { canvas, scale: soft ? 0.0625 : 0.125 }), got = {};
         for (const f of k ? [330, 60] : [60, 330]) {
           await inst.prepareFrame(f); inst.renderFrame(f); got[f] = canvas.toDataURL();
           if (!k) { const c = document.createElement('canvas'); c.width = canvas.width; c.height = canvas.height; const g = c.getContext('2d'); g.drawImage(canvas, 0, 0); const d = g.getImageData(0, 0, c.width, c.height).data; let hot = 0, sum = 0; for (let j = 0; j < d.length; j += 4) { const l = (d[j] + d[j + 1] + d[j + 2]) / 3; sum += l; if (l > 250) hot++; } (got.light ??= []).push([hot / (d.length / 4) < 0.01, sum / (d.length / 4) > 35]); }
         }
+        if (soft) { await inst.prepareFrame(60); inst.renderFrame(60); got.again = canvas.toDataURL(); }
         out.push(got); inst.dispose(); inst.renderer.forceContextLoss();
       }
       return out;
-    }, i ? 1 : 2));
+    }, i || soft ? 1 : 2, soft));
     await p.close();
   }
-  const [[f1, f2], [f3]] = runs, same2 = (a, b) => a[60] === b[60] && a[330] === b[330];
-  check('forest-friends: yeniden kurulum ve ayrı sayfa yüklemesi aynı pikselleri verir', [same2(f1, f2), same2(f1, f3), f1[60] !== f1[330]], [true, true, true]);
+  const f1 = runs[0][0], same2 = (a, b) => a[60] === b[60] && a[330] === b[330];
+  if (soft) check('forest-friends: kare, araya başka kare girse de aynı pikselleri verir (yazılımsal GL: tek kurulum)', [f1.again === f1[60], f1[60] !== f1[330]], [true, true]);
+  else check('forest-friends: yeniden kurulum ve ayrı sayfa yüklemesi aynı pikselleri verir', [same2(f1, runs[0][1]), same2(f1, runs[1][0]), f1[60] !== f1[330]], [true, true, true]);
   check('forest-friends: pozlama ölçülü (beyaza yanmaz, karanlıkta kalmaz)', f1.light, [[true, true], [true, true]]);
-  }
-}
+}, { heavy: true });
 
 // ── Denetim (vithree lint), otomatik pozlama, altyazı ve yazı süsleri ──
-{
-  const { spawnSync } = await import('node:child_process'), { fileURLToPath } = await import('node:url');
-  const r = spawnSync(process.execPath, ['--test', fileURLToPath(new URL('./lint.test.js', import.meta.url))], { encoding: 'utf8' });
-  if (r.status) console.log(r.stdout);
-  check('denetim: ölçümler, kurallar, pozlama hesabı ve parça ekleme (tests/lint.test.js)', r.status, 0);
-
+block('denetim ve pozlama', 6, async () => {
   // Bilerek bozulmuş küçük bir film: 2. adımda yüz bir robotun arkasında, 3. adımda kamera robotun içinde.
   const { judge, plan, subjectsAt } = await import('../cli/lint.js');
   const p = await browser.newPage();
-  await p.goto(`http://127.0.0.1:${server.httpServer.address().port}/render.html?comp=hello&scale=0.25`);
+  await p.goto(`http://127.0.0.1:${port}/render.html?comp=hello&scale=0.25`);
   const open = (spec, scale) => p.evaluate(async (spec, scale) => {
     const { film } = await import('/src/kit/index.js'), { mount } = await import('/src/core/index.js'), { createProbe } = await import('/src/kit/lint.js');
     window.inst = await mount(film({ music: false, ...spec }), { canvas: document.createElement('canvas'), scale }); window.probe = createProbe(window.inst);
@@ -744,11 +759,11 @@ check('render: aynı kare → aynı pikseller', same, true);
   await p.close();
   check('pozlama: auto kareden bağımsız sırada aynı pikselleri verir, 1 hiçbir şeyi değiştirmez, karanlık kare aydınlanır', [look.same, look.off, look.brighter], [true, true, true]);
   check('altyazı ve yazı süsleri: seçenekler görünür ve yeniden kurulunca aynıdır', [look.sub, look.text], [[true, true], [true, true]]);
-}
+});
 
 // ───────────────────────── Ses akışı: ses listesi · müzik ve efekt ipuçları · replik kimliği ve işleme ─────────────────────────
-// (Tarayıcı gerektirmeyen bölümler — kimlik eşleme, içe alma, WSOLA — tests/sound.test.js içindedir ve burada çağrılır.)
-{
+// (Tarayıcı gerektirmeyen bölümler — kimlik eşleme, içe alma, WSOLA — tests/sound.test.js içindedir.)
+block('ses akışı', 3, async () => {
   const warned = [], onWarn = (m) => { if (m.type() === 'warn') warned.push(m.text()); };
   page.on('console', onWarn);
   const a = await page.evaluate(async () => {
@@ -809,13 +824,53 @@ check('render: aynı kare → aynı pikseller', same, true);
   check('ses bankası: bankası olmayan film uyarı vermez; eski banka kimlik kazanır', [a.report, a.bank], [[null, 0], ['catch', ['mango-1', 'plum-1', 'mango-2', 'plum-2'], 0, 0, 0]]);
   check('ipuçları: bilinmeyen mark bilinenleri sayarak hata verir', a.badMark, 'Screenplay: sfx cue 1: unknown mark "y" (known: x; seconds work too)');
   check('ses: hiçbir osilatör frekans sınırını aşmaz', warned.filter((w) => /outside nominal range/.test(w)), []);
+});
 
-  const { spawnSync } = await import('node:child_process'), { fileURLToPath } = await import('node:url');
-  const t = spawnSync(process.execPath, ['--test', fileURLToPath(new URL('./sound.test.js', import.meta.url))], { encoding: 'utf8' });
-  check('seslendirme: kimlikler, içe alma, kayıt işleme, müzik listesi (tests/sound.test.js)', t.status, 0);
-  if (t.status) console.log(t.stdout, t.stderr);
+// ───────────────────────── Tarayıcı istemeyen dosyalar ─────────────────────────
+const files = readdirSync(resolve(root, 'tests')).filter((f) => f.endsWith('.test.js')), nodeFiles = files.filter((f) => /from 'node:test'/.test(readFileSync(resolve(root, 'tests', f), 'utf8')));
+for (const f of nodeFiles) block(`node: ${f}`, 4, () => {
+  const r = spawnSync(process.execPath, ['--test', resolve(root, 'tests', f)], { encoding: 'utf8' });
+  if (r.status) console.log(r.stdout, r.stderr);
+  check(`tests/${f}`, r.status, 0);
+}, { node: true });
+block('node: bütün sınama dosyaları çağrılıyor', 0, () => {
+  const text = readFileSync(fileURLToPath(import.meta.url), 'utf8');
+  check('tests/*.test.js: node:test kullanmayan her dosya burada bir bölümden çağrılır', files.filter((f) => !nodeFiles.includes(f) && !text.includes(`import('/tests/${f}')`)), []);
+}, { node: true });
+
+// ───────────────────────── Çalıştırma ─────────────────────────
+// Parçalar: en pahalı bölüm, o ana kadar en boş parçaya. Bölüm listesi aynı oldukça dağılım da aynıdır.
+const [part, parts] = (opt.shard ?? '1/1').split('/').map(Number);
+if (!(part >= 1 && part <= parts)) throw new Error('--shard must be like 1/3');
+const load = Array(parts).fill(0);
+for (const b of [...blocks].sort((x, y) => y.cost - x.cost)) { const i = load.indexOf(Math.min(...load)); load[i] += b.cost; b.shard = i + 1; }
+const words = opt.only?.toLocaleLowerCase('tr').split(',').map((w) => w.trim());
+const todo = blocks.filter((b) => b.shard === part && !(opt.fast && b.heavy) && (!opt.node || b.node) && (!words || words.some((w) => b.name.toLocaleLowerCase('tr').includes(w))));
+if (opt.list) { for (const b of blocks) console.log(`${todo.includes(b) ? '•' : ' '} ${String(b.cost).padStart(3)} s  ${b.shard}/${parts}  ${b.name}${b.heavy ? '  (heavy)' : ''}${b.node ? '  (node)' : ''}`); process.exit(0); }
+if (!todo.length) { console.error('No test block matches (see: npm test -- --list)'); process.exit(1); }
+
+if (todo.some((b) => !b.node)) {
+  server = await createServer({ root, logLevel: 'error', server: { port: 0, host: '127.0.0.1', hmr: false, watch: null } });
+  await server.listen(); port = server.httpServer.address().port;
+  // GPU'suz makinelerde (CI) yazılımsal GL. protocolTimeout 0: puppeteer'ın 3 dakikalık sınırı yavaş makinede uzun süren tek bir evaluate'i
+  // hata sayıyordu; takılan işi CI'nin kendi süre sınırı keser.
+  browser = await puppeteer.launch({ executablePath: findChrome(), headless: true, protocolTimeout: 0, args: soft ? [...SOFTWARE_GL_ARGS, '--ignore-gpu-blocklist'] : [] });
+  page = await browser.newPage();
+  await page.goto(`http://127.0.0.1:${port}/render.html?comp=hello&scale=0.25`);
 }
+const times = [], began = Date.now();
+for (const b of todo) {
+  const t = Date.now(), f = failed;
+  console.log(`\n▸ ${b.name}`);
+  try { await b.run(); } catch (e) { failed++; console.log(`✖ ${b.name}: ${e.stack ?? e}`); } // bir bölümün çökmesi ötekileri durdurmaz
+  times.push([(Date.now() - t) / 1000, b, failed > f]);
+  console.log(`  ${times.at(-1)[0].toFixed(1)} s`);
+}
+await browser?.close();
+await server?.close();
 
-await browser.close();
-await server.close();
+const slow = [...times].sort((a, b) => b[0] - a[0]).slice(0, 10), bad = times.filter((t) => t[2]).map(([, b]) => b.name);
+console.log(`\n${checks} checks in ${todo.length} of ${blocks.length} blocks, ${((Date.now() - began) / 1000).toFixed(0)} s · ${failed ? `${failed} failed: ${bad.join(' · ')}` : 'all passed'}\nSlowest:`);
+for (const [s, b] of slow) console.log(`  ${s.toFixed(1).padStart(6)} s  ${b.name}`);
+if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### ${process.platform}${opt.shard ? `, part ${opt.shard}` : ''}: ${checks} checks, ${failed} failed\n\n| s | block |\n| ---: | --- |\n${slow.map(([s, b, x]) => `| ${s.toFixed(1)} | ${b.name}${x ? ' ✖' : ''} |`).join('\n')}\n`);
 process.exit(failed ? 1 : 0);

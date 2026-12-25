@@ -29,8 +29,11 @@ export function perMount(reset) {
   resets.add(reset);
 }
 
-/** Kompozisyonu bir canvas'a bağlar; hem stüdyo hem de render CLI'si bunu kullanır. */
-export async function mount(comp, { canvas, scale = 1 } = {}) {
+/**
+ * Kompozisyonu bir canvas'a bağlar; hem stüdyo hem de render CLI'si bunu kullanır.
+ * sound: renderAudio'nun yerine geçen işlev (render sekmeleri sesi bir kez üretip paylaşır, bkz. render-entry.js).
+ */
+export async function mount(comp, { canvas, scale = 1, sound = renderAudio } = {}) {
   const even = (n) => Math.max(2, Math.round(n / 2) * 2);
   const width = even(comp.width * scale);
   const height = even(comp.height * scale);
@@ -46,7 +49,7 @@ export async function mount(comp, { canvas, scale = 1 } = {}) {
   renderer.setSize(width, height, false);
 
   for (const reset of resets) reset();
-  const audio = comp.audio ? await renderAudio(comp) : null;
+  const audio = comp.audio ? await sound(comp) : null;
   const base = { width, height, fps: comp.fps, durationInFrames: comp.durationInFrames, bpm: comp.bpm ?? null };
   const api = await comp.setup({ ...base, renderer, audio });
 
