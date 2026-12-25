@@ -5,7 +5,7 @@
 ## Cartoon or realistic? Decide first
 
 - Cartoon (cel-shaded characters who talk): a screenplay JSON. Realistic places (forest, mountain lake, ocean, city, planet): code in `src/compositions/`. Photoreal products: a promo with `"stage": true` or the `premium` template.
-- A cartoon cast can stand in a realistic place: `"set": { "preset": "forest" }` or `"lake"`.
+- A cartoon cast can stand in a realistic place: `"set": { "preset": "forest" }`, `"lake"`, `"home"` (a furnished room) or `"street"`.
 - Not possible: photoreal people or animals from code. Bring a rigged glTF.
 - Check with `info` → `still` → `sheet` → `lint` → `render`; after an edit, `render --changed`.
 

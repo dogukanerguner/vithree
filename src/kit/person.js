@@ -9,7 +9,7 @@ import { createPattern } from './patterns.js';
 import { clamp, lerp, ss } from './person-sdf.js';
 import { faceShape, createHead, faceState, HAIRLINE } from './person-head.js';
 import { createHair, HAIR_STYLES } from './person-hair.js';
-import { bodyDims, personLeg, skeleton, solve, sculptTop, sculptLegs, sculptSkin, sculptBust, sculptCollar, sculptFur, sculptHand, curlHand, sculptShoe, toRight, createSkirt, toGeometry, gripPoint, holdAt, leftAt, AGES, BUILDS, SHOES, B, qmul, qrot, qinv, sub } from './person-body.js';
+import { bodyDims, personLeg, skeleton, solve, sculptTop, sculptLegs, sculptSkin, sculptBust, sculptCollar, sculptFur, sculptHand, curlHand, sculptShoe, toRight, createSkirt, toGeometry, gripPoint, holdAt, meetAt, leftAt, AGES, BUILDS, SHOES, B, qmul, qrot, qinv, sub } from './person-body.js';
 import { hairMaterial, clothMaterial, skinBodyMaterial, plainPosed, FABRICS } from './person-mat.js';
 import { PosedMesh, createRig, createShoulder, createHairRig, shoulderUniforms, posedGeometry, joinBound, bakeSkin, depthOf } from './person-pose.js';
 import { buildHat, buildHeadWear, buildBodyWear, buildButtons, HAT_LINE } from './person-wear.js';
@@ -125,13 +125,14 @@ export function createPerson(spec = {}, { bubble = null } = {}) {
   const F = faceShape(o, rnd), neckR = F.neckR * hh, hy = (y) => (y - D.headY) / hh;
   const gray = new THREE.Color(o.hair.color), brow = o.face.browColor ?? `#${gray.clone().multiplyScalar(o.age === 'elder' ? 0.75 : 0.62).getHexString()}`;
   // Yaşlı erkek: saç çizgisi alında ve şakakta çekilir, saç seyrelir; "bald" tepede keldir, ensede ve yanlarda kısa saç kalır.
-  const thin = o.age === 'elder' && o.sex === 'male' && !o.hat ? 1 : 0, bare = o.hair.style === 'bald', horseshoe = bare && thin === 1, line = thin && !bare ? HAIRLINE.map((h, i) => h + ([0.030, 0.062, 0.085, 0.025][i] ?? 0)) : HAIRLINE;
+  const thin = o.age === 'elder' && o.sex === 'male' && !o.hat ? 1 : 0, bare = o.hair.style === 'bald', horseshoe = bare && thin === 1, line = thin && !bare ? HAIRLINE.map((h, i) => h + ([0.030, 0.062, 0.085, 0.025][i] ?? 0)) : ['braids', 'ponytail', 'bun', 'braid'].includes(o.hair.style) ? HAIRLINE.map((h, i) => h + (o.hair.style === 'braids' ? [0, 0, 0, 0, 0, 0.01, 0.055, 0.085] : [0, 0, 0, 0, 0, 0.005, 0.030, 0.040])[i]) : HAIRLINE; // toplanan saçta ense açılır
   const H_ = createHead(F, { line, crown: horseshoe ? 0.15 : 9,
     hh, neck: { a: [0, -0.30, -0.07], b: [0, hy(D.neckY) - 0.12, -0.012 * H / hh], r: F.neckR, end: hy(D.neckY) - 0.17 },
     colors: { skin: o.skin, lips: isColor(String(o.face.lips ?? '')) ? o.face.lips : null, brow, hair: o.hair.color, eyes: o.face.eyes },
     scalp: bare && !horseshoe ? 0 : o.age === 'elder' ? 0.62 : 1, lashes: o.face.lashes ?? 0.5, makeup: o.face.makeup ?? 0, freckles: o.face.freckles === true ? 0.8 : o.face.freckles || 0, stubble: o.face.beard === true ? 0.8 : o.face.beard || 0, wrinkles: o.face.wrinkles ?? (o.age === 'elder' ? 0.9 : 0), brow: { normal: 1, thin: 0.85, thick: 1, none: 0 }[o.face.brows ?? 'normal'],
   });
   if (o.face.brows === 'thick') H_.U.uBrow.value.w *= 1.32; else if (o.face.brows === 'thin') H_.U.uBrow.value.w *= 0.72;
+  if (['braids', 'ponytail', 'bun', 'braid'].includes(o.hair.style)) H_.U.uHairC.value.multiplyScalar(1.5); // gergin saçın dibi örtülüdür: aralık karanlık kalmaz
   const head = H_.group; rig.add(head); root.userData.head = head;
 
   // ── Giysiler ──
@@ -165,10 +166,10 @@ export function createPerson(spec = {}, { bubble = null } = {}) {
   posed(joinBound([shoeL, toRight(shoeL)]), shoeMat);
 
   // ── Saç, şapka, aksesuar ──
-  const acc = o.accessories, hatY = o.hat ? HAT_LINE[o.hat] : null, bodyWear = buildBodyWear(acc, D, outer, neckR, { accent: o.scarfColor ?? second, second: shade(second, 1.25) });
+  const acc = o.accessories, hatY = o.hat ? HAT_LINE[o.hat] : null, bodyWear = buildBodyWear(acc, D, outer, neckR, { accent: o.scarfColor ?? second, second: shade(second, 1.25), chin: H - hh });
   const lapel = { shirt: 1, coat: 1.45 }[tTop.collar] ?? 0; // devrik yaka: uzun saç üstünden geçer
   const scarfOn = acc.includes('scarf'), nb = hy(D.neckY), field = (x, y, z) => { let d = y > nb - 0.35 ? H_.field(x, y, z) : 9; if (y < -0.30) d = Math.min(d, outer(x * hh, D.headY + y * hh, z * hh) / hh); if (scarfOn && y < nb + 0.40) { const yy = y + 0.3 * z - nb - 0.022 * H / hh; d = Math.min(d, Math.hypot(Math.hypot(x, z + 0.03) - F.neckR - 0.028 * H / hh, yy * 0.62) - 0.024 * H / hh); } if (lapel && y < nb + 0.40) { const e = H / hh; d = Math.min(d, Math.hypot(Math.hypot(x, z + 0.02) - F.neckR - (0.010 + 0.009 * lapel) * e, (y + 0.3 * z - nb - 0.004 * e) * 0.75) - 0.0125 * lapel * e); } return d; };
-  const hair = createHair({ style: horseshoe ? 'fringe' : o.hair.style, line, thin, ear: H_.earAt, length: o.hair.length, bangs: o.hair.bangs, side: o.hair.side ?? 1, field, scalpAt: H_.scalpAt, rnd, hat: hatY, lod }), hairRig = hair ? createHairRig() : null, hairPose = hairRig && { kind: 'hair', uniforms: hairRig.uniforms }, mHair = hairMaterial(o.hair.color, { tip: o.hair.tips ?? null, gloss: o.age === 'elder' ? 0.55 : ['crop', 'spiky', 'short'].includes(o.hair.style) ? 0.6 : 1, pose: hairPose }); let sway = [0, 0, 0], neckNow = null;
+  const hair = createHair({ style: horseshoe ? 'fringe' : o.hair.style, line, thin, ear: H_.earAt, length: o.hair.length, bangs: o.hair.bangs, side: o.hair.side ?? 1, field, scalpAt: H_.scalpAt, rnd, hat: hatY, lod }), hairRig = hair ? createHairRig() : null, hairPose = hairRig && { kind: 'hair', uniforms: hairRig.uniforms }, mHair = hairMaterial(o.hair.color, { tip: o.hair.tips ?? null, gloss: o.hair.style === 'afro' ? 0.25 : o.age === 'elder' ? 0.55 : ['crop', 'spiky', 'short'].includes(o.hair.style) ? 0.6 : 1, pose: hairPose }); let sway = [0, 0, 0], neckNow = null;
   const onHead = (g) => { g.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; m.userData.noOutline = true; } }); H_.face.add(g); };
   const ties = [];
   if (hair) { const g = hair.geometry, m = put(hairPose ? new PosedMesh(g, mHair, () => neckNow && hair.bake(neckNow, sway)) : g, mHair, H_.face), R = hair.ranges; let keep = R.full; if (hairPose) m.customDepthMaterial = depthOf('hair', hairRig.uniforms); hair.detail = (far) => { keep = far ? R.low : R.full; g.setDrawRange(...keep); }; m.onBeforeShadow = () => g.setDrawRange(...R.low); m.onAfterShadow = () => g.setDrawRange(...keep); const mt = clothMaterial({ color: o.hair.tie ?? second, fabric: 'knit', unit: 0.5 }); for (const t of hair.ties) { const g = new THREE.TorusGeometry(t.r, t.r * 0.42, 12, 28), n = g.attributes.position.count, a = new Float32Array(n * 4); for (let i = 0; i < n; i++) { a[i * 4] = g.attributes.uv.getX(i) * 0.3; a[i * 4 + 1] = g.attributes.uv.getY(i) * 0.05; } g.setAttribute('aC', new THREE.BufferAttribute(a, 4)); g.setAttribute('aAO', new THREE.BufferAttribute(new Float32Array(n).fill(1), 1)); g.setAttribute('aRest', g.attributes.position); const m = put(g, mt, H_.face); m.position.set(...t.p); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...t.n)); ties.push([m, t]); } }
@@ -225,7 +226,7 @@ export function createPerson(spec = {}, { bubble = null } = {}) {
     /** Eşyanın oturacağı yer (apply'dan sonra, dünya uzayı): 'hands' iki el arası, 'left' sol el, 'carry' kucak. size: sığacak genişlik. */
     anchor(mode = 'hands', info = {}) {
       if (!last) return null;
-      const r = Math.min((info.size ?? 0.5) / 2 / scale, 0.19 * H), both = Math.max(0, Math.min(-(last.p?.swingL ?? -1.15), -(last.p?.swingR ?? -1.15))), eat = last.p?.act?.type === 'eat' ? last.p.act.env : 0, v = mode === 'left' ? leftAt(D, info.kind, last.cv) : gripPoint(D, last, info, mode, both, eat, info.scale ?? last.p?.hold?.scale ?? 1) ?? holdAt(D, mode === 'carry' ? 'carry' : 'hands', both, r, eat, last.cv, last.hv, info.kind);
+      const r = Math.min((info.size ?? 0.5) / 2 / scale, 0.19 * H), both = Math.max(0, Math.min(-(last.p?.swingL ?? -1.15), -(last.p?.swingR ?? -1.15))), eat = last.p?.act?.type === 'eat' ? last.p.act.env : 0, v = mode === 'left' ? leftAt(D, info.kind, last.cv) : gripPoint(D, last, info, mode, both, eat, info.scale ?? last.p?.hold?.scale ?? 1) ?? meetAt(D, last.p?.act, holdAt(D, mode === 'carry' ? 'carry' : 'hands', both, r, eat, last.cv, last.hv, info.kind));
       root.updateMatrixWorld(true); const w = rig.localToWorld(new THREE.Vector3(...v));
       return { x: w.x, y: w.y + (info.kind === 'umbrella' ? 0.32 : 0), z: w.z, rotY: root.rotation.y, size: mode === 'left' ? Infinity : 0.38 * H * scale, exact: true }; // şemsiye sapının altından tutulur: örtüsü yüzü kapatmaz; büyük kutu çocuğun boyuna göre küçülür
     },

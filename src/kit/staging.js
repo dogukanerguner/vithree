@@ -170,3 +170,28 @@ export function faceAzimuth(face, base, line = null, reach = FACE) {
   }
   return Math.abs(A) <= Math.abs(B) ? A : B;
 }
+
+// ───────────────────────── Kadrajların benzerliği ─────────────────────────
+/** Sıçramalı kesme: aynı kişilerin art arda iki çekiminde açı farkı (°), büyüklük oranı ve kadrajda yer değişimi (kadraj yüksekliği = 1) bunların hepsinden küçükse kesme bir hata gibi görünür. */
+export const JUMP_CUT = { angle: 22, size: 1.22, move: 0.22 };
+/** İki kameranın aynı noktaya bakışı arasındaki fark. A, B: { eye: [x, y, z], dir: [x, y, z] (birim), fov, at: [x, y, z] }. Döner: { angle, size, move }; nokta kameranın arkasındaysa null. Saf. */
+export function viewChange(A, B) {
+  const R = [A, B].map(({ eye, dir, fov, at }) => {
+    const v = at.map((q, i) => q - eye[i]), n = Math.hypot(...v), d = v.reduce((s, q, i) => s + q * dir[i], 0); if (d < 0.05) return null;
+    const hl = Math.hypot(dir[0], dir[2]) || 1e-6, rx = -dir[2] / hl, rz = dir[0] / hl, k = 1 / (2 * d * Math.tan((fov * Math.PI) / 360));
+    return { v: v.map((q) => q / n), k, x: (v[0] * rx + v[2] * rz) * k, y: (-v[0] * rz * dir[1] + v[1] * (rz * dir[0] - rx * dir[2]) + v[2] * rx * dir[1]) * k };
+  }), [a, b] = R; if (!a || !b) return null;
+  return { angle: (Math.acos(clamp(a.v.reduce((s, q, i) => s + q * b.v[i], 0), -1, 1)) * 180) / Math.PI, size: Math.max(a.k / b.k, b.k / a.k), move: Math.hypot(a.x - b.x, a.y - b.y) };
+}
+export const nearlySame = (v) => !!v && v.angle < JUMP_CUT.angle && v.size < JUMP_CUT.size && v.move < JUMP_CUT.move;
+
+/**
+ * Kadraj kenarının kestiği figür: 0 (tümüyle içeride ya da dışarıda) … 1 (yarısı kesik). x: ortası, y0/y1: ayağı ve tepesi, rx: yarı eni; hepsi −1…1
+ * ekran biriminde. Kenarda yarım kalan gövde, tek başına bir burun ve üst kenarın kestiği baş sayılır; alttan kesilen bacaklar sayılmaz. Saf.
+ */
+export function edgeCut(x, y0, y1, rx) {
+  rx = Math.max(1e-4, rx * 0.8);
+  if (Math.abs(x) - rx >= 1 || y0 > 1 || y1 < -1) return 0;
+  const seen = clamp((1 - Math.abs(x) + rx) / (2 * rx)), side = seen > 0.93 || seen < 0.03 ? 0 : seen < 0.65 ? 1 : (0.93 - seen) / 0.28;
+  return Math.max(side, seen > 0.03 && y1 > 1.03 && y1 + (y0 - y1) * 0.6 < 1 ? 0.8 : 0);
+}

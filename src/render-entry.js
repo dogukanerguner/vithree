@@ -170,9 +170,29 @@ window.__vithree = {
   },
   async lintStart() {
     probe = (await import('./kit/lint.js')).createProbe(inst);
-    return { T: probe.timeline(), subs: await probe.subtitles() };
+    const T = probe.timeline(), subs = await probe.subtitles(); let motion = [], cuts = [];
+    if (T.kind === 'screenplay') { // hareket: her karede eklemler ve kamera, çizmeden
+      const [{ sampleMotion }, { judgeMotion }] = await Promise.all([import('./kit/motionprobe.js'), import('./kit/motionlint.js')]), M = sampleMotion(comp);
+      if (M) { motion = judgeMotion(M, T); cuts = M.shots.map((s) => [s.f0, s.f1, !!s.via]); }
+    }
+    return { T, subs, motion, cuts };
   },
   lintFrame: (frame, subjects) => probe.frame(frame, { subjects }),
+  lintFlicker: (ranges, dense) => probe.flicker(ranges, dense),
+  /** Hareket şeridi: art arda `count` kare tek görselde, her hücrede kare numarası (`vithree lint --motion`). mark: bulgunun karesi. */
+  async strip({ frame, count = 12, cols = 4, label = '' }) {
+    const last = comp.durationInFrames - 1, f0 = Math.max(0, Math.min(last - count + 1, frame - (count >> 1))), n = Math.min(count, last - f0 + 1), w = inst.width, h = inst.height, page = document.createElement('canvas'), g = page.getContext('2d'), bar = 22;
+    page.width = w * Math.min(cols, n); page.height = h * Math.ceil(n / cols) + bar;
+    g.fillStyle = '#15151b'; g.fillRect(0, 0, page.width, page.height); g.font = '600 13px ui-monospace, Menlo, Consolas, monospace'; g.textBaseline = 'middle'; g.fillStyle = '#ffd98a'; g.fillText(label, 8, bar / 2);
+    for (let i = 0; i < n; i++) {
+      const f = f0 + i, x = (i % cols) * w, y = bar + Math.floor(i / cols) * h, hit = f === frame;
+      await inst.prepareFrame(f); inst.renderFrame(f); g.drawImage(canvas, x, y);
+      g.fillStyle = hit ? '#ff4d5e' : 'rgba(0,0,0,0.6)'; g.fillRect(x, y, 52, 18); g.fillStyle = '#ffffff'; g.fillText(String(f), x + 6, y + 9);
+      if (hit) { g.strokeStyle = '#ff4d5e'; g.lineWidth = 3; g.strokeRect(x + 1.5, y + 1.5, w - 3, h - 3); }
+    }
+    return page.toDataURL('image/png');
+  },
+  instance: () => inst,
   /** Sesin özeti (50 ms'lik dilimlerin gücü ve örnekten örneğe değişimi): `--changed` yalnız sesin değiştiğini de görsün. Ses aynı makinede bit bit aynıdır; yuvarlanması, eski özetlerle ve başka bir Chrome sürümüyle de karşılaştırılabilsin diyedir. */
   audioPrint() {
     const b = inst.audio?.buffer, out = [];

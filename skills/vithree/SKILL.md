@@ -38,7 +38,7 @@ say which one you picked.
 | You write | a screenplay (`"cast"`, `"script"`) | code: `createForest`, `createOcean`, `createLandscape`, `createCity`, `createPlanet` | a promo with `"stage": true`, or the `premium` template |
 | Start from | `films/catch.json` | `deep-forest`, `open-water`, `first-light`, `after-dark`, `orbital-dawn` in `src/compositions/` | `templates/premium.json`, `films/asli.json` |
 
-The first two mix: `"set": { "preset": "forest" }` or `"lake"` puts the cartoon cast in a realistic place (`films/forest-friends.json`).
+The first two mix: `"set": { "preset": "forest" }`, `"lake"`, `"home"` (a furnished room) or `"street"` puts the cartoon cast in a realistic place (`films/forest-friends.json`).
 
 **Not possible:** photoreal people or animals made from code. The built-in cast is a cartoon in any light. For a realistic
 character bring a rigged glTF file ([docs/models.md](https://github.com/dogukanerguner/vithree/blob/main/docs/models.md)). Say so before you start, not after the render.

@@ -33,9 +33,19 @@ export function meanLuma(px) {
   return sum / c / 255;
 }
 
+/** Beyaza yanmış piksellerin payı (0–1): üç kanalı da tavana yakın olanlar. */
+export function clippedShare(px) {
+  const n = px.length / 4, step = Math.max(1, Math.floor(n / 20011)) * 4;
+  let hit = 0, c = 0;
+  for (let i = 0; i < px.length; i += step) { if (px[i] > 240 && px[i + 1] > 240 && px[i + 2] > 240) hit++; /* ton eşleme 242 dolayında yatışır */ c++; }
+  return hit / c;
+}
+const CLIP = 0.012, DIM = 1; // karanlık bir karede yanmasına izin verilen pay; bunun için en çok bu kadar durak karartılır
+
 const BLACK = 0.004; // bundan karanlık kare bilgi taşımaz (kararma, boş sahne): kazancı 1 sayılır
 /**
- * Bir karenin kazancı için gereken ölçümleri sırayla isteyen üreteç. yield [kare, kazanç] → o kazançla çizilmiş karenin ortalama parlaklığı.
+ * Bir karenin kazancı için gereken ölçümleri sırayla isteyen üreteç. yield [kare, kazanç] → o kazançla çizilmiş karenin ortalama parlaklığı, ya da
+ * { mean, clip }: clip (yanmış pay) verilirse karanlık bir dekor, önündeki ışıklı oyuncu yanana dek aydınlatılmaz.
  * Üreteç olması, aynı hesabın eşzamanlı (stüdyo) ve eşzamansız (video kareleri beklenen render) çalışabilmesi içindir.
  */
 export function* gainPlan(frame, { fps, durationInFrames }, o, memo) {
@@ -44,17 +54,22 @@ export function* gainPlan(frame, { fps, durationInFrames }, o, memo) {
   // Kazancın iki tabanlı logaritması (durak). Parlaklık kazançla doğrusal artmaz (ton eşleme): iki düzeltme adımı yeter.
   const stops = function* (f) {
     if (memo.has(f)) return memo.get(f);
-    let x = lim(0), m = yield [f, 2 ** x], slope = null;
+    const got = (v) => (typeof v === 'number' ? { mean: v, clip: 0 } : v);
+    let x = lim(0), m = got(yield [f, 2 ** x]).mean, slope = null;
     if (m > BLACK) for (let i = 0; i < 2; i++) {
       const miss = o.target - m;
       if (Math.abs(miss) < 0.01) break;
       const next = lim(x + Math.max(-2, Math.min(2, slope ? miss / slope : 2.2 * Math.log2(o.target / m))));
       if (next === x) break;
-      const m2 = yield [f, 2 ** next];
+      const m2 = got(yield [f, 2 ** next]).mean;
       slope = Math.max(0.03, (m2 - m) / (next - x)); // beyaza yanmış karede eğim sıfıra iner: adım patlamasın
       x = next; m = m2;
       if (i === 1) x = lim(x + Math.max(-1, Math.min(1, (o.target - m) / slope)));
     } else x = 0;
+    if (m < o.target + 0.05 && x > -DIM) { // karanlık bir dekorun önündeki ışıklı oyuncu: yanan pay CLIP'i aşıyorsa kazanç, aşmadığı yere kadar geri alınır
+      const burns = (v) => v.clip > CLIP;
+      if (burns(got(yield [f, 2 ** x]))) { let lo = Math.max(lo2, Math.min(x, -DIM)), hi = x; for (let i = 0; i < 5; i++) { const mid = (lo + hi) / 2; if (burns(got(yield [f, 2 ** mid]))) hi = mid; else lo = mid; } x = lo; }
+    }
     memo.set(f, x);
     return x;
   };
@@ -94,7 +109,7 @@ export function createExposure(opt, info, { renderer, draw, read, prepare }) {
     if (st) st.metering = true;
     draw(f);
     if (st) st.metering = false;
-    return meanLuma(read());
+    const px = read(); return { mean: meanLuma(px), clip: clippedShare(px) };
   };
   return {
     options: o,

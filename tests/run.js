@@ -103,7 +103,7 @@ check('reklam: unboxing, comparison ve price-drop sahneleri; her formatta derlen
 check('reklam: kutu vuruşta açılır; etiketli özellik ürünü gösterir', N.unbox, [true, true, [0.5, 0.3], '01']);
 check('reklam: karşılaştırma satırları varsayılanlarla dolar, adlar ve zamanlama vuruşta', N.versus, [[[true, false], ['5 min', '5 days'], [true, true]], 'X', 'Others Inc', true, true, true]);
 check('reklam: fiyat rozeti iki fiyattan hesaplanır; çizgi, dönüş ve oturma vuruşta ve sırayla', N.price, ['-23%', true, true, '-25%', null, 'SAVE 4']);
-check('reklam: yeni sahnelerin hataları sahne (ve satır) numarasıyla bildirilir', N.errors, ['Promo, scene 1: unbox needs a "product" to take out of the b', 'Promo, scene 1: "box" must be an object ', 'Promo: comparison needs "rows": a list o', 'Promo, scene 1, row 2: a row needs a "label", ', 'Promo, scene 1, row 2: "them" must be true, fa', 'Promo, scene 1: price needs "was" and "now",', 'Promo, scene 1: "timer" must be a clock ', 'Promo, scene 1: a "callout" points at the product,', 'Promo, scene 1: "at" must be [x, y] on t', 'Promo, scene 2: unknown type "boom" (k']);
+check('reklam: yeni sahnelerin hataları sahne (ve satır) numarasıyla bildirilir', N.errors, ['Promo, scene 1: unbox needs a "product" to take out of the b', 'Promo, scene 1: "box" must be an object ', 'Promo: comparison needs "rows": a list o', 'Promo, scene 1, row 2: a row needs a "label", ', 'Promo, scene 1, row 2: "them" must be true, fa', 'Promo, scene 1: price needs "price", like "$', 'Promo, scene 1: "timer" must be a clock ', 'Promo, scene 1: a "callout" points at the product,', 'Promo, scene 1: "at" must be [x, y] on t', 'Promo, scene 2: unknown type "boom" (k']);
 check('reklam: bilinmeyen brand.pattern, eksik logo ve karşılaştırma görseli derlemede hata verir', N.late, ['Promo: unknown brand.pattern "nope" (known: dots, ri', true, 'Promo: unknown brand.pattern "hero:nope" (kn', 'Promo: unknown pattern family "weave" ', 'Promo: unknown icon "not-an-icon" in', 'Promo: brand.pattern must be a pattern', 'Promo, brand: films/assets/no-logo.svg not found', 'Promo: "brand" must be an obje', 'Promo, scene 1: films/assets/nope-a.png not found']);
 check('reklam: model adresi, olmayan ekran numarası ve geçersiz renkler derlemede hata verir', N.late2, ['Promo, product: a "model" product needs "url": the a', 'Promo, scene 2: "screen" is 5, but the phone has 2 screens (0 to 1; the first is 0)', 'Promo, scene 1: "screen" is 1.5, but the phone has 1 screen (o', 'Promo, brand: "colors.accent" must be a colour like "#ffd23f", got "yelow"', 'Promo, brand: "colors.bg" must be a colo', 'Promo, brand: "colors.bg" must be one co', 'Promo, product: "color" must be a colour lik', 'Promo, scene 1: "box.lid" must be a colour l', 'Promo, product, screen 1: "bg" must be a col']);
 check('reklam: şablonun verdiği ekran numarası sığdırılır; CSS renk adları ve model adresi kabul edilir', N.late2Fine, ['', '0,1,1,1,0', '', '', '', '']);
@@ -117,6 +117,7 @@ check('reklam: ışık sahnesinin hataları sahne numarasıyla ve bilinenlerin l
 check('reklam: püskürtme sahnesi vuruşta basar; yalnız püskürtme başlığı olan ürünle çekilir', pr.kinds.spray, ['reveal,hero,spray,cta', true, true, 'flacon']);
 check('reklam: yeni ürün türlerinin bütün yerleri ve seçenekleri kabul edilir', [pr.kinds.parts, pr.kinds.options], [[], []]);
 const ids = await page.evaluate(async () => Object.keys((await import('/src/compositions/index.js')).compositions));
+check('reklam: yalın fiyat, pour, enter ve logo nesnesi derlenir; hatalar uygun sahneyi önerir', pr.ads3, [['price', '$4.50', null], 'reveal,hero,pour,cta', '', '', 'unknown enter "zoom"', 'fit "type": "stat"', 'unknown "logo.animate" "fly"', 'it needs "product": { "kind": "tumbler" }']);
 check('promo: şablonlar ve format türevleri kayıtlı', ['product-launch', 'product-launch-reel', 'product-launch-square', 'reel', 'app-promo', 'sale', 'testimonial', 'event', 'event-wide'].every((i) => ids.includes(i)), true);
 });
 
@@ -214,6 +215,39 @@ block('reklam yüklemeleri: premium', 48, async () => {
   const stageLoads = await freshLoads(3, 'premium-square', 0.25, stills, [230, 290]);
   check('reklam: premium (ışık sahnesi) her sayfa yüklemesinde aynı pikselleri verir', [230, 290].filter((_, i) => stageLoads.some((l) => l[i] !== stageLoads[0][i])), []);
   check('reklam: premium kareleri boş değil ve birbirinden farklı', [stageLoads[0].every((u) => u.length > 5000), new Set(stageLoads[0]).size], [true, 2]);
+}, { heavy: true });
+// Yazı düzeni: 25 karakterin her birinde, üç formatın sütun genişliğinde üst satır, iki satırlık başlık ve gövde birbirine değmez.
+block('reklam yazıları', 6, async () => {
+  const r = await page.evaluate(async () => {
+    const [{ layoutLines, bigLines, enterOf, ENTERS }, K, { textLetters, textPlane, inkOf }, { sharpness, judgeAd }] = await Promise.all([import('/src/kit/adtext.js'), import('/src/kit/index.js'), import('/src/core/index.js'), import('/src/kit/lint-ads.js')]);
+    const bad = [];
+    for (const name of K.TYPEFACE_NAMES) {
+      const f = K.typeface(name); await K.loadTypeface(f);
+      for (const [format, W] of [['wide', 1.42], ['reel', 0.97], ['square', 1.72]]) {
+        const row = (text, size, kind, font) => ({ obj: (kind === 'letters' ? textLetters : textPlane)(text, { font: font(200), size, stable: true }), size, kind, gap: kind === 'letters' ? 0.1 : 0.4 });
+        const els = [row('ŞIMDI QG', 0.05, 'plane', f.title), row('Ångström jigs', 0.2, 'letters', f.title), row('Quietly glyph', 0.2, 'letters', f.title), row('Paragraph gap', 0.06, 'plane', f.text)];
+        layoutLines(els, W);
+        els.forEach((e, i) => { const n = els[i + 1]; if (!n) return; const low = e.y - e.obj.userData.ink[1] * e.k, top = n.y + n.obj.userData.ink[0] * n.k; if (!(low - top > 0.004)) bad.push(`${name} ${format} ${i}: ${(low - top).toFixed(3)}`); });
+      }
+    }
+    const F = '900 200px Inter', big = bigLines(['We race it'], { width: (t) => t.length * 0.6, ink: (t) => inkOf(t, F, 1), W: 1, H: 1.7 }), found = [];
+    judgeAd([{ frame: 9, ad: { lines: [{ text: 'A', box: [0, 0, 1, 0.1] }, { text: 'B', box: [0, 0.09, 1, 0.3] }], over: [0.1], detail: { part: 'ice', ratio: 0.1 } } }, { frame: 12, ad: { lines: [], over: [], detail: null } }], (level, code) => found.push(code));
+    const px = new Uint8Array(64 * 4).map((_, i) => (((i >> 2) + (i >> 5)) % 2 ? 255 : 0));
+    return { bad, big: [big.L.length > 1, big.L.every((l) => l.text.length * 0.6 * l.size <= 1.0001)], found, sharp: [sharpness(px, 8, 8, [0, 0, 8, 8]) > 1, sharpness(new Uint8Array(256).fill(90), 8, 8, [0, 0, 8, 8]) < 1e-9],
+      enter: [enterOf({ enter: 'type', design: 'x' }), enterOf({ template: 'premium' }), enterOf({ design: 'x' }) === enterOf({ design: 'x' }), new Set(['a', 'b', 'c', 'd', 'e', 'f'].map((d) => enterOf({ design: d }))).size > 2, ENTERS.length] };
+  });
+  check('reklam: 25 yazı karakterinin hiçbirinde satırlar birbirine değmez (geniş, dik, kare)', r.bad, []);
+  check('reklam: büyük dizgi dar kadrajda sözcükleri böler ve genişliği aşmaz', r.big, [true, true]);
+  check('reklam: giriş biçimi yazılandan, tasarımdan ya da şablondan gelir', r.enter, ['type', 'wave', true, true, 11]);
+  check('denetim: değen satırlar, bulanık detay ve logonun üstündeki süs bulunur', [r.found, r.sharp], [['lines-touch', 'detail-out-of-focus', 'shape-over-logo'], [true, true]]);
+});
+// Girişler ve logo zamanın saf işlevidir: kareler hangi sırayla çizilirse çizilsin aynı pikseller çıkar. İçeceğin rengi dosyadaki turuncudur.
+block('reklam saflığı: girişler, logo, dökme', 30, async () => {
+  const run = async (id, order) => { const [l] = await freshLoads(1, id, 0.25, stills, order); return l; };
+  const a = await run('tiny-engines', [50, 5, 130, 190, 50, 5, 190]); check('reklam: girişler ve toplanan logo geriye sarınca aynı pikselleri verir', [a[0] === a[4], a[1] === a[5], a[3] === a[6]], [true, true, true]);
+  const c = await run('cold-pour-square', [60, 160, 60]); check('reklam: dökme sahnesi geriye sarınca aynı pikselleri verir', c[0] === c[2], true);
+  const rgb = await page.evaluate(async (src) => { const i = new Image(); i.src = src; await i.decode(); const g = Object.assign(document.createElement('canvas'), { width: i.width, height: i.height }).getContext('2d'); g.drawImage(i, 0, 0); const d = g.getImageData(i.width * 0.42, i.height * 0.78, i.width * 0.12, i.height * 0.04).data, m = [0, 0, 0]; for (let k = 0; k < d.length; k += 4) for (let q = 0; q < 3; q++) m[q] += d[k + q] / (d.length / 4); return m; }, c[1]);
+  check('reklam: ışık sahnesinde #ff6a24 turuncu çıkar (kırmızı değil)', [rgb[0] > 190, rgb[1] > 60 && rgb[1] < 150, rgb[2] < 100] , [true, true, true]);
 }, { heavy: true });
 // Aygıtlar: tarayıcı penceresi ve dizüstü; ekran görüntüsü, imleç, vurgu ve kayan sayfa. Çeyrek boy, iki yükleme.
 block('reklam yüklemeleri: aygıtlar', 20, async () => {
@@ -593,13 +627,14 @@ block('canlandırma', 1, async () => {
     };
     out.slide = [slide('kid'), slide('blob'), slide('robot', { cast: { scale: 1.3 } }), slide('critter', { gait: 'sneak' }), slide('kid', { gait: 'skip' }), slide('bird', { run: true }), slide('dog'), slide('cat', { run: true }), slide('animal', { cast: { species: 'cow' } })];
     out.quadBySpeed = [6, 2.4, 0.9].map((secs) => { const C = compileScript({ voices: false, cast: { a: { kind: 'dog', at: [-3, 0] } }, script: [{ a: ['walk', { to: [3, 0], for: secs }] }] }); return poseOf(C, 'a', C.steps[0].t + secs / 2).walk.quadGait; });
-    // Aynı şey kurulmuş iskelette: yere basan ayak bileğinin dünya konumu kareden kareye yerinde kalır (gövde o sırada ~30 mm/kare ilerler);
+    // Aynı şey kurulmuş iskelette: ayağın yere değen noktası (topuk, düz basışta taban, kalkarken parmak ucu) kareden kareye yerinde kalır (gövde o sırada ~30 mm/kare ilerler).
+    // Bilek ölçülmez: ayak topuktan parmağa yuvarlanırken bilek öne gider; bileği sabit tutan yürüyüşte tabanın kendisi kayar (kare başına 23–35 mm).
     // bilek, duruştaki yüksekliğinin 20 mm'den fazla altına inmez (ayak yere gömülmez).
     const rigSlide = (kind, opt = {}) => {
       const from = [-3, 0], to = [3, 0.5], cast = { kind, at: from }, C = compileScript({ voices: false, music: false, cast: { a: cast }, script: [{ a: [opt.run ? 'run' : 'walk', { to, ...(opt.gait && { gait: opt.gait }) }] }, { for: 1 }] });
       const ch = createCharacter(cast), ankles = [], st = C.steps[0];
       ch.root.traverse((o) => { if (o.userData.ankle) ankles.push(o.userData.ankle); });
-      const read = (t) => { ch.apply(poseOf(C, 'a', t)); ch.root.updateMatrixWorld(true); return ankles.map((a) => { const e = a.matrixWorld.elements; return [e[12], e[13], e[14]]; }); };
+      const read = (t) => { ch.apply(poseOf(C, 'a', t)); ch.root.updateMatrixWorld(true); return ankles.map((a) => { const e = a.matrixWorld.elements, at = (z) => [0, 1, 2].map((k) => e[12 + k] - 0.17 * e[4 + k] + z * e[8 + k]); return [e[12], e[13], e[14], at(-0.13), at(0.27)]; }); };
       const rest = read(st.t - 0.05), floor = Math.min(...rest.map((a) => a[1]));
       let worst = 0, n = 0, low = 9, prev = null, pon = null, body = 0, px = null;
       for (let t = st.t; t <= st.t1; t += 1 / 60) {
@@ -608,10 +643,10 @@ block('canlandırma', 1, async () => {
         if (!(p.walk?.amount > 0.999)) { prev = null; px = null; continue; }
         if (px != null) body = Math.max(body, Math.hypot(p.x - px[0], p.z - px[1]));
         const w = p.walk, on = [0, 0.5].map((off) => { const c = frac(w.phase / (2 * Math.PI) + w.duty / 2 + off) / w.duty; return c > 0.06 && c < 0.94 && Math.abs(p.rotY - poseOf(C, 'a', t - 1 / 60).rotY) < 0.004; }); // gövde dönerken (yola çıkış) ayak topuğunda döner: o kareler sayılmaz
-        if (prev) now.forEach((a, i) => { if (on[i] && pon[i]) { worst = Math.max(worst, Math.hypot(a[0] - prev[i][0], a[2] - prev[i][2])); n++; } });
+        if (prev) now.forEach((a, i) => { if (on[i] && pon[i]) { const b = prev[i], tip = (f) => (f[3][1] < f[4][1] ? 3 : 4), move = (k) => Math.hypot(a[k][0] - b[k][0], a[k][2] - b[k][2]); worst = Math.max(worst, Math.min(move(tip(a)), move(tip(b)))); n++; } });
         prev = now; pon = on; px = [p.x, p.z];
       }
-      return [ankles.length, n > 10, worst < body * 0.2, low > floor - 0.02, r3(worst), r3(body), r3(floor - low)];
+      return [ankles.length, n > 10, worst < body * 0.1, low > floor - 0.02, r3(worst), r3(body), r3(floor - low)];
     };
     out.rig = [rigSlide('kid'), rigSlide('critter', { gait: 'sneak' }), rigSlide('blob'), rigSlide('robot', { run: true }), rigSlide('kid', { gait: 'tired' })];
     // Yürüyüş tam sayıda adımdır: geçiş pozunda başlar ve biter (faz π'nin katı).
@@ -646,7 +681,7 @@ block('canlandırma', 1, async () => {
   check('canlandırma: ağız şekli sınırlar içinde ve sıçramasız', [an.bounded, an.smooth], [true, true]);
   check('canlandırma: yerdeki ayak kaymaz (kare başına < 4 mm)', an.slide.map((s) => s.slice(0, 3)), [['walk', true, true], ['walk', true, true], ['walk', true, true], ['sneak', true, true], ['skip', true, true], ['run', true, true], ['trot', true, true], ['gallop', true, true], ['trot', true, true]]);
   console.log('    en büyük ayak kayması (birim/kare):', an.slide.map((s) => `${s[0]} ${s[3]}`).join(' · '));
-  check('canlandırma: iskelette de yere basan ayak yerinde kalır ve yerin altına inmez', an.rig.map((s) => s.slice(0, 4)), [[2, true, true, true], [2, true, true, true], [2, true, true, true], [2, true, true, true], [2, true, true, true]]);
+  check('canlandırma: iskelette de ayağın yere değen noktası yerinde kalır ve yerin altına inmez', an.rig.map((s) => s.slice(0, 4)), [[2, true, true, true], [2, true, true, true], [2, true, true, true], [2, true, true, true], [2, true, true, true]]);
   console.log('    iskelet: ayak kayması / gövde hızı (birim/kare), yerin altına iniş:', an.rig.map((s) => `${s[4]}/${s[5]} ↓${s[6]}`).join(' · '));
   check('canlandırma: dört ayaklı yürüyüşü hıza göre seçilir (yürüme, tırıs, dörtnal)', an.quadBySpeed, ['walk', 'trot', 'gallop']);
   check('canlandırma: yürüyüş tam adımdır; yol tekdüze ve tersinir', [an.wholeSteps, an.travel], [[[true, true], [true, true], [true, true]], [true, true]]);
@@ -748,11 +783,49 @@ block('dünyalar ve sahneleme', 2, async () => {
   check('dünya: ayaklar ve eşyalar zemindedir (yürürken de), kurulum ve güncelleme sözleşmeye uyar, kendi oyuncun yürür', [wo.feet, wo.setup, wo.calls, wo.actor], [true, [true, true, true], true, true]);
   check('dünya: kamera engeli cezalandırılır, açık görüş sıfırdır', wo.view, [true, true, 0]);
   check(`dünya: gündüz gölün suyu göğü ve kıyıyı yansıtır (ortalama ${wo.lake[1]}), aynı kare aynı pikseller`, [wo.lake[0], wo.lake[1] > 40], [true, true]);
-  check('dünya: bilinmeyen ad, saat ve yanlış tür hata verir; sözcük tohum kararlı', [wo.errors, wo.seed], [['Unknown world "moon" (known: forest, lake)', 'Set "forest": unknown time "noon" (known: dawn, day, dusk, night)', 'film: "world" must be a function (ctx) => world; in JSON use "set": { "preset": "forest" }'], [7, true, true]]);
+  check('dünya: bilinmeyen ad, saat ve yanlış tür hata verir; sözcük tohum kararlı', [wo.errors, wo.seed], [['Unknown world "moon" (known: forest, lake, home, street)', 'Set "forest": unknown time "noon" (known: dawn, day, dusk, night)', 'film: "world" must be a function (ctx) => world; in JSON use "set": { "preset": "forest" }'], [7, true, true]]);
   check('sahneleme: konuşanlar yüz yüze döner; face ve açı; yürüyen yan yan gitmez', [wo.face, wo.walk], [[true, true, true, true, true], true]);
   check('model: klipler adından bulunur, yanlış klip dosyadakileri sayar; ARKit ve Oculus anahtarları', [wo.clips, wo.noClip, wo.morph], [{ idle: 'Survey', walk: 'Walk', run: 'Run' }, 'Model "/models/RobotExpressive.glb": clip "Idel" for "idle" n', [true, 1, 1, false, true, true, true, null]]);
   console.log(`    zemine en büyük uzaklık ${wo.gap} · yan kayma payı ${wo.side}`);
 });
+
+block('odalar ve sokak', 12, async () => {
+  const r = await page.evaluate(async (soft) => { // yazılımsal GL'de iki oda ve üç kare yeter
+    const { film } = await import('/src/kit/index.js'), { mount } = await import('/src/core/index.js'), out = { bad: [] };
+    const shoot = async (set, script, cast, frames) => {
+      const canvas = document.createElement('canvas'), t0 = performance.now(), inst = await mount(film({ id: 'oda', music: false, voices: false, size: [320, 180], set, cast, script }), { canvas }), got = [];
+      for (const f of frames) { await inst.prepareFrame(f); inst.renderFrame(f); got.push(canvas.toDataURL()); }
+      inst.dispose(); inst.renderer.forceContextLoss(); return { got, ms: Math.round(performance.now() - t0) };
+    };
+    const cast = { b: { kind: 'ball', at: [0, 0.5] } }, script = [{ shot: { type: 'wide', on: ['b'], zoom: 2 }, for: 2 }];
+    const home = { preset: 'home', room: 'living', seed: 3, time: 'evening', weather: 'rain', quality: 'draft' }, street = { preset: 'street', seed: 3, weather: 'rain', quality: 'draft' };
+    const h = await shoot(home, script, cast, [30, 45, 30]), h2 = await shoot(home, script, cast, [30]), s = await shoot(street, script, cast, [30, 45, 30]);
+    out.same = [h.got[0] === h.got[2], h.got[0] === h2.got[0], h.got[0] !== h.got[1], s.got[0] === s.got[2]]; out.ms = [h.ms, h2.ms, s.ms];
+    // Sözleşme: her oda ve saat oturak, engel, yüzey verir; değerler sonludur
+    const { createWorld, WORLD_NAMES } = await import('/src/kit/worlds.js'), { HOME_ROOMS } = await import('/src/kit/interior.js'), THREE = await import('/node_modules/three/build/three.module.js').catch(() => import('three'));
+    const renderer = new THREE.WebGLRenderer({ canvas: document.createElement('canvas') }), ctx = { renderer, width: 320, height: 180, aspect: 16 / 9, stage: { actors: [[0, 0]], cameras: [[0, 8]] } };
+    for (const [preset, room] of [...HOME_ROOMS.filter((_, i) => !soft || i % 5 === 1).map((k) => ['home', k]), ['street']]) {
+      const W = createWorld({ preset, ...(room ? { room } : {}), seed: 5, quality: 'draft' }, ctx), ok = W.scene && W.seats.length && W.obstacles.length && W.surfaces && Number.isFinite(W.heightAt?.(0, 0) ?? 0) && W.seats.every((q) => Number.isFinite(q.x + q.z));
+      if (!ok) out.bad.push(room ?? preset); W.dispose?.();
+    }
+    out.names = WORLD_NAMES; const err = (o) => { try { createWorld(o, ctx); return ''; } catch (e) { return e.message; } };
+    out.err = [err({ preset: 'home', room: 'garage' }), err({ preset: 'home', time: 'noon' })]; renderer.forceContextLoss();
+    // Oturak: yürüyen kişi koltuğa bağlanır ve onun önünde durur; yürüyen mobilyanın içinden geçmez
+    let S = null; const at = [], dot = () => { const root = new THREE.Group(); return { root, height: 1, radius: 0.3, apply(q) { root.position.set(q.x, q.y, q.z); at.push([q.x, q.z]); } }; };
+    const inst = await mount(film({ id: 'otur', music: false, voices: false, size: [160, 90], set: { preset: 'home', seed: 3, quality: 'draft' }, setup(c) { S = c; }, cast: { a: { kind: 'person', seed: 1, at: [2.6, 1.4] }, me: { actor: dot, at: [-3, 0.6] }, elma: { kind: 'apple', heldBy: 'a' } },
+      script: [{ shot: 'wide', a: ['walk', { to: [0.6, -1.4] }], me: ['walk', { to: [3, 0.4], for: 3 }], for: 3 }, { a: ['sit', 'sofa'], for: 2 }] }), { canvas: document.createElement('canvas') });
+    for (let f = 12; f < 132; f += soft ? 55 : 10) { await inst.prepareFrame(f); inst.renderFrame(f); }
+    const W = S.set.world, o0 = W.origin ?? [0, 0], seat = W.seats.filter((q) => q.kind === 'sofa').map((q) => Math.hypot(q.x - o0[0] - S.chars.a.root.position.x, q.z - o0[1] - S.chars.a.root.position.z));
+    out.sofa = +Math.min(...seat).toFixed(2); out.inside = at.filter(([x, z]) => W.obstacles.some((T) => Math.hypot(T.x - o0[0] - x, T.z - o0[1] - z) < T.r)).length;
+    { const h = S.chars.a.anchor('hands', { kind: 'apple', size: S.chars.elma.size }), e = S.chars.elma.root.getWorldPosition(new THREE.Vector3()); out.held = +Math.hypot(h.x - e.x, h.z - e.z).toFixed(3); } // düz mekânda da eşya gerçek eldedir
+    inst.dispose(); inst.renderer.forceContextLoss();
+    return out;
+  }, soft);
+  check(`odalar ve sokak: aynı kare her sırada ve her kurulumda aynıdır (${r.ms.join(' / ')} ms)`, r.same, [true, true, true, true]);
+  check('odalar ve sokak: her oda oturak, engel, yüzey ve zemin verir', [r.bad, r.names], [[], ['forest', 'lake', 'home', 'street']]);
+  check(`odalar: "sit" koltuğa bağlanır (${r.sofa} birim), yürüyen mobilyanın içinden geçmez, eşya eldedir`, [r.sofa < 0.7, r.inside, r.held < 0.03], [true, 0, true]);
+  check('odalar: bilinmeyen oda ve saat bilinenleri sayar', [/garage.*living, kitchen/.test(r.err[0]), /noon.*morning/.test(r.err[1])], [true, true]);
+}, { heavy: true });
 
 block('forest-friends', 25, async () => {
   // forest-friends, taslak ormanda ve küçük boyda: yeniden kurulum (kareler ters sırayla) ve ayrı sayfa yüklemeleri aynı pikselleri verir; beyaza yanan yer yok.
@@ -1034,7 +1107,7 @@ block('insan', 25, async () => {
     out.err = err({ hair: 'mohawk' });
     { // Yeni ruh hâlleri, oturma yeri ve uyku: hepsi derlenir; oturan alçalır, yatan daha da alçalır
       const cast = { a: { kind: 'person', age: 'child' }, g: { kind: 'gift', at: [2, 0] } }, seat = (arg) => { const C = compileScript({ cast, script: [{ a: arg ? ['sit', arg] : 'sit', for: 2 }] }); poseOf(C, 'a', 1.5); return C.seats.map((s) => s.kind).join(); };
-      out.seats = [seat(), seat('log'), seat('rock'), seat('ground')]; try { seat('sofa'); out.noSeat = null; } catch (e) { out.noSeat = e.message; }
+      out.seats = [seat(), seat('log'), seat('rock'), seat('ground')]; try { seat('throne'); out.noSeat = null; } catch (e) { out.noSeat = e.message; }
       out.moods = ['scared', 'sleepy', 'shy', 'proud', 'disgusted', 'curious'].filter((m) => { const C = compileScript({ cast, script: [{ a: ['mood', m], for: 1 }] }); a.apply({ ...poseOf(C, 'a', 0.9), bake: true }); let ok = true; a.root.traverse((o) => { if (o.isMesh && !Number.isFinite(o.geometry.attributes.position.array[0])) ok = false; }); return !ok; });
       const head = (act) => { const C = compileScript({ cast, script: [{ a: act, for: 4 }] }); a.apply({ ...poseOf(C, 'a', 3), bake: true }); a.root.updateMatrixWorld(true); let top = -9; a.root.traverse((o) => { if (o.isMesh && o.visible) { const q = o.geometry.attributes.position, v = a.root.position.clone(); for (let i = 0; i < q.count; i += 53) top = Math.max(top, v.fromBufferAttribute(q, i).applyMatrix4(o.matrixWorld).y); } }); return top; }; out.low = [head('nod'), head('sit'), head(['sleep', { for: 4 }])];
     }
@@ -1050,7 +1123,7 @@ block('insan', 25, async () => {
   const q = await open(), s1 = await p.evaluate(shoot, [30, 80]), s2 = await q.evaluate(shoot, [80, 30]);
   await p.close(); await q.close();
   check('insan: her eylem derlenir, köşeler ve el yeri sonludur; tohum hep aynı kişiyi verir', [r.bad, r.seed], [[], true]);
-  check('insan: oturma yeri seçilir, bilinmeyeni bilinenleri sayarak hata verir; yeni ruh hâlleri sonlu poz verir', [r.seats, r.noSeat?.includes('unknown seat "sofa" for a (known: stool, chair, log, rock, ground'), r.moods], [['stool', 'log', 'rock', ''], true, []]);
+  check('insan: oturma yeri seçilir, bilinmeyeni bilinenleri sayarak hata verir; yeni ruh hâlleri sonlu poz verir', [r.seats, r.noSeat?.includes('unknown seat "throne" for a (known: stool, chair, log, rock, ground'), r.moods], [['stool', 'log', 'rock', ''], true, []]);
   check('insan: oturan ayaktakinden, uyuyan oturandan alçaktadır', [r.low[0] > r.low[1] + 0.2, r.low[1] > r.low[2] + 0.2], [true, true]);
   check('insan: bilinmeyen saç biçimi bilinenleri sayarak hata verir', r.err?.startsWith('Character: unknown hair style "mohawk" for person (known: bald, buzz, short'), true);
   check('insan: ayrı sayfa yüklemesi ve ters kare sırası aynı pikselleri verir', [s1[30] === s2[30], s1[80] === s2[80], s1[30] !== s1[80]], [true, true, true]);
@@ -1136,6 +1209,23 @@ block('kameraya yakın kol ve başlık bandı', 6, async () => {
   // Kamera oyuncunun soluna (+x) geçince sol kol, sağına geçince sağ kol; önden alışılmış kol.
   check('hareket: tek kollu hareket kameraya yakın kolla yapılır', r.arms, ['L', 'R', 'R', 'L', 'R']);
   check(`kadraj: başlık varken başlar başlık bandının altında (${r.bare.toFixed(2)} → ${r.titled.toFixed(2)})`, r.titled < 0.42, true);
+});
+
+block('hareket: sarılma, verme ve zamana bağlı ölçüm', 4, async () => {
+  const p = await browser.newPage(); await p.goto(`http://127.0.0.1:${port}/render.html`);
+  const r = await p.evaluate(async () => {
+    const { film } = await import('/src/kit/index.js'), { mount } = await import('/src/core/index.js'), { sampleMotion } = await import('/src/kit/motionprobe.js'), { judgeMotion } = await import('/src/kit/motionlint.js'), { timelineOf } = await import('/src/kit/lint.js');
+    const comp = film({ id: 'x', music: false, voices: false, size: [320, 180], set: 'studio', cast: { a: { kind: 'kid', at: [-0.95, 0] }, b: { kind: 'kid', at: [0.95, 0] }, ball: { kind: 'ball', at: [-1.2, 0.4] } }, script: [
+      { shot: 'wide', a: ['hold', 'ball'] }, { a: ['give', { prop: 'ball', to: 'b' }] }, { b: ['drop', 'ball'] }, { shot: 'medium:a', a: ['hug', 'b'], for: 3 }, { shot: 'wide', title: 'THE END', for: 2 }] });
+    const inst = await mount(comp, { canvas: document.createElement('canvas') }), C = comp.screenplay.scenes[0], M = sampleMotion(comp), T = timelineOf(comp, inst);
+    const gap = (t) => { const f = Math.round(t * comp.fps), at = (n) => { const A = M.actors[n], o = f * A.names.length * 3; return [A.P[o], A.P[o + 2]]; }, [u, v] = [at('a'), at('b')]; return Math.hypot(u[0] - v[0], u[1] - v[1]); };
+    const h = C.steps[3], out = { apart: gap(h.t), mid: gap(h.t + 1.5), late: gap(h.t + 2.7), codes: [...new Set(judgeMotion(M, T).map((i) => i.code))], pair: C.shots.find((s) => Math.abs(s.t - h.t) < 1e-6)?.frame.on.join(), end: ((x) => x.t + x.dur >= C.end)(C.titles.at(-1)) };
+    const R = inst.renderer; inst.dispose(); R.forceContextLoss(); return out;
+  });
+  await p.close();
+  check(`hareket: sarılanlar birbirine yaklaşır ve adımın sonuna kadar öyle kalır (${r.apart.toFixed(2)} → ${r.mid.toFixed(2)} → ${r.late.toFixed(2)})`, [r.mid < r.apart * 0.65, Math.abs(r.late - r.mid) < 0.1], [true, true]);
+  check('hareket: alma, verme, bırakma ve sarılma sıçramasız, ayak kaymasız, kamera sarsılmadan', r.codes, []);
+  check('kadraj: sarılanlardan birine çekilen yakın plan ikisini de alır; son başlık filmin sonuna kadar kalır', [r.pair, r.end], ['a,b', true]);
 });
 
 // ───────────────────────── Tarayıcı istemeyen dosyalar ─────────────────────────

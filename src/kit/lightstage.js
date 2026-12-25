@@ -421,11 +421,42 @@ export function createLightStage({
   return api;
 }
 
+// ─────────────────────────────────────────── Ton eğrisi ───────────────────────────────────────────
+
+/**
+ * Rengi koruyan ton eğrisi: ACES'in (three.js'teki uyarlama) gri eğrisi yalnız EN PARLAK kanala uygulanır, ötekiler onunla aynı oranda
+ * ölçeklenir. ACES'i kanallara tek tek uygulamak tonu kaydırır (turuncu kırmızıya, sarı hardala döner); burada griler ACES'teki gibi çıkar,
+ * renkler yazıldığı tonda ve doygunlukta kalır. `lsTone` GLSL karşılığı, `lsUntone` tersidir (0…0,93).
+ */
+export const toneCurve = (m) => { const v = Math.max(0, m) / 0.6; return (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.432951) + 0.238081); };
+const TONE = /* glsl */ `
+  float lsTone(float m) { float v = max(m, 0.0) / 0.6; return max(0.0, (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.432951) + 0.238081)); }`;
+// ACES (three.js'in ACESFilmicToneMapping'i ile aynı): kanal kanal çalışır.
+const ACES = /* glsl */ `
+  vec3 lsAces(vec3 c) {
+    c = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777) * (c / 0.6);
+    c = (c * (c + 0.0245786) - 0.000090537) / (c * (0.983729 * c + 0.4329510) + 0.238081);
+    return clamp(mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602) * c, 0.0, 1.0);
+  }`;
+const acesFilm = (r, g, b) => {
+  const f = (v) => { v /= 0.6; return (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.432951) + 0.238081); };
+  const [x, y, z] = [0.59719 * r + 0.35458 * g + 0.04823 * b, 0.076 * r + 0.90834 * g + 0.01566 * b, 0.0284 * r + 0.13383 * g + 0.83777 * b].map(f), q = (v) => Math.min(1, Math.max(0, v));
+  return [q(1.60475 * x - 0.53108 * y - 0.07367 * z), q(-0.10208 * x + 1.10813 * y - 0.00605 * z), q(-0.00327 * x - 0.07276 * y + 1.07602 * z)];
+};
+// Bir "görünen renk": kameradaki hâli (ekran, doğrusal) verilen parlaklıkta c olsun diye sahneye yazılması gereken değer.
+export const SEEN_GLSL = /* glsl */ `
+  float lsUntone(float y) { y = clamp(y, 0.0, 0.93); float a = 1.0 - 0.983729 * y, b = 0.0245786 - 0.432951 * y, c = -(0.000090537 + 0.238081 * y); return 0.6 * (-b + sqrt(max(0.0, b * b - 4.0 * a * c))) / (2.0 * a); }
+  vec3 lsSeen(vec3 c, float base) { float m = max(max(c.r, c.g), max(c.b, 1e-4)); return c * (0.18 * pow(lsUntone(m) / 0.18, 1.0 / 1.07) / (m * base)); }
+  // Sıvının ardındaki ışık → görünen parlaklık: karanlık fonda da kendi rengini gösterir (saçılma), renkli ışık onu ancak biraz boyar.
+  vec3 lsBehind(vec3 b, float ref) { float l = dot(b, vec3(0.2126, 0.7152, 0.0722)); return (0.56 + 0.52 * (1.0 - exp(-l / ref))) * mix(vec3(1.0), clamp(b / max(l, 1e-4), 0.0, 1.8), 0.03); }`;
+
 // ─────────────────────────────────────────── Kahraman malzemeler ───────────────────────────────────────────
 
 // Kabın tabanı zemine oturur: aşağı bakan yüzeye ışık ulaşmaz. Ortam küpü bunu bilmez; zemindeki yansımada (kamera aşağıdan
 // bakarken) taban, sıyırma açısında arka softbox'ı bembeyaz yansıtır ve şişenin dibinde bir parlama olurdu.
 const FOOT = /* glsl */ `{ float lsUp = 1.0 - 0.97 * smoothstep(0.55, 0.95, -inverseTransformDirection(normal, viewMatrix).y); reflectedLight.indirectSpecular *= lsUp; reflectedLight.directSpecular *= lsUp; }`;
+// Ağzı açık boş bardağın düz iç dibi sıyırma açısında softbox'ı ayna gibi yansıtır (gerçekte orada bardağın karşı cidarı görünür).
+const OPEN = /* glsl */ `{ float lsIn = 1.0 - 0.95 * smoothstep(0.965, 0.995, inverseTransformDirection(normal, viewMatrix).y); reflectedLight.indirectSpecular *= lsIn; reflectedLight.directSpecular *= lsIn; }`;
 
 /**
  * Gerçek cam: iletim (transmission), kalınlık, kırılma indisi, renk soğurması ve (three.js sürümü destekliyorsa) dağılma.
@@ -445,10 +476,10 @@ export function glassMaterial({ color = '#ffffff', ior = 1.52, thickness = 0.004
     if (inner !== 1) shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n#ifdef FLIP_SIDED\n  reflectedLight.indirectSpecular *= ${inner.toFixed(4)}; reflectedLight.directSpecular *= ${inner.toFixed(4)};\n#endif\n`);
     // edge > 0: koyu alan kenarı. Aydınlık fonda camın kenarına siyah kartlar yansır; ekran uzayındaki iletim bunu bilmez, cam beyazda erir.
     // Sıyırma açısında geçen ışık bu kadar kısılır (yüz karşıdan bakınca berrak kalır).
-    if (foot) shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${FOOT}`);
+    if (foot) shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${FOOT}${foot === 'open' ? OPEN : ''}`);
     if (edge > 0) shader.fragmentShader = shader.fragmentShader.replace('#include <transmission_fragment>', `#include <transmission_fragment>\n  totalDiffuse *= 1.0 - ${edge.toFixed(4)} * pow(1.0 - clamp(abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0), 2.2);\n`);
   };
-  m.customProgramCacheKey = () => (inner !== 1 ? `lightstage-glass-inner${inner.toFixed(4)}` : 'lightstage-glass') + (edge > 0 ? `-edge${edge.toFixed(4)}` : '') + (foot ? '-foot' : '');
+  m.customProgramCacheKey = () => (inner !== 1 ? `lightstage-glass-inner${inner.toFixed(4)}` : 'lightstage-glass') + (edge > 0 ? `-edge${edge.toFixed(4)}` : '') + (foot ? `-foot${foot === 'open' ? 'open' : ''}` : '');
   return m;
 }
 
@@ -466,12 +497,14 @@ export const waterMaterial = (options = {}) => glassMaterial({ ior: 1.333, thick
  *   bounds yoksa (kabarcıklar, serbest biçimler) eski yaklaşım: küre varsayımıyla tek kırılma (`lens`, `thickness`, `edge`).
  *   color: `distance` kadar yolda kalan renk · blur: bulanıklık 0…1 · gain: parlaklık · pillow: kutunun yüzlerinin bombesi
  *   (çıkış normalini eğer; fon mercekten bakılmış gibi bükülür) · lens: bounds varken bombenin çarpanı.
+ *   seen: true (ya da ışık düzeninin pozlaması, sayı) → `color` sıvının BU KAPTA görünen rengidir: aydınlık yerinde ekranda yazıldığı gibi çıkar
+ *     (createLightStage + filmGrade({ tone: 'true' }) ile). `distance` o zaman kapta ışığın aldığı olağan yoldur; kısa yol açık, uzun yol koyudur.
  */
-export function liquidMaterial({ color = '#c8731a', distance = 0.03, thickness = 0.03, ior = 1.36, lens = 0.3, blur = 0.08, gain = 1, edge = 0, roughness = 0.02, bounds = null, pillow = 0.14, meniscus = 0.0012, scatter = 0, studio = null, ...rest } = {}) {
-  const c = new THREE.Color(color), k = (v) => -Math.log(Math.max(1e-4, v)) / distance;
+export function liquidMaterial({ color = '#c8731a', distance = 0.03, thickness = 0.03, ior = 1.36, lens = 0.3, blur = 0.08, gain = 1, edge = 0, roughness = 0.02, bounds = null, pillow = 0.14, meniscus = 0.0012, scatter = 0, studio = null, seen = 0, seenRef = 0.3, ...rest } = {}) {
+  const S0 = Number(seen), c = new THREE.Color(color), k = (v) => -Math.log(Math.max(1e-4, v)) / distance;
   const uniforms = {
     uLiqAbsorb: { value: new THREE.Vector3(k(c.r), k(c.g), k(c.b)) }, uLiqThick: { value: thickness }, uLiqIor: { value: ior },
-    uLiqLens: { value: lens }, uLiqBlur: { value: blur }, uLiqGain: { value: gain }, uLiqEdge: { value: edge },
+    uLiqLens: { value: lens }, uLiqBlur: { value: blur }, uLiqGain: { value: gain }, uLiqEdge: { value: edge }, uLiqRef: { value: 1 / distance },
   };
   const SU = studio?.uniforms ?? null;
   if (bounds) {
@@ -488,9 +521,10 @@ export function liquidMaterial({ color = '#c8731a', distance = 0.03, thickness =
         .replace('void main() {', 'varying vec3 vLiqPos, vLiqEye, vLiqN;\nvoid main() {')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vLiqPos = position; vLiqN = normal; vLiqEye = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz;');
       shader.fragmentShader = shader.fragmentShader
-        .replace('void main() {', /* glsl */ `uniform vec3 uLiqAbsorb, uLiqLo, uLiqHi; uniform float uLiqIor, uLiqBlur, uLiqGain, uLiqPillow, uLiqMeniscus, uLiqScatter; uniform mat4 modelMatrix;
+        .replace('void main() {', /* glsl */ `uniform vec3 uLiqAbsorb, uLiqLo, uLiqHi; uniform float uLiqIor, uLiqBlur, uLiqGain, uLiqPillow, uLiqMeniscus, uLiqScatter, uLiqRef; uniform mat4 modelMatrix;
           varying vec3 vLiqPos, vLiqEye, vLiqN;
           #if defined( USE_ENVMAP ) && defined( ENVMAP_TYPE_PMREM )
+          ${S0 ? SEEN_GLSL : ''}
           ${SU ? `${DOME} ${CAUSTIC} uniform vec3 uColor, uBakedGlow, uBakedGlowDir; uniform vec2 uBakedGlowSize;` : ''}
           // Sıvıdan çıkan ışının gördüğü: p (dünya) noktasından w yönünde.
           vec3 lsLiquidBackdrop(vec3 p, vec3 w) {
@@ -535,7 +569,7 @@ export function liquidMaterial({ color = '#c8731a', distance = 0.03, thickness =
               ld = reflect(ld, n); lout = ld;                       // tam iç yansıma: duvar ayna olur
             }
             vec3 lw = normalize(mat3(modelMatrix) * lout), lpw = (modelMatrix * vec4(lp, 1.0)).xyz;
-            vec3 ltr = exp(-uLiqAbsorb * lpath), lcol = lsLiquidBackdrop(lpw, lw) * ltr * lgate;
+            vec3 ltr = exp(-uLiqAbsorb * ${S0 ? 'mix(0.72, 1.0, clamp(lpath * uLiqRef, 0.0, 1.35)) / uLiqRef' : 'lpath'}), lcol = ${S0 ? `lsSeen(ltr * lsBehind(lsLiquidBackdrop(lpw, lw), ${seenRef.toFixed(3)}), ${S0.toFixed(3)})` : 'lsLiquidBackdrop(lpw, lw) * ltr * lgate'};
             // Saçılma: sıvı, ortamın yaygın ışığını kendi renginde biraz geri verir; yol uzadıkça doyar. Karanlık fonun önünde
             // (ya da yukarıdan dibe bakarken) sıvı kapkara kalmaz, derin kehribar görünür.
             if (uLiqScatter > 0.0) {
@@ -560,7 +594,7 @@ export function liquidMaterial({ color = '#c8731a', distance = 0.03, thickness =
       return;
     }
     shader.fragmentShader = shader.fragmentShader
-      .replace('void main() {', /* glsl */ `uniform vec3 uLiqAbsorb; uniform float uLiqThick, uLiqIor, uLiqLens, uLiqBlur, uLiqGain, uLiqEdge;\nvoid main() {`)
+      .replace('void main() {', /* glsl */ `uniform vec3 uLiqAbsorb; uniform float uLiqThick, uLiqIor, uLiqLens, uLiqBlur, uLiqGain, uLiqEdge, uLiqRef;\n${S0 ? SEEN_GLSL : ''}\nvoid main() {`)
       .replace('#include <emissivemap_fragment>', /* glsl */ `#include <emissivemap_fragment>
         #if defined( USE_ENVMAP ) && defined( ENVMAP_TYPE_PMREM )
         {
@@ -579,12 +613,15 @@ export function liquidMaterial({ color = '#c8731a', distance = 0.03, thickness =
           vec3 lenv = textureLod(envMap, envMapRotation * lw, roughnessToMip(uLiqBlur)).rgb * envMapIntensity;
           lenv = lenv / (1.0 + lenv / 2.5);                              // softbox'a doğrudan bakan ışın patlamasın (yumuşak sınır)
           float lf = 0.02 + 0.98 * pow(1.0 - clamp(dot(lN, -lI), 0.0, 1.0), 5.0);
-          totalEmissiveRadiance += lenv * exp(-uLiqAbsorb * path) * (1.0 - lf) * uLiqGain;
+          ${S0 ? /* glsl */ `
+          float lref = path / (uLiqThick * mix(1.0, 2.0, uLiqLens));      // ortadan bakışta 1
+          vec3 ltr = exp(-uLiqAbsorb / uLiqRef * mix(0.55, 1.0, clamp(lref, 0.0, 1.4)));
+          totalEmissiveRadiance += lsSeen(ltr * lsBehind(lenv, ${seenRef.toFixed(3)}), ${S0.toFixed(3)}) * (1.0 - lf);` : 'totalEmissiveRadiance += lenv * exp(-uLiqAbsorb * path) * (1.0 - lf) * uLiqGain;'}
         }
         #endif`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${FOOT}`);
   };
-  m.customProgramCacheKey = () => (bounds ? (SU ? 'lightstage-liquid-studio' : 'lightstage-liquid-box') : 'lightstage-liquid');
+  m.customProgramCacheKey = () => (bounds ? (SU ? 'lightstage-liquid-studio' : 'lightstage-liquid-box') : 'lightstage-liquid') + (S0 ? `-seen${S0}-${seenRef}` : '');
   return m;
 }
 
@@ -1267,19 +1304,24 @@ export function createMotes({ count = 500, seed = 2, bounds = [[-0.25, 0, -0.25]
 /**
  * Stage'in rötuşundan önce çalışan renk geçişi: kontrast (orta gri çevresinde), doygunluk, gölge ve parlak bölgeler için ayrı ton,
  * taban kaldırma, parlak bölge yuvarlaması (rolloff) ve koyu geçişlerde bantlanmayı kıran titreme. Döner: geçiş; `set({ … })` ile kareden kareye değiştirilebilir.
+ * tone: 'true' → ton eğrisi de burada, rengi koruyarak uygulanır (bkz. toneCurve) ve renderer.toneMapping kapatılır; geçiş üst katmanın (yazıların)
+ * ÖNÜNE girer: yazılar, logo ve düğmeler pozlamadan, kararmadan ve ton eğrisinden etkilenmez, dosyadaki renkleriyle çıkar. vignette o zaman buradadır.
+ * tone: 'film' → aynı yer, ama kanal kanal ACES: parlak tonlar kayar, koyu camlar derinleşir (parfüm). Yazılar yine olduğu gibi kalır.
  */
 export function filmGrade(stage, options = {}) {
+  const TRUE = options.tone === 'true', FILM = options.tone === 'film', EARLY = TRUE || FILM;
+  if (options.tone != null && !EARLY) throw new Error(`Film grade: unknown tone ${JSON.stringify(options.tone)} (known: true, film)`);
   const pass = new ShaderPass({
-    uniforms: { tDiffuse: { value: null }, uExposure: { value: 1 }, uContrast: { value: 1.08 }, uSaturation: { value: 1 }, uShadows: { value: col('#ffffff') }, uHighlights: { value: col('#ffffff') }, uLift: { value: 0 }, uDither: { value: 1 }, uKnee: { value: 0 }, uCeiling: { value: 3 } },
+    uniforms: { tDiffuse: { value: null }, uExposure: { value: 1 }, uContrast: { value: 1.08 }, uSaturation: { value: 1 }, uShadows: { value: col('#ffffff') }, uHighlights: { value: col('#ffffff') }, uLift: { value: 0 }, uDither: { value: 1 }, uKnee: { value: 0 }, uCeiling: { value: 3 }, uVignette: { value: 0 } },
     vertexShader: /* glsl */ `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: /* glsl */ `
-      uniform sampler2D tDiffuse; uniform float uExposure, uContrast, uSaturation, uLift, uDither, uKnee, uCeiling; uniform vec3 uShadows, uHighlights; varying vec2 vUv;
-      ${NOISE}
+      uniform sampler2D tDiffuse; uniform float uExposure, uContrast, uSaturation, uLift, uDither, uKnee, uCeiling, uVignette; uniform vec3 uShadows, uHighlights; varying vec2 vUv;
+      ${NOISE}${TRUE ? TONE : FILM ? ACES : ''}
       void main() {
         vec3 c = max(texture2D(tDiffuse, vUv).rgb, 0.0) * uExposure;
         const vec3 W = vec3(0.2126, 0.7152, 0.0722);
         c = max(mix(vec3(dot(c, W)), c, uSaturation), 0.0);
-        c = 0.18 * pow(c / 0.18, vec3(uContrast));
+        ${TRUE ? 'float cm = max(c.r, max(c.g, c.b)); c *= cm > 1e-6 ? pow(cm / 0.18, uContrast - 1.0) : 1.0;' : 'c = 0.18 * pow(c / 0.18, vec3(uContrast));'}
         float l = dot(c, W), t = l / (l + 0.18);
         c = c * mix(uShadows, uHighlights, smoothstep(0.0, 1.0, t)) + uLift * (1.0 - t);
         if (uKnee > 0.0) {
@@ -1288,16 +1330,19 @@ export function filmGrade(stage, options = {}) {
           float m = max(c.r, max(c.g, c.b));
           if (m > uKnee) {
             float span = uCeiling - uKnee, r = uKnee + span * (1.0 - exp(-(m - uKnee) / span));
-            c = mix(c * (r / m), vec3(r), 0.35 * smoothstep(uKnee, uCeiling * 2.0, m));
+            c = mix(c * (r / m), vec3(r), ${TRUE ? '0.06' : '0.35'} * smoothstep(uKnee, uCeiling * 2.0, m));
           }
         }
+        ${EARLY ? /* glsl */ `
+        vec2 q = vUv - 0.5; c *= 1.0 - uVignette * smoothstep(0.25, 0.95, length(q * vec2(1.0, 0.85)) * 1.25);
+        ${TRUE ? 'cm = max(c.r, max(c.g, c.b)); c *= cm > 1e-6 ? lsTone(cm) / cm : 0.0;' : 'c = lsAces(c);'}` : ''}
         l = dot(c, W);
         float n = lsHash(gl_FragCoord.xy) + lsHash(gl_FragCoord.xy + 31.7) - 1.0;
         c += n * uDither * (1.6 / 255.0) * (0.004 + 1.4 * pow(max(l, 0.0), 0.6));
         gl_FragColor = vec4(max(c, 0.0), 1.0);
       }`,
   });
-  pass.set = ({ exposure, contrast, saturation, shadows, highlights, lift, dither, rolloff } = {}) => {
+  pass.set = ({ exposure, contrast, saturation, shadows, highlights, lift, dither, rolloff, vignette } = {}) => {
     const u = pass.uniforms;
     if (exposure != null) u.uExposure.value = exposure;
     if (contrast != null) u.uContrast.value = contrast;
@@ -1306,12 +1351,22 @@ export function filmGrade(stage, options = {}) {
     if (highlights != null) u.uHighlights.value.copy(col(highlights));
     if (lift != null) u.uLift.value = lift;
     if (dither != null) u.uDither.value = dither;
+    if (vignette != null) u.uVignette.value = vignette;
     // rolloff: [diz, tavan] (doğrusal değer; ACES'te 1 ≈ %80 gri, 3 ≈ %96) ya da true → [1, 3]; false/0 kapatır
     if (rolloff != null) { const [k, c] = rolloff === true ? [1, 3] : rolloff || [0, 3]; u.uKnee.value = k; u.uCeiling.value = Math.max(c, k + 1e-3); }
     return pass;
   };
   pass.set(options);
-  stage.composer.insertPass(pass, stage.composer.passes.indexOf(stage.finishPass));
+  stage.composer.insertPass(pass, stage.composer.passes.indexOf(EARLY ? stage.overlayPass : stage.finishPass));
+  if (EARLY) stage.renderer.toneMapping = THREE.NoToneMapping;
+  /** Üst katmandaki bir perdenin (veil), sahnedeki aynı renkle birleşmesi için ekrandaki rengi. exposure: o karedeki pozlama. */
+  pass.toned = (hex, exposure = 1) => {
+    const c = new THREE.Color(hex).multiplyScalar(exposure); if (!EARLY) return c;
+    const u = pass.uniforms, l = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b, sat = u.uSaturation.value; for (const k of ['r', 'g', 'b']) c[k] = Math.max(0, l + (c[k] - l) * sat);
+    if (FILM) { for (const k of ['r', 'g', 'b']) c[k] = 0.18 * (c[k] / 0.18) ** u.uContrast.value; return c.setRGB(...acesFilm(c.r, c.g, c.b)); }
+    const m = Math.max(c.r, c.g, c.b); if (m < 1e-7) return c;
+    const cm = 0.18 * (m / 0.18) ** u.uContrast.value; return c.multiplyScalar(Math.max(0, toneCurve(cm)) / m);
+  };
   return pass;
 }
 

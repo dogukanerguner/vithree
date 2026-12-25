@@ -19,10 +19,11 @@ const SHOTS = ['wide', 'high', 'two', 'full', 'medium', 'close', 'low', 'over'];
 const SFX = ['sparkle', 'pop', 'impact', 'whoosh', 'thud', 'boing', 'step', 'clap', 'slide', 'bark', 'meow', 'purr', 'growl', 'moo', 'oink', 'squeak', 'baa', 'chirp', 'munch'];
 const VIA = ['fade', 'glitch', 'zoom'];
 const MOODS = ['normal', 'happy', 'sad', 'wow', 'angry', 'scared', 'sleepy', 'shy', 'proud', 'disgusted', 'curious'];
-const SEATS = ['stool', 'chair', 'log', 'rock'];
+const SEATS = ['stool', 'chair', 'log', 'rock'], ROOM_SEATS = ['sofa', 'armchair', 'bench', 'bed'];
 const MUSIC = ['playful', 'gentle', 'upbeat', 'sad', 'tense', 'cinematic', 'lofi', 'corporate', 'electronic'];
 const WAVES = ['sine', 'triangle', 'square', 'sawtooth'];
-const SETS = ['meadow', 'night', 'studio', 'starry-night', 'great-wave', 'composition', 'gold-leaf', 'water-lilies', 'world', 'beach', 'forest', 'lake'];
+const SETS = ['meadow', 'night', 'studio', 'starry-night', 'great-wave', 'composition', 'gold-leaf', 'water-lilies', 'world', 'beach', 'forest', 'lake', 'home', 'street'];
+const ROOMS = ['living', 'kitchen', 'bedroom', 'attic', 'classroom', 'cafe', 'office'];
 const SUBTITLE_POSITIONS = ['bottom', 'top', 'middle'];
 const LOOKS = ['starry-night', 'great-wave', 'composition', 'gold-leaf', 'water-lilies'];
 const CUTOUT_FACES = ['right', 'left', 'front'];
@@ -50,7 +51,8 @@ const HORIZONS = ['hills', 'mountains', 'dunes', 'mesas', 'none'];
 const WEATHER = ['rain', 'snow', 'leaves', 'petals'];
 const SET_PROPS = ['tree', 'rock', 'mushroom', 'flower', 'bush'];
 const TEMPLATES = ['product-launch', 'reel', 'app-promo', 'testimonial', 'event', 'sale', 'countdown', 'before-after', 'logo-sting', 'carousel', 'feature-tour', 'unboxing', 'comparison', 'price-drop', 'premium', 'website-launch', 'saas-demo', 'app-launch', 'changelog'];
-const SCENE_TYPES = ['hero', 'feature', 'text', 'stat', 'quote', 'cta', 'countdown', 'compare', 'logo', 'slide', 'step', 'unbox', 'versus', 'price', 'detail', 'splash', 'spray', 'reveal', 'demo', 'release'];
+const SCENE_TYPES = ['hero', 'feature', 'text', 'stat', 'quote', 'cta', 'countdown', 'compare', 'logo', 'slide', 'step', 'unbox', 'versus', 'price', 'detail', 'splash', 'spray', 'pour', 'reveal', 'demo', 'release'];
+const ENTERS = ['wave', 'rise', 'slide', 'wipe', 'mask-reveal', 'type', 'scale-pop', 'blur-in', 'split-letters', 'glitch', 'kinetic'], LOGO_MOVES = ['draw', 'pop', 'spin', 'assemble', 'shine'], GARNISHES = ['orange', 'lemon', 'lime', 'grapefruit', 'mint', 'straw', 'berries'], CITRUS_CUTS = ['wheel', 'slice'], PRINTS = ['white', 'gold', 'etched'];
 const FORMATS = ['wide', 'square', 'portrait', 'reel', 'story'];
 const DEVICES = ['phone', 'tablet', 'laptop', 'desktop', 'browser'];
 const SCREEN_TRANSITIONS = ['push', 'fade', 'swap'];
@@ -168,7 +170,7 @@ const argOf = {
   run: { $ref: '#/$defs/move' },
   look: { $ref: '#/$defs/target' },
   point: { $ref: '#/$defs/target' },
-  mood: { enum: MOODS },
+  mood: { description: 'The mood, or { mood, amount }: amount is how strongly a person plays it, 0 to 1.5 (default 1).', anyOf: [{ enum: MOODS }, { type: 'object', required: ['mood'], properties: { mood: { enum: MOODS }, amount: { type: 'number', minimum: 0, maximum: 1.5 } }, additionalProperties: false }] },
   jump: { description: 'Height in scene units, or { height, for }.', anyOf: [{ type: 'number' }, { type: 'object', properties: { height: num(), for: num() }, additionalProperties: false }] },
   hop: { description: 'Height in scene units, or { height, for }.', anyOf: [{ type: 'number' }, { type: 'object', properties: { height: num(), for: num() }, additionalProperties: false }] },
   emote: { description: 'The symbol in the bubble ("!", "?", "♥", "♪" …), or { char, for }.', anyOf: [{ type: 'string' }, { type: 'object', properties: { char: str(), for: num() }, additionalProperties: false }] },
@@ -176,7 +178,7 @@ const argOf = {
   carry: str('The prop to carry in both arms, close to the body (a cast member with a prop kind).'),
   drop: str('The prop to put down.'),
   hug: str('The cast member to hug.'),
-  sit: { description: 'For a person: what to sit on. "stool", "chair", "log", "rock", "ground", or a "gift" from the cast by name; also { "on": … }. Without it a seat that fits the set: a stool or chair indoors, a log outdoors.', anyOf: [{ enum: [...SEATS, 'ground'] }, str('A cast member with kind "gift".'), { type: 'object', required: ['on'], properties: { on: str('The seat.') }, additionalProperties: false }] },
+  sit: { description: 'For a person: what to sit on. "stool", "chair", "log", "rock", "ground", or a "gift" from the cast by name; also { "on": … }. Without it a seat that fits the set: a stool or chair indoors, a log outdoors; in home and street the nearest free seat of the place. "sofa", "armchair", "bench" and "bed" choose one of the furniture there.', anyOf: [{ enum: [...SEATS, 'ground', ...ROOM_SEATS] }, str('A cast member with kind "gift".'), { type: 'object', required: ['on'], properties: { on: str('The seat.') }, additionalProperties: false }] },
   give: { type: 'object', required: ['prop', 'to'], properties: { prop: str('The prop to hand over.'), to: str('The cast member who receives it.') }, additionalProperties: false },
   throw: { type: 'object', required: ['prop', 'to'], properties: { prop: str('The prop to throw.'), to: str('The cast member who catches it.'), arc: num('Height of the arc (default 1.3).') }, additionalProperties: false },
   fall: { description: 'Which way to fall. Without it the character falls away from the others.', anyOf: [{ enum: ['left', 'right', 'back'] }, { $ref: '#/$defs/hold' }] },
@@ -422,7 +424,7 @@ const set = {
     {
       type: 'object',
       properties: {
-        preset: { enum: SETS, description: 'Default: meadow. world is an outdoor place generated from `seed`; beach is a world pinned to sand, palms and a sea. forest and lake are realistic worlds: uneven ground, real light, automatic exposure.' },
+        preset: { enum: SETS, description: 'Default: meadow. world is an outdoor place generated from `seed`; beach is a world pinned to sand, palms and a sea. forest and lake are realistic worlds: uneven ground, real light, automatic exposure. home is a realistic furnished room (`room`), street a realistic small-town square.' },
         seed: seed('Varies the decor. For world, beach and furnish: which generated place or room.'),
         props: {
           type: 'array', description: 'Extra decor at fixed places.',
@@ -453,13 +455,14 @@ const set = {
           ],
         },
         palette: { description: 'world and beach: derive ground and foliage colours from a palette. With furnish: the furniture colours (a palette or a list of colours).', anyOf: [{ type: ['string', 'number'] }, { type: 'array', items: { type: 'string' } }] },
-        time: { enum: TIMES, description: 'world, beach, forest and lake (lake has no night).' },
+        room: { enum: ROOMS, description: 'home only: which room (default living).' },
+        time: { enum: [...TIMES, 'morning', 'evening'], description: 'world, beach, forest and lake (lake has no night): dawn, day, dusk, night. home and street: morning, day, evening, night (dawn and dusk mean the same as morning and evening there).' },
         at: { $ref: '#/$defs/point', description: 'forest and lake: where in the world [0, 0] of the script lies. Found from the seed when absent.' },
-        exposure: num('forest and lake: a fixed exposure. Measured for each shot when absent.'),
-        key: num('forest and lake: how bright the automatic exposure aims, about 0.05 (night) to 0.2 (bright day).'),
-        fill: { type: 'array', minItems: 2, maxItems: 2, description: 'forest and lake: [colour, strength] of the light on the shaded side of the cast.' },
-        outline: { type: 'boolean', description: 'forest and lake: true keeps the cartoon outline and flat shading of the built-in cast (default false: they are lit like the place).' },
-        quality: { enum: ['high', 'draft', 'auto'], description: 'forest only: draft plants a thinner forest that renders much faster.' },
+        exposure: num('forest, lake, home and street: a fixed exposure. Measured for each shot when absent.'),
+        key: num('forest, lake, home and street: how bright the automatic exposure aims, about 0.05 (night) to 0.2 (bright day).'),
+        fill: { type: 'array', minItems: 2, maxItems: 2, description: 'forest, lake, home and street: [colour, strength] of the light on the shaded side of the cast.' },
+        outline: { type: 'boolean', description: 'forest, lake, home and street: true keeps the cartoon outline and flat shading of the built-in cast (default false: they are lit like the place).' },
+        quality: { enum: ['high', 'draft', 'auto'], description: 'forest: draft plants a thinner forest that renders much faster. home and street: draft computes the light coarsely and leaves out the floor reflections.' },
         season: { description: 'forest only: spring, summer, autumn or winter; or [from, to, mix].', anyOf: [{ enum: SEASONS }, { type: 'array', minItems: 3, maxItems: 3 }] },
         snow: num('forest only: snow on the ground and branches, 0…1.'),
         leaves: num('forest only: how many leaves are on the trees, 0…1.'),
@@ -550,7 +553,8 @@ const screenplay = {
   properties: {
     $schema: { type: 'string' },
     id: str('Composition id. Default: the file name.'),
-    size: { type: 'array', items: { type: 'integer' }, minItems: 2, maxItems: 2, description: '[width, height] in pixels (default [1920, 1080]). [1080, 1920] for vertical.' },
+    size: { type: 'array', items: { type: 'integer' }, minItems: 2, maxItems: 2, description: '[width, height] in pixels (default [1920, 1080]). [1080, 1920] for vertical. Not together with `formats`.' },
+    formats: { type: 'array', items: { enum: FORMATS }, minItems: 1, description: 'Several sizes from one file, each framed for its shape: <id>, <id>-reel, <id>-square… Recordings are shared (JSON files only).' },
     fps: { type: 'integer', description: 'Frames per second (default 30).' },
     set: { $ref: '#/$defs/set' },
     look: { enum: LOOKS, description: 'A painter-inspired art direction: brushwork or paper texture, typography and finish. Picks the set of the same name unless `set` says otherwise.' },
@@ -675,13 +679,18 @@ const side = (which) => ({
   additionalProperties: false,
 });
 const count = { oneOf: [{ type: 'integer', minimum: 1, maximum: 20 }, { type: 'string' }, { type: 'array', minItems: 1, items: { type: ['string', 'number'] } }] };
+const enterField = { enum: ENTERS, description: 'How the text of this scene comes in: wave (letters rise in a wave), rise (lines come up from below), slide (from the side), wipe (uncovered left to right), mask-reveal (each line slides out from behind an edge), type (typed letter by letter), scale-pop (words pop up), blur-in (comes into focus), split-letters (letters close in from both sides), glitch (jitters into place), kinetic (word by word on the beat, big to small). Default: `enter` of the ad, else chosen by the design or the template.' };
+const logoMoves = { enum: LOGO_MOVES, description: 'How the logo comes in: draw (its outlines are drawn, then filled), pop, spin, assemble (its parts, or tiles of it, fly together), shine (a light runs over it). Default pop.' };
+const logoField = (d) => ({ description: d, oneOf: [{ type: 'string' }, { type: 'object', properties: { file: str('An image in films/assets/ (default: the brand logo).'), animate: logoMoves }, additionalProperties: false }] });
 const sceneFields = {
+  enter: enterField,
   for: num('Length in seconds; rounded to whole beats.'),
   kicker: str('Small heading above.'),
   title: { ...text, description: 'A string is wrapped; a list is shown line by line.' },
   tagline: str('hero, logo: a line under the title.'),
   body: str(),
   lines: { type: 'array', items: { type: 'string' }, description: 'text scene: big lines, alternately in the text and the accent colour.' },
+  big: { type: 'boolean', description: 'text scene: true sets every line as large as the frame allows, edge to edge, one after another or stacked to fill the height.' },
   value: { type: ['string', 'number'], description: 'stat scene: the big figure.' },
   label: str('stat, countdown: a line under the figure.'),
   quote: str(), author: str(), role: str(),
@@ -722,19 +731,20 @@ const vsSide = (who, d) => ({ description: `comparison / versus scene: the name 
 const vsCell = (d) => ({ type: ['boolean', 'string'], description: `true is a tick, false a cross, a short text ("2 days", "$0") is shown as written (default ${d}).` });
 const vsRows = { type: 'array', minItems: 2, maxItems: 6, description: 'comparison / versus scene: the rows, 2 to 6. Each appears on the beat: our mark first, then theirs.', items: { type: 'object', required: ['label'], properties: { label: str('What is compared, e.g. "Free delivery".'), us: vsCell('true'), them: vsCell('false') }, additionalProperties: false } };
 const priceFields = {
-  was: { type: ['string', 'number'], description: 'price-drop / price scene: the old price, e.g. "$129". It is struck through.' },
+  was: { type: ['string', 'number'], description: 'price-drop / price scene: the old price, e.g. "$129". It is struck through. Optional: without it the price stands alone.' },
   now: { type: ['string', 'number'], description: 'price-drop / price scene: the new price, e.g. "$79". Its digits roll down and land on a beat.' },
+  price: { type: ['string', 'number'], description: 'price scene, price-drop: a plain price, the same as `now` without a `was`, e.g. "$4.50". `label` or `body` is the line under it.' },
   badge: { type: ['string', 'boolean'], description: 'price-drop / price scene: the sticker on the product. Default: the saving worked out from the two prices ("-39%"); false for none.' },
   ends: str('price-drop / price scene: a pill under the price, e.g. "Ends Sunday". With `timer` it is the words before the clock (default "Ends in").'),
   timer: { type: 'string', pattern: '^\\d{1,2}(:[0-5]\\d){1,2}$', description: 'price-drop / price scene: a clock that counts down in real time, e.g. "11:59:59" or "09:59".' },
 };
 for (const o of [slideFields, stepFields]) { if ('title' in o) o.title = sceneFields.title; if ('screen' in o) o.screen = sceneFields.screen; o.for = sceneFields.for; }
 // Işık sahnesi (stage) ve makro çekimler.
-const partField = str('detail scene: the part of the product the macro shot fills the frame with. Every product has top, middle and base; perfume: cap, label, liquid, glass; tumbler: rim, ice, liquid; jar: lid, label; bottle: cap, neck, label, liquid; can: tab, label; watch: face, crown, strap; speaker: ring, grille; phone: screen; box: label; flacon: atomiser, collar, label, liquid, facets; lipstick: bullet, sleeve, cap, label; serum: dropper, pipette, drop, label, liquid; wine: capsule, neck, label, glass, liquid, stem; coffee: steam, crema, handle, label, saucer; earbuds: lid, buds, led, hinge.');
+const partField = str('detail scene: the part of the product the macro shot fills the frame with. Every product has top, middle and base; perfume: cap, label, liquid, glass; tumbler: rim, ice, liquid, garnish, label; jar: lid, label; bottle: cap, neck, label, liquid; can: tab, label; watch: face, crown, strap; speaker: ring, grille; phone: screen; box: label; flacon: atomiser, collar, label, liquid, facets; lipstick: bullet, sleeve, cap, label; serum: dropper, pipette, drop, label, liquid; wine: capsule, neck, label, glass, liquid, stem; coffee: steam, crema, handle, label, saucer; earbuds: lid, buds, led, hinge.');
 const fromField = str('detail scene: the part the focus starts on before it racks to `part`.');
 const detailItem = { type: 'object', required: ['part'], properties: { part: partField, from: fromField, kicker: str('Small heading above the title.'), title: str(), body: str(), caption: str('Same as body.'), for: sceneFields.for }, additionalProperties: false };
 const stageField = {
-  description: 'Shoots the ad on a photographic light stage instead of the flat pattern background: studio lights, a reflecting floor, real glass and metal, depth of field and a film grade. true, a light rig, or an object. Needs a `product`. detail, splash, spray and reveal scenes (and the premium template) turn it on by themselves.',
+  description: 'Shoots the ad on a photographic light stage instead of the flat pattern background: studio lights, a reflecting floor, real glass and metal, depth of field and a film grade. true, a light rig, or an object. Needs a `product`. detail, splash, spray, pour and reveal scenes (and the premium template) turn it on by themselves.',
   oneOf: [
     { type: 'boolean' },
     { enum: STAGE_RIGS },
@@ -790,7 +800,7 @@ const promoScene = {
     ...demoFields,
     version: { type: ['string', 'number'], description: 'release scene: the version in the badge, e.g. "v2.0".' }, date: { type: ['string', 'number'], description: 'release scene: a line under the title.' },
     badges,
-    logo: str('logo scene: an image in films/assets/ (default brand.logo).'),
+    logo: logoField('logo scene: an image in films/assets/ (default brand.logo), or { "file", "animate" }.'),
     box: boxField,
     us: vsSide('our', 'brand.name'), them: vsSide('the other', '"Others"'), rows: vsRows,
     claim: str('versus scene: replaces the heading when the winning column lifts forward.'),
@@ -816,6 +826,7 @@ const promo = {
     format: { enum: FORMATS, description: 'wide 1920x1080 (default), square 1080x1080, portrait 1080x1350, reel/story 1080x1920.' },
     formats: { type: 'array', items: { enum: FORMATS }, minItems: 1, description: 'Render several formats from one file: <id>, <id>-reel, <id>-square… (JSON files only).' },
     size: { type: 'array', items: { type: 'integer' }, minItems: 2, maxItems: 2, description: '[width, height] in pixels; overrides `format`.' },
+    enter: { ...enterField, description: 'How titles come in, for the whole ad; a scene can set its own. See `enter` of a scene for the names.' },
     fps: num('Frames per second (default 30).'),
     seed: { type: 'integer', description: 'Places the floating shapes differently (default 21).' },
     design: { description: "One seed for the ad's whole look: palette, background pattern, typeface, and the family and finish of the floating shapes. Any word or number. brand.colors, brand.pattern, brand.typeface and shapeStyle win over it.", type: ['string', 'number', 'boolean'] },
@@ -827,7 +838,7 @@ const promo = {
         handle: str('A handle or address shown under the button of a cta scene that has no handle of its own.'),
         url: str('Used like `handle` when there is no handle.'),
         name: str('Default product label, and the title of hero and logo scenes when there is no headline.'),
-        logo: str('A file in films/assets/. Shown small in a corner after the first scene, and large in a logo scene.'),
+        logo: logoField('A file in films/assets/, or { "file", "animate" }. Shown small in a corner after the first scene, and large in a logo scene.'),
         colors: {
           type: 'object',
           properties: {
@@ -863,7 +874,7 @@ const promo = {
         url: str('kind model: a glTF/GLB in public/, e.g. "/models/shoe.glb". kind browser: the address typed into the bar (default: brand.url or brand.handle).'),
         tab: str('browser: the name on the tab (default: the label).'), theme: { enum: ['light', 'dark'], description: 'browser: the window frame. Default: chosen from the page.' }, icon: str('browser: the icon on the tab, a file in films/assets/ (default: brand.logo).'),
         beside: { type: 'object', required: ['kind'], description: 'A second, different device next to this one (app-launch: a tablet beside the phone).', properties: { kind: { enum: DEVICES }, screens: { type: 'array', items: { $ref: '#/$defs/screen' } }, color: color(), url: str(), tab: str(), theme: { enum: ['light', 'dark'] }, label: str() }, additionalProperties: false },
-        liquid: color('perfume, tumbler, bottle, flacon, serum, wine, coffee: the colour of the liquid.'),
+        liquid: color('perfume, tumbler, bottle, flacon, serum, wine, coffee: the colour of the liquid as it looks in the lit glass. (In a perfume or flacon it deepens, as in thick crystal.) A bottle without it holds clear water, or beer when the glass is brown.'),
         shade: color('lipstick: the colour of the lipstick itself (`color` is the lacquer of the case).'),
         glass: { description: 'perfume, tumbler, bottle, flacon, serum: a colour tints the glass; true or nothing leaves it clear (a bottle on the stage takes `color`). wine: false removes the wine glass that stands beside the bottle (`color` tints the bottle).', oneOf: [{ type: 'boolean' }, color()] },
         cap: { description: 'perfume, jar, bottle, lipstick: the metal of the cap, lid or sleeve; flacon: the atomiser and collar; serum: the dropper; wine: the foil capsule. A name or any colour.', oneOf: [{ enum: CAP_METALS }, color()] },
@@ -873,6 +884,8 @@ const promo = {
         open: { type: 'number', minimum: 0, maximum: 1, description: 'earbuds: how far the lid of the case is open, 0 (closed) to 1 (wide open). Default 0.65.' },
         bubbles: bool('tumbler: bubbles rise through the drink.'),
         ice: { description: 'tumbler: ice cubes; true is three, or a number from 0 to 5.', oneOf: [{ type: 'boolean' }, { type: 'integer', minimum: 0, maximum: 5 }] },
+        garnish: { description: 'tumbler: one piece or a list of up to 3. Citrus sits on the rim as a wheel or a half slice.', oneOf: [{ type: 'boolean' }, { $ref: '#/$defs/garnish' }, { type: 'array', maxItems: 3, items: { $ref: '#/$defs/garnish' } }] },
+        print: { description: 'tumbler: how the name on the glass is printed. A finish or any colour; prints `label`, else brand.name. (`label` alone prints it in white.)', oneOf: [{ enum: PRINTS }, color()] },
         fill: { type: 'number', minimum: 0, maximum: 1, description: 'perfume, tumbler, bottle, flacon, serum: how full, 0 (empty) to 1. wine: how full the wine glass is.' },
         screens: {
           type: 'array', description: 'phone, tablet, laptop, desktop, browser: the screens; scenes pick one with `screen` or `screens`. hero shows the first; stat and cta keep the last one shown unless they name one (on a phone without demo scenes, cta goes back to the first).',
@@ -924,12 +937,14 @@ const promo = {
     stage: stageField,
     details: { type: 'array', description: 'premium: one macro shot each, on a named part of the product.', items: detailItem },
     spray: { description: 'premium: the atomiser is pressed and a fine backlit mist opens beside the product (a product with an atomiser: flacon). true, or the words shown with it.', oneOf: [{ type: 'boolean' }, { type: 'object', properties: { kicker: str(), title: str(), body: str(), for: sceneFields.for }, additionalProperties: false }] },
+    pour: { description: 'premium: the drink is poured into the glass (a tumbler). true, or the words shown with it.', oneOf: [{ type: 'boolean' }, { type: 'object', properties: { kicker: str(), title: str(), body: str(), for: sceneFields.for }, additionalProperties: false }] },
     splash: { description: 'premium: a drop falls beside the product and throws up a crown. true, or the words shown with it.', oneOf: [{ type: 'boolean' }, { type: 'object', properties: { kicker: str(), title: str(), body: str(), for: sceneFields.for }, additionalProperties: false }] },
     scenes: { type: 'array', minItems: 1, items: promoScene, description: 'Your own structure instead of a template.' },
   },
   additionalProperties: false,
   $defs: {
     before: side('before'), after: side('after'),
+    garnish: { oneOf: [{ enum: GARNISHES }, { type: 'object', required: ['kind'], properties: { kind: { enum: GARNISHES }, cut: { enum: CITRUS_CUTS, description: 'Citrus: a whole wheel (default) or a half slice.' } }, additionalProperties: false }] },
     screen: {
       type: 'object',
       description: 'One screen of a phone or another device: a drawn app screen (title, value, note, heading, chart, items), an image, or a video.',

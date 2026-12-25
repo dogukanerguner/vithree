@@ -5,7 +5,7 @@
 //   templates/*.json, <proje>/films/*.json             kod yazmadan film: "template" alanı olanlar reklam (promo), ötekiler senaryo (film)
 //
 // Aynı kimlik iki yerde varsa sonraki kazanır: paketin JavaScript'i → projenin JavaScript'i → şablonlar → projenin filmleri.
-import { film, promo } from 'vithree/kit';
+import { film, promo, FORMATS } from 'vithree/kit';
 import { parse } from './studio/json-tools.js';
 import { compileChecked, isPromo, nearest } from './kit/validate.js';
 import SCREENPLAY from '../docs/screenplay.schema.json';
@@ -44,7 +44,7 @@ export function readJSON(text) {
 }
 
 /** Bir JSON filmin verdiği kimlikler: "formats" birden çoksa ad, ad-reel, ad-square… */
-const idsOf = (spec, path) => { const id = spec?.id ?? nameOf(path), more = isPromo(spec) && Array.isArray(spec.formats) ? spec.formats.slice(1).map((f) => `${id}-${f}`) : []; return [String(id), ...more]; };
+const idsOf = (spec, path) => { const id = spec?.id ?? nameOf(path), more = Array.isArray(spec?.formats) ? spec.formats.slice(1).map((f) => `${id}-${f}`) : []; return [String(id), ...more]; };
 
 /** Reklamın marka kiti (films/brands/<ad>.json) da aynı alanlarla denetlenir. */
 async function checkBrand(spec) {
@@ -59,7 +59,11 @@ async function checkBrand(spec) {
 /** Bir film dosyasını derler. only: yalnız bu kimlik (öteki formatlar atlanır). Döner: [[kimlik, kompozisyon]]. Hatada fırlatır. */
 async function compileText(path, text, only = null) {
   const spec = readJSON(text), ids = idsOf(spec, path);
-  if (!isPromo(spec)) return [[ids[0], compileChecked(spec, SCREENPLAY, 'screenplay', () => film({ ...spec, id: ids[0] }))]];
+  if (!isPromo(spec)) return compileChecked(spec, SCREENPLAY, 'screenplay', () => { // çizgi filmde de: her format kendi kadrajını yeniden kurar, kayıtlar ortaktır
+    const { formats, ...rest } = spec;
+    if (formats && spec.size) throw new Error('Screenplay: use either "size" or "formats", not both');
+    return ids.flatMap((id, i) => (only && id !== only ? [] : [[id, film({ ...rest, id, ...(formats?.length && { size: FORMATS[formats[i]] }), ...(i && { voices: spec.voices ?? ids[0] }) })]]));
+  });
   await checkBrand(spec);
   // "formats": ["wide", "reel", "square"] → tek dosyadan her format: ad, ad-reel, ad-square
   return compileChecked(spec, PROMO, 'promo', () => { const formats = Array.isArray(spec.formats) && spec.formats.length ? spec.formats : [spec.format ?? 'wide']; return ids.flatMap((id, i) => (only && id !== only ? [] : [[id, promo({ ...spec, id, format: formats[i] })]])); });

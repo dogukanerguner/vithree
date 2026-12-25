@@ -122,6 +122,7 @@ export const GAIT_NAMES = Object.keys(GAITS).filter((g) => g !== 'walk' && g !==
 /** Ruh halinden yürüyüş tarzı: üzgün ayak sürür, mutlu yaylanır, kızgın basarak yürür. */
 export const moodGait = (mood, run) => (run ? 'run' : mood === 'sad' ? 'shuffle' : mood === 'happy' ? 'bouncy' : mood === 'angry' ? 'stomp' : mood === 'scared' ? 'sneak' : mood === 'sleepy' ? 'tired' : mood === 'shy' ? 'shuffle' : mood === 'proud' ? 'march' : 'walk');
 
+const lerpN = (a, b, k) => a + (b - a) * k;
 const FOOT = { sole: 0.17, toe: 0.27, heel: 0.13 }; // ayak bileğinden tabana, parmak ucuna ve topuğa (karakter birimi)
 const A_MAX = 0.84; // sin(en büyük salınım açısı)
 
@@ -165,7 +166,8 @@ export function legPose(c, W, out = {}) {
     h = W.lift * Math.pow(Math.sin(Math.PI * s), 1.4) * (1 + 0.5 * (0.5 - s));
     rho = roll >= 0 ? roll * (0.5 + (-0.3 - 0.5) * sstep(0.12, 0.9, s)) + 0.3 * Math.sin(Math.PI * s) * Math.min(1, W.lift * 6) : -roll * 0.42 * (1 - 0.45 * sstep(0.6, 1, s) + 0.5 * Math.sin(Math.PI * s));
   }
-  const hz = F > 1e-6 ? (W.hip ?? 0) * (d / F) : 0;
+  if (W.pivot) { const a = Math.abs(rho), q = (rho > 0 ? FOOT.toe : FOOT.heel) * (1 - Math.cos(a)) + FOOT.sole * Math.sin(a); d += rho > 0 ? q : -q; } // ayak bileğinden döner: değen uç (parmak, topuk) yerinde kalsın diye bilek kayar
+  const hz = F > 1e-6 ? (W.hip ?? 0) * clamp(d / F, -1, 1) : 0;
   const sn = clamp((d - hz) / W.len, -0.95, 0.95), th = Math.asin(sn);
   const ankle = h + FOOT.sole * Math.cos(rho) + (rho > 0 ? FOOT.toe : FOOT.heel) * Math.sin(Math.abs(rho));
   out.d = d; out.h = h; out.rho = rho; out.th = th; out.hz = hz; out.py = ankle + W.len * Math.cos(th); out.stance = c < b;
@@ -202,12 +204,57 @@ export const QUAD_GAITS = {
 /** Hıza göre dört ayaklı yürüyüşü: v dünya birimi/sn, H bacak boyu (dünya birimi). Yavaş: yürüyüş, orta: tırıs, hızlı: dörtnal. */
 export const quadGaitFor = (v, H, run) => { const r = v / Math.max(0.05, H); return run || r > 6.2 ? 'gallop' : r > 2.9 ? 'trot' : 'walk'; };
 
-/** Dört ayaklının bir bacağı: i = 0 sol arka, 1 sol ön, 2 sağ arka, 3 sağ ön. Döner: { d, h, stance }. Saf. */
-export function quadLeg(phase, i, Q, F, out = {}) {
+/**
+ * Dört ayaklının bir bacağı: i = 0 sol arka, 1 sol ön, 2 sağ arka, 3 sağ ön. Döner: { d, h, stance }. Saf.
+ * plan: { from: yürüyüşün başladığı faz, turns: toplam fazı }. Verilirse basışlar dünyada planlanır: dört pati de gövdenin altından kalkar, her basışta
+ * yerinde durur ve yürüyüş bitince yine gövdenin altına varır (ilk ve son adımlar kısadır). Verilmezse yalnız düzenli döngü (yerinde adım).
+ */
+export function quadLeg(phase, i, Q, F, out = {}, plan = null) {
+  if (plan?.turns > 6) {
+    // Birim: döngü. u: gövdenin yolu. k. basış gövde k − at'tan geçerken ortalanır; at − b/2'de basar, at + b/2'de kalkar.
+    const n = plan.turns / (2 * Math.PI), u = clamp((phase - plan.from) / (2 * Math.PI), 0, n), b = Q.duty, a = Q.at[i], L = (2 * F) / b, e = 1e-6;
+    const k0 = Math.floor(a + b / 2 + e), in0 = a + b / 2 - k0 < b, X0 = k0 - a, kn = Math.floor(n + a + b / 2 + e), inN = n + a + b / 2 - kn < b, Xn = kn - a;
+    const off = in0 ? Math.min(X0, 0) + b / 2 : 0, land = inN ? Math.max(Xn, n) - b / 2 : n, last = inN ? kn - 1 : kn; // duruştan kalkış ve son basış
+    let x0 = 0, x1 = n, up = off, down = land, on = u <= off || u >= land;
+    if (on) x0 = x1 = u <= off ? 0 : n;
+    else {
+      const k = Math.floor(u + a + b / 2 + e); // son basış
+      if (k > k0) { x0 = k - a; up = x0 + b / 2; }
+      if (k > k0 && k <= last && u < up) { on = true; x1 = x0; } else if (k + 1 <= last) { x1 = k + 1 - a; down = x1 - b / 2; }
+      if (k > last) { const j = last; if (j > k0) { x0 = j - a; up = x0 + b / 2; } else { x0 = 0; up = off; } x1 = n; down = land; }
+    }
+    const s = on ? 0 : clamp((u - up) / Math.max(1e-6, down - up));
+    out.d = (lerpN(x0, x1, sstep(0, 1, s)) - u) * L; out.h = on ? 0 : Q.lift * Math.pow(Math.sin(Math.PI * s), 1.3) * Math.min(1, 0.4 + 0.8 * (x1 - x0)); out.stance = on;
+    return out;
+  }
   const c = frac(phase / (2 * Math.PI) + Q.at[i] + Q.duty / 2), b = Q.duty;
   if (c < b) { out.d = F * (1 - 2 * c / b); out.h = 0; out.stance = true; }
   else { const s = (c - b) / (1 - b); out.d = swingPath(s, F, (-2 * F / b) * (1 - b)); out.h = Q.lift * Math.pow(Math.sin(Math.PI * s), 1.3); out.stance = false; }
   return out;
+}
+
+// ───────────────────────── Yerinde dönüş ─────────────────────────
+/** Sahne kuralı: yüzü kameraya dönük dört ayaklının gövdesi başın altında üç çeyrek durur. yaw: kökün yönü. Döner: gövdenin köke göre açısı. */
+export const quadCheat = (yaw, w = 0) => { const y = Math.atan2(Math.sin(yaw), Math.cos(yaw)); return 0.62 * Math.tanh((y + 0.22) / 0.13) * (1 - sstep(0.4, 1.1, Math.abs(y))) * (1 - w); };
+/** Yere basan patinin, gövde dönerken yerinde kalması için gövdeye göre kayması [x, z]. l: duruştaki yeri, tz: gövdenin döndüğü nokta, d: patinin kök yönü − kökünki, c, c1: gövdenin şimdiki ve basıştaki açısı. */
+export function plantShift(x, z, tz, d, c, c1) {
+  const rot = (a, q) => [q[0] * Math.cos(a) + q[1] * Math.sin(a), -q[0] * Math.sin(a) + q[1] * Math.cos(a)], a = rot(c1, [x, z]), b = rot(d, [a[0], a[1] + tz]), e = rot(-c, [b[0], b[1] - tz]);
+  return [e[0] - x, e[1] - z];
+}
+/**
+ * Ayakta dönen oyuncunun ayakları: gövde dönerken ayak yerde kaymaz, sırayla kalkıp yeni yönde basar. yawAt(t): gövdenin yönü, cheatAt(t): dört ayaklıda gövdenin köke göre açısı (saf). Dönüş yoksa null.
+ * Döner: { d: [ayağın yönü − gövdenin yönü, …], c: [basıştaki gövde açısı, …], k: [kalkma 0–1, …] } iki ayak takımı için (iki ayaklı: sol, sağ; dört ayaklı: çapraz çiftler). Saf.
+ */
+export function turnSteps(yawAt, t, yaw = yawAt(t), cheatAt = null) {
+  const STEP_T = cheatAt ? 0.44 : 0.34; // ayakta dönerken iki adımın süresi (sn); dört ayaklının gövdesi uzundur, adımı büyür
+  const q = t / STEP_T, k = Math.floor(q), fr = q - k, wrapPi = (a) => Math.atan2(Math.sin(a), Math.cos(a)), out = { d: [0, 0], c: [0, 0], k: [0, 0] }, c0 = cheatAt?.(t) ?? 0; let any = false;
+  for (const g of [0, 1]) {
+    const T = (j) => (j + (g + 1) / 2 + 0.25) * STEP_T, Y = (j) => wrapPi(yawAt(T(j)) - yaw), s = clamp(fr * 2 - g), a = s < 1 ? Y(k - 1) : 0; // k. adımın bastığı yön: yerde kaldığı sürenin ortasındaki gövde yönü
+    if (cheatAt) { const e = sstep(0, 1, s), A = e < 1 ? cheatAt(T(k - 1)) : 0, B = e > 0 ? cheatAt(T(k)) : 0; out.c[g] = A * (1 - e) + B * e; if (s > 0 && s < 1) out.k[g] = Math.sin(Math.PI * s) ** 1.6 * Math.min(1, Math.abs(B - A) / 0.35); if (Math.abs(out.c[g] - c0) > 1e-3) any = true; }
+    let v = a; if (s > 0) { const b = Y(k); v = s < 1 ? a + (b - a) * sstep(0, 1, s) : b; if (s < 1) out.k[g] = Math.max(out.k[g], Math.sin(Math.PI * s) ** 1.6 * Math.min(1, Math.abs(b - a) / 0.35)); }
+    out.d[g] = v; if (Math.abs(v) > 1e-3 || out.k[g] > 1e-3) any = true;
+  }
+  return any ? out : null;
 }
 
 // ───────────────────────── Yol alma ─────────────────────────

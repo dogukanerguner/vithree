@@ -1,0 +1,50 @@
+{
+  "$schema": "../docs/screenplay.schema.json",
+  "music": "gentle",
+  "dof": true,
+  "cast": {
+    "juno": {
+      "kind": "person", "age": "child", "sex": "female", "skin": "#c98f6a",
+      "hair": { "style": "bob", "color": "#2e1f1a" }, "face": { "eyes": "#5a3d22", "freckles": true },
+      "coat": { "style": "coat", "color": "#e0a92e" }, "bottom": { "style": "leggings", "color": "#36425c" }, "shoes": "boots",
+      "voice": { "pitch": 340 }
+    },
+    "otis": {
+      "kind": "person", "age": "elder", "sex": "male", "skin": "#b97f5c",
+      "hair": { "style": "short", "color": "#d6d1ca" }, "face": { "eyes": "#4a3a2c", "beard": true },
+      "top": { "style": "sweater", "color": "#3f6457", "fabric": "knit" }, "bottom": { "style": "trousers", "color": "#4a4038" }, "shoes": "slippers",
+      "accessories": ["glasses"], "voice": { "pitch": 150 }
+    },
+    "pim": { "kind": "cat", "breed": "ginger" },
+    "umbrella": { "kind": "umbrella", "color": "#b8463a" }
+  },
+  "scenes": [
+    {
+      "set": { "preset": "street", "seed": "plum", "time": "evening", "weather": "rain" },
+      "cast": { "juno": { "at": [-4.6, 0.3], "facing": 1.4 }, "otis": false, "pim": { "at": [1.5, -0.4], "facing": -0.8 }, "umbrella": { "heldBy": "juno" } },
+      "script": [
+        { "shot": { "type": "wide", "on": ["juno", "pim"], "zoom": 1.15 }, "title": "THE GUEST", "sub": "a rainy evening", "for": 0.6 },
+        { "juno": ["walk", { "to": [0.1, 0.0], "for": 3.2, "then": "pim" }], "for": 3.2 },
+        { "shot": "close:pim", "pim": ["sound", "meow"], "for": 1.1 },
+        { "shot": "medium:juno", "juno": ["say", "Hey. Where is your umbrella?"] },
+        { "shot": "two:juno,pim", "juno": [["mood", "happy"], ["say", "Come on. We have soup."]], "gap": 0.3 }
+      ]
+    },
+    {
+      "via": "fade",
+      "set": { "preset": "home", "room": "living", "seed": "plum", "time": "evening", "weather": "rain" },
+      "cast": { "juno": { "at": [2.9, 0.5], "facing": -1.2, "mood": "happy" }, "otis": { "at": [-0.8, -1.7], "facing": 0.2 }, "pim": { "at": [3.4, 1.1], "facing": -1.2 }, "umbrella": false },
+      "script": [
+        { "shot": { "type": "wide", "on": ["otis", "juno"], "zoom": 1.0 }, "otis": ["sit", "sofa"], "juno": ["walk", { "to": [1.35, 0.35], "for": 2.0, "then": "otis" }], "pim": ["walk", { "to": [1.9, 1.0], "for": 2.0, "then": "otis" }], "for": 2.0 },
+        { "shot": "medium:otis", "otis": [["mood", "curious"], ["say", "And who is our guest?"]] },
+        { "shot": "medium:juno", "juno": ["say", "Pim. The bus never came."] },
+        { "shot": "close:otis", "otis": [["mood", "happy"], ["say", "Then Pim stays for supper."]] },
+        { "shot": "close:pim", "pim": ["sound", "purr"], "for": 1.2 },
+        { "shot": { "type": "two", "on": ["otis", "juno"], "zoom": 1.1 }, "juno": ["walk", { "to": [0.8, -1.6], "for": 1.7, "then": "otis" }], "pim": ["walk", { "to": [1.75, 0.0], "for": 1.7 }] },
+        { "juno": ["sit", "sofa"], "for": 0.9 },
+        { "shot": "close:juno", "juno": ["say", "And breakfast?"] },
+        { "shot": { "type": "wide", "on": ["otis", "juno", "pim"], "zoom": 1.0 }, "otis": "laugh", "for": 2.2 }
+      ]
+    }
+  ]
+}

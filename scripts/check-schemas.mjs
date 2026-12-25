@@ -195,7 +195,7 @@ same('screenplay', `${M}.faces.enum`, () => stringList('src/kit/cutout.js', 'CUT
 same('screenplay', `${M}.species.enum`, () => objectKeys(character, 'SPECIES'), 'SPECIES in src/kit/character.js');
 same('screenplay', `${M}.breed.enum`, () => [/\n  dog: \{/, /\n  cat: \{/].flatMap((re) => keysAfter('src/kit/beast-form.js', re)), 'BREEDS in src/kit/beast-form.js');
 same('screenplay', `${M}.model.enum`, () => objectKeys('src/kit/modelactor.js', 'MODEL_PRESETS'), 'MODEL_PRESETS in src/kit/modelactor.js');
-for (const path of [`${M}.mood.enum`, () => argOf('mood').enum]) same('screenplay', path, () => objectKeys(character, 'MOOD'), 'MOOD in src/kit/character.js — the argument of the mood action');
+for (const path of [`${M}.mood.enum`, () => argOf('mood').anyOf[0].enum]) same('screenplay', path, () => objectKeys(character, 'MOOD'), 'MOOD in src/kit/character.js — the argument of the mood action');
 same('screenplay', `${M}.ears.enum`, () => [...QUAD('ears')(), ...literals(character, 'earKind'), 'none'], 'QUAD_PARTS.ears and the earKind checks in src/kit/character.js');
 same('screenplay', `${M}.tail.enum`, QUAD('tail'), 'QUAD_PARTS.tail in src/kit/character.js');
 covers(() => at('screenplay', `${M}.tail.enum`), () => literals(character, 'tail'), (l) => `${FILES.screenplay} → ${M}.tail.enum: missing ${l} (the tail checks in src/kit/character.js). Add them to the schema.`);
@@ -226,7 +226,8 @@ same('screenplay', `${SETO}.furnish.anyOf.1.properties.art.items.enum`, () => ob
 same('screenplay', '$defs.set.oneOf.1.allOf.0.then.properties.trees.items.enum', () => objectKeys(decor, 'FLORA'), 'FLORA in src/kit/decor.js');
 same('screenplay', `${SETO}.cover.items.enum`, () => [...objectKeys(decor, 'COVER'), ...objectKeys(decor, 'SHORE')], 'COVER and SHORE in src/kit/decor.js');
 same('screenplay', `${SETO}.climate.enum`, () => objectKeys(decor, 'CLIMATES'), 'CLIMATES in src/kit/decor.js');
-same('screenplay', `${SETO}.time.enum`, () => objectKeys(decor, 'SKY'), 'SKY in src/kit/decor.js');
+same('screenplay', `${SETO}.time.enum`, () => [...objectKeys(decor, 'SKY'), 'morning', 'evening'], 'SKY in src/kit/decor.js, plus morning and evening (HOME_TIMES in src/kit/interior.js)');
+same('screenplay', `${SETO}.room.enum`, () => stringList('src/kit/interior.js', 'HOME_ROOMS'), 'HOME_ROOMS in src/kit/interior.js');
 same('screenplay', `${SETO}.season.anyOf.0.enum`, () => objectKeys('src/kit/forest.js', 'SEASONS'), 'SEASONS in src/kit/forest.js');
 same('screenplay', `${SETO}.horizon.enum`, () => stringList(decor, /o\.horizon \?\? T\.pick\(\[/), 'the horizon list in worldPreset, src/kit/decor.js');
 // Reklam

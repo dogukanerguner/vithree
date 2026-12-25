@@ -103,7 +103,7 @@ async function listJson(dir) {
       if (spec && typeof spec === 'object') {
         if (typeof spec.id === 'string') entry.id = spec.id;
         entry.promo = !!(spec.template || spec.scenes?.[0]?.type);
-        if (entry.promo) entry.formats = Array.isArray(spec.formats) ? spec.formats : [spec.format ?? FORMATS_FALLBACK[0]];
+        if (Array.isArray(spec.formats)) entry.formats = spec.formats; else if (entry.promo) entry.formats = [spec.format ?? FORMATS_FALLBACK[0]];
       }
     } catch { /* okunamayan ya da çözülemeyen dosya: yalnızca adıyla listelenir */ }
     out.push(entry);

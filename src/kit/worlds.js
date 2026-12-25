@@ -10,7 +10,8 @@
 //   update(time, camera, view)   her karede, kamera ve oyuncular yerleştikten sonra. view: { focus: [x, y, z], shadow: { focus } }
 //   origin: [x, z]         senaryodaki [0, 0] noktasının dünyadaki yeri (yoksa: orman için düz bir yer aranır, ötekilerde [0, 0])
 //   unit                   bir senaryo biriminin dünyadaki uzunluğu (karakterler ~2 birim boyundadır; metre ölçekli dünyada 1)
-//   obstacles              [[x, z, yarıçap, yükseklik], …]: kameranın içine girmeyeceği, arkasında kalmayacağı şeyler (gövdeler)
+//   seats, surfaces        mekânın oturakları (seating.js) ve üstüne eşya konan tablaları
+//   obstacles              [[x, z, yarıçap, yükseklik], …] ya da { x, z, r, h, name, seat }: kameranın içine girmeyeceği, arkasında kalmayacağı şeyler (gövdeler)
 //   waterLevel             su yüzeyinin yüksekliği: oyuncular bunun altındaki zemine girmez, çevresinden dolaşır
 //   exposure               sabit pozlama; yoksa ölçülür. key: ölçümün hedef parlaklığı (0,1 loş … 0,2 aydınlık)
 //   face                   oyuncu yüzünün hedef parlaklığı (0–1): verilirse dolgu ışığının gücü her çekimde ölçülerek bulunur (bkz. meter)
@@ -19,6 +20,8 @@
 //   fog                    createForest'in `uniforms` nesnesi: aynı sis oyunculara da işler (scene.fog kullanan dünyada gerekmez)
 //   near, far              kameranın yakın ve uzak düzlemi
 //   dispose()
+import { createHome } from './interior.js';
+import { createStreet } from './street.js';
 import * as THREE from 'three';
 import { createForest, forestHeight, forestCover, forestLayout } from './forest.js';
 import { createLandscape, terrainHeight } from './landscape.js';
@@ -125,7 +128,10 @@ function lakeWorld({ seed, time = 'day', at, weather, exposure, key, fill, outli
   return { scene: land.scene, sun: land.sun, heightAt, origin, unit, waterLevel: 0.02, exposure, key: key ?? 0.17, fill: fill ?? [time === 'day' ? '#fff6ea' : '#fbe8dc', 0.45], face: fill ? null : LAKE_FACE[time], outline, weather, seed: worldSeed(seed), near: 0.05, far: 30000, update: (t, camera, view) => land.update(t, LAKE_DAY[time], { x: view.focus[0], z: view.focus[2] }, LAKE_LIGHT[time]) };
 }
 
-const WORLDS = { forest: forestWorld, lake: lakeWorld };
+const homeWorld = ({ preset, seed, props, season, ...o }, ctx) => createHome({ ...o, seed: worldSeed(seed) }, ctx);
+const streetWorld = ({ preset, seed, props, season, ...o }, ctx) => createStreet({ ...o, seed: worldSeed(seed) }, ctx);
+
+const WORLDS = { forest: forestWorld, lake: lakeWorld, home: homeWorld, street: streetWorld };
 export const WORLD_NAMES = Object.keys(WORLDS);
 
 /**
@@ -170,7 +176,10 @@ export function prepareWorld(raw, ctx) {
   const normal = (x, z, out) => (flat ? out.set(0, 1, 0) : out.set(ground(x - 0.45, z) - ground(x + 0.45, z), 0.9, ground(x, z - 0.45) - ground(x, z + 0.45)).normalize());
   const trunks = [];
   if (trees) { const D = trees.data; for (let i = 0; i < trees.count; i++) { const x = (D[i * 8] - ox) / unit, z = (D[i * 8 + 2] - oz) / unit; if (Math.hypot(x, z) < 70 / unit) trunks.push({ x, z, r: (0.6 * D[i * 8 + 3]) / unit, h: (20 * D[i * 8 + 3]) / unit, crown: (5 * D[i * 8 + 3]) / unit }); } }
-  for (const [x, z, r = 0.5, h = 1e3] of raw.obstacles ?? []) trunks.push({ x: (x - ox) / unit, z: (z - oz) / unit, r: r / unit, h: h / unit });
+  for (const o of raw.obstacles ?? []) { // adı olan engel mobilyadır: kamera, boyu bakış çizgisinin altında kalanın üstünden görür
+    const [x, z, r = 0.5, h = 1e3] = Array.isArray(o) ? o : [o.x, o.z, o.r, o.h];
+    trunks.push({ x: (x - ox) / unit, z: (z - oz) / unit, r: r / unit, h: h / unit, ...(o.name && { name: o.name, seat: o.seat, gone: o.gone }) });
+  }
 
   // Hazır ormanda çalı, fidan ve kaya oyun alanından ve kameranın önünden kaldırılır: oyuncu ve kamera noktalarının çevresi, bir de aralarındaki çizgi.
   if (trees && raw.clear && ctx.stage?.actors?.length) {
@@ -231,6 +240,7 @@ reflectedLight.indirectDiffuse += diffuseColor.rgb * uAFill * (0.70 + 0.14 * dot
     return m;
   };
   const dress = (root) => { root.traverse((o) => {
+    for (const l of raw.crewLayers ?? []) o.layers.enable(l); // yalnız oyuncuların düştüğü gölge haritaları (bkz. interior.js)
     if (!o.material) return;
     const one = (m) => { if (!done.has(m)) { const k = patch(m, o.isInstancedMesh); done.set(m, k); done.set(k, k); } return done.get(m); };
     o.material = Array.isArray(o.material) ? o.material.map(one) : one(o.material);
@@ -276,7 +286,7 @@ reflectedLight.indirectDiffuse += diffuseColor.rgb * uAFill * (0.70 + 0.14 * dot
   const ball = new THREE.Mesh(new THREE.SphereGeometry(0.16, 24, 16), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, metalness: 0, envMapIntensity: 0.4 })), ballCam = new THREE.PerspectiveCamera(30, 1, 0.01 * unit, 50 * unit);
   ball.visible = false; ball.castShadow = false; ball.receiveShadow = true; ball.userData.noOutline = true; if (raw.face != null) stage.add(ball);
   const W = {
-    raw, scene, stage, unit, origin, flat, ground, normal, wet: raw.waterLevel != null && !flat ? (x, z) => H(ox + x * unit, oz + z * unit) < raw.waterLevel : null, quat, trunks, contact, dress, trample, zone, near: raw.near ?? 0.25 * unit, far: raw.far ?? (trees ? 40000 : 1000 * Math.max(1, unit)),
+    raw, rest: raw.surfaces ? (x, z) => raw.surfaces.reduce((y, s) => { const dx = ox + x * unit - s.x, dz = oz + z * unit - s.z, c = Math.cos(s.yaw), q = Math.sin(s.yaw); return Math.abs(dx * c - dz * q) < s.w / 2 && Math.abs(dx * q + dz * c) < s.d / 2 ? Math.max(y, s.y / unit) : y; }, ground(x, z)) : null, scene, stage, unit, origin, flat, ground, normal, wet: raw.waterLevel != null && !flat ? (x, z) => H(ox + x * unit, oz + z * unit) < raw.waterLevel : null, quat, trunks, contact, dress, trample, zone, near: raw.near ?? 0.25 * unit, far: raw.far ?? (trees ? 40000 : 1000 * Math.max(1, unit)),
     exposure: raw.exposure ?? null, key: raw.key ?? 0.15, setExposure: setE,
     /** Yerel nokta → dünya (yerinde). */
     toWorld: (v) => v.multiplyScalar(unit).add(stage.position),
@@ -287,7 +297,7 @@ reflectedLight.indirectDiffuse += diffuseColor.rgb * uAFill * (0.70 + 0.14 * dot
       stage.updateMatrixWorld(true);
       W.toWorld(focus.set(at.x, ground(at.x, at.z), at.z));
       const f = [focus.x, focus.y, focus.z];
-      raw.update?.(time, camera, { focus: f, shadow: { focus: f } });
+      raw.update?.(time, camera, { focus: f, shadow: { focus: f }, exposure: uE.value === 1 ? null : uE.value }); // null: pozlama daha ölçülmedi
     },
     /**
      * Otomatik pozlama: sahne küçük bir hedefe çizilir, parlaklığın logaritmik ortalaması `key`e taşınır. Parlak bölgeler (en parlak %4) ve
@@ -364,7 +374,9 @@ export function viewCost(W, eye, targets) {
   const mx = targets.reduce((s, p) => s + p.x, 0) / targets.length - eye.x, mz = targets.reduce((s, p) => s + p.z, 0) / targets.length - eye.z, side = (x, z) => Math.atan2(mx * z - mz * x, mx * x + mz * z);
   const span = targets.map((p) => side(p.x - eye.x, p.z - eye.z)), a0 = Math.min(...span) - 0.1, a1 = Math.max(...span) + 0.1, front = Math.min(...targets.map((p) => Math.hypot(p.x - eye.x, p.z - eye.z)));
   for (const T of W.trunks) {
+    if (T.gone?.(eye)) continue; // kameranın dışında kaldığı duvarın eşyası çizilmez
     const dx = T.x - eye.x, dz = T.z - eye.z, d = Math.hypot(dx, dz);
+    if (T.name && d > T.r + 0.5 && targets.every((p) => { const u = clamp(d / Math.max(0.1, Math.hypot(p.x - eye.x, p.z - eye.z)), 0, 1); return T.h < lerp(eye.y, p.y + p.h * 0.5, u); })) continue;
     if (d < front * 0.85) { const a = side(dx, dz), half = Math.atan2(T.r, d); if (a + half > a0 && a - half < a1) c += 4; }
     // Yükselen kamera (yüksek çekim) ağacın tacına girmesin.
     if (T.crown && d < T.crown && eye.y > W.ground(T.x, T.z) + T.h * 0.16) c += 5 * (1 - d / T.crown);

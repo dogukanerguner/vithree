@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { createPattern } from './patterns.js';
 import { toon, outline, mulberry32, clamp, smoothstep } from 'vithree';
-import { GAITS, QUAD_GAITS, bipedGait, quadLeg, squashScale } from './motion.js';
+import { GAITS, QUAD_GAITS, bipedGait, quadLeg, quadCheat, plantShift, squashScale } from './motion.js';
 import { createPerson, personStride, personVariant } from './person.js';
 import { createBeast, beastLeg, beastShape } from './beast.js';
 
@@ -455,17 +455,19 @@ export function createCharacter(spec = {}) {
 
   const bubble = emoteBubble(root);
   const height = K.headY + headTop + 0.1;
+  // Hareket ölçümünün okuduğu noktalar (bkz. motionprobe.js): [ad, nesne, yerel nokta, ayak adı?].
+  root.userData.joints = [['head', head, [0, 0.46, 0]], ['body', torso, [0, 0, 0]], ['left hand', armL, [0, -armLen - 0.17, 0]], ['right hand', armR, [0, -armLen - 0.17, 0]], ...[['left', legL], ['right', legR]].flatMap(([s, l]) => [[`${s} heel`, l.userData.ankle, [0, -0.17, -0.13], s], [`${s} toe`, l.userData.ankle, [0, -0.17, 0.27], s]]), ...earsLive.map((E) => [`${E.s > 0 ? 'left' : 'right'} ear`, E.g, [0, E.hang ? -0.4 : 0.4, 0]])];
 
   outline(root, { aspect });
   const paint = K.face === 'screen' ? (c, e) => drawScreenFace(c, 512, 320, e, eye, faceStyle) : (c, e) => drawSkinFace(c, 512, 320, e, faceStyle);
   const draw = (e) => blendFace(g, 512, 320, e, paint);
   // Yürüyüş çözücüsünün çıktısı ve girdisi: her apply() baştan doldurur (kareler arasında anlam taşımaz).
-  const gait = { L: {}, R: {} }, W = { len: La, hip: HIP_SHIFT };
+  const gait = { L: {}, R: {} }, W = { len: La, hip: HIP_SHIFT, pivot: true };
   const ZERO = [0, 0];
-  const placeLeg = (pivot, x0, th, py, hz, rho, dl, lean) => {
+  const placeLeg = (pivot, x0, th, py, hz, rho, dl, lean, tn = 0) => { // tn: gövde dönerken yerinde kalan ayağın gövdeye göre açısı
     const sd = Math.sin(dl), cd = Math.cos(dl);
-    pivot.position.set(x0 + sd * hz, py, cd * hz);
-    pivot.rotation.set(-th, dl, lean);
+    pivot.position.set(x0 * Math.cos(tn) + sd * hz, py, cd * hz - x0 * Math.sin(tn));
+    pivot.rotation.set(-th, dl + tn, lean);
     pivot.userData.ankle.rotation.set(rho + th, 0, -lean);
   };
 
@@ -502,9 +504,9 @@ export function createCharacter(spec = {}) {
       // Ağırlık bir bacağa biner: kalça yana kayar, bacaklar yere basmayı sürdürür, omuzlar ters yöne eğilir (kontrapost).
       const hx = 0.04 * wgt, legLean = -Math.asin(Math.max(-0.5, Math.min(0.5, hx / La)));
       // Havada (zıplama) bacaklar toplanır; otururken öne uzanır.
-      const tk = tuck * (1 - sit);
-      placeLeg(legL, LEG_X + hx, thL * (1 - sit) + 1.45 * sit + 0.4 * tk, pyL + (hip - pyL) * sit + 0.05 * tk, hzL, rhL * (1 - sit) + 0.35 * tk - (thL * (1 - sit) + 1.45 * sit + 0.4 * tk) * sit, dl, legLean);
-      placeLeg(legR, -LEG_X + hx, thR * (1 - sit) + 1.45 * sit - 0.25 * tk, pyR + (hip - pyR) * sit + 0.03 * tk, hzR, rhR * (1 - sit) + 0.5 * tk - (thR * (1 - sit) + 1.45 * sit - 0.25 * tk) * sit, dl, legLean);
+      const tk = tuck * (1 - sit), tn = wk.turn, tL = tn ? tn.d[0] : 0, tR = tn ? tn.d[1] : 0, kL = tn ? tn.k[0] * 0.07 : 0, kR = tn ? tn.k[1] * 0.07 : 0;
+      placeLeg(legL, LEG_X + hx, thL * (1 - sit) + 1.45 * sit + 0.4 * tk, pyL + (hip - pyL) * sit + 0.05 * tk + kL, hzL, rhL * (1 - sit) + 0.35 * tk - (thL * (1 - sit) + 1.45 * sit + 0.4 * tk) * sit, dl, legLean, tL);
+      placeLeg(legR, -LEG_X + hx, thR * (1 - sit) + 1.45 * sit - 0.25 * tk, pyR + (hip - pyR) * sit + 0.03 * tk + kR, hzR, rhR * (1 - sit) + 0.5 * tk - (thR * (1 - sit) + 1.45 * sit - 0.25 * tk) * sit, dl, legLean, tR);
 
       // Ezilme ve uzama hacmi korur. Yürürken çökme anında hafif ezilir, yükselirken uzar.
       const [sx, sy, sz] = squashScale((p.squash ?? 1) * (1 + 0.03 * G.bounce * bounce));
@@ -869,6 +871,7 @@ function createQuadruped(spec) {
   backA.position.set(0, by + R * (markings === 'wool' ? 1.25 : 0.98), D * 0.5);
   bodyG.add(backA);
 
+  root.userData.joints = [['head', head, [0, cy, 0]], ['body', bodyG, [0, by, D / 2]], ...[['left front', FL], ['right front', FR], ['left hind', HL], ['right hind', HR]].map(([s, l]) => [`${s} paw`, l, [0, -H, 0], s]), ['tail', tailTip ?? tailG, [0, 0.25, 0]], ...ears.map(([e, s]) => [`${s > 0 ? 'left' : 'right'} ear`, e, [0, e.userData.hang ? -0.35 * k : 0.35 * k, 0]])]; // motionprobe.js
   const bubble = emoteBubble(root);
   // Kadraj boyu: kameralar ve bakış başı boyun ~%74'ünde arar (iki ayaklılardaki oran). Dört ayaklıda baş gövdeye göre
   // alçakta durduğundan boy baş merkezinden türetilir; gerçek tepe (top) yalnız duygu balonu içindir.
@@ -917,17 +920,17 @@ function createQuadruped(spec) {
       const dH = clamp(Math.max(sit, rear * 0.75, one * 0.55, lie)) * dropMax, dF = clamp(Math.max(bow * 0.8, lie, graze * 0.42)) * dropMax;
       const th0 = Math.asin(clamp((dF - dH) / D, -0.9, 0.9)) - rear * 0.75 - one * 0.1 + clamp(lean, -0.3, 0) * 0.8;
       // Yürüyüş: hıza göre yanal sıralı yürüyüş, tırıs ya da dörtnal (bkz. motion.js → QUAD_GAITS). Yerdeki pati dünyada kıpırdamaz.
-      const wk = p.walk ?? {}, Q = QUAD_GAITS[wk.quadGait] ?? (run ? QUAD_GAITS.gallop : QUAD_GAITS.trot), F = (wk.F ?? H * Math.sin(Q.A) * 0.8) * w, gal = Q === QUAD_GAITS.gallop;
-      for (let i = 0; i < 4; i++) quadLeg(ph, i, Q, F, QL[i]);
+      const wk = p.walk ?? {}, Q = QUAD_GAITS[wk.quadGait] ?? (run ? QUAD_GAITS.gallop : QUAD_GAITS.trot), plan = wk.plan ?? null, F = (wk.F ?? H * Math.sin(Q.A) * 0.8) * (plan ? 1 : w), gal = Q === QUAD_GAITS.gallop;
+      for (let i = 0; i < 4; i++) quadLeg(ph, i, plan && wk.duty ? { ...Q, duty: wk.duty } : Q, F, QL[i], plan);
       // Gövde: adımla çöker; tırısta adım başına bir, dörtnalda döngü başına bir kez yaylanır; dörtnalda sırt öne arkaya sallanır.
-      const drop = H - Math.sqrt(Math.max(0.01, H * H - F * F)), air = gal ? Math.max(0, Math.sin(ph - 2.1)) : 0;
+      const drop = (H - Math.sqrt(Math.max(0.01, H * H - F * F))) * (plan ? w : 1), air = gal ? Math.max(0, Math.sin(ph - 2.1)) : 0;
       const bob = (gal ? Q.bob * H * (air * air * 1.6 - 0.35) : Q === QUAD_GAITS.trot ? Q.bob * H * Math.sin(ph * 2 - 0.9) : Q.bob * H * Math.sin(ph * 4)) * w, dyB = -drop * 0.85 + bob;
       const th = th0 + (gal ? -Q.pitch * Math.cos(ph - 0.5) : Q.pitch * Math.sin(ph * 2)) * w;
       root.position.set(p.x ?? 0, (p.y ?? 0) * scale, p.z ?? 0);
       root.rotation.y = p.rotY ?? 0;
       // Sahne kuralı: yüz kameraya dönükken gövde üç çeyrek durur, yoksa hayvan yalnız bir baş gibi görünür.
       const yw = Math.atan2(Math.sin(root.rotation.y), Math.cos(root.rotation.y));
-      const cheat = 0.62 * Math.tanh((yw + 0.22) / 0.13) * (1 - smoothstep(0.4, 1.1, Math.abs(yw))) * (1 - w) * (1 - down);
+      const cheat = (p.walk?.cheat ?? quadCheat(yw, w)) * (1 - down), tn = wk.turn;
       turn.rotation.y = cheat;
       const [sx, sy, sz] = squashScale(p.squash ?? 1);
       rig.scale.set(sx, sy, sz);
@@ -940,12 +943,17 @@ function createQuadruped(spec) {
       const fold = (d) => -Math.acos(clamp((H - d) / H, 0.05, 1));
       const dl = w > 0 && wk.dir != null ? Math.atan2(Math.sin(wk.dir - yw), Math.cos(wk.dir - yw)) * Math.min(1, w * 3) : 0, dth = Math.sin(th) - Math.sin(th0);
       const set = (pivot, side, hind, lift, G) => {
-        const tg = Math.asin(clamp(G.d / H, -0.95, 0.95)), hop = gal ? air * Q.bob * H * 0.9 * w : 0;
+        let gd = G.d, side1 = 0, up = 0;
+        if (tn) { // basan pati, gövde dönerken yerinde kalır
+          const g = (side > 0) === !!hind ? 0 : 1, d = tn.d[g], z0 = pivot.position.z + bodyG.position.z, [ox, oz] = plantShift(pivot.position.x, z0, turn.position.z, d, cheat, tn.c[g] * (1 - down));
+          side1 = Math.asin(clamp((ox * Math.cos(dl) - oz * Math.sin(dl)) / H, -0.9, 0.9)); gd = (G.d + ox * Math.sin(dl) + oz * Math.cos(dl)) / Math.cos(side1); up = tn.k[g] * 0.07;
+        }
+        const tg = Math.asin(clamp(gd / H, -0.95, 0.95)), hop = gal ? air * Q.bob * H * 0.9 * w : 0;
         let ang = hind ? fold(dH) : fold(dF) * (1 - clamp(lift)) - lift * 0.85;
         ang += -tg + (hind ? 0.7 : -0.7) * leap + (hind ? 0.3 : -0.4) * down;
         pivot.rotation.order = 'YXZ';
-        pivot.rotation.set(clamp(ang, -2.7, 1.4) - th, dl, side * (hind ? 0.55 * lie + 0.12 * sit : 0.22 * clamp(lift) + (act === 'clap' ? -0.3 * env * (0.5 - 0.5 * Math.cos(u * Math.PI * 6)) : 0)));
-        pivot.position.y = G.h * w + hop - H * (1 - Math.cos(tg)) - dyB + pivot.position.z * dth; // yerdeki patinin tabanı tam yerde
+        pivot.rotation.set(clamp(ang, -2.7, 1.4) - th, dl, side1 + side * (hind ? 0.55 * lie + 0.12 * sit : 0.22 * clamp(lift) + (act === 'clap' ? -0.3 * env * (0.5 - 0.5 * Math.cos(u * Math.PI * 6)) : 0)));
+        pivot.position.y = G.h * (plan ? Math.min(1, w * 3) : w) + up + hop - H * (1 - Math.cos(tg) * Math.cos(side1)) - dyB + pivot.position.z * dth; // yerdeki patinin tabanı tam yerde
       };
       set(FL, 1, 0, aL, QL[1]); set(FR, -1, 0, aR, QL[3]); set(HL, 1, 1, 0, QL[0]); set(HR, -1, 1, 0, QL[2]);
 

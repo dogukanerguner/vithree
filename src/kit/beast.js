@@ -7,7 +7,7 @@ import { qmul, qinv, qrot, qx, qy, qz, qslerp, qbasis, place, dualQuats, skin, b
 import { B, NB, NT, GAPE, BREED_NAMES, beastDims, beastSpan, sculpt, meshes, earMesh, earFrame as earFrameOf, flow, lerp, ss, gauss, add, sub, dot, norm, cross, mix3 } from './beast-form.js';
 import { palette, coat, earCoat, lin } from './beast-coat.js';
 import { furMaterial, furDepth, eyeMaterial, partMaterial } from './beast-mat.js';
-import { QUAD_GAITS, quadLeg, squashScale } from './motion.js';
+import { QUAD_GAITS, quadLeg, quadCheat, plantShift, squashScale } from './motion.js';
 
 const strSeed = (v) => { if (typeof v === 'number') return v >>> 0; let h = 2166136261; for (const ch of String(v)) h = Math.imul(h ^ ch.codePointAt(0), 16777619); return h >>> 0; };
 const YOUNG = ['child', 'teen']; // yavru: insanla aynı `age` sözcüğü
@@ -163,6 +163,10 @@ export function createBeast(spec, { species, natural, bubble, addHat, addBow }) 
   if (spec.hat) { const k = 2.6 * hs, h = new THREE.Group(); h.scale.setScalar(k); h.position.y = (top - 0.10) * hs + (D.wool ? 0.6 : 0.25) * (D.fur.crown ?? 0); head.add(h); addHat(mesh, h, { hat: spec.hat, hatColor: spec.hatColor, accent, mWhite: cloth('#f2ece2'), w: D.wool ? 0.36 : 0.31, y: 0 }); }
   const say = bubble(root), height = (D.hc[1] / 0.74) * unit, lodTall = D.hc[1] * unit * scale;
 
+  // Hareket ölçümünün okuduğu noktalar (bkz. motionprobe.js): pati tabanı, bilek kemiğinin duruştaki parmak kökünün altıdır.
+  { const at = (b, r) => (v) => v.set(...place(bones[b], r)), paw = (b, L, s) => [s * L[3][0], 0, L[3][2]];
+    root.userData.joints = [['head', head, [0, 0, 0]], ['body', inner, at(B.L, rest[B.L])], ...[['left front', B.FL, D.F, 1], ['right front', B.FR, D.F, -1], ['left hind', B.HL, D.H, 1], ['right hind', B.HR, D.H, -1]].map(([n, b, L, s]) => [`${n} paw`, inner, at(b + 3, paw(b, L, s)), n]), ['tail', inner, at(B.T + NT - 1, rest[B.T + NT - 1])], ['left ear', inner, at(B.EL, add(ea, [0, H.ear.len * hs * 0.8, 0]))], ['right ear', inner, at(B.ER, add(mx(ea), [0, H.ear.len * hs * 0.8, 0]))]]; }
+
   // ── Poz ──
   const QL = [{}, {}, {}, {}], Lsp = -D.L, sitDrop = Math.max(0.02, D.rump[0] - D.rump[3] * 0.92), lieH = Math.max(0.02, D.rump[0] - D.rump[3] - 0.01), lieF = Math.max(0.02, D.chest[0] - D.chest[3] - 0.01), standH = span.leg, wag0 = spec.wag ?? { dog: 1, cat: 0.35, fox: 0.6, cow: 0.4 }[species] ?? 0.5, bareTail = species === 'mouse' ? 0.35 : species === 'pig' ? 0.25 : 1, W = new THREE.Vector3(), wq = new THREE.Quaternion();
   const chin = [0, D.hc[1] + (H.lip[0] - 0.06) * hs, D.hc[2] + H.lip[1] * hs], jawLow = [0, D.hc[1] + (H.jaw[0] - H.jaw[2]) * hs, D.hc[2] + 0.35 * hs];
@@ -188,16 +192,16 @@ export function createBeast(spec, { species, natural, bubble, addHat, addBow }) 
       const roll = (p.tilt ?? 0) + Math.max(0, -lean - 0.3) * 1.75, down = clamp(Math.abs(roll) / 1.4), bow = clamp(Math.max(0, lean - 0.08 * w) * 2) * (act === 'sad' ? 0.2 : 1) * (1 - rear);
 
       // Yürüyüş: patiler motion.js'in adım planını izler. Tavşan ve fare sıçrar: arka ayaklar birlikte basar, basma payı gerçek yola göre ayarlanır (kaymaz).
-      let Q = QUAD_GAITS[wk.quadGait] ?? (run ? QUAD_GAITS.gallop : QUAD_GAITS.trot), F = ((wk.F ?? standH * unit * 0.4) / unit) * w; const gal = Q === QUAD_GAITS.gallop || hop;
+      const plan = wk.plan ?? null, G0 = QUAD_GAITS[wk.quadGait] ?? (run ? QUAD_GAITS.gallop : QUAD_GAITS.trot), wd = plan ? 1 : w; let Q = plan && wk.duty ? { ...G0, duty: wk.duty } : G0, F = ((wk.F ?? standH * unit * 0.4) / unit) * wd; const gal = G0 === QUAD_GAITS.gallop || hop;
       if (hop) { const cyc = F * 2 / (wk.duty ?? Q.duty), d = clamp((standH * 1.3) / Math.max(1e-6, cyc), 0.18, 0.46); Q = { at: [0, 0.46, 0.0, 0.54], duty: d, lift: 0.26, bob: 0.30, pitch: 0.20 }; F = cyc * d * 0.5; }
-      const lift = hop ? 0.26 : { walk: 0.16, trot: 0.22, gallop: 0.30 }[Q === QUAD_GAITS.walk ? 'walk' : Q === QUAD_GAITS.trot ? 'trot' : 'gallop']; for (let i = 0; i < 4; i++) { quadLeg(ph, i, Q, F, QL[i]); QL[i].k = QL[i].h / Q.lift; }
-      const beat = (o) => Math.sin(ph - o), air = gal ? Math.max(0, beat(hop ? 1.9 : 2.1)) : 0, dyB = ((gal ? (hop ? 0.24 : 0.12) * (air * air * 1.5 - (hop ? 0.02 : 0.35)) : Q === QUAD_GAITS.trot ? 0.030 * Math.sin(ph * 2 - 0.9) : 0.012 * Math.sin(ph * 4)) - 0.55 * (standH - Math.sqrt(Math.max(0.05, standH * standH - F * F)))) * w * (0.4 + 0.6 * clamp(F / (standH * 0.5)));
+      const lift = hop ? 0.26 : { walk: 0.16, trot: 0.22, gallop: 0.30 }[G0 === QUAD_GAITS.walk ? 'walk' : G0 === QUAD_GAITS.trot ? 'trot' : 'gallop']; for (let i = 0; i < 4; i++) { quadLeg(ph, i, Q, F, QL[i], plan); QL[i].k = QL[i].h / Q.lift; }
+      const beat = (o) => Math.sin(ph - o), air = gal ? Math.max(0, beat(hop ? 1.9 : 2.1)) : 0, dyB = ((gal ? (hop ? 0.24 : 0.12) * (air * air * 1.5 - (hop ? 0.02 : 0.35)) : G0 === QUAD_GAITS.trot ? 0.030 * Math.sin(ph * 2 - 0.9) : 0.012 * Math.sin(ph * 4)) - 0.55 * (standH - Math.sqrt(Math.max(0.05, standH * standH - F * F)))) * w * (0.4 + 0.6 * clamp(F / (standH * 0.5)));
 
       // Gövde: kalça ve göğüs yükseklikleri omurganın eğimini verir.
       let dF = clamp(Math.max(bow * 0.75, lie, 0)) * lieF; const dH = Math.max(sit * sitDrop, rear * 0.30 * D.hipM[1], one * 0.18 * sitDrop, lie * lieH), stretch = act === 'stretch' ? env : 0; dF = Math.max(dF, stretch * 0.62 * lieF);
-      const yaw = Math.atan2(Math.sin(p.rotY ?? 0), Math.cos(p.rotY ?? 0)), cheat = 0.62 * Math.tanh((yaw + 0.22) / 0.13) * (1 - ss(0.4, 1.1, Math.abs(yaw))) * (1 - w) * (1 - down), hy = (p.headYaw ?? 0) - cheat;
+      const yaw = Math.atan2(Math.sin(p.rotY ?? 0), Math.cos(p.rotY ?? 0)), cheat = (wk.cheat ?? quadCheat(yaw, w)) * (1 - down), tn = wk.turn, hy = (p.headYaw ?? 0) - cheat;
       let toss = 0; if (act === 'throw') toss = 0.3 * Math.sin(Math.PI * clamp(u / 0.375) * 0.5) - 0.75 * Math.sin(Math.PI * clamp((u - 0.375) / 0.3)); if (act === 'give') toss = 0.3 * Math.sin(Math.PI * clamp(u)); if (act === 'catch') toss = -0.25 * Math.sin(Math.PI * clamp(u));
-      const hp = (p.headPitch ?? 0) + toss + graze * 0.62 - lie * 0.02, gait = (Q === QUAD_GAITS.walk ? 0.035 : 0.05) * Math.sin(ph * (gal ? 1 : 2) + 0.6) * w, breath = 0.5 * (p.breath ?? 0);
+      const hp = (p.headPitch ?? 0) + toss + graze * 0.62 - lie * 0.02, gait = (G0 === QUAD_GAITS.walk ? 0.035 : 0.05) * Math.sin(ph * (gal ? 1 : 2) + 0.6) * w, breath = 0.5 * (p.breath ?? 0);
       const torso = (dF) => {
         const pitch = gal ? -Q.pitch * Math.cos(ph - 0.5) * w : 0.02 * Math.sin(ph * 2) * w, th = Math.asin(clamp((dF - dH) / Lsp, -0.9, 0.9)) - rear * 0.80 - one * 0.06 + clamp(lean, -0.3, 0) * 0.5 + pitch, arch = (gal ? 0.20 * Math.cos(ph + 0.4) * w : 0) + 0.16 * sit * (D.sit === 'bunny' ? 1.6 : 1) + 0.24 * lie - 0.18 * stretch;
         const sway = w * 0.05 * Math.sin(ph) * (gal ? 0 : 1), qP = qmul(qy(sway), qmul(qx(th - arch), qz(0.05 * w * Math.sin(ph + 1) * (gal ? 0 : 1)))), qC = qmul(qy(-sway * 0.8), qmul(qx(th + arch * 0.7), qz(-0.04 * w * Math.sin(ph + 1) * (gal ? 0 : 1)))), v = qrot(qx(th), [0, D.shM[1] - D.hipM[1], Lsp]), y0 = D.hipM[1] - dH + dyB;
@@ -213,7 +217,8 @@ export function createBeast(spec, { species, natural, bubble, addHat, addBow }) 
       // Bacaklar: patinin yeri → bilek/topuk → iki kemik.
       const dl = w > 0 && wk.dir != null ? Math.atan2(Math.sin(wk.dir - yaw), Math.cos(wk.dir - yaw)) * Math.min(1, w * 3) : 0, sd = Math.sin(dl), cd = Math.cos(dl), Pz = bones[B.P].p[2], C = bones[B.C], clap = act === 'clap' ? 0.5 - 0.5 * Math.cos(u * Math.PI * 6) : 0;
       for (const [i, base, h, s, arm] of [[1, B.FL, 0, 1, aL], [3, B.FR, 0, -1, aR], [0, B.HL, 1, 1, 0], [2, B.HR, 1, -1, 0]]) {
-        const L = LEG[h], G = QL[i], J0 = L.J, jy = lift * (h ? 0.58 : 1) * G.k * w, x = J0[3][0]; let e = [s * x + G.d * sd * w, J0[3][1] + jy, J0[3][2] + (G.d * cd - (h ? (hop ? 0.15 : D.gait.scurry ? 0.13 : 0) : 0)) * w], flat = 0, phi = (Math.max(0, -G.d) / Math.max(0.05, standH)) * 0.75 * w + G.k * w * (h ? 0.55 : 0.75), curl = (h ? 0.7 : 1.05) * G.k * w;
+        const L = LEG[h], G = QL[i], J0 = L.J, jy = lift * (h ? 0.58 : 1) * G.k * (plan ? Math.min(1, w * 3) : w), x = J0[3][0]; let e = [s * x + G.d * sd * wd, J0[3][1] + jy, J0[3][2] + G.d * cd * wd - (h ? (hop ? 0.15 : D.gait.scurry ? 0.13 : 0) : 0) * w], flat = 0, phi = (Math.max(0, -G.d) / Math.max(0.05, standH)) * 0.75 * w + G.k * w * (h ? 0.55 : 0.75), curl = (h ? 0.7 : 1.05) * G.k * w;
+        if (tn) { const g = (s > 0) === !!h ? 0 : 1, d = tn.d[g], o = plantShift(e[0], e[2] - D.hc[2], span.head, d, cheat, tn.c[g] * (1 - down)); e[0] += o[0]; e[2] += o[1]; e[1] += 0.16 * tn.k[g]; curl += 0.5 * tn.k[g]; } // gövde dönerken basan pati yerinde kalır
         if (h) { const q = Math.max(sit * (1 - lie), lie); if (q > 0) { flat = q; e = [s * lerp(x, x * 1.10 + 0.010, q), e[1], lerp(e[2], Pz + Math.hypot(...L.up) * 0.92 - 0.02, q)]; } if (rear > 0) { e[2] = lerp(e[2], J0[3][2] + 0.10, rear); } }
         else { if (lie > 0 || stretch > 0) { const q = Math.max(lie, stretch); flat = q * (lie > stretch ? 1 : 0.6); e[2] = lerp(e[2], C.p[2] + 0.40, q); } e[2] += 0.12 * bow + 0.20 * graze * (dF / lieF);
           const r = ss(0.02, 0.55, arm) * (1 - w); if (r > 0) { const t = clamp(arm / 1.9, 0, 1.2), g = add(C.p, [s * (x * (1 - 0.75 * clap) + 0.02), -0.40 + 0.46 * t, 0.26 + 0.16 * t]); e = mix3(e, g, r); phi += 0.55 * r; curl += 0.75 * r * (1 - 0.6 * t); } }
@@ -229,7 +234,7 @@ export function createBeast(spec, { species, natural, bubble, addHat, addBow }) 
       for (const [b, s] of [[B.EL, 1], [B.ER, -1]]) { const back = 0.75 * Math.max(0, -perk) * (hang ? 0.2 : 1) - 0.10 * Math.max(0, perk), out = 0.42 * Math.max(0, -perk) * (hang ? -0.2 : 1) - 0.08 * Math.max(0, perk) - hang * (0.22 * Math.max(0, perk) + clamp(Sy[0] * 2.5, 0, 0.8)), flick = 0.16 * Math.max(0, Math.sin(tm * 1.7 + s) - 0.93) * 14 * Math.sin(tm * 26);
         set(b, qmul(bones[B.H].q, qmul(qz(-s * (out + flick * 0.5) - lim(Ss[hang] * 1.6 + Sw[hang] * 0.3, 0.4) + tw), qx(-back - lim(-Sf[hang] * 1.4, 0.5)))), place(bones[B.H], bones[b].r)); }
       { let q = bones[B.P].q, at = place(bones[B.P], D.tj[0]); const t0 = th, total = (m[8] * 1.15 + 0.25 * run * w - 0.3 * lie) * bareTail - t0 * 0.7 + lim(Sf[1] * 1.6 - Sy[1] * 1.4, 0.6); for (let i = 0; i < NT; i++) { const k = [0.42, 0.24, 0.16, 0.10, 0.08][i], curlB = (sit || lie) ? 0.30 * Math.max(sit, lie) * (D.tail.len > 0.6 ? 1 : 0) * (i > 0 ? 1 : 0.4) : 0; q = qmul(qmul(qy((wagT(tm, i) * wag0 * (i ? 0.45 : 0.9) + 0.07 * w * Math.sin(ph - i * 0.6) - lim(Sw[1] * 0.5 + Ss[1] * 1.5, 0.5) * 0.4 + curlB) * (D.tail.curl ? 0.4 : 1)), q), qx(total * k));
-        let d = norm(qrot(q, sub(D.tj[i + 1], D.tj[i]))); const flo = D.tail.r[i + 1] * 0.9 + 0.012 + (D.tail.bare ? 0 : D.fur.tail * 0.3); if (at[1] + d[1] * tailL < flo) { const y = clamp((flo - at[1]) / tailL, -0.95, 0.95), g = Math.hypot(d[0], d[2]) || 1, c = Math.sqrt(1 - y * y); d = [d[0] / g * c, y, (d[2] / g || -1) * c]; } set(B.T + i, qmul(frameQ(d, qrot(q, X)), tailQ[i]), at); at = add(at, d, tailL); } }
+        let d = norm(qrot(q, sub(D.tj[i + 1], D.tj[i]))); const flo = D.tail.r[i + 1] * 0.9 + 0.012 + (D.tail.bare ? 0 : D.fur.tail * 0.3); if (at[1] + d[1] * tailL < flo) { const y = clamp((flo - at[1]) / tailL, -0.95, 0.95), z = Math.min(d[2], -0.35), g = Math.hypot(d[0], z), c = Math.sqrt(1 - y * y); d = [d[0] / g * c, y, z / g * c]; } /* yerde hep arkaya uzanır: dik inen kuyruk öne arkaya atlamaz */ set(B.T + i, qmul(frameQ(d, qrot(q, X)), tailQ[i]), at); at = add(at, d, tailL); } }
 
       if (curlG) { const b = bones[B.T + NT - 1]; curlG.position.set(...place(b, D.tj[NT - 1])); curlG.quaternion.set(...bones[B.P].q); curlG.rotation.y += 0.35 * wagT(tm, 1); curlG.rotation.x += 0.25 + 0.3 * m[8]; }
 

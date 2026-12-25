@@ -35,7 +35,7 @@ function indexFiles(list) {
   const byId = {};
   const add = (dir, writable) => (e) => {
     const base = e.id ?? e.name.replace(/\.json$/, ''), entry = { dir, name: e.name, path: `${dir}/${e.name}`, writable, base };
-    if (e.promo) (e.formats ?? ['wide']).forEach((f, i) => { byId[i ? `${base}-${f}` : base] = entry; });
+    if (e.formats) e.formats.forEach((f, i) => { byId[i ? `${base}-${f}` : base] = entry; });
     else byId[base] = entry;
   };
   list.templates.forEach(add('templates', false));

@@ -190,6 +190,7 @@ A world is an object. Only `scene` (or `group`) is required; everything is in th
 | `origin: [x, z]` | where the script's `[0, 0]` lies. For a forest a flat, open spot is found when absent |
 | `unit` | length of one script unit in the world. Characters are about 2 units tall: 1 for a world in metres |
 | `obstacles: [[x, z, radius, height], …]` | the camera stays out of these and does not hide behind them. Characters walk around them. Trees of a forest are known already |
+| `seats`, `surfaces` | furniture a person can `sit` on, and table tops that props rest on; `home` and `street` fill them in |
 | `waterLevel` | height of the water surface: characters do not walk on ground below it, they go around |
 | `exposure` | fixed exposure. When absent each shot is metered once during setup, aiming at `key` (default 0.15) and capped so that highlights and sunlit characters do not clip |
 | `fill: [colour, strength]` | light on the shaded side of the cast; toon materials ignore ambient light |
@@ -209,7 +210,7 @@ world: () => {
 }
 ```
 
-`createWorld('forest' | 'lake' | { preset, … }, ctx)` returns the ready-made ones, to change before handing them to `film()`.
+`createWorld('forest' | 'lake' | 'home' | 'street' | { preset, … }, ctx)` returns the ready-made ones, to change before handing them to `film()`.
 In `setup`, `set.stage` is a group in script units (add your objects there) and `set.heightAt(x, z)` is the ground.
 `prepareWorld(world, ctx)` and `viewCost(world, eye, targets)` are the parts `film()` uses: script space, exposure and light on the cast, and
 how blocked a camera position is.
@@ -294,7 +295,7 @@ Materials and objects, all seeded and all pure functions of the time you pass:
 | `createSplash({ radius, height, duration, lobes, seed, irregular, body, tint, tintDistance, thickness })` | a drop impact in closed form: falling drop, a crown whose fingers differ in spacing, height and lean (`irregular` 0…1, seeded), satellite droplets; `body: 1` gives the water a thick rim and a wall that catches the light (0, the default, is a thin glassy sheet); `tint` colours it like the liquid. `.update(tau)` takes seconds since impact, so you slow, freeze or rewind time yourself; `.ripple(tau)` is the ring for the floor. `splashState(tau, options)` is the crown's size on its own |
 | `createMotes({ count, bounds, beam })` | dust in a light beam that grows into bokeh discs: `.update(time, camera, { focus, range, bokeh })` |
 | `lensBlur(stage, { taps })` | lens blur with a real focus plane: `.set(camera, { focus, range, max })` (distance, depth in focus, largest blur in pixels at 1080p). Use it in place of `stage.fx.dof` |
-| `filmGrade(stage, { exposure, contrast, saturation, shadows, highlights, lift, dither, rolloff })` | a grading pass before the final one: `.set(options)` per frame. `rolloff: [knee, ceiling]` (linear light; `true` is `[1, 3]`) bends highlights above the knee towards the ceiling, so a strip light on glass keeps its gradient instead of clipping to flat white |
+| `filmGrade(stage, { exposure, contrast, saturation, shadows, highlights, lift, dither, rolloff, tone, vignette })` | a grading pass before the final one: `.set(options)` per frame. `tone: 'true'` puts the tone curve here, before the overlay, and keeps hues: text and logos come out as written (`'film'` is ACES per channel; `toneCurve(value)` is the curve, `SEEN_GLSL` its inverse for shaders). `rolloff: [knee, ceiling]` (linear light; `true` is `[1, 3]`) bends highlights above the knee towards the ceiling, so a strip light on glass keeps its gradient instead of clipping to flat white |
 | `stableShaders()` | runs when the kit loads: takes `isinf` out of three.js's shared transmission shader chunk, so every transmissive `MeshPhysicalMaterial` (not only `glassMaterial`) gives the same bytes on every page load. Returns `{ transmission: true }` when the chunk is clean |
 
 Limits worth knowing: transmission in three.js is screen-space, so glass does not show other glass behind it and there are
@@ -597,7 +598,7 @@ Every name exported by the two entry points, in source order. "→" says where i
 | `CHARACTER_KINDS`, `QUAD_KINDS`, `ANIMAL_SPECIES` | name lists: two-legged kinds, four-legged kinds, species | [screenplay.md → Cast](screenplay.md#cast) |
 | `createProp(options)`, `PROP_KINDS`, `FOOD_KINDS` | a stage prop; the prop kinds; the ones `eat` takes bites of | [screenplay.md → Props](screenplay.md#props) |
 | `createModelActor(options)`, `MODEL_PRESETS`, `faceMorphs(names)` | a rigged glTF character; the bundled ones; lip sync and blinks for ARKit or Oculus morph names | [screenplay.md → Rigged characters](screenplay.md#rigged-characters) |
-| `createSet(spec, options)`, `SET_NAMES` | a dressed set; the preset names (`forest` and `lake` are worlds: `createWorld` builds them) | [screenplay.md → Sets](screenplay.md#sets) |
+| `createSet(spec, options)`, `SET_NAMES` | a dressed set; the preset names (`forest`, `lake`, `home` and `street` are worlds: `createWorld` builds them) | [screenplay.md → Sets](screenplay.md#sets) |
 | `createWeather(spec, { seed })` | falling rain, snow, leaves or petals for any scene → `{ type, mesh, update(time) }` | [screenplay.md → Sets](screenplay.md#sets) |
 | `createWorld(spec, ctx)`, `prepareWorld(world, ctx)`, `viewCost(world, eye, targets)`, `worldSeed(seed)`, `WORLD_NAMES`, `WORLD_TIMES` | realistic places a film plays in | [Worlds](#worlds) |
 | `furnish(target, options)`, `FURNITURE_KINDS`, `WALLART_KINDS` | furnishes a room from a seed; the pieces it knows | [patterns.md → Rooms and worlds](patterns.md#rooms-and-worlds-from-a-seed) |

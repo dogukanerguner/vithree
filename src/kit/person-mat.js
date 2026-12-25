@@ -71,7 +71,7 @@ export function skinHeadMaterial(U, pose = null) {
     key: 'head', pose, uniforms: U, end: SKIN_FILL,
     vPars: 'attribute vec3 aRest; attribute vec2 aIn; varying vec3 vR, vH; varying vec2 vIn;', vMain: 'vR = aRest; vH = transformed; vIn = aIn;',
     pars: /* glsl */ `varying vec3 vR, vH; varying vec2 vIn;
-      uniform vec3 uSkin, uLip, uBrowC, uHairC, uEyeC; uniform vec4 uLid[2], uFace, uMouthP, uBrow, uBrow2, uMarks; uniform float uHairline[8], uScalp, uCrown, uHH, uLashK, uMakeup, uStubble; uniform vec3 uCheek;
+      uniform vec3 uSkin, uLip, uBrowC, uHairC, uEyeC; uniform vec4 uLid[2], uFace, uMouthP, uBrow, uBrow2, uMarks, uExp; uniform float uHairline[8], uScalp, uCrown, uHH, uLashK, uMakeup, uStubble; uniform vec3 uCheek;
       ${LID}
       float pWr; float pLine; float pBrowA; float pLipA; float pHairA; float pLidA; float pCrease;
       float hairEdge(vec3 p) { float a = atan(abs(p.x), p.z + 0.05) * 2.2281692; int i = int(clamp(floor(a), 0.0, 6.0)); float t = a - float(i); t = t * t * (3.0 - 2.0 * t); float h0 = uHairline[i], h1 = uHairline[i + 1]; return p.y - mix(h0, h1, t); }`,
@@ -126,6 +126,13 @@ export function skinHeadMaterial(U, pose = null) {
         pWr = uMarks.y * (front * (0.70 * a + 0.55 * cf + 0.50 * fw + 0.45 * ub) + 0.45 * nk + 0.14 * fine);
         float sp = smoothstep(0.76, 0.88, pN(R * 27.0 + 4.0)) * smoothstep(-0.28, -0.05, R.y) * smoothstep(0.12, 0.22, ax + 0.4 * max(0.0, R.y)); C = mix(C, C * vec3(0.78, 0.66, 0.56), 0.30 * uMarks.y * sp); // yaşlılık lekesi
         C *= 1.0 - uMarks.y * (front * (0.05 * a + 0.04 * cf + 0.03 * fw) + 0.03 * nk); }
+      // İfade çizgileri: çatık kaş arası, kalkık kaşın alın çizgileri, kırışan burun sırtı, gülerken burundan ağza inen oluk. Çocukta silik, yaşlıda derin.
+      { float ek = mix(1.0, 0.45, uMarks.w) + 0.35 * uMarks.y, L = 0.0;
+        if (uExp.x > 0.02) L += uExp.x * 0.85 * exp(-pow((ax - 0.022 - 0.10 * max(0.0, R.y - uBrow.y)) / 0.0062, 2.0)) * smoothstep(uBrow.y - 0.055, uBrow.y - 0.015, R.y) * smoothstep(uBrow.y + 0.070, uBrow.y + 0.020, R.y);
+        if (uExp.y > 0.02) { float u = (R.y - uBrow.y - 0.052 + 0.10 * ax * ax) / 0.034, q = fract(u) - 0.5; L += uExp.y * 0.60 * exp(-q * q * 90.0) * step(0.0, u) * step(u, 3.0) * smoothstep(0.20, 0.10, ax); }
+        if (uExp.z > 0.02) { float u = (R.y + 0.55 * ax - uFace.y - 0.022) / 0.019, q = fract(u) - 0.5; L += uExp.z * 0.75 * exp(-q * q * 60.0) * step(-1.6, u) * step(u, 1.4) * smoothstep(0.052, 0.030, ax); }
+        if (uExp.w > 0.02) L += uExp.w * 0.42 * (1.0 - 0.7 * uMarks.y) * exp(-pow((ax - (uMouthP.x * 0.62 + 0.42 * max(0.0, uFace.w - R.y))) / 0.012, 2.0)) * smoothstep(uFace.w + 0.005, uFace.w - 0.035, R.y) * smoothstep(uMouthP.y - 0.005, uMouthP.y + 0.045, R.y);
+        L *= front * ek; pWr += L; C *= 1.0 - 0.15 * L; }
       // Sakal gölgesi
       if (uStubble > 0.0) { float b = smoothstep(-0.14, -0.27, R.y + 0.32 * max(0.0, ax - 0.2)) * smoothstep(-0.07, 0.06, R.z) * smoothstep(-0.62, -0.5, R.y), mu = exp(-pow((R.y - uMouthP.y - 0.05) / 0.024, 2.0)) * smoothstep(0.13, 0.09, ax) * front; C = mix(C, C * mix(vec3(0.42), uHairC * 2.0, 0.3), clamp(max(b, mu) * uStubble * (0.55 + 0.45 * pN(R * 260.0)), 0.0, 1.0) * (1.0 - pLipA)); }
       // Saç dibi: seyrek saçın altından ten değil saç rengi görünür.
@@ -190,7 +197,7 @@ export function glintMaterial(U) {
 /** Diş, dil ve ağız içi. */
 export const teethMaterial = () => hook(new THREE.MeshStandardMaterial({ color: '#cfc5b5', roughness: 0.36, envMapIntensity: 0.4, side: THREE.DoubleSide }), {
   key: 'teeth', vPars: 'attribute vec2 aT; varying vec2 vT;', vMain: 'vT = aT;', pars: 'varying vec2 vT;',
-  color: 'float gp = abs(fract(vT.x) - 0.5) * 2.0; diffuseColor.rgb *= mix(1.0, 0.84, smoothstep(0.80, 1.0, gp)) * vT.y;',
+  color: 'float gp = abs(fract(vT.x) - 0.5) * 2.0; diffuseColor.rgb = vT.y < 0.0 ? vec3(0.42, 0.11, 0.11) * -vT.y : diffuseColor.rgb * mix(1.0, 0.66, smoothstep(0.78, 1.0, gp)) * vT.y;',
   direct: 'r.directDiffuse += L.color * 0.30 * (0.5 + 0.5 * saturate(ndl)) * BRDF_Lambert(m.diffuseContribution);', // dudağın gölgesi: güneş dişe tam vurmaz
 });
 export const tongueMaterial = () => hook(new THREE.MeshStandardMaterial({ color: '#b8565a', roughness: 0.5, envMapIntensity: 0.3 }), { key: 'tongue', direct: 'r.directDiffuse += L.color * 0.30 * (0.5 + 0.5 * saturate(ndl)) * BRDF_Lambert(m.diffuseContribution);' });

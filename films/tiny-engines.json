@@ -1,0 +1,14 @@
+{
+  "$schema": "../docs/promo.schema.json",
+  "formats": ["wide", "reel"],
+  "brand": { "name": "Tiny Engines", "logo": { "file": "tiny-engines.svg", "animate": "assemble" }, "typeface": "archivo", "colors": { "bg": ["#2a1c4d", "#120b24"], "accent": "#ffe45c", "text": "#ffffff", "glow": "#ff5a36", "shapes": ["#ff5a36", "#ffe45c", "#7b5cff"] } },
+  "shapeStyle": "lines",
+  "scenes": [
+    { "type": "text", "big": true, "lines": ["Small", "parts"], "enter": "kinetic", "for": 1.4 },
+    { "type": "text", "big": true, "lines": ["Big noise"], "enter": "glitch", "for": 1.4 },
+    { "type": "text", "big": true, "lines": ["We build", "it on a", "desk"], "enter": "scale-pop", "for": 2 },
+    { "type": "text", "big": true, "lines": ["Then we", "race it"], "enter": "slide", "for": 1.6 },
+    { "type": "logo", "title": "Tiny Engines", "tagline": "A new build every Friday", "enter": "split-letters", "for": 4 }
+  ],
+  "music": { "style": "upbeat", "bpm": 126 }
+}

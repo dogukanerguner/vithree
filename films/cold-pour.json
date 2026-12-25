@@ -1,0 +1,17 @@
+{
+  "$schema": "../docs/promo.schema.json",
+  "formats": ["wide", "reel", "square"],
+  "brand": { "name": "Pellow", "handle": "pellow.example", "typeface": "fraunces", "colors": { "bg": ["#3a1408", "#140603"], "accent": "#ffb347", "text": "#fff4e4", "glow": "#ff8a3c", "buttonText": "#2a0d04" } },
+  "stage": { "rig": "softbox", "floor": "wet", "grade": "warm", "glow": { "color": "#ff9a4a", "power": 0.75 }, "backdrop": ["#160704", "#5a210e"] },
+  "product": { "kind": "tumbler", "liquid": "#ff6a24", "ice": 4, "bubbles": true, "condensation": true, "garnish": ["orange", "mint"], "print": "white" },
+  "enter": "mask-reveal",
+  "scenes": [
+    { "type": "pour", "kicker": "Blood orange fizz", "title": "Poured cold", "for": 4 },
+    { "type": "hero", "title": "Pellow", "tagline": "Orange, ice and a lot of fizz.", "for": 3 },
+    { "type": "detail", "part": "ice", "kicker": "Four clear cubes", "title": "Ice first", "for": 2.8 },
+    { "type": "detail", "part": "garnish", "kicker": "Cut to order", "title": "One fresh wheel", "for": 2.8 },
+    { "type": "price", "kicker": "By the glass", "price": "$4.50", "label": "All summer long", "for": 3 },
+    { "type": "cta", "title": "Meet you\nat the bar", "button": "Find a table", "handle": "pellow.example", "for": 3.4 }
+  ],
+  "music": { "style": "lofi", "bpm": 96 }
+}

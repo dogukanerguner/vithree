@@ -14,7 +14,7 @@ npm run render my-ad
 and a language model can be handed the schema with this page. Mistakes name what is wrong:
 
 ```
-Promo, scene 2: unknown type "hook" (known: hero, feature, text, stat, quote, cta, countdown, compare, logo, slide, step, unbox, versus, price, detail, splash, spray, reveal, demo, release)
+Promo, scene 2: unknown type "hook" (known: hero, feature, text, stat, quote, cta, countdown, compare, logo, slide, step, unbox, versus, price, detail, splash, spray, pour, reveal, demo, release)
 ```
 
 A file in `films/` is read as an ad when it has a `template`, or `scenes` whose first entry has a `type`; otherwise it is
@@ -32,7 +32,7 @@ a [screenplay](screenplay.md).
 | `event` | an event invite: poster → date and place → line-up → tickets | `headline`, `tagline`, `date`, `place`, `lineup: [names]`, `lineupTitle` (default `Line-up`), `cta` |
 | `countdown` | a launch: 3 · 2 · 1 on the beat → product → call to action | `count`, `kicker`, `label`, `every`, `headline`, `tagline`, `cta` |
 | `before-after` | two states compared: a wipe reveals the "after" → call to action | `kicker`, `headline: [lines]`, `before: { label, title, body, image, screen }`, `after: { … }`, `cta` |
-| `logo-sting` | a 3–5 second brand ident: logo or name → tagline | `brand.logo`, `headline`, `tagline`, `for` |
+| `logo-sting` | a 3–5 second brand ident: the logo moves in, then name → tagline | `brand.logo`, `headline`, `tagline`, `for` |
 | `carousel` | 2 to 8 pages that swipe past, with page dots → call to action | `kicker`, `headline: [lines]`, `items: [{ image \| video \| product, kicker, title, caption }]`, `every`, `pager`, `cta` |
 | `feature-tour` | an app tour: the phone screen changes at each step and a label points at it → call to action | `headline`, `tagline`, `kicker`, `steps: [{ title, body, callout, at, side, screen \| video \| image }]`, `every`, `pager`, `cta` |
 | `unboxing` | a box lands, the lid flies off, the product rises out in light and confetti → features with call-outs → call to action | `kicker`, `headline`, `tagline`, `box: { color, lid, label }`, `features: [{ title, body, callout, at, side }]`, `cta`, a `product` |
@@ -89,7 +89,18 @@ place, and the "after" image wipes over the "before" one. Use two images of the 
 About 3.5 seconds; `for` sets the length in seconds (3–5 works best). What is shown, top to bottom: `brand.logo` if
 there is one, the name, a rule, the tagline. Without a logo the name is `brand.name`; with a logo the name is added
 only when you write `headline`. With a `product` and no logo, the 3D product is the emblem above the name.
-To open or close a longer ad with it, use the `logo` scene (below).
+To open or close a longer ad with it, use the `logo` scene (below). The logo moves in: `"logo": { "file": "fizz-logo.svg", "animate": "draw" }`.
+
+| `animate` | What happens |
+| --- | --- |
+| `pop` (default) | springs up to size |
+| `draw` | its outlines are drawn, then the colours fill in |
+| `spin` | turns like a coin and settles |
+| `assemble` | its coloured parts fly in and lock together (a logo of one colour comes in tiles) |
+| `shine` | fades up and a band of light runs across it |
+
+It works with an SVG or a PNG with a transparent background, in `brand.logo` or on one `logo` scene, on the light stage too.
+Example: `films/tiny-engines.json`.
 
 ### Carousel
 
@@ -194,6 +205,9 @@ give `ends` (a pill: `"Ends Sunday"`) or `timer` (`"11:59:59"` or `"09:59"`), a 
 while the video plays; with a timer, `ends` is the words before the clock (default `Ends in`). `headline` is the
 product's name above the prices. Without a `product` the prices stand alone in the middle.
 
+**A plain price.** Leave `was` out and write `price`: `{ "type": "price", "kicker": "By the glass", "price": "$4.50", "label": "All summer long" }`.
+Nothing is struck through; `label` is the line under it. The scene also works on the [light stage](#light-stage), with or without `was`.
+
 ### Premium
 
 ```json
@@ -215,7 +229,7 @@ the product beside its `headline` and `tagline`. Each entry of `details` is a ma
 `part` of the product; with `from`, the focus starts on that part and racks to `part`. `features` are the usual
 feature scenes (a `callout` can point at a part: `"at": "cap"`), `splash: true` (or `{ kicker, title, body }`) drops
 water beside the product and throws up a crown, `spray` (the same fields) presses the atomiser of a `flacon` and
-opens a fine backlit mist, and `cta` closes. `films/asli.json` is a fragrance ad with a `spray`. The template always shoots on the
+opens a fine backlit mist, `pour` (the same fields) fills a `tumbler`, and `cta` closes. `films/asli.json` is a fragrance ad with a `spray`. The template always shoots on the
 [light stage](#light-stage); `stage` only chooses its lights. It needs a `product`.
 
 ## Light stage
@@ -245,7 +259,7 @@ a soft veil behind it).
 
 On the stage the product stands still at its real size and the camera does the moving: it glides between shots of
 the whole product and cuts (on the beat, through a short dip) to and from the macro shots. The scenes that work there
-are `reveal`, `hero`, `detail`, `splash`, `spray`, `feature`, `stat`, `text`, `quote` and `cta`; `detail`, `splash`, `spray` and
+are `reveal`, `hero`, `detail`, `splash`, `spray`, `pour`, `price`, `logo`, `feature`, `stat`, `text`, `quote` and `cta`; `detail`, `splash`, `spray`, `pour` and
 `reveal` exist only there and turn the stage on by themselves:
 
 ```json
@@ -261,7 +275,7 @@ are `reveal`, `hero`, `detail`, `splash`, `spray`, `feature`, `stat`, `text`, `q
 ```
 
 Every product has the parts `top`, `middle` and `base`. Its own are: `perfume` `cap`, `label`, `liquid`, `glass`;
-`tumbler` `rim`, `ice`, `liquid`; `jar` `lid`, `label`; `bottle` `cap`, `neck`, `label`, `liquid`; `can` `tab`,
+`tumbler` `rim`, `ice`, `liquid`, `garnish`, `label`; `jar` `lid`, `label`; `bottle` `cap`, `neck`, `label`, `liquid`; `can` `tab`,
 `label`; `watch` `face`, `crown`, `strap`; `speaker` `ring`, `grille`; `phone` `screen`; `box` `label`; `flacon` `atomiser`,
 `collar`, `label`, `liquid`, `facets`; `lipstick` `bullet`, `sleeve`, `cap`, `label`; `serum` `dropper`, `pipette`,
 `drop`, `label`, `liquid`; `wine` `capsule`, `neck`, `label`, `glass`, `liquid`, `stem`; `coffee` `steam`, `crema`,
@@ -270,12 +284,34 @@ scene runs at least 1.7 seconds past the moment the drop lands (a shorter `for` 
 product from the side, presses its atomiser on the beat and lets the mist open and thin out; it needs a product with an
 atomiser (`flacon`) and runs at least 1.6 seconds past the press.
 
+![A cold drink on the light stage: the pour, the finished glass and the garnish](https://raw.githubusercontent.com/dogukanerguner/vithree/main/docs/media/cold-drink.jpg)
+
+**A drink.** A `tumbler` takes `liquid` (a colour), `ice` (`true` or a number of cubes), `bubbles`, `condensation`, `fill` (0 to 1),
+`garnish` and a printed name:
+
+```json
+"product": { "kind": "tumbler", "liquid": "#ff6a24", "ice": 4, "bubbles": true, "condensation": true,
+             "garnish": ["orange", "mint"], "print": "white" }
+```
+
+`garnish` is one of `orange`, `lemon`, `lime`, `grapefruit`, `mint`, `straw`, `berries`, or a list of up to three of them (all options are in the [schema](promo.schema.json)).
+`print` (`white`, `etched`, `gold`, or a colour) puts `product.label`, or the brand's name, on the glass. A `pour` scene fills the glass: a stream falls,
+the level rises, the ice lifts with it and the foam settles. It needs a `tumbler`. The whole ad: `films/cold-pour.json`.
+
+**Colours on the stage.** A `liquid`, a label and every text come out in the colour you write, as the camera sees them on a lit patch;
+bright spots, shadows and a coloured `grade` still act on the product, never on the text. The two perfumes (`perfume`, `flacon`) are the exception: their liquid is
+deep crystal, darker where the glass is thick. Without `liquid` a bottle holds clear water, and beer when its `color` is brown.
+
+**A web app on the stage.** In `wide`, a `laptop` or a `desktop` on the stage goes close for a `zoom`: the screen runs under the text, which
+sits on a dark veil. A dark app on a dark stage still shows little of its outline. For a dark web app in `wide` choose `"kind": "browser"` without a
+`stage` (`"shapeStyle": "gradient"`): the page gets the largest part of the frame. Keep the laptop on the stage for a light app, for `reel`, or for one hero shot.
+
 Mistakes are reported when the film is compiled:
 
 ```
 Promo, stage: unknown rig "softbx" (known: softbox, strips, bright)
 Promo, scene 3: unknown part "lid" on a perfume (known: cap, label, liquid, glass, top, middle, base)
-Promo, scene 2: a "versus" scene cannot be shot on the stage (scenes for the stage: reveal, hero, detail, splash, spray, feature, stat, text, quote, cta); change the scene or remove "stage"
+Promo, scene 2: a "versus" scene cannot be shot on the stage (scenes for the stage: reveal, hero, detail, splash, spray, pour, price, logo, feature, stat, text, quote, cta); change the scene or remove "stage"
 ```
 
 The stage costs more to draw than a flat ad: a 13.6-second `premium` renders in well under a minute at full size on a
@@ -436,6 +472,24 @@ This registers `my-ad`, `my-ad-reel` and `my-ad-square`, all with identical timi
 These are for `feature`, `step` and `demo` scenes in the default typeface; a wide typeface fits fewer. A `hero` title is
 larger: count on a third less.
 
+**How text comes in.** `"enter"` on the ad or on one scene chooses the movement of its title:
+
+| `enter` | |
+| --- | --- |
+| `wave` | letters rise one after the other |
+| `rise`, `slide` | whole lines come from below, or from the two sides |
+| `wipe`, `mask-reveal` | lines are uncovered from left to right, or climb out of a slot |
+| `type` | typed, with a cursor |
+| `scale-pop`, `kinetic` | word by word: springing up, or slamming in on the beat |
+| `blur-in`, `split-letters` | out of focus to sharp; wide letter spacing that closes |
+| `glitch` | broken pieces that snap into place |
+
+Left out, each template has its own, `design` picks one, and an ad with its own `scenes` gets one from the brand, so two ads do not move alike.
+Lines are spaced by the real height of their letters, so no typeface makes a kicker touch the title.
+
+**Big type.** `{ "type": "text", "big": true, "lines": ["Small", "parts"] }` fills the frame edge to edge: every line grows to the width, and
+in a tall format the words are regrouped. One to three short words per line. `films/tiny-engines.json` is made of it.
+
 ## Brand
 
 ```json
@@ -452,7 +506,7 @@ larger: count on a third less.
 }
 ```
 
-`"logo": "my-logo.svg"` (a file in `films/assets/`) sits in the top-left corner after the opening scene.
+`"logo": "my-logo.svg"` (a file in `films/assets/`) sits in the top-left corner after the opening scene; decorations keep clear of it. `{ "file", "animate" }` makes it [move in](#logo-sting) on a `logo` scene.
 `bg` is one colour or a top-to-bottom gradient, `accent` colours kickers and the button, `shapes` the decorations behind the
 product (`"shapes": false` on the promo removes them, and `seed` places them differently). An ad that shows a device (`browser`,
 `laptop`, a phone in `app-promo` or a `demo` scene) has none unless you write `"shapes": true` or a `"shapeStyle"`.
@@ -575,7 +629,9 @@ Skip the template and write the scenes yourself:
   { "type": "unbox", "kicker": "…", "title": "…", "tagline": "…", "box": { "lid": "#ffb561" } },
   { "type": "versus", "title": "…", "us": "…", "them": "…", "rows": [{ "label": "…" }, { "label": "…", "us": "5 min", "them": "5 days" }], "claim": "…" },
   { "type": "price", "kicker": "…", "title": "…", "was": "$129", "now": "$79", "ends": "Ends Sunday" },
+  { "type": "price", "kicker": "…", "price": "$4.50", "label": "…" },
   { "type": "detail", "part": "cap", "from": "label", "kicker": "…", "title": "…" },
+  { "type": "pour", "kicker": "…", "title": "…" },
   { "type": "splash", "title": "…" },
   { "type": "spray", "title": "…" },
   { "type": "reveal", "kicker": "…" },
@@ -589,7 +645,7 @@ Every scene takes `for` (seconds, rounded to whole beats; at least two beats). O
 by index, or is a screen written in place. In a `compare` scene `at` (0 to 1, default 0.5) is where the wipe starts.
 A `feature` scene takes `callout`, `at` and `side` (see [Unboxing](#unboxing)). `unbox` runs at least 2.4 seconds past the
 moment the lid opens, `versus` until its last row has landed, and `price` 2 seconds past the landing: a shorter `for`
-is lengthened. `detail`, `splash`, `spray` and `reveal` are shot on the [light stage](#light-stage).
+is lengthened. `detail`, `splash`, `spray`, `pour` and `reveal` are shot on the [light stage](#light-stage).
 
 In JavaScript, `promo()` returns a composition like any other, and `TEMPLATES` is an object you can add to:
 

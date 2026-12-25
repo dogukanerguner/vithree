@@ -481,6 +481,8 @@ export function context2d(canvas: HTMLCanvasElement, stable?: boolean): CanvasRe
 /** Canvas-textured text. The origin is on the baseline; `userData.width` is the text width. */
 export function textPlane(text: string, options?: TextOptions): THREE.Mesh;
 /** One mesh per glyph (`userData.i`, `userData.x0`) for staggered animation. `userData.count` on the group. */
+/** The ink of a string above and below its baseline, in units of `size`: `[up, down]`. `font` is a CSS font with a pixel size. */
+export function inkOf(text: string, font: string, size?: number): [up: number, down: number];
 export function textLetters(text: string, options?: TextOptions): THREE.Group;
 
 export interface Text3dOptions {

@@ -73,8 +73,12 @@ export function run() {
     errors: [demo({ zoom: [0.5, 0.5, 0.8, 0.2] }, app, 41), demo({ highlight: true }, app, 47), demo({ transition: 'spin' }, app, 43), demo({ cursor: [2, 0] }, app, 41), demo({ scroll: 3 }, app, 40), demo({ screen: 9 }, app, 34), demo({}, { kind: 'can' }, 66),
       errOf({ scenes: [{ type: 'release', title: 'A' }] }, 41), errOf({ scenes: [{ type: 'cta', title: 'A', badges: ['store'] }] }, 41), errOf({ product: app, stage: true, scenes: [{ type: 'splash' }] }, 60)],
   };
+  // Yalın fiyat, dökme, giriş biçimleri, canlanan logo; eksik alanlı sahnede uygun tür önerisi.
+  const has = (m, t) => (m.includes(t) ? t : m), P0 = mk({ scenes: [{ type: 'price', price: '$4.50', label: 'x' }] }).promo.blocks[0], L = (animate) => ({ brand: { name: 'X', logo: { file: 'fizz-logo.svg', animate } }, scenes: [{ type: 'logo', title: 'X' }] });
+  const ads3 = [[P0.type, P0.now, P0.was], mk({ template: 'premium', headline: 'A', product: { kind: 'tumbler', garnish: ['orange', { kind: 'lime', cut: 'slice' }], print: 'gold' }, pour: true }).promo.blocks.map((x) => x.type).join(), errOf(L('draw')), errOf({ enter: 'type', scenes: [{ type: 'text', big: true, lines: ['A'], enter: 'glitch' }] }),
+    has(errOf({ enter: 'zoom', scenes: [{ type: 'hero', title: 'A' }] }, 400), 'unknown enter "zoom"'), has(errOf({ scenes: [{ type: 'price', value: '4', label: 'x' }] }, 400), 'fit "type": "stat"'), has(errOf(L('fly'), 400), 'unknown "logo.animate" "fly"'), has(errOf({ scenes: [{ type: 'pour' }], product: { kind: 'jar' } }, 400), 'it needs "product": { "kind": "tumbler" }')];
   return {
-    news, stage, kinds, devices,
+    news, stage, kinds, devices, ads3,
     types: b.map((x) => x.type),
     onBeat: b.every((x) => Math.abs((x.t1 - x.t0) / 0.5 - Math.round((x.t1 - x.t0) / 0.5)) < 1e-9),
     contiguous: b.every((x, i) => i === 0 || x.t0 === b[i - 1].t1),

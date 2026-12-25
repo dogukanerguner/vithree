@@ -88,6 +88,22 @@
       "maxItems": 2,
       "description": "[width, height] in pixels; overrides `format`."
     },
+    "enter": {
+      "enum": [
+        "wave",
+        "rise",
+        "slide",
+        "wipe",
+        "mask-reveal",
+        "type",
+        "scale-pop",
+        "blur-in",
+        "split-letters",
+        "glitch",
+        "kinetic"
+      ],
+      "description": "How titles come in, for the whole ad; a scene can set its own. See `enter` of a scene for the names."
+    },
     "fps": {
       "type": "number",
       "description": "Frames per second (default 30)."
@@ -128,8 +144,32 @@
           "description": "Default product label, and the title of hero and logo scenes when there is no headline."
         },
         "logo": {
-          "type": "string",
-          "description": "A file in films/assets/. Shown small in a corner after the first scene, and large in a logo scene."
+          "description": "A file in films/assets/, or { \"file\", \"animate\" }. Shown small in a corner after the first scene, and large in a logo scene.",
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "file": {
+                  "type": "string",
+                  "description": "An image in films/assets/ (default: the brand logo)."
+                },
+                "animate": {
+                  "enum": [
+                    "draw",
+                    "pop",
+                    "spin",
+                    "assemble",
+                    "shine"
+                  ],
+                  "description": "How the logo comes in: draw (its outlines are drawn, then filled), pop, spin, assemble (its parts, or tiles of it, fly together), shine (a light runs over it). Default pop."
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
         },
         "colors": {
           "type": "object",
@@ -455,7 +495,7 @@
         },
         "liquid": {
           "type": "string",
-          "description": "perfume, tumbler, bottle, flacon, serum, wine, coffee: the colour of the liquid."
+          "description": "perfume, tumbler, bottle, flacon, serum, wine, coffee: the colour of the liquid as it looks in the lit glass. (In a perfume or flacon it deepens, as in thick crystal.) A bottle without it holds clear water, or beer when the glass is brown."
         },
         "shade": {
           "type": "string",
@@ -526,6 +566,40 @@
               "type": "integer",
               "minimum": 0,
               "maximum": 5
+            }
+          ]
+        },
+        "garnish": {
+          "description": "tumbler: one piece or a list of up to 3. Citrus sits on the rim as a wheel or a half slice.",
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/garnish"
+            },
+            {
+              "type": "array",
+              "maxItems": 3,
+              "items": {
+                "$ref": "#/$defs/garnish"
+              }
+            }
+          ]
+        },
+        "print": {
+          "description": "tumbler: how the name on the glass is printed. A finish or any colour; prints `label`, else brand.name. (`label` alone prints it in white.)",
+          "oneOf": [
+            {
+              "enum": [
+                "white",
+                "gold",
+                "etched"
+              ]
+            },
+            {
+              "type": "string",
+              "description": "A CSS colour, e.g. \"#ff6a13\"."
             }
           ]
         },
@@ -1973,7 +2047,7 @@
         "string",
         "number"
       ],
-      "description": "price-drop / price scene: the old price, e.g. \"$129\". It is struck through."
+      "description": "price-drop / price scene: the old price, e.g. \"$129\". It is struck through. Optional: without it the price stands alone."
     },
     "now": {
       "type": [
@@ -1981,6 +2055,13 @@
         "number"
       ],
       "description": "price-drop / price scene: the new price, e.g. \"$79\". Its digits roll down and land on a beat."
+    },
+    "price": {
+      "type": [
+        "string",
+        "number"
+      ],
+      "description": "price scene, price-drop: a plain price, the same as `now` without a `was`, e.g. \"$4.50\". `label` or `body` is the line under it."
     },
     "badge": {
       "type": [
@@ -2009,7 +2090,7 @@
       "description": "logo-sting: length in seconds (default 3.2); rounded to whole beats."
     },
     "stage": {
-      "description": "Shoots the ad on a photographic light stage instead of the flat pattern background: studio lights, a reflecting floor, real glass and metal, depth of field and a film grade. true, a light rig, or an object. Needs a `product`. detail, splash, spray and reveal scenes (and the premium template) turn it on by themselves.",
+      "description": "Shoots the ad on a photographic light stage instead of the flat pattern background: studio lights, a reflecting floor, real glass and metal, depth of field and a film grade. true, a light rig, or an object. Needs a `product`. detail, splash, spray, pour and reveal scenes (and the premium template) turn it on by themselves.",
       "oneOf": [
         {
           "type": "boolean"
@@ -2167,7 +2248,7 @@
         "properties": {
           "part": {
             "type": "string",
-            "description": "detail scene: the part of the product the macro shot fills the frame with. Every product has top, middle and base; perfume: cap, label, liquid, glass; tumbler: rim, ice, liquid; jar: lid, label; bottle: cap, neck, label, liquid; can: tab, label; watch: face, crown, strap; speaker: ring, grille; phone: screen; box: label; flacon: atomiser, collar, label, liquid, facets; lipstick: bullet, sleeve, cap, label; serum: dropper, pipette, drop, label, liquid; wine: capsule, neck, label, glass, liquid, stem; coffee: steam, crema, handle, label, saucer; earbuds: lid, buds, led, hinge."
+            "description": "detail scene: the part of the product the macro shot fills the frame with. Every product has top, middle and base; perfume: cap, label, liquid, glass; tumbler: rim, ice, liquid, garnish, label; jar: lid, label; bottle: cap, neck, label, liquid; can: tab, label; watch: face, crown, strap; speaker: ring, grille; phone: screen; box: label; flacon: atomiser, collar, label, liquid, facets; lipstick: bullet, sleeve, cap, label; serum: dropper, pipette, drop, label, liquid; wine: capsule, neck, label, glass, liquid, stem; coffee: steam, crema, handle, label, saucer; earbuds: lid, buds, led, hinge."
           },
           "from": {
             "type": "string",
@@ -2197,6 +2278,33 @@
     },
     "spray": {
       "description": "premium: the atomiser is pressed and a fine backlit mist opens beside the product (a product with an atomiser: flacon). true, or the words shown with it.",
+      "oneOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kicker": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "body": {
+              "type": "string"
+            },
+            "for": {
+              "type": "number",
+              "description": "Length in seconds; rounded to whole beats."
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "pour": {
+      "description": "premium: the drink is poured into the glass (a tumbler). true, or the words shown with it.",
       "oneOf": [
         {
           "type": "boolean"
@@ -2277,10 +2385,27 @@
               "detail",
               "splash",
               "spray",
+              "pour",
               "reveal",
               "demo",
               "release"
             ]
+          },
+          "enter": {
+            "enum": [
+              "wave",
+              "rise",
+              "slide",
+              "wipe",
+              "mask-reveal",
+              "type",
+              "scale-pop",
+              "blur-in",
+              "split-letters",
+              "glitch",
+              "kinetic"
+            ],
+            "description": "How the text of this scene comes in: wave (letters rise in a wave), rise (lines come up from below), slide (from the side), wipe (uncovered left to right), mask-reveal (each line slides out from behind an edge), type (typed letter by letter), scale-pop (words pop up), blur-in (comes into focus), split-letters (letters close in from both sides), glitch (jitters into place), kinetic (word by word on the beat, big to small). Default: `enter` of the ad, else chosen by the design or the template."
           },
           "for": {
             "type": "number",
@@ -2317,6 +2442,10 @@
               "type": "string"
             },
             "description": "text scene: big lines, alternately in the text and the accent colour."
+          },
+          "big": {
+            "type": "boolean",
+            "description": "text scene: true sets every line as large as the frame allows, edge to edge, one after another or stacked to fill the height."
           },
           "value": {
             "type": [
@@ -2421,7 +2550,7 @@
           },
           "part": {
             "type": "string",
-            "description": "detail scene: the part of the product the macro shot fills the frame with. Every product has top, middle and base; perfume: cap, label, liquid, glass; tumbler: rim, ice, liquid; jar: lid, label; bottle: cap, neck, label, liquid; can: tab, label; watch: face, crown, strap; speaker: ring, grille; phone: screen; box: label; flacon: atomiser, collar, label, liquid, facets; lipstick: bullet, sleeve, cap, label; serum: dropper, pipette, drop, label, liquid; wine: capsule, neck, label, glass, liquid, stem; coffee: steam, crema, handle, label, saucer; earbuds: lid, buds, led, hinge."
+            "description": "detail scene: the part of the product the macro shot fills the frame with. Every product has top, middle and base; perfume: cap, label, liquid, glass; tumbler: rim, ice, liquid, garnish, label; jar: lid, label; bottle: cap, neck, label, liquid; can: tab, label; watch: face, crown, strap; speaker: ring, grille; phone: screen; box: label; flacon: atomiser, collar, label, liquid, facets; lipstick: bullet, sleeve, cap, label; serum: dropper, pipette, drop, label, liquid; wine: capsule, neck, label, glass, liquid, stem; coffee: steam, crema, handle, label, saucer; earbuds: lid, buds, led, hinge."
           },
           "from": {
             "type": "string",
@@ -2726,8 +2855,32 @@
             }
           },
           "logo": {
-            "type": "string",
-            "description": "logo scene: an image in films/assets/ (default brand.logo)."
+            "description": "logo scene: an image in films/assets/ (default brand.logo), or { \"file\", \"animate\" }.",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "description": "An image in films/assets/ (default: the brand logo)."
+                  },
+                  "animate": {
+                    "enum": [
+                      "draw",
+                      "pop",
+                      "spin",
+                      "assemble",
+                      "shine"
+                    ],
+                    "description": "How the logo comes in: draw (its outlines are drawn, then filled), pop, spin, assemble (its parts, or tiles of it, fly together), shine (a light runs over it). Default pop."
+                  }
+                },
+                "additionalProperties": false
+              }
+            ]
           },
           "box": {
             "type": "object",
@@ -2836,7 +2989,7 @@
               "string",
               "number"
             ],
-            "description": "price-drop / price scene: the old price, e.g. \"$129\". It is struck through."
+            "description": "price-drop / price scene: the old price, e.g. \"$129\". It is struck through. Optional: without it the price stands alone."
           },
           "now": {
             "type": [
@@ -2844,6 +2997,13 @@
               "number"
             ],
             "description": "price-drop / price scene: the new price, e.g. \"$79\". Its digits roll down and land on a beat."
+          },
+          "price": {
+            "type": [
+              "string",
+              "number"
+            ],
+            "description": "price scene, price-drop: a plain price, the same as `now` without a `was`, e.g. \"$4.50\". `label` or `body` is the line under it."
           },
           "badge": {
             "type": [
@@ -2942,6 +3102,48 @@
         }
       },
       "additionalProperties": false
+    },
+    "garnish": {
+      "oneOf": [
+        {
+          "enum": [
+            "orange",
+            "lemon",
+            "lime",
+            "grapefruit",
+            "mint",
+            "straw",
+            "berries"
+          ]
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "enum": [
+                "orange",
+                "lemon",
+                "lime",
+                "grapefruit",
+                "mint",
+                "straw",
+                "berries"
+              ]
+            },
+            "cut": {
+              "enum": [
+                "wheel",
+                "slice"
+              ],
+              "description": "Citrus: a whole wheel (default) or a half slice."
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
     },
     "screen": {
       "type": "object",

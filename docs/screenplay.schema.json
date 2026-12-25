@@ -33,7 +33,21 @@
       },
       "minItems": 2,
       "maxItems": 2,
-      "description": "[width, height] in pixels (default [1920, 1080]). [1080, 1920] for vertical."
+      "description": "[width, height] in pixels (default [1920, 1080]). [1080, 1920] for vertical. Not together with `formats`."
+    },
+    "formats": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "wide",
+          "square",
+          "portrait",
+          "reel",
+          "story"
+        ]
+      },
+      "minItems": 1,
+      "description": "Several sizes from one file, each framed for its shape: <id>, <id>-reel, <id>-square… Recordings are shared (JSON files only)."
     },
     "fps": {
       "type": "integer",
@@ -1012,18 +1026,52 @@
                 "prefixItems": [
                   true,
                   {
-                    "enum": [
-                      "normal",
-                      "happy",
-                      "sad",
-                      "wow",
-                      "angry",
-                      "scared",
-                      "sleepy",
-                      "shy",
-                      "proud",
-                      "disgusted",
-                      "curious"
+                    "description": "The mood, or { mood, amount }: amount is how strongly a person plays it, 0 to 1.5 (default 1).",
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "normal",
+                          "happy",
+                          "sad",
+                          "wow",
+                          "angry",
+                          "scared",
+                          "sleepy",
+                          "shy",
+                          "proud",
+                          "disgusted",
+                          "curious"
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "mood"
+                        ],
+                        "properties": {
+                          "mood": {
+                            "enum": [
+                              "normal",
+                              "happy",
+                              "sad",
+                              "wow",
+                              "angry",
+                              "scared",
+                              "sleepy",
+                              "shy",
+                              "proud",
+                              "disgusted",
+                              "curious"
+                            ]
+                          },
+                          "amount": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1.5
+                          }
+                        },
+                        "additionalProperties": false
+                      }
                     ]
                   }
                 ]
@@ -1184,7 +1232,7 @@
                 "prefixItems": [
                   true,
                   {
-                    "description": "For a person: what to sit on. \"stool\", \"chair\", \"log\", \"rock\", \"ground\", or a \"gift\" from the cast by name; also { \"on\": … }. Without it a seat that fits the set: a stool or chair indoors, a log outdoors.",
+                    "description": "For a person: what to sit on. \"stool\", \"chair\", \"log\", \"rock\", \"ground\", or a \"gift\" from the cast by name; also { \"on\": … }. Without it a seat that fits the set: a stool or chair indoors, a log outdoors; in home and street the nearest free seat of the place. \"sofa\", \"armchair\", \"bench\" and \"bed\" choose one of the furniture there.",
                     "anyOf": [
                       {
                         "enum": [
@@ -1192,7 +1240,11 @@
                           "chair",
                           "log",
                           "rock",
-                          "ground"
+                          "ground",
+                          "sofa",
+                          "armchair",
+                          "bench",
+                          "bed"
                         ]
                       },
                       {
@@ -2948,7 +3000,9 @@
             "world",
             "beach",
             "forest",
-            "lake"
+            "lake",
+            "home",
+            "street"
           ]
         },
         {
@@ -2967,9 +3021,11 @@
                 "world",
                 "beach",
                 "forest",
-                "lake"
+                "lake",
+                "home",
+                "street"
               ],
-              "description": "Default: meadow. world is an outdoor place generated from `seed`; beach is a world pinned to sand, palms and a sea. forest and lake are realistic worlds: uneven ground, real light, automatic exposure."
+              "description": "Default: meadow. world is an outdoor place generated from `seed`; beach is a world pinned to sand, palms and a sea. forest and lake are realistic worlds: uneven ground, real light, automatic exposure. home is a realistic furnished room (`room`), street a realistic small-town square."
             },
             "seed": {
               "type": [
@@ -3176,14 +3232,28 @@
                 }
               ]
             },
+            "room": {
+              "enum": [
+                "living",
+                "kitchen",
+                "bedroom",
+                "attic",
+                "classroom",
+                "cafe",
+                "office"
+              ],
+              "description": "home only: which room (default living)."
+            },
             "time": {
               "enum": [
                 "day",
                 "dusk",
                 "night",
-                "dawn"
+                "dawn",
+                "morning",
+                "evening"
               ],
-              "description": "world, beach, forest and lake (lake has no night)."
+              "description": "world, beach, forest and lake (lake has no night): dawn, day, dusk, night. home and street: morning, day, evening, night (dawn and dusk mean the same as morning and evening there)."
             },
             "at": {
               "$ref": "#/$defs/point",
@@ -3191,21 +3261,21 @@
             },
             "exposure": {
               "type": "number",
-              "description": "forest and lake: a fixed exposure. Measured for each shot when absent."
+              "description": "forest, lake, home and street: a fixed exposure. Measured for each shot when absent."
             },
             "key": {
               "type": "number",
-              "description": "forest and lake: how bright the automatic exposure aims, about 0.05 (night) to 0.2 (bright day)."
+              "description": "forest, lake, home and street: how bright the automatic exposure aims, about 0.05 (night) to 0.2 (bright day)."
             },
             "fill": {
               "type": "array",
               "minItems": 2,
               "maxItems": 2,
-              "description": "forest and lake: [colour, strength] of the light on the shaded side of the cast."
+              "description": "forest, lake, home and street: [colour, strength] of the light on the shaded side of the cast."
             },
             "outline": {
               "type": "boolean",
-              "description": "forest and lake: true keeps the cartoon outline and flat shading of the built-in cast (default false: they are lit like the place)."
+              "description": "forest, lake, home and street: true keeps the cartoon outline and flat shading of the built-in cast (default false: they are lit like the place)."
             },
             "quality": {
               "enum": [
@@ -3213,7 +3283,7 @@
                 "draft",
                 "auto"
               ],
-              "description": "forest only: draft plants a thinner forest that renders much faster."
+              "description": "forest: draft plants a thinner forest that renders much faster. home and street: draft computes the light coarsely and leaves out the floor reflections."
             },
             "season": {
               "description": "forest only: spring, summer, autumn or winter; or [from, to, mix].",

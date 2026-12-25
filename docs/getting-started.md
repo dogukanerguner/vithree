@@ -232,6 +232,7 @@ and `--debug`.
 npm run lint my-film                         # several names are fine: npm run lint a b c
 npm run lint my-film -- --json               # for a script or an agent
 npm run lint my-film -- --every 0.5 --strict # look twice a second; warnings also fail
+npm run lint my-film -- --motion             # draw every frame too, and save 12 frames in a row for each motion problem
 ```
 
 ```
@@ -249,10 +250,16 @@ an error, 0 when there are only warnings.
 | Group | Codes |
 | --- | --- |
 | Light | `blown-out` (the screen of a phone, laptop or browser does not count: a white app is not a burnt frame), `too-dark`, `low-contrast` |
-| Framing (screenplays) | `out-of-frame`, `cropped`, `occluded`, `facing-away`, `too-small`, `camera-inside`, `intersect` (a character walks through or stands inside another one, a seat, a prop or a tree) |
+| Framing (screenplays) | `out-of-frame`, `cropped`, `occluded`, `facing-away`, `too-small`, `camera-inside`, `intersect` (a character walks through or stands inside another one, a seat, a prop or a tree; two who hug do not count), `bystander-cut` (somebody the shot does not name is half in the picture) |
+| Motion (screenplays) | `pop` (a hand, a head, a body or a prop jumps in one frame), `foot-slide`, `camera-jerk` (the camera changes speed in one frame, the shot is under half a second, or it is cut in the middle of a fast move), `jump-cut` (a cut to nearly the same view), `line-cross` (two who talk swap sides of the screen), `penetration` (a hand or a prop goes through a body), `lip-sync` (an open mouth with no line, a closed one during a line), `stare` (seven seconds without a blink), `flicker` (the brightness jumps inside a shot), `shimmer` (leaves, fur or a fine pattern crawls) |
 | Text | `text-contrast`, `name-tag-contrast` (the speaker's name in a subtitle), `text-safe-area`, `text-under-ui` (vertical videos: the strips where Reels, TikTok and Shorts draw their own interface), `text-too-small`, `text-orphan` (one word alone on the last line), `text-over-face`, `text-overlap` (with other text, a button, the logo or the progress bar), `subtitle-too-long`, `subtitle-hidden`, `subtitle-late`, `subtitle-too-fast` |
 | Ads | `text-over-product` (also on the light stage), `device-back` (a phone or laptop turns its blank back to the camera), `product-out-of-frame`, `screenshot-shape` (a picture that is cropped on its device, with the size to use), `label-cut` (the name on a bottle runs past its edge or the edge of the frame), `part-cut` (a `detail` scene shows less than 80 % of its part), `target-out-of-frame` (the place a cursor clicks, a highlight or a callout target of a `demo` is off the frame), `logo-contrast` (a logo that disappears into the background) |
 | Timing and sound | `line-too-long`, `line-cut`, `missing-recording`, `stale-recording`, `dead-air`, `first-frame`, `silent`, `no-audio` (a note) |
+
+The motion checks read the pose of every character and the camera in **every** frame, without drawing: they cost well under a second
+and are always on. `flicker` and `shimmer` need pixels, so three frames of up to 14 shots are drawn. `--motion` draws all frames for
+them and writes a strip for each motion problem, twelve consecutive frames with the bad one outlined in red, to
+`out/<film>-motion/`: open it to see what a single still cannot show.
 
 Framing and line checks need to know who is in the shot, so they work on screenplays. Text checks see `textPlane`, `textLetters`
 and `Subtitles`; text you draw on your own canvas or build as 3D letters is not checked. `still` prints one line when the frame is

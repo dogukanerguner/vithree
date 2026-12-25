@@ -3,6 +3,10 @@
 //
 // Ölçümler tarayıcıda yapılır (src/kit/lint.js); buradaki kurallar yalnızca düz veri okur ve saftır: judge(ölçümler, çizelge) → bulgular.
 import { signatureDiff } from '../src/kit/lint.js';
+import { MOTION } from '../src/kit/motionlint.js';
+import { judgeAd } from '../src/kit/lint-ads.js';
+
+const AD_LIGHT = 'on the light stage raise "stage.grade.exposure" (1.3) or "stage.glow.power"; in a flat ad choose lighter "brand.colors.bg"';
 
 const pct = (x) => `${Math.round(x * 100)}%`, sec = (t) => `${t.toFixed(1)} s`;
 const quote = (s, n = 34) => `"${s.length > n ? `${s.slice(0, n - 1)}…` : s}"`;
@@ -26,6 +30,7 @@ export const LIMITS = {
   tag: 1.8,                              // konuşmacı etiketinin karşıtlığı
   onProduct: 0.35,                       // yazının ürünün üstüne gelen payı
   mark: 1.5, markTint: 0.22,            // logonun zemininden ayrılması (en ayrı %8): karşıtlık ve renk farkı
+  burnt: 0.4,                            // oyuncunun kendi piksellerinden yanmış olanların payı
   labelRead: 70, partIn: 0.8,            // etiketin okunduğu en büyük açı (°); makronun konusunun kadrajda kalması gereken payı
   labelEdge: 84,                         // etiketin ucunun kameraya açısı (°): 90 silüettir
   shotKeep: 0.9,                         // ekran görüntüsünün eninden ekranda kalan pay
@@ -79,9 +84,9 @@ export function judge(S, T, subs = []) {
     const all = inSeg[gi], clear = all.filter((s) => !onCard(time(s)) && !edge(time(s)));
     // ── Pozlama ──
     const burnt = lasting(clear, (s) => s.exposure.lost >= LIMITS.lostWarn, (s) => s.exposure.lost);
-    if (burnt) add(burnt.s.exposure.lost >= LIMITS.lostError ? 'error' : 'warning', 'blown-out', g, burnt.s.frame, `${pct(burnt.s.exposure.lost)} of the frame is blown out: detail is lost in white`, T.kind === 'screenplay' ? 'add "exposure": "auto" to the film, or a number below 1 such as "exposure": 0.6' : 'add exposure: "auto" to the composition, or lower renderer.toneMappingExposure and the lights');
-    const dark = lasting(clear.filter((s) => time(s) >= 1.2), (s) => isDark(s.exposure, T.kind !== 'code'), /* ilk saniye: açılış; kodla yazılan karanlık bir açılış (uzay, gece) seçimdir, yalnız simsiyahı söylenir */ (s) => -s.exposure.mean);
-    if (dark) add('warning', 'too-dark', g, dark.s.frame, `${darkText(dark.s.exposure)}`, 'raise the lights or the exposure ("exposure": "auto" does it per shot); ignore this for a scene that is meant to be dark');
+    if (burnt) add(burnt.s.exposure.lost >= LIMITS.lostError ? 'error' : 'warning', 'blown-out', g, burnt.s.frame, `${pct(burnt.s.exposure.lost)} of the frame is blown out: detail is lost in white`, T.kind === 'screenplay' ? 'add "exposure": "auto" to the film, or a number below 1 such as "exposure": 0.6' : T.kind === 'promo' ? 'on the light stage lower "stage.grade.exposure" (0.7) or "stage.glow.power"; in a flat ad choose darker "brand.colors.bg"' : 'add exposure: "auto" to the composition, or lower renderer.toneMappingExposure and the lights');
+    const dark = lasting(clear.filter((s) => time(s) >= 1.2), (s) => isDark(s.exposure, T.kind !== 'code') && (T.kind !== 'promo' || s.exposure.high < LIMITS.dimHigh), /* ilk saniye: açılış; kodla yazılan karanlık bir açılış (uzay, gece) seçimdir, yalnız simsiyahı söylenir */ (s) => -s.exposure.mean);
+    if (dark) add('warning', 'too-dark', g, dark.s.frame, `${darkText(dark.s.exposure)}`, T.kind === 'promo' ? AD_LIGHT : 'raise the lights or the exposure ("exposure": "auto" does it per shot); ignore this for a scene that is meant to be dark');
     const flat = !dark && lasting(clear, (s) => s.exposure.contrast < LIMITS.flat, (s) => -s.exposure.contrast);
     if (flat) add('warning', 'low-contrast', g, flat.s.frame, `the picture has almost no contrast: brightness spans ${pct(flat.s.exposure.contrast)} of the range`, 'separate the subject from the background with light or colour, or thin the fog');
 
@@ -99,11 +104,13 @@ export function judge(S, T, subs = []) {
       if (gone) { add('error', 'out-of-frame', g, gone.s.frame, `${n} is outside the frame in the ${label(gone.s)}`, `name who must be seen ("two:${n},…"), move ${n} closer with "at" or walk, or pull back with "zoom" above 1`); continue; }
       const cut = lasting(still, (s) => !front(s) && (F(s).headIn != null ? F(s).headIn < (tight(s) ? 0.7 : 0.8) : !tight(s) && F(s).inFrame < 0.6), (s) => -(F(s).headIn ?? F(s).inFrame));
       if (cut) add('warning', 'cropped', g, cut.s.frame, `${n}'s ${F(cut.s).headIn != null ? 'head' : 'body'} is cut by the edge of the frame in the ${label(cut.s)} (${pct(F(cut.s).headIn ?? F(cut.s).inFrame)} visible)`, 'use "zoom" above 1 on the shot, or keep the character nearer to the others');
-      const hid = lasting(list, (s) => !front(s) && F(s).headSeen != null && F(s).headIn > 0.3 && F(s).headSeen < (tight(s) || shot(s).type === 'over' ? 0.6 : 0.35), (s) => -F(s).headSeen);
+      const hid = lasting(list, (s) => !front(s) && F(s).headSeen != null && F(s).headIn > 0.3 && F(s).headSeen < (tight(s) || shot(s).type === 'over' ? 0.6 : F(s).by && F(s).headSize > 0.09 ? 0.5 : 0.35), (s) => -F(s).headSeen);
       if (hid) {
         const f = F(hid.s), by = f.by ?? f.piece, hard = f.headSeen < 0.35 && (tight(hid.s) || shot(hid.s).type === 'over');
         add(hard ? 'error' : 'warning', 'occluded', g, hid.s.frame, `${n}'s face is ${pct(1 - f.headSeen)} hidden behind ${by ? `"${by}"` : 'the set'} in the ${label(hid.s)}`, `look from another side ("shot": { "type": "${shot(hid.s).type}", "on": ${JSON.stringify(shot(hid.s).on.length > 1 ? shot(hid.s).on : n)}, "az": 30 }) or move ${by ?? n}`);
       }
+      const white = !burnt && lasting(list, (s) => F(s).burnt > LIMITS.burnt, (s) => F(s).burnt);
+      if (white) add('warning', 'blown-out', g, white.s.frame, `${pct(F(white.s).burnt)} of ${n} is burnt to white against a darker set`, 'lower "exposure" (a number such as 0.6), or give the character a darker "color"');
       const talking = (s) => T.lines.some((l) => l.who === n && time(s) >= l.start && time(s) <= l.end);
       const away = lasting(list, (s) => shot(s).type === 'close' && shot(s).on[0] === n && F(s).turned > (talking(s) ? 80 : 95), (s) => F(s).turned);
       if (away) add('warning', 'facing-away', g, away.s.frame, `${n} is turned ${Math.round(F(away.s).turned)}° away from the camera in the close shot`, `add "${n}": ["look", "camera"], or turn the camera with "az"`);
@@ -146,6 +153,7 @@ export function judge(S, T, subs = []) {
       });
     }
     for (const { a, what, frames } of pairs.values()) if (frames.length >= Math.min(2, all.length)) add('error', 'text-overlap', g, frames[0], `text ${quote(a.text)} runs into ${what}`, 'shorten the text of this scene, split it into two scenes, or use a "format" with more room', a.text);
+    if (T.kind === 'promo') judgeAd(clear, (level, code, frame, message, fix) => add(level, code, g, frame, message, fix));
     if (T.kind === 'promo' && !MACRO.includes(g.what)) for (const text of new Set(all.flatMap((s) => s.texts.filter((t) => t.kind === 'text' && !t.on).map((t) => t.text)))) {
       const on = lasting(all.filter((s) => !edge(time(s))).map((s) => ({ s, frame: s.frame, t: s.texts.find((t) => t.kind === 'text' && t.text === text) })).filter((x) => x.t), (x) => x.t.over > LIMITS.onProduct, (x) => x.t.over);
       if (on) add('warning', 'text-over-product', g, on.s.frame, `text ${quote(text)} lies on the product: ${pct(on.s.t.over)} of it`, 'shorten the text, or give the scene a "callout" instead', text);
@@ -251,22 +259,54 @@ const darkText = (e, what = 'picture') => (e.black > LIMITS.darkBlack ? `the ${w
 /** b kutusunun a tarafından örtülen payı. */
 const cover = (a, b) => (Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]))) / Math.max(1e-9, (b[2] - b[0]) * (b[3] - b[1]));
 
+const MOVING = new Set(['pop', 'foot-slide', 'camera-jerk', 'jump-cut', 'line-cross', 'penetration', 'lip-sync', 'stare', 'bystander-cut', 'flicker', 'shimmer']);
+/** Titremenin arandığı kareler: seyrek denetimde uzun çekimlerin ortasından üçer kare (en çok 14 çekim), yoğun denetimde her çekimin tamamı. Geçişler, başlık ve kartların belirdiği anlar dışarıda kalır. */
+export function flickerRanges(T, cuts, dense = false) {
+  const last = T.frames - Math.round(T.fps * 1.2), first = Math.round(T.fps * 0.6), near = Math.round(T.fps * 0.75);
+  const R = cuts.map(([a, b, via], i) => [Math.max(first, a + (via ? near : 1)), Math.min(last, b - (cuts[i + 1]?.[2] ? near : 1))]).filter(([a, b]) => b - a >= 4);
+  if (dense) return R;
+  const skip = Math.max(1, Math.ceil(R.length / 14));
+  return R.filter((_, i) => i % skip === 0).map(([a, b]) => { const m = (a + b) >> 1; return [m - 1, m + 1]; });
+}
+function flickers(L) {
+  const out = [], times = (n) => (n > 1 ? ` (${n} times)` : ''), F = L.filter((x) => x.flash > MOTION.flash), G = L.filter((x) => x.shimmer > MOTION.shimmer);
+  if (F.length) { const x = F.reduce((a, b) => (b.flash > a.flash ? b : a)); out.push({ level: 'warning', code: 'flicker', frame: x.frame, message: `the brightness of the picture jumps by ${pct(x.flash)} in one frame inside a shot${times(F.length)}`, fix: 'give the film a fixed "exposure" (a number), or check the lights of a custom set' }); }
+  if (G.length) { const x = G.reduce((a, b) => (b.shimmer > a.shimmer ? b : a)); out.push({ level: 'warning', code: 'shimmer', frame: x.at, message: `fine detail shimmers from frame to frame (${(x.shimmer * 100).toFixed(1)}% on average)${times(G.length)}`, fix: 'use a coarser pattern on the wall or floor, a closer shot, or "dof": true to soften the background' }); }
+  return out;
+}
+/** Hareket bulgularını ötekilere katar: adımın adı ve saniyesi yazılır, aynı adımda zaten söylenmiş kusur (ve karelerin yalanladığı ölü an) atılır. Saf. */
+export function merge(issues, motion, S, T) {
+  const out = [...issues], at = (t) => T.segments.find((g) => t >= g.t0 - 1e-6 && t < g.t1 - 1e-6) ?? T.segments.at(-1);
+  for (const m of motion) {
+    const time = Math.round((m.frame / T.fps) * 100) / 100, where = at(time)?.name ?? null;
+    if (m.code === 'dead-air') { const near = S.filter((s) => s.sig && s.frame >= m.frame && s.frame <= m.frame + LIMITS.dead * T.fps); if (issues.some((i) => i.code === 'dead-air') || near.some((s, i) => i && signatureDiff(near[i - 1].sig, s.sig).mean >= LIMITS.deadDiff)) continue; }
+    if (issues.some((i) => i.code === m.code && i.where === where)) continue;
+    const { also, ...rest } = m; out.push({ ...rest, where, time, ...(also && { also }) });
+  }
+  const rank = { error: 0, warning: 1, note: 2 };
+  return out.sort((a, b) => rank[a.level] - rank[b.level] || a.frame - b.frame);
+}
+
 /** Açık bir render sayfasında (render.html?comp=…) denetimi çalıştırır. Döner: { id, frames, issues, errors, warnings }. */
-export async function lintPage(page, { every = null, onProgress } = {}) {
-  const { T, subs } = await page.evaluate(() => window.__vithree.lintStart());
+export async function lintPage(page, { every = null, motion: dense = false, onStrip = null, onProgress } = {}) {
+  const { T, subs, motion = [], cuts = [] } = await page.evaluate(() => window.__vithree.lintStart());
   const frames = plan(T, every), S = [];
   for (const f of frames) {
     S.push(await page.evaluate((f, subjects) => window.__vithree.lintFrame(f, subjects), f, subjectsAt(T, f / T.fps)));
     onProgress?.(S.length, frames.length);
   }
-  const issues = judge(S, T, subs);
-  return { id: T.id, kind: T.kind, seconds: Math.round((T.frames / T.fps) * 100) / 100, sampled: frames.length, ...(every == null && frameList(T, 1).length > frames.length && { spaced: Math.round((T.frames / T.fps / frames.length) * 10) / 10 }), errors: issues.filter((i) => i.level === 'error').length, warnings: issues.filter((i) => i.level === 'warning').length, issues, samples: S };
+  const flick = cuts.length ? await page.evaluate((r, d) => window.__vithree.lintFlicker(r, d), flickerRanges(T, cuts, dense), dense) : [];
+  const issues = merge(judge(S, T, subs), [...motion, ...flickers(flick)], S, T);
+  if (dense && onStrip) { // her bulgunun art arda kareleri tek görselde
+    let n = 0; for (const i of issues) if (MOVING.has(i.code) && n++ < 24) i.strip = await onStrip(i, await page.evaluate((o) => window.__vithree.strip(o), { frame: i.frame, label: `${T.id} · ${i.code} · ${sec(i.time)} · ${i.message}` }));
+  }
+  return { id: T.id, kind: T.kind, seconds: Math.round((T.frames / T.fps) * 100) / 100, sampled: frames.length, ...(every == null && frameList(T, 1).length > frames.length && { spaced: Math.round((T.frames / T.fps / frames.length) * 10) / 10 }), errors: issues.filter((i) => i.level === 'error').length, warnings: issues.filter((i) => i.level === 'warning').length, issues, samples: S, ...(flick.length && { flicker: flick }) };
 }
 
 /** Bulguların okunur dökümü. */
 export function report(r) {
   const mark = { error: '✖', warning: '▲', note: '·' }, many = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
-  const lines = r.issues.map((i) => `  ${mark[i.level]} ${i.where ? `${i.where} · ` : ''}${sec(i.time)} · frame ${i.frame}  [${i.code}]\n      ${i.message}${i.also ? ` (also ${i.also.slice(0, 4).join('; ')}${i.also.length > 4 ? `; +${i.also.length - 4}` : ''})` : ''}\n      → ${i.fix}`);
+  const lines = r.issues.map((i) => `  ${mark[i.level]} ${i.where ? `${i.where} · ` : ''}${sec(i.time)} · frame ${i.frame}  [${i.code}]\n      ${i.message}${i.also ? ` (also ${i.also.slice(0, 4).join('; ')}${i.also.length > 4 ? `; +${i.also.length - 4}` : ''})` : ''}\n      → ${i.fix}${i.strip ? `\n      ▦ ${i.strip}` : ''}`);
   return `${r.id}: ${r.errors || r.warnings ? `${many(r.errors, 'error')}, ${many(r.warnings, 'warning')}` : 'no problems found'} (${r.sampled} frames looked at, ${r.seconds} s${r.spaced ? `; a long film: about one frame every ${r.spaced} s, use --every 1 to look at more` : ''})${lines.length ? `\n${lines.join('\n')}` : ''}`;
 }
 

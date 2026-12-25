@@ -61,10 +61,10 @@ const PRESETS = {
     style: { steps: 5, floor: 0.58, outline: false },
   },
 };
-// 'forest' ve 'lake' gerçekçi dünyalardır: çizici (renderer) gerekir, worlds.js → createWorld kurar.
+// 'forest', 'lake', 'home' ve 'street' gerçekçi dünyalardır: çizici (renderer) gerekir, worlds.js → createWorld kurar.
 /** Bir setin çizim dili (gölge basamakları, kontur): görsel dil bir dünyada kullanılınca oyunculara uygulanır. */
 export const setStyle = (set) => PRESETS[typeof set === 'string' ? set : set?.preset]?.style ?? null;
-export const SET_NAMES = [...Object.keys(PRESETS), 'world', 'beach', 'forest', 'lake'];
+export const SET_NAMES = [...Object.keys(PRESETS), 'world', 'beach', 'forest', 'lake', 'home', 'street'];
 // 'beach': deniz kıyısı — üretilen dünyanın sabitlenmiş bir hâli (kum, palmiye, deniz); kalanı tohumdan.
 const BEACH = { climate: 'sand', trees: ['palm'], horizon: 'none', houses: 0, sea: true, time: 'day', cover: ['shell', 'starfish', 'pebble', 'castle', 'tuft', 'rock', 'shell'] };
 
@@ -105,7 +105,7 @@ export function createWeather(spec, { seed = 11 } = {}) {
 
 export function createSet(spec = 'meadow', { aspect = 16 / 9, seed = 11 } = {}) {
   const o = typeof spec === 'string' ? { preset: spec } : spec;
-  if (o.preset === 'forest' || o.preset === 'lake') throw new Error(`"${o.preset}" is a world and needs the renderer: use it as the set of a film, or call createWorld({ preset: "${o.preset}" }, { renderer, width, height })`);
+  if (['forest', 'lake', 'home', 'street'].includes(o.preset)) throw new Error(`"${o.preset}" is a world and needs the renderer: use it as the set of a film, or call createWorld({ preset: "${o.preset}" }, { renderer, width, height })`);
   // 'world': tohumdan üretilen dış mekân (decor.js). Her tohum başka bir iklim, saat, bitki örtüsü ve ufuk.
   const base = o.preset === 'beach' ? worldPreset(o.seed ?? seed, { ...BEACH, ...o }) : o.preset === 'world' ? worldPreset(o.seed ?? seed, o) : PRESETS[o.preset ?? 'meadow'];
   if (!base) throw new Error(`Unknown set "${o.preset}" (known: ${SET_NAMES.join(', ')})`);

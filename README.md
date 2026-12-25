@@ -95,7 +95,7 @@ say which one you picked.
 | You write | a screenplay (`"cast"`, `"script"`) | code: `createForest`, `createOcean`, `createLandscape`, `createCity`, `createPlanet` | a promo with `"stage": true`, or the `premium` template |
 | Start from | `films/catch.json` | `deep-forest`, `open-water`, `first-light`, `after-dark`, `orbital-dawn` in `src/compositions/` | `templates/premium.json`, `films/asli.json` |
 
-The first two mix: `"set": { "preset": "forest" }` or `"lake"` puts the cartoon cast in a realistic place (`films/forest-friends.json`).
+The first two mix: `"set": { "preset": "forest" }`, `"lake"`, `"home"` (a furnished room) or `"street"` puts the cartoon cast in a realistic place (`films/forest-friends.json`).
 
 **Not possible:** photoreal people or animals made from code. The built-in cast is a cartoon in any light. For a realistic
 character bring a rigged glTF file ([docs/models.md](docs/models.md)). Say so before you start, not after the render.
@@ -342,11 +342,20 @@ feature, not a photograph. They blink, lip-sync, look at each other and take eve
 grandfather, a cake and a missing slice.
 → [People](docs/screenplay.md#people)
 
+### Rooms and a street
+
+<p align="center"><img src="docs/media/home-street.jpg" width="100%" alt="Rooms and a street made from code, at different times of day and in rain and snow" /></p>
+
+`"set": { "preset": "home", "room": "kitchen", "time": "morning" }` builds a furnished room from a seed, and `"preset": "street"` a
+small-town street. People sit on the real sofa and walk around the table; rain runs down the window and wets the cobbles.
+`films/the-guest.json` plays in both (`npm run render the-guest`).
+→ [Rooms and a street](docs/screenplay.md#rooms-and-a-street)
+
 ### Animals to match
 
 <p align="center"><img src="docs/media/animals-real.jpg" width="100%" alt="A teenager in a forest at dusk with a bear, a deer, a cow, a pig, a fox, a dog, a sheep, a cat, a bunny and a mouse, all with fur" /></p>
 
-Put a dog, a cat or any `animal` beside a `person` in a forest or by a lake and it gets fur, real joints and a mouth that speaks, all
+Put a dog, a cat or any `animal` beside a `person` in a forest, by a lake, in a room or on a street and it gets fur, real joints and a mouth that speaks, all
 computed. `films/apple-thief.json` is a girl, a fox, a bunny and a deer (`npm run render apple-thief`).
 → [Animals beside a person](docs/screenplay.md#animals-beside-a-person)
 
@@ -510,7 +519,7 @@ vithree render <composition> [--out out/x.mp4] [--scale 0.5] [--concurrency 4] [
                              [--frames 600-900] [--crf 19] [--preset medium] [--debug]
 vithree still  <composition> --frame 120 [--out frame.png]
 vithree still  <composition> --frame 0,60,120 --out "out/frame-%d.png"
-vithree lint   <composition…> [--json] [--every 1] [--strict]      # problems in picture, text and timing
+vithree lint   <composition…> [--json] [--every 1] [--strict] [--motion]   # problems in picture, motion, text and timing
 vithree render <composition> --changed                            # draw only the frames that differ
 vithree render <composition> --splice out/x.mp4 --frames 600-660   # replace a range you name
 npm test                     # seek-accuracy and determinism checks in headless Chrome

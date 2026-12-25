@@ -240,7 +240,7 @@ export type CutoutFrames = Partial<Record<'idle' | 'talk' | 'walk', string | rea
 
 export type Mood = 'normal' | 'happy' | 'sad' | 'wow' | 'angry' | 'scared' | 'sleepy' | 'shy' | 'proud' | 'disgusted' | 'curious';
 /** What a `person` can sit on. */
-export type SeatName = 'stool' | 'chair' | 'log' | 'rock' | 'ground';
+export type SeatName = 'stool' | 'chair' | 'log' | 'rock' | 'ground' | 'sofa' | 'armchair' | 'bench' | 'bed';
 export type Ears = 'none' | 'bolts' | 'bunny' | 'bear' | 'human' | 'cat' | 'horns' | 'round' | 'floppy';
 export type Hair = 'short' | 'bob' | 'long' | 'spiky' | 'bun' | 'pigtails' | 'none';
 export type Hat = 'cap' | 'party' | 'beanie' | 'crown' | 'top';
@@ -549,7 +549,11 @@ export interface WorldOptions {
   palette?: PaletteSpec;
 }
 
-export interface SetOptions extends WorldOptions {
+export interface SetOptions extends Omit<WorldOptions, 'time'> {
+  /** `morning` and `evening` are for `home` and `street`. */
+  time?: TimeOfDay | 'morning' | 'evening';
+  /** `home` only: which room. Default `'living'`. */
+  room?: HomeRoom;
   /** Default `'meadow'`. */
   preset?: SetName;
   /** Extra decor: `{ type: 'tree', at: [3, -2], scale: 1.4 }`. */
@@ -569,13 +573,13 @@ export interface SetOptions extends WorldOptions {
   weather?: Weather | WeatherOptions;
   /** `forest` and `lake`: where in the world `[0, 0]` of the script lies. */
   at?: GroundPoint;
-  /** `forest` and `lake`: a fixed exposure instead of the measured one. */
+  /** Realistic worlds: a fixed exposure instead of the measured one. */
   exposure?: number;
-  /** `forest` and `lake`: how bright the automatic exposure aims. */
+  /** Realistic worlds: how bright the automatic exposure aims. */
   key?: number;
-  /** `forest` and `lake`: light on the shaded side of the cast. */
+  /** Realistic worlds: light on the shaded side of the cast. */
   fill?: readonly [color: string, strength: number];
-  /** `forest` and `lake`: keep the cartoon outline and flat shading of the built-in cast. */
+  /** Realistic worlds: keep the cartoon outline and flat shading of the built-in cast. */
   outline?: boolean;
   /** `forest`: `'draft'` renders much faster. Every other option of `createForest` passes through too. */
   quality?: 'high' | 'draft' | 'auto';
@@ -608,8 +612,10 @@ export function createWeather(spec: Weather | WeatherOptions, options?: { seed?:
 
 // ── Worlds: places `film()` can play in (docs/api.md → Worlds) ──
 
-export type WorldName = 'forest' | 'lake';
-export interface WorldView { /** The ground point the shot looks at, in world space. */ focus: [number, number, number]; shadow: { focus: [number, number, number] } }
+export type WorldName = 'forest' | 'lake' | 'home' | 'street';
+/** The rooms of `preset: 'home'`. */
+export type HomeRoom = 'living' | 'kitchen' | 'bedroom' | 'attic' | 'classroom' | 'cafe' | 'office';
+export interface WorldView { /** The ground point the shot looks at, in world space. */ focus: [number, number, number]; shadow: { focus: [number, number, number] }; /** The exposure of the shot. */ exposure?: number }
 /** What a `world` function receives. `stage` holds the ground points the actors and cameras use, in script coordinates. */
 export interface WorldContext { renderer: THREE.WebGLRenderer; width: number; height: number; aspect: number; stage?: { actors: [number, number][]; cameras: [number, number][] } }
 /** A place a film can play in. Only `scene` (or `group`) is required. The result of `createForest` is a world as it is. */
@@ -626,6 +632,10 @@ export interface World {
   unit?: number;
   /** Things the camera must stay out of and not hide behind, in world units. */
   obstacles?: readonly (readonly [x: number, z: number, radius?: number, height?: number])[];
+  /** Furniture a person can sit on (`home`, `street`). */
+  seats?: readonly any[];
+  /** Table tops that props rest on. */
+  surfaces?: readonly any[];
   /** Height of the water surface: characters walk around ground that lies below it. */
   waterLevel?: number;
   /** A fixed exposure. Without it each shot is metered during setup. */
@@ -668,7 +678,7 @@ export const WORLD_NAMES: WorldName[];
 export const WORLD_TIMES: TimeOfDay[];
 /** A word as a small number seed; numbers pass unchanged. */
 export function worldSeed(seed?: Seed): number;
-/** A ready-made world: `'forest'`, `'lake'` or `{ preset, seed, time, … }`. */
+/** A ready-made world: `'forest'`, `'lake'`, `'home'`, `'street'` or `{ preset, seed, time, … }`. */
 export function createWorld(spec: WorldName | (SetOptions & { preset: WorldName }), ctx: WorldContext): World;
 /** Completes a world for a screenplay: script space, exposure, light and fog on the cast. `film()` calls it. */
 export function prepareWorld(world: World, ctx: WorldContext): PreparedWorld;
@@ -838,7 +848,7 @@ export type OneAction<C extends string = string> =
   | readonly ['look', LookTarget<C>?]
   | readonly ['point', LookTarget<C>?]
   /** Stays until changed. */
-  | readonly ['mood', Mood]
+  | readonly ['mood', Mood | { mood: Mood; amount?: number }]
   /** Height (optional). */
   | readonly ['jump' | 'hop', number?]
   | readonly ['fall', ('left' | 'right' | 'back')?]
@@ -1173,6 +1183,8 @@ export interface Screenplay<C extends string = string> {
   id?: string;
   /** `[width, height]`. Default `[1920, 1080]`; `[1080, 1920]` for vertical. Shots re-frame themselves. */
   size?: readonly [width: number, height: number];
+  /** JSON files only: one film per format (`my-film`, `my-film-reel`, …), each framed for its shape. Not together with `size`. */
+  formats?: readonly FormatName[];
   /** Default 30. */
   fps?: number;
   /** Default `'meadow'` (`'studio'` with a `design`). */
@@ -1357,7 +1369,15 @@ export interface PromoTemplates {
 export type TemplateName = keyof PromoTemplates;
 /** `wide` 1920×1080 · `square` 1080×1080 · `portrait` 1080×1350 · `reel`, `story` 1080×1920. */
 export type FormatName = 'wide' | 'square' | 'portrait' | 'reel' | 'story';
-export type SceneType = 'hero' | 'feature' | 'text' | 'stat' | 'quote' | 'cta' | 'countdown' | 'compare' | 'logo' | 'slide' | 'step' | 'unbox' | 'versus' | 'price' | 'detail' | 'splash' | 'spray' | 'reveal' | 'demo' | 'release';
+/** How the title of a scene comes in. */
+export type TextEnter = 'wave' | 'rise' | 'slide' | 'wipe' | 'mask-reveal' | 'type' | 'scale-pop' | 'blur-in' | 'split-letters' | 'glitch' | 'kinetic';
+/** A logo that moves in on a `logo` scene. */
+export type LogoMove = 'draw' | 'pop' | 'spin' | 'assemble' | 'shine';
+export interface AnimatedLogo { file?: string; animate?: LogoMove }
+/** What sits on the rim of a `tumbler`. */
+export type GarnishKind = 'orange' | 'lemon' | 'lime' | 'grapefruit' | 'mint' | 'straw' | 'berries';
+export type Garnish = GarnishKind | { kind: GarnishKind; cut?: 'wheel' | 'slice' };
+export type SceneType = 'hero' | 'feature' | 'text' | 'stat' | 'quote' | 'cta' | 'countdown' | 'compare' | 'logo' | 'slide' | 'step' | 'unbox' | 'versus' | 'price' | 'detail' | 'splash' | 'spray' | 'pour' | 'reveal' | 'demo' | 'release';
 export type ProductKind = 'can' | 'bottle' | 'box' | 'phone' | 'watch' | 'speaker' | 'image' | 'video' | 'model' | 'perfume' | 'tumbler' | 'jar' | 'flacon' | 'lipstick' | 'serum' | 'wine' | 'coffee' | 'earbuds' | 'laptop' | 'browser' | 'desktop' | 'tablet';
 /** Products that show screenshots of your own site or app. */
 export type DeviceKind = 'phone' | 'tablet' | 'laptop' | 'desktop' | 'browser';
@@ -1390,8 +1410,8 @@ export interface BrandPattern extends PatternOptions {
 
 export interface Brand {
   name?: string;
-  /** A file in `films/assets/`. */
-  logo?: string;
+  /** A file in `films/assets/`; `{ file, animate }` moves it in on `logo` scenes. */
+  logo?: string | AnimatedLogo;
   colors?: BrandColors;
   pattern?: PatternName | number | BrandPattern | false;
   typeface?: TypefaceSpec;
@@ -1537,6 +1557,10 @@ export interface Product extends MediaOptions {
   bubbles?: boolean;
   /** `tumbler`: ice cubes; `true` is three, or 0 to 5. */
   ice?: boolean | number;
+  /** `tumbler`: on the rim. */
+  garnish?: Garnish | readonly Garnish[];
+  /** `tumbler`: puts the label (or the brand's name) on the glass: `white`, `etched`, `gold` or a colour. */
+  print?: 'white' | 'etched' | 'gold' | (string & {});
   /** `perfume`, `tumbler`, `bottle`, `flacon`, `serum`: how full, 0…1. `wine`: how full the wine glass is. */
   fill?: number;
 }
@@ -1682,8 +1706,12 @@ export interface PromoScene extends MediaOptions, DemoOptions {
   /** `detail`: the part of the product the macro shot fills the frame with, and the part the focus starts on. */
   part?: string;
   from?: string;
-  /** `logo`: a file in `films/assets/`. */
-  logo?: string;
+  /** `logo`: a file in `films/assets/`, and how it comes in. */
+  logo?: string | AnimatedLogo;
+  /** How the title comes in. */
+  enter?: TextEnter;
+  /** `text`: lines that fill the frame edge to edge. */
+  big?: boolean;
   /** `unbox`. */
   box?: UnboxBox;
   /** `versus`. */
@@ -1691,7 +1719,9 @@ export interface PromoScene extends MediaOptions, DemoOptions {
   them?: VersusSide;
   rows?: readonly VersusRow[];
   claim?: string;
-  /** `price`. */
+  /** `price`: a plain price (the same as `now` without `was`). */
+  price?: string | number;
+  /** `price`: the old price, struck through. */
   was?: string | number;
   now?: string | number;
   badge?: string | false;
@@ -1778,6 +1808,10 @@ export interface Promo {
   splash?: boolean | { kicker?: string; title?: string; body?: string; for?: number };
   /** `premium`: the atomiser is pressed and a fine mist opens beside the product (`flacon`). `true`, or the words shown with it. */
   spray?: boolean | { kicker?: string; title?: string; body?: string; for?: number };
+  /** `premium`: the glass is filled (`tumbler`). `true`, or the words shown with it. */
+  pour?: boolean | { kicker?: string; title?: string; body?: string; for?: number };
+  /** How titles come in, on every scene that does not say. Default: by template, `design` or brand. */
+  enter?: TextEnter;
   /** Default `'upbeat'`; `false` is silence. */
   music?: MusicStyle | false | PromoMusicOptions;
   /** Floating decorations: `false` removes them, a number sets how many. */
@@ -1911,6 +1945,8 @@ export const PRODUCT_PARTS: Partial<Record<ProductKind, string[]>>;
 export const PRODUCT_ANY_PART: string[];
 /** Kinds with an atomiser: the only ones a `spray` scene can shoot. */
 export const PRODUCT_SPRAY: ProductKind[];
+/** Kinds a `pour` scene can fill. */
+export const PRODUCT_POUR: ProductKind[];
 
 // ───────────────────────────────────────── Landscape ─────────────────────────────────────────
 
@@ -2597,7 +2633,18 @@ export interface FilmGradeOptions {
   dither?: number;
   /** Highlight roll-off: `[knee, ceiling]` in linear light (`true` is `[1, 3]`). Values above the knee approach the ceiling and never clip to flat white. */
   rolloff?: readonly [number, number] | boolean;
+  /**
+   * Puts the tone curve in this pass, before the overlay, so text and logos keep the colour they are written in (sets `renderer.toneMapping` to none).
+   * `true` keeps hues (a curve on the brightest channel); `film` is ACES, channel by channel.
+   */
+  tone?: 'true' | 'film';
+  /** With `tone`: darkening of the corners, 0…1. */
+  vignette?: number;
 }
+/** The tone curve of `filmGrade({ tone: 'true' })` for one linear value. */
+export function toneCurve(value: number): number;
+/** GLSL: `lsSeen(color, exposure)` gives the emission that shows as `color` after that curve. */
+export const SEEN_GLSL: string;
 /** A grading pass placed before the stage's final pass. */
 export function filmGrade(stage: import('./index.js').Stage, options?: FilmGradeOptions): { set(options: FilmGradeOptions): void; [member: string]: any };
 /** Lens blur with a real focus plane (replaces the stage's own depth of field). */

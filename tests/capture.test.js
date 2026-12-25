@@ -60,6 +60,12 @@ test('sayfa az şey söylüyorsa: tekrar yerine marka adıyla kısa çağrı', (
   assert.deepEqual(s.features, [{ title: 'Three sizes.', zoom: [0, 0, 1, 0.2] }]);
 });
 
+test('slogan bütün bir cümledir: uzun cümle virgülden kesilmez, sığan bir sonraki alınır', () => {
+  const of = (o) => fillTemplate('website-launch', [{ device: 'desktop', view: { image: 'a/view.webp' }, page: null, steps: [], info: { title: 'Humm | Quiet speakers', headline: 'Sound', button: null, sections: [], ...o } }], { name: 'Humm', handle: 'humm.example' }).tagline;
+  const long = 'Humm makes small speakers for kitchens, studios and long train rides, with a battery that lasts the whole week.';
+  assert.equal(of({ description: `${long} Built by hand in Porto.` }), 'Built by hand in Porto.');
+  assert.equal(of({ description: long }), 'Quiet speakers');
+});
 test('çerez bandı: söylenir, kendiliğinden basılmaz; düğmesi sahne olmaz; --hide resimden çıkarır', async () => {
   const url = `${site.url}/cookies.html`, run = async (o) => { const logs = []; const cap = await capture(url, { project, out: 'films/assets/cookies', scroll: true, log: (l) => logs.push(l), ...o }); return { cap, said: logs.join('\n') }; };
   assert.match((await run({})).said, /cookie or consent banner covers \d+% .*--hide "#cookies"/);
@@ -90,9 +96,9 @@ test('hatalar: dosya adresi, cevapsız sunucu, klasör dışı çıktı, olmayan
   await assert.rejects(newFrom('x', 'reel', ['x', '--from', site.url], { project, repo: false }), /website-launch, saas-demo, app-launch, changelog/);
 });
 
-test('marka renkleri: vurgu fonda en az 3:1 okunur', () => {
-  for (const c of [{ background: '#ffffff', accent: '#ffe14d', text: '#111111' }, { background: '#0e1f1a', accent: '#1f3a30', text: '#ffffff' }]) {
-    const b = brandColors(c), L = (h) => { const [r, g, k] = [1, 3, 5].map((i) => { const v = parseInt(h.slice(i, i + 2), 16) / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * k; };
-    for (const bg of b.bg) { const [x, y] = [L(b.accent), L(bg)].sort((p, q) => q - p); assert.ok((x + 0.05) / (y + 0.05) >= 2.9); }
-  }
+test('marka renkleri: vurgu ve zemin sayfadaki gibi kalır', () => {
+  const b = brandColors({ background: '#fbf9f4', accent: '#e4572e', text: '#1c1b2e' });
+  assert.equal(b.accent, '#e4572e'); assert.equal(b.bg[0], '#fbf9f4');
+  for (const h of b.bg) { const [r, g, k] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)); assert.ok(r - k < 14 && r >= g && g >= k && k > 215, h); } // krem krem kalır, şeftaliye dönmez
+  const d = brandColors({ background: '#12121f', accent: '#e4572e', text: '#cfcde4' }); assert.equal(d.accent, '#e4572e');
 });

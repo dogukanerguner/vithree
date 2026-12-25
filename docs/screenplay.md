@@ -22,6 +22,7 @@ Every top-level field (only `cast` and one of `script` / `scenes` are required):
 | --- | --- |
 | `id` | the composition's name; a JSON film takes it from its file name |
 | `size`, `fps` | `[width, height]` (default `[1920, 1080]`) and frames per second (default 30) |
+| `formats` | several sizes from one file: `["wide", "reel", "square"]` (also `portrait`, `story`) gives the films `<id>`, `<id>-reel` and `<id>-square`. Every shot is framed again for its shape. Use it instead of `size` |
 | `cast` | the characters and props: see [Cast](#cast) |
 | `script` | the steps of a one-location film: see [Script](#script) |
 | `scenes` | instead of `set` and `script`: see [Several locations](#several-locations) |
@@ -151,14 +152,22 @@ strands and woven cloth. Stylised like a modern animated feature, not photoreal.
 - `sit` brings a seat that fits the place: a stool indoors (a chair for an elder), a log outdoors. Choose one with `["sit", "rock"]`, or sit on
   a present from the cast with `["sit", { "on": "box" }]`. The seat stands behind the person for the whole scene, so leave room there.
   Everybody walks around it, and the sitter comes to its front and turns before sitting down.
+  In `home` and `street` the furniture of the place is used: [Rooms and a street](#rooms-and-a-street).
 - `sit` takes as long as sitting down does: 1.5 s for a person (a little more straight after a walk), 0.9 s for the others; `stand` takes
   1 s and 0.7 s. `"for": 3` holds the pose longer; a `for` below about 1.5 s cuts away while the person is still going down.
 - Next to a person, animals and food get [natural sizes](#sizes-next-to-a-person).
 - `sleep` lies down on the ground; someone who is sitting nods off in the seat.
 - In a winter set or falling snow a person in a `coat` wears gloves. `"gloves": false` keeps the hands bare.
-- In the moods `wow` and `scared` the eyes stay wide and do not blink. Actions that close the eyes (`sleep`, `yawn`, `laugh`) still do.
+- A mood changes the whole person: brows, lids, cheeks and mouth, but also how they stand, how often they blink and where their hands rest
+  (`proud` puts them on the hips, `scared` in front of the chest). `["mood", { "mood": "angry", "amount": 0.5 }]` plays it at half strength.
+- While a person speaks, the hands follow the line: numbers are counted on the fingers, a question opens the palms, "I", "you", "stop",
+  "big", "small", "please" and "hello" have their own gesture, and the brows lift on stressed words. A person who holds something keeps
+  the hands on it.
+
+  <img src="https://raw.githubusercontent.com/dogukanerguner/vithree/main/docs/media/people-acting.jpg" width="100%" alt="Eleven moods, played by a child, an adult and an elder" />
+- In the mood `wow` the eyes stay wide and do not blink; `scared` blinks in quick flutters. Actions that close the eyes (`sleep`, `yawn`, `laugh`) still do.
 - A `parka` has a fur collar: `"coat": { "style": "parka", "fur": "#6b4a32" }` sets its colour.
-- For a `hug`, let the two stand about 0.7 units apart; from further away the arms do not close.
+- For a `hug`, stand the two anywhere up to about 2 units apart: both step in until they touch, hold for the whole step (`"for": 3` for a long one) and step back.
 - Faces are drawn for close shots: use `close` for lines, and `"dof": true`. Building a person takes about a second.
 - Not possible: a photoreal person, a likeness of a real one, or clothes that come off during a film.
 
@@ -207,7 +216,7 @@ An `umbrella` and a `sign` keep their size. A person holds an apple, a carrot, a
   and is made small enough for the smallest animal that carries it. A prop keeps that one size for the whole film: in the mouth, in a hand
   and on the ground. It follows the head through nods, sitting and rearing up. A `scale` on the prop sets the size yourself. `give` and `throw` are a toss of the head.
 - The tail rests the way the species carries it: a cow's hangs, a mouse's trails behind, a dog's and a cat's stand up.
-- In the realistic worlds (`forest`, `lake`) they are lit like the place, with a short coat of fur and no outline. With a `person` in
+- In the realistic worlds (`forest`, `lake`, `home`, `street`) they are lit like the place, with a short coat of fur and no outline. With a `person` in
   the cast they are [drawn in full detail](#animals-beside-a-person).
 - Each species has its own sound and its own speaking voice: see [Animal sounds](#animal-sounds).
 - Standing still and facing the camera, the body turns three-quarter so it does not hide behind the head.
@@ -225,7 +234,7 @@ lids, a mouth with teeth and a tongue, and feet that stay where they step. You w
 
 <p align="center"><img src="https://raw.githubusercontent.com/dogukanerguner/vithree/main/docs/media/animals-real.jpg" width="100%" alt="A teenager in a forest at dusk with a bear and its cub, a deer, a cow, a pig, a fox with an apple in its mouth, a beagle, a sheep, a cat, a bunny and a mouse" /></p>
 
-- The rule: the cast has a `person`, any scene plays in `forest` or `lake`, and the film has no painted `look`. It holds for the
+- The rule: the cast has a `person`, any scene plays in `forest`, `lake`, `home` or `street`, and the film has no painted `look`. It holds for the
   whole film, so an animal does not change between scenes. Everywhere else they are cartoons.
 - `"style": "real"` or `"style": "toon"` on an animal or a prop decides it yourself, in any set.
 - `breed`: for a `dog` `retriever`, `shepherd`, `beagle`, `husky`, `corgi`, `dalmatian`; for a `cat` `tabby`, `ginger`, `tuxedo`, `siamese`,
@@ -257,7 +266,7 @@ or exactly `for` seconds if you set it. Everything inside one step starts at the
 | Step key | Meaning |
 | --- | --- |
 | `<actor>: action` | an action, as `'name'` or `['name', argument]` |
-| `shot` | cut to a new camera set-up at the start of the step |
+| `shot` | cut to a new camera set-up at the start of the step. If the new view is nearly the old one (the same people, under 22° and 22% in size), the camera glides there instead of cutting, because such a cut looks like a mistake |
 | `via` | transition into that shot: `'fade'`, `'zoom'`, `'glitch'` |
 | `title`, `sub` | a title over the picture for the length of the step. `\n` in a `title` starts a new row (two or three rows read well). `wide`, `two` and `full` shots keep every head (with hair and hat) below it; a `close` or `medium` shot does not make room |
 | `narrate` | a line from the narrator instead of a character (see [Narration](#narration)) |
@@ -279,7 +288,7 @@ Any other key in a step is the name of a cast member. A name that is not in the 
 | `whisper` | text, or `{ text, to }` | a `say` at low volume: the speaker leans in with a hand by the mouth |
 | `walk`, `run` | `{ to: [x, z], for?, then?, gait? }` | the feet plant and do not slide; footsteps sound when a foot lands. The body turns on the spot before the first step (small steps if the turn is large) and leaves on a curve. The path goes around other characters, props, the decor, trees and water; see [Walking around things](#walking-around-things). Starts with a lean, ends with a settle; afterwards the actor turns to `then`, or to whoever they speak with next, or to the camera. `gait`: `bouncy`, `skip`, `shuffle`, `tired`, `sneak`, `march`, `stomp`. Without it the mood picks (`happy` is bouncy, `sad` shuffles). Four-legged animals walk, trot or gallop by their speed |
 | `look` | actor or prop name, `[x, z]`, an angle, or nothing (the camera) | body turns a little, the head does the rest, so faces stay readable. Looking at the camera follows it if it moves. Holds for its step and wins over the automatic gaze |
-| `mood` | `'normal'`, `'happy'`, `'sad'`, `'wow'`, `'angry'`, `'scared'`, `'sleepy'`, `'shy'`, `'proud'`, `'disgusted'`, `'curious'` | stays until changed; the face, ears and tail ease into it over a quarter of a second |
+| `mood` | `'normal'`, `'happy'`, `'sad'`, `'wow'`, `'angry'`, `'scared'`, `'sleepy'`, `'shy'`, `'proud'`, `'disgusted'`, `'curious'` | stays until changed; the face, ears and tail ease into it over a quarter of a second. For a `person`, `{ "mood": "sad", "amount": 0.5 }` sets how strongly it is played (0 to 1.5, default 1) |
 | `jump`, `hop` | height, or `{ height, for }` (optional) | anticipation, squash and stretch, landing. Default height 1 for `jump`, 0.35 for `hop` |
 | `wave`, `nod`, `shake`, `bow`, `spin` | — | |
 | `cheer`, `surprise`, `sad` | — | compound reactions with their own sound |
@@ -289,7 +298,7 @@ Any other key in a step is the name of a cast member. A name that is not in the 
 | `dance` | `{ for: seconds }` | on the beat of the music |
 | `sit`, `stand` | — ; a person also takes a seat: `'stool'`, `'chair'`, `'log'`, `'rock'`, `'ground'` or the name of a `gift` | sitting lasts until `stand`. A person gets a real seat, see [People](#people) |
 | `point` | target (optional) | turns toward it and points |
-| `hug` | actor name | both actors turn and hug |
+| `hug` | actor name | both turn, step in until they touch, hold for the whole step and step back; `close` and `medium` frame the two together |
 | `sleep` | `{ for: seconds }` | eyes closed, a "z" bubble |
 | `eat` | `{ for?, finish? }` (optional) | chews with a munch on every bite. A held prop goes to the mouth, and `finish: true` makes it disappear at the end; empty-handed, two-legged characters nibble from their hands and animals eat from the ground. Food props lose a piece with every bite (see [Props](#props)) |
 | `sound` | a sound name, or nothing | an animal makes its own sound (see [Animal sounds](#animal-sounds)) |
@@ -463,6 +472,8 @@ something in the same step) are stacked in two subtitle rows, the earlier one be
 | `starry-night`, `great-wave`, `composition`, `gold-leaf`, `water-lilies` | the set of each [look](#looks) |
 | `forest` | a realistic forest: tall trees, uneven ground, fog, light shafts ([Realistic worlds](#realistic-worlds)) |
 | `lake` | the shore of a mountain lake |
+| `home` | a realistic furnished room: living room, kitchen, bedroom, attic, classroom, café, office ([Rooms and a street](#rooms-and-a-street)) |
+| `street` | a realistic small-town street with shops, trees, lamps and benches |
 
 ```js
 set: { preset: 'night', seed: 4, props: [{ type: 'tree', at: [3, -2], scale: 1.4 }] }
@@ -509,6 +520,31 @@ A `look` changes the cast, the brushwork and the titles in a world, but not its 
 `design` (wall, floor, furniture), and the set options for sky, clouds and hills. Characters do not climb: rocks and bushes that the forest
 grows by itself are cleared around the script, not walked around. Example: `films/forest-friends.json`.
 To play a film in a world of your own, see [api.md → Worlds](api.md#worlds).
+
+### Rooms and a street
+
+`home` is a furnished room and `street` a small-town street. Both are realistic worlds: people, animals and props are lit by the place,
+every shot is exposed for the faces, and the whole script works in them.
+
+<p align="center"><img src="https://raw.githubusercontent.com/dogukanerguner/vithree/main/docs/media/home-street.jpg" width="100%" alt="Rooms and a street made from code, at different times of day and in rain and snow" /></p>
+
+```json
+"set": { "preset": "home", "room": "kitchen", "seed": "plum", "time": "morning", "weather": "rain" }
+"set": { "preset": "street", "seed": "plum", "time": "evening", "weather": "rain" }
+```
+
+- `room`: `living` (the default), `kitchen`, `bedroom`, `attic`, `classroom`, `cafe`, `office`.
+- `seed` chooses colours, wallpaper, furniture and its places, the shops and their signs. The same seed gives the same room at every hour.
+- `time`: `morning`, `day`, `evening`, `night` (`dawn` and `dusk` mean the same as `morning` and `evening`). Lamps go on in the evening and at night.
+- `weather`: `rain` or `snow`. In a room it falls outside the window; on the street rain makes the ground wet and reflective, and snow covers it.
+- `sit` uses the furniture: a person takes the nearest free seat within about 1.7 units. `["sit", "sofa"]` names the kind: `sofa`, `armchair`,
+  `chair`, `bench`, `bed`. A walk just before the `sit` ends in front of that seat, so its target only has to be close. Somebody who sits in the
+  first half second of a scene is already seated when it opens. Without a free seat nearby, `sit` brings its own, as on any set.
+- Characters walk around furniture. A prop placed where a table stands rests on the table.
+- Keep the action in `x ∈ [-3, 3]`, `z ∈ [-2, 2]` in a room. A wall between the camera and the room is left out of the picture.
+- `"quality": "draft"` skips the floor reflections and fine detail while you write. `key`, `exposure`, `fill` and `outline` work as in the forest.
+
+Example: `films/the-guest.json`, a rainy street and the living room behind it.
 
 ## Depth of field
 
@@ -676,7 +712,7 @@ Props join the cast with `kind: 'ball' | 'gift' | 'balloon' | 'umbrella' | 'sign
 | --- | --- | --- |
 | `hold` | prop name | the prop glides into the actor's hands and follows them, held out in front (a balloon floats at their side). The holding arms stay on the prop while the actor walks or runs; a balloon, umbrella or sign keeps one arm up and the other swings |
 | `carry` | prop name | the prop is hugged to the body in both arms and the arms stop swinging: the way to walk somewhere with a gift or a cake. `give`, `drop` and `throw` work from it; for animals it is the same as `hold` |
-| `give` | `{ prop, to }` | reach out; the prop passes to the other actor |
+| `give` | `{ prop, to }` | both turn, step close and reach out; the prop passes where the hands meet |
 | `drop` | prop name | put it on the ground beside them |
 | `throw` | `{ prop, to, arc? }` | wind up, the prop flies in an arc, the other actor catches it |
 

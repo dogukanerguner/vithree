@@ -1,6 +1,7 @@
 // `vithree lint` ve `vithree still` uyarısının tarayıcı yanı: çizilmiş bir karenin ölçümleri.
 // İki bölüm: (1) yalnız piksel dizisi alan saf ölçümler (node'da da çalışır), (2) sahneyi inceleyen sonda (createProbe).
 // Sonda filmin çizimini değiştirmez: ölçüm geçişleri kendi hedefine çizilir, dokunulan her alan geri konur.
+import { flickerOf, MOTION } from './motionlint.js';
 import * as THREE from 'three';
 
 // ───────────────────────── Saf ölçümler ─────────────────────────
@@ -213,7 +214,7 @@ export function createProbe(inst) {
           if (box) { const w = box[2] - box[0], h = box[3] - box[1]; shades.push([box[0] + a * w, box[1] + b * h, box[0] + c * w, box[1] + d * h]); }
           return;
         }
-        if (parts && tag && !['screen', 'label', 'marks'].includes(tag) && camera.isOrthographicCamera) { const box = boxOf(o, camera); if (box) parts.set(o, { kind: tag, text: o.userData.text ?? null, box, ...(tag === 'logo' && o.isMesh && o.material.opacity > 0.95 && { mark: measureMark(o, camera) }) }); }
+        if (parts && tag && !['screen', 'label', 'marks', 'big'].includes(tag) && camera.isOrthographicCamera) { const box = boxOf(o, camera), I = o.userData.lint.inner; if (box && I) { const w = box[2] - box[0], h = box[3] - box[1]; box.splice(0, 4, box[0] + I * w, box[1] + I * h, box[2] - I * w, box[3] - I * h); } /* logonun tuval payı sayılmaz */ if (box) parts.set(o, { kind: tag, text: o.userData.text ?? null, box, ...(tag === 'logo' && o.isMesh && o.material.opacity > 0.95 && { mark: measureMark(o, camera) }) }); }
         if (o.isSubtitles) {
           if (o.current && o.material.opacity > 0.95) found.push({ kind: 'subtitle', text: o.current.text, camera, meshes: [o], map: () => o.glyphs(o.current), key: o.current });
           const U = o.upper;
@@ -433,6 +434,7 @@ export function createProbe(inst) {
           return T;
         };
         const solo = tally(buf, 2), seen = tally(px2, 1), area = 4; // geniş geçişte bir piksel, dört kat alan demektir
+        let own = 0, white = 0; for (let k = 0; k < px2.length; k += 4) if (code(px2, k) === id) { own++; if (px[k] > 240 && px[k + 1] > 240 && px[k + 2] > 240) white++; }
         const F = { inFrame: solo.all ? solo.inside / solo.all : 0, seen: solo.inside ? Math.min(1, seen.all / (solo.inside * area)) : 0, size: solo.inside * area / (W * H) };
         if (solo.head > 6) {
           F.headIn = solo.headIn / solo.head; F.headSeen = solo.headIn ? Math.min(1, seen.head / (solo.headIn * area)) : 0; F.headSize = (solo.y1 - solo.y0) / 2;
@@ -454,6 +456,7 @@ export function createProbe(inst) {
             if (!F.by) F.piece = blocker(scene, eye, a);
           }
         }
+        if (own > W * H * 0.004) F.burnt = white / own; // yanmış pikselleri
         facts[a.name] = F;
       }
     } finally { undo(); }
@@ -503,6 +506,7 @@ export function createProbe(inst) {
       const parts = new Map(), shades = [], found = texts(seen, parts, shades);
       F.texts = found.flatMap((t) => [measureText(t), t.kind === 'subtitle' ? measureTag(t) : null]).filter(Boolean);
       F.parts = [...parts.values()];
+      if (comp.promo) F.ad = await (await import('./lint-ads.js')).probeAd({ comp, seen, width: W, height: H, frame: f, render: async () => { await shoot(f); inst.readPixels(buf); return buf; } });
       const shop = comp.promo && worlds.findLast((c) => { let hit = false; c.scene.traverseVisible((o) => { if (o.userData.lint?.kind === 'product') hit = true; }); return hit && Math.abs(c.camera.aspect - W / H) < 0.05; });
       F.marks = []; // aygıtın gösterilen yerleri (bkz. devicefilm.js → apply): kadrajda kalan nokta payı
       if (shop) shop.scene.traverseVisible((o) => { const L = o.userData.lint; if (L?.kind === 'marks') for (const m of L.marks) F.marks.push({ what: m.what, device: L.device, inside: m.points.filter((p) => { _v.copy(p).applyMatrix4(o.matrixWorld).project(shop.camera); return Math.abs(_v.x) <= 1 && Math.abs(_v.y) <= 1; }).length / m.points.length }); });
@@ -514,6 +518,22 @@ export function createProbe(inst) {
       const main = staged[0] ?? worlds.at(-1);
       F.inside = main && !F.transition ? cameraInside(main.scene, main.camera) : null;
       return F;
+    },
+    /** Titreme: [ilk, son] aralıklarında ardışık kareler çizilir. Döner: [{ frame, flash, shimmer }] — aralık başına en kötü iki değer (dense: her kare). */
+    async flicker(ranges, dense = false) {
+      const out = [];
+      for (const [f0, f1] of ranges) {
+        const L = [], best = { frame: f0, flash: 0, shimmer: 0, at: f0 };
+        for (let f = f0; f <= f1; f++) {
+          await inst.prepareFrame(f); inst.renderFrame(f); inst.readPixels(buf);
+          const g = L.length > 2 ? L.shift() : new Float32Array(W * H); for (let i = 0; i < g.length; i++) g[i] = (0.2126 * buf[i * 4] + 0.7152 * buf[i * 4 + 1] + 0.0722 * buf[i * 4 + 2]) / 255; L.push(g);
+          if (L.length < 3) continue;
+          const r = flickerOf(L[0], L[1], L[2], W, H); if (r.flash > best.flash) { best.flash = r.flash; best.frame = f - 1; } if (r.shimmer > best.shimmer) { best.shimmer = r.shimmer; best.at = f - 1; }
+          if (dense && r.flash > MOTION.flash) out.push({ frame: f - 1, flash: r.flash, shimmer: 0, at: f - 1 });
+        }
+        if (!dense || best.flash <= MOTION.flash) out.push(best);
+      }
+      return out;
     },
     /** Altyazı levhasının ölçüleri: her satır sığıyor mu, hiç görünmeyen ya da geç çıkan satır var mı? Kareden bağımsızdır. */
     async subtitles() {
@@ -542,6 +562,7 @@ export function timelineOf(comp, inst = {}) {
     T.props = Object.keys(sp.scenes[0].actors).filter((n) => sp.scenes[0].actors[n].isProp);
     for (const C of sp.scenes) {
       for (const s of C.shots) T.shots.push({ t0: s.t, t1: s.t1, type: s.frame?.type ?? 'wide', on: s.frame?.on ?? [], named: typeof s.spec === 'string' ? s.spec.includes(':') : !!s.spec?.on });
+      for (const c of C.titles ?? []) if (c.band) (T.titles ??= []).push({ t0: c.t, t1: c.t + c.dur, text: c.text, band: c.band });
       for (const c of C.cards) T.cards.push([c.t0 ?? c.t, c.t + c.dur + 0.4]);
       const step = (t) => C.steps.find((s) => t >= s.t - 1e-6 && t < s.t1 - 1e-6) ?? C.steps.at(-1);
       const add = (who, l, t) => { const s = step(t); T.lines.push({ who, text: l.text ?? '', start: l.start, end: l.end, stepEnd: s.t1, last: s === C.steps.at(-1), recorded: !!l.file }); };

@@ -82,16 +82,17 @@ export function buildHeadWear(list, F, scalpAt, field, { accent, hatY, lift = 0 
 /**
  * Gövdedekiler (duruş uzayı): scarf, bowtie, backpack. field: üst giysinin alanı. Döner: [{ M, mat, tail? }] (M bağlanmış ağ).
  */
-export function buildBodyWear(list, D, field, neckR, { accent, accentPattern, second }) {
+export function buildBodyWear(list, D, field, neckR, { accent, accentPattern, second, chin = null }) {
   const H = D.H, out = [], u = H / 2.2, nr = neckR, front = (x, y, off) => { let z = 0.3 * H; for (let i = 0; i < 40; i++) { const d = field(x, y, z) - off; z -= d * 0.9; if (Math.abs(d) < 1e-5) break; } return z; }, chest = () => [[B.C, 1]];
   if (list.includes('scarf')) {
-    const nb = D.neckY, f = (x, y, z) => { const a = Math.atan2(x, z), yy = y + 0.30 * z, zz = z + 0.008 * H, r = Math.hypot(x, zz); let d = 1e9; for (const [ry, dy, w, h, ph] of [[0.030, 0.008, 0.0185, 0.022, 0], [0.024, 0.036, 0.0165, 0.019, 2]]) { const wob = 0.0035 * Math.sin(a * 5 + ph) + 0.002 * Math.sin(a * 11 + ph * 2 + y / H * 90), q = ell(r - nr - (ry + wob) * H, yy - nb - (dy + 0.004 * Math.sin(a * 2 + ph)) * H, 0, w * H, h * H, 1); d = smin(d, q, 0.005 * H); } return d - 0.0016 * H * Math.sin((yy - nb) / H * 260 + a * 6); };
+    const nb = D.neckY, drop = chin ? Math.max(0, nb + 0.046 * H - 0.3 * (nr + 0.034 * H) - (chin - 0.020 * H)) : 0, f = (x, y, z) => { const a = Math.atan2(x, z), yy = y + 0.30 * z + drop * ss(-0.045 * H, 0.045 * H, z), // önde çenenin altında kalır
+      zz = z + 0.008 * H, r = Math.hypot(x, zz); let d = 1e9; for (const [ry, dy, w, h, ph] of [[0.030, 0.008, 0.0185, 0.022, 0], [0.024, 0.036, 0.0165, 0.019, 2]]) { const wob = 0.0035 * Math.sin(a * 5 + ph) + 0.002 * Math.sin(a * 11 + ph * 2 + y / H * 90), q = ell(r - nr - (ry + wob) * H, yy - nb - (dy + 0.004 * Math.sin(a * 2 + ph)) * H, 0, w * H, h * H, 1); d = smin(d, q, 0.005 * H); } return d - 0.0016 * H * Math.sin((yy - nb) / H * 260 + a * 6); };
     const M = surfaceNets(f, [-0.13 * H, nb - 0.09 * H, -0.13 * H, 0.13 * H, nb + 0.10 * H, 0.14 * H], 0.0052 * H, { ao: 0.012 * H }); bindMesh(M, () => [[B.C, 0.82], [B.S, 0.18]]); M.idx.fill(B.C); for (let v = 0; v < M.wgt.length; v++) M.wgt[v] = v % 4 ? 0 : 1;
     const n = M.ao.length; M.aC = new Float32Array(n * 4); for (let v = 0; v < n; v++) { M.aC[v * 4] = Math.atan2(M.pos[v * 3], M.pos[v * 3 + 2]) * nr * 1.6; M.aC[v * 4 + 1] = M.pos[v * 3 + 1] + 0.3 * M.pos[v * 3 + 2]; M.aC[v * 4 + 2] = 0.8; }
     const mat = (pose) => clothMaterial({ color: accent, color2: second, fabric: 'knit', unit: u, pose });
     out.push({ M, mat });
     // Sarkan uç: göğsün önünden iner, gecikmeyle savrulur.
-    const NX = 9, NY = 26, len = 0.215 * H, x0 = 0.026 * H, y0 = nb - 0.012 * H, P = [], N = [], C = [], A = [], T = [], I = [];
+    const NX = 9, NY = 26, len = 0.215 * H, x0 = 0.026 * H, y0 = nb - 0.012 * H - drop, P = [], N = [], C = [], A = [], T = [], I = [];
     for (const s of [1, -1]) for (let j = 0; j <= NY; j++) for (let i = 0; i <= NX; i++) { const t = j / NY, w = (i / NX - 0.5), x = x0 + 0.010 * H * t + w * 0.056 * H * lerp(0.72, 1, ss(0, 0.3, t)), y = y0 - len * t, z = Math.max(front(x0 + 0.01 * H * t, y, 0.010 * H), front(x, y, 0.007 * H)) + 0.003 * H * Math.cos(w * 9) + s * 0.0045 * H; P.push(x, y, z); N.push(0, 0, s); C.push(x, y, 0.5, t > 0.80 && t < 0.86 ? 1 : 0); A.push(s > 0 ? 1 : 0.4); T.push(t); }
     const row = NX + 1, half = row * (NY + 1); for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) { const a = j * row + i; I.push(a, a + row, a + 1, a + 1, a + row, a + row + 1); const b = a + half; I.push(b, b + 1, b + row, b + 1, b + row + 1, b + row); }
     for (let j = 0; j < NY; j++) for (const [i, fl] of [[0, 0], [NX, 1]]) { const a = j * row + i, b = a + row, c = a + half, d = b + half; if (fl) I.push(a, b, c, b, d, c); else I.push(a, c, b, b, c, d); }

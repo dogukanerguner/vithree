@@ -20,8 +20,11 @@ import interBoldExt from '@fontsource/inter/files/inter-latin-ext-700-normal.wof
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { defineComposition, Stage, loadFont, createOverlay, textLetters, textPlane, context2d, loadAudio, spring, clamp, lerp, smoothstep, Easing, mulberry32, beatPulse } from 'vithree';
-import { createProduct, PRODUCT_KINDS, PRODUCT_PARTS, PRODUCT_ANY_PART, PRODUCT_SPRAY, CAP_METALS } from './products.js';
+import { defineComposition, Stage, loadFont, createOverlay, textLetters, textPlane, inkOf, context2d, loadAudio, spring, clamp, lerp, smoothstep, Easing, mulberry32, beatPulse } from 'vithree';
+import { createProduct, PRODUCT_KINDS, PRODUCT_PARTS, PRODUCT_ANY_PART, PRODUCT_SPRAY, PRODUCT_POUR, CAP_METALS } from './products.js';
+import { GARNISHES, CITRUS_CUTS, PRINTS } from './drink.js';
+import { ENTERS, enterOf, layoutLines, bigLines, prepareEnter, animateEnter, settleTime } from './adtext.js';
+import { LOGO_MOVES, createLogoMotion } from './logomotion.js';
 import { createLightStage, lightStageQuality, LIGHT_RIGS, LIGHTSTAGE_QUALITY, lensBlur, filmGrade, createSplash, createMist, createMotes } from './lightstage.js';
 import { createDevice, loadPicture, DEVICE_KINDS } from './devices.js';
 import { createDirector, timeDemo, checkScroll, DEVICE_SCENES } from './devicefilm.js';
@@ -43,14 +46,15 @@ const asset = (name) => { const u = /^(https?:|\/|data:)/.test(name) ? name : by
 // Marka kitleri: films/brands/<ad>.json. "brand": "acme" ile anılır; birkaç reklam aynı markayı paylaşır.
 const BRANDS = { ...import.meta.glob('@project/films/brands/*.json', { eager: true, import: 'default' }), ...import.meta.glob('../../films/brands/*.json', { eager: true, import: 'default' }) };
 export const FORMATS = { wide: [1920, 1080], square: [1080, 1080], portrait: [1080, 1350], reel: [1080, 1920], story: [1080, 1920] };
-const DUR = { quote: 3.6, hero: 3.2, feature: 2.8, text: 2.4, stat: 2.8, cta: 3.4, compare: 5, logo: 3.2, slide: 2.8, step: 3.4, unbox: 4.6, price: 5.6, detail: 1.9, splash: 2.5, spray: 2.5, reveal: 2.5, demo: 4, release: 3 };
-const SCENE_TYPES = ['hero', 'feature', 'text', 'stat', 'quote', 'cta', 'countdown', 'compare', 'logo', 'slide', 'step', 'unbox', 'versus', 'price', 'detail', 'splash', 'spray', 'reveal', 'demo', 'release'];
+const DUR = { quote: 3.6, hero: 3.2, feature: 2.8, text: 2.4, stat: 2.8, cta: 3.4, compare: 5, logo: 3.2, slide: 2.8, step: 3.4, unbox: 4.6, price: 5.6, detail: 1.9, splash: 2.5, spray: 2.5, pour: 3.8, reveal: 2.5, demo: 4, release: 3 };
+const SCENE_TYPES = ['hero', 'feature', 'text', 'stat', 'quote', 'cta', 'countdown', 'compare', 'logo', 'slide', 'step', 'unbox', 'versus', 'price', 'detail', 'splash', 'spray', 'pour', 'reveal', 'demo', 'release'];
 // ── Işık sahnesi ("stage") ──
-// Sahnede çekilebilen sahne türleri; detail, splash, spray ve reveal yalnızca sahnede vardır ve yazılınca sahneyi kendileri getirir.
-const STAGE_SCENES = ['reveal', 'hero', 'detail', 'splash', 'spray', 'feature', 'stat', 'text', 'quote', 'cta', 'demo', 'release'];
-const STAGE_ONLY = ['detail', 'splash', 'spray', 'reveal'];
+// Sahnede çekilebilen sahne türleri; detail, splash, spray, pour ve reveal yalnızca sahnede vardır ve yazılınca sahneyi kendileri getirir.
+const STAGE_SCENES = ['reveal', 'hero', 'detail', 'splash', 'spray', 'pour', 'price', 'logo', 'feature', 'stat', 'text', 'quote', 'cta', 'demo', 'release'];
+const STAGE_ONLY = ['detail', 'splash', 'spray', 'pour', 'reveal'];
 const PHONE_FILM = ['hero', 'feature', 'step', 'compare', 'versus', 'countdown', 'stat', 'text', 'quote', 'cta', 'release']; // telefonlu reklam yalnız bu sahnelerden oluşuyorsa aygıtlı filmdir: telefon büyük durur ve dönmez
-const STAGE_WHOLE = ['reveal', 'hero', 'feature', 'stat', 'cta']; // ürünün tamamını gösteren sahneler: aralarında kamera kesmeden kayar
+const STAGE_WHOLE = ['reveal', 'hero', 'feature', 'stat', 'price', 'cta']; // ürünün tamamını gösteren sahneler: aralarında kamera kesmeden kayar
+const MACRO = ['detail', 'splash', 'spray', 'pour']; // yakın çekimler: yazıları özellik düzeniyle dizilir
 const STAGE_FLOORS = ['gloss', 'wet', 'seamless'];
 const STAGE_KEYS = ['rig', 'floor', 'backdrop', 'glow', 'dof', 'grade', 'dust', 'quality'];
 // Film rengi: filmGrade() ayarları. Gölgeler ve parlak bölgeler ayrı ton alır.
@@ -98,11 +102,13 @@ function checkStage(v) {
  */
 function stageLayout(type, a, callout) {
   const tall = a < 0.9, top = (y) => ({ x: 0, align: 'center', maxW: a * 1.72, mode: 'top', y });
-  if (type === 'text' || type === 'quote') return { product: { sx: 0, sy: -0.1, size: 0.5 }, col: { x: 0, align: 'center', maxW: a * 1.7, mode: 'center', y: 0 } };
+  if (type === 'text' || type === 'quote' || type === 'logo') return { product: { sx: 0, sy: -0.1, size: 0.5 }, col: { x: 0, align: 'center', maxW: a * 1.7, mode: 'center', y: 0 } };
   if (a > 1.25) {
     if (type === 'reveal') return { product: { sx: 0, sy: -0.1, size: 0.58 }, col: top(0.86) };
     if (type === 'hero') return { product: { sx: -0.4 * a, sy: -0.06, size: 0.64 }, col: { x: 0.4 * a, align: 'center', maxW: a * 0.92, mode: 'center', y: 0.03 } };
     if (type === 'detail') return { product: { sx: -0.36 * a, sy: 0, size: 0.56 }, col: { x: 0.14 * a, align: 'left', maxW: a * 0.78, mode: 'center', y: 0, scale: 1.25 } };
+    // Dökme: bardağın üstünde akan sıvıya yer kalır.
+    if (type === 'pour') return { product: { sx: -0.4 * a, sy: -0.2, size: 0.56 }, col: { x: 0.14 * a, align: 'left', maxW: a * 0.78, mode: 'center', y: 0, scale: 1.25 } };
     if (type === 'splash') return { product: { sx: -0.06 * a, sy: -0.34, size: 0.4 }, col: { x: 0.34 * a, align: 'left', maxW: a * 0.6, mode: 'center', y: 0.26, scale: 1.25 } };
     // Püskürtme: başlık solda yandan görünür, sis sağa doğru açılır; yazı sisin altında durur.
     if (type === 'spray') return { product: { sx: -0.44 * a, sy: 0.24, size: 0.5 }, col: { x: 0.12 * a, align: 'left', maxW: a * 0.8, mode: 'center', y: -0.5, scale: 1.25 } };
@@ -111,6 +117,8 @@ function stageLayout(type, a, callout) {
   if (type === 'reveal') return { product: { sx: 0, sy: tall ? -0.12 : -0.16, size: tall ? 0.5 : 0.52 }, col: top(tall ? 0.8 : 0.86) };
   if (type === 'hero') return { product: { sx: 0, sy: tall ? -0.16 : -0.24, size: tall ? 0.5 : 0.48 }, col: top(tall ? 0.8 : 0.88) };
   if (type === 'detail') return { product: { sx: 0, sy: tall ? -0.2 : -0.24, size: tall ? 0.54 : 0.56 }, col: top(tall ? 0.8 : 0.86) };
+  // Dökme: sıvı kadrajın üstünden iner; yazı onun önüne geçmesin diye bardağın altındadır.
+  if (type === 'pour') return { product: { sx: 0, sy: tall ? 0.02 : 0.08, size: tall ? 0.34 : 0.38 }, col: { x: 0, align: 'center', maxW: a * 1.72, mode: 'under', y: tall ? -0.46 : -0.52 } };
   if (type === 'splash') return { product: { sx: 0.04 * a, sy: tall ? -0.3 : -0.4, size: tall ? 0.46 : 0.42 }, col: top(tall ? 0.8 : 0.86) };
   if (type === 'spray') return { product: { sx: tall ? -0.5 * a : -0.56 * a, sy: tall ? -0.12 : -0.14, size: tall ? 0.34 : 0.42 }, col: top(tall ? 0.8 : 0.86) };
   if (type === 'cta' && !callout) return { product: { sx: 0, sy: -0.3, size: 0.46 }, col: top(tall ? 0.84 : 0.9) };
@@ -127,6 +135,9 @@ const WIPE = 0.9; // önce/sonra silme çizgisinin ekranı geçme süresi (sn)
 const BADGES = { phone: ['Get it on your', 'Phone'], tablet: ['Get it on your', 'Tablet'], desktop: ['Get it on your', 'Computer'], web: ['Open it in your', 'Browser'] };
 const SWIPE = 0.5; // karusel sayfasının kayarak değişme süresi (sn)
 const CALL = 0.8; // tur adımında etiketin belirmesi: telefon dönüşünü bitirdikten sonra (sn)
+// Eksik alanlı sahne: yazılan alanlara uyan en yakın sahne türü önerilir.
+const FITS = [['stat', (b) => b.value != null], ['quote', (b) => b.quote], ['text', (b) => b.lines], ['countdown', (b) => b.count], ['price', (b) => b.now ?? b.price], ['versus', (b) => b.rows], ['compare', (b) => b.before && b.after], ['detail', (b) => b.part], ['cta', (b) => b.button], ['feature', (b) => b.title || b.body || b.callout]];
+const instead = (b) => { const t = FITS.find(([n, ok]) => n !== b.type && ok(b))?.[0]; return t ? `. The fields of this scene fit "type": "${t}"` : ''; };
 const list = (v, name, tpl, min, max, like) => { if (!Array.isArray(v) || v.length < min || v.length > max) throw new Error(`Promo: ${tpl} needs "${name}": a list of ${min} to ${max} entries like ${like}`); return v; };
 const io = (u) => Easing.inOutCubic(clamp(u));
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -235,7 +246,7 @@ export const TEMPLATES = {
   ],
   // Fiyat düşüşü: eski fiyatın üstü çizilir, rakamlar yeni fiyata döner ve yerine oturur; rozet ve bitiş etiketi → çağrı.
   'price-drop': (s) => [
-    { type: 'price', kicker: s.kicker, title: s.headline, was: s.was, now: s.now, badge: s.badge, ends: s.ends, timer: s.timer },
+    { type: 'price', kicker: s.kicker, title: s.headline, was: s.was, now: s.now ?? s.price, label: s.was == null ? s.label : undefined, badge: s.badge, ends: s.ends, timer: s.timer },
     { type: 'cta', ...s.cta },
   ],
   // Fotoğraf stüdyosunda ürün filmi: ışık ürünün üstünden geçer → ad → yakın çekimler (odak bir yerden ötekine kayar) →
@@ -245,6 +256,7 @@ export const TEMPLATES = {
     { type: 'hero', title: s.headline ?? s.brand?.name, tagline: s.tagline, for: 2.5 },
     ...(s.details ?? []).map((d) => ({ type: 'detail', ...d })),
     ...(s.features ?? []).map((f, i) => ({ type: 'feature', kicker: String(i + 1).padStart(2, '0'), ...f })),
+    ...(s.pour === false || s.pour == null ? [] : [{ type: 'pour', ...(isObj(s.pour) ? s.pour : {}) }]),
     ...(s.splash === false || s.splash == null ? [] : [{ type: 'splash', ...(isObj(s.splash) ? s.splash : {}) }]),
     ...(s.spray === false || s.spray == null ? [] : [{ type: 'spray', ...(isObj(s.spray) ? s.spray : {}) }]),
     { type: 'cta', for: 2.6, ...s.cta },
@@ -425,7 +437,8 @@ export function promo(spec) {
   // Ürün tanımı erkenden denetlenir: tür ve dosyalar (kurulum beklenmeden, sahne numarasıyla).
   const fileOf = (name, at, what) => { if (typeof name !== 'string' || !name) throw new Error(`${at}: "${what}" must be a file name in films/assets/, got ${JSON.stringify(name)}`); if (!/^(https?:|\/|data:)/.test(name) && !byTail(ASSETS, `/films/assets/${name}`)) throw new Error(`${at}: films/assets/${name} not found`); };
   const checkScreen = (s, at) => { if (!s || typeof s !== 'object') throw new Error(`${at}: a screen must be an object like { "title": "…", "value": "…" }, { "image": "…" } or { "video": "…" }`); if (s.video != null) fileOf(s.video, at, 'video'); else if (s.image != null) fileOf(s.image, at, 'image'); for (const k of ['bg', 'accent', 'accent2']) checkColor(s[k], at, k, true); if (s.scroll != null) checkScroll(s.scroll, at); return s; };
-  const checkProduct = (p, at) => {
+  const checkProduct = (p0, at) => {
+    let p = p0;
     const kind = p.kind ?? (p.video ? 'video' : p.image ? 'image' : 'can');
     if (!PRODUCT_KINDS.includes(kind)) throw new Error(`${at}: unknown product kind "${kind}" (known: ${PRODUCT_KINDS.join(', ')})`);
     if (kind === 'video' && p.video == null) throw new Error(`${at}: a "video" product needs "video": a file in films/assets/`);
@@ -437,6 +450,13 @@ export function promo(spec) {
     if (p.cap != null && !(p.cap in CAP_METALS)) { try { checkColor(p.cap, at, 'cap', true); } catch { throw new Error(`${at}: "cap" must be a metal (${Object.keys(CAP_METALS).join(', ')}) or a colour like "#d8c08a", got ${JSON.stringify(p.cap)}`); } }
     for (const k of ['condensation', 'bubbles', 'steam']) if (p[k] != null && typeof p[k] !== 'boolean') throw new Error(`${at}: "${k}" must be true or false, got ${JSON.stringify(p[k])}`);
     if (p.ice != null && typeof p.ice !== 'boolean' && !(Number.isInteger(p.ice) && p.ice >= 0 && p.ice <= 5)) throw new Error(`${at}: "ice" must be true, false or a number of cubes from 0 to 5, got ${JSON.stringify(p.ice)}`);
+    if (p.garnish != null) {
+      const known = GARNISHES.join(', ');
+      p = { ...p, garnish: p.garnish === false ? [] : [].concat(p.garnish).map((g) => { const o = isObj(g) ? g : { kind: g }; if (!GARNISHES.includes(o.kind) || Object.keys(o).some((k) => k !== 'kind' && k !== 'cut')) throw new Error(`${at}: "garnish" must be one or more of ${known}, or { "kind": "orange", "cut": "slice" }, got ${JSON.stringify(g)}`); if (o.cut != null && !CITRUS_CUTS.includes(o.cut)) throw new Error(`${at}: "garnish.cut" must be ${CITRUS_CUTS.map((c) => `"${c}"`).join(' or ')}, got ${JSON.stringify(o.cut)}`); return { kind: o.kind, cut: o.cut ?? 'wheel' }; }) };
+      if (p.garnish.length > 3) throw new Error(`${at}: "garnish" takes at most 3 pieces, got ${p.garnish.length}`);
+    }
+    if (p.print != null && !(p.print in PRINTS)) { try { checkColor(p.print, at, 'print', true); } catch { throw new Error(`${at}: "print" must be ${Object.keys(PRINTS).map((k) => `"${k}"`).join(', ')} or a colour like "#ffffff", got ${JSON.stringify(p.print)}`); } }
+    if ((p.garnish?.length || p.print != null) && kind !== 'tumbler') throw new Error(`${at}: "${p.print != null ? 'print' : 'garnish'}" is for a "tumbler", not a "${kind}"${p.print != null ? ' (a printed name on other products is "label")' : ''}`);
     if (p.fill != null && !(typeof p.fill === 'number' && p.fill >= 0 && p.fill <= 1)) throw new Error(`${at}: "fill" must be a number from 0 (empty) to 1 (full), got ${JSON.stringify(p.fill)}`);
     // twist: rujun ne kadar çıktığı · open: kulaklık kutusunun kapağı
     for (const [k, lo, hi] of [['twist', 'in', 'fully out'], ['open', 'closed', 'wide open']]) if (p[k] != null && !(typeof p[k] === 'number' && p[k] >= 0 && p[k] <= 1)) throw new Error(`${at}: "${k}" must be a number from 0 (${lo}) to 1 (${hi}), got ${JSON.stringify(p[k])}`);
@@ -454,7 +474,11 @@ export function promo(spec) {
     if (DEVICE_KINDS.includes(kind) && !p.screens?.length && (p.video != null || p.image != null)) return { ...p, kind, screens: [{ video: p.video, image: p.image, loop: p.loop }] };
     return { ...p, kind };
   };
+  // Logo: dosya adı ya da { file, animate }. Buradan sonra brand.logo hep dosya adıdır; canlandırma ayrı durur.
+  const logoOf = (v, at) => { if (!isObj(v)) return { file: v, move: null }; if (v.animate != null && !LOGO_MOVES.includes(v.animate)) throw new Error(`${at}: unknown "logo.animate" ${JSON.stringify(v.animate)} (known: ${LOGO_MOVES.join(', ')})`); return { file: v.file ?? null, move: v.animate ?? null }; }, brandLogo = logoOf(spec.brand?.logo, 'Promo, brand');
+  if (isObj(spec.brand?.logo)) { if (!brandLogo.file) throw new Error('Promo, brand: "logo" needs "file": an image in films/assets/, like { "file": "logo.svg", "animate": "draw" }'); spec = { ...spec, brand: { ...spec.brand, logo: brandLogo.file } }; }
   if (spec.brand?.logo != null) fileOf(spec.brand.logo, 'Promo, brand', 'logo');
+  if (spec.enter != null && !ENTERS.includes(spec.enter)) throw new Error(`Promo: unknown enter ${JSON.stringify(spec.enter)} (known: ${ENTERS.join(', ')})`);
   const blocks = make(spec).filter(Boolean).map((b, i) => {
     // Tür burada denetlenir: elle yazılan sahneler ve TEMPLATES'e sonradan eklenen şablonlar için de.
     if (!SCENE_TYPES.includes(b.type)) throw new Error(`Promo, scene ${i + 1}: unknown type "${b.type}" (known: ${SCENE_TYPES.join(', ')})`);
@@ -467,11 +491,12 @@ export function promo(spec) {
       secs = extra.values.length * extra.per;
     }
     if (b.type === 'compare') {
-      for (const k of ['before', 'after']) if (!b[k] || typeof b[k] !== 'object') throw new Error(`Promo, scene ${i + 1}: compare needs "before" and "after", each like { "title": "…", "body": "…" }`);
+      for (const k of ['before', 'after']) if (!b[k] || typeof b[k] !== 'object') throw new Error(`Promo, scene ${i + 1}: compare needs "before" and "after", each like { "title": "…", "body": "…" }${instead(b)}`);
       if (!b.before.image !== !b.after.image) throw new Error(`Promo, scene ${i + 1}: compare needs an image on both sides: "${b.before.image ? 'after' : 'before'}.image" is missing`);
       for (const k of ['before', 'after']) if (b[k].image) fileOf(b[k].image, at, `${k}.image`);
     }
-    if (b.type === 'logo' && b.logo != null) fileOf(b.logo, at, 'logo');
+    if (b.type === 'logo' && b.logo != null) { const L = logoOf(b.logo, at); if (L.file) fileOf(L.file, at, 'logo'); else if (!spec.brand?.logo) throw new Error(`${at}: "logo.animate" needs an image: write "logo": { "file": "logo.svg", "animate": … } or brand.logo`); b = { ...b, logo: L.file ?? undefined, move: L.move }; }
+    if (b.enter != null && !ENTERS.includes(b.enter)) throw new Error(`${at}: unknown enter ${JSON.stringify(b.enter)} (known: ${ENTERS.join(', ')})`);
     if (b.type === 'unbox') {
       if (b.box != null && !isObj(b.box)) throw new Error(`${at}: "box" must be an object like { "color": "#f5f2ec", "label": "…" }, got ${JSON.stringify(b.box)}`);
       for (const k of ['color', 'accent', 'lid', 'ink']) checkColor(b.box?.[k], at, `box.${k}`);
@@ -480,7 +505,7 @@ export function promo(spec) {
       secs = Math.max(secs, extra.open + 2.4);
     }
     if (b.type === 'versus') {
-      if (!Array.isArray(b.rows) || b.rows.length < 2 || b.rows.length > 6) throw new Error(`${at}: versus needs "rows": a list of 2 to 6 entries like { "label": "Free delivery", "us": true, "them": false }`);
+      if (!Array.isArray(b.rows) || b.rows.length < 2 || b.rows.length > 6) throw new Error(`${at}: versus needs "rows": a list of 2 to 6 entries like { "label": "Free delivery", "us": true, "them": false }${instead(b)}`);
       const cell = (v, j, k) => { if (typeof v !== 'boolean' && (typeof v !== 'string' || !v)) throw new Error(`${at}, row ${j + 1}: "${k}" must be true, false or a short text like "2 days", got ${JSON.stringify(v)}`); return v; };
       extra.rows = b.rows.map((r, j) => { if (!isObj(r) || typeof r.label !== 'string' || !r.label) throw new Error(`${at}, row ${j + 1}: a row needs a "label", like { "label": "Free delivery", "us": true, "them": false }`); return { label: r.label, us: cell(r.us ?? true, j, 'us'), them: cell(r.them ?? false, j, 'them') }; });
       const side = (k, d) => { const v = b[k]; if (v != null && typeof v !== 'string' && !isObj(v)) throw new Error(`${at}: "${k}" must be a name or an object like { "name": "…" }, got ${JSON.stringify(v)}`); return String((isObj(v) ? v.name : v) ?? d); };
@@ -490,15 +515,20 @@ export function promo(spec) {
       secs = Math.max(b.for ?? 0, extra.win + (b.for != null ? 2 : 4) * beat);
     }
     if (b.type === 'price') {
-      for (const k of ['was', 'now']) if ((typeof b[k] !== 'string' && typeof b[k] !== 'number') || !/\d/.test(String(b[k]))) throw new Error(`${at}: price needs "was" and "now", each a price like "$129", got "${k}": ${JSON.stringify(b[k])}`);
+      // Yalın fiyat: "price" ya da "was" olmadan "now".
+      if (b.price != null && b.now == null) b = { ...b, now: b.price };
+      const money = (v) => (typeof v === 'string' || typeof v === 'number') && /\d/.test(String(v));
+      if (!money(b.now)) throw new Error(`${at}: price needs "price", like "$4.50" (or "was" and "now" for a price that drops), got ${JSON.stringify(b.now ?? null)}${instead(b)}`);
+      if (b.was != null && !money(b.was)) throw new Error(`${at}: "was" must be the old price, like "$129", got ${JSON.stringify(b.was)}`);
       if (b.timer != null && (typeof b.timer !== 'string' || !/^\d{1,2}(:[0-5]\d){1,2}$/.test(b.timer))) throw new Error(`${at}: "timer" must be a clock like "11:59:59" or "09:59", got ${JSON.stringify(b.timer)}`);
       if (b.badge != null && b.badge !== false && typeof b.badge !== 'string') throw new Error(`${at}: "badge" must be a short text like "-40%" or false, got ${JSON.stringify(b.badge)}`);
-      extra.was = String(b.was); extra.now = String(b.now);
+      extra.was = b.was == null ? null : String(b.was); extra.now = String(b.now); if (b.was == null) extra.label = b.label ?? b.body;
       // Rozet yazılmamışsa iki fiyattan hesaplanır.
-      const w = amount(b.was), n = amount(b.now);
+      const w = b.was == null ? 0 : amount(b.was), n = amount(b.now);
       extra.badge = b.badge === false ? null : b.badge ?? (w > n && n >= 0 ? `-${Math.round((1 - n / w) * 100)}%` : null);
       // Çizgi, dönüşün başı ve rakamın yerine oturması vuruşlara denk gelir.
       extra.strike = beats(1); extra.roll = extra.strike + beats(0.5); extra.land = extra.roll + beats(1.5, 2);
+      if (b.was == null) { extra.strike = extra.roll = 0; extra.land = beats(0.5); secs = b.for ?? 3.2; }
       secs = Math.max(secs, extra.land + 2);
     }
     if (b.type === 'slide') {
@@ -517,6 +547,11 @@ export function promo(spec) {
       extra.body = b.body ?? b.caption;
     }
     // Damla, sahnenin ilk vuruşlarından birinde zemine değer; sonrasında tacın yükselip çözülmesi için en az 1,7 sn kalır.
+    if (b.type === 'pour') {
+      if (!PRODUCT_POUR.includes(spec.product?.kind)) throw new Error(`${at}: a "pour" scene fills a glass: it needs "product": { "kind": "tumbler" }, got ${JSON.stringify(spec.product?.kind ?? null)}`);
+      if (spec.product.fill === 0) throw new Error(`${at}: a "pour" scene fills the glass up to "fill"; 0 leaves it empty`);
+      extra.hit = beats(0.6); secs = Math.max(secs, extra.hit + 2.4); extra.body = b.body ?? b.caption;
+    }
     if (b.type === 'splash') { extra.hit = beats(0.6); secs = Math.max(secs, extra.hit + 1.7); }
     // Başlığa bir vuruşta basılır; sisin açılıp seyrelmesi için sonrasında en az 1,6 sn kalır.
     if (b.type === 'spray') { extra.hit = beats(0.5); secs = Math.max(secs, extra.hit + 1.6); }
@@ -613,8 +648,11 @@ export function promo(spec) {
   if (typeof C.bg === 'string') C.bg = [C.bg, C.bg];
   const has = !!prod;
 
+  // Vurgu rengi fonda okunmayacak kadar solukça küçük üst satır (kicker) yazı renginde çıkar; vurgunun kendisi değiştirilmez.
+  const kickInk = C.accent && Math.min(...C.bg.map((q) => contrast(C.accent, q))) < 1.8 ? C.text : C.accent;
+  const live = { flat: false, spot: null };
   return defineComposition({
-    id: spec.id, width, height, fps, bpm, durationInFrames, peak: spec.peak ?? 0.75, promo: { blocks, duration },
+    id: spec.id, width, height, fps, bpm, durationInFrames, peak: spec.peak ?? 0.75, promo: { blocks, duration, live }, // live: denetimin (lint-ads.js) kancası: detay parçasının ekrandaki yeri, merceği kapatma
 
     async audio(ctx) {
       const band = createBand(ctx);
@@ -710,16 +748,17 @@ export function promo(spec) {
       const decor = !ST && modern && spec.shapes !== false && (!DV || wanted) ? backdropStyle(shapeStyle.family, { colors: C.shapes ?? [C.accent, '#ffffff', C.bg[0]], bg: C.bg, text: C.text, seed: spec.seed ?? 21 }) : null;
       const bgMat = new THREE.ShaderMaterial({
         depthWrite: false, depthTest: false,
-        uniforms: { ...decor?.uniforms, uPat: { value: bgPat?.texture ?? null }, uPatColor: { value: new THREE.Color(bgPat?.color ?? '#ffffff') }, uPatAmt: { value: bgPat?.amount ?? 0 }, uPatScale: { value: new THREE.Vector2(bgPat?.tiles ?? 1, (bgPat?.tiles ?? 1) * (bgPat?.aspect ?? 1) / aspect) }, uA: { value: new THREE.Color(C.bg[0]) }, uB: { value: new THREE.Color(C.bg[1]) }, uGlow: { value: new THREE.Color(C.glow ?? '#ffffff') }, uPos: { value: new THREE.Vector2(0.5, 0.5) }, uAmt: { value: 0.3 }, uTime: { value: 0 }, uAspect: { value: aspect } },
+        uniforms: { ...decor?.uniforms, uKeep: { value: new THREE.Vector4() }, uKeepOn: { value: 0 }, /* köşedeki logonun yeri: çizgi süsleri orada silinir */ uPat: { value: bgPat?.texture ?? null }, uPatColor: { value: new THREE.Color(bgPat?.color ?? '#ffffff') }, uPatAmt: { value: bgPat?.amount ?? 0 }, uPatScale: { value: new THREE.Vector2(bgPat?.tiles ?? 1, (bgPat?.tiles ?? 1) * (bgPat?.aspect ?? 1) / aspect) }, uA: { value: new THREE.Color(C.bg[0]) }, uB: { value: new THREE.Color(C.bg[1]) }, uGlow: { value: new THREE.Color(C.glow ?? '#ffffff') }, uPos: { value: new THREE.Vector2(0.5, 0.5) }, uAmt: { value: 0.3 }, uTime: { value: 0 }, uAspect: { value: aspect } },
         vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy * 2.0, 1.0, 1.0); }',
         fragmentShader: /* glsl */ `
-          varying vec2 vUv; uniform vec3 uA, uB, uGlow, uPatColor; uniform vec2 uPos, uPatScale; uniform float uAmt, uTime, uAspect, uPatAmt; uniform sampler2D uPat;
+          varying vec2 vUv; uniform vec4 uKeep; uniform float uKeepOn; uniform vec3 uA, uB, uGlow, uPatColor; uniform vec2 uPos, uPatScale; uniform float uAmt, uTime, uAspect, uPatAmt; uniform sampler2D uPat;
           ${decor?.glsl ?? ''}
           void main(){
             float k = vUv.y + 0.07 * sin(vUv.x * 3.0 + uTime * 0.35) + 0.05 * sin(vUv.x * 7.0 - uTime * 0.22);
             vec3 col = mix(uB, uA, smoothstep(0.0, 1.0, k));
             if (uPatAmt > 0.0) col = mix(col, uPatColor, uPatAmt * texture2D(uPat, (vUv - 0.5) * uPatScale + vec2(uTime * 0.012, uTime * 0.007)).r);
-            ${decor ? 'col = deco((vUv - 0.5) * 2.0 * vec2(uAspect, 1.0), uAspect, uTime, col);' : ''}
+            ${decor ? `vec2 dq = (vUv - 0.5) * 2.0 * vec2(uAspect, 1.0); vec3 dc = deco(dq, uAspect, uTime, col);
+            ${shapeStyle.family === 'lines' ? 'vec2 kd = max(abs(dq - uKeep.xy) - uKeep.zw, 0.0); dc = mix(dc, col, uKeepOn * (1.0 - smoothstep(0.03, 0.12, length(kd))));' : ''} col = dc;` : ''}
             vec2 d = (vUv - uPos) * vec2(uAspect, 1.0);
             col += uGlow * uAmt * exp(-dot(d, d) * 5.0);
             gl_FragColor = vec4(col, 1.0);
@@ -731,7 +770,7 @@ export function promo(spec) {
       if (!ST) scene.add(bg);
 
       // Süzülen şekiller: kenarlarda, ürünün arkasında.
-      const shapes = new THREE.Group();
+      const shapes = new THREE.Group(); shapes.userData.adFloats = true; // vithree lint
       scene.add(shapes);
       const palette = (C.shapes ?? [C.accent, '#ffffff', C.bg[0]]).map((c) => new THREE.MeshPhysicalMaterial({ color: c, ...FINISH[shapeStyle.finish ?? 'glossy'] }));
       const GEO = { ball: () => new THREE.SphereGeometry(0.5, 40, 28), ring: () => new THREE.TorusGeometry(0.42, 0.17, 20, 56), gem: () => new THREE.IcosahedronGeometry(0.52, 0), pill: () => new THREE.CapsuleGeometry(0.26, 0.5, 8, 24), knot: () => new THREE.TorusKnotGeometry(0.34, 0.12, 90, 14),
@@ -750,9 +789,12 @@ export function promo(spec) {
       // Gerçek malzemeli ürünlerin yaldız yazısı reklamın yazı karakteriyle basılır; ışık sahnesinde ürün metre ölçüsünde kurulur.
       // Işık sahnesinin fonu: marka renginin koyusu (aydınlık düzende rengin kendisi) → [tepe, ufuk].
       const one = ST?.backdrop?.length === 1 ? ST.backdrop[0] : null, back = !ST ? null : one ? [ST.rig !== 'bright' ? mix(one, '#000000', 0.7) : one, one] : ST.backdrop ?? (ST.rig !== 'bright' ? [mix(C.bg[0], '#000000', 0.94), mix(C.bg[1], '#000000', 0.84)] : [C.bg[0], C.bg[1]]);
-      const Q = ST ? lightStageQuality(renderer, ST.quality) : null, real = { stage: !!ST, bright: ST?.rig === 'bright', detail: Q?.detail ?? 1, font: face ? face.title : (px) => `900 ${px}px Inter`, font2: face ? face.text : (px) => `700 ${px}px Inter` };
-      const build = (p) => createProduct({ ...p, ...real, stable: true, fps, url: p.kind === 'video' ? asset(p.video) : p.image ? asset(p.image) : p.url, screens: (p.screens ?? []).map((s) => ({ ...s, image: s.image ? asset(s.image) : undefined, video: s.video ? asset(s.video) : undefined })), label: p.label ?? spec.brand?.name, logo: spec.brand?.logo ? asset(spec.brand.logo) : null, accent: p.accent ?? C.accent, glow: p.glow === true ? C.accent : p.glow });
-      const mount = (product) => { const pivot = new THREE.Group(); product.root.userData.lint = { kind: 'product', name: product.kind, ...(ST && product.real?.parts && { places: product.real.parts }) }; /* vithree lint */ pivot.add(product.root); scene.add(pivot); if (product.ground) scene.add(product.ground); return pivot; };
+      const Q = ST ? lightStageQuality(renderer, ST.quality) : null, real = { stage: !!ST, bright: ST?.rig === 'bright', seen: ST ? { softbox: 1, strips: 0.74, bright: 0.8 }[ST.rig] : 0, detail: Q?.detail ?? 1, font: face ? face.title : (px) => `900 ${px}px Inter`, font2: face ? face.text : (px) => `700 ${px}px Inter` };
+      const build = (p) => createProduct({ ...p, ...real, stable: true, fps, url: p.kind === 'video' ? asset(p.video) : p.image ? asset(p.image) : p.url, screens: (p.screens ?? []).map((s) => ({ ...s, image: s.image ? asset(s.image) : undefined, video: s.video ? asset(s.video) : undefined })), label: p.label ?? spec.brand?.name, name: p.kind === 'tumbler' ? p.label ?? (p.print != null ? spec.brand?.name : null) : undefined, logo: spec.brand?.logo ? asset(spec.brand.logo) : null, accent: p.accent ?? C.accent, glow: p.glow === true ? C.accent : p.glow });
+      // Sahne ışığı mat bir etiketi kendi renginden bir basamak koyu gösterir: basılı yüzeyin yansıtması o kadar yükseltilir ki ışık alan yeri dosyadaki renk olsun.
+      const PRINTED = ['can', 'bottle', 'box', 'jar', 'serum', 'wine', 'coffee'];
+      const trueLabels = (product) => { if (ST && PRINTED.includes(product.kind)) product.root.traverse((m) => { for (const q of [m.material ?? []].flat()) if (q.map && !q.transmission && !q.userData.printed && q.isMeshStandardMaterial) { q.userData.printed = true; q.color.multiplyScalar(1.42); } }); };
+      const mount = (product) => { trueLabels(product); const pivot = new THREE.Group(); product.root.userData.lint = { kind: 'product', name: product.kind, ...(ST && product.real?.parts && { places: product.real.parts }) }; /* vithree lint */ pivot.add(product.root); scene.add(pivot); if (product.ground) scene.add(product.ground); return pivot; };
       const product = has && !DV ? await build(prod) : null;
       const pivot = product ? mount(product) : new THREE.Group();
       // Aygıtlar: ekran görüntüleri kendi çözünürlüğünde doku olur; simge ve sekme adı markadan gelir.
@@ -779,13 +821,16 @@ export function promo(spec) {
       // extra: { t0, t1 } öğeye bloğun içinde kendi penceresini verir (geri sayım rakamı, önce/sonra yazısı);
       // box: ortalanmış öğenin (rakam, logo) yüksekliği.
       const put = (b, obj, slot, y, delay, kind, extra = {}) => {
-        fit(obj, slot.maxW);
+        if (extra.scale) obj.scale.setScalar(extra.scale); else fit(obj, slot.maxW);
         obj.position.set(slot.x, y, 0);
         overlay.add(obj, null);
-        items.push({ b, obj, kind, delay, x: slot.x, y, s: obj.scale.x, ...extra });
+        if (obj.userData.ink && !extra.box) { const [up, dn] = obj.userData.ink, k = obj.scale.x, W = (obj.userData.width ?? 0) * k, a = slot.align === 'left' ? 0 : -W / 2; obj.userData.adLine = [a, a + W, -dn * k, up * k]; } // vithree lint (lint-ads.js)
+        const item = { b, obj, kind, delay, x: slot.x, y, s: obj.scale.x, align: slot.align, ...extra };
+        items.push(item);
         // Yazının ekrandaki kutusu: süs şekilleri buradan uzak durur (bkz. clearOf).
         const w = (obj.userData.width ?? 0.5) * obj.scale.x, x0 = slot.align === 'left' && !extra.box ? slot.x : slot.x - w / 2;
-        (b.rects ??= []).push(extra.box ? [x0, x0 + w, y - extra.box / 2, y + extra.box / 2] : [x0, x0 + w, y - 0.05, y + 0.14]);
+        (b.rects ??= []).push(extra.box ? [x0, x0 + w, y - extra.box / 2, y + extra.box / 2] : obj.userData.ink ? [x0, x0 + w, y - obj.userData.ink[1] * obj.scale.x - 0.02, y + obj.userData.ink[0] * obj.scale.x + 0.02] : [x0, x0 + w, y - 0.05, y + 0.14]);
+        return item;
       };
       const flat = (w, h, color, order) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color, transparent: true, depthTest: false, depthWrite: false, toneMapped: false })); m.renderOrder = order; return m; };
       // Görseller (logo, önce/sonra fotoğrafları) önceden yüklenir: bloklar eşzamanlı kurulur.
@@ -813,13 +858,15 @@ export function promo(spec) {
         return evenest(cut(maxW), maxW, cut, (l) => widthOf(l, font, size), maxW * 0.02);
       };
       // Ürün önceki sahnedeki yerinden ayrılırken yazının başlaması gereken gecikme: çekilen ürün yolu boşaltsın, tur atan ürün yüzünü dönmüş olsun.
-      const waitOf = (b) => { const i = blocks.indexOf(b); if (ST && !DV) return i > 0 && STAGE_WHOLE.includes(b.type) && STAGE_WHOLE.includes(blocks[i - 1].type) ? Math.min(0.5, (b.t1 - b.t0) * 0.2) : 0; /* kamera kayarken ürün yazının yerinden çekilir */ if (DV) return !i ? 0 : blocks[i - 1].edge && blocks[i - 1].edge !== b.edge ? 0.55 : blocks[i - 1].edge === 'top' ? 0.32 : 0.1; const A = i > 0 && product && !ST ? blocks[i - 1].layout?.product : null, B = b.layout?.product; return !(A?.size || (A && B?.size)) ? 0 : Math.min(!B?.size ? 0.34 : 0.42, (b.t1 - b.t0) * 0.16); };
+      const waitOf = (b) => { const i = blocks.indexOf(b); if (ST && !DV) return i > 0 && STAGE_WHOLE.includes(b.type) && STAGE_WHOLE.includes(blocks[i - 1].type) ? 0.14 : 0; /* kamera kayarken ürün yazının yerinden çekilir */ if (DV) return !i ? 0 : blocks[i - 1].near && blocks[i - 1].near !== b.near ? (b.near ? 0.3 : 0.55) : blocks[i - 1].edge && blocks[i - 1].edge !== b.edge ? 0.16 : blocks[i - 1].edge === 'top' ? 0.12 : 0.03; const A = i > 0 && product && !ST ? blocks[i - 1].layout?.product : null, B = b.layout?.product; return !(A?.size || (A && B?.size)) ? 0 : 0.12; };
+      // Yazıların girişi: sahneninki, yoksa reklamınki. Aygıtlı filmlerde yazılmadıkça sözcükler kendi sırasıyla yükselir (kind: words).
+      const enterFor = (b) => { const n = b.enter ?? (DV && !spec.enter ? null : enterOf(spec)); return n === 'wave' ? null : n; };
       // Öğeleri alt alta dizer; sütun sonunda ortalanır ya da üstten başlatılır.
       const stack = (b, els, col, extra) => {
-        const total = els.reduce((h, e) => h + e.size * (1 + e.gap), 0) - (els.at(-1)?.size ?? 0) * (els.at(-1)?.gap ?? 0);
+        const total = layoutLines(els, col.maxW);
         // Tur adımında altta adım çubuğu vardır: uzun yazı ona değmesin diye ürün küçülür, sütun yukarı kayar.
         if (b.type === 'step' && b.layout?.product.size && col.mode === 'top' && steps > 1 && spec.pager !== false) { const d = total - (col.y - pagerY - 0.09); if (d > 0) { const P = b.layout.product; b.layout = { ...b.layout, product: { ...P, size: P.size - d / 2, sy: P.sy + d / 2 } }; col = { ...col, y: col.y + d }; } }
-        let y = col.mode === 'top' ? col.y : col.y + total / 2;
+        let y = col.mode === 'top' || col.mode === 'under' ? col.y : col.y + total / 2;
         // Dik kadraj: sütun platform düğmelerinin altına inmez. Taşan pay kadar yukarı çıkar; üstünde ürün varsa ürün küçülüp yer açar.
         if (BAND) {
           const d = BAND[0] - (y - total), P = b.layout?.product;
@@ -827,15 +874,20 @@ export function promo(spec) {
           y = Math.min(y, BAND[1]);
         }
         // Başlık yerine oturmadan altındaki satır gelmez: harfler uçarken gövde yazısının üstünden geçmesin. Ürün çekilirken yazı bekler.
-        const w0 = extra?.t0 == null ? waitOf(b) : 0;
-        let hold = 0;
-        els.forEach((e, i) => {
-          const big = e.kind === 'letters' || e.kind === 'words', delay = w0 + (big ? 0.06 + i * 0.11 : Math.max(0.06 + i * 0.11, hold)), ks = e.obj.children ?? [];
-          if (big) hold = Math.max(hold, delay + (e.kind === 'words' ? (ks.at(-1)?.userData.i ?? 0) * e.obj.userData.step + 0.14 : ks.length * 0.028 + 0.1) - w0);
-          const base = e.kind === 'button' || e.kind === 'bar' ? y - e.size / 2 : y - e.size * 0.86;
-          put(b, e.obj, col, base, delay, e.kind, e.box ? { ...extra, box: e.size } : extra);
-          y -= e.size * (1 + e.gap);
-        });
+        const w0 = extra?.t0 == null ? waitOf(b) : 0, bigs = els.filter((e) => e.kind === 'letters' || e.kind === 'words'), name = enterFor(b), dur = (extra?.t1 ?? b.t1) - (extra?.t0 ?? b.t0);
+        const count = (e) => (e.kind === 'letters' ? { l: e.obj.userData.count, w: String(e.obj.userData.text ?? '').split(' ').filter(Boolean).length } : { l: e.obj.children.length, w: e.obj.children.length }), group = bigs.reduce((g, e) => { const c = count(e); return { letters: g.letters + c.l, words: g.words + c.w }; }, { letters: 0, words: 0 });
+        const settled = !bigs.length ? 0 : bigs[0].kind === 'words' && !name ? Math.min(0.9, ((bigs.at(-1).obj.children.at(-1)?.userData.i ?? 0) * bigs[0].obj.userData.step) + 0.14) : settleTime(name ?? 'wave', { ...group, lines: bigs.length, beat, dur });
+        let lo = 0, wo = 0, nb = 0, after = 0, master = null;
+        for (const e of els) {
+          const big = bigs.includes(e), first = bigs.length ? els.indexOf(bigs[0]) : 0, delay = w0 + (big ? (['type', 'kinetic', 'scale-pop'].includes(name) ? 0 : nb * (name ? 0.07 : 0.1)) : els.indexOf(e) < first ? 0 : bigs.length ? settled * 0.75 + after++ * 0.09 : after++ * 0.09);
+          const it = put(b, e.obj, col, y + e.y, delay, e.kind, { ...extra, ...e.extra, ...(e.k && !e.box ? { scale: e.k } : {}), ...(e.box ? { box: e.size } : {}) });
+          if (name && ['letters', 'words', 'plane'].includes(e.kind)) {
+            prepareEnter(it, name, { line: big ? nb : after, lo, wo, group: big ? group : null, accent: C.accent });
+            if (it.caret) { overlay.add(it.caret, null); master = it; } if (big) { it.master = master; it.last = nb === bigs.length - 1; }
+          }
+          if (big) { const c = count(e); lo += c.l; wo += c.w; nb++; }
+        }
+        return y - total;
       };
       // Akış: bir içeriğin (c) yazıları sırayla alt alta dizilir. Önce/sonra bloğu iki içerik dizer, her biri kendi penceresinde (extra).
       const flow = (b, c, type, col, extra, kickerColor = C.accent) => {
@@ -857,7 +909,12 @@ export function promo(spec) {
           if (c.author) add(textPlane(c.author, { font: F9(100), size: 0.06 * K, color: C.accent, align: col.align, ...hud }), 0.06 * K, 'plane', 0.3);
           if (c.role) add(textPlane(c.role, { font: F7(90), size: 0.046 * K, color: C.text, align: col.align, ...hud }), 0.046 * K, 'plane');
         }
-        const titleLines = type === 'text' ? linesOf(c.lines) : Array.isArray(c.title) ? linesOf(c.title) : c.title ? balance(c.title, chars(sT, 0.58)) : [];
+        if (type === 'text' && c.big) {
+          const F = F9(420), L = bigLines(linesOf(c.lines ?? c.title), { width: (t) => widthOf(t, F, 1, -0.02), ink: (t) => inkOf(t, F, 1), W: aspect * (BAND ? 1.8 : 1.86), H: (BAND ? 1.56 : 1.84) - (c.kicker ? 0.16 : 0) });
+          L.L.forEach(({ text, size }, i) => { add(textLetters(text, { font: F, size, color: i % 2 ? C.accent : C.text, align: 'center', letterSpacing: -0.02, ...hud }), size, 'letters', 0.02); els.at(-1).tight = L.gap; els.at(-1).obj.userData.lint = { kind: 'big' }; }); // vithree lint: kenara kadar gelmesi istenir
+          return stack(b, els, { ...col, x: 0, align: 'center', maxW: aspect * 1.92, mode: 'center', y: BAND ? 0.03 : 0 }, extra);
+        }
+        const titleLines = type === 'text' ? linesOf(c.lines ?? c.title) : Array.isArray(c.title) ? linesOf(c.title) : c.title ? balance(c.title, chars(sT, 0.58)) : [];
         titleLines.forEach((ln, i) => add(textLetters(ln, { font: F9(220), size: sT, color: type === 'text' && i % 2 ? C.accent : C.text, align: col.align, letterSpacing: -0.01, ...hud }), sT, 'letters', i === titleLines.length - 1 ? 0.5 : 0.12));
         wrapText(c.body, chars(sB, 0.5)).slice(0, 4).forEach((ln) => add(textPlane(ln, { font: F7(90), size: sB, color: C.text, align: col.align, ...hud }), sB, 'plane', 0.45));
         if (c.button) { if (els.length) els.at(-1).gap += 0.5; add(buttonMesh(c.button, 0.078 * K, C.accent, C.buttonText ?? C.bg[1], col.align, face?.display.family, face?.display.weight), 0.078 * 1.9 * K, 'button', 0.5); }
@@ -1167,7 +1224,10 @@ export function promo(spec) {
         const hasEnd = b.timer != null || b.ends != null, els = [];
         if (b.kicker) els.push({ k: 'kicker', size: sK, gap: 0.7 });
         tl.forEach((ln, j) => els.push({ k: 'title', ln, size: sT, gap: j === tl.length - 1 ? 0.62 : 0.12 }));
-        els.push({ k: 'was', size: sW, gap: 0.34 }, { k: 'now', size: sN, gap: hasEnd ? 0.3 : 0 });
+        const plain = b.was == null, sL = 0.066 * K, ll = plain && b.label ? balance(b.label, Math.max(12, Math.floor(b.layout.col.maxW / (sL * 0.52))), 3) : [];
+        if (!plain) els.push({ k: 'was', size: sW, gap: 0.34 });
+        els.push({ k: 'now', size: sN, gap: ll.length ? 0.22 : hasEnd ? 0.3 : 0 });
+        ll.forEach((ln, j) => els.push({ k: 'label', ln, size: sL, gap: j < ll.length - 1 ? 0.3 : hasEnd ? 0.7 : 0 }));
         if (hasEnd) els.push({ k: 'end', size: sP * 1.9, gap: 0, box: true });
         const total = els.reduce((h, e) => h + e.size * (1 + e.gap), 0);
         // Alt alta diziliş: sütunun yüksekliği içeriğe göre değişir (iki satırlık başlık, saat). Ürün kalan yeri doldurur:
@@ -1180,26 +1240,29 @@ export function promo(spec) {
         const L = b.layout, col = L.col, P = L.product;
         let y = col.mode === 'top' ? col.y : col.y + total / 2;
         for (const e of els) { e.y = e.box ? y - e.size / 2 : y - e.size * 0.86; y -= e.size * (1 + e.gap); }
+        // Uzun harfli karakterlerde başlık üstündeki satıra değmesin: gerçek harf sınırları ölçülür, eksik pay kadar yukarısı kayar.
+        for (let j = els.length - 2; j >= 0; j--) { const e = els[j], f = els[j + 1]; if (f.box || !(e.ln || e.k === 'kicker')) continue; const lowE = e.y - inkOf(e.ln ?? String(b.kicker).toUpperCase(), F9(100), e.size)[1], topF = f.y + (f.ln ? inkOf(f.ln, F9(100), f.size)[0] : f.size * 0.74), d = (e.k === f.k ? 0.07 * e.size : 0.3 * Math.min(e.size, f.size)) - (lowE - topF); if (d > 0) for (let q = 0; q <= j; q++) els[q].y += d; }
         const at = (k) => els.find((e) => e.k === k), tLand = b.t0 + b.land, own = [];
         const add = (obj, x, yy) => { obj.position.set(x, yy, 0); overlay.add(obj, null); own.push(obj); return obj; };
         els.forEach((e, j) => {
-          if (e.k === 'kicker') put(b, textPlane(String(b.kicker).toUpperCase(), { font: F9(90), size: sK, color: C.accent, align: col.align, letterSpacing: 0.12, ...hud }), col, e.y, 0.06, 'plane');
-          if (e.k === 'title') put(b, textLetters(e.ln, { font: F9(220), size: sT, color: C.text, align: col.align, letterSpacing: -0.01, ...hud }), col, e.y, 0.1 + j * 0.08, 'letters');
+          if (e.k === 'kicker') put(b, textPlane(String(b.kicker).toUpperCase(), { font: F9(90), size: sK, color: kickInk, align: col.align, letterSpacing: 0.12, ...hud }), col, e.y, 0, 'plane');
+          if (e.k === 'title') put(b, textLetters(e.ln, { font: F9(220), size: sT, color: C.text, align: col.align, letterSpacing: -0.01, ...hud }), col, e.y, j * 0.06, 'letters');
+          if (e.k === 'label') put(b, textPlane(e.ln, { font: F7(110), size: sL, color: C.text, align: col.align, ...hud }), col, e.y, b.land * 0.6 + 0.08 * j, 'plane');
         });
         // Eski fiyat ve üstünü çizen çizgi.
-        const wasT = fit(textPlane(b.was, { font: F9(200), size: sW * 1.25, color: C.text, align: col.align, ...hud }), col.maxW), ww = wasT.userData.width * wasT.scale.x;
-        const line = flat(1, sW * 0.11, C.accent, 1001), wasG = add(new THREE.Group(), col.x, at('was').y);
+        const wasT = fit(textPlane(b.was ?? '', { font: F9(200), size: sW * 1.25, color: C.text, align: col.align, ...hud }), col.maxW), ww = wasT.userData.width * wasT.scale.x;
+        const line = flat(1, sW * 0.11, C.accent, 1001), wasG = add(new THREE.Group(), col.x, at('was')?.y ?? 0);
         line.geometry.translate(0.5, 0, 0);
         line.position.set((left ? 0 : -ww / 2) - ww * 0.08, sW * 0.4, 0); line.rotation.z = -0.07;
         wasG.add(wasT, line);
         // Yeni fiyat: haneler eski fiyatın rakamlarından başlar, soldan sağa sırayla durur; sonuncusu vuruşta oturur.
-        const nowG = add(new THREE.Group(), col.x, at('now').y), D = now.userData.digits, wd = b.was.replace(/\D/g, '');
+        const nowG = add(new THREE.Group(), col.x, at('now').y), D = now.userData.digits, wd = (b.was ?? b.now).replace(/\D/g, '');
         now.scale.setScalar(fitN);
         nowG.add(now);
         const ring = add(new THREE.Mesh(new THREE.RingGeometry(0.47, 0.5, 96), new THREE.MeshBasicMaterial({ color: C.accent, transparent: true, depthTest: false, depthWrite: false, toneMapped: false })), col.x + (left ? (now.userData.width * fitN) / 2 : 0), at('now').y + sN * 0.36);
         ring.renderOrder = 990;
         const nx0 = left ? col.x : col.x - (now.userData.width * fitN) / 2;
-        (b.rects ??= []).push([nx0, nx0 + now.userData.width * fitN, at('now').y - 0.05, at('was').y + sW + 0.04]);
+        (b.rects ??= []).push([nx0, nx0 + now.userData.width * fitN, at('now').y - 0.05, plain ? at('now').y + sN * 0.78 : at('was').y + sW + 0.04]);
         // Rozet: tırtıklı bir çıkartma; ürünün sağ üstünde (ürün yoksa fiyatın yanında).
         let badge = null;
         if (b.badge) {
@@ -1246,7 +1309,7 @@ export function promo(spec) {
             if (!on) return;
             // Eski fiyat
             const a = clamp((l - 0.3) / 0.25), st = Easing.outCubic(clamp((l - b.strike) / 0.22));
-            wasT.material.opacity = a * (1 - 0.28 * st) * out; wasG.position.y = at('was').y - (1 - Easing.outCubic(a)) * 0.05;
+            wasT.material.opacity = a * (1 - 0.28 * st) * out; if (!plain) wasG.position.y = at('was').y - (1 - Easing.outCubic(a)) * 0.05; else wasG.visible = false;
             line.visible = st > 0; line.scale.x = Math.max(1e-4, ww * 1.16 * st); line.material.opacity = out;
             // Yeni fiyat
             nowG.visible = l >= b.roll - 0.02;
@@ -1255,6 +1318,7 @@ export function promo(spec) {
             nowG.scale.setScalar((0.86 + 0.14 * clamp((l - b.roll) / 0.2)) * (1 + punch) * (1 + (x > 0 ? 0.02 * beatPulse((time * bpm) / 60, 5) : 0)));
             D.forEach((d, q) => {
               const u = clamp((l - b.roll) / (settle[q] - b.roll)), xs = l - settle[q], travel = 10 * (1 + q) + ((start[q] - d.d + 10) % 10);
+              if (plain) return now.userData.set(q, d.d);
               now.userData.set(q, d.d + travel * (1 - Easing.outCubic(u)) + (xs > 0 ? 0.2 * Math.exp(-xs * 10) * Math.sin(xs * 26) : 0));
             });
             const ru = clamp(x / 0.7);
@@ -1291,13 +1355,27 @@ export function promo(spec) {
         items.push({ b, obj: g, kind: 'callout', delay: CALL, y: 0, s: 1, w: label.userData.width, h: 0.04 * K * 1.9, side: b.side ? (b.side === 'left' ? -1 : 1) : DV ? (b.edge === 'right' ? -1 : 1) : b.type === 'feature' && aspect > 1.25 ? -1 : 1 });
       };
       // Işık sahnesinde yazılar: ürünün üstüne değil, yanındaki ya da üstündeki koyu boşluğa dizilir (bkz. stageLayout).
+      // Işık sahnesinde fiyat: (eski fiyat üstü çizili) → büyük fiyat → altındaki satır; vuruşla yerine oturur.
+      const stagePrice = (b) => {
+        const col = b.layout.col, K = col.scale ?? 1, els = [], L = col.align === 'left', s = Math.min(L ? 0.4 : 0.3, col.maxW / (widthOf(b.now, F9(300), 1, -0.02) || 1)), sK = 0.056 * K, sG = 0.066 * K;
+        if (b.kicker) els.push({ obj: textPlane(String(b.kicker).toUpperCase(), { font: F9(110), size: sK, color: kickInk, align: col.align, letterSpacing: 0.12, ...hud }), size: sK, kind: 'plane', gap: 0.7 });
+        const T = 0.115 * K; (b.title ? (Array.isArray(b.title) ? linesOf(b.title) : wrapTo(b.title, F9(220), T, col.maxW)) : []).forEach((ln, i, A) => els.push({ obj: textLetters(ln, { font: F9(220), size: T, color: C.text, align: col.align, letterSpacing: -0.01, ...hud }), size: T, kind: 'letters', gap: i === A.length - 1 ? 0.3 : 0.1 }));
+        if (b.was != null) { const o = 0.09 * K, g = new THREE.Group(), t = textPlane(b.was, { font: F9(200), size: o, color: C.text, align: col.align, ...hud }), w = t.userData.width, line = flat(w * 1.14, o * 0.1, C.accent, 1001); line.position.set(L ? w / 2 : 0, o * 0.33, 0); line.rotation.z = -0.06; g.add(t, line); t.material.opacity = 0.75; g.userData.width = w; g.userData.ink = t.userData.ink; els.push({ obj: g, size: o, kind: 'was', gap: 0.2 }); }
+        els.push({ obj: textLetters(b.now, { font: F9(400), size: s, color: C.accent, align: col.align, letterSpacing: -0.02, ...hud }), size: s, kind: 'letters', gap: 0.12 });
+        for (const ln of b.label ?? b.body ? wrapTo(b.label ?? b.body, F7(110), sG, col.maxW) : []) els.push({ obj: textPlane(ln, { font: F7(120), size: sG, color: C.text, align: col.align, ...hud }), size: sG, kind: 'plane', gap: 0.35 });
+        const pill = [b.badge, b.ends].filter(Boolean).join('  ·  ');
+        if (pill) { els.at(-1).gap += 0.5; els.push({ obj: buttonMesh(pill.toUpperCase(), 0.05 * K, C.text, luma(C.text) >= 0.5 ? '#16141f' : '#ffffff', col.align, face?.display.family, face?.display.weight), size: 0.05 * 1.9 * K, kind: 'button', gap: 0.3 }); }
+        stack(b, els, col); return stageFit(b);
+      };
       const stageText = (b) => {
-        const L = (b.layout = stageLayout(b.type, aspect, !!b.callout)), col = L.col, tall = aspect < 0.9, wide = aspect > 1.25;
-        if (b.type !== 'hero' && b.type !== 'reveal') { if (b.type === 'feature' && b.callout) addCallout(b); flow(b, { ...b, balanced: true }, ['detail', 'splash', 'spray'].includes(b.type) ? 'feature' : b.type, col); return stageFit(b); }
+        const L = (b.layout = stageLayout(b.type, aspect, !!b.callout)); if (prod.garnish && aspect < 0.9 && !MACRO.includes(b.type)) L.product.sx = -0.1 * aspect; /* kenardaki dilim kadrajdan taşmasın */ const col = L.col, tall = aspect < 0.9, wide = aspect > 1.25;
+        if (b.type === 'price') return stagePrice(b);
+        if (b.type !== 'hero' && b.type !== 'reveal') { if (b.type === 'feature' && b.callout) addCallout(b); flow(b, { ...b, balanced: true }, MACRO.includes(b.type) ? 'feature' : b.type, col); return stageFit(b); }
         // Açılış ve ad: aralıklı küçük başlık, büyük ad, ince çizgi, slogan.
         const els = [], hero = b.type === 'hero', sK = wide ? 0.05 : 0.046, sT = hero ? (wide ? 0.27 : tall ? 0.2 : 0.23) : 0.1, sG = wide ? 0.066 : tall ? 0.056 : 0.06, tl = wrapText(b.tagline, Math.max(18, Math.round(col.maxW / (sG * 0.5))));
-        if (b.kicker) els.push({ obj: textPlane(String(b.kicker).toUpperCase(), { font: F9(90), size: sK, color: C.accent, align: 'center', letterSpacing: 0.34, ...hud }), size: sK, kind: 'plane', gap: hero ? 1 : 0.6 });
-        if (b.title) els.push({ obj: textLetters(String(b.title), { font: F9(220), size: sT, color: C.text, align: 'center', letterSpacing: 0.05, ...hud }), size: sT, kind: 'letters', gap: 0.3 });
+        if (b.kicker) els.push({ obj: textPlane(String(b.kicker).toUpperCase(), { font: F9(90), size: sK, color: kickInk, align: 'center', letterSpacing: 0.34, ...hud }), size: sK, kind: 'plane', gap: hero ? 1 : 0.6 });
+        const nl = linesOf(b.title), lines = nl.length === 1 && widthOf(nl[0], F9(220), sT, 0.05) > col.maxW * 1.5 ? wrapTo(nl[0], F9(220), sT * 0.72, col.maxW) : nl, sL = lines.length > 1 ? sT * 0.72 : sT;
+        lines.forEach((ln, j) => els.push({ obj: textLetters(ln, { font: F9(220), size: sL, color: C.text, align: 'center', letterSpacing: 0.05, ...hud }), size: sL, kind: 'letters', gap: j === lines.length - 1 ? 0.3 : 0.08 }));
         if (b.title && tl.length) { const bar = flat(0.3, 0.008, C.accent, 1000); bar.userData.width = 0.3; els.push({ obj: bar, size: 0.008, kind: 'bar', gap: 6 }); }
         tl.forEach((ln) => els.push({ obj: textPlane(ln, { font: F7(90), size: sG, color: C.text, align: 'center', ...hud }), size: sG, kind: 'plane', gap: 0.42 }));
         stack(b, els, col);
@@ -1318,10 +1396,10 @@ export function promo(spec) {
           items.push({ b, obj: veil, kind: 'shade', delay: 0, y: 0, s: 1, cut: true });
         }
         if (L.col.mode !== 'top' || !texts.length) return;
-        const low = Math.min(...texts.map((r) => r[2])), tall = aspect < 0.9, whole = !['detail', 'splash', 'spray', 'text', 'quote'].includes(b.type);
+        const low = Math.min(...texts.map((r) => r[2])), tall = aspect < 0.9, whole = ![...MACRO, 'text', 'quote', 'logo'].includes(b.type);
         if (whole) { const top = low - (b.callout ? 0.16 : 0.09), floor = b.type === 'cta' ? -0.88 : tall ? -0.78 : -0.8, size = clamp((top - floor) / 2, 0.2, 0.56); b.layout = { ...L, product: { ...L.product, size, sy: top - size } }; }
         // Yakın çekim: bakılan yer yazıyla alt kenar arasındaki boşluğa sığar ve orada ortalanır.
-        const macro = ['detail', 'splash', 'spray'].includes(b.type), P = b.layout.product, space = low - 0.08 + 0.94;
+        const macro = MACRO.includes(b.type), P = b.layout.product, space = low - 0.08 + 0.94;
         if (b.type === 'detail') { const size = Math.min(P.size, (space / 2) * 0.96); b.layout = { ...b.layout, product: { ...P, size, sy: Math.min(P.sy, low - 0.08 - size) } }; }
         const h = 1 - low + 0.42, solid = (1 - low + 0.02) / h, veil = flat(aspect * 2, h, back[0], 800);
         veil.material.map = tex2d(4, 128, (g, W, Hh) => { const gr = g.createLinearGradient(0, 0, 0, Hh); if (macro) { const k = solid; for (let j = 0; j <= 10; j++) { const u = j / 10; gr.addColorStop(k + (1 - k) * u, `rgba(255,255,255,${(1 - u * u * (3 - 2 * u)).toFixed(3)})`); } } else { gr.addColorStop(0, 'rgba(255,255,255,0.94)'); gr.addColorStop(0.6, 'rgba(255,255,255,0.7)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); } g.fillStyle = gr; g.fillRect(0, 0, W, Hh); });
@@ -1347,7 +1425,7 @@ export function promo(spec) {
       const words = (line, { font, size, color, align, i0 = 0, n = 1 }) => {
         const g = new THREE.Group(), total = widthOf(line, font, size), x0 = align === 'left' ? 0 : -total / 2, W = line.split(' ');
         W.forEach((w, i) => { const m = textPlane(w, { font, size, color, align: 'left', ...hud }); m.position.x = x0 + widthOf(W.slice(0, i).join(' ') + (i ? ' ' : ''), font, size); m.userData.i = i0 + i; g.add(m); });
-        g.userData.width = total; g.userData.step = Math.min(beat / 4, 0.9 / n); return g;
+        g.userData.text = W.join(' '); g.userData.em = size; g.userData.ink = inkOf(W.join(' '), font, size); W.forEach((w, i) => { g.children[i].userData.width ??= widthOf(w, font, size); }); g.userData.width = total; g.userData.step = Math.min(beat / 4, 0.9 / n); return g;
       };
       const badgeMesh = (v, size) => {
         const icon = isObj(v) ? v.icon : v, [small, label] = isObj(v) ? [v.small ?? BADGES[icon][0], v.label ?? BADGES[icon][1]] : BADGES[icon], ink = contrast(C.text, C.bg[1]) >= 4 ? C.text : onAccent, on = luma(ink) > 0.5 ? '#121318' : '#ffffff', q = 200;
@@ -1406,12 +1484,21 @@ export function promo(spec) {
           D.frame(b, [-aspect * (wide ? 0.8 : 0.93), aspect * (wide ? 0.8 : 0.93), y0, y1], 'top', { bleed, ...(flush && !still ? { ry: b.type === 'cta' ? [-0.2, -0.1] : [0.16, 0.05], rx: [0.16, 0.06] } : { ry: [0.1, 0.03], rx: [0.06, 0.03] }) });
         } else {
           // Geniş biçim: yazı bir yanda, aygıt öbür yanda. Yan, bölgenin daha büyük görüneceği taraftır (eşitse önceki sahneninki).
+          // Işık sahnesinde bilgisayara yaklaşma: ekran kadrajı doldurur, yazı sahne renginde bir perdenin üstünde kalır. (Aygıt yazının yanında bütünüyle
+          // durmak zorunda kalsaydı ortadaki bir bölgeye hiç yaklaşılamaz, kadrajın yarısı boş kalırdı.)
+          const near = ST && b.region && (kind === 'laptop' || kind === 'desktop');
           const w = b.type === 'cta' || b.type === 'hero' ? 1.42 : b.type === 'stat' ? 1.3 : slim ? 1.42 : 1.16, gap = 0.12, points = [...(b.moves ?? []).map((m) => m.at[0]), ...(b.box ? [b.box[0] + b.box[2]] : []), ...(b.callout && Array.isArray(b.at) ? [b.at[0]] : [])], // gösterilen yer kadrajda kalmalı
-            over = both ? 0.12 : slim ? -0.1 : b.region ? -0.08 : kind === 'browser' && points.every((x) => x < 0.72) ? (b.type === 'cta' ? 0.72 : 0.52) : b.type === 'cta' ? bleedSide : !ST && ((kind === 'laptop' && points.every((x) => x < 0.95)) || (kind === 'desktop' && points.every((x) => x < 0.8))) ? 0.34 /* yandan taşan yalnız gövdedir; ışık sahnesinde kamera zaten yaklaşır, düğme kesilirdi */ : 0.12, bleed = slim && !b.region ? Math.min(room, both ? 0.12 : 0.42) : 0, /* geniş kadrajda bütünüyle görünen telefon küçücük kalır: alttan taşar */ yz = slim && !b.region && bleed < 0.2 && !both ? 0.95 : 0.88 /* bütünüyle görünmesi gereken telefon kadrajı boydan boya kaplar */, L = [-aspect + m + w + gap, aspect + over, -yz, yz], R = [-aspect - over, aspect - m - w - gap, -yz, yz];
+            over = both ? 0.12 : slim ? -0.1 : near ? 0 : b.region ? -0.08 : ST && !b.region && kind === 'laptop' && points.every((x) => x < 0.95) ? 0.2 : kind === 'browser' && points.every((x) => x < 0.72) ? (b.type === 'cta' ? 0.72 : 0.52) : b.type === 'cta' ? bleedSide : !ST && ((kind === 'laptop' && points.every((x) => x < 0.95)) || (kind === 'desktop' && points.every((x) => x < 0.8))) ? 0.34 /* yandan taşan yalnız gövdedir; ışık sahnesinde kamera zaten yaklaşır, düğme kesilirdi */ : 0.12, bleed = slim && !b.region ? Math.min(room, both ? 0.12 : 0.42) : ST && !b.region && kind === 'laptop' && !both ? 0.34 /* klavye alttan taşar: ekran büyür */ : 0, /* geniş kadrajda bütünüyle görünen telefon küçücük kalır: alttan taşar */ yz = slim && !b.region && bleed < 0.2 && !both ? 0.95 : 0.88 /* bütünüyle görünmesi gereken telefon kadrajı boydan boya kaplar */, L = [-aspect + m + w + gap, aspect + over, -yz, yz], R = [-aspect - over, aspect - m - w - gap, -yz, yz];
           const turn = b.type === 'cta' || b.type === 'hero' ? [0.34, 0.24] : b.type === 'stat' ? [0.3, 0.2] : slim ? [0.24, 0.13] : [0.15, 0.06], opt = (s) => ({ ry: turn.map((v) => -s * v), rx: [0.07, 0.035], bleed });
-          let side = 'left';
-          if (b.region) { const l = D.solve(b, L, 'left', opt(1)).b.S, r = D.solve(b, R, 'right', opt(-1)).b.S, i = blocks.indexOf(b), was = blocks[i - 1]?.edge; side = Math.abs(l / r - 1) < 0.08 ? (was === 'right' ? 'right' : 'left') : l > r ? 'left' : 'right'; }
-          const s = side === 'left' ? 1 : -1; D.frame(b, s > 0 ? L : R, side, opt(s)); b.edge = side;
+          let side = near && b.region[0] + b.region[2] / 2 < 0.4 ? 'right' : 'left';
+          if (b.region && !near) { const l = D.solve(b, L, 'left', opt(1)).b.S, r = D.solve(b, R, 'right', opt(-1)).b.S, i = blocks.indexOf(b), was = blocks[i - 1]?.edge; side = Math.abs(l / r - 1) < 0.08 ? (was === 'right' ? 'right' : 'left') : l > r ? 'left' : 'right'; }
+          const s = side === 'left' ? 1 : -1; D.frame(b, s > 0 ? L : R, near ? null : side, near ? { ...opt(s), maxZoom: 3.6 } : opt(s)); b.edge = side;
+          if (near) {
+            const W2 = m + w + 0.5, k = (m + w - 0.06) / W2, veil = flat(W2, 2, back[0], 800);
+            veil.material.map = tex2d(256, 4, (g, W, Hh) => { const gr = s > 0 ? g.createLinearGradient(0, 0, W, 0) : g.createLinearGradient(W, 0, 0, 0); gr.addColorStop(0, 'rgba(255,255,255,1)'); for (let j = 0; j <= 10; j++) { const u = j / 10; gr.addColorStop(k + (1 - k) * u, `rgba(255,255,255,${(1 - u * u * (3 - 2 * u)).toFixed(3)})`); } g.fillStyle = gr; g.fillRect(0, 0, W, Hh); });
+            veil.position.set(s * (-aspect + W2 / 2), 0, 0); veil.userData.lint = { kind: 'shade', solid: s > 0 ? [0, 0, k, 1] : [1 - k, 0, 1, 1] };
+            overlay.add(veil, null); b.near = side; items.push({ b, obj: veil, kind: 'shade', delay: 0, y: 0, s: 1, near: side });
+          }
           say({ x: s > 0 ? -aspect + m : aspect - m - w, align: 'left', maxW: w, mode: 'center', y: 0 }, b.type === 'hero' ? { ...large(1.5), G: size.G * 1.2 } : b.type === 'cta' ? { ...large(1.3), G: size.G * 1.1 } : slim && !b.region ? { T: size.T * 1.3, G: size.G * 1.12, K: size.K * 1.1 } : size);
         }
         if (b.callout) addCallout(b);
@@ -1426,12 +1513,30 @@ export function promo(spec) {
         overlay.add(line, null);
         items.push({ b, obj: line, kind: 'wipe', delay: 0, y: 0, s: 1 });
       };
+      const buildLogo = (b, Lb, mark) => {
+          // Amblem (görsel ya da 3B ürün) → marka adı → çizgi → slogan; arkadan bir halka açılır.
+          const col = (Lb ?? b.layout).col, els = [], K = aspect > 1.25 ? 1.35 : 1, sN = 0.24 * K, sT = 0.066 * K, tl = wrapText(b.tagline, Math.max(22, Math.round(aspect * 26)));
+          if (mark) {
+            const ar = mark.image.width / mark.image.height || 1, h = Math.min(0.56 * K, (col.maxW * 0.8) / ar), motion = createLogoMotion(mark.image, { h, move: b.move ?? brandLogo.move ?? 'pop', accent: C.accent, fps });
+            els.push({ obj: motion.mesh, size: h, kind: 'logo', gap: 0.3, box: true, extra: { motion } });
+          }
+          const nl = linesOf(b.title), sL = sN * (nl.length > 1 ? 0.78 : 1), lines = nl.length === 1 && widthOf(nl[0], F9(220), sL) > col.maxW * 1.35 ? wrapTo(nl[0], F9(220), sL * 0.8, col.maxW) : nl;
+          lines.forEach((ln, j) => els.push({ obj: textLetters(ln, { font: F9(220), size: sL, color: C.text, align: 'center', letterSpacing: -0.01, ...hud }), size: sL, kind: 'letters', gap: j === lines.length - 1 ? 0.25 : 0.08 }));
+          if (els.length && tl.length) { const bar = flat(0.44 * K, 0.016, C.accent, 1000); bar.userData.width = 0.44 * K; els.push({ obj: bar, size: 0.016, kind: 'bar', gap: 3.5 }); }
+          tl.forEach((ln) => els.push({ obj: textPlane(ln, { font: F7(90), size: sT, color: C.text, align: 'center', ...hud }), size: sT, kind: 'plane', gap: 0.4 }));
+          stack(b, els, col);
+          const r0 = b.rects?.[0], ring = new THREE.Mesh(new THREE.RingGeometry(0.47, 0.5, 96), new THREE.MeshBasicMaterial({ color: C.accent, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
+          ring.renderOrder = 990;
+          const Lp = ST ? { size: 0 } : Lb.product; ring.position.set(Lp.size ? Lb.product.sx : col.x, Lp.size ? Lb.product.sy : r0 ? (r0[2] + r0[3]) / 2 : 0, 0);
+          overlay.add(ring, null);
+          items.push({ b, obj: ring, kind: 'ring', delay: 0.1, y: ring.position.y, s: 1 });
+      };
       blocks.forEach((b) => {
         const own = b.type === 'versus' || b.type === 'countdown' || (b.type === 'compare' && !!b.before.image); // aygıtın görünmediği, kendi düzeni olan sahneler
         if (DV && b.type === 'compare' && !own) curtain(b, false);
         if ((DV && !own) || b.type === 'release') return deviceText(b);
         b.edge = null;
-        if (ST) return stageText(b);
+        if (ST) return b.type === 'logo' ? ((b.layout = stageLayout('logo', aspect, false)), buildLogo(b, b.layout, textures.get(b.logo ?? spec.brand?.logo))) : stageText(b);
         const img = b.type === 'compare' && !!b.before.image, mark = b.type === 'logo' ? textures.get(b.logo ?? spec.brand?.logo) : null;
         const Lb = b.type === 'hero' && aspect > 1.25 && product?.kind === 'phone' ? { product: { sx: 0.5 * aspect, sy: 0, size: 0.82 }, side: { x: -0.88 * aspect, align: 'left', maxW: aspect * 1.05, mode: 'center', y: 0 } } : layout(b.type === 'compare' || b.type === 'slide' || b.type === 'price' ? 'feature' : b.type, aspect, b.type === 'logo' ? has && !mark : (has || img || !!b.media || !!b.line) && b.type !== 'versus');
         // Fotoğraflı karşılaştırmada ürünün yerini kart alır: ürün bu blokta küçülüp kaybolur. Karusel sayfasının kendi görseli de öyle.
@@ -1454,9 +1559,21 @@ export function promo(spec) {
         if (b.type === 'unbox') return buildUnbox(b);
         if (b.type === 'versus') return buildVersus(b);
         if (b.type === 'price') return buildPrice(b);
+        if (b.type === 'hero' && !has && !b.media) {
+          // Ürünsüz açılış: başlık, çizgi ve slogan tek bir blok olarak ortada durur (kadrajın iki ucunda değil).
+          const wide = aspect > 1.25, nl = linesOf(b.title), maxW = aspect * (wide ? 1.5 : 1.7); let sH = wide ? 0.34 : 0.27, lines = nl; if (nl.length === 1 && widthOf(nl[0], F9(220), sH) > maxW * 1.12) { lines = wrapTo(nl[0], F9(220), sH, maxW); while (lines.length > (wide ? 3 : 4) && sH > 0.12) { sH *= 0.9; lines = wrapTo(nl[0], F9(220), sH, maxW); } }
+          const sS = wide ? 0.085 : 0.068, els = [];
+          if (b.kicker) els.push({ obj: textPlane(String(b.kicker).toUpperCase(), { font: F9(110), size: 0.062, color: kickInk, align: 'center', letterSpacing: 0.12, ...hud }), size: 0.062, kind: 'plane', gap: 0.8 });
+          lines.forEach((ln, j) => els.push({ obj: textLetters(ln, { font: F9(260), size: sH, color: C.text, align: 'center', letterSpacing: -0.01, ...hud }), size: sH, kind: 'letters', gap: j === lines.length - 1 ? 0.3 : 0.06 }));
+          const under = b.tagline ? wrapTo(b.tagline, F7(110), sS, maxW * 0.86) : [];
+          if (under.length) { const bar = flat(0.4, 0.014, C.accent, 1000); bar.userData.width = 0.4; els.push({ obj: bar, size: 0.014, kind: 'bar', gap: 4.5 }); }
+          under.forEach((ln) => els.push({ obj: textPlane(ln, { font: F7(120), size: sS, color: C.text, align: 'center', ...hud }), size: sS, kind: 'plane', gap: 0.35 }));
+          b.layout = { product: { sx: 0, sy: 0, size: 0 }, col: { x: 0, align: 'center', maxW, mode: 'center', y: BAND ? 0.04 : 0 } };
+          return stack(b, els, b.layout.col);
+        }
         if (b.type === 'hero') {
           const w0 = waitOf(b), one = linesOf(b.title), wide1 = one.length === 1 && Lb.title ? widthOf(one[0], F9(220), Lb.title.size) / Lb.title.maxW : 1, tl = one.length === 1 && wide1 > 1.5 ? balance(one[0], Math.ceil(one[0].length / 2) + 2) : one;
-          if (Lb.side) return stack(b, [...(b.kicker ? [{ obj: textPlane(String(b.kicker).toUpperCase(), { font: F9(110), size: 0.056, color: C.accent, align: 'left', letterSpacing: 0.12, ...hud }), size: 0.056, kind: 'plane', gap: 0.7 }] : []), ...wrapTo(b.title, F9(220), 0.26, Lb.side.maxW).map((ln, j, L) => ({ obj: textLetters(ln, { font: F9(260), size: 0.26, color: C.text, align: 'left', letterSpacing: -0.01, ...hud }), size: 0.26, kind: 'letters', gap: j === L.length - 1 ? 0.42 : 0.1 })), ...wrapTo(b.tagline, F7(110), 0.088, Lb.side.maxW).map((ln) => ({ obj: textPlane(ln, { font: F7(120), size: 0.088, color: C.text, align: 'left', ...hud }), size: 0.088, kind: 'plane', gap: 0.4 }))], Lb.side);
+          if (Lb.side) return stack(b, [...(b.kicker ? [{ obj: textPlane(String(b.kicker).toUpperCase(), { font: F9(110), size: 0.056, color: kickInk, align: 'left', letterSpacing: 0.12, ...hud }), size: 0.056, kind: 'plane', gap: 0.7 }] : []), ...wrapTo(b.title, F9(220), 0.26, Lb.side.maxW).map((ln, j, L) => ({ obj: textLetters(ln, { font: F9(260), size: 0.26, color: C.text, align: 'left', letterSpacing: -0.01, ...hud }), size: 0.26, kind: 'letters', gap: j === L.length - 1 ? 0.42 : 0.1 })), ...wrapTo(b.tagline, F7(110), 0.088, Lb.side.maxW).map((ln) => ({ obj: textPlane(ln, { font: F7(120), size: 0.088, color: C.text, align: 'left', ...hud }), size: 0.088, kind: 'plane', gap: 0.4 }))], Lb.side);
           // Birden çok satır: başlık bandına sığacak kadar küçülür, satırlar yukarıdan aşağı dizilir.
           const sH = tl.length > 1 ? Math.min(Lb.title.size, 0.36 / tl.length) : Lb.title.size, up = (tl.length > 1 ? (tl.length - 1) * sH * 1.08 - 0.02 : 0), y0 = Lb.title.y + up - (BAND ? Math.max(0, Lb.title.y + up + sH * 0.78 - BAND[1] + 0.03) : 0);
           tl.forEach((ln, j) => put(b, textLetters(ln, { font: F9(220), size: sH, color: C.text, align: 'center', letterSpacing: -0.01, ...hud }), Lb.title, y0 - j * sH * 1.08, w0 + 0.1 + j * 0.12, 'letters'));
@@ -1477,26 +1594,7 @@ export function promo(spec) {
           if (b.label) put(b, textPlane(String(b.label).toUpperCase(), { font: F9(110), size: 0.09, color: C.text, align: 'center', letterSpacing: 0.04, ...hud }), col, yc - S * 0.365 - 0.2, 0.2, 'plane');
           return;
         }
-        if (b.type === 'logo') {
-          // Amblem (görsel ya da 3B ürün) → marka adı → çizgi → slogan; arkadan bir halka açılır.
-          const col = Lb.col, els = [], K = aspect > 1.25 ? 1.35 : 1, sN = 0.24 * K, sT = 0.066 * K, tl = wrapText(b.tagline, Math.max(22, Math.round(aspect * 26)));
-          if (mark) {
-            const ar = mark.image.width / mark.image.height || 1, h = Math.min(0.56 * K, (col.maxW * 0.8) / ar), m = flat(ar * h, h, '#ffffff', 1000);
-            m.material.map = mark;
-            m.userData.width = ar * h;
-            els.push({ obj: m, size: h, kind: 'button', gap: 0.3, box: true });
-          }
-          if (b.title) els.push({ obj: textLetters(String(b.title), { font: F9(220), size: sN, color: C.text, align: 'center', letterSpacing: -0.01, ...hud }), size: sN, kind: 'letters', gap: 0.25 });
-          if (els.length && tl.length) { const bar = flat(0.44 * K, 0.016, C.accent, 1000); bar.userData.width = 0.44 * K; els.push({ obj: bar, size: 0.016, kind: 'bar', gap: 3.5 }); }
-          tl.forEach((ln) => els.push({ obj: textPlane(ln, { font: F7(90), size: sT, color: C.text, align: 'center', ...hud }), size: sT, kind: 'plane', gap: 0.4 }));
-          stack(b, els, col);
-          const r0 = b.rects?.[0], ring = new THREE.Mesh(new THREE.RingGeometry(0.47, 0.5, 96), new THREE.MeshBasicMaterial({ color: C.accent, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
-          ring.renderOrder = 990;
-          ring.position.set(Lb.product.size ? Lb.product.sx : col.x, Lb.product.size ? Lb.product.sy : r0 ? (r0[2] + r0[3]) / 2 : 0, 0);
-          overlay.add(ring, null);
-          items.push({ b, obj: ring, kind: 'ring', delay: 0.1, y: ring.position.y, s: 1 });
-          return;
-        }
+        if (b.type === 'logo') return buildLogo(b, Lb, mark);
         if (b.type === 'compare') {
           // "Önce" hâli soluk bir perdeyle örtülür; perde vuruşla birlikte soldan sağa silinir ve "sonra" hâli ortaya çıkar.
           curtain(b, img);
@@ -1554,7 +1652,9 @@ export function promo(spec) {
         const ar = tex.image.width / tex.image.height;
         logo = new THREE.Mesh(new THREE.PlaneGeometry(ar, 1), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
         logo.renderOrder = 1001; logo.userData.lint = { kind: 'logo' }; // vithree lint
-        overlay.add(logo, null);
+        logo.userData.adLogo = true; overlay.add(logo, null);
+        // Köşedeki logonun yeri de yazı gibi boş tutulur: süs şekilleri üstüne gelmez.
+        const h = aspect > 1.25 ? 0.16 : 0.13, m = 0.07; for (const b of blocks.slice(1)) if (b.type !== 'logo') (b.rects ??= []).push([-aspect + m, -aspect + m + h * ar, 1 - m - h, 1 - m]);
       }
 
       // Etiketin hedefi: ürünün üzerindeki nokta (telefonda ekranın [u, v] yeri) o anki duruşuyla ekrana izdüşürülür → [x, y, kenar x].
@@ -1576,9 +1676,9 @@ export function promo(spec) {
           // Öğenin penceresi: kendi t0/t1'i yoksa bloğunki. Son bloğun sonuna kadar süren öğe kapanışta ekranda kalır.
           const t0 = it.t0 ?? it.b.t0, t1 = it.t1 ?? it.b.t1, l = time - t0 - it.delay, left = t1 - time, hold = it.b === blocks.at(-1) && t1 >= it.b.t1;
           const on = time >= t0 && time < t1 + (hold ? 9 : it.b.swipeOut ? SWIPE : 0);
-          it.obj.visible = on && l > -0.02;
-          if (!it.obj.visible) continue;
-          const out = hold || it.b.swipeOut ? 1 : smoothstep(0, it.fade ?? 0.28, left);
+          it.obj.visible = on && l > -0.05;
+          if (!it.obj.visible) { if (it.caret) it.caret.visible = false; continue; }
+          const out = hold || it.b.swipeOut ? 1 : smoothstep(0, it.fade ?? (DV ? 0.16 : 0.24), left);
           if ((it.b.swipeIn || it.b.swipeOut) && it.x != null) it.obj.position.x = it.x + swipeX(it.b, time);
           if (it.kind === 'callout') {
             // Hedef: ürünün üzerindeki nokta (telefonda ekranın [u, v] yeri) o anki duruşuyla ekrana izdüşürülür.
@@ -1598,9 +1698,12 @@ export function promo(spec) {
             label.position.set(lx, ly, 0); label.scale.setScalar(Math.max(1e-4, 0.6 + 0.4 * s3)); label.material.opacity = clamp(s3 * 1.6) * out; label.visible = l > 0.22;
             continue;
           }
+          if (it.kind === 'logo') { it.motion.update(l, out); it.obj.scale.multiplyScalar(it.s); continue; }
+          if (it.master?.caret) it.master.caret.visible = it === it.master ? false : it.master.caret.visible;
+          if (it.enter && animateEnter(it, l, out, { fps, beat, frame, dur: t1 - t0, shift: (it.b.swipeIn || it.b.swipeOut) && it.x != null ? swipeX(it.b, time) : 0 })) continue;
           if (it.kind === 'letters') {
             for (const m of it.obj.children) {
-              const s = it.b.swipeIn && it.b.type === 'slide' ? 1 : spring({ frame: (l - m.userData.i * 0.028) * fps, fps, stiffness: 190, damping: 13 });
+              const s = it.b.swipeIn && it.b.type === 'slide' ? 1 : spring({ frame: (l + 0.05 - m.userData.i * 0.028) * fps, fps, stiffness: 190, damping: 13 });
               m.position.y = (1 - s) * -0.16;
               m.scale.setScalar(0.55 + 0.45 * s);
               m.material.opacity = clamp(s * 1.6) * out;
@@ -1613,12 +1716,17 @@ export function promo(spec) {
               m.position.y = (1 - s) * -0.07; m.material.opacity = clamp(x / 0.18) * out;
             }
             it.obj.position.y = it.y + (1 - out) * 0.05;
+          } else if (it.kind === 'was') {
+            const s = Easing.outCubic(clamp(l / 0.3)), [t, line] = it.obj.children, k = Easing.outCubic(clamp((l - 0.45) / 0.25));
+            t.material.opacity = s * 0.75 * out; line.visible = k > 0; line.material.opacity = out; line.scale.x = Math.max(1e-4, k); it.obj.position.y = it.y - (1 - s) * 0.05;
           } else if (it.kind === 'count') {
             // Geri sayım rakamı: büyükten yerine oturur, vuruşla hafifçe atar.
             const s = spring({ frame: l * fps, fps, stiffness: 230, damping: 15 });
-            it.obj.scale.setScalar(it.s * (1.55 - 0.55 * s) * (1 + 0.03 * beatPulse((time * bpm) / 60, 5)));
+            const more = clamp((1.86 * aspect) / Math.max(0.1, (it.obj.children[0].userData.width ?? it.obj.userData.width ?? 1) * it.s) - 1, 0, 0.55); // geniş bir sözcük ilk anda kadrajdan taşmaz
+            it.obj.scale.setScalar(it.s * (1 + more * (1 - s)) * (1 + 0.03 * beatPulse((time * bpm) / 60, 5)));
             it.obj.children[0].material.opacity = clamp(s * 2.2) * out;
           } else if (it.kind === 'shade') {
+            if (it.near) { const i = blocks.indexOf(it.b); it.obj.material.opacity = (blocks[i - 1]?.near === it.near ? 1 : smoothstep(0, 0.4, time - t0)) * (blocks[i + 1]?.near === it.near ? 1 : out); continue; } // art arda iki yakın planda perde yerinde kalır
             it.obj.material.opacity = it.cut ? 1 : smoothstep(0, 0.4, time - t0) * out; // cut: makro kesmeyle girip çıkar, perde de öyle
           } else if (it.kind === 'bar') {
             const s = spring({ frame: l * fps, fps, stiffness: 150, damping: 18 });
@@ -1672,10 +1780,11 @@ export function promo(spec) {
         }
         if (logo) {
           const h = aspect > 1.25 ? 0.16 : 0.13, m = 0.07, show = spring({ frame: (time - blocks[0].t1) * fps, fps, stiffness: 140, damping: 16 });
-          logo.visible = time >= blocks[0].t1 && b.type !== 'logo'; // logo jeneriğinde logo zaten ortada
+          logo.visible = time >= blocks[0].t1 && b.type !== 'logo' && !b.big; // logo jeneriğinde logo zaten ortada
           logo.scale.setScalar(h * (0.6 + 0.4 * show));
           logo.material.opacity = clamp(show * 1.5);
           logo.position.set(-aspect + m + (h * logo.geometry.parameters.width) / 2, 1 - m - h / 2, 0);
+          bgMat.uniforms.uKeep.value.set(logo.position.x, logo.position.y, (h * logo.geometry.parameters.width) / 2, h / 2); bgMat.uniforms.uKeepOn.value = logo.visible ? clamp(show) : 0;
         }
       };
       // Aygıtın çevresi (klasik): altında ya da ardında yumuşak gölge, arkasında ekranın renginde bir ışıma, klavyeye düşen ekran ışığı.
@@ -1699,7 +1808,7 @@ export function promo(spec) {
       const stageFilm = () => {
         const R = product?.real ?? { height: Math.max(...gadgets.map((d) => d.height)), width: Math.max(...gadgets.map((d) => d.width)) * (gadgets.length > 1 ? 1.5 : 1), depth: Math.max(...gadgets.map((d) => d.depth)) }, H = R.height, big = Math.max(H, R.width), tanH = Math.tan(THREE.MathUtils.degToRad(FOV / 2)), RAD = Math.PI / 180, dark = ST.rig !== 'bright', tall = aspect < 0.9;
         const stage = new Stage({ renderer, width, height, bloom: { strength: 0.2, radius: 0.7, threshold: 1.0 } });
-        const lens = lensBlur(stage, { taps: Q.name === 'draft' ? 32 : 96 }), grade = filmGrade(stage, { rolloff: dark ? [0.8, 2.1] : [1.1, 2.6], ...ST.grade }), hard = ST.rig === 'strips', exposure = (ST.grade.exposure ?? 1) * (hard ? 0.74 : dark ? 1 : 0.8), BL = hard ? 0.3 : dark ? 1 : 0.15; // aydınlık düzende parlama (bloom) beyaz ürünü fona eritir // aydınlık düzende açık renkli ürün yanmasın
+        const lens = lensBlur(stage, { taps: Q.name === 'draft' ? 32 : 96 }), grade = filmGrade(stage, { tone: ['perfume', 'flacon'].includes(prod.kind) ? 'film' : 'true', vignette: 0.55, rolloff: dark ? [0.8, 2.1] : [1.1, 2.6], ...ST.grade }), hard = ST.rig === 'strips', exposure = (ST.grade.exposure ?? 1) * (hard ? 0.74 : dark ? 1 : 0.8), BL = hard ? 0.3 : dark ? 1 : 0.15; // aydınlık düzende parlama (bloom) beyaz ürünü fona eritir // aydınlık düzende açık renkli ürün yanmasın
         const glowPower = (ST.glow.power ?? 1) * (hard ? 0.5 : dark ? 0.62 : 0.12), glowSize = [tall ? 5.6 : 8.5, tall ? 3.4 : 4.6];
         const studio = createLightStage({
           renderer, width, height, scene, rig: dark ? ST.rig : HIGH_KEY, quality: Q, floor: { kind: ST.floor, puddle: 0.46, ...(dark ? {} : ST.floor === 'seamless' ? { color: back[1], reflect: 1, rough: 0.5, f0: 0.04, fade: [big * 4, big * 16] } : { color: back[1], reflect: 0.5 }) },
@@ -1719,9 +1828,9 @@ export function promo(spec) {
           if (b.type === 'reveal') return { ...base, az: [-26, -12], el: [2.5, 3], size: [size * 0.9, size], env: [70, 8], exp: [0.03, 1], glow: [0, 1], strip: [112, 8, 3.2] };
           if (b.type === 'hero') return { ...base, az: [-12, 2], el: [3, 3.4], size: [size * 0.97, size], env: [8, -10] };
           if (b.type === 'cta') return { ...base, az: [8, -5], el: [3.5, 3], size: [size, size * 1.03], env: [-14, 6] };
-          if (b.type === 'feature' || b.type === 'stat') { const s = turn++ % 2 ? -1 : 1; return { ...base, az: [18 * s, 8 * s], el: [4, 3.2], size: [size, size * 1.03], env: [-20 * s, 0] }; }
+          if (b.type === 'feature' || b.type === 'stat' || b.type === 'price') { const s = turn++ % 2 ? -1 : 1; return { ...base, az: [18 * s, 8 * s], el: [4, 3.2], size: [size, size * 1.03], env: [-20 * s, 0] }; }
           // Yalnızca yazı: ürün iyice bulanık ve kısık, yazının ardında ışık lekeleri olarak kalır.
-          if (b.type === 'text' || b.type === 'quote') return { ...base, az: [-8, 8], el: [3, 3], size: [size, size], near: [0.3, 0.3], range: H * 0.3, blur: 26, exp: [0.42, 0.42], whole: false };
+          if (b.type === 'text' || b.type === 'quote' || b.type === 'logo') return { ...base, az: [-8, 8], el: [3, 3], size: [size, size], near: [0.3, 0.3], range: H * 0.3, blur: 26, exp: [0.42, 0.42], whole: false };
           if (b.type === 'detail') {
             // Makro: kadraj ürünün bir yerini doldurur; odak "from" yerinden (yoksa öndeki boşluktan) oraya kayar, şerit ışık üstünden geçer.
             const part = R.parts[b.part], from = b.from ? R.parts[b.from] : null, c = V(part.at), s = turn++ % 2 ? -1 : 1;
@@ -1732,12 +1841,14 @@ export function promo(spec) {
             const c = V(R.spray.at);
             return { ...base, c, h: 0.1, az: [-70, -60], el: [3, 2], size: [P.size * 0.94, P.size], f0: c, f1: c, range: 0.09, blur: 4, env: [-30, 6], exp: dark ? [0.78, 0.78] : [1, 1], glow: [1.25, 1.25], bloom: 0.08, whole: false, spray: true };
           }
+          // Dökme: bardağın tamamı, üstünde akan sütuna yer; kamera hafifçe yukarıdan iner.
+          if (b.type === 'pour') return { ...base, h: R.mouth ?? H, c: V([0, (R.mouth ?? H) / 2, 0]), az: [16, -4], el: [9, 4], size: [P.size * 0.95, P.size], env: [-18, 8], range: H * 1.1, whole: false };
           // Damla: zemin hizasında, kamera tacın çevresinde döner; ürün arkada bulanık kalır.
           const c = SP.clone().setY(0.008);
           return { ...base, c, h: 0.046, az: [30, -4], el: [7, 5], size: [P.size * 0.9, P.size], f0: c, f1: c, range: 0.07, blur: 12, env: [-36, -4], whole: false, splash: true };
         });
         const poseOf = (S, time) => {
-          const u = clamp((time - S.b.t0) / (S.b.t1 - S.b.t0)), k = 1 - (1 - u) ** 1.5, rk = S.rack ? io((u - 0.1) / 0.5) : k, L = (p, q = k) => lerp(p[0], p[1], q);
+          const u = clamp((time - S.b.t0) / (S.b.t1 - S.b.t0)), k = 1 - (1 - u) ** 1.5, rk = S.rack ? io((u - 0.06) / 0.3) : k, L = (p, q = k) => lerp(p[0], p[1], q);
           const az = L(S.az), own = !S.splash && !S.spray;
           return { c: own ? turned(S.c, az) : S.c, f: own ? turned(S.f0.clone().lerp(S.f1, rk), az) : S.f0.clone().lerp(S.f1, rk), near: L(S.near, rk), h: S.h, size: L(S.size), sx: S.sx, sy: S.sy, az: L(S.az), el: L(S.el), env: L(S.env), range: S.range, blur: S.blur, exp: L(S.exp, smoothstep(0.05, 0.8, u)), glow: L(S.glow, smoothstep(0.15, 0.9, u)), bloom: S.bloom };
         };
@@ -1795,11 +1906,19 @@ export function promo(spec) {
           for (let n = -3; n <= 3; n++) sum += lin(l + n / fps);
           return sum / 7;
         };
+        // Dökme: sütun `hit` anında dibe değer, düzey sahne boyunca yükselir, akış kesilince köpük söner. Önceki sahnelerde bardak boştur
+        // (buzları ve süsüyle bekler), sonrakilerde doludur. Yalnızca zamanın işlevi.
+        const PB = blocks.find((b) => b.type === 'pour'), pourAt = (time) => {
+          const l = time - PB.t0, D = PB.t1 - PB.t0, h = PB.hit, end = Math.max(h + 1.4, D - 1.0), fall = 0.24, up = clamp((l - h) / (end - h)), level = up * (1.32 - 0.32 * up), over = l - end - fall;
+          if (over > 2.6) return null;
+          return { level: clamp(level), head: l < h ? 0.17 * (1 - clamp((l - h + fall) / fall) ** 2) : 0, tail: 0.17 * (1 - clamp((l - end) / fall) ** 2), flow: l < h - fall ? 0 : 1, foam: smoothstep(0, 0.35, up) * (1 - Easing.outCubic(clamp(over / 2.6))) * 0.98 };
+        };
         const motes = ST.dust ? createMotes({ count: Math.round(420 * Q.detail), seed: 5, bounds: [[-3 * big, 0, -2.4 * big], [3 * big, 3 * H, 3 * big]], beam: { from: [-5 * big, 5 * H, 4 * big], to: [0.4 * big, 0.2 * H, -0.4 * big], radius: big }, height, color: '#ffe9cf' }) : null;
         if (motes) { scene.add(motes); studio.exclude(motes); }
         if (DV) scene.add(director.rig);
         const caustic = R.liquid && HEX.test(R.liquid) ? { at: [0.002, R.depth / 2 + 0.016], radius: big * 0.3, power: 0.03, color: R.liquid } : null;
         // Etiketin hedefi: ürünün adlandırılmış bir yeri ya da ön yüzünde [x, y].
+        live.spot = (name) => { const P = R.parts[name], q = pivot.localToWorld(new THREE.Vector3(P.at[0], P.at[1], P.at[2] ?? 0)).project(camera); return [q.x * aspect, q.y, 0.24]; };
         const spot = (it) => {
           const at = it.b.at, P = typeof at === 'string' ? R.parts[at] : null, p = P ? (P.pin != null ? [P.at[0] + it.side * P.pin, P.at[1], 0] : P.at) : [(at[0] - 0.5) * R.width, (1 - at[1]) * R.height, R.depth / 2];
           const q = pivot.localToWorld(new THREE.Vector3(p[0], p[1], p[2])).project(camera), e = new THREE.Vector3(it.side * (R.width / 2 + big * 0.03), p[1], 0).project(camera);
@@ -1822,19 +1941,21 @@ export function promo(spec) {
           aimAt(camera, p);
           }
           const focus = camera.position.distanceTo(p.f) * p.near;
-          lens.set(camera, { focus, range: p.range, max: p.blur * ST.dof });
+          lens.set(camera, { focus, range: p.range, max: live.flat ? 0 : p.blur * ST.dof });
           if (strip) {
             const on = S.strip ? Math.sin(Math.PI * clamp((u - 0.03) / 0.94)) : 0;
             if (S.strip) { const a = lerp(S.strip[0], S.strip[1], io((u - 0.05) / 0.85)) * RAD, r = 0.3 * (H / 0.11); strip.position.set(Math.sin(a) * r, S.c.y + 0.1 * H, Math.cos(a) * r); strip.lookAt(0, S.c.y, 0); }
-            strip.intensity = S.strip ? S.strip[2] * on : 0;
+            strip.intensity = S.strip ? S.strip[2] * on * (PB && (pourAt(time)?.level ?? 1) < 0.5 ? 0.12 : 1) : 0; // boş bardağın düz dibi şeridi ayna gibi yansıtır
           }
           const tau = S.splash ? tauAt(b, local) : -1;
           if (splash) { splash.group.visible = !!S.splash; if (S.splash) splash.update(tau); }
           if (mist) { const t = S.spray ? local - b.hit : -1; mist.update(t, { gain: dark ? 0.8 * p.exp : 1 }); product?.press?.(S.spray ? smoothstep(-0.1, 0, t) * (1 - smoothstep(0.5, 0.75, t)) : 0); }
+          if (PB) product.pour?.(pourAt(time));
           product?.update?.(time);
           motes?.update(time, camera, { focus, range: p.range * 1.5, bokeh: p.blur * ST.dof, gain: 0.7 * p.exp });
           studio.update(camera, { time, envRotation: p.env, glow: { at: [180 + p.az, 1.8], size: glowSize, power: glowPower * p.glow }, ripples: S.splash && tau > 0 && tau < 0.19 ? [splash.ripple(tau, 1.1)] : [], ...(caustic ? { caustic } : {}) });
           grade.set({ exposure: exposure * p.exp });
+          for (const it of items) if (it.kind === 'shade') it.obj.material.color.copy(grade.toned(back[0], exposure * p.exp)); // perde, fonun o karedeki rengindedir
           stage.fx.bloom = p.bloom * BL;
           animate(time, frame, b, DV ? spotOnPivot : spot);
         };
@@ -1846,8 +1967,8 @@ export function promo(spec) {
             const f = ctx.frame;
             let cut = 1;
             for (const c of cuts) cut *= 0.3 + 0.7 * smoothstep(0, 3, Math.abs(f - c + 0.5));
-            stage.fx.aberration = DV ? 0 : 0.0005; stage.fx.vignette = 0.55; stage.fx.grain = 0.012; stage.fx.flash = 0;
-            stage.fx.fade = Math.min(1, f / (fps * 0.4)) * clamp((durationInFrames - 1 - f) / (fps * 0.5)) * cut;
+            stage.fx.aberration = 0; stage.fx.vignette = 0; /* vinyet film rengindedir: köşedeki yazı kararmasın */ stage.fx.grain = 0.012; stage.fx.flash = 0;
+            stage.fx.fade = Math.min(1, f / (fps * 0.4)) * cut; // sonda kararma yok: son kare, kapanışın tam hâlidir (döngü ve küçük resim için)
             stage.render(ctx);
           },
         };
@@ -1967,7 +2088,7 @@ export function promo(spec) {
           stage.fx.aberration = 0; // ekran görüntüsündeki ince yazıda renk saçağı olmasın
           stage.fx.vignette = 0.1;
           stage.fx.grain = DV ? 0 : 0.004;
-          stage.fx.fade = Math.min(1, ctx.frame / (fps * 0.25)) * clamp((durationInFrames - 1 - ctx.frame) / (fps * 0.35));
+          stage.fx.fade = Math.min(1, ctx.frame / (fps * 0.25)); // son kare kapanışın tam hâlidir
           stage.render(ctx);
         },
       };

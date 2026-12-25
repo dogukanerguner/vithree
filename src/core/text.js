@@ -50,6 +50,15 @@ function drawText(str, { font, letterSpacing = 0, stable = true }) {
   return { tex, px, w, pad, canvas };
 }
 
+let inkRuler = null;
+/** Yazının gerçek harf sınırları: taban çizgisinin üstünde ve altında kalan mürekkep, `size` biriminde → [yukarı, aşağı]. */
+export function inkOf(str, font, size = 1) {
+  inkRuler ??= context2d(document.createElement('canvas'), true);
+  inkRuler.font = font;
+  const m = inkRuler.measureText(str), k = size / fontPx(font);
+  return [m.actualBoundingBoxAscent * k, m.actualBoundingBoxDescent * k];
+}
+
 /** Süslerin yazının çevresinde istediği pay (em). */
 const lookPad = ({ stroke, shadow, backdrop }) => Math.max(0.25, (stroke?.width ?? 0) / 2 + 0.05, shadow ? shadow.blur * 1.5 + Math.max(Math.abs(shadow.x), Math.abs(shadow.y)) + (stroke?.width ?? 0) / 2 : 0, backdrop ? backdrop.padding + 0.05 : 0);
 
@@ -110,6 +119,8 @@ export function textPlane(str, { font = '900 160px Inter', size = 1, color = '#f
   mesh.userData.width = width;
   mesh.userData.em = size;
   mesh.userData.pad = pad * k;
+  mesh.userData.adText = str;
+  if (str) mesh.userData.ink = inkOf(str, font, size); // [tabandan yukarı, tabandan aşağı]: harflerin gerçek sınırı
   // Denetim (vithree lint) için: ne yazdığı ve yalnız harflerin maskesi. Çizimi etkilemez.
   if (!under) {
     mesh.userData.text = str;
@@ -164,6 +175,8 @@ export function textLetters(str, opts = {}) {
   group.userData.width = total;
   group.userData.count = i;
   group.userData.text = str;
+  group.userData.em = size;
+  group.userData.ink = inkOf(str, font, size);
   return group;
 }
 

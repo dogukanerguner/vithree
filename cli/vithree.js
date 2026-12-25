@@ -230,6 +230,8 @@ function lengthNotes(info) {
   const out = [], secs = info.frames / info.fps, mm = (t) => `${Math.floor(t / 60)}:${String(Math.round(t % 60)).padStart(2, '0')}`, at = (st) => (info.scenes > 1 ? `scene ${st.scene}, step ${st.index}` : `step ${st.index}`);
   const long = (info.steps ?? []).filter((st) => st.talk && (st.talk.chars > 120 || st.talk.seconds > 12));
   for (const st of long.slice(0, 5)) out.push(`${at(st)}: one line of ${st.talk.chars} characters takes ${st.talk.seconds.toFixed(0)} s without a cut. Split it into steps of one sentence, each with its own shot.`);
+  const held = (info.steps ?? []).filter((st) => st.held);
+  if (held.length) out.push(`${held.slice(0, 6).map(at).join(', ')}${held.length > 6 ? ' and more' : ''}: the title keeps the step on screen for ${held[0].held} s, longer than its actions. Write "for" on the step to choose its length.`);
   if (long.length > 5) out.push(`${long.length - 5} more lines are longer than 120 characters.`);
   if (info.steps && secs > 180) out.push(`The film is ${mm(secs)} long. A cartoon for social media is 0:15 to 1:30; check that no line or "for" is longer than you meant.`);
   return out;
@@ -275,6 +277,8 @@ async function main() {
       return page.evaluate(async (id) => {
         const c = (await (await import('/src/registry.js')).loadComposition(id)).comp;
         const out = { id: c.id, width: c.width, height: c.height, fps: c.fps, frames: c.durationInFrames, bpm: c.bpm ?? null, steps: c.screenplay?.steps ?? null, scenes: c.screenplay?.scenes.length ?? 0, voices: c.screenplay?.voices ?? null };
+        // Başlık adımı uzatıyor mu (vithree info söyler)? 2.6 sn, "for" yazılmamış başlığın süresidir (film.js).
+        for (const C of c.screenplay?.scenes ?? []) for (const T of C.titles ?? []) { const st = out.steps?.find((s) => Math.abs(s.t - T.t) < 1e-3 && s.t1 - s.t > 0); if (st && T.dur === 2.6 && Math.abs(st.t1 - st.t - 2.6) < 0.05 && /", |; |· /.test(st.label)) st.held = 2.6; }
         if (c.promo) {
           // Reklam: her sahnenin türü, zamanı, etkin olduğu kareler ve ekrandaki ana yazısı. Son sahne kapanışa kadar ekranda kalır.
           const one = (v) => [].concat(v ?? []).filter((x) => x != null && x !== '').join(' / ');
@@ -420,11 +424,19 @@ const near = nearest(cmd, Object.keys(HELP));
     if (cmd === 'sheet') {
       // Kontak sayfası: filmin tamamı tek görselde, her hücrede zamanı ve adımı. Yalnız gereken kareler çizilir (bkz. render-entry.js → sheet).
       const every = Math.max(0.05, parseFloat(opt.every ?? 1) || 1), cols = Math.max(1, parseInt(opt.cols ?? 6, 10) || 6), width = Math.max(64, parseInt(opt.width ?? 480, 10) || 480);
-      const out = resolve(project, opt.out ?? `out/${compId}-sheet.png`), { page } = await openPage({ width });
-      const r = await page.evaluate((o) => window.__vithree.sheet(o), { every, cols, labels: !('no-labels' in opt) });
-      mkdirSync(dirname(out), { recursive: true });
-      writeFileSync(out, Buffer.from(r.png.split(',')[1], 'base64'));
-      console.log(`✔ ${out}  (${r.count} frame${r.count === 1 ? '' : 's'}, one every ${every} s, ${cols} per row${r.width < width - 1 && opt.width ? `; cells are ${r.width} px wide` : ''})`);
+      const ids = pos.slice(1); let broken = false;
+      if (opt.out && ids.length > 1 && !String(opt.out).includes('%s')) { console.error('✖ sheet: for more than one film "--out" needs %s for the name of the film, like --out "out/%s-sheet.png"'); process.exitCode = 1; return; }
+      for (const id of ids) {
+        try {
+          const out = resolve(project, String(opt.out ?? 'out/%s-sheet.png').replace('%s', id)), { page } = await openPage({ id, width });
+          const r = await page.evaluate((o) => window.__vithree.sheet(o), { every, cols, labels: !('no-labels' in opt) });
+          await page.close();
+          mkdirSync(dirname(out), { recursive: true });
+          writeFileSync(out, Buffer.from(r.png.split(',')[1], 'base64'));
+          console.log(`✔ ${out}  (${r.count} frame${r.count === 1 ? '' : 's'}, one every ${every} s, ${cols} per row${r.width < width - 1 && opt.width ? `; cells are ${r.width} px wide` : ''})`);
+        } catch (e) { if (ids.length === 1) throw e; broken = true; console.error(`✖ ${e.message.includes(id) ? '' : `${id}: `}${e.message}`); }
+      }
+      if (broken) process.exitCode = 1;
       return;
     }
 
@@ -437,12 +449,14 @@ const near = nearest(cmd, Object.keys(HELP));
         let began = Date.now(), told = began;
         try {
           const { page } = await openPage({ id, brief: true }); began = Date.now();
-          const res = await lintPage(page, { every: opt.every ? Math.max(0.1, parseFloat(opt.every)) : null, onProgress: (n, of) => {
+          const res = await lintPage(page, { every: opt.every ? Math.max(0.1, parseFloat(opt.every)) : null, motion: !!opt.motion, onStrip: (i, png) => { // --motion: her bulgunun art arda 12 karesi
+            const out = resolve(project, `out/${id}-motion/${String(i.frame).padStart(4, '0')}-${i.code}.png`); mkdirSync(dirname(out), { recursive: true }); writeFileSync(out, Buffer.from(png.split(',')[1], 'base64')); return out;
+          }, onProgress: (n, of) => {
             if (tty) process.stdout.write(`\r  ${id}: ${n}/${of} frames `);
             else if (Date.now() - told > 10000) { told = Date.now(); console.error(`  ${id}: ${n}/${of} frames, about ${Math.ceil(((told - began) / n) * (of - n) / 1000)} s left`); } // uçbirim değilse: 10 saniyede bir satır
           } });
           await page.close();
-          if (opt.samples) for (const s of res.samples) delete s.sig; else delete res.samples; // --samples: her karenin bütün ölçümleri de yazılır
+          if (opt.samples) for (const s of res.samples) delete s.sig; else { delete res.samples; delete res.flicker; } // --samples: her karenin bütün ölçümleri de yazılır
           done.push(res);
           if (!opt.json) console.log(`${tty ? '\r\x1b[K' : ''}${report(res)}`);
         } catch (e) { broken = true; const message = e.message; done.push({ id, error: message }); if (!opt.json) console.error(`✖ ${message.includes(id) ? '' : `${id}: `}${message}`); }
@@ -561,6 +575,10 @@ const near = nearest(cmd, Object.keys(HELP));
         n += before;
         if (n % 10 && n !== total) return;
         const el = (Date.now() - t0) / 1000;
+        if (!process.stdout.isTTY) { // günlük dosyası, boru, ajan: satır başı yazılmaz; aşama başına tek satır, bittiğinde
+          if (n === total) console.log(`  ${total}/${total} frames · ${(n / el).toFixed(1)} fps`);
+          return;
+        }
         const bar = '█'.repeat(Math.round((n / total) * 30)).padEnd(30, '░');
         process.stdout.write(`\r  ${bar} ${n}/${total} frames · ${(n / el).toFixed(1)} fps `);
       };
