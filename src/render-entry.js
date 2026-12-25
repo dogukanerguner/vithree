@@ -63,9 +63,11 @@ window.__vithree = {
     reader ??= createReader(inst.renderer, inst.width, inst.height);
     let cpu = 0, gpu = 0;
     for (const f of frames) {
-      await inst.prepareFrame(f); inst.renderFrame(f);                    // ilk çizim gölgelendirici derleyebilir: ikincisi ölçülür
+      const g = f + 1 < comp.durationInFrames ? f + 1 : f - 1;
+      await inst.prepareFrame(f); inst.renderFrame(f);                    // ilk çizim gölgelendirici derleyebilir: komşu kare ölçülür
       await reader.finish(reader.start());
-      const t0 = performance.now(); inst.renderFrame(f); const t1 = performance.now(), shot = reader.start(); await reader.finish(shot);
+      if (g >= 0) await inst.prepareFrame(g);
+      const t0 = performance.now(); inst.renderFrame(Math.max(0, g)); const t1 = performance.now(), shot = reader.start(); await reader.finish(shot);
       cpu += t1 - t0; gpu += performance.now() - t1;
     }
     return { format: reader.format, cpu: cpu / frames.length, gpu: gpu / frames.length };
