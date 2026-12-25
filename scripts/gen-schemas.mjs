@@ -24,7 +24,16 @@ const WAVES = ['sine', 'triangle', 'square', 'sawtooth'];
 const SETS = ['meadow', 'night', 'studio', 'starry-night', 'great-wave', 'composition', 'gold-leaf', 'water-lilies', 'world', 'beach', 'forest', 'lake'];
 const SUBTITLE_POSITIONS = ['bottom', 'top', 'middle'];
 const LOOKS = ['starry-night', 'great-wave', 'composition', 'gold-leaf', 'water-lilies'];
-const KINDS = ['robot', 'critter', 'blob', 'kid', 'bird', 'creature', 'dog', 'cat', 'animal', 'model', 'ball', 'gift', 'balloon', 'umbrella', 'sign', 'apple', 'carrot', 'bone', 'fish', 'cake', 'cup'];
+const CUTOUT_FACES = ['right', 'left', 'front'];
+const KINDS = ['robot', 'critter', 'blob', 'kid', 'bird', 'creature', 'person', 'dog', 'cat', 'animal', 'model', 'cutout', 'ball', 'gift', 'balloon', 'umbrella', 'sign', 'apple', 'carrot', 'bone', 'fish', 'cake', 'cup'];
+// İnsan (kind: person): src/kit/person.js
+const PERSON = {
+  age: ['child', 'teen', 'adult', 'elder'], build: ['slim', 'average', 'sturdy', 'heavy'],
+  hair: ['bald', 'buzz', 'short', 'crop', 'spiky', 'bob', 'long', 'wavy', 'ponytail', 'bun', 'braids', 'braid', 'curly', 'afro'],
+  top: ['tshirt', 'shirt', 'sweater', 'turtleneck', 'hoodie'], coat: ['coat', 'parka', 'puffer'], bottom: ['trousers', 'jeans', 'shorts', 'leggings', 'skirt'],
+  dress: ['short', 'knee', 'long'], shoes: ['sneakers', 'boots', 'shoes', 'slippers'], fabric: ['cotton', 'knit', 'denim', 'wool', 'puffer', 'leather', 'fleece'],
+  nose: ['normal', 'small', 'big', 'long'], lips: ['normal', 'thin', 'full'], brows: ['normal', 'thin', 'thick', 'none'],
+};
 const SPECIES = ['fox', 'bunny', 'pig', 'sheep', 'bear', 'cow', 'mouse', 'deer'];
 const MODELS = ['robot', 'fox'];
 const TYPEFACES = ['inter', 'bebas', 'anton', 'archivo', 'dm-serif', 'abril', 'righteous', 'fredoka', 'baloo', 'grotesk', 'syne', 'unbounded', 'bungee', 'pacifico', 'lilita', 'rubik', 'oswald', 'caveat', 'pixel', 'slab', 'playfair', 'fraunces', 'cinzel', 'cormorant', 'zen'];
@@ -275,11 +284,19 @@ const voice = {
   additionalProperties: false,
 };
 
+/** İnsanın bir giysisi: biçim adı, renk ya da nesne. */
+const garment = (styles, text, extra = {}) => ({
+  description: `kind: person — ${text} A style, a "#colour" for the default style, "none", or an object.`,
+  anyOf: [{ enum: [...styles, 'none'] }, { type: 'string', pattern: '^(#|rgb|hsl)' }, { type: 'boolean' }, {
+    type: 'object', additionalProperties: false,
+    properties: { style: { enum: styles }, color: color(), fabric: { enum: PERSON.fabric, description: 'Weave and shine; each style has its own.' }, pattern: { $ref: '#/$defs/pattern' }, stripes: { type: ['boolean', 'number'], description: 'Horizontal stripes: true, or how many.' }, color2: color('Colour of the stripes and of ribbed edges.'), ...extra },
+  }],
+});
 const member = {
   type: 'object',
   description: 'A cast member: a character or a prop.',
   properties: {
-    kind: { enum: KINDS, description: 'Characters: robot (default), critter, blob, kid, bird, creature (invented from `seed`), dog, cat, animal (see `species`), model (a rigged glTF). Props: ball, gift, balloon, umbrella, sign, and food that `eat` takes bites of: apple, carrot, bone, fish, cake, cup.' },
+    kind: { enum: KINDS, description: 'Characters: robot (default), critter, blob, kid, bird, creature (invented from `seed`), person (a stylised-realistic human: see `age`, `hair`, `face`, `top`, `coat`…), dog, cat, animal (see `species`), model (a rigged glTF), cutout (a flat picture or a transparent video). Props: ball, gift, balloon, umbrella, sign, and food that `eat` takes bites of: apple, carrot, bone, fish, cake, cup.' },
     at: { ...point, description: '[x, z] on the ground. The camera looks from +z; x is screen-right.' },
     facing: num('Starting direction in radians (0 faces the camera).'),
     mood: { enum: MOODS },
@@ -294,11 +311,31 @@ const member = {
     labelColor: color('Colour of the subtitle name tag.'),
     voice,
     headColor: color('Head colour.'),
-    skin: color('Skin colour of a kid (same as headColor).'),
+    skin: color('Skin colour of a kid (same as headColor) or a person.'),
     limbColor: color('Arms and legs (a kid\'s trousers).'),
     eye: color('Eye colour on a robot\'s screen face.'),
     ears: { enum: ['none', 'bolts', 'bunny', 'bear', 'human', 'cat', 'horns', 'round', 'floppy'], description: 'bolts and human are for two-legged kinds only.' },
-    hair: { enum: ['short', 'bob', 'long', 'spiky', 'bun', 'pigtails', 'none'], description: "Hair for ball-headed kinds; kids have 'short' by default." },
+    hair: {
+      description: "Hair for ball-headed kinds; kids have 'short' by default. A person takes the styles in the second list, or an object.",
+      anyOf: [{ enum: ['short', 'bob', 'long', 'spiky', 'bun', 'pigtails', 'none'] }, { enum: PERSON.hair }, {
+        type: 'object', description: 'kind: person.', additionalProperties: false,
+        properties: { style: { enum: PERSON.hair }, color: color(), length: { type: 'number', minimum: 0.4, maximum: 1.8, description: 'Length factor (1 is the default of the style).' }, bangs: bool('false: no fringe (braids and bob have one).'), side: { enum: [1, -1], description: 'Which side the parting is on.' }, tips: color('Colour towards the ends.'), tie: color('Colour of the hair tie.') },
+      }],
+    },
+    age: { enum: PERSON.age, description: 'kind: person — sets height, proportions and face (default adult).' },
+    sex: { enum: ['female', 'male'], description: 'kind: person — body and face shape (default female).' },
+    face: {
+      type: 'object', description: 'kind: person — the face. What you leave out comes from the seed.', additionalProperties: false,
+      properties: { eyes: color('Iris colour.'), nose: { enum: PERSON.nose }, lips: { description: 'A shape, or a "#colour" of the lips.', anyOf: [{ enum: PERSON.lips }, { type: 'string', pattern: '^(#|rgb|hsl)' }] }, brows: { enum: PERSON.brows }, browColor: color(), freckles: { type: ['boolean', 'number'], description: 'true, or 0 to 1.' }, beard: { type: ['boolean', 'number'], description: 'Stubble: true, or 0 to 1.' }, wrinkles: num('0 to 1 (an elder has 0.9).'), lashes: num('0 to 1.'), makeup: num('0 to 1: eye shadow.') },
+    },
+    top: garment(PERSON.top, 'what the upper body wears (default tshirt).'),
+    bottom: garment(PERSON.bottom, 'what the legs wear (default jeans).'),
+    dress: garment(PERSON.dress, 'a dress instead of top and bottom; the style is its length (default knee).', { sleeves: { enum: ['none', 'short', 'long'] } }),
+    coat: garment(PERSON.coat, 'worn over the rest.', { buttons: color('Colour of the buttons.'), fur: color('parka: colour of the fur collar.') }),
+    shoes: garment(PERSON.shoes, 'default sneakers.', { sole: color('Colour of the sole.') }),
+    gloves: { type: ['boolean', 'string'], description: 'kind: person — true, or the colour of knitted gloves.' },
+    tights: { type: ['boolean', 'string'], description: 'kind: person — tights under a dress or a skirt: true or a colour.' },
+    scarfColor: color('kind: person — colour of the scarf (default `accent`).'),
     hairColor: color(),
     hat: { enum: ['cap', 'party', 'beanie', 'crown', 'top'], description: 'A hat for any character kind; replaces the antenna, sprout or tuft.' },
     hatColor: color(),
@@ -308,7 +345,7 @@ const member = {
     body: { enum: ['capsule', 'box'], description: 'Two-legged kinds: torso shape.' },
     belly: bool('A light chest and belly patch.'),
     accessories: { type: 'array', items: { enum: ['glasses', 'scarf', 'bowtie', 'backpack', 'bow', 'headphones', 'collar'] }, description: 'Two-legged kinds: glasses, scarf, bowtie, backpack, bow, headphones. dog, cat and animal: collar, scarf, bowtie, glasses, bow.' },
-    build: { type: 'object', description: 'Advanced: proportions that override the kind\'s (and the seed\'s), e.g. { "legLen": 0.4, "bodyR": 0.3 }. Two-legged: bodyR, bodyH, legLen, armLen, headR, bodyScale, headScale, headBox. Four-legged: bodyR, bodyLen, legLen, legR, headR, earSize, tailLen, headScale.' },
+    build: { anyOf: [{ enum: PERSON.build }, { type: 'object' }], description: 'kind: person: slim, average, sturdy or heavy. Other kinds, advanced: proportions that override the kind\'s (and the seed\'s), e.g. { "legLen": 0.4, "bodyR": 0.3 }. Two-legged: bodyR, bodyH, legLen, armLen, headR, bodyScale, headScale, headBox. Four-legged: bodyR, bodyLen, legLen, legR, headR, earSize, tailLen, headScale.' },
     faceStyle: {
       type: 'object', description: 'Advanced: face details that override the seed\'s.',
       properties: { gap: num('Distance between the eyes (1 = default).'), size: num('Eye size (1 = default).'), shape: { enum: ['oval', 'round', 'tall', 'dot'] }, cheeks: bool(), lashes: bool(), freckles: bool(), brows: bool(), square: bool('Robots: square eyes.'), cheekColor: color() },
@@ -330,7 +367,21 @@ const member = {
     url: str('kind: model — your own glTF/GLB in public/, e.g. "/models/hero.glb". Clips named like idle, walk and run are found by themselves.'),
     clips: { type: 'object', description: 'kind: model — which animation clip plays for idle, walk, run and each action, e.g. { "idle": "Idle", "walk": "Walking", "wave": "Wave" }.', additionalProperties: { type: 'string' } },
     moods: { type: 'object', description: 'kind: model — which morph target shows each mood, e.g. { "sad": "Sad", "wow": "Surprised" }.', additionalProperties: { type: 'string' } },
-    height: num('kind: model — height in scene units.'),
+    height: num('kind: model, cutout, person — height in scene units (a cutout is 2 by default, an adult about 2.2, a child about 1.5).'),
+    image: str('kind: cutout — a PNG, WebP or SVG with a transparent background in films/assets/. With `grid` it is a sprite sheet.'),
+    video: str('kind: cutout — a WebM (VP9) with an alpha channel in films/assets/, instead of `image`. Every film frame shows its exact video frame; the clip loops.'),
+    grid: { type: 'array', items: { type: 'integer', minimum: 1 }, minItems: 2, maxItems: 2, description: 'kind: cutout — the sprite sheet in `image` as [columns, rows]. Empty cells at the end of a row are skipped.' },
+    frames: {
+      type: 'object', description: 'kind: cutout — pictures for standing, speaking (from a small to a wide-open mouth) and walking (one full stride). File names of equal size, or row numbers from 0 with `grid`.',
+      properties: Object.fromEntries(['idle', 'talk', 'walk'].map((k) => [k, { oneOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' }, minItems: 1 }, { type: 'integer', minimum: 0 }] }])),
+      additionalProperties: false,
+    },
+    faces: { enum: CUTOUT_FACES, description: 'kind: cutout — which way the drawing looks (default right). It is mirrored to look the other way; front is never mirrored.' },
+    fps: num('kind: cutout — speed of the idle frames (default 8), or the frame rate of the video (default 30).'),
+    speed: num('kind: cutout — playback speed of the video (default 1).'),
+    glow: num('kind: cutout — how much of its own colour shows whatever the light, 0 to 1 (default 0.22).'),
+    headAt: num('kind: cutout — where the face is, as a fraction of the height (default 0.84). Close shots and lint use it.'),
+    shadow: { type: ['boolean', 'number'], description: 'kind: cutout — false removes the shadows, a number scales the soft one under the feet.' },
     text: str('kind: sign — the text on the board; "\\n" starts a new line (three lines at most).'),
     ink: color('kind: sign — text colour (default white).'),
   },

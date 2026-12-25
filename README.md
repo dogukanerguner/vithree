@@ -315,6 +315,21 @@ Characters walk on the uneven ground, stand in the forest's light and fog, and t
 measured for each shot. In JavaScript, `film({ world: (ctx) => … })` takes a world of your own and `cast: { x: { actor } }` a
 character of your own. → [Realistic worlds](docs/screenplay.md#realistic-worlds), [the world contract](docs/api.md#worlds)
 
+### People made of code
+
+<p align="center"><img src="docs/media/snowflake.jpg" width="100%" alt="Snowflake: a girl in a knitted hat and her grandmother talking in a snowy forest, both made from code" /></p>
+
+`"kind": "person"` is a human with no model file behind it: body, face, hair and cloth are all computed. The style is a modern animated
+feature, not a photograph. They blink, lip-sync, look at each other and take every action of a screenplay, in the forest or in a cartoon set.
+
+```json
+"omar": { "kind": "person", "seed": "omar" },
+"ela":  { "kind": "person", "age": "child", "hair": { "style": "braids", "color": "#6b452a" }, "coat": "#b03a30", "hat": "beanie" }
+```
+
+`films/snowflake.json` is a thirty-second scene with two of them (`npm run render snowflake`).
+→ [People](docs/screenplay.md#people)
+
 ## First snow
 
 <p align="center"><img src="docs/media/first-snow.jpg" width="100%" alt="First Snow: late autumn at the forest edge, the first flakes on a fern and a rock, snow-laden spruces at dawn, a white valley with a freezing river" /></p>

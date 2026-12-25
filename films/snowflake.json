@@ -1,0 +1,58 @@
+{
+  "$schema": "../docs/screenplay.schema.json",
+  "set": {"preset": "forest", "seed": "moss", "time": "dawn", "season": "winter", "weather": "snow"},
+  "music": "gentle",
+  "dof": true,
+  "cast": {
+    "ela": {
+      "kind": "person",
+      "age": "child",
+      "sex": "female",
+      "at": [-5.6, -0.6],
+      "skin": "#e8b596",
+      "hair": {"style": "braids", "color": "#6b452a"},
+      "face": {"eyes": "#4f6a3c", "freckles": true},
+      "coat": {"style": "coat", "color": "#b03a30"},
+      "bottom": {"style": "leggings", "color": "#3b3a44"},
+      "shoes": "boots",
+      "hat": "beanie",
+      "hatColor": "#d9a441",
+      "accessories": ["scarf"],
+      "scarfColor": "#efe3cd",
+      "gloves": "#d9a441",
+      "voice": {"pitch": 330},
+      "facing": 1.3
+    },
+    "nana": {
+      "kind": "person",
+      "age": "elder",
+      "sex": "female",
+      "at": [1.1, 0],
+      "skin": "#dba27f",
+      "hair": {"style": "bun", "color": "#cfc9c2"},
+      "face": {"eyes": "#4a7590"},
+      "coat": {"style": "coat", "color": "#34546b"},
+      "bottom": {"style": "trousers", "color": "#3a3f4a"},
+      "shoes": "boots",
+      "accessories": ["glasses", "scarf"],
+      "scarfColor": "#7c4a63",
+      "voice": {"pitch": 220},
+      "facing": -0.9
+    }
+  },
+  "script": [
+    {"shot": {"type": "wide", "on": ["ela", "nana"], "zoom": 1.0}, "title": "SNOWFLAKE", "sub": "two people made of code", "ela": ["walk", {"to": [-1.0, 0.1], "for": 3.6, "then": "nana"}], "for": 3.6},
+    {"shot": "two:ela,nana", "ela": ["say", "Nana! It is snowing!"]},
+    {"shot": "medium:nana", "nana": ["say", "So it is, little one."]},
+    {"shot": "close:ela", "ela": ["say", "Is it true? No two are the same?"]},
+    {"shot": "close:nana", "nana": ["say", "No two. Not one. Not ever."]},
+    {"shot": "medium:ela", "ela": "think", "for": 1.8},
+    {"shot": "close:ela", "ela": ["mood", "sad"], "for": 0.6},
+    {"ela": ["say", "Then every one of them is alone."]},
+    {"shot": "close:nana", "nana": ["mood", "happy"], "for": 0.7},
+    {"nana": ["say", "Look how they land, Ela. Together."], "ela": ["mood", "happy"]},
+    {"shot": {"type": "two", "on": ["ela", "nana"], "zoom": 0.85}, "ela": ["walk", {"to": [0.52, 0.05], "then": "nana"}]},
+    {"ela": ["hug", "nana"], "for": 2.4},
+    {"shot": {"type": "wide", "on": ["ela", "nana"], "zoom": 1.35}, "ela": ["walk", {"to": [-1.7, -5.4], "for": 4.2}], "nana": ["walk", {"to": [-0.6, -5.2], "for": 4.2}], "for": 4.2}
+  ]
+}

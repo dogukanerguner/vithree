@@ -89,6 +89,18 @@ export function textContrast(px, mask, w, h, ring = Math.max(2, Math.round(h / 1
 
 // ───────────────────────── Sonda: sahneye bakan ölçümler ─────────────────────────
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion();
+const _ray = new THREE.Raycaster(), _hits = [];
+/**
+ * Kamerayla (eye) bir nokta (yüz) arasındaki ilk katı: kendi gövdesi (own) sayılmaz. Döner: ağ ya da null. meshes: sınanacak ağlar.
+ * back: noktadan kameraya da bakılır — yalnız o yönden görülen kapalı bir katı varsa kamera onun içinde ya da arkasındadır.
+ * Çekim yerleştirme (film.js → composeShot) ve denetim (blocker) aynı işlevi kullanır.
+ */
+export function faceHit(eye, point, meshes, own, back = false) {
+  const mine = (o) => { for (let p = o; p; p = p.parent) if (p === own) return true; return false; }, d = eye.distanceTo(point);
+  const first = (from, to, flat) => { _ray.set(from, _w2.copy(to).sub(from).normalize()); _ray.near = 0.02; _ray.far = d; _hits.length = 0; for (const h of _ray.intersectObjects(meshes, false, _hits)) if (!mine(h.object) && (flat || h.object.geometry.type !== 'PlaneGeometry')) return h.object; return null; };
+  return first(eye, point, true) ?? (back ? first(point, eye, false) : null);
+}
+const _w2 = new THREE.Vector3();
 const visibleNow = (o) => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; };
 
 /** inst: mount() sonucu. Döner: { frame(f) → ölçümler, exposure(f) → yalnız pozlama, timeline(), dispose() }. */
@@ -199,6 +211,12 @@ export function createProbe(inst) {
     if (!flats.has(k)) flats.set(k, new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.LinearSRGBColorSpace), side, fog: false, toneMapped: false }));
     return flats.get(k);
   };
+  /** Kesme figür (alphaTest'li doku): kodu yalnız çizimin dolu yerine yazar; saydam köşesi kimseyi örtmez. */
+  const holed = (r, one) => {
+    const k = `cut|${r}`;
+    if (!flats.has(k)) { const m = new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(r / 255, 0, 1, THREE.LinearSRGBColorSpace), side: THREE.DoubleSide, fog: false, toneMapped: false, alphaTest: 0.5, map: one.map }); m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', 'if ( texture2D( map, vMapUv ).a < 0.5 ) discard;'); }; m.customProgramCacheKey = () => 'vithree-lint-cut'; flats.set(k, m); }
+    const m = flats.get(k); m.map = one.map; return m;
+  };
   const LAYER = 30;
   /** Oyuncuları düz renk kodlarına boyar: kırmızı = sıra, yeşil = baş mı, mavi = 255. Döner: geri alma işlevi. */
   function encode(list) {
@@ -210,7 +228,7 @@ export function createProbe(inst) {
         for (let p = o; p && p !== root.parent; p = p.parent) if (p === head) { inHead = true; break; }
         const was = o.material, layers = o.layers.mask, one = Array.isArray(was) ? was[0] : was;
         if (one.transparent && one.opacity < 0.5) return;
-        o.material = flat((i + 1) * 12, inHead ? 255 : 0, 255, one.side);
+        o.material = one.alphaTest > 0 && one.map ? holed((i + 1) * 12, one) : flat((i + 1) * 12, inHead ? 255 : 0, 255, one.side);
         o.layers.enable(LAYER);
         undo.push(() => { o.material = was; o.layers.mask = layers; });
       });
@@ -293,14 +311,8 @@ export function createProbe(inst) {
   function blocker(scene, eye, a) {
     try {
       a.head.getWorldPosition(_w);
-      const ray = new THREE.Raycaster(eye, _w.clone().sub(eye).normalize(), 0.05, eye.distanceTo(_w));
       const list = []; scene.traverseVisible((o) => { if (o.isMesh && (o.geometry.index?.count ?? o.geometry.attributes.position?.count ?? 0) < 3e5) list.push(o); });
-      for (const h of ray.intersectObjects(list, false)) {
-        let mine = false; for (let p = h.object; p; p = p.parent) if (p === a.root) mine = true;
-        if (mine) continue;
-        for (let p = h.object; p && p !== scene; p = p.parent) if (p.name || p.userData.name) return p.name || p.userData.name;
-        return null;
-      }
+      for (let p = faceHit(eye, _w.clone(), list, a.root); p && p !== scene; p = p.parent) if (p.name || p.userData.name) return p.name || p.userData.name;
     } catch { /* ad bulunamadı: ileti "dekor" der */ }
     return null;
   }

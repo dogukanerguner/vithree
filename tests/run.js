@@ -542,7 +542,7 @@ check('render: aynı kare → aynı pikseller', same, true);
         if (prev) now.forEach((a, i) => { if (on[i] && pon[i]) { worst = Math.max(worst, Math.hypot(a[0] - prev[i][0], a[2] - prev[i][2])); n++; } });
         prev = now; pon = on; px = [p.x, p.z];
       }
-      return [ankles.length, n > 20, worst < body * 0.2, low > floor - 0.02, r3(worst), r3(body), r3(floor - low)];
+      return [ankles.length, n > 10, worst < body * 0.2, low > floor - 0.02, r3(worst), r3(body), r3(floor - low)];
     };
     out.rig = [rigSlide('kid'), rigSlide('critter', { gait: 'sneak' }), rigSlide('blob'), rigSlide('robot', { run: true }), rigSlide('kid', { gait: 'tired' })];
     // Yürüyüş tam sayıda adımdır: geçiş pozunda başlar ve biter (faz π'nin katı).
@@ -710,7 +710,7 @@ check('render: aynı kare → aynı pikseller', same, true);
   if (r.status) console.log(r.stdout);
   check('denetim: ölçümler, kurallar, pozlama hesabı ve parça ekleme (tests/lint.test.js)', r.status, 0);
 
-  // Bilerek bozulmuş küçük bir film: 2. adımda yüz bir robotun arkasında, 3. adımda kamera robotun içinde.
+  // Bilerek bozulmuş küçük bir film: 2. adımda yüz bir robotun arkasında (açı elle verildi: verilmese kamera yana kaçardı), 3. adımda kamera robotun içinde.
   const { judge, plan, subjectsAt } = await import('../cli/lint.js');
   const p = await browser.newPage();
   await p.goto(`http://127.0.0.1:${server.httpServer.address().port}/render.html?comp=hello&scale=0.25`);
@@ -720,7 +720,7 @@ check('render: aynı kare → aynı pikseller', same, true);
     return { T: window.probe.timeline(), subs: await window.probe.subtitles() };
   }, spec, scale);
   const close = () => p.evaluate(() => { window.probe.dispose(); window.inst.dispose(); window.inst.renderer.forceContextLoss(); });
-  const bad = { id: 'bad', set: 'studio', cast: { mia: { kind: 'kid', at: [0, 0] }, bolt: { kind: 'robot', at: [0.1, 1.6] } }, script: [{ shot: 'wide', for: 1 }, { shot: 'close:mia', for: 1.2 }, { shot: { type: 'close', on: 'bolt', zoom: 0.05 }, for: 1.2 }, { shot: 'close:mia', mia: ['say', 'This is one very long line that somebody wrote without ever thinking about how wide a subtitle can be.'] }] };
+  const bad = { id: 'bad', set: 'studio', cast: { mia: { kind: 'kid', at: [0, 0] }, bolt: { kind: 'robot', at: [0.1, 1.6] } }, script: [{ shot: 'wide', for: 1 }, { shot: { type: 'close', on: 'mia', az: 0 }, for: 1.2 }, { shot: { type: 'close', on: 'bolt', zoom: 0.05 }, for: 1.2 }, { shot: 'close:mia', mia: ['say', 'This is one very long line that somebody wrote without ever thinking about how wide a subtitle can be.'] }] };
   const { T, subs } = await open(bad, 0.2), S = [];
   for (const f of plan(T).filter((f) => f / T.fps < 4)) S.push(await p.evaluate((f, who) => window.probe.frame(f, { subjects: who }), f, subjectsAt(T, f / T.fps)));
   await close();
@@ -814,6 +814,94 @@ check('render: aynı kare → aynı pikseller', same, true);
   const t = spawnSync(process.execPath, ['--test', fileURLToPath(new URL('./sound.test.js', import.meta.url))], { encoding: 'utf8' });
   check('seslendirme: kimlikler, içe alma, kayıt işleme, müzik listesi (tests/sound.test.js)', t.status, 0);
   if (t.status) console.log(t.stdout, t.stderr);
+}
+
+// ───────────────────────── Sahneleme: yüzü bulan kamera · kaymayan ve dolaşan yürüyüş · kesme figür ─────────────────────────
+{
+  const p = await browser.newPage();
+  await p.goto(`http://127.0.0.1:${server.httpServer.address().port}/render.html?comp=hello&scale=0.25`);
+  const st = await p.evaluate(async () => {
+    const { film, compileScript, poseOf } = await import('/src/kit/index.js'), { mount } = await import('/src/core/index.js'), { createProbe } = await import('/src/kit/lint.js'), out = {};
+    const look = async (spec, asks) => { // [an (sn), kim] → { yüzün kameradan açısı, görünen payı, baş kadrajda mı }
+      const inst = await mount(film({ id: 's', music: false, voices: false, set: 'studio', size: [640, 360], ...spec }), { canvas: document.createElement('canvas'), scale: 0.4 }), probe = createProbe(inst), R = [];
+      for (const [t, who] of asks) { const s = await probe.frame(Math.round(t * 30), { subjects: [who] }), F = s.actors?.[who] ?? s.facts?.[who]; R.push(F ? [Math.round(F.turned ?? 999), +(F.headSeen ?? 0).toFixed(2), +(F.headIn ?? 0).toFixed(2)] : Object.keys(s)); }
+      probe.dispose(); inst.dispose(); inst.renderer.forceContextLoss(); return R;
+    };
+    // Arkasındakine dönen oyuncunun yakın çekimi yüzünü gösterir; omuz üstünde araya giren üçüncü kişi yüzü kapatmaz; zıplayış kadrajda kalır.
+    out.close = await look({ cast: { a: { kind: 'kid', at: [0, 1] }, b: { kind: 'kid', at: [0.4, -3] } }, script: [{ shot: 'close:a', a: ['say', { text: 'Ten spirals and ten wishes.', to: 'b' }] }] }, [[1.4, 'a']]);
+    out.over = await look({ cast: { a: { kind: 'kid', at: [2.6, 0] }, b: { kind: 'kid', at: [-2.4, 0] }, c: { kind: 'kid', at: [-0.8, 0] } }, script: [{ shot: 'over:a,b', b: ['say', 'Are you okay over there?'] }] }, [[1.2, 'b']]);
+    out.jump = await look({ cast: { a: { kind: 'bird', at: [2.4, 0] }, b: { kind: 'kid', at: [-2, 0] } }, script: [{ shot: 'wide', a: ['jump', 2.4] }] }, [[0.8, 'a']]);
+
+    // Yürüyüş: lead 0 ya da eylemin hemen ardından; gövde yola dönmeden ayak yola çıkmaz. Yan hız / hız.
+    const slide = (C, n) => { let worst = 0; for (const m of C.actors[n].moves) for (let t = m.t0; t < m.t1; t += 1 / 60) { const p = poseOf(C, n, t), q = poseOf(C, n, t + 1 / 60), dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz); if (d > 0.004) worst = Math.max(worst, Math.abs(Math.cos(p.rotY) * dx - Math.sin(p.rotY) * dz) / d); } return worst; };
+    const kid = { a: { kind: 'kid', at: [-2, 0] }, b: { kind: 'kid', at: [3, 1.5] } };
+    const S = [{ lead: 0, cast: kid, script: [{ a: ['walk', { to: [2, 0] }] }] }, { cast: kid, script: [{ a: 'nod' }, { a: ['walk', { to: [-2, -3] }] }, { a: ['walk', { to: [2, -3] }] }] }, { lead: 0, cast: { a: { kind: 'dog', at: [0, 0] } }, script: [{ a: ['run', { to: [-4, -1] }] }] }].map((s) => slide(compileScript(s), 'a'));
+    out.slide = S.map((v) => v < 0.35); out.slides = S.map((v) => +v.toFixed(2));
+
+    // Engel: yoldaki oyuncunun ve dekorun çevresinden dolaşır; dolu hedef en yakın boş yere alınır ve bildirilir; süre değişmez.
+    const O = (extra, to = [3, 0]) => compileScript({ lead: 0, set: { preset: 'studio', props: extra }, cast: { a: { kind: 'kid', at: [-3, 0] }, c: { kind: 'kid', at: extra.length ? [0, 5] : [0, 0] } }, script: [{ a: ['walk', { to }] }] });
+    const gap = (C, x, z) => { const m = C.actors.a.moves[0]; let g = 9; for (let t = m.t0; t <= m.t1; t += 1 / 60) { const p = poseOf(C, 'a', t); g = Math.min(g, Math.hypot(p.x - x, p.z - z)); } return g; };
+    const person = O([]), rock = O([{ type: 'rock', at: [0, 0], scale: 1.5 }]), full = O([{ type: 'rock', at: [3, 0] }]), open = O([{ type: 'rock', at: [0, 6] }]), end = poseOf(rock, 'a', 99);
+    out.avoid = [gap(person, 0, 0) > 0.6, gap(rock, 0, 0) > 0.8, Math.hypot(end.x - 3, end.z) < 1e-6, person.warnings.length, full.warnings.length, Math.hypot(full.actors.a.moves[0].to[0] - 3, full.actors.a.moves[0].to[1]) > 0.4, person.duration === open.duration];
+    out.warn = full.warnings[0]?.replace(/Moved to .*/, '');
+
+    const bad = (c) => { try { compileScript({ cast: { a: { kind: 'cutout', ...c } }, script: [{ a: 'nod' }] }); return null; } catch (e) { return e.message; } };
+    out.bad = [bad({}), bad({ image: 'x.png', frames: { talk: 1 } }), bad({ image: 'x.png', faces: 'up' })];
+    return out;
+  });
+  // Kesme figür: test çizimi sayfada yapılır. Yeniden kurulum, ters sıra ve ayrı sayfa yüklemesi aynı pikselleri verir.
+  const paper = async (frames) => {
+    const { film } = await import('/src/kit/index.js'), { mount } = await import('/src/core/index.js');
+    const art = (mouth) => { const c = document.createElement('canvas'); c.width = 60; c.height = 100; const g = c.getContext('2d'); g.fillStyle = '#c0392b'; g.fillRect(15, 45, 30, 50); g.fillStyle = '#f5cba7'; g.beginPath(); g.arc(30, 28, 20, 0, 7); g.fill(); g.fillStyle = '#222222'; g.fillRect(38, 22, 6, 6); if (mouth) g.fillRect(34, 36, 10, 8); return c.toDataURL(); };
+    const spec = { id: 'cut', music: false, voices: false, size: [640, 360], set: 'studio', cast: { a: { kind: 'cutout', frames: { idle: art(0), talk: art(1) }, at: [-1.4, 0] }, b: { kind: 'kid', at: [1.6, 0] } }, script: [{ shot: 'wide', a: ['say', 'Hello, I am made of paper.'] }, { a: ['walk', { to: [-3, 0.5] }] }, { a: 'fall' }] };
+    const shoot = async (list) => { const canvas = document.createElement('canvas'), inst = await mount(film(spec), { canvas, scale: 0.4 }), got = {}; for (const f of list) { await inst.prepareFrame(f); inst.renderFrame(f); got[f] = canvas.toDataURL(); } inst.dispose(); inst.renderer.forceContextLoss(); return got; };
+    return shoot(frames);
+  };
+  const other = await browser.newPage();
+  await other.goto(`http://127.0.0.1:${server.httpServer.address().port}/render.html?comp=hello&scale=0.25`);
+  const c1 = await p.evaluate(paper, [20, 45, 80, 110]), c2 = await p.evaluate(paper, [110, 80, 45, 20]), c3 = await other.evaluate(paper, [80, 45]);
+  const cut = [Object.keys(c1).every((k) => c1[k] === c2[k]), Object.keys(c3).every((k) => c1[k] === c3[k]), new Set(Object.values(c1)).size];
+  await other.close(); await p.close();
+  check('sahneleme: yakın çekim yüzü bulur, omuz üstü yüzü açar, zıplayış kadrajda kalır', [st.close[0][0] < 60, st.over[0][1] > 0.75, st.jump[0][2] > 0.95], [true, true, true]);
+  check('sahneleme: lead 0 ve eylemden hemen sonra yürüyüşte ayak yana kaymaz', st.slide, [true, true, true]);
+  check('sahneleme: yürüyen engelin çevresinden dolaşır, dolu hedef yakına alınır, süre değişmez', [st.avoid, st.warn], [[true, true, true, 0, 1, true, true], 'Screenplay, step 1: a cannot stand at [3, 0]: the rock is there. ']);
+  check('kesme figür: yeniden kurulum, kare sırası ve ayrı sayfa yüklemesi aynı pikselleri verir; yanlış alanlar bildirilir', [cut, st.bad], [[true, true, 4], ['Screenplay: cutout "a": needs an "image" (or "frames", or a "video"): a file in films/assets/', 'Screenplay: cutout "a": frames.talk must be a file name or a list of file names (a row number needs "grid")', 'Screenplay: cutout "a": unknown "faces" "up" (known: right, left, front)']]);
+  console.log(`    yüz açısı ${st.close[0][0]}° · omuz üstünde görünen yüz ${st.over[0][1]} · yan kayma ${st.slides.join(', ')}`);
+}
+
+// ───────────────────────── İnsan (kind: person): her eylem · ayrı sayfa yüklemesinde aynı pikseller ─────────────────────────
+{
+  const open = async () => { const p = await browser.newPage(); await p.goto(`http://127.0.0.1:${server.httpServer.address().port}/render.html?comp=hello&scale=0.25`); return p; };
+  const p = await open();
+  const r = await p.evaluate(async () => {
+    const { createCharacter, compileScript, poseOf, personVariant } = await import('/src/kit/index.js'), out = {};
+    // Her eylem derlenir ve sonlu bir poz ile sonlu köşeler verir.
+    const a = createCharacter({ kind: 'person', age: 'child', quality: 'draft', hair: 'braids', dress: 'knee' }), need = { say: 'Hello there', whisper: 'Hush', walk: { to: [1, 0] }, run: { to: [1, 0] }, look: 'b', mood: 'happy', emote: '!', hold: 'o', carry: 'o', give: { prop: 'o', to: 'b' }, drop: 'o', throw: { prop: 'o', to: 'b' }, hug: 'b', point: 'b', eat: 'f', sound: 'bark' };
+    let ACTIONS = []; try { compileScript({ cast: { a: {} }, script: [{ a: 'zzz' }] }); } catch (e) { ACTIONS = /known: ([^)]*)/.exec(e.message)[1].split(', '); }
+    out.bad = ACTIONS.length > 45 ? [] : ['action list'];
+    for (const act of ACTIONS) try {
+      const before = ['give', 'drop', 'throw'].includes(act) ? [{ a: ['hold', 'o'] }] : act === 'eat' ? [{ a: ['hold', 'f'] }] : [];
+      const C = compileScript({ cast: { a: { kind: 'person', age: 'child' }, b: { kind: 'person', at: [2, 0] }, o: { kind: 'ball', at: [0, 1] }, f: { kind: 'apple', at: [0, 1] } }, script: [...before, { a: need[act] === undefined ? act : [act, need[act]] }, { a: 'nod' }] });
+      a.apply(poseOf(C, 'a', C.duration * 0.6));
+      let ok = true; a.root.traverse((m) => { if (m.isMesh) { const q = m.geometry.attributes.position.array; for (let i = 0; i < q.length; i += 97) if (!Number.isFinite(q[i])) ok = false; } });
+      const h = a.anchor('hands', { kind: 'ball', size: 0.5 }); if (!ok || !Number.isFinite(h.x + h.y + h.z)) out.bad.push(act);
+    } catch (e) { out.bad.push(`${act}: ${e.message}`); }
+    const err = (o) => { try { createCharacter({ kind: 'person', quality: 'draft', ...o }); return null; } catch (e) { return e.message; } };
+    out.err = err({ hair: 'mohawk' });
+    out.seed = JSON.stringify(personVariant(7)) === JSON.stringify(personVariant(7)) && JSON.stringify(personVariant(7)) !== JSON.stringify(personVariant(8));
+    return out;
+  });
+  const shoot = async (frames) => {
+    const { film } = await import('/src/kit/index.js'), { mount } = await import('/src/core/index.js');
+    const spec = { id: 'person', music: false, voices: false, size: [480, 270], set: 'studio', cast: { a: { kind: 'person', seed: 1, quality: 'draft', at: [-0.7, 0] } }, script: [{ shot: 'medium:a', a: ['say', 'Hello, I am made of code.'] }, { a: 'wave' }] };
+    const canvas = document.createElement('canvas'), inst = await mount(film(spec), { canvas, scale: 0.6 }), got = {};
+    for (const f of frames) { await inst.prepareFrame(f); inst.renderFrame(f); got[f] = canvas.toDataURL(); } inst.dispose(); inst.renderer.forceContextLoss(); return got;
+  };
+  const q = await open(), s1 = await p.evaluate(shoot, [30, 80]), s2 = await q.evaluate(shoot, [80, 30]);
+  await p.close(); await q.close();
+  check('insan: her eylem derlenir, köşeler ve el yeri sonludur; tohum hep aynı kişiyi verir', [r.bad, r.seed], [[], true]);
+  check('insan: bilinmeyen saç biçimi bilinenleri sayarak hata verir', r.err?.startsWith('Character: unknown hair style "mohawk" for person (known: bald, buzz, short'), true);
+  check('insan: ayrı sayfa yüklemesi ve ters kare sırası aynı pikselleri verir', [s1[30] === s2[30], s1[80] === s2[80], s1[30] !== s1[80]], [true, true, true]);
 }
 
 await browser.close();

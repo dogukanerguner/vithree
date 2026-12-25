@@ -1715,10 +1715,12 @@
             "kid",
             "bird",
             "creature",
+            "person",
             "dog",
             "cat",
             "animal",
             "model",
+            "cutout",
             "ball",
             "gift",
             "balloon",
@@ -1731,7 +1733,7 @@
             "cake",
             "cup"
           ],
-          "description": "Characters: robot (default), critter, blob, kid, bird, creature (invented from `seed`), dog, cat, animal (see `species`), model (a rigged glTF). Props: ball, gift, balloon, umbrella, sign, and food that `eat` takes bites of: apple, carrot, bone, fish, cake, cup."
+          "description": "Characters: robot (default), critter, blob, kid, bird, creature (invented from `seed`), person (a stylised-realistic human: see `age`, `hair`, `face`, `top`, `coat`…), dog, cat, animal (see `species`), model (a rigged glTF), cutout (a flat picture or a transparent video). Props: ball, gift, balloon, umbrella, sign, and food that `eat` takes bites of: apple, carrot, bone, fish, cake, cup."
         },
         "at": {
           "type": "array",
@@ -1869,7 +1871,7 @@
         },
         "skin": {
           "type": "string",
-          "description": "Skin colour of a kid (same as headColor)."
+          "description": "Skin colour of a kid (same as headColor) or a person."
         },
         "limbColor": {
           "type": "string",
@@ -1894,16 +1896,543 @@
           "description": "bolts and human are for two-legged kinds only."
         },
         "hair": {
+          "description": "Hair for ball-headed kinds; kids have 'short' by default. A person takes the styles in the second list, or an object.",
+          "anyOf": [
+            {
+              "enum": [
+                "short",
+                "bob",
+                "long",
+                "spiky",
+                "bun",
+                "pigtails",
+                "none"
+              ]
+            },
+            {
+              "enum": [
+                "bald",
+                "buzz",
+                "short",
+                "crop",
+                "spiky",
+                "bob",
+                "long",
+                "wavy",
+                "ponytail",
+                "bun",
+                "braids",
+                "braid",
+                "curly",
+                "afro"
+              ]
+            },
+            {
+              "type": "object",
+              "description": "kind: person.",
+              "additionalProperties": false,
+              "properties": {
+                "style": {
+                  "enum": [
+                    "bald",
+                    "buzz",
+                    "short",
+                    "crop",
+                    "spiky",
+                    "bob",
+                    "long",
+                    "wavy",
+                    "ponytail",
+                    "bun",
+                    "braids",
+                    "braid",
+                    "curly",
+                    "afro"
+                  ]
+                },
+                "color": {
+                  "type": "string",
+                  "description": "A CSS colour, e.g. \"#ff6a13\"."
+                },
+                "length": {
+                  "type": "number",
+                  "minimum": 0.4,
+                  "maximum": 1.8,
+                  "description": "Length factor (1 is the default of the style)."
+                },
+                "bangs": {
+                  "type": "boolean",
+                  "description": "false: no fringe (braids and bob have one)."
+                },
+                "side": {
+                  "enum": [
+                    1,
+                    -1
+                  ],
+                  "description": "Which side the parting is on."
+                },
+                "tips": {
+                  "type": "string",
+                  "description": "Colour towards the ends."
+                },
+                "tie": {
+                  "type": "string",
+                  "description": "Colour of the hair tie."
+                }
+              }
+            }
+          ]
+        },
+        "age": {
           "enum": [
-            "short",
-            "bob",
-            "long",
-            "spiky",
-            "bun",
-            "pigtails",
-            "none"
+            "child",
+            "teen",
+            "adult",
+            "elder"
           ],
-          "description": "Hair for ball-headed kinds; kids have 'short' by default."
+          "description": "kind: person — sets height, proportions and face (default adult)."
+        },
+        "sex": {
+          "enum": [
+            "female",
+            "male"
+          ],
+          "description": "kind: person — body and face shape (default female)."
+        },
+        "face": {
+          "type": "object",
+          "description": "kind: person — the face. What you leave out comes from the seed.",
+          "additionalProperties": false,
+          "properties": {
+            "eyes": {
+              "type": "string",
+              "description": "Iris colour."
+            },
+            "nose": {
+              "enum": [
+                "normal",
+                "small",
+                "big",
+                "long"
+              ]
+            },
+            "lips": {
+              "description": "A shape, or a \"#colour\" of the lips.",
+              "anyOf": [
+                {
+                  "enum": [
+                    "normal",
+                    "thin",
+                    "full"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "^(#|rgb|hsl)"
+                }
+              ]
+            },
+            "brows": {
+              "enum": [
+                "normal",
+                "thin",
+                "thick",
+                "none"
+              ]
+            },
+            "browColor": {
+              "type": "string",
+              "description": "A CSS colour, e.g. \"#ff6a13\"."
+            },
+            "freckles": {
+              "type": [
+                "boolean",
+                "number"
+              ],
+              "description": "true, or 0 to 1."
+            },
+            "beard": {
+              "type": [
+                "boolean",
+                "number"
+              ],
+              "description": "Stubble: true, or 0 to 1."
+            },
+            "wrinkles": {
+              "type": "number",
+              "description": "0 to 1 (an elder has 0.9)."
+            },
+            "lashes": {
+              "type": "number",
+              "description": "0 to 1."
+            },
+            "makeup": {
+              "type": "number",
+              "description": "0 to 1: eye shadow."
+            }
+          }
+        },
+        "top": {
+          "description": "kind: person — what the upper body wears (default tshirt). A style, a \"#colour\" for the default style, \"none\", or an object.",
+          "anyOf": [
+            {
+              "enum": [
+                "tshirt",
+                "shirt",
+                "sweater",
+                "turtleneck",
+                "hoodie",
+                "none"
+              ]
+            },
+            {
+              "type": "string",
+              "pattern": "^(#|rgb|hsl)"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "style": {
+                  "enum": [
+                    "tshirt",
+                    "shirt",
+                    "sweater",
+                    "turtleneck",
+                    "hoodie"
+                  ]
+                },
+                "color": {
+                  "type": "string",
+                  "description": "A CSS colour, e.g. \"#ff6a13\"."
+                },
+                "fabric": {
+                  "enum": [
+                    "cotton",
+                    "knit",
+                    "denim",
+                    "wool",
+                    "puffer",
+                    "leather",
+                    "fleece"
+                  ],
+                  "description": "Weave and shine; each style has its own."
+                },
+                "pattern": {
+                  "$ref": "#/$defs/pattern"
+                },
+                "stripes": {
+                  "type": [
+                    "boolean",
+                    "number"
+                  ],
+                  "description": "Horizontal stripes: true, or how many."
+                },
+                "color2": {
+                  "type": "string",
+                  "description": "Colour of the stripes and of ribbed edges."
+                }
+              }
+            }
+          ]
+        },
+        "bottom": {
+          "description": "kind: person — what the legs wear (default jeans). A style, a \"#colour\" for the default style, \"none\", or an object.",
+          "anyOf": [
+            {
+              "enum": [
+                "trousers",
+                "jeans",
+                "shorts",
+                "leggings",
+                "skirt",
+                "none"
+              ]
+            },
+            {
+              "type": "string",
+              "pattern": "^(#|rgb|hsl)"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "style": {
+                  "enum": [
+                    "trousers",
+                    "jeans",
+                    "shorts",
+                    "leggings",
+                    "skirt"
+                  ]
+                },
+                "color": {
+                  "type": "string",
+                  "description": "A CSS colour, e.g. \"#ff6a13\"."
+                },
+                "fabric": {
+                  "enum": [
+                    "cotton",
+                    "knit",
+                    "denim",
+                    "wool",
+                    "puffer",
+                    "leather",
+                    "fleece"
+                  ],
+                  "description": "Weave and shine; each style has its own."
+                },
+                "pattern": {
+                  "$ref": "#/$defs/pattern"
+                },
+                "stripes": {
+                  "type": [
+                    "boolean",
+                    "number"
+                  ],
+                  "description": "Horizontal stripes: true, or how many."
+                },
+                "color2": {
+                  "type": "string",
+                  "description": "Colour of the stripes and of ribbed edges."
+                }
+              }
+            }
+          ]
+        },
+        "dress": {
+          "description": "kind: person — a dress instead of top and bottom; the style is its length (default knee). A style, a \"#colour\" for the default style, \"none\", or an object.",
+          "anyOf": [
+            {
+              "enum": [
+                "short",
+                "knee",
+                "long",
+                "none"
+              ]
+            },
+            {
+              "type": "string",
+              "pattern": "^(#|rgb|hsl)"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "style": {
+                  "enum": [
+                    "short",
+                    "knee",
+                    "long"
+                  ]
+                },
+                "color": {
+                  "type": "string",
+                  "description": "A CSS colour, e.g. \"#ff6a13\"."
+                },
+                "fabric": {
+                  "enum": [
+                    "cotton",
+                    "knit",
+                    "denim",
+                    "wool",
+                    "puffer",
+                    "leather",
+                    "fleece"
+                  ],
+                  "description": "Weave and shine; each style has its own."
+                },
+                "pattern": {
+                  "$ref": "#/$defs/pattern"
+                },
+                "stripes": {
+                  "type": [
+                    "boolean",
+                    "number"
+                  ],
+                  "description": "Horizontal stripes: true, or how many."
+                },
+                "color2": {
+                  "type": "string",
+                  "description": "Colour of the stripes and of ribbed edges."
+                },
+                "sleeves": {
+                  "enum": [
+                    "none",
+                    "short",
+                    "long"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "coat": {
+          "description": "kind: person — worn over the rest. A style, a \"#colour\" for the default style, \"none\", or an object.",
+          "anyOf": [
+            {
+              "enum": [
+                "coat",
+                "parka",
+                "puffer",
+                "none"
+              ]
+            },
+            {
+              "type": "string",
+              "pattern": "^(#|rgb|hsl)"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "style": {
+                  "enum": [
+                    "coat",
+                    "parka",
+                    "puffer"
+                  ]
+                },
+                "color": {
+                  "type": "string",
+                  "description": "A CSS colour, e.g. \"#ff6a13\"."
+                },
+                "fabric": {
+                  "enum": [
+                    "cotton",
+                    "knit",
+                    "denim",
+                    "wool",
+                    "puffer",
+                    "leather",
+                    "fleece"
+                  ],
+                  "description": "Weave and shine; each style has its own."
+                },
+                "pattern": {
+                  "$ref": "#/$defs/pattern"
+                },
+                "stripes": {
+                  "type": [
+                    "boolean",
+                    "number"
+                  ],
+                  "description": "Horizontal stripes: true, or how many."
+                },
+                "color2": {
+                  "type": "string",
+                  "description": "Colour of the stripes and of ribbed edges."
+                },
+                "buttons": {
+                  "type": "string",
+                  "description": "Colour of the buttons."
+                },
+                "fur": {
+                  "type": "string",
+                  "description": "parka: colour of the fur collar."
+                }
+              }
+            }
+          ]
+        },
+        "shoes": {
+          "description": "kind: person — default sneakers. A style, a \"#colour\" for the default style, \"none\", or an object.",
+          "anyOf": [
+            {
+              "enum": [
+                "sneakers",
+                "boots",
+                "shoes",
+                "slippers",
+                "none"
+              ]
+            },
+            {
+              "type": "string",
+              "pattern": "^(#|rgb|hsl)"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "style": {
+                  "enum": [
+                    "sneakers",
+                    "boots",
+                    "shoes",
+                    "slippers"
+                  ]
+                },
+                "color": {
+                  "type": "string",
+                  "description": "A CSS colour, e.g. \"#ff6a13\"."
+                },
+                "fabric": {
+                  "enum": [
+                    "cotton",
+                    "knit",
+                    "denim",
+                    "wool",
+                    "puffer",
+                    "leather",
+                    "fleece"
+                  ],
+                  "description": "Weave and shine; each style has its own."
+                },
+                "pattern": {
+                  "$ref": "#/$defs/pattern"
+                },
+                "stripes": {
+                  "type": [
+                    "boolean",
+                    "number"
+                  ],
+                  "description": "Horizontal stripes: true, or how many."
+                },
+                "color2": {
+                  "type": "string",
+                  "description": "Colour of the stripes and of ribbed edges."
+                },
+                "sole": {
+                  "type": "string",
+                  "description": "Colour of the sole."
+                }
+              }
+            }
+          ]
+        },
+        "gloves": {
+          "type": [
+            "boolean",
+            "string"
+          ],
+          "description": "kind: person — true, or the colour of knitted gloves."
+        },
+        "tights": {
+          "type": [
+            "boolean",
+            "string"
+          ],
+          "description": "kind: person — tights under a dress or a skirt: true or a colour."
+        },
+        "scarfColor": {
+          "type": "string",
+          "description": "kind: person — colour of the scarf (default `accent`)."
         },
         "hairColor": {
           "type": "string",
@@ -1980,8 +2509,20 @@
           "description": "Two-legged kinds: glasses, scarf, bowtie, backpack, bow, headphones. dog, cat and animal: collar, scarf, bowtie, glasses, bow."
         },
         "build": {
-          "type": "object",
-          "description": "Advanced: proportions that override the kind's (and the seed's), e.g. { \"legLen\": 0.4, \"bodyR\": 0.3 }. Two-legged: bodyR, bodyH, legLen, armLen, headR, bodyScale, headScale, headBox. Four-legged: bodyR, bodyLen, legLen, legR, headR, earSize, tailLen, headScale."
+          "anyOf": [
+            {
+              "enum": [
+                "slim",
+                "average",
+                "sturdy",
+                "heavy"
+              ]
+            },
+            {
+              "type": "object"
+            }
+          ],
+          "description": "kind: person: slim, average, sturdy or heavy. Other kinds, advanced: proportions that override the kind's (and the seed's), e.g. { \"legLen\": 0.4, \"bodyR\": 0.3 }. Two-legged: bodyR, bodyH, legLen, armLen, headR, bodyScale, headScale, headBox. Four-legged: bodyR, bodyLen, legLen, legR, headR, earSize, tailLen, headScale."
         },
         "faceStyle": {
           "type": "object",
@@ -2126,7 +2667,117 @@
         },
         "height": {
           "type": "number",
-          "description": "kind: model — height in scene units."
+          "description": "kind: model, cutout, person — height in scene units (a cutout is 2 by default, an adult about 2.2, a child about 1.5)."
+        },
+        "image": {
+          "type": "string",
+          "description": "kind: cutout — a PNG, WebP or SVG with a transparent background in films/assets/. With `grid` it is a sprite sheet."
+        },
+        "video": {
+          "type": "string",
+          "description": "kind: cutout — a WebM (VP9) with an alpha channel in films/assets/, instead of `image`. Every film frame shows its exact video frame; the clip loops."
+        },
+        "grid": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "kind: cutout — the sprite sheet in `image` as [columns, rows]. Empty cells at the end of a row are skipped."
+        },
+        "frames": {
+          "type": "object",
+          "description": "kind: cutout — pictures for standing, speaking (from a small to a wide-open mouth) and walking (one full stride). File names of equal size, or row numbers from 0 with `grid`.",
+          "properties": {
+            "idle": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "minItems": 1
+                },
+                {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              ]
+            },
+            "talk": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "minItems": 1
+                },
+                {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              ]
+            },
+            "walk": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "minItems": 1
+                },
+                {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "faces": {
+          "enum": [
+            "right",
+            "left",
+            "front"
+          ],
+          "description": "kind: cutout — which way the drawing looks (default right). It is mirrored to look the other way; front is never mirrored."
+        },
+        "fps": {
+          "type": "number",
+          "description": "kind: cutout — speed of the idle frames (default 8), or the frame rate of the video (default 30)."
+        },
+        "speed": {
+          "type": "number",
+          "description": "kind: cutout — playback speed of the video (default 1)."
+        },
+        "glow": {
+          "type": "number",
+          "description": "kind: cutout — how much of its own colour shows whatever the light, 0 to 1 (default 0.22)."
+        },
+        "headAt": {
+          "type": "number",
+          "description": "kind: cutout — where the face is, as a fraction of the height (default 0.84). Close shots and lint use it."
+        },
+        "shadow": {
+          "type": [
+            "boolean",
+            "number"
+          ],
+          "description": "kind: cutout — false removes the shadows, a number scales the soft one under the feet."
         },
         "text": {
           "type": "string",
