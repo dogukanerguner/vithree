@@ -67,6 +67,7 @@ Scene sequencer and post pipeline (HDR targets → transition mix → depth of f
 | `loadActor(url)` / `createActor(root, clips)` | → `{ root, clips, schedule(cues), seek(frame, fps) }`; cue: `{ clip, from, fade, loop, speed }` |
 | `createOverlay(aspect)` | → `{ scene, camera, add(object, update?), update(ctx) }`; coordinates `y ∈ [-1, 1]`, `x ∈ [-aspect, aspect]` |
 | `new Subtitles(lines, { aspect, y, font, height, style, …look })` | `look`: `box`, `speaker`, `maxLines`, `size`, `position`, `color`, `background`, `stroke`, `shadow`, `uppercase` ([Subtitles](screenplay.md#subtitles)); `.layout(line)` tells whether a line fits. Lines: `{ from, to, text, speaker?, color?, italic?, textColor? }` with `from` and `to` in frames; add the mesh to an overlay and call `.update(ctx)` every frame. Lines that overlap in time are stacked in two rows, the earlier one below; a line that starts within half a second of the previous one's end waits for it and uses the same row |
+| `pageLines(lines, fits)` | splits every line for which `fits(line)` is false into pages at sentence and clause ends, timed over `from` … `end` (the end of the speech; default `to`). `Subtitles` calls it itself |
 | `skyDome({ top, bottom, glow, glowPow, stars })` | gradient sky with stars |
 
 ## Text
@@ -192,6 +193,8 @@ A world is an object. Only `scene` (or `group`) is required; everything is in th
 | `waterLevel` | height of the water surface: characters do not walk on ground below it, they go around |
 | `exposure` | fixed exposure. When absent each shot is metered once during setup, aiming at `key` (default 0.15) and capped so that highlights and sunlit characters do not clip |
 | `fill: [colour, strength]` | light on the shaded side of the cast; toon materials ignore ambient light |
+| `face` | how bright the faces in a shot should come out, 0…1 (about 0.55). The fill of each shot is then raised or lowered to reach it. Absent: `fill` stays as given |
+| `outline` | `true` keeps the cartoon outline and flat shading of the built-in cast. Default: they are lit like the world |
 | `fog` | the `uniforms` of a `createForest`, so that its fog covers the cast. Not needed with `scene.fog` |
 | `weather` | `'snow'`, `{ type, amount }`…, as on a set |
 | `near`, `far` | camera planes |
@@ -288,7 +291,7 @@ Materials and objects, all seeded and all pure functions of the time you pass:
 | `createVessel({ width, depth, height, bevel, shoulder, neck, wall, base, fill, meniscus, pillow, glass, liquid, studio })` | a bevelled bottle body with liquid → `{ group, glass, liquid, level, faces, inner, surface(u, v) }`; `surface` gives a point and normal on the outside |
 | `createDroplets({ place, count, seed, size, bias, runners, trails, merged, contact })` | condensation that does not overlap: wetting drops with uneven outlines (a `merged` share look like two run together), `runners` that slide down and leave a streak, `trails` that stopped half-way: `.update(time)`. `dropletLayout(options)` is the placement on its own, `runnerTravel(time, options)` the path of a runner |
 | `createBubbles({ bounds, count, seed })` | bubbles rising in the liquid (`bounds: vessel.inner`): `.update(time)`, `.at(index, time)` |
-| `createSplash({ radius, height, duration, lobes, seed, irregular, tint, tintDistance, thickness })` | a drop impact in closed form: falling drop, a crown whose fingers differ in spacing, height and lean (`irregular` 0…1, seeded), satellite droplets; `tint` colours it like the liquid. `.update(tau)` takes seconds since impact, so you slow, freeze or rewind time yourself; `.ripple(tau)` is the ring for the floor. `splashState(tau, options)` is the crown's size on its own |
+| `createSplash({ radius, height, duration, lobes, seed, irregular, body, tint, tintDistance, thickness })` | a drop impact in closed form: falling drop, a crown whose fingers differ in spacing, height and lean (`irregular` 0…1, seeded), satellite droplets; `body: 1` gives the water a thick rim and a wall that catches the light (0, the default, is a thin glassy sheet); `tint` colours it like the liquid. `.update(tau)` takes seconds since impact, so you slow, freeze or rewind time yourself; `.ripple(tau)` is the ring for the floor. `splashState(tau, options)` is the crown's size on its own |
 | `createMotes({ count, bounds, beam })` | dust in a light beam that grows into bokeh discs: `.update(time, camera, { focus, range, bokeh })` |
 | `lensBlur(stage, { taps })` | lens blur with a real focus plane: `.set(camera, { focus, range, max })` (distance, depth in focus, largest blur in pixels at 1080p). Use it in place of `stage.fx.dof` |
 | `filmGrade(stage, { exposure, contrast, saturation, shadows, highlights, lift, dither, rolloff })` | a grading pass before the final one: `.set(options)` per frame. `rolloff: [knee, ceiling]` (linear light; `true` is `[1, 3]`) bends highlights above the knee towards the ceiling, so a strip light on glass keeps its gradient instead of clipping to flat white |
@@ -335,7 +338,7 @@ The planet returns `{ scene, mesh, stars, uniforms, recipe, quality, radius }` a
 
 | Method | What it does |
 | --- | --- |
-| `update(time, camera, { exposure, sun, rotation, cloudTime, auroraTime, zonal, moons, flare, stars, cities, night })` | call every frame after placing the camera. `stars`, `cities` and `night` are gains for this frame (1 is as created): a daylight exposure hides them, a film may want them back. `moons: [[x, y, z]]` stages a transit by hand; the clocks default to `time` |
+| `update(time, camera, { exposure, sun, rotation, cloudTime, auroraTime, zonal, moons, flare, stars, cities, night, airglow, moonlight })` | call every frame after placing the camera. `stars`, `cities`, `night` and `airglow` are gains for this frame (1 is as created): a daylight exposure hides them, a film may want them back. `moonlight: { from: [x, y, z], level: 0.03 }` lights the clouds, land and sea of the night side from a direction (off when left out); 0.05 to 0.1 reads next to a sunlit half. `moons: [[x, y, z]]` stages a transit by hand; the clocks default to `time` |
 | `exposure(camera, { key, min, max })` | a light meter for what the camera sees (day side, night side, space, the sun itself). Pure; average its logarithm over the last second for an eye-like adaptation |
 | `sunVisibility(camera)` | `[r, g, b]` of the sun as seen from the camera: red as it clears the limb, zero behind the planet |
 | `toWorld(lat, lon, altitude, time)`, `locate(position, time)` | from a place on the globe to world space and back, with the spin at that time |
@@ -423,6 +426,9 @@ with the snow: the ground surface is the snow surface, and the grass sinks into 
 
 As an object a clearing also controls its grass: `{ x, z, rx, rz, deg, grass: { height: 0.3, density: 0.6 } }`, both as
 multipliers. `grass: { height, density }` on `createForest` does the same for the whole forest.
+
+Conifers near the camera change to full branches with separate needle sprigs, and in winter snow cushions, between 20 and 27 metres.
+`near: [d0, d1]` moves that distance and `near: false` turns it off; `quality: 'draft'` never uses it.
 
 To keep a place free for a prop, use `clear: [[x, z, r]]` or call `forest.clear(x, z, r)` once in `setup()`, never while
 rendering. It removes grass, ferns, stones, shrubs and any tree standing within `r` metres.
@@ -583,6 +589,10 @@ Every name exported by the two entry points, in source order. "→" says where i
 | `PERSON_AGES`, `PERSON_BUILDS`, `PERSON_HAIR`, `PERSON_WEAR` | the words a person accepts; `PERSON_WEAR` has a list per garment | [screenplay.md → People](screenplay.md#people) |
 | `variant(kind, seed)` | the options a seed picks for a kind; spread into `createCharacter` | [patterns.md → Characters from a seed](patterns.md#characters-from-a-seed) |
 | `animalSpecies(spec)` | `'dog'`, `'cat'`, an animal's species, or `null` | [screenplay.md → Animals](screenplay.md#animals) |
+| `naturalScale(spec)`, `NATURAL_SCALE` | the scale of an animal or food next to a person (1 for the rest); the table behind it | [screenplay.md → Sizes next to a person](screenplay.md#sizes-next-to-a-person) |
+| `quadShape(spec)` | a four-legged body from above → `{ head, nose, tail, headR, bodyR }`: distances from its centre along the way it faces, and radii | [screenplay.md → Animals](screenplay.md#animals) |
+| `realistic(root, { fur })` | turns a cartoon character or prop into a lit one: standard materials, no outline, optional fur | [screenplay.md → Realistic worlds](screenplay.md#realistic-worlds) |
+| `seatCircles(seat)`, `bodyCircles(scene, name, time)`, `findClashes(scene)` | what the staging and `lint` use to keep bodies apart: circles on the ground, and the moments when two overlap | [getting-started.md → Lint](getting-started.md#lint) |
 | `CHARACTER_KINDS`, `QUAD_KINDS`, `ANIMAL_SPECIES` | name lists: two-legged kinds, four-legged kinds, species | [screenplay.md → Cast](screenplay.md#cast) |
 | `createProp(options)`, `PROP_KINDS`, `FOOD_KINDS` | a stage prop; the prop kinds; the ones `eat` takes bites of | [screenplay.md → Props](screenplay.md#props) |
 | `createModelActor(options)`, `MODEL_PRESETS`, `faceMorphs(names)` | a rigged glTF character; the bundled ones; lip sync and blinks for ARKit or Oculus morph names | [screenplay.md → Rigged characters](screenplay.md#rigged-characters) |

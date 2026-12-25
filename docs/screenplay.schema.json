@@ -395,7 +395,7 @@
       ]
     },
     "subtitles": {
-      "description": "false hides the subtitles (default true). An object restyles them; with one, long lines wrap instead of running off the box.",
+      "description": "false hides the subtitles (default true). An object restyles them; long lines wrap, and very long ones are shown in pages that follow the speech.",
       "oneOf": [
         {
           "type": "boolean"
@@ -415,7 +415,7 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 4,
-              "description": "Wrap long lines into at most this many rows (default 2). What still does not fit is made smaller, down to 60%."
+              "description": "Wrap long lines into at most this many rows (default 2). A line that needs more is shown in pages."
             },
             "size": {
               "type": "number",
@@ -1632,7 +1632,7 @@
         },
         "title": {
           "type": "string",
-          "description": "A title at the top centre. Lasts `for` seconds (default 2.6)."
+          "description": "A title at the top centre. Lasts `for` seconds (default 2.6). \\n starts a new row."
         },
         "sub": {
           "type": "string",
@@ -3173,6 +3173,10 @@
               "minItems": 2,
               "maxItems": 2,
               "description": "forest and lake: [colour, strength] of the light on the shaded side of the cast."
+            },
+            "outline": {
+              "type": "boolean",
+              "description": "forest and lake: true keeps the cartoon outline and flat shading of the built-in cast (default false: they are lit like the place)."
             },
             "quality": {
               "enum": [

@@ -72,8 +72,9 @@ export function createBand(ctx, { seed = 404, reverb: wet = 0.4 } = {}) {
   const bassIn = G(1); bassIn.connect(drive); drive.connect(G(0.8, low)); // hafif doyma: küçük hoparlörde de duyulan armonikler
 
   // Replikler: alt kesim ve hafif sıkıştırma. Sentetik ses de kayıt da buradan geçer.
-  const voice = G(1), synth = G(SYNTH, voice);                // synth: sentetik replikler; kısa damlalardan oluştukları için kayıtlardan alçak kalırlar, burada eşitlenir
+  const voice = G(1), synthLow = filt('peaking', 220, 0.8, -4.5), synthMid = filt('peaking', 1300, 0.6, 3), synth = G(SYNTH, synthLow);                // synth: sentetik replikler; kısa damlalardan oluştukları için kayıtlardan alçak kalırlar, burada eşitlenir
   const voiceComp = comp(-26, 10, 3, 0.004, 0.14);
+  synthLow.connect(synthMid).connect(voice); // sentetik sesin temel tonu (özellikle anlatıcı, 225 Hz) alt ortayı doldurup miksi boğuyordu: orası hafifçe kısılır, sözün anlaşıldığı bant (1–2 kHz) o kadar açılır
   voice.connect(filt('highpass', 95, 0.707)).connect(voiceComp); voiceComp.connect(G(0.62, stem('voice', master)));
   // Efektler: kuru ve yankılı yolların ikisi de sfx düzeyinden geçer.
   const sfxDuck = G(1, stem('sfx', master)), sfxBus = G(1, sfxDuck); // sfxDuck: söz sırasında efektler biraz geri çekilir (bkz. duckSfx)

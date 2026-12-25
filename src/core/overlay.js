@@ -107,18 +107,47 @@ function paintStyled(S, line, canvas, mask = false) {
 }
 
 /**
+ * Uzun satırı, konuşmayı izleyen altyazı sayfalarına böler: her sayfa en çok maxLines satırdır, tercihen cümle ya da virgül sonunda biter. Süre, harf ve
+ * durak sayısıyla orantılıdır. line.end (varsa): konuşmanın bittiği kare; kalan kuyruk son sayfanındır. fits(satır) → sığıyor mu. Sığan satır aynen döner.
+ */
+export function pageLines(lines, fits) {
+  return lines.flatMap((line) => {
+    if (fits(line)) return [line];
+    const words = line.text.trim().split(/\s+/), pages = [];
+    for (let i = 0; i < words.length;) {
+      const ok = (n) => words.slice(i, i + n).join(' ').length <= 84 && fits({ ...line, text: words.slice(i, i + n).join(' '), speaker: i ? null : line.speaker });
+      let n = 1; while (i + n < words.length && ok(n + 1)) n++;
+      if (i + n < words.length) { // sayfanın ikinci yarısındaki son cümle sonu, yoksa son virgül
+        const near = (re, from) => { for (let k = n; k >= Math.max(1, Math.ceil(n * from)); k--) if (re.test(words[i + k - 1])) return k; return 0; };
+        n = near(/[.!?…]["'”’)]*$/, 0.4) || near(/[,;:—–]["'”’)]*$/, 0.55) || n;
+        if (words.length - i - n === 1 && n > 2) n--; // son sayfada tek sözcük kalmasın
+      }
+      pages.push(words.slice(i, i + n).join(' ')); i += n;
+    }
+    if (pages.length < 2) return [line];
+    const cost = pages.map((p) => p.length + 1 + 4 * (p.match(/[.!?…]/g)?.length ?? 0) + 2 * (p.match(/[,;:]/g)?.length ?? 0)), all = cost.reduce((a, b) => a + b, 0), span = (line.end ?? line.to) - line.from;
+    let done = 0;
+    return pages.map((text, k) => { const from = line.from + Math.round((span * done) / all); done += cost[k]; return { ...line, text, speaker: k ? null : line.speaker, from, to: k === pages.length - 1 ? line.to : line.from + Math.round((span * done) / all), page: [k, pages.length] }; });
+  });
+}
+
+/**
  * Altyazılar. lines: [{ from, to, text, speaker?, color?, italic? }] (kare cinsinden).
  * italic: anlatıcı satırı — eğik yazılır, metin `color` rengini alır.
  * Yazı canvas'a çizilir; satır değişince yeniden boyanır.
  * Üst üste binen satırlar (anlatıcı + replik, aynı anda konuşan iki oyuncu) iki sıra hâlinde gösterilir: bkz. planRows.
  *
- * Görünüm seçenekleri (hiçbiri yoksa eski çizim, aynı pikseller): box, speaker, maxLines, size, position, font, color, stroke,
+ * Tek sıraya sığmayan satır iki sıraya sarılır; o da yetmezse konuşmayla değişen sayfalara bölünür (bkz. pageLines).
+ *
+ * Görünüm seçenekleri (hiçbiri yoksa ve bütün satırlar tek sıraya sığıyorsa eski çizim, aynı pikseller): box, speaker, maxLines, size, position, font, color, stroke,
  * shadow, background, uppercase. Biri bile verilirse satırlar sarılır ve levha kadraja göre boyutlanır: bkz. layout, paintStyled.
  */
 export class Subtitles extends THREE.Mesh {
   constructor(lines, { aspect = 16 / 9, y = -0.76, font = '700 62px Inter', height = 0.3, style = {}, ...look } = {}) {
     const given = Object.fromEntries(SUBTITLE_KEYS.filter((k) => look[k] !== undefined).map((k) => [k, look[k]]));
-    const S = Object.keys(given).length ? styledSubtitles(subtitleOptions(given), { aspect, y, font: style.font ?? font, height, style }) : null;
+    const plain = context2d(document.createElement('canvas')), oneRow = (l) => { plain.font = l.italic ? `italic ${style.font ?? font}` : style.font ?? font; return plain.measureText((l.speaker ? `${l.speaker}:  ` : '') + l.text).width + 90 <= 1600; };
+    const S = Object.keys(given).length || !lines.every(oneRow) ? styledSubtitles(subtitleOptions(given) ?? {}, { aspect, y, font: style.font ?? font, height, style }) : null;
+    if (S) lines = pageLines(lines, (l) => { const L = layoutStyled(S, l); return L.fits && L.shrink >= 0.8; });
     const canvas = document.createElement('canvas');
     canvas.width = S?.W ?? 1600;
     canvas.height = S?.H ?? 200;
@@ -191,7 +220,7 @@ export class Subtitles extends THREE.Mesh {
   update({ frame, fps = 30 }) {
     if (!this.plan || this.planFps !== fps) { this.plan = planRows(this.lines, fps); this.planFps = fps; }
     const at = (row) => { const i = this.lines.findIndex((l, k) => this.plan[k].row === row && frame >= this.plan[k].show && frame < l.to); return i < 0 ? null : this.lines[i]; };
-    const fade = (l) => smoothstep(0, 6, frame - l.from) * (1 - smoothstep(-8, 0, frame - l.to));
+    const fade = (l) => (l.page?.[0] ? 1 : smoothstep(0, 6, frame - l.from)) * (l.page && l.page[0] < l.page[1] - 1 ? 1 : 1 - smoothstep(-8, 0, frame - l.to)); // sayfalar arasında kutu sönmez, yalnız yazı değişir
     const line = at(0), above = at(1);
     if (line !== this.current) { this.current = line; this.paint(line); this.tex.needsUpdate = true; }
     this.visible = !!(line || above);

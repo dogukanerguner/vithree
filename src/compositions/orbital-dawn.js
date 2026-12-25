@@ -79,6 +79,7 @@ function place(camera, t) {
 }
 // Ay gezegenin arkasında, uzaktadır: kamera çekildikçe gezegenin gece kenarı onu açar.
 const MOON = D3.clone().multiplyScalar(-13).addScaledVector(RIGHT3, 6.3).addScaledVector(UP3, 2.25);
+const MOONLIGHT = D3.clone().multiplyScalar(0.62).addScaledVector(RIGHT3, 0.7).addScaledVector(UP3, 0.35).toArray();   // gece yarısını sağ üstten yalayan ışık
 const moonAt = (t) => MOON.clone().addScaledVector(RIGHT3, 0.08 * (t - CUT2)).toArray();
 
 export default defineComposition({
@@ -149,7 +150,9 @@ export default defineComposition({
         const exposure = exposureAt(t);
         place(camera, t);
         // Son çekimde pozlama gündüz yüzüne göredir; yıldızlar ve Samanyolu uzun pozlamadaki gibi ayrıca güçlendirilir.
-        planet.update(t, camera, { sun: sunAt(t), rotation: (t / DAY) * 2 * Math.PI + (t < CUT2 ? 0 : SPIN3 * RAD), exposure, moons: [t < CUT2 ? [0, 0, -60] : moonAt(t)], auroraTime: t * 1.6, stars: t < CUT2 ? 1 : 9, cities: t < CUT2 ? 1.7 : 16, night: t < CUT2 ? lerp(2, 5, smoothstep(DAWN, DAWN + 1.5, t)) : 3 });
+        planet.update(t, camera, { sun: sunAt(t), rotation: (t / DAY) * 2 * Math.PI + (t < CUT2 ? 0 : SPIN3 * RAD), exposure, moons: [t < CUT2 ? [0, 0, -60] : moonAt(t)], auroraTime: t * 1.6, stars: t < CUT2 ? 1 : 12, cities: t < CUT2 ? 1.7 : 42, night: t < CUT2 ? lerp(2, 5, smoothstep(DAWN, DAWN + 1.5, t)) : 3,
+          // Gece yarısı kadrajın üçte biridir: uzun pozlamada ay ışığı bulutları seçtirir, kenarda hava ışıması çizilir.
+          airglow: t < CUT2 ? 1 : 11, moonlight: t < CUT2 ? null : { from: MOONLIGHT, level: 0.095 } });
       },
     }, { from: 0, duration: FPS * SECONDS });
 

@@ -1,5 +1,6 @@
 // vithree capture <adres>: kullanıcının kendi sayfasının ekran görüntülerini çeker (kurulu Chrome ile) ve reklama yapıştırılacak JSON'u yazar.
-// Yalnızca verilen adres açılır; bağlantılar izlenmez. Sayfanın kendi yüklediği dosyalar dışında tek istek, aynı kökteki simge ve og:image içindir.
+// Yalnızca verilen adres açılır; bağlantılar izlenmez. Sayfanın kendi yüklediği dosyalar dışındaki istekler aynı kökteki simge, og:image
+// ve (alt sayfa çekiliyorsa) marka adını başlıktan ayırmak için ana sayfanın başlığıdır. Çerez bandında yalnız kullanıcının yazdığı düğmeye basılır.
 // `vithree new <ad> --template website-launch --from <adres>` de bunu kullanır (bkz. fillTemplate).
 import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { basename, dirname, relative, resolve } from 'node:path';
@@ -11,16 +12,17 @@ import { findChrome } from './chrome.js';
 export const VIEWPORTS = { desktop: [1440, 900, 2], laptop: [1440, 900, 2], tablet: [834, 1112, 2], phone: [390, 775, 3] };
 const MAX_PX = 8192; // bir dokunun her makinede (yazılımsal GL dahil) sığan en uzun kenarı
 const USAGE = `Usage: vithree capture <url> [--out films/assets/<name>] [--device desktop|laptop|tablet|phone] [--dark]
-         [--scroll] [--full] [--selector "#pricing"] [--click "text=Sign up"] [--type "#email=ada@example.com"] [--wait 500|".ready"] [--palette] [--quality 86]
+         [--scroll] [--full] [--selector "#pricing"] [--click "text=Sign up"] [--type "#email=ada@example.com"] [--wait 500|".ready"] [--hide "#cookies"] [--palette] [--quality 86]
   --scroll      a tall picture of the page for the video to scroll through (up to ${MAX_PX} pixels high)
   --full        the whole page, however long
   --selector    an element on its own; may be repeated, and prints where it is on the page (for "zoom")
   --click, --type, --wait   steps, in the order you write them; every click and every type is saved as step-1, step-2, …
+  --hide        a CSS selector to leave out of every picture, such as a cookie banner or a chat bubble; may be repeated
   --palette     colours, name, icon and texts of the page → films/brands/<name>.json (--force overwrites an existing kit)`;
 
 /** Bayrakları sırasıyla okur: --click, --type ve --wait yazıldıkları sırada çalışır, --selector yinelenebilir. */
 export function parseCapture(argv) {
-  const o = { url: null, steps: [], selectors: [] }, flags = ['dark', 'scroll', 'full', 'palette', 'force'], values = ['out', 'device', 'selector', 'click', 'type', 'wait', 'quality'];
+  const o = { url: null, steps: [], selectors: [], hide: [] }, flags = ['dark', 'scroll', 'full', 'palette', 'force'], values = ['out', 'device', 'selector', 'hide', 'click', 'type', 'wait', 'quality'];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (!a.startsWith('--')) { if (o.url) throw new Error(`One address at a time: got "${o.url}" and "${a}"`); o.url = a; continue; }
@@ -29,7 +31,7 @@ export function parseCapture(argv) {
     if (!values.includes(k)) throw new Error(`Unknown option --${k}\n${USAGE}`);
     const v = eq < 0 ? argv[++i] : a.slice(eq + 1);
     if (v == null || v === '' || (eq < 0 && v.startsWith('--'))) throw new Error(`--${k} needs a value`);
-    if (k === 'selector') o.selectors.push(v); else if (['click', 'type', 'wait'].includes(k)) o.steps.push({ [k]: v }); else o[k] = v;
+    if (k === 'selector') o.selectors.push(v); else if (k === 'hide') o.hide.push(v); else if (['click', 'type', 'wait'].includes(k)) o.steps.push({ [k]: v }); else o[k] = v;
   }
   return o;
 }
@@ -47,12 +49,12 @@ const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 const mix = (a, b, t) => hex(rgb(a).map((v, i) => v + (rgb(b)[i] - v) * t));
 const lum = (h) => { const [r, g, b] = rgb(h).map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
 const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
-/** Sayfanın renklerinden reklam renkleri: fon, sayfadan ayrışacak kadar vurguya çalar; vurgu, fonda okunacak kadar koyu ya da açık kalır. */
-export function brandColors({ background, accent, text }) {
-  const dark = lum(background) < 0.18, bg = dark ? [mix(background, accent, 0.2), mix(background, '#000000', 0.35)] : [mix(background, accent, 0.1), mix(background, accent, 0.34)];
+/** Sayfanın renklerinden reklam renkleri: fon, sayfanın vurgudan ayrı bir marka rengi varsa odur (brand); yoksa sayfadan ayrışacak kadar vurguya çalar; vurgu, fonda okunacak kadar koyu ya da açık kalır. */
+export function brandColors({ background, accent, text, brand = null }) {
+  const dark = lum(brand ?? background) < (brand ? 0.3 : 0.18), bg = brand ? (dark ? [mix(brand, '#000000', 0.08), mix(brand, '#000000', 0.5)] : [mix(brand, '#ffffff', 0.5), mix(brand, '#ffffff', 0.12)]) : dark ? [mix(background, accent, 0.2), mix(background, '#000000', 0.35)] : [mix(background, accent, 0.1), mix(background, accent, 0.34)];
   const ink = contrast(text, bg[1]) >= 4.5 ? text : dark ? '#ffffff' : '#16141a';
   let a = accent; for (let i = 0; i < 12 && Math.min(contrast(a, bg[0]), contrast(a, bg[1])) < 3; i++) a = mix(a, dark ? '#ffffff' : '#000000', 0.12);
-  return { bg, accent: a, text: ink, glow: dark ? mix(accent, '#ffffff', 0.15) : '#ffffff', shapes: [a, mix(a, dark ? '#ffffff' : '#000000', 0.3), background], buttonText: contrast('#ffffff', a) >= 3 ? '#ffffff' : '#16141a' };
+  return { bg, accent: a, text: ink, glow: brand && dark ? mix(brand, '#ffffff', 0.3) : dark ? mix(accent, '#ffffff', 0.15) : '#ffffff', shapes: [a, mix(a, dark ? '#ffffff' : '#000000', 0.3), background], buttonText: contrast('#ffffff', a) >= 3 ? '#ffffff' : '#16141a' };
 }
 
 // ── Sayfanın içinde çalışan parçalar ──
@@ -66,16 +68,50 @@ const find = (sel) => {
   const press = [...document.querySelectorAll('a,button,[role=button],[role=tab],[role=menuitem],input[type=submit],input[type=button],summary,label')].filter(seen), all = () => [...document.querySelectorAll('body *')].filter((e) => seen(e) && ![...e.children].some((c) => text(c).includes(want)));
   return press.find((e) => text(e) === want) ?? press.find((e) => text(e).includes(want)) ?? all().find((e) => text(e).includes(want)) ?? null;
 };
+/** Sayfanın üstünü örten sabit katmanlar: çerez bandı, açılır pencere, sohbet balonu. Üst başlık ve yan menü sayılmaz. Döner: [{ sel, consent, cover, name }]. */
+const overlays = () => {
+  const W = innerWidth, H = innerHeight, out = [];
+  for (const e of document.querySelectorAll('body *')) {
+    const s = getComputedStyle(e); if ((s.position !== 'fixed' && s.position !== 'sticky') || s.visibility === 'hidden' || s.display === 'none' || +s.opacity < 0.1 || s.pointerEvents === 'none') continue;
+    if (out.some((o) => o.e.contains(e))) continue;
+    const r = e.getBoundingClientRect(), w = Math.min(r.right, W) - Math.max(r.left, 0), h = Math.min(r.bottom, H) - Math.max(r.top, 0);
+    if (w < 40 || h < 24) continue;
+    const text = `${e.id} ${e.className?.baseVal ?? e.className} ${e.getAttribute('aria-label') ?? ''} ${(e.innerText ?? '').slice(0, 600)}`, consent = /cookie|consent|gdpr|çerez|\bkvkk\b/i.test(text) && !!e.querySelector('button,a,[role=button],input'), cover = (w * h) / (W * H);
+    if (!consent && (s.position === 'sticky' || (r.top <= 2 && h < H * 0.3) || (h > H * 0.8 && w < W * 0.35) || e.matches('header,nav,aside') || cover < 0.04)) continue;
+    out.push({ e, sel: e.id ? `#${CSS.escape(e.id)}` : e.classList.length ? `.${CSS.escape(e.classList[0])}` : e.getAttribute('role') ? `[role=${e.getAttribute('role')}]` : e.tagName.toLowerCase(), consent, cover });
+  }
+  return out.map(({ sel, consent, cover }) => ({ sel, consent, cover }));
+};
+/** Alta ya da kenara sabitlenmiş parçalar uzun sayfa görüntüsünün ortasında kalır: o çekimde gizlenir (üst başlık bir kez, en üstte görünür). */
+const unpin = (on) => { if (!on) { for (const e of document.querySelectorAll('[data-vithree-pinned]')) { e.style.visibility = e.dataset.vithreePinned; delete e.dataset.vithreePinned; } return 0; } let n = 0; for (const e of document.querySelectorAll('body *')) { const s = getComputedStyle(e), r = e.getBoundingClientRect(); if (s.position !== 'fixed' || s.visibility === 'hidden' || r.width < 2 || r.height < 2 || r.top <= innerHeight * 0.1 || e.closest('[data-vithree-pinned]')) continue; e.dataset.vithreePinned = e.style.visibility; e.style.visibility = 'hidden'; n++; } return n; };
+/** Tıklanan öge bir çerez ya da izin sorusunun düğmesi mi? O tıklama bir sahne değildir. */
+const consentButton = (e) => { const text = (x) => `${x.id} ${x.className?.baseVal ?? x.className} ${(x.innerText ?? '').slice(0, 600)}`, label = (e.innerText || e.value || e.getAttribute('aria-label') || '').trim(); for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) { const s = getComputedStyle(p); if ((s.position === 'fixed' || s.position === 'sticky' || p.matches('dialog,[role=dialog],[role=alertdialog]')) && /cookie|consent|gdpr|çerez|\bkvkk\b/i.test(text(p))) return true; } return /^(accept|allow|reject|decline|deny|refuse|agree)( (to )?(all|cookies|all cookies|and close|optional cookies))?$|^(only|strictly) necessary|cookies?$/i.test(label); };
 /** Başlık, açıklama, renkler ve bölümler: kaydırılmamış sayfadan okunur. */
-const describe = (limit) => {
+const describe = async (limit) => {
   const meta = (n) => document.querySelector(`meta[property="${n}"],meta[name="${n}"]`)?.content?.trim() || null, clean = (s) => s?.replace(/\s+/g, ' ').trim() || null;
   const hexOf = (c) => { const g = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, 1, 1); const d = g.getImageData(0, 0, 1, 1).data; return d[3] < 200 ? null : `#${[0, 1, 2].map((i) => d[i].toString(16).padStart(2, '0')).join('')}`; };
   const box = (e) => { const r = e.getBoundingClientRect(); return [r.left + scrollX, r.top + scrollY, r.width, r.height]; }, shown = (e) => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return r.width > 8 && r.height > 8 && s.visibility !== 'hidden' && s.opacity !== '0'; };
   const sat = (h) => { const v = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)), a = Math.max(...v), b = Math.min(...v); return a ? (a - b) / a : 0; };
   // Vurgu rengi: düğmelerin dolgusu (ilk ekrandakiler ağır basar), yoksa theme-color, yoksa bağlantı rengi.
-  const score = {}, buttons = [...document.querySelectorAll('a,button,[role=button],input[type=submit]')].filter(shown), base = hexOf(getComputedStyle(document.body).backgroundColor) ?? hexOf(getComputedStyle(document.documentElement).backgroundColor) ?? '#ffffff';
+  const consent = (e) => { for (let p = e; p && p !== document.body; p = p.parentElement) if (/fixed|sticky/.test(getComputedStyle(p).position) && /cookie|consent|gdpr|çerez/i.test(`${p.id} ${p.className} ${(p.innerText ?? '').slice(0, 600)}`)) return true; return false; };
+  const score = {}, buttons = [...document.querySelectorAll('a,button,[role=button],input[type=submit]')].filter((e) => shown(e) && !consent(e)), base = hexOf(getComputedStyle(document.body).backgroundColor) ?? hexOf(getComputedStyle(document.documentElement).backgroundColor) ?? '#ffffff';
   for (const e of buttons) { const c = hexOf(getComputedStyle(e).backgroundColor); if (c && c !== base && sat(c) > 0.3) { const [, y, w, h] = box(e); score[c] = (score[c] ?? 0) + Math.min(w * h, 20000) * (y < innerHeight ? 2 : 1); } }
   const theme = meta('theme-color'), link = document.querySelector('main a, a'), accent = Object.entries(score).sort((a, b) => b[1] - a[1])[0]?.[0] ?? (theme && hexOf(theme)) ?? (link && hexOf(getComputedStyle(link).color)) ?? '#4a63ff';
+  // Marka rengi: simgenin, büyük bölümlerin ve :root değişkenlerinin, vurgudan ayrı renkteki en ağır tonu. Tek renkli sayfada yoktur.
+  const hue = (h) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)), M = Math.max(r, g, b), d = M - Math.min(r, g, b); return !d ? 0 : 60 * (M === r ? ((g - b) / d + 6) % 6 : M === g ? (b - r) / d + 2 : (r - g) / d + 4); }, gap = (a, b) => { const d = Math.abs(hue(a) - hue(b)); return Math.min(d, 360 - d); };
+  const icons = [...document.querySelectorAll('link[rel~=icon],link[rel=apple-touch-icon]')].map((l) => l.href), iconColors = [], tones = [], tone = (c, w) => { if (c && sat(c) > 0.3 && Math.max(...[1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16))) > 30) tones.push([c, w]); };
+  for (const src of icons.filter((s) => { try { return new URL(s).origin === location.origin; } catch { return false; } }).slice(0, 1)) try {
+    const img = Object.assign(new Image(), { src }); await img.decode(); const g = Object.assign(document.createElement('canvas'), { width: 48, height: 48 }).getContext('2d'); g.drawImage(img, 0, 0, 48, 48);
+    const d = g.getImageData(0, 0, 48, 48).data, n = {}; let all = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200) { const c = `#${[0, 1, 2].map((q) => d[i + q].toString(16).padStart(2, '0')).join('')}`; n[c] = (n[c] ?? 0) + 1; all++; }
+    for (const [c, k] of Object.entries(n)) if (k / all > 0.03) { iconColors.push([c, k / all]); tone(c, (k / all) * 1.5); }
+  } catch { /* okunamayan simge: renk sayfadan gelir */ }
+  for (const e of document.querySelectorAll('header,footer,section,main > div,body > div,aside')) { if (!shown(e) || consent(e)) continue; const [, , w, h] = box(e); tone(hexOf(getComputedStyle(e).backgroundColor), Math.min(1, (w * h) / (innerWidth * innerHeight))); }
+  const vars = getComputedStyle(document.documentElement); for (const s of document.styleSheets) try { for (const r of s.cssRules) if (r.selectorText === ':root') for (const k of r.style) if (k.startsWith('--')) { const v = vars.getPropertyValue(k).trim(); if (/^(#|rgb|hsl|oklch)/.test(v)) tone(hexOf(v), /brand|primary/.test(k) ? 1 : 0.3); } } catch { /* başka kökten stil dosyası okunamaz */ }
+  if (theme) tone(hexOf(theme), 0.6);
+  const own = tones.filter(([c]) => gap(c, accent) > 35), weight = (c) => own.reduce((n, [d, w]) => n + (gap(c, d) < 22 ? w : 0), 0), lead = own.map(([c]) => c).sort((a, b) => weight(b) - weight(a))[0], light = (c) => Math.max(...[1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)));
+  const brand = lead && weight(lead) >= 0.8 ? own.map(([c]) => c).filter((c) => gap(c, lead) < 22 && light(c) < 235).sort((a, b) => light(b) * sat(b) - light(a) * sat(a))[0] ?? null : null;
+  // Markanın yazılı adı: logonun alt metni ya da ana sayfaya giden başlık bağlantısının yazısı.
+  const mark = [...document.querySelectorAll('header img[alt],nav img[alt],aside img[alt],img[class*=logo][alt],[class*=logo],[class*=brand],header a[href="/"],nav a[href="/"],header b,aside b')].map((e) => clean(e.alt || e.getAttribute('aria-label') || e.innerText)?.replace(/\s*(logo|home)$/i, '')).find((t) => t && t.length < 28 && !/^(home|menu|logo)$/i.test(t)) ?? null;
   // Bölümler: her h2/h3, en çok bir ekran boyundaki kapsayıcısıyla. Yaklaşılacak yer, içindeki görsel ya da karttır; yoksa bölümün kendisi.
   const W = document.documentElement.clientWidth, sections = [], used = new Set();
   for (const h of document.querySelectorAll('h2,h3')) {
@@ -84,14 +120,30 @@ const describe = (limit) => {
     const R = box(e); if (used.has(e) || R[1] + R[3] > limit || R[3] < 60) continue; used.add(e);
     const area = R[2] * R[3], inner = [...e.querySelectorAll('img,picture,video,canvas,svg,figure,[class*=card],[class*=mock],[class*=screen],[class*=preview]')].filter((x) => shown(x) && !x.contains(h)).map((x) => [x, box(x)]).filter(([, b]) => b[2] * b[3] > area * 0.12 && b[2] > W * 0.2).sort((a, b) => b[1][2] * b[1][3] - a[1][2] * a[1][3])[0];
     const p = [...e.querySelectorAll('p')].find((x) => shown(x) && h.compareDocumentPosition(x) & 4);
-    sections.push({ title: clean(h.innerText), body: clean(p?.innerText), box: inner?.[1] ?? R, visual: !!inner });
+    // Görseli olmayan bölümde boş kenarlar değil, içerik gösterilir.
+    const own = [...e.querySelectorAll('h2,h3,p,a,button,img,li,table,[class*=card]')].filter(shown).map(box), pad = 24, x0 = Math.min(...own.map((b) => b[0])) - pad, y0 = Math.min(...own.map((b) => b[1])) - pad, x1 = Math.max(...own.map((b) => b[0] + b[2])) + pad, y1 = Math.max(...own.map((b) => b[1] + b[3])) + pad;
+    const trim = [Math.max(R[0], x0), Math.max(R[1], y0), 0, 0]; trim[2] = Math.min(R[0] + R[2], x1) - trim[0]; trim[3] = Math.min(R[1] + R[3], y1) - trim[1];
+    sections.push({ title: clean(h.innerText), body: clean(p?.innerText), box: inner?.[1] ?? trim, visual: !!inner });
   }
-  const cta = buttons.filter((e) => { const c = hexOf(getComputedStyle(e).backgroundColor); return c && c !== base && clean(e.innerText); }).sort((a, b) => { const p = box(a), q = box(b); return q[2] * q[3] - p[2] * p[3]; })[0], icons = [...document.querySelectorAll('link[rel~=icon],link[rel=apple-touch-icon]')].map((l) => l.href);
-  return { title: clean(document.title), site: meta('og:site_name'), description: meta('description') ?? meta('og:description'), headline: clean(document.querySelector('h1')?.innerText), button: clean(cta?.innerText), colors: { background: base, accent, text: hexOf(getComputedStyle(document.body).color) ?? '#111111' }, icons, image: meta('og:image'), sections };
+  const act = (e) => (/^(start|get|try|sign up|join|create|book|buy|order|shop|download|subscribe|request|reserve|install|see|watch|başla|dene|satın|kaydol|indir)\b/i.test(clean(e.innerText)) ? 1e6 : 0) - (e.closest('header') ? 5e5 : 0) + box(e)[2] * box(e)[3];
+  const cta = buttons.filter((e) => { const c = hexOf(getComputedStyle(e).backgroundColor); return c && c !== base && clean(e.innerText) && !e.closest('nav,aside,footer,li,[role=navigation],[role=tablist],[role=menu],[role=tab]'); }).sort((a, b) => act(b) - act(a))[0]; // gezinme ögesi çağrı değildir
+  return { title: clean(document.title), site: meta('og:site_name') ?? meta('application-name'), mark, description: meta('description') ?? meta('og:description'), headline: clean(document.querySelector('h1')?.innerText), button: clean(cta?.innerText), colors: { background: base, accent, text: hexOf(getComputedStyle(document.body).color) ?? '#111111', brand }, icons, iconColors, image: meta('og:image'), sections };
 };
 
-/** Sayfayı çeker. Döner: { url, device, name, dir, files, view, page, elements, steps, info } (görüntü adları films/assets/ içindeki yollardır). */
-export async function capture(url, { project, out = null, device = 'desktop', dark = false, scroll = false, full = false, selectors = [], steps = [], quality = 86, prefix = '', log = () => {} } = {}) {
+const PARTS = /\s+[–—|·:-]\s+/;
+/** Marka adı: og:site_name, logonun yazısı, sayfaların başlıklarında ortak olan parça, adres; hiçbiri yoksa ana sayfada başlığın ilk, alt sayfada son parçası. */
+export function brandName({ site, mark, titles = [], host = '', root = true }) {
+  if (site) return site;
+  const lists = [...new Set(titles.filter(Boolean))].map((t) => t.split(PARTS).map((x) => x.trim()).filter(Boolean)), parts = lists[0] ?? [], low = (t) => t.toLowerCase();
+  const said = mark && parts.find((p) => low(p) === low(mark));
+  if (said) return said;
+  const shared = lists.length > 1 && parts.find((p) => lists.every((l) => l.some((q) => low(q) === low(p))));
+  if (shared) return shared;
+  const named = parts.find((p) => slug(p) && slug(host.replace(/^www\./, '').split('.')[0]) === slug(p));
+  return named ?? mark ?? (root ? parts[0] : parts.at(-1)) ?? null;
+}
+/** Sayfayı çeker. pageAfter: uzun sayfa, ögeler ve bölümler adımlardan sonraki hâlden alınır (capture komutu); değilse önceki hâlden (new --from). Döner: { url, device, name, dir, files, view, page, elements, steps, info } (görüntü adları films/assets/ içindeki yollardır). */
+export async function capture(url, { project, out = null, device = 'desktop', dark = false, scroll = false, full = false, selectors = [], steps = [], hide = [], pageAfter = true, quality = 86, prefix = '', log = () => {} } = {}) {
   const U = checkUrl(url), V = VIEWPORTS[device];
   if (!V) throw new Error(`Unknown device "${device}" (known: ${Object.keys(VIEWPORTS).join(', ')})`);
   quality = Number(quality); if (!(quality >= 1 && quality <= 100)) throw new Error('--quality must be a number from 1 to 100');
@@ -106,28 +158,52 @@ export async function capture(url, { project, out = null, device = 'desktop', da
     const queue = [...steps];
     const wait = async (v) => { if (/^\d+$/.test(v)) await new Promise((r) => setTimeout(r, +v)); else await page.waitForSelector(v, { visible: true, timeout: 15000 }).catch(() => { throw new Error(`--wait: "${v}" did not appear within 15 seconds`); }); };
     while (queue[0]?.wait) await wait(queue.shift().wait);
-    const info0 = await page.evaluate(() => ({ title: document.title, site: document.querySelector('meta[property="og:site_name"]')?.content ?? null }));
+    const conceal = async () => { // --hide: her çekimden önce; gidilen yeni sayfada da geçerlidir
+      for (const s of hide) { const n = await page.evaluate((sel) => { try { return document.querySelectorAll(sel).length; } catch { return -1; } }, s); if (n < 0) throw new Error(`--hide "${s}" is not a CSS selector. Write it like "#cookies" or ".chat"`); if (n) matched.add(s); }
+      if (hide.length) await page.evaluate((css) => { if (!document.getElementById('vithree-hide')) document.head.append(Object.assign(document.createElement('style'), { id: 'vithree-hide', textContent: css })); }, hide.map((s) => `${s} { display: none !important; }`).join('\n'));
+    }, matched = new Set();
+    await conceal();
+    const info0 = await page.evaluate(describe, h), titles = [info0.title], isRoot = U.pathname.replace(/index\.html?$/, '') === '/';
+    if (!isRoot && !info0.site) { const t = await page.evaluate(async () => { try { const r = await fetch('/'); return r.ok ? new DOMParser().parseFromString(await r.text(), 'text/html').title : null; } catch { return null; } }); if (t) titles.push(t); }
+    const nameOf = () => brandName({ site: info0.site, mark: info0.mark, titles, host: /^[\d.]+$|^localhost$/.test(U.hostname) ? '' : U.hostname, root: isRoot });
     // Ad: --out, yoksa sitenin adı, yoksa sunucunun adı.
-    const dir = out ? resolve(project, out) : resolve(assets, slug(info0.site || info0.title.split(/\s[–—|·:-]\s/)[0]) || slug(U.host) || 'site'), name = relative(assets, dir).split('\\').join('/');
+    const dir = out ? resolve(project, out) : resolve(assets, slug(nameOf() ?? '') || slug(U.host) || 'site'), name = relative(assets, dir).split('\\').join('/');
     if (!name || name.startsWith('..')) throw new Error(`--out must be a folder inside films/assets/ (the video reads its pictures there), got "${out}"`);
     mkdirSync(dir, { recursive: true });
     const files = [], save = (file, data) => { const f = resolve(dir, `${prefix}${file}`); writeFileSync(f, data); if (!files.some((x) => x.path === f)) files.push({ path: f }); files.find((x) => x.path === f).bytes = data.length; return `${name}/${basename(f)}`; };
-    const shot = async (file, clip) => { await page.evaluate(settle); return save(`${file}.webp`, await page.screenshot({ type: 'webp', quality, ...(clip ? { clip, captureBeyondViewport: true } : {}) })); };
-    const total = await page.evaluate(() => document.documentElement.scrollHeight), cap = Math.floor(MAX_PX / dpr), limit = full ? total : Math.min(total, cap);
-    if (scroll || full || selectors.length) await page.evaluate(walk, limit);
-    await page.evaluate(settle);
-    const info = await page.evaluate(describe, limit);
-    const view = { image: await shot('view'), width: w, height: h };
-    let tall = null;
-    if ((scroll || full) && limit > h * 1.02) { tall = { image: await shot('page', { x: 0, y: 0, width: w, height: limit }), width: w, height: limit, cut: limit < total }; log(`  the page is ${total} px high${limit < total ? `; the first ${limit} px were taken (--full takes all of it)` : ''}`); }
-    const of = tall ?? view, frac = ([x, y, bw, bh]) => { const c = (v) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000, x0 = c(x / of.width), y0 = c(y / of.height); return [x0, y0, Math.min(c(bw / of.width), +(1 - x0).toFixed(3)), Math.min(c(bh / of.height), +(1 - y0).toFixed(3))]; };
+    const shot = async (file, clip) => { await conceal(); await page.evaluate(settle); return save(`${file}.webp`, await page.screenshot({ type: 'webp', quality, ...(clip ? { clip, captureBeyondViewport: true } : {}) })); };
     const locate = async (sel, flag) => { const el = (await page.evaluateHandle(find, sel)).asElement(); if (!el) throw new Error(`${flag} "${sel}": nothing on the page matches`); return el; };
-    const elements = [];
-    for (const [i, sel] of selectors.entries()) {
-      const el = await locate(sel, '--selector'), b = await el.evaluate((e) => { const r = e.getBoundingClientRect(); return [r.left + scrollX, r.top + scrollY, r.width, r.height]; });
-      if (b[2] < 2 || b[3] < 2) throw new Error(`--selector "${sel}" has no size on the page`);
-      elements.push({ selector: sel, image: await shot(`element-${i + 1}`, { x: b[0], y: b[1], width: b[2], height: b[3] }), region: b[1] + b[3] <= of.height + 1 ? frac(b) : null });
-    }
+    const elements = [], warned = new Set();
+    /** Sayfayı örten katman varsa söylenir; hiçbirine kendiliğinden basılmaz. */
+    const warn = async () => { for (const o of await page.evaluate(overlays)) { if (warned.has(o.sel)) continue; warned.add(o.sel); log(`▲ ${o.consent ? 'a cookie or consent banner' : `"${o.sel}"`} covers ${Math.round(o.cover * 100)}% of the picture. ${o.consent ? 'Press the button you choose with --click "text=…", or leave the banner out with' : 'Leave it out with'} --hide "${o.sel}"`); } };
+    let view = null, tall = null, info = null, of = null;
+    const frac = ([x, y, bw, bh]) => { const c = (v) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000, x0 = c(x / of.width), y0 = c(y / of.height); return [x0, y0, Math.min(c(bw / of.width), +(1 - x0).toFixed(3)), Math.min(c(bh / of.height), +(1 - y0).toFixed(3))]; };
+    /** Uzun sayfa, bölümler ve tek tek istenen ögeler. */
+    const still = async () => {
+      const total = await page.evaluate(() => document.documentElement.scrollHeight), cap = Math.floor(MAX_PX / dpr), limit = full ? total : Math.min(total, cap);
+      if (scroll || full || selectors.length) await page.evaluate(walk, limit);
+      if (scroll || full) await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+      await page.evaluate(settle);
+      info = await page.evaluate(describe, limit);
+      if ((scroll || full) && limit > h * 1.02) {
+        const n = await page.evaluate(unpin, true); if (n) log(`  ${n} element${n === 1 ? '' : 's'} pinned to the screen ${n === 1 ? 'is' : 'are'} left out of the tall picture`);
+        tall = { image: await shot('page', { x: 0, y: 0, width: w, height: limit }), width: w, height: limit, cut: limit < total }; await page.evaluate(unpin, false);
+        log(`  the page is ${total} px high${limit < total ? `; the first ${limit} px were taken (--full takes all of it)` : ''}`);
+      }
+      of = tall ?? view;
+      for (const [i, sel] of selectors.entries()) {
+        const el = await locate(sel, '--selector'), b = await el.evaluate((e) => { const r = e.getBoundingClientRect(); return [r.left + scrollX, r.top + scrollY, r.width, r.height]; });
+        if (b[2] < 2 || b[3] < 2) throw new Error(`--selector "${sel}" has no size on the page`);
+        elements.push({ selector: sel, image: await shot(`element-${i + 1}`, { x: b[0], y: b[1], width: b[2], height: b[3] }), region: b[1] + b[3] <= of.height + 1 ? frac(b) : null });
+      }
+    };
+    // Baştaki çerez düğmeleri ilk görüntüden önce basılır: bant hiçbir resme girmez.
+    const press = async (el) => { await el.click(); await new Promise((r) => setTimeout(r, 350)); await page.waitForNetworkIdle({ idleTime: 250, timeout: 4000 }).catch(() => {}); };
+    while (queue[0]?.click || queue[0]?.wait) { if (queue[0].wait) { if (!queue.some((q, i) => i && q.click)) break; await wait(queue.shift().wait); continue; } const el = await locate(queue[0].click, '--click'); if (!await el.evaluate(consentButton)) break; await press(el); queue.shift(); }
+    await warn();
+    view = { image: await shot('view'), width: w, height: h };
+    const later = pageAfter && queue.length > 0;
+    if (!later) await still();
     // Adımlar: her tıklama ve yazma bir görüntüdür; tıklanan yer, imlecin videoda gideceği yer olarak kaydedilir.
     const done = [];
     let last = view.image;
@@ -136,7 +212,9 @@ export async function capture(url, { project, out = null, device = 'desktop', da
       const eq = st.type?.indexOf('='), sel = st.click ?? (st.type.startsWith('text=') ? st.type : st.type.slice(0, eq < 0 ? undefined : eq));
       if (st.type && (eq < 1 || st.type.startsWith('text='))) throw new Error(`--type needs a selector and a text, like "#email=ada@example.com", got "${st.type}"`);
       const heads = () => page.evaluate(() => [...document.querySelectorAll('h1,h2,h3,[role=heading]')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 1 && r.bottom > 0 && r.top < innerHeight; }).map((e) => e.innerText.replace(/\s+/g, ' ').trim()));
-      const el = await locate(sel, st.click ? '--click' : '--type'), was = await heads(), y0 = await page.evaluate(() => scrollY);
+      const el = await locate(sel, st.click ? '--click' : '--type');
+      if (st.click && await el.evaluate(consentButton)) { await press(el); if (done.length) last = await shot(`step-${done.length}`); else last = view.image = await shot('view'); continue; } // izin düğmesi bir sahne değildir
+      const was = await heads(), y0 = await page.evaluate(() => scrollY);
       await el.evaluate((e) => { const r = e.getBoundingClientRect(); if (r.top < 0 || r.bottom > innerHeight) e.scrollIntoView({ block: 'center', behavior: 'instant' }); e.closest('a')?.removeAttribute('target'); });
       if (await page.evaluate(() => scrollY) !== y0) { last = await shot(done.length ? `step-${done.length}-scrolled` : 'view-scrolled'); } // imlecin göründüğü ekran: öge kadraja girdikten sonraki hâl
       const b = await el.evaluate((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height, (e.innerText || e.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim()]; });
@@ -144,11 +222,13 @@ export async function capture(url, { project, out = null, device = 'desktop', da
       await new Promise((r) => setTimeout(r, 350)); await page.waitForNetworkIdle({ idleTime: 250, timeout: 4000 }).catch(() => {});
       const r3 = (v) => Math.round(v * 1000) / 1000, image = await shot(`step-${done.length + 1}`);
       done.push({ before: last, image, at: [r3((b[0] + b[2] / 2) / w), r3((b[1] + b[3] / 2) / h)], label: b[4] || null, title: (await heads()).find((t) => t && !was.includes(t)) ?? null, click: !!st.click });
-      last = image;
+      last = image; titles.push(await page.title());
     }
+    if (later) await still();
+    for (const s of hide) if (!matched.has(s)) log(`▲ --hide "${s}": nothing on the page matches`);
     for (const s of info.sections) { s.region = frac(s.box); delete s.box; }
     info.sections = info.sections.filter((s) => s.region[3] > 0.01 && s.region[1] < 0.995);
-    return { url: U.href, origin: U.origin, host: U.host, local: /^(localhost|127\.|\[::1\]|0\.0\.0\.0|192\.168\.|10\.)/.test(U.hostname), device, name, dir, files, save, view, page: tall, elements, steps: done, info };
+    return { url: U.href, origin: U.origin, host: U.host, brandName: nameOf(), first: info0, local: /^(localhost|127\.|\[::1\]|0\.0\.0\.0|192\.168\.|10\.)/.test(U.hostname), device, name, dir, files, save, view, page: tall, elements, steps: done, info };
   } finally { await browser.close(); }
 }
 
@@ -163,12 +243,23 @@ async function grab(cap, url, file, log) {
 /** Sayfanın bilgisinden marka: ad, simge, adres ve renkler. */
 export async function brandOf(cap, log = () => {}) {
   let logo = null; for (const i of cap.info.icons) if ((logo = await grab(cap, i, 'icon', log))) break;
-  const image = cap.info.image ? await grab(cap, cap.info.image, 'share', log) : null, t = cap.info.title ?? '';
-  return { brand: { name: cap.info.site ?? (t.split(/\s[–—|·:-]\s/)[0] || cap.name), ...(logo ? { logo } : {}), handle: addressOf(cap), colors: brandColors(cap.info.colors) }, image };
+  const first = cap.first ?? cap.info, colors = brandColors(first.colors), seen = first.iconColors ?? [];
+  // Zeminin renginde kaybolan bir simge videoda leke gibi durur: levhası kaybolsa da içindeki işaret (en az %8'i) zeminden ayrılmalı.
+  if (logo && seen.length && seen.reduce((n, [c, k]) => n + (Math.min(...colors.bg.map((b) => contrast(c, b))) > 1.5 ? k : 0), 0) < 0.08) { log(`  ${logo} has the colour of the background and was left out of the brand (add a light version as "logo")`); logo = null; }
+  const image = cap.info.image ? await grab(cap, cap.info.image, 'share', log) : null;
+  return { brand: { name: nameFor(cap), ...(logo ? { logo } : {}), handle: addressOf(cap), colors }, image };
 }
-const addressOf = (cap) => (cap.local ? `${slug(cap.info.site ?? cap.name) || 'yoursite'}.example` : cap.host.replace(/^www\./, ''));
+const nameFor = (cap) => cap.brandName ?? cap.info.site ?? ((cap.info.title ?? '').split(PARTS)[0] || cap.name);
+const addressOf = (cap) => (cap.local ? `${slug(nameFor(cap)).replace(/-/g, '') || 'yoursite'}.example` : cap.host.replace(/^www\./, ''));
 
-const cut = (s, n) => { s = (s ?? '').replace(/\s+/g, ' ').trim(); if (s.length <= n) return s.replace(/[.]$/, (m) => m); const first = s.match(/^.*?[.!?](?=\s)/)?.[0]; if (first && first.length <= n) return first; const c = s.slice(0, n + 1); return `${c.slice(0, Math.max(c.lastIndexOf(' '), n * 0.6 | 0)).replace(/[,;:–—-]$/, '')}…`; };
+/** Metni n harfe sığdırır, üç nokta koymaz: bütünü, ilk cümlesi ya da bir virgülde biten ilk bölümü; hiçbiri sığmazsa null. */
+const fit = (s, n) => {
+  s = (s ?? '').replace(/\s+/g, ' ').trim(); if (s.length <= n) return s;
+  const first = s.match(/^.*?[.!?](?=\s)/)?.[0]; if (first && first.length <= n) return first;
+  const clause = [...s.slice(0, n + 1).matchAll(/[,;:]\s|\s[–—-]\s/g)].map((m) => s.slice(0, m.index).trim()).filter((c) => c.split(' ').length >= 3).at(-1);
+  return clause ?? null;
+};
+const cut = (s, n) => fit(s, n) ?? `${s.replace(/\s+/g, ' ').trim().slice(0, n).replace(/\s+\S*$/, '')}`; // yalnız yapıştırılacak örnekte: başlığı kullanıcı yazar
 const DEVICE_OF = { 'website-launch': ['desktop'], 'saas-demo': ['laptop'], 'app-launch': ['phone', 'tablet'], changelog: ['desktop'] };
 const FORMATS = ['wide', 'square', 'portrait', 'reel', 'story'];
 export const FROM_TEMPLATES = Object.keys(DEVICE_OF);
@@ -178,15 +269,17 @@ export function fillTemplate(template, caps, brand) {
   const cap = caps[0], I = cap.info, main = cap.page ?? cap.view, bar = cap.device === 'phone' ? { bar: true } : {}, S = I.sections;
   // Aynı cümle reklamda iki kez geçmez: her alan, daha önce kullanılmamış ilk adayı alır. Biri ötekini içeriyorsa da tekrar sayılır.
   const used = [], key = (t) => String(t).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(), said = (t) => { const k = key(t); return !k || used.some((u) => u === k || (Math.min(u.length, k.length) > 11 && (u.includes(k) || k.includes(u)))); };
-  const take = (list, n, whole = false) => { for (const t of list) { const c = cut(t, n); if (t && !said(c) && !(whole && c.endsWith('…'))) { used.push(key(c)); return c; } } return null; };
+  const take = (list, n) => { for (const t of list) { const c = t && fit(t, n); if (c && !said(c)) { used.push(key(c)); return c; } } return null; };
   const sentences = (t) => (t ?? '').replace(/\s+/g, ' ').trim().split(/(?<=[.!?])\s+/);
-  const headline = take([I.headline, (I.title ?? '').split(/\s[–—|·:-]\s/).at(-1), brand.name], 48) ?? brand.name, desc = sentences(I.description);
-  const tag = take(desc, 60, true) ?? take(desc, 60), tagline = tag ? { tagline: tag } : {};
+  const plain = (t) => !/^(dashboard|home|homepage|overview|welcome|login|log in|sign in|index|app|settings|untitled)$/i.test((t ?? '').trim()); // uygulama sayfasının adı bir başlık değildir
+  const headline = take([I.headline, ...(I.title ?? '').split(PARTS).filter((p) => p !== brand.name), brand.name].filter(plain), 48) ?? brand.name, desc = sentences(I.description);
+  const tag = take(desc, 60), tagline = tag ? { tagline: tag } : {};
   // Görseli olan bölümler önce gelir, sayfadaki sıra korunur.
-  const pick = (n) => { const good = S.filter((s) => s.visual), use = new Set([...good, ...S.filter((s) => !s.visual)].slice(0, n)); return S.filter((s) => use.has(s)); };
+  const closing = S.length > 1 && !S.at(-1).visual ? S.at(-1) : null; // sayfanın kapanışı çağrıya kalır
+  const pick = (n) => { const good = S.filter((s) => s.visual), use = new Set([...good, ...S.filter((s) => !s.visual && s !== closing)].slice(0, n)); return S.filter((s) => use.has(s)); };
   const scenes = (n) => pick(n).flatMap((s) => { const title = take([s.title, ...sentences(s.body)], 42), body = title && s.body ? take(sentences(s.body), 60) : null; return title ? [{ title, ...(body ? { body } : {}), zoom: s.region }] : []; });
   // Çağrı: sayfanın kapanış başlığı, yoksa açıklamanın kalan kısa bir cümlesi, yoksa markanın adı; düğme sayfanın ana düğmesidir. Özelliklerden sonra kurulur.
-  const cta = () => { const end = S.at(-1), button = cut(I.button ?? 'Try it now', 22); used.push(key(button)); return { title: take([end && !end.visual ? end.title : null, ...desc], 32, true) ?? `Try ${brand.name} today`, button, handle: brand.handle }; };
+  const cta = () => { const end = S.at(-1), button = fit(I.button, 22) || 'Try it now'; used.push(key(button)); return { title: take([end && !end.visual ? end.title : null, ...desc], 32) ?? `Try ${brand.name} today`, button, handle: brand.handle }; };
   const head = { $schema: '../docs/promo.schema.json', template, formats: ['wide', 'reel', 'square'], brand, shapes: false };
   if (template === 'website-launch') return { ...head, kicker: 'Introducing', headline, ...tagline, product: { kind: 'browser', url: brand.handle, screens: [{ image: main.image }] }, features: scenes(3), cta: cta() };
   if (template === 'changelog') return { ...head, version: 'v2.0', headline: "What's new", product: { kind: 'browser', url: brand.handle, screens: [{ image: main.image }] }, items: scenes(5).map((s, i) => ({ tag: i ? 'Improved' : 'New', ...s })), cta: cta() };
@@ -215,7 +308,7 @@ export async function newFrom(id, template, argv, { project, repo }) {
   if (format && !FORMATS.includes(format)) throw new Error(`Unknown format "${format}" (known: ${FORMATS.join(', ')})`);
   if (!DEVICE_OF[template]) throw new Error(`--from works with ${FROM_TEMPLATES.join(', ')}; got "${template ?? 'no --template'}"`);
   const o = parseCapture(rest), caps = [];
-  for (const [i, device] of (o.device ? [o.device] : DEVICE_OF[template]).entries()) caps.push(await capture(url, { ...o, project, out: `films/assets/${id}`, device, scroll: true, prefix: i ? `${device}-` : '', log: console.log }));
+  for (const [i, device] of (o.device ? [o.device] : DEVICE_OF[template]).entries()) caps.push(await capture(url, { ...o, project, out: `films/assets/${id}`, device, scroll: true, pageAfter: false, prefix: i ? `${device}-` : '', log: console.log }));
   const { brand } = await brandOf(caps[0], console.log), spec = fillTemplate(template, caps, brand);
   if (format) { delete spec.formats; spec.format = format; }
   if (!repo) spec.$schema = '../node_modules/vithree/docs/promo.schema.json';

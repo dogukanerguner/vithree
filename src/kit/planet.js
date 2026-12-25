@@ -507,6 +507,7 @@ uniform samplerCube tSurf, tSurf2, tCloud; uniform sampler3D tNoise; uniform sam
 uniform samplerCube tMoon0, tMoon1;
 uniform vec3 uPal[13];
 uniform vec3 uTauR, uTauO, uTauMs, uNight, uCityCol, uSkyAmb;
+uniform vec4 uMoonL;                // ay ışığının yönü, gücü (0: kapalı)
 uniform vec4 uAtmo;                 // HR, HM, üst yarıçap, Mie g
 uniform float uTauMe;
 uniform vec4 uTerr;                 // ayrıntı frekansı, genliği, kazancı, kabartma
@@ -568,6 +569,7 @@ void atmosphere(vec3 ro, vec3 rd, float t0, float t1, bool ground, float jit, ou
 }
 #endif
 
+const vec3 MOONC = vec3(0.62, 0.78, 1.0);
 vec3 toCloud(vec3 v) { return vec3(cloudCS.x * v.x + cloudCS.y * v.z, v.y, cloudCS.x * v.z - cloudCS.y * v.x); }
 #ifdef CLOUDS
 // Bulut yoğunluğu. pl: bulut çerçevesinde konum. İki tür bulut: küp haritasındaki büyük sistemler (kalınlaştıkça yükselir) ve
@@ -626,6 +628,11 @@ vec4 cloudMarch(vec3 ro, vec3 rd, float t0, float t1, float jit, vec3 sunC, vec3
     // Uzaktan (katman pikselden inceyken) kabartma pişmiş haritadan gelir: güneş yönünde kalınlaşan bulut bu noktayı gölgeler.
     if (near < 1.0) { vec3 pn = normalize(p); vec4 cs = textureGrad(tCloud, p + (sunCloud - pn * dot(sunCloud, pn)) * max(0.004, fp * 3.0), gX, gY); lit *= mix(clamp(1.0 - (cs.r * (0.5 + 0.5 * cs.a) - thick) * 2.6, 0.45, 1.25), 1.0, near); }
     vec3 Lc = (sunC * lit * phase + amb * (0.4 + 0.6 * a) + uNight * (2.2 * lit * a)) * alb;        // son terim: ay ışığında bulut tepeleri
+    // Ay ışığı: gece yüzündeki bulutların kabartması ay yönündeki kalınlık farkından okunur.
+    if (uMoonL.w > 0.0) {
+      vec3 pn = normalize(p), ml = toCloud(uRot * uMoonL.xyz); float nm = dot(pn, ml), dark = rstep(-0.2, 0.02, dot(pn, sunCloud));
+      if (dark > 0.0 && nm > 0.0) { vec4 cs = textureGrad(tCloud, p + (ml - pn * nm) * max(0.005, fp * 4.0), gX, gY); Lc += MOONC * (uMoonL.w * dark * pow(nm, 0.7) * alb * thick * clamp(1.0 - (cs.r * (0.5 + 0.5 * cs.a) - thick) * 3.4, 0.25, 1.7)); }
+    }
     float al = 1.0 - exp(-d * uCloud.z * step / slab);
     C += T * al * Lc; T *= 1.0 - al;
     if (T < 0.02) break;
@@ -1036,6 +1043,11 @@ void main() {
       float glint = PI * D * F * vis * nds; glint *= 0.55 + 0.9 * wv; glint /= 1.0 + 0.45 * glint;
       vec3 Lsea = water * (sunG * nds * sh + amb) + sunG * (glint * sh * sh * (1.0 - cl.a)) + amb * min(Fv, 0.4) * 1.2;
       Lsea = mix(Lsea, uPal[12] * (0.72 + 0.34 * nz2.g) * mix(vec3(0.72, 0.84, 0.95), vec3(1.08), smoothstep(0.3, 0.6, 0.6 * geo + 0.4 * wind)) * (sunG * nds * sh + amb), icy * floe);
+      if (uMoonL.w > 0.0) {
+        // Ay ışığında yer: kara kabartmasıyla, deniz koyu ve ayın altında hafifçe parlak.
+        float dark = uMoonL.w * rstep(-0.2, 0.02, muS); vec3 hm = normalize(uMoonL.xyz - rd);
+        Lland += alb * MOONC * (dark * max(dot(nrm, uMoonL.xyz), 0.0)); Lsea += MOONC * (dark * max(dot(n, uMoonL.xyz), 0.0) * (vec3(0.03, 0.055, 0.085) + 0.4 * pow(max(dot(n, hm), 0.0), 40.0) * (0.5 + wv)));
+      }
       Lg = mix(Lsea, Lland, land);
       // Gece: şehir ışıkları. Gün ışığında sönerler; ince bulutun altından dağılarak görünürler.
       if (muS < 0.12 && s1.r > 0.004 && uCity.x > 0.0) {
@@ -1167,6 +1179,7 @@ export function createPlanet({
     uPal: { value: PAL_KEYS.map((k) => V3(R.palette[k])) },
     uTauR: { value: V3(A ? A.rayleigh : [0, 0, 0]) }, uTauO: { value: V3(A ? A.ozone : [0, 0, 0]) }, uTauMs: { value: V3(A ? A.mieColor.map((c) => c * A.mie) : [0, 0, 0]) }, uTauMe: { value: A ? A.mie * 1.1 : 0 },
     uAtmo: { value: new THREE.Vector4(HR, HM, 1 + 9 * HR, A ? A.mieG : 0.76) },
+    uMoonL: { value: new THREE.Vector4(0, 1, 0, 0) },
     uNight: { value: new THREE.Vector3(0.0019, 0.0026, 0.0042).multiplyScalar(night) }, uCityCol: { value: new THREE.Vector3(1, 0.62, 0.27) }, uSkyAmb: { value: V3(skyAmb) },
     uTerr: { value: new THREE.Vector4(T.freq * Math.pow(2.02, OCT), 0.5 * Math.pow(T.gain, OCT), T.gain, 0.011 * relief) },
     uClim: { value: new THREE.Vector4(R.climate.snow, R.climate.lapse, 0.02, (Math.PI / 2) / Q.cube) }, uOff: { value: V3(T.offset) },
@@ -1251,7 +1264,7 @@ export function createPlanet({
 
   const proj = new THREE.Vector3();
   /** Her karede, kamerayı yerleştirdikten sonra. Seçenekler: sun (yön), rotation (rad), exposure, cloudTime, auroraTime, moons ([[x, y, z]]), flare. */
-  function update(time, camera, { sun: sunOpt = null, rotation = null, exposure: exp = 1, cloudTime = time, auroraTime = time, moons = null, flare: fl = flare, zonal = time, stars: starGain = 1, cities: cityGain = 1, night: nightGain = 1 } = {}) {
+  function update(time, camera, { sun: sunOpt = null, rotation = null, exposure: exp = 1, cloudTime = time, auroraTime = time, moons = null, flare: fl = flare, zonal = time, stars: starGain = 1, cities: cityGain = 1, night: nightGain = 1, airglow: glowGain = 1, moonlight = null } = {}) {
     if (sunOpt) sunDir.set(sunOpt[0], sunOpt[1], sunOpt[2]).normalize();
     camera.updateMatrixWorld(); camera.updateProjectionMatrix?.();
     U.uInvProj.value.copy(camera.projectionMatrixInverse); U.uCamWorld.value.copy(camera.matrixWorld);
@@ -1276,7 +1289,8 @@ export function createPlanet({
       const off = Math.max(Math.abs(sx) / asp, Math.abs(sy)), k = clamp((1.3 - off) / 0.3, 0, 1);
       U.uSunScr.value.set(sx, sy, k * k * (3 - 2 * k)); } else U.uSunScr.value.set(0, 0, 0);
     const vis = sunVisibility(camera); U.uSunVis.value.set(vis[0] * sunCol.r, vis[1] * sunCol.g, vis[2] * sunCol.b);
-    U.uSky.value.z = fl;
+    U.uSky.value.z = fl; U.uSky.value.w = 0.02 * airglow * glowGain;
+    if (moonlight) { const m = new THREE.Vector3(...moonlight.from).normalize(); U.uMoonL.value.set(m.x, m.y, m.z, moonlight.level ?? 0.03); } else U.uMoonL.value.w = 0;
     if (points) points.material.uniforms.uStar.value.set(height / 1080, (stars.brightness ?? 1) * 0.04 * exp * starGain, 0, 0);
     U.uSky.value.x = milky * starGain; U.uCity.value.x = 1.6 * R.cities * cityGain; U.uNight.value.set(0.0019, 0.0026, 0.0042).multiplyScalar(night * nightGain);
   }

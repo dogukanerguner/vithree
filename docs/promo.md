@@ -293,8 +293,10 @@ npx vithree render launch
 ```
 
 In this repository: `npm run new launch -- --template website-launch --from http://localhost:3000`. **The text it pulls
-from your page is a starting point.** The headline comes from the `h1`, the tagline from the meta description, the features
-from the `h2`/`h3` sections and the call to action from the closing heading and the main button; no sentence is used twice. Web copy is longer than video copy: open `films/launch.json`, shorten the titles,
+from your page is a starting point.** The brand name comes from
+`og:site_name`, the text of the logo or the part of the title that your pages share; the colours from the page's own brand
+colour and its main button. The headline comes from the `h1`, the tagline from the meta description, the features
+from the `h2`/`h3` sections and the call to action from the closing heading and the main button (never a menu item or a cookie button); no sentence is used twice. Web copy is longer than video copy: open `films/launch.json`, shorten the titles,
 check the pictures. `saas-demo`, `app-launch` and `changelog` work the same way and take the capture options below
 (`--click` makes the steps of a `saas-demo`).
 
@@ -307,7 +309,20 @@ npx vithree capture http://localhost:3000/app --device phone --dark
 ```
 
 The pictures go to `films/assets/<name>/`, and the command prints the JSON to paste, with the place of every click and
-section already filled in. It opens the address you give and nothing else: no links are followed.
+section already filled in. It opens the address you give and follows no links (for a page below the root,
+it also reads the title of your home page, to tell the brand from the page name).
+
+**Cookie banners.** `capture` presses nothing by itself: accepting or declining is your choice. It warns when a banner or
+another fixed panel covers the page. Then either press the button you want, or leave the banner out of the picture:
+
+```bash
+npx vithree capture http://localhost:3000 --scroll --click "text=Only necessary"
+npx vithree capture http://localhost:3000 --scroll --hide "#cookies" --hide ".chat-bubble"
+```
+
+A click on a consent button is never turned into a scene, and pictures are taken after it. `new --from` takes the same options.
+The tall picture shows the page as it is after your clicks; a sticky header appears once, at the top, and things pinned to
+the bottom of the screen are left out of it.
 
 | Option | |
 | --- | --- |
@@ -315,6 +330,7 @@ section already filled in. It opens the address you give and nothing else: no li
 | `--scroll` | also the whole page as one tall picture (up to 8192 px; `--full` for longer), with its sections |
 | `--click <css \| text=…>`, `--type "<css>=text"`, `--wait <ms \| css>` | steps, in the order written; each click gives a picture and the place that was clicked |
 | `--selector <css>` | a picture of one element, and its place on the page to use as `zoom` or `highlight` |
+| `--hide <css>` | leave something out of every picture, such as a cookie banner; may be repeated |
 | `--dark` | the site's dark scheme |
 | `--palette` | colours, name and logo of the page as a [brand kit](#brand-kits) in `films/brands/<name>.json` (`--force` overwrites one) |
 | `--out films/assets/<name>` | another folder in `films/assets/` |
@@ -326,7 +342,7 @@ If you take screenshots yourself, use these sizes:
 | `desktop`, `laptop`, `browser` | 2880×1800 (1440×900 at 2×); `browser` also takes a tall page 2880 wide | nothing: the window or frame is drawn around it |
 | `tablet` | 1668×2224 (834×1112 at 2×) | nothing |
 | `phone` | 1170×2325 with `"bar": true` on the screen: a status bar is drawn above your picture (this is what `capture` makes) | nothing |
-| `phone`, your own full screenshot | about 1080×2300 | the top 190 px: the camera cut-out sits there |
+| `phone`, your own full screenshot | 1170×2469 (or the same shape, such as 1080×2279) | the top 190 px: the camera cut-out sits there |
 
 ### Devices and screens
 
@@ -353,7 +369,7 @@ A `demo` scene shows them in use:
 | `cursor` | `[x, y]`, or a list of stops; `{ "at": [x, y], "click": false }` only points. On a phone or tablet it is a touch |
 | `zoom` | `[x, y, width, height]`: the camera moves in on this part |
 | `highlight` | the part that stays bright while the rest dims (`false` turns it off, `true` uses the `zoom`) |
-| `scroll` | travel down a tall page: `1`, or `{ "from": 0, "to": 0.6, "ease": "inOutSine" }` |
+| `scroll` | travel down a tall page over the length of the scene, from where it stands: `1` is the bottom, `0.5` halfway; `{ "from": 0, "to": 0.6, "ease": "inOutSine" }` sets both ends. Give a long page a longer `for` |
 | `callout`, `at`, `side` | a label that points at a place |
 | `transition` | between screens: `push`, `fade` or `swap` |
 | `device` | with `beside`: which of the two to show |
@@ -438,7 +454,8 @@ larger: count on a third less.
 
 `"logo": "my-logo.svg"` (a file in `films/assets/`) sits in the top-left corner after the opening scene.
 `bg` is one colour or a top-to-bottom gradient, `accent` colours kickers and the button, `shapes` the floating decorations
-(`"shapes": false` on the promo removes them, a number sets how many, and `seed` places them differently).
+(`"shapes": false` on the promo removes them, a number sets how many, and `seed` places them differently). An ad that shows
+a device (`browser`, `laptop`, a phone in `app-promo` or a `demo` scene) has none unless you write `"shapes": true` or a number.
 `handle` (or `url`) is written under the button of every `cta` that has no `handle` of its own.
 
 ### Brand kits

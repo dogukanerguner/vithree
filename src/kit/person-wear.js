@@ -1,6 +1,7 @@
 // İnsan oyuncunun üstündekiler: şapka, gözlük, atkı, sırt çantası, papyon, fiyonk, kulaklık, düğme ve kemer.
 // Baştakiler baş biriminde kurulur (person-head.js), gövdedekiler duruş uzayında yontulup göğse bağlanır.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, lerp, ss, smin, smax, ell, cone, rbox, surfaceNets, joinMeshes, bindMesh, norm, add, sub, cross, dot, grad } from './person-sdf.js';
 import { B, toGeometry } from './person-body.js';
 import { clothMaterial, plainMaterial } from './person-mat.js';
@@ -48,6 +49,11 @@ export function buildHat(kind, F, scalpAt, { color, accent }, addTo) {
   addTo(g); return g;
 }
 
+/** Aynı malzemeyi paylaşan duran parçalar tek ağda birleşir (gözlüğün beş borusu gibi). */
+function mergeSame(g) {
+  const by = new Map(); for (const m of g.children) by.set(m.material, [...(by.get(m.material) ?? []), m]);
+  for (const [mat, l] of by) if (l.length > 1) { const geo = mergeGeometries(l.map((m) => { m.updateMatrix(); return m.geometry.applyMatrix4(m.matrix); })); g.remove(...l); for (const m of l) m.geometry.dispose(); g.add(new THREE.Mesh(geo, mat)); }
+}
 /** Baştaki aksesuarlar: gözlük, fiyonk, kulaklık. */
 export function buildHeadWear(list, F, scalpAt, field, { accent, hatY, lift = 0 }, addTo) {
   const g = new THREE.Group(), mesh = (geo, m) => { const o = new THREE.Mesh(geo, m); g.add(o); return o; };
@@ -69,7 +75,7 @@ export function buildHeadWear(list, F, scalpAt, field, { accent, hatY, lift = 0 
     const b = mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 60, 0.020, 10), m); b.scale.z = 1;
     for (const s of [1, -1]) for (const [r, h, x, mm] of [[0.105, 0.055, 0.392, m], [0.082, 0.05, 0.422, a]]) { const c = mesh(new THREE.CylinderGeometry(r, r * 1.02, h, 32), mm); c.rotation.z = Math.PI / 2; c.position.set(s * x, F.eyeY - 0.045, -0.055); }
   }
-  if (g.children.length) addTo(g);
+  if (g.children.length) { mergeSame(g); addTo(g); }
   return g;
 }
 
@@ -82,7 +88,7 @@ export function buildBodyWear(list, D, field, neckR, { accent, accentPattern, se
     const nb = D.neckY, f = (x, y, z) => { const a = Math.atan2(x, z), yy = y + 0.30 * z, zz = z + 0.008 * H, r = Math.hypot(x, zz); let d = 1e9; for (const [ry, dy, w, h, ph] of [[0.030, 0.008, 0.0185, 0.022, 0], [0.024, 0.036, 0.0165, 0.019, 2]]) { const wob = 0.0035 * Math.sin(a * 5 + ph) + 0.002 * Math.sin(a * 11 + ph * 2 + y / H * 90), q = ell(r - nr - (ry + wob) * H, yy - nb - (dy + 0.004 * Math.sin(a * 2 + ph)) * H, 0, w * H, h * H, 1); d = smin(d, q, 0.005 * H); } return d - 0.0016 * H * Math.sin((yy - nb) / H * 260 + a * 6); };
     const M = surfaceNets(f, [-0.13 * H, nb - 0.09 * H, -0.13 * H, 0.13 * H, nb + 0.10 * H, 0.14 * H], 0.0052 * H, { ao: 0.012 * H }); bindMesh(M, () => [[B.C, 0.82], [B.S, 0.18]]); M.idx.fill(B.C); for (let v = 0; v < M.wgt.length; v++) M.wgt[v] = v % 4 ? 0 : 1;
     const n = M.ao.length; M.aC = new Float32Array(n * 4); for (let v = 0; v < n; v++) { M.aC[v * 4] = Math.atan2(M.pos[v * 3], M.pos[v * 3 + 2]) * nr * 1.6; M.aC[v * 4 + 1] = M.pos[v * 3 + 1] + 0.3 * M.pos[v * 3 + 2]; M.aC[v * 4 + 2] = 0.8; }
-    const mat = clothMaterial({ color: accent, color2: second, fabric: 'knit', unit: u });
+    const mat = (pose) => clothMaterial({ color: accent, color2: second, fabric: 'knit', unit: u, pose });
     out.push({ M, mat });
     // Sarkan uç: göğsün önünden iner, gecikmeyle savrulur.
     const NX = 9, NY = 26, len = 0.215 * H, x0 = 0.026 * H, y0 = nb - 0.012 * H, P = [], N = [], C = [], A = [], T = [], I = [];
@@ -95,7 +101,7 @@ export function buildBodyWear(list, D, field, neckR, { accent, accentPattern, se
   }
   if (list.includes('bowtie')) {
     const y0 = D.neckY - 0.022 * H, z0 = front(0, y0, 0.010 * H), f = (x, y, z) => { const ax = Math.abs(x); let d = smax(ell(ax - 0.030 * H, y - y0, z - z0, 0.034 * H, 0.010 * H + ax * 0.30, 0.011 * H), ax - 0.054 * H, 0.004 * H); return smin(d, ell(x, y - y0, z - z0 - 0.002 * H, 0.0095 * H, 0.0115 * H, 0.0125 * H), 0.004 * H); };
-    const M = flat(surfaceNets(f, [-0.07 * H, y0 - 0.04 * H, z0 - 0.03 * H, 0.07 * H, y0 + 0.04 * H, z0 + 0.03 * H], 0.0036 * H)); out.push({ M: bindMesh(M, chest), mat: clothMaterial({ color: accent, unit: u }) });
+    const M = flat(surfaceNets(f, [-0.07 * H, y0 - 0.04 * H, z0 - 0.03 * H, 0.07 * H, y0 + 0.04 * H, z0 + 0.03 * H], 0.0036 * H)); out.push({ M: bindMesh(M, chest), mat: (pose) => clothMaterial({ color: accent, unit: u, pose }) });
   }
   if (list.includes('backpack')) {
     const yb = D.cY - 0.045 * H, bz = (() => { let z = -0.3 * H; for (let i = 0; i < 40; i++) { const d = field(0, yb + 0.03 * H, z); z += d * 0.9; if (Math.abs(d) < 1e-5) break; } return z; })(), w = 0.082 * H, h = 0.105 * H, dp = 0.036 * H;
@@ -107,7 +113,7 @@ export function buildBodyWear(list, D, field, neckR, { accent, accentPattern, se
       pts.forEach(([p, n], i) => { const t = norm(sub(pts[Math.min(NS, i + 1)][0], pts[Math.max(0, i - 1)][0])), nn = norm(add(n, t, -dot(n, t))), x = cross(t, nn); for (const [a, b] of [[-1, 0.2], [-0.8, 1], [0.8, 1], [1, 0.2], [1, -0.9], [-1, -0.9]]) { P.push(...add(add(p, x, a * 0.0145 * H), nn, b * 0.0050 * H)); N.push(...norm(add([x[0] * a * 0.5, x[1] * a * 0.5, x[2] * a * 0.5], nn, b))); } if (i < NS) for (let c = 0; c < 6; c++) { const a = i * 6 + c, b = i * 6 + ((c + 1) % 6); I.push(a, a + 6, b, b, a + 6, b + 6); } });
       parts.push({ pos: new Float32Array(P), nor: new Float32Array(N), index: new Uint32Array(I), ao: new Float32Array(P.length / 3).fill(1) });
     }
-    const M = flat(joinMeshes(parts)); bindMesh(M, (x, y) => [[B.C, 1 - 0.35 * (1 - ss(D.wY, D.cY, y))], [B.S, 0.35 * (1 - ss(D.wY, D.cY, y))]]); out.push({ M, mat: clothMaterial({ color: accent, fabric: 'cotton', unit: u, side: THREE.DoubleSide }) });
+    const M = flat(joinMeshes(parts)); bindMesh(M, (x, y) => [[B.C, 1 - 0.35 * (1 - ss(D.wY, D.cY, y))], [B.S, 0.35 * (1 - ss(D.wY, D.cY, y))]]); out.push({ M, mat: (pose) => clothMaterial({ color: accent, fabric: 'cotton', unit: u, side: THREE.DoubleSide, pose }) });
   }
   return out;
 }
@@ -116,5 +122,5 @@ export function buildButtons(D, field, { y0, y1, n, color, zip = false }) {
   const H = D.H, parts = [], g = [0, 0, 0], P = (y) => { let z = 0.3 * H; for (let i = 0; i < 50; i++) { const d = field(0, y, z); z -= d * 0.9; if (Math.abs(d) < 1e-5) break; } return z; };
   if (zip) { const N = 60, pos = [], nor = [], I = []; for (let i = 0; i <= N; i++) { const y = lerp(y0, y1, i / N), z = P(y) + 0.0012 * H; for (const s of [-1, 1]) { pos.push(s * 0.0034 * H, y, z); nor.push(0, 0, 1); } if (i < N) I.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3); } parts.push({ pos: new Float32Array(pos), nor: new Float32Array(nor), index: new Uint32Array(y1 > y0 ? I.reverse() : I), ao: new Float32Array(pos.length / 3).fill(1) }); }
   else for (let i = 0; i < n; i++) { const y = lerp(y0, y1, n > 1 ? i / (n - 1) : 0), z = P(y); grad(field, 0, y, z, 0.006 * H, g); const c = add([0, y, z], g, 0.0015 * H), nn = [...g]; parts.push(surfaceNets((x, yy, zz) => { const d = [x - c[0], yy - c[1], zz - c[2]], h = dot(d, nn), r = Math.sqrt(Math.max(0, dot(d, d) - h * h)); return Math.hypot(Math.max(0, r - 0.0052 * H), h) - 0.0022 * H; }, [c[0] - 0.01 * H, c[1] - 0.01 * H, c[2] - 0.01 * H, c[0] + 0.01 * H, c[1] + 0.01 * H, c[2] + 0.01 * H], 0.0016 * H)); }
-  return { M: joinMeshes(parts), mat: plainMaterial(color, { roughness: 0.35, metalness: zip ? 0.8 : 0 }) };
+  return { M: joinMeshes(parts), mat: [color, { roughness: 0.35, metalness: zip ? 0.8 : 0 }] };
 }

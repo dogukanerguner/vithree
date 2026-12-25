@@ -138,7 +138,7 @@ export default defineComposition({
       for (let t = 0; t <= SECONDS; t += 0.25) g.gain.linearRampToValueAtTime(level * (0.45 + 0.55 * Math.pow(0.5 + 0.5 * Math.sin((t / period) * Math.PI * 2 + phase), 1.6)) * Math.min(1, t / 1.5, (SECONDS - t) / 1.2 + 0.001), t + 0.001);
       src.connect(f).connect(g).connect(band.buses.sfx); g.connect(band.buses.reverb); src.start(0, phase % 3);
     };
-    layer('lowpass', 420, 0.4, 0.5, 6.4, 0.4); layer('bandpass', 1500, 0.5, 0.2, 4.1, 2.2); layer('highpass', 3800, 0.3, 0.07, 2.9, 4.0);
+    layer('bandpass', 380, 0.35, 0.4, 6.4, 0.4); layer('bandpass', 1500, 0.5, 0.24, 4.1, 2.2); layer('highpass', 3800, 0.3, 0.14, 2.9, 4.0);
     // Şamandıranın çanı: fener her yandığında uzaktan, yakın çekimde daha net.
     for (let t = 1.0; t < SECONDS - 1; t += FLASH) band.bell(t, 81, t > CUT1 && t < CUT2 ? 0.75 : 0.3);
   },
@@ -148,6 +148,7 @@ export default defineComposition({
     await loadFont('Inter', interBold, { weight: '700' });
     const aspect = width / height;
     const stage = new Stage({ renderer, width, height, bloom: { strength: 0.3, radius: 0.75, threshold: 1.0 } });
+    stage.bloomPass.highPassUniforms.smoothWidth.value = 2.5; // güneşin çevresindeki parlama eşikte kesilmesin: kenarlı bir halka görünür
     renderer.toneMappingExposure = 0.45;
 
     const ocean = createOcean({ renderer, seed: 12, wind: 28, height: 1.0, choppiness: 0.72, foam: 0.6, clouds: 0.36, cloudTime: CT }), scene = ocean.scene;

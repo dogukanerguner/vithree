@@ -426,6 +426,21 @@ export const ANIMAL_SPECIES: AnimalSpecies[];
 /** What animal a cast member is: `'dog'`, `'cat'`, the species of an `animal` (written or picked by its seed), else `null`. */
 /** Leg measure of a character: hip-to-foot length, how far the hip shifts with a step, four-legged or not, and its scale. Stride length follows from it. */
 export function legOf(spec?: CharacterOptions): { len: number; hip: number; quad: boolean; scale: number };
+/** Scale of an animal or a food prop next to a person, by species or kind. */
+export const NATURAL_SCALE: Readonly<Record<string, number>>;
+/** The natural scale of a cast entry; 1 for kinds that are not in the table. */
+export function naturalScale(spec?: CharacterOptions | { kind?: string; species?: string; seed?: Seed | false }): number;
+/** A four-legged body seen from above: distances from its centre along the way it faces, and radii. `null` for two legs. */
+export function quadShape(spec?: CharacterOptions): { head: number; nose: number; tail: number; headR: number; bodyR: number } | null;
+/** Lit materials instead of flat shading and outline, for a cartoon object in a realistic world. */
+export function realistic<T extends THREE.Object3D>(root: T, options?: { fur?: boolean | number }): T;
+export interface GroundCircle { x: number; z: number; r: number; name?: string }
+/** The circles a seat covers on the ground. */
+export function seatCircles(seat: any): GroundCircle[];
+/** The circles an actor of a compiled scene covers at a time. */
+export function bodyCircles(scene: any, name: string, time: number): GroundCircle[];
+/** Moments of 0.3 s or more in which an actor is inside another one, a seat, a prop or a tree. */
+export function findClashes(scene: any): { who: string; by: string; t0: number; t1: number; walking: string[] }[];
 export function animalSpecies(spec?: CharacterOptions | { kind?: string; species?: string; seed?: Seed | false }): 'dog' | 'cat' | AnimalSpecies | null;
 
 export interface PropOptions {
@@ -548,6 +563,8 @@ export interface SetOptions extends WorldOptions {
   key?: number;
   /** `forest` and `lake`: light on the shaded side of the cast. */
   fill?: readonly [color: string, strength: number];
+  /** `forest` and `lake`: keep the cartoon outline and flat shading of the built-in cast. */
+  outline?: boolean;
   /** `forest`: `'draft'` renders much faster. Every other option of `createForest` passes through too. */
   quality?: 'high' | 'draft' | 'auto';
   /** Lower-level overrides of the preset: `ground`, `hemi`, `sun`, `rim`, `fog`, `clouds`, `hills`, `style`… */
@@ -605,6 +622,10 @@ export interface World {
   key?: number;
   /** Light on the shaded side of the cast. */
   fill?: readonly [color: THREE.ColorRepresentation, strength: number];
+  /** How bright faces should come out, 0…1; the fill of each shot follows it. */
+  face?: number | null;
+  /** Keep the cartoon outline and flat shading of the built-in cast. */
+  outline?: boolean;
   /** The `uniforms` of a forest: its fog then covers the cast as well. */
   fog?: Record<string, { value: any }>;
   sun?: THREE.DirectionalLight | null;
@@ -2174,6 +2195,8 @@ export interface ForestUpdate extends ForestSeasonValues {
 export interface ForestOptions extends ForestSeasonValues {
   season?: ForestSeason | null;
   grass?: ForestGrass;
+  /** Distances (m) over which the nearest conifers fade to full branches, or false. Default [20, 27]. */
+  near?: boolean | readonly [number, number];
   /** Places kept free for props: `[x, z, radius]`. */
   clear?: readonly (readonly [x: number, z: number, r: number])[];
   /** Called once per part; return GLSL for it, or nothing. */
@@ -2502,6 +2525,8 @@ export function createSplash(options?: SplashOptions & {
   seed?: number; lobes?: number; spray?: number; material?: THREE.Material | null; segments?: number;
   /** 0…1: how uneven the fingers are (spacing, height, width, lean). */
   irregular?: number;
+  /** 0…1: how full the water looks: a thicker rim, folds in the wall and its own reflections (default 0, a thin glassy sheet). */
+  body?: number;
   /** Colour of the liquid (absorbed over `tintDistance` metres) and how strongly the sheet refracts. */
   tint?: string | null; tintDistance?: number; thickness?: number | null;
 }): Splash;
@@ -2645,7 +2670,9 @@ export interface PlanetUpdateOptions {
   moons?: ReadonlyArray<readonly [number, number, number]> | null;
   flare?: number;
   /** Gains for this frame (1 = as created): stars and Milky Way, city lights, moonlight on the night side. */
-  stars?: number; cities?: number; night?: number;
+  stars?: number; cities?: number; night?: number; airglow?: number;
+  /** Light on the night side from a direction. Off when left out. */
+  moonlight?: { from: readonly [number, number, number] | number[]; level?: number } | null;
 }
 export interface Planet {
   scene: THREE.Scene; mesh: THREE.Mesh; stars: THREE.Points | null;

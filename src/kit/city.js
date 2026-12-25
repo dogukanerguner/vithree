@@ -235,7 +235,7 @@ const FACADE = /* glsl */ `
       float on = max(step(1.0 - frac, r), floorOn);
       on = abs(on - step(h21(wid + 3.7), 0.06) * step(h21(wid + 9.1) * uSpan, uTime));     // birkaç pencere film sırasında yanar ya da söner
       float lit = mix(on, min(1.0, frac + 0.1), far);
-      vec2 e = fw * 0.75;
+      vec2 e = fw * 0.75; float above0 = step(vDim.x + step(vDim.x, 0.5) * 3.4, vWp.y);
       float m = smoothstep(mk.x - e.x, mk.x + e.x, f.x) * smoothstep(mk.y + e.x, mk.y - e.x, f.x) * smoothstep(mk.z - e.y, mk.z + e.y, f.y) * smoothstep(mk.w + e.y, mk.w - e.y, f.y);
       m = mix(m, (mk.y - mk.x) * (mk.w - mk.z), far);
       vec3 tb = s2 < 0.48 ? warm : (s2 < 0.76 ? cool : (s2 < 0.9 ? neutral : vec3(0.68, 1.0, 0.8)));
@@ -256,13 +256,24 @@ const FACADE = /* glsl */ `
       room *= 1.0 - 0.3 * hp.z;
       float inside = mix(room, 0.5, step(1.0 - blind, q.y)) * (kind > 2.5 && kind < 3.5 ? 1.0 - 0.8 * smoothstep(0.03, 0.0, abs(q.y - 0.5)) : 1.0);
       inside += step(0.5, kind) * step(kind, 2.5) * 0.7 * smoothstep(0.72, 0.8, q.y) * smoothstep(0.95, 0.88, q.y) * step(0.35, fract(g.x * 2.0 + 0.2)) * (1.0 - blind * 2.0);   // ofiste tavan armatürleri
-      float above = step(vDim.x + step(vDim.x, 0.5) * 3.4, vWp.y);                          // zemin katta pencere yok: vitrin var
-      totalEmissiveRadiance += tint * m * lit * side * above * mix(inside, 0.72, far) * (0.3 + 0.8 * fract(r * 31.0));
-      // Sönük pencere koyu camdır ve gökyüzünü yansıtır; ıslak duvar da biraz.
-      totalEmissiveRadiance += env * side * (m * (1.0 - lit) * (0.35 + 0.9 * glass) * (0.3 + 0.7 * fres) + (1.0 - m) * 0.1 * fres);
+      float above = above0;                          // zemin katta pencere yok: vitrin var
       // Duvar: kat ve aks derzleri; sokaktan yükselen ışık ve lambaların cephedeki sıcak havuzları.
       float seam = max(smoothstep(0.05, 0.0, min(f.x, 1.0 - f.x) * cell.x), smoothstep(0.06, 0.0, min(f.y, 1.0 - f.y) * cell.y)) * (1.0 - far) * (1.0 - glass);
       diffuseColor.rgb *= 1.0 - 0.5 * seam;
+      // Yakın duvar: tuğla, taş levha ya da sıva; yağmurun pencere altlarından sızdırdığı koyu izler. Uzakta söner.
+      float wpx = max(fwidth(vLoc.x), fwidth(vWp.y)), wn = 1.0 - smoothstep(0.012, 0.06, wpx);
+      if (wn > 0.0) {
+        bool brick = s5 < 0.45; vec2 bs = brick ? vec2(0.25, 0.085) : vec2(1.1, 0.62), bq = vec2(vLoc.x, vWp.y) / bs; bq.x += 0.5 * mod(floor(bq.y), 2.0); vec2 bi = floor(bq), bf = (0.5 - abs(fract(bq) - 0.5)) * bs;
+        float jn = smoothstep(0.0, brick ? 0.012 : 0.02, min(bf.x, bf.y)), tone = 0.7 + 0.6 * h21(bi + vSeed * 13.0), gr = vnoise(vec2(vLoc.x, vWp.y) * 9.0), run = vnoise(vec2(vLoc.x * 2.6 + vSeed * 50.0, vWp.y * 0.16));
+        diffuseColor.rgb *= mix(1.0, (0.45 + 0.55 * jn) * tone * (0.75 + 0.5 * gr) * (0.55 + 0.8 * smoothstep(0.2, 0.7, run)), wn * (1.0 - m) * (1.0 - 0.75 * glass));
+        // Pencerenin kasası ve denizliği: ışığın altında kalan ince bir gölge ve parlayan kenar.
+        float fx = min(abs(f.x - mk.x), abs(f.x - mk.y)) * cell.x, fy = min(abs(f.y - mk.z), abs(f.y - mk.w)) * cell.y, inX = step(mk.x - 0.03, f.x) * step(f.x, mk.y + 0.03), inY = step(mk.z - 0.03, f.y) * step(f.y, mk.w + 0.03);
+        float frame = max(smoothstep(0.07, 0.05, fx) * inY, smoothstep(0.07, 0.05, fy) * inX) * wn * above0;
+        diffuseColor.rgb *= 1.0 - 0.6 * frame; m *= 1.0 - frame; m *= 1.0 - wn * above0 * smoothstep(0.035, 0.02, abs(f.x - 0.5 * (mk.x + mk.y)) * cell.x) * step(0.5, fract(s3 * 9.0));
+      }
+      totalEmissiveRadiance += tint * m * lit * side * above * mix(inside, 0.72, far) * (0.3 + 0.8 * fract(r * 31.0));
+      // Sönük pencere koyu camdır ve gökyüzünü yansıtır; ıslak duvar da biraz.
+      totalEmissiveRadiance += env * side * (m * (1.0 - lit) * (0.35 + 0.9 * glass) * (0.3 + 0.7 * fres) + (1.0 - m) * 0.1 * fres);
       float lz = abs(mod(vWp.z, uGrid.x) - uGrid.x * 0.5) - uGrid.y, ly = vWp.y - uGrid.z + 3.0;
       float pool = exp(-(lz * lz + ly * ly * 0.7) / 30.0) * step(0.5, abs(vOn.x)) * step(abs(mod(vWp.x + uGrid.x * 0.5, uGrid.x) - uGrid.x * 0.5), 11.0);
       totalEmissiveRadiance += (uHaze * vec3(1.2, 0.8, 0.75) * 0.4 * exp(-vWp.y / 26.0) + vec3(1.0, 0.58, 0.28) * diffuseColor.rgb * 2.6 * pool) * side * (1.0 - 0.6 * m) * (1.0 - 0.4 * seam);
@@ -276,9 +287,43 @@ const FACADE = /* glsl */ `
       float sr = h21(vec2(sid + (vOn.x + vOn.z * 2.0) * 7.0, vSeed * 37.0)), shop = side * step(vDim.x, 0.5) * step(vWp.y, 3.4) * step(kind, 4.5);
       vec3 sc = sr < 0.62 ? mix(neutral, warm, fract(sr * 31.0) * 0.6) : (sr < 0.8 ? cool : mix(pal(sr * 7.0), vec3(1.0), 0.55));
       float glassM = step(0.07, sf) * step(sf, 0.93) * step(0.4, vWp.y) * step(vWp.y, 2.45) * (1.0 - 0.85 * step(abs(fract(sf * 3.0 + 0.5) - 0.5), 0.02));
-      float shelf = (0.5 + 0.5 * smoothstep(0.4, 2.3, vWp.y)) * (0.7 + 0.5 * vnoise(vec2(su * 3.0 + vSeed * 9.0, vWp.y * 1.4)));        // tavandan aydınlanan iç mekân
-      shelf *= 1.0 - 0.55 * step(vWp.y, 1.1 + 0.5 * vnoise(vec2(su * 7.0, vSeed * 23.0))) * step(0.5, vnoise(vec2(su * 5.0 + 3.0, vSeed * 17.0)));  // vitrindeki eşyaların karaltısı
-      totalEmissiveRadiance += shop * step(0.42, sr) * sc * glassM * shelf * 0.6;
+      // Vitrinin ardı gerçek bir derinliktir: bakış ışını dükkânın kutusuyla kesişir (arka duvarda raflar, tavanda armatürler, parlak zemin),
+      // önde camın hemen ardında mankenler ve sergi kaideleri durur. Uzakta hepsi ortalama bir ışığa söner.
+      float W = vDim.z / ns, spx = max(fwidth(su) * W, fwidth(vWp.y)), sfar = smoothstep(0.03, 0.12, spx); vec3 shopC = sc * 0.75;
+      if (shop > 0.0 && sfar < 1.0) {
+        vec3 sd = vec3(-dot(Vw, Tg), -Vw.y, max(dot(Vw, vOn), 0.03)); sd.xy = (step(0.0, sd.xy) * 2.0 - 1.0) * max(abs(sd.xy), vec2(1e-4));
+        vec3 so = vec3(sf * W, vWp.y, 0.0), bx = vec3(W, 3.0, 3.2 + 2.5 * fract(sr * 43.0)), t3 = (vec3(step(0.0, sd.x) * W, mix(0.18, bx.y, step(0.0, sd.y)), bx.z) - so) / sd; float ts = min(t3.x, min(t3.y, t3.z)); vec3 h = so + sd * ts;
+        vec3 wall = sc * (0.5 + 0.35 * smoothstep(0.2, 2.8, h.y)) * (1.0 - 0.09 * h.z);
+        if (ts == t3.y && sd.y > 0.0) wall = sc * (0.34 + 2.2 * smoothstep(0.1, 0.06, abs(fract(h.z * 0.8) - 0.5)) * step(0.12, h.x / W) * step(h.x / W, 0.88));
+        else if (ts == t3.y) wall = sc * 0.26 * (0.8 + 0.4 * step(0.5, fract((floor(h.x * 2.0) + floor(h.z * 2.0)) * 0.5)));
+        else {
+          // Raflar: tahta çizgileri, üstünde boy boy ve renk renk mal; yan duvarlarda da sürer.
+          vec2 rq = vec2((ts == t3.z ? h.x : h.z + 7.0) * 4.6, (h.y - 0.35) * 2.3); float ri = floor(rq.y), gx = floor(rq.x + 13.0 * ri), k = h21(vec2(gx + sid * 31.0, ri + vSeed * 77.0)), kx = fract(rq.x + 13.0 * ri);
+          float good = step(fract(rq.y), 0.1 + 0.72 * k) * step(0.08, kx) * step(kx, 0.92) * step(0.2 + 0.5 * step(0.6, fract(sr * 57.0)), h21(vec2(gx, ri + 5.0))) * step(h.y, 2.4) * step(0.35, h.y);
+          vec3 gc = mix(mix(vec3(0.42, 0.24, 0.13), vec3(0.75, 0.68, 0.56), fract(k * 7.0)), pal(sr * 3.0 + 0.25 * fract(k * 5.0)), 0.18 + 0.5 * step(0.8, fract(k * 13.0))) * (0.12 + 0.5 * fract(k * 9.0)) * mix(vec3(1.0), sc, 0.6);
+          wall = mix(wall * (1.0 - 0.6 * step(0.9, fract(rq.y)) * step(h.y, 2.5)), gc, good * mix(0.9, 0.0, smoothstep(0.05, 0.1, spx)));
+        }
+        shopC = wall;
+        float tz = 0.55 / sd.z; vec3 fr3 = so + sd * tz; float fc = floor(fr3.x / 0.95), fk = h21(vec2(fc + sid * 7.0, vSeed * 61.0)); vec2 fp2 = vec2(fract(fr3.x / 0.95) * 0.95 - 0.475, fr3.y);
+        if (tz < ts && fr3.x > 0.1 && fr3.x < W - 0.1) {
+          float d;
+          if (fk < 0.42) { // manken
+            float y = fp2.y - 0.45, sh = y > 1.42 ? 0.1 * sqrt(max(1.0 - pow((y - 1.55) / 0.13, 2.0), 0.0)) : (y > 1.36 ? 0.045 : (y > 0.78 ? 0.115 + 0.1 * smoothstep(0.85, 1.32, y) : 0.13 + 0.16 * fract(fk * 19.0) * smoothstep(0.78, 0.45, y)));
+            d = (y > 0.0 && y < 1.68) ? sh - abs(fp2.x) - (y < 0.45 && fract(fk * 19.0) < 0.5 ? 0.03 * step(abs(fp2.x), 0.02) * 9.0 : 0.0) : -1.0;
+          } else if (fk < 0.72) d = min(0.26 - abs(fp2.x), 0.75 + 0.35 * fract(fk * 7.0) - fp2.y);                            // kaide
+          else d = -1.0;
+          vec3 dress = mix(pal(fk * 11.0), mix(vec3(0.62, 0.5, 0.42), vec3(0.3, 0.32, 0.4), fract(fk * 31.0)), 0.8) * (0.16 + 0.5 * smoothstep(0.3, 2.3, fp2.y)) * mix(vec3(1.0), sc, 0.5) * (0.75 + 0.5 * smoothstep(-0.2, 0.2, fp2.x));
+          shopC = mix(shopC, dress, smoothstep(-spx, spx, d));
+        }
+        shopC = mix(shopC, sc * 0.55, sfar);
+      }
+      float open = step(0.42, sr);
+      totalEmissiveRadiance += shop * open * shopC * glassM * 0.85 + env * shop * step(0.4, vWp.y) * step(vWp.y, 2.45) * (0.4 * fres + 0.25 * (1.0 - open));
+      // Kapalı dükkân: kepenk. Vitrinin çerçevesi, alt eşiği ve üstündeki saçak koyu metaldir.
+      float shut = shop * (1.0 - open) * step(vWp.y, 2.6) * step(0.05, sf) * step(sf, 0.95) * (1.0 - sfar);
+      diffuseColor.rgb *= mix(vec3(1.0), vec3(1.2) * (0.6 + 0.5 * abs(fract(vWp.y * 9.0) - 0.5) * 2.0), shut);
+      diffuseColor.rgb *= 1.0 - shop * (0.65 * step(2.45, vWp.y) * step(vWp.y, 2.72) + 0.5 * step(vWp.y, 0.4));
+      totalEmissiveRadiance += shop * open * sc * 0.16 * smoothstep(3.4, 2.7, vWp.y) * step(2.72, vWp.y);                                       // saçağın üstüne vuran ışık
       float letters = step(0.3, h21(vec2(floor(sf * 22.0), sid + vSeed * 5.0))) * step(0.22, sf) * step(sf, 0.78) * step(2.78, vWp.y) * step(vWp.y, 3.12);
       totalEmissiveRadiance += shop * step(0.6, fract(sr * 9.0)) * pal(sr * 13.0 + s3) * 1.9 * letters;
     } else if (kind < 8.5) {

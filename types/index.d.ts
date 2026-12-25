@@ -717,6 +717,8 @@ export interface SubtitleLine {
   from: number;
   /** Frame after the last one. */
   to: number;
+  /** Frame in which the speech ends; the pages of a long line are spread over the time up to it. Default `to`. */
+  end?: number;
   text: string;
   speaker?: string;
   /** Colour of the speaker tag. */
@@ -769,6 +771,9 @@ export interface SubtitlesOptions extends SubtitleLook {
   height?: number;
   style?: SubtitleStyle;
 }
+
+/** Splits the lines that do not fit into pages that follow the speech. `end` on a line is the frame its speech ends (default `to`). */
+export function pageLines(lines: readonly SubtitleLine[], fits: (line: SubtitleLine) => boolean): (SubtitleLine & { page?: readonly [index: number, count: number] })[];
 
 /** Subtitles on an overlay. Call `update(ctx)` every frame. */
 export type Subtitles = THREE.Mesh & {

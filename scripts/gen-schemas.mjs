@@ -101,7 +101,7 @@ const textExtra = (fields, text) => ({
   oneOf: [{ type: 'boolean' }, { type: 'string', description: 'A CSS colour.' }, { type: 'object', properties: fields, additionalProperties: false }],
 });
 const subtitlesLook = {
-  description: 'false hides the subtitles (default true). An object restyles them; with one, long lines wrap instead of running off the box.',
+  description: 'false hides the subtitles (default true). An object restyles them; long lines wrap, and very long ones are shown in pages that follow the speech.',
   oneOf: [
     { type: 'boolean' },
     {
@@ -109,7 +109,7 @@ const subtitlesLook = {
       properties: {
         box: bool('The pill behind the text (default true). false: no pill; the text gets a thin stroke and a soft shadow unless you set them.'),
         speaker: bool("The speaker's name before the line (default true)."),
-        maxLines: { type: 'integer', minimum: 1, maximum: 4, description: 'Wrap long lines into at most this many rows (default 2). What still does not fit is made smaller, down to 60%.' },
+        maxLines: { type: 'integer', minimum: 1, maximum: 4, description: 'Wrap long lines into at most this many rows (default 2). A line that needs more is shown in pages.' },
         size: { type: 'number', minimum: 0.4, maximum: 3, description: '1 is the default size.' },
         position: { description: '"bottom" (default), "top", "middle", or a height from -1 (bottom edge) to 1 (top edge).', oneOf: [{ enum: SUBTITLE_POSITIONS }, { type: 'number', minimum: -1, maximum: 1 }] },
         font: str('A typeface by name ("bebas", "fredoka"; see docs/patterns.md) or a CSS font with a pixel size ("700 60px Inter").'),
@@ -241,7 +241,7 @@ const step = {
   properties: {
     shot: { $ref: '#/$defs/shot' },
     via: { enum: VIA, description: 'Transition into this shot.' },
-    title: str('A title at the top centre. Lasts `for` seconds (default 2.6).'),
+    title: str('A title at the top centre. Lasts `for` seconds (default 2.6). \\n starts a new row.'),
     sub: str('A smaller line under the title.'),
     narrate: {
       description: 'A line spoken by the narrator, not by a character: its own voice, an italic subtitle without a speaker tag, and nobody turns to listen. The step waits for the line. Works with actions in the same step; a line spoken in the same step is shown on a second subtitle row.',
@@ -454,6 +454,7 @@ const set = {
         exposure: num('forest and lake: a fixed exposure. Measured for each shot when absent.'),
         key: num('forest and lake: how bright the automatic exposure aims, about 0.05 (night) to 0.2 (bright day).'),
         fill: { type: 'array', minItems: 2, maxItems: 2, description: 'forest and lake: [colour, strength] of the light on the shaded side of the cast.' },
+        outline: { type: 'boolean', description: 'forest and lake: true keeps the cartoon outline and flat shading of the built-in cast (default false: they are lit like the place).' },
         quality: { enum: ['high', 'draft', 'auto'], description: 'forest only: draft plants a thinner forest that renders much faster.' },
         season: { description: 'forest only: spring, summer, autumn or winter; or [from, to, mix].', anyOf: [{ enum: SEASONS }, { type: 'array', minItems: 3, maxItems: 3 }] },
         snow: num('forest only: snow on the ground and branches, 0…1.'),
@@ -751,7 +752,7 @@ const stageField = {
 };
 // Aygıtlar ve "demo" sahnesi (src/kit/devices.js, devicefilm.js).
 const unit01 = { type: 'number', minimum: 0, maximum: 1 }, spotXY = { type: 'array', items: unit01, minItems: 2, maxItems: 2 }, regionXY = { type: 'array', items: unit01, minItems: 4, maxItems: 4 };
-const scrollField = { description: 'Where a tall screenshot is scrolled to: 0 (top) to 1 (bottom), or { from, to, ease } to scroll through it during the scene. A `zoom` scrolls to its part by itself.', oneOf: [unit01, { type: 'object', properties: { from: unit01, to: unit01, ease: { type: 'string', enum: EASES, description: 'The easing (default inOutCubic).' } }, additionalProperties: false }] };
+const scrollField = { description: 'Where a tall screenshot is scrolled to: 0 (top) to 1 (bottom). In a `demo` scene the page travels there from where it was, over the length of the scene; { from, to, ease } sets both ends. A `zoom` scrolls to its part by itself.', oneOf: [unit01, { type: 'object', properties: { from: unit01, to: unit01, ease: { type: 'string', enum: EASES, description: 'The easing (default inOutSine).' } }, additionalProperties: false }] };
 const cursorStop = { type: 'object', required: ['at'], properties: { at: { ...spotXY, description: '[x, y] on the picture, 0…1 from its top-left corner.' }, click: bool('false only moves there (default true).') }, additionalProperties: false };
 const demoFields = {
   screen: { ...sceneFields.screen, description: 'Which screen of the device: an index into its screens, or a screen written here.' },

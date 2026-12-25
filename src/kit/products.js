@@ -11,7 +11,7 @@
 // (alfa kanalından türetilen zemin gölgesi) ürünle birlikte dönmesin diye ayrı verilir.
 import * as THREE from 'three';
 import { loadClip, context2d, textPlane, mulberry32 } from 'vithree';
-import { createDevice, loadPicture, phoneScreen, DEVICE_KINDS, STATUS_BAR } from './devices.js';
+import { createDevice, loadPicture, DEVICE_KINDS } from './devices.js';
 import { glassMaterial, waterMaterial, liquidMaterial, metalMaterial, lacquerMaterial, foilLabel, createVessel, createDroplets, createBubbles } from './lightstage.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -48,7 +48,8 @@ function canvasTex(w, h, draw, stable = true) {
  * ad silindirin görünen yarısına sığar (maxW: çevrenin payı), süs daireleri çizilmez ve tuval etiketin gerçek oranındadır (h).
  */
 function wrapLabel({ color, accent, ink = '#ffffff', label = 'BRAND', sub = '', stable, font = null, font2 = null, maxW = 0.4, h = 1024 }) {
-  if (font) return canvasTex(2048, h, (g, W, H) => {
+  let half = 0; // ön yazının yarı açısı (radyan): vithree lint etiketin kenarda kesilip kesilmediğine bununla bakar
+  if (font) { const map = canvasTex(2048, h, (g, W, H) => {
     g.fillStyle = color; g.fillRect(0, 0, W, H);
     g.fillStyle = accent; g.fillRect(0, H * 0.72, W, H * 0.022); g.fillRect(0, H * 0.76, W, H * 0.008);
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = ink;
@@ -57,11 +58,12 @@ function wrapLabel({ color, accent, ink = '#ffffff', label = 'BRAND', sub = '', 
       g.font = font(px); g.letterSpacing = '0px';
       const w = g.measureText(label).width;
       if (w > W * maxW) { px *= (W * maxW) / w; g.font = font(px); }
+      half = (Math.min(w, W * maxW) / W) * Math.PI;
       g.fillText(label, W * u, H * 0.42);
       if (sub) { let ps = H * 0.062; g.letterSpacing = `${(ps * 0.22).toFixed(1)}px`; g.font = font2(ps); const ws = g.measureText(sub.toUpperCase()).width; if (ws > W * maxW) { ps *= (W * maxW) / ws; g.font = font2(ps); } g.fillText(sub.toUpperCase(), W * u, H * 0.87); }
     }
     g.letterSpacing = '0px';
-  }, stable);
+  }, stable); map.userData.half = half; return map; }
   return canvasTex(2048, 1024, (g, W, H) => {
     g.fillStyle = color; g.fillRect(0, 0, W, H);
     g.fillStyle = accent; g.fillRect(0, H * 0.74, W, H * 0.05);
@@ -93,23 +95,11 @@ function flatLabel({ color, accent, ink = '#ffffff', label = 'BRAND', sub = '', 
   }, stable);
 }
 
-// Telefon ekranının çentiği ve alt çizgisi: görsel ve video ekranlarının üstüne çizilir.
-function phoneChrome(g, W, H) {
-  g.fillStyle = '#000000'; g.beginPath(); g.roundRect(W / 2 - 110, 34, 220, 58, 29); g.fill();
-  g.fillStyle = 'rgba(255,255,255,0.5)'; g.beginPath(); g.roundRect(W / 2 - 130, H - 42, 260, 12, 6); g.fill();
-}
-
 /** Köşeleri yuvarlatılmış maske (alphaMap): video dokusunun kendi alfası olmadığı için köşeleri bu keser. */
 function roundMask(W, H, r, stable) {
   const t = canvasTex(W, H, (g) => { g.fillStyle = '#000000'; g.fillRect(0, 0, W, H); g.fillStyle = '#ffffff'; g.beginPath(); g.roundRect(0, 0, W, H, r); g.fill(); }, stable);
   t.colorSpace = THREE.NoColorSpace;
   return t;
-}
-
-/** Dokuyu hedef en-boy oranını dolduracak şekilde kırpar (CSS "cover"). */
-function cover(tex, ar, target) {
-  if (ar > target) { tex.repeat.set(target / ar, 1); tex.offset.set((1 - target / ar) / 2, 0); } else { tex.repeat.set(1, ar / target); tex.offset.set(0, (1 - ar / target) / 2); }
-  return tex;
 }
 
 /** Görselin alfa kanalı: saydam piksellerin oranı ve dolu kısmın kutusu (0..1, y aşağı doğru). */
@@ -159,7 +149,7 @@ export async function createProduct({ kind = 'can', color: color0, accent = '#ff
   const root = new THREE.Group();
   const mesh = (geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); root.add(m); return m; };
   const metal = new THREE.MeshPhysicalMaterial({ color: '#d9dde6', metalness: 1, roughness: 0.22 });
-  let setScreen = null, sway = false, flat = false, ground = null, setLift = null;
+  let front = 0, setScreen = null, sway = false, flat = false, ground = null, setLift = null;
   const clips = []; // { clip, screen? }: screen verilmişse yalnızca o telefon ekranı görünürken aranır
 
   // Arka yüz: geçişte ürün dönerken markanın rengi ve logosu (yoksa adı) görünür, boş bir levha değil.
@@ -194,42 +184,13 @@ export async function createProduct({ kind = 'can', color: color0, accent = '#ff
     mesh(new THREE.PlaneGeometry(0.6, 0.97), mat, 0, 0, 0.1512);
     mesh(new THREE.PlaneGeometry(0.6, 0.97), mat, 0, 0, -0.1512).rotation.y = Math.PI;
   } else if (kind === 'phone') {
+    // Telefon tek modeldir (devices.js): klasik sahnelerde 1 birim boyda durur; arkasında markanın logosu ya da adı.
     sway = true;
-    mesh(new RoundedBoxGeometry(0.49, 1, 0.05, 6, 0.024), new THREE.MeshPhysicalMaterial({ color: '#15161c', metalness: 0.85, roughness: 0.28 }));
-    // Ekranlar: çizilen arayüz ({ title, value, … }), bir görsel ({ image }) ya da bir video ({ video }).
-    const SW = 0.455, SH = 0.96, list = screens.length ? screens : [{ title: label, value: '', items: [] }];
-    let mask = null;
-    const mats = [];
-    for (const [i, s] of list.entries()) {
-      if (s.video) {
-        const clip = await loadClip(s.video, { fps, loop: s.loop ?? true });
-        mask ??= roundMask(360, 760, 43, stable);
-        clips.push({ clip, screen: i, start: s.start ?? 0 });
-        mats.push(new THREE.MeshBasicMaterial({ map: cover(clip.texture, clip.aspect, SW / SH), alphaMap: mask, transparent: true, toneMapped: false }));
-      } else if (s.image) {
-        const img = await loadPicture(s.image, { stable, px: 1080 }), ar = img.width / img.height, T = 720 / 1520;
-        const map = canvasTex(1080, 2280, (g, W, H) => {
-          g.fillStyle = s.bg ?? '#0f1226'; g.beginPath(); g.roundRect(0, 0, W, H, 129); g.fill();
-          g.save(); g.clip(); g.imageSmoothingQuality = 'high';
-          if (s.bar) { // çentiğin payı sayfanın üst rengiyle dolar, sayfa altında başlar (`vithree capture --device phone`)
-            const y = Math.round(H * STATUS_BAR);
-            g.drawImage(img, 0, 0, img.width, 1, 0, 0, W, y + 1); g.drawImage(img, 0, y, W, W / ar);
-          } else { const w = ar > T ? H * ar : W, h = ar > T ? H : W / ar; g.drawImage(img, (W - w) / 2, (H - h) / 2, w, h); }
-          if (s.chrome !== false) { g.scale(W / 720, W / 720); phoneChrome(g, 720, 1520); }
-          g.restore();
-        }, stable);
-        mats.push(new THREE.MeshBasicMaterial({ map, transparent: true, toneMapped: false }));
-      } else mats.push(new THREE.MeshBasicMaterial({ map: phoneScreen(s, accent, stable), transparent: true, toneMapped: false }));
-    }
-    const screen = mesh(new THREE.PlaneGeometry(SW, SH), mats[0], 0, 0, 0.0262);
-    screen.userData.lint = { kind: 'screen' }; // kendi ışığını verir: denetim onu yanmış saymaz
-    // Video ekranında çentik ayrı bir katmandır (video dokusuna çizilemez).
-    const chrome = clips.length ? mesh(new THREE.PlaneGeometry(SW, SH), new THREE.MeshBasicMaterial({ map: canvasTex(720, 1520, (g, W, H) => { g.clearRect(0, 0, W, H); phoneChrome(g, W, H); }, stable), transparent: true, toneMapped: false }), 0, 0, 0.0268) : null;
-    if (chrome) chrome.renderOrder = 1;
-    setScreen = (i) => { const k = Math.max(0, Math.min(mats.length - 1, i)); screen.material = mats[k]; if (chrome) chrome.visible = !!list[k].video && list[k].chrome !== false; };
-    setScreen(0);
-    mesh(new RoundedBoxGeometry(0.16, 0.16, 0.02, 4, 0.04), new THREE.MeshPhysicalMaterial({ color: '#0c0d11', metalness: 0.9, roughness: 0.2 }), -0.12, 0.34, -0.03);
-    await backFace(0.47, 0.98, -0.0258, 62 / 1520 * 0.98, { metalness: 0.2, roughness: 0.4, clearcoat: 1, clearcoatRoughness: 0.15 });
+    const d = await createDevice({ ...real, kind, color: color0, accent, label, screens, fps, stable, stage }), k = 1 / d.height;
+    d.root.scale.setScalar(k); d.root.position.y = -0.5; root.add(d.root);
+    clips.push(...d.clips); front = (d.depth / 2 + 0.0007) * k;
+    setScreen = (i) => d.show({ a: Math.max(0, Math.min(d.pages.length - 1, i)) });
+    await backFace(0.27, 0.27, -front - 0.002, 0.135, { metalness: 0.2, roughness: 0.4, clearcoat: 1, clearcoatRoughness: 0.15 });
   } else if (kind === 'watch') {
     // Akıllı saat: kapalı kordonunun üstünde durur (vitrin duruşu); kadranı çizilir. color: kordon, accent: kadran halkaları.
     sway = true;
@@ -402,7 +363,7 @@ export async function createProduct({ kind = 'can', color: color0, accent = '#ff
     root.add(gltf.scene);
   } else throw new Error(`Unknown product kind "${kind}" (known: ${PRODUCT_KINDS.join(', ')})`);
   // front: ön yüzün z'si (etiketler oraya izdüşürülür: telefon ekranı, saat kadranı).
-  const out = { root, kind, sway, setScreen, clips, flat, ground, setLift, front: kind === 'phone' ? 0.027 : kind === 'watch' ? 0.34 : 0 };
+  const out = { root, kind, sway, setScreen, clips, flat, ground, setLift, front: kind === 'watch' ? 0.34 : front };
   if (!stage) return out;
   // Işık sahnesi: birim boydaki ürün gerçek boyuna getirilir ve zemine oturtulur (taban y = 0).
   const [h, uw, ud] = REAL[kind] ?? REAL.model, wrap = new THREE.Group(), box = new THREE.Box3().setFromObject(root), y0 = Number.isFinite(box.min.y) ? box.min.y : -0.5;
@@ -433,6 +394,9 @@ function withAnyParts(P) {
   const { height: H, depth: D } = P, r = Math.max(H, P.width) * 0.3;
   return { ...P, parts: { top: { at: [0, H * 0.97, 0], r, az: 24, el: 16 }, middle: { at: [0, H * 0.5, D / 2], r, az: -16, el: 3 }, base: { at: [0, H * 0.08, D / 2], r: r * 0.85, az: 18, el: 3 }, ...P.parts, ...(P.parts?.label ? { label: { pin: P.width * 0.46, ...P.parts.label } } : {}) } };
 }
+
+/** Denetim için: basılı adın yarı açısı (radyan) ve ön yüzdeki yeri; round ürünlerde sahne ürünü kamerayla döndürür (promo.js → FOLLOW). */
+const labelLint = (half, at) => ({ kind: 'label', half, at });
 
 /** Bir silindire sarılı yaldız yazı (etiket): `foilLabel` ile aynı malzeme, yazı yazılımsal çizilir. Ortası +z'ye bakar. */
 function curvedLabel(text, { radius, y, maxArc = 1.5, color, ...opts }) {
@@ -731,9 +695,9 @@ const REAL_BUILD = {
     lid.position.y = y0;
     g.add(lid, new THREE.Mesh(knurled(RL + 0.0001, 0.00035, 96, y0 - 0.0016, y0), metalMaterial({ color: hexMix(capColor(cap, CAP_METALS.gold), '#ffffff', 0.25), finish: 'polished' })));
     const foil = { color: ink ?? hexMix(capColor(cap, CAP_METALS.gold), '#ffffff', 0.2) };
-    if (label) g.add(curvedLabel(String(label), { radius: R + 0.00012, y: sub ? 0.021 : 0.018, maxArc: 1.3, font: font(150), size: 0.0085, letterSpacing: 0.22, ...foil }));
+    if (label) { const m = curvedLabel(String(label), { radius: R + 0.00012, y: sub ? 0.021 : 0.018, maxArc: 1.3, font: font(150), size: 0.0085, letterSpacing: 0.22, ...foil }); g.add(m); g.userData.lint = labelLint(m.userData.width / (2 * R), [0, m.position.y, R]); }
     if (sub) g.add(curvedLabel(String(sub).toUpperCase(), { radius: R + 0.00012, y: 0.0115, maxArc: 1.3, font: font2(90), size: 0.0024, letterSpacing: 0.4, ...foil }));
-    return { group: g, height: y0 + CH, width: 2 * RL, depth: 2 * RL, parts: { lid: { at: [0, y0 + CH, RL * 0.5], r: 0.03, az: 24, el: 20, exp: 0.26, strip: 0.08 }, label: { at: [0, 0.018, R], r: 0.024, az: -14, el: 3 } }, dew: turnedDew(() => R, 0.004, Hb - 0.004, { count: 1500, seed: 3, size: [0.00012, 0.001] }) };
+    return { group: g, height: y0 + CH, width: 2 * RL, depth: 2 * RL, round: true, parts: { lid: { at: [0, y0 + CH, RL * 0.5], r: 0.03, az: 24, el: 20, exp: 0.26, strip: 0.08 }, label: { at: [0, 0.018, R], r: 0.024, az: -14, el: 3 } }, dew: turnedDew(() => R, 0.004, Hb - 0.004, { count: 1500, seed: 3, size: [0.00012, 0.001] }) };
   },
 
   // Şişe (ışık sahnesinde): renkli gerçek cam, içinde sıvı, kâğıt etiket ve metal kapak. color: camın rengi.
@@ -745,11 +709,12 @@ const REAL_BUILD = {
     g.add(V.glass);
     const paper = new THREE.Mesh(new THREE.CylinderGeometry(0.0303, 0.0303, 0.062, 96, 1, true), new THREE.MeshPhysicalMaterial({ map: wrapLabel({ color: '#ddd5c4', accent: accent ?? '#c9a45c', ink: ink ?? '#1f1d2b', label, sub, stable, font, font2, maxW: 0.27, h: 668 }), roughness: 0.62 }));
     paper.position.y = 0.062; paper.rotation.y = -Math.PI / 2; // etiketin ön yazısı +z'ye baksın
+    g.userData.lint = labelLint(paper.material.map.userData.half, [0, 0.062, 0.0303]);
     const crown = new THREE.Mesh(new THREE.LatheGeometry(V2(capProfile(0.0152, 0.0072, 0.0018)), 96), capMetal(cap ?? accent, { repeat: [4, 1], seed: 9 }));
     crown.position.y = H - 0.005;
     g.add(paper, crown, new THREE.Mesh(knurled(0.0154, 0.0005, 21, H - 0.0062, H - 0.0036), capMetal(cap ?? accent, { seed: 9 })));
     return {
-      group: g, height: H + 0.0022, width: 0.06, depth: 0.06, liquid: liq,
+      group: g, height: H + 0.0022, width: 0.06, depth: 0.06, liquid: liq, round: true,
       parts: { cap: { at: [0, H, 0.012], r: 0.022, az: 28, el: 10, exp: 0.4, strip: 0.2 }, neck: { at: [0, 0.15, 0.018], r: 0.034, az: 30, el: 3 }, label: { at: [0, 0.062, 0.03], r: 0.036, az: -16, el: 2 }, liquid: { at: [0, 0.118, 0.028], r: 0.03, az: 20, el: 1 } },
       dew: (detail) => [...turnedDew(V.rAt, 0.1, 0.186, { count: 1700, seed: 4, glass: { thickness: 0.007, tint, tintDistance: 0.02 } })(detail), ...turnedDew(V.rAt, 0.006, 0.03, { count: 500, seed: 8, runners: 0, glass: { thickness: 0.007, tint, tintDistance: 0.02 } })(detail)],
     };
@@ -759,7 +724,7 @@ const REAL_BUILD = {
   can({ color, accent, ink, label, sub, stable, font, font2 }) {
     const R = 0.033, H = 0.1225, g = new THREE.Group(), alu = metalMaterial({ color: '#dfe3ea', finish: 'brushed', repeat: [6, 2], seed: 3 }), y0 = 0.011, y1 = 0.108;
     const body = new THREE.Mesh(new THREE.CylinderGeometry(R, R, y1 - y0, 96, 1, true), new THREE.MeshPhysicalMaterial({ map: wrapLabel({ color: color ?? '#ff7a1a', accent, ink, label, sub, stable, font, font2, maxW: 0.27, h: 960 }), metalness: 0.5, roughness: 0.42, clearcoat: 0.45, clearcoatRoughness: 0.16 }));
-    body.position.y = (y0 + y1) / 2; body.rotation.y = -Math.PI / 2;
+    body.position.y = (y0 + y1) / 2; body.rotation.y = -Math.PI / 2; g.userData.lint = labelLint(body.material.map.userData.half, [0, 0.07, R]);
     g.add(body, new THREE.Mesh(new THREE.LatheGeometry(V2([[0.0001, 0.003], [0.021, 0.003], [0.0235, 0], [0.026, 0.0006], [R, y0]]), 96), alu),
       new THREE.Mesh(new THREE.LatheGeometry(V2([[R, y1], [0.0318, 0.1135], [0.0272, 0.1198], [0.0272, H - 0.0008], [0.0266, H], [0.026, H - 0.0008], [0.0254, H - 0.005], [0.0247, H - 0.0062], [0.0236, H - 0.0062], [0.0229, H - 0.0044], [0.0001, H - 0.0044]]), 96), alu));
     // Açma halkası: parmak deliği, perçin ve altındaki açılma çizgisi.
@@ -771,7 +736,7 @@ const REAL_BUILD = {
     const rivet = new THREE.Mesh(new THREE.LatheGeometry(V2([[0.0026, 0], [0.0026, 0.0021], [0.0021, 0.0026], [0.0001, 0.0026]]), 40), tabMat); rivet.position.y = yl;
     const score = new THREE.Mesh(new THREE.TorusGeometry(0.0082, 0.00022, 8, 72), tabMat); score.rotation.x = Math.PI / 2; score.scale.set(1, 0.92, 1); score.position.set(0, yl + 0.0001, -0.0112);
     g.add(tab, rivet, score);
-    return { group: g, height: H, width: 2 * R, depth: 2 * R, parts: { tab: { at: [0, H, 0.006], r: 0.029, az: 24, el: 30, exp: 0.18, strip: 0.06 }, label: { at: [0, 0.06, R], r: 0.04, az: -16, el: 2 } }, dew: turnedDew(() => R, y0 + 0.002, y1 - 0.002, { count: 1500, seed: 4, size: [0.0003, 0.0021], bias: 3.4 }) };
+    return { group: g, height: H, width: 2 * R, depth: 2 * R, round: true, parts: { tab: { at: [0, H, 0.006], r: 0.029, az: 24, el: 30, exp: 0.18, strip: 0.06 }, label: { at: [0, 0.06, R], r: 0.04, az: -16, el: 2 } }, dew: turnedDew(() => R, y0 + 0.002, y1 - 0.002, { count: 1500, seed: 4, size: [0.0003, 0.0021], bias: 3.4 }) };
   },
   // Flakon: kesme cam (on iki yüz, omuzda ve dipte üçgen fasetler), içinde açık renkli sıvı; metal bilezik ve püskürtme başlığı.
   // Yazı geniş ön yüzün ardında, camın içinde durur; altında ve üstünde ince yaldız çizgiler. press(k): başlık k kadar (0…1) basılır.
@@ -852,7 +817,7 @@ const REAL_BUILD = {
     // Ağızdaki vida dişi (damlalık çıkınca görünür).
     for (const y of [H - 0.0052, H - 0.0032, H - 0.0012]) { const t = new THREE.Mesh(new THREE.TorusGeometry(0.0088, 0.00045, 8, 64), V.glass.material); t.rotation.x = Math.PI / 2; t.position.y = y; t.renderOrder = 1; g.add(t); }
     const foil = { color: ink ?? '#f4ead8' };
-    if (label) g.add(curvedLabel(String(label), { radius: R - 0.0004, y: 0.029, maxArc: 1.08, font: font(150), size: 0.0052, letterSpacing: 0.2, ...foil }));
+    if (label) { const m = curvedLabel(String(label), { radius: R - 0.0004, y: 0.029, maxArc: 1.08, font: font(150), size: 0.0052, letterSpacing: 0.2, ...foil }); g.add(m); g.userData.lint = labelLint(m.userData.width / (2 * R), [0, 0.029, R]); }
     if (sub) g.add(curvedLabel(String(sub).toUpperCase(), { radius: R - 0.0004, y: 0.0232, maxArc: 1.0, font: font2(90), size: 0.0018, letterSpacing: 0.3, ...foil }));
     // Damlalık
     const D = new THREE.Group(), tipY = H + 0.0075, PL = 0.038, PR = 0.0031, yc = tipY + PL, capCol = capColor(cap, CAP_METALS.black);
@@ -874,7 +839,7 @@ const REAL_BUILD = {
     g.add(D);
     const top = yc + 0.0112 + 0.0212;
     return {
-      group: g, height: top, width: 2 * R, depth: 2 * R, liquid: liq,
+      group: g, height: top, width: 2 * R, depth: 2 * R, liquid: liq, round: true,
       updaters: [(time) => { const u = ((time / 2.4) % 1 + 1) % 1, s = 0.55 + 0.5 * Math.min(1, u / 0.85), l = 1 + 0.5 * Math.max(0, (u - 0.7) / 0.3) ** 2; drop.scale.set(s, s * l, s); drop.position.y = tipY - 0.0049 * s * l; }],
       parts: { dropper: { at: [0, yc + 0.016, 0.007], r: 0.022, az: 24, el: 6, exp: 0.9 }, pipette: { at: [0, tipY + 0.018, PR], r: 0.021, az: -22, el: 3 }, drop: { at: [0, tipY - 0.001, 0.002], r: 0.014, az: 18, el: 2 }, label: { at: [0, 0.027, R], r: 0.021, az: -8, el: 2 }, liquid: { at: [0.004, 0.034, R], r: 0.026, az: 22, el: 1 } },
       dew: turnedDew(V.rAt, 0.006, 0.047, { count: 1500, seed: 6, glass: { thickness: 0.005, ...tint } }),

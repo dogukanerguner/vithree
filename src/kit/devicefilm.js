@@ -68,8 +68,10 @@ export function createDirector({ blocks, devices, aspect, fps, project, stage = 
     ids.slice(1).forEach((i, k) => T.push({ t: b.shows[k].t, i, mode }));
     const prev = ids[0] === cur ? endScroll.get(d) : 0, want = b.region ?? b.box, high = b.region && windowed(d) ? 0.06 + b.region[3] / d.pages[last].f / 2 : undefined, // geniş kadrajda bölge pencerenin üstüne yakın durur: çubuk kadrajda kalırken yakınlaşılabilir
       spec = b.scroll ?? d.specs[last]?.scroll ?? (want ? d.scrollTo(last, want[1] + want[3] / 2, high) : b.type === 'hero' || b.type === 'cta' || last !== cur ? 0 : prev);
-    const from = isObj(spec) ? spec.from ?? 0 : spec, to = isObj(spec) ? spec.to ?? 1 : spec, ease = Easing[isObj(spec) ? spec.ease ?? 'inOutCubic' : 'inOutCubic'];
-    rolls.get(d).push({ t0: b.t0, prev: ids[0] === cur ? prev : from, at: (time) => lerp(from, to, ease(clamp((time - b.t0 - 0.45) / Math.max(0.3, D - 1)))) });
+    // Sahneye yazılan tek sayı bir yolculuktur: sayfa, durduğu yerden (yeni ekranda baştan) oraya sahne boyunca kayar. Yaklaşılan ya da vurgulanan yer varsa sayfa orada durur.
+    const travel = typeof b.scroll === 'number' && !want, start = ids[0] === cur && ids.length === 1 ? prev : 0;
+    const from = isObj(spec) ? spec.from ?? 0 : travel ? start : spec, to = isObj(spec) ? spec.to ?? 1 : spec, ease = Easing[(isObj(spec) && spec.ease) || 'inOutSine'];
+    rolls.get(d).push({ t0: b.t0, prev: ids[0] === cur ? prev : from, at: (time) => lerp(from, to, ease(clamp((time - b.t0 - 0.4) / Math.max(0.3, D - 0.8)))) });
     endScroll.set(d, to); b.scrollEnd = to; b.last = last;
   }
   const scrollAt = (d, time) => { const L = rolls.get(d); let k = L.length - 1; while (k > 0 && time < L[k].t0) k--; if (!L[k]) return 0; const R = L[k], v = R.at(time); return lerp(R.prev, v, k || R.prev !== v ? io((time - R.t0) / MOVE) : 1); };
@@ -112,10 +114,9 @@ export function createDirector({ blocks, devices, aspect, fps, project, stage = 
     for (const d of devices) {
       const away = awayAt(d, time), dir = wide && b.edge === 'right' ? -1 : d === main && mate ? -1 : 1;
       d.root.visible = away < 0.999; d.root.position.copy(d.home); d.root.position.x += dir * away * unit * (aspect * 2 + 0.6);
-      // Dizüstü ilk göründüğü sahnede açılır; tarayıcıda adres yazılır ve sayfa gelir.
+      // Dizüstü ilk göründüğü sahnede açılır. Tarayıcı sayfasıyla birlikte gelir: boş beyaz pencere ilk karede bozuk görünür.
       let power = 1;
       if (d.kind === 'laptop') { d.open(l < 3 ? Easing.inOutCubic(clamp((l - 0.45) / 1.15)) : 1); power = smoothstep(1.15, 1.6, l); }
-      if (d.kind === 'browser') { d.address(clamp((l - 0.5) / 0.85), l > 0.35 && l < 1.55); power = smoothstep(1.45, 1.8, l); }
       const T = track.get(d); let k = T.length - 1; while (k > 0 && time < T[k].t) k--;
       const sc = scrollAt(d, time), mix = k ? io((time - T[k].t) / SWITCH) : 1, prevEnd = k ? (rolls.get(d).findLast((r) => r.t0 <= T[k].t - 0.2)?.at(T[k].t) ?? 0) : 0;
       d.show({ a: T[Math.max(0, k - 1)].i, b: T[k].i, mix, mode: T[k].mode, scrollA: prevEnd, scrollB: sc, power });

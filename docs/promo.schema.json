@@ -780,7 +780,7 @@
             "description": "demo scene: how the screen changes. push (slides in; default on phones and tablets), fade (default when a cursor clicks) or swap."
           },
           "scroll": {
-            "description": "Where a tall screenshot is scrolled to: 0 (top) to 1 (bottom), or { from, to, ease } to scroll through it during the scene. A `zoom` scrolls to its part by itself.",
+            "description": "Where a tall screenshot is scrolled to: 0 (top) to 1 (bottom). In a `demo` scene the page travels there from where it was, over the length of the scene; { from, to, ease } sets both ends. A `zoom` scrolls to its part by itself.",
             "oneOf": [
               {
                 "type": "number",
@@ -819,7 +819,7 @@
                       "outBack",
                       "outElastic"
                     ],
-                    "description": "The easing (default inOutCubic)."
+                    "description": "The easing (default inOutSine)."
                   }
                 },
                 "additionalProperties": false
@@ -1291,7 +1291,7 @@
             "description": "demo scene: how the screen changes. push (slides in; default on phones and tablets), fade (default when a cursor clicks) or swap."
           },
           "scroll": {
-            "description": "Where a tall screenshot is scrolled to: 0 (top) to 1 (bottom), or { from, to, ease } to scroll through it during the scene. A `zoom` scrolls to its part by itself.",
+            "description": "Where a tall screenshot is scrolled to: 0 (top) to 1 (bottom). In a `demo` scene the page travels there from where it was, over the length of the scene; { from, to, ease } sets both ends. A `zoom` scrolls to its part by itself.",
             "oneOf": [
               {
                 "type": "number",
@@ -1330,7 +1330,7 @@
                       "outBack",
                       "outElastic"
                     ],
-                    "description": "The easing (default inOutCubic)."
+                    "description": "The easing (default inOutSine)."
                   }
                 },
                 "additionalProperties": false
@@ -1566,7 +1566,7 @@
             "description": "demo scene: how the screen changes. push (slides in; default on phones and tablets), fade (default when a cursor clicks) or swap."
           },
           "scroll": {
-            "description": "Where a tall screenshot is scrolled to: 0 (top) to 1 (bottom), or { from, to, ease } to scroll through it during the scene. A `zoom` scrolls to its part by itself.",
+            "description": "Where a tall screenshot is scrolled to: 0 (top) to 1 (bottom). In a `demo` scene the page travels there from where it was, over the length of the scene; { from, to, ease } sets both ends. A `zoom` scrolls to its part by itself.",
             "oneOf": [
               {
                 "type": "number",
@@ -1605,7 +1605,7 @@
                       "outBack",
                       "outElastic"
                     ],
-                    "description": "The easing (default inOutCubic)."
+                    "description": "The easing (default inOutSine)."
                   }
                 },
                 "additionalProperties": false
@@ -1793,7 +1793,7 @@
               "type": "string"
             },
             "scroll": {
-              "description": "Where a tall screenshot is scrolled to: 0 (top) to 1 (bottom), or { from, to, ease } to scroll through it during the scene. A `zoom` scrolls to its part by itself.",
+              "description": "Where a tall screenshot is scrolled to: 0 (top) to 1 (bottom). In a `demo` scene the page travels there from where it was, over the length of the scene; { from, to, ease } sets both ends. A `zoom` scrolls to its part by itself.",
               "oneOf": [
                 {
                   "type": "number",
@@ -1832,7 +1832,7 @@
                         "outBack",
                         "outElastic"
                       ],
-                      "description": "The easing (default inOutCubic)."
+                      "description": "The easing (default inOutSine)."
                     }
                   },
                   "additionalProperties": false
@@ -2495,7 +2495,7 @@
             "description": "demo scene: how the screen changes. push (slides in; default on phones and tablets), fade (default when a cursor clicks) or swap."
           },
           "scroll": {
-            "description": "Where a tall screenshot is scrolled to: 0 (top) to 1 (bottom), or { from, to, ease } to scroll through it during the scene. A `zoom` scrolls to its part by itself.",
+            "description": "Where a tall screenshot is scrolled to: 0 (top) to 1 (bottom). In a `demo` scene the page travels there from where it was, over the length of the scene; { from, to, ease } sets both ends. A `zoom` scrolls to its part by itself.",
             "oneOf": [
               {
                 "type": "number",
@@ -2534,7 +2534,7 @@
                       "outBack",
                       "outElastic"
                     ],
-                    "description": "The easing (default inOutCubic)."
+                    "description": "The easing (default inOutSine)."
                   }
                 },
                 "additionalProperties": false
@@ -3006,7 +3006,7 @@
           "description": "video: seconds into the clip at which it begins each time the screen appears (default 0)."
         },
         "scroll": {
-          "description": "Where a tall screenshot is scrolled to: 0 (top) to 1 (bottom), or { from, to, ease } to scroll through it during the scene. A `zoom` scrolls to its part by itself.",
+          "description": "Where a tall screenshot is scrolled to: 0 (top) to 1 (bottom). In a `demo` scene the page travels there from where it was, over the length of the scene; { from, to, ease } sets both ends. A `zoom` scrolls to its part by itself.",
           "oneOf": [
             {
               "type": "number",
@@ -3045,7 +3045,7 @@
                     "outBack",
                     "outElastic"
                   ],
-                  "description": "The easing (default inOutCubic)."
+                  "description": "The easing (default inOutSine)."
                 }
               },
               "additionalProperties": false

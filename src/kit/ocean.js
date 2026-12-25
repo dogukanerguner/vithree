@@ -88,13 +88,16 @@ const FRAG = /* glsl */ `
     lost += 0.0012 * (1.0 - m1 * m1) + 0.0008 * (1.0 - m2 * m2);
     vec3 N = normalize(vec3(-slope.x, 1.0 - comp, -slope.y));
     float NdV = dot(N, V);
-    if (NdV < 0.0) { N = normalize(N - 1.05 * NdV * V); NdV = dot(N, V); }      // arkası dönük normal: bakışa doğru çevir
+    // Bakışa sırtını dönen ya da onu sıyıran kırışık gerçekte önündekinin arkasında kalır: normal, bakışa doğru yumuşakça yatırılır. Keskin
+    // bir çevirme, sığ açıda kenarı çizilmiş gibi duran yansıma lekeleri bırakır.
+    vec3 Ng = NdV < 0.0 ? normalize(N - 1.05 * NdV * V) : N; float NgV = max(dot(Ng, V), 0.0);                          // güneş pırıltısı için: ince sırtlar parlamayı sürdürür
+    { float m = NdV - 0.15, nd = 0.15 + 0.5 * (m + sqrt(m * m + 0.012)); N = normalize(N + (nd - NdV) * V); NdV = max(dot(N, V), 0.001); }
     float a2 = clamp(uRough * uRough + 2.0 * lost, 0.0002, 0.6);
 
     // ── Yansıma: gökyüzü küpü. Dalgalı denizde ufka yakın bile yansıma tam olmaz (yüzeyler bakışa eğiktir). ──
     float cosV = sqrt(NdV * NdV + 1.6 * lost + 0.0006);
     float F = 0.02 + 0.98 * pow(1.0 - min(cosV, 1.0), 5.0);
-    vec3 R = reflect(-V, N); R.y = abs(R.y) + 0.02 + 1.2 * lost; R = normalize(R);
+    vec3 R = reflect(-V, N); float ry = R.y; R.y = 0.5 * (ry + sqrt(ry * ry + 0.03)) + 0.03 + 1.2 * lost; R = normalize(R);
     vec3 refl = textureLod(uEnv, R, 1.2 + 6.0 * sqrt(a2)).rgb;
     // Gökyüzünün ortalama ışığı: tepe ve dört yandan en bulanık düzey.
     vec3 ambient = 0.4 * textureLod(uEnv, vec3(0.0, 1.0, 0.0), 7.0).rgb + 0.15 * (textureLod(uEnv, vec3(1.0, 0.35, 0.0), 7.0).rgb + textureLod(uEnv, vec3(-1.0, 0.35, 0.0), 7.0).rgb + textureLod(uEnv, vec3(0.0, 0.35, 1.0), 7.0).rgb + textureLod(uEnv, vec3(0.0, 0.35, -1.0), 7.0).rgb);
@@ -104,13 +107,13 @@ const FRAG = /* glsl */ `
     float through = pow(max(dot(V, -normalize(vec3(uSunDir.x, 0.15, uSunDir.z))), 0.0), 3.0);
     vec3 body = uDeep * (ambient * 4.5 + uSunColor * 0.15 * max(uSunDir.y, 0.0));
     body += uScatter * (ambient * 0.45 + uSunColor * 0.2 * through) * crest * (0.35 + 0.65 * (1.0 - max(NdV, 0.0)));
-    vec3 col = mix(body, refl, F);
+    vec3 col = mix(body, refl, F * (1.0 - 0.6 * smoothstep(0.05, 0.5, -ry)));                    // aşağı giden yansıma öteki dalgayı görür: göğü değil, koyu suyu
 
     // ── Güneş pırıltısı (GGX): pürüzlülük uzaklıkla artar, pırıltı yolu ufka doğru genişler ──
-    vec3 H = normalize(V + uSunDir); float NdH = max(dot(N, H), 0.0), NdL = max(dot(N, uSunDir), 0.0);
+    vec3 H = normalize(V + uSunDir); float NdH = max(dot(Ng, H), 0.0), NdL = max(dot(Ng, uSunDir), 0.0);
     float dd = NdH * NdH * (a2 - 1.0) + 1.0, Dg = a2 / (PI * dd * dd);
     float Fh = 0.02 + 0.98 * pow(1.0 - max(dot(V, H), 0.0), 5.0);
-    col += uSunColor * uSunPower * min(Dg * Fh * NdL / (4.0 * max(NdV, 0.0) * max(NdL, 0.02) + 0.12), 60.0) * smoothstep(-0.02, 0.03, uSunDir.y);
+    col += uSunColor * uSunPower * min(Dg * Fh * NdL / (4.0 * NgV * max(NdL, 0.02) + 0.12), 60.0) * smoothstep(-0.02, 0.03, uSunDir.y);
 
     // ── Köpük: dalga tepesinin sıkıştığı yerde ve yüzen nesnelerin çevresinde ──
     float n1 = mix(fbm(vP0 * 0.9 + vec2(0.0, uTime * 0.05)), 0.5, smoothstep(0.2, 0.9, px));

@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { exposureStats, lostDetail, signature, signatureDiff, textContrast } from '../src/kit/lint.js';
+import { exposureStats, lostDetail, signature, signatureDiff, markContrast, textContrast } from '../src/kit/lint.js';
 import { judge, plan, report, stillWarning } from '../cli/lint.js';
 import { exposureOptions, gainPlan } from '../src/core/exposure.js';
 import { subtitleOptions, textLook, wrapWords } from '../src/core/textlook.js';
@@ -16,6 +16,20 @@ const W = 160, H = 90;
 /** f(x, y) → gri ya da [r, g, b]. */
 const image = (f) => { const px = new Uint8Array(W * H * 4); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const v = [f(x, y)].flat(), k = (y * W + x) * 4; px[k] = v[0]; px[k + 1] = v[1] ?? v[0]; px[k + 2] = v[2] ?? v[0]; px[k + 3] = 255; } return px; };
 const ramp = (x) => Math.round((x / (W - 1)) * 200) + 20;
+
+test('reklam: sahnedeki yazı, ekran görüntüsünün biçimi, kesik etiket, kaybolan logo', () => {
+  const run = (what, edit, part) => { const T = { id: 't', kind: 'promo', fps: 30, frames: 180, width: 1080, height: 1080, segments: [{ name: 'scene 1', t0: 0, t1: 6, what, ...(part && { part }) }], shots: [], lines: [], cards: [], moves: [], props: [], audio: { peak: 1 } };
+    return judge(plan(T).map((frame) => ({ frame, exposure: { lost: 0, mean: 0.4, black: 0, contrast: 0.8, high: 0.9 }, sig: [frame * 5], texts: [], parts: [], products: [], faces: [], actors: {}, ...edit })), T).map((i) => i.code); };
+  const text = [{ kind: 'text', text: 'Wide awake', over: 0.8, ratio: 9, tint: 1, weak: 0, box: [0.2, 0.7, 0.8, 0.8] }], bottle = (o) => ({ products: [{ name: 'bottle', inFrame: 1, area: 0.3, ...o }] });
+  for (const what of ['detail', 'splash', 'hero']) assert.deepEqual(run(what, { texts: text }), ['text-over-product'], what);
+  assert.deepEqual(run('hero', bottle({ shot: { device: 'phone', file: 'a.png', size: [1080, 1080], keep: 0.47, want: [1170, 2469] } })), ['screenshot-shape']);
+  assert.deepEqual(run('hero', bottle({ label: { angle: 100, out: false } })), ['label-cut']);
+  assert.deepEqual([run('hero', bottle({ label: { angle: 50, out: false } })), run('detail', bottle({ label: { angle: 100, out: true } }), 'cap')], [[], []]);
+  assert.deepEqual(run('detail', bottle({ label: { angle: 50, out: true } }), 'label'), ['label-cut']);
+  const teal = [15, 107, 107], logo = image((x, y) => (Math.hypot(x - 80, y - 45) < 20 ? [18, 112, 111] : teal)), gold = image((x, y) => (Math.hypot(x - 80, y - 45) < 20 ? (y > 45 ? [255, 213, 138] : teal) : teal)), mask = image((x, y) => (Math.hypot(x - 80, y - 45) < 20 ? 255 : 0));
+  assert.deepEqual(run('cta', { parts: [{ kind: 'logo', box: [0.4, 0.4, 0.6, 0.6], mark: markContrast(logo, mask, W, H) }] }), ['logo-contrast']);
+  assert.deepEqual(run('cta', { parts: [{ kind: 'logo', box: [0.4, 0.4, 0.6, 0.6], mark: markContrast(gold, mask, W, H) }] }), []);
+});
 
 test('pozlama ölçümü: normal, yanmış, karanlık ve düz kare', () => {
   const ok = exposureStats(image(ramp)), white = exposureStats(image(() => 255)), dark = exposureStats(image((x) => (x < 5 ? 40 : 2))), flat = exposureStats(image(() => 128));
@@ -176,4 +190,12 @@ test('yanık payı: aygıt ekranının pikselleri sayılmaz, ekranın dışında
   assert.equal(lostDetail(a, still, W, H, undefined, screen), 0);
   const all = image(() => 255);
   assert.ok(lostDetail(all, all, W, H, undefined, screen) > 0.4);
+});
+
+test('uzun film: bakılan kare sayısı sınırlı; --every verilirse sınır yok', () => {
+  const T = { id: 't', kind: 'screenplay', fps: 30, frames: 355 * 30, segments: Array.from({ length: 4 }, (_, i) => ({ t0: i * 88, t1: i * 88 + 88 })) };
+  assert.ok(plan(T).length <= 180 && plan(T).length > 120, String(plan(T).length));
+  assert.ok(plan(T, 1).length > 350);
+  const many = { ...T, segments: Array.from({ length: 700 }, (_, i) => ({ t0: i * 0.5, t1: i * 0.5 + 0.5 })) };
+  assert.ok(plan(many).length <= 182, String(plan(many).length));
 });

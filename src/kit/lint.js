@@ -89,6 +89,26 @@ export function textContrast(px, mask, w, h, ring = Math.max(2, Math.round(h / 1
   return { ratio: cells[cells.length >> 1][0], tint, weak: cells.filter(([r, d]) => r < (d > 0.4 ? 1.3 : 1.5)).length / cells.length, box };
 }
 
+/**
+ * Bir işaretin (logo) arkasındaki zeminden ayrılıp ayrılmadığı. Logonun kendi levhası zeminle aynı renkte olabilir, içindeki işaret okunur:
+ * bu yüzden ortalama değil, zeminden ayrılan piksellerin payı ölçülür. Döner: null ya da { ratio: en ayrı %8'in başladığı karşıtlık, tint, box }.
+ */
+export function markContrast(px, mask, w, h, ring = Math.max(2, Math.round(h / 120))) {
+  let x0 = w, x1 = -1, y0 = h, y1 = -1; const paper = [0, 0, 0]; let n = 0, lum = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (mask[(y * w + x) * 4] > 127) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) return null;
+  for (let y = Math.max(0, y0 - ring); y <= Math.min(h - 1, y1 + ring); y++) for (let x = Math.max(0, x0 - ring); x <= Math.min(w - 1, x1 + ring); x++) {
+    if (y >= y0 && y <= y1 && x >= x0 && x <= x1) continue;
+    const k = (y * w + x) * 4; lum += lumLin(px, k); n++; for (let q = 0; q < 3; q++) paper[q] += px[k + q];
+  }
+  if (!n) return null;
+  const back = lum / n, R = [], D = [];
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const k = (y * w + x) * 4; if (mask[k] <= 200) continue; const g = lumLin(px, k); R.push((Math.max(g, back) + 0.05) / (Math.min(g, back) + 0.05)); D.push(Math.max(...paper.map((v, q) => Math.abs(px[k + q] - v / n))) / 255); }
+  if (R.length < 12) return null;
+  const top = (l) => l.sort((p, q) => q - p)[Math.floor(l.length * 0.08)];
+  return { ratio: top(R), tint: top(D), box: [x0 / w, y0 / h, (x1 + 1) / w, (y1 + 1) / h] };
+}
+
 // ───────────────────────── Sonda: sahneye bakan ölçümler ─────────────────────────
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion();
 const _ray = new THREE.Raycaster(), _hits = [];
@@ -181,13 +201,19 @@ export function createProbe(inst) {
 
   // ── Yazılar ──
   /** Çizilen sahnelerdeki okunacak yazılar: üst katman ve kameraya sabit (derinlik sınaması kapalı) yazılar. */
-  function texts(seen, parts = null) {
+  function texts(seen, parts = null, shades = null) {
     const found = [];
     for (const { scene, camera } of seen) {
       const visit = (o) => {
         if (!o.visible) return;
         // Üst katmanın yazı olmayan parçaları (düğme, gösterge, logo) kendilerini userData.lint = { kind } ile tanıtır (bkz. promo.js).
-        if (parts && o.userData.lint && o.userData.lint.kind !== 'screen' && camera.isOrthographicCamera) { const box = boxOf(o, camera); if (box) parts.set(o, { kind: o.userData.lint.kind, text: o.userData.text ?? null, box }); }
+        const tag = o.userData.lint?.kind;
+        if (tag === 'shade') { // yazının altındaki perde: bütünüyle örttüğü yerde ürün görünmez
+          const box = shades && camera.isOrthographicCamera && o.material.opacity > 0.97 && boxOf(o, camera), [a, b, c, d] = o.userData.lint.solid ?? [0, 0, 1, 1];
+          if (box) { const w = box[2] - box[0], h = box[3] - box[1]; shades.push([box[0] + a * w, box[1] + b * h, box[0] + c * w, box[1] + d * h]); }
+          return;
+        }
+        if (parts && tag && tag !== 'screen' && tag !== 'label' && camera.isOrthographicCamera) { const box = boxOf(o, camera); if (box) parts.set(o, { kind: tag, text: o.userData.text ?? null, box, ...(tag === 'logo' && o.isMesh && o.material.opacity > 0.95 && { mark: measureMark(o, camera) }) }); }
         if (o.isSubtitles) {
           if (o.current && o.material.opacity > 0.95) found.push({ kind: 'subtitle', text: o.current.text, camera, meshes: [o], map: () => o.glyphs(o.current), key: o.current });
           const U = o.upper;
@@ -209,6 +235,21 @@ export function createProbe(inst) {
     for (const t of found) top.set(`${t.kind}|${t.text}`, t);
     return [...top.values()];
   }
+  /** Logonun zemininden ayrılması: dokusunun dolu yeri beyaz bir siluet olarak basılır, karedeki pikselleri çevresiyle karşılaştırılır. */
+  function measureMark(o, camera) {
+    const img = o.material.map?.image;
+    if (!img?.width) return null;
+    if (!marks.has(o)) {
+      const c = document.createElement('canvas'), k = Math.min(1, 512 / Math.max(img.width, img.height)); c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+      const g = c.getContext('2d'); g.drawImage(img, 0, 0, c.width, c.height); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#ffffff'; g.fillRect(0, 0, c.width, c.height);
+      marks.set(o, new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthTest: false, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
+    }
+    const S = new THREE.Scene(), m = new THREE.Mesh(o.geometry, marks.get(o));
+    m.matrixAutoUpdate = false; m.matrixWorldAutoUpdate = false; m.matrixWorld.copy(o.matrixWorld); m.frustumCulled = false; S.matrixWorldAutoUpdate = false; S.add(m);
+    pass(S, camera, { buf });
+    return markContrast(px, buf, W, H);
+  }
+  const marks = new WeakMap();
   /** Bir üst katman parçasının ekrandaki kutusu [x0, y0, x1, y1] (0–1, sol alttan); görünmüyorsa null. */
   function boxOf(root, camera) {
     const b = [9, 9, -9, -9];
@@ -267,10 +308,11 @@ export function createProbe(inst) {
 
   /**
    * Reklamın ürünleri ve aygıtları: kadrajın içindeki pay, ekrandaki alan, ön yüzünün kameraya açısı ve yazıların altında kalan pay.
-   * texts: karede ölçülen yazılar (her birine `over`: kutusunun ürünün üstüne gelen payı yazılır).
+   * texts: karede ölçülen yazılar (her birine `over`: kutusunun ürünün üstüne gelen payı yazılır). shades: örten perdelerin kutuları; altlarındaki ürün görünmez.
+   * label: etiketin kenarının kameraya açısı (90°: silüet) ve kadrajda mı; shot: ekranda gösterilen görüntü, ekrandan enliyse kırpılan payı ve beklenen boyu.
    */
   const FACED = new Set(['phone', 'tablet', 'laptop', 'desktop', 'browser', 'watch']); // ekranı olan: arkası gösterilmez
-  function products(scene, camera, texts) {
+  function products(scene, camera, texts, shades = []) {
     const list = [];
     scene.traverseVisible((o) => { if (o.userData.lint?.kind === 'product') list.push({ root: o, head: null, name: o.userData.lint.name }); });
     if (!list.length) return [];
@@ -284,11 +326,22 @@ export function createProbe(inst) {
       count((c, x, y) => { all[c]++; if (Math.abs((x + 0.5) / W * 2 - 1) <= 0.5 && Math.abs((y + 0.5) / H * 2 - 1) <= 0.5) inside[c]++; });
       cam.fov = camera.fov; cam.updateProjectionMatrix();
       const under = texts.map(() => 0);
-      count((c, x, y) => texts.forEach((t, i) => { const [a, b, d, e] = t.box, X = (x + 0.5) / W, Y = (y + 0.5) / H; if (X >= a && X < d && Y >= b && Y < e) under[i]++; }));
+      count((c, x, y) => texts.forEach((t, i) => { const [a, b, d, e] = t.box, X = (x + 0.5) / W, Y = (y + 0.5) / H; if (shades.some((s) => X >= s[0] && X <= s[2] && Y >= s[1] && Y <= s[3])) return; if (X >= a && X < d && Y >= b && Y < e) under[i]++; }));
       texts.forEach((t, i) => { const [a, b, c, d] = t.box; t.over = Math.min(1, under[i] / Math.max(1, (c - a) * W * (d - b) * H)); });
       list.forEach((p, i) => {
         const P = { name: p.name, inFrame: all[i] ? inside[i] / all[i] : 0, area: (inside[i] * 4) / (W * H) };
         if (FACED.has(p.name)) { p.root.getWorldQuaternion(_q); _v.set(0, 0, 1).applyQuaternion(_q); p.root.getWorldPosition(_w); P.turned = THREE.MathUtils.radToDeg(_v.angleTo(_w2.copy(cam.position).sub(_w))); }
+        p.root.traverseVisible((o) => {
+          const L = o.userData.lint;
+          if (L?.kind === 'screen' && L.shot && (!P.shot || L.shot.keep < P.shot.keep)) P.shot = { device: L.device, ...L.shot };
+          if (L?.kind !== 'label' || !(L.half > 0)) return;
+          const edge = (s) => { // etiketin bir ucu: yüzeyin orada baktığı yön ile kameranın arasındaki açı
+            _v.set(0, 0, 1).applyAxisAngle(o.up, s * L.half); const n = _v.clone().transformDirection(o.matrixWorld), q = new THREE.Vector3(_v.x * L.at[2], L.at[1], _v.z * L.at[2]).applyMatrix4(o.matrixWorld);
+            const angle = THREE.MathUtils.radToDeg(n.angleTo(_w2.copy(cam.position).sub(q))); q.project(cam);
+            return { angle, out: Math.abs(q.x) > 1 || Math.abs(q.y) > 1 };
+          }, ends = [edge(-1), edge(1)];
+          P.label = { angle: Math.max(ends[0].angle, ends[1].angle), out: ends[0].out || ends[1].out };
+        });
         if (all[i]) out.push(P);
       });
     } finally { undo(); }
@@ -438,11 +491,11 @@ export function createProbe(inst) {
       const F = { frame: f, exposure: await exposure(f, seen) };
       F.sig = signature(px, W, H);
       const worlds = [...new Map(seen.filter((c) => c.camera.isPerspectiveCamera).map((c) => [c.camera.uuid, c])).values()];
-      const parts = new Map(), found = texts(seen, parts);
+      const parts = new Map(), shades = [], found = texts(seen, parts, shades);
       F.texts = found.flatMap((t) => [measureText(t), t.kind === 'subtitle' ? measureTag(t) : null]).filter(Boolean);
       F.parts = [...parts.values()];
       const shop = comp.promo && worlds.findLast((c) => { let hit = false; c.scene.traverseVisible((o) => { if (o.userData.lint?.kind === 'product') hit = true; }); return hit && Math.abs(c.camera.aspect - W / H) < 0.05; });
-      F.products = shop ? products(shop.scene, shop.camera, F.texts) : [];
+      F.products = shop ? products(shop.scene, shop.camera, F.texts, shades) : [];
       const staged = worlds.filter((c) => { let hit = false; c.scene.traverse((o) => { if (o.userData.actor) hit = true; }); return hit; });
       F.transition = staged.length > 1;
       F.actors = {}; F.faces = [];
@@ -469,7 +522,7 @@ export function createProbe(inst) {
 /** Kompozisyonun denetim için düz veri özeti: bölümler (adım / sahne), çekimler, replikler, kartlar, ses. */
 export function timelineOf(comp, inst = {}) {
   const stale = (comp.screenplay?.voices?.changed ?? []).map((l) => ({ id: l.id, text: l.text, recorded: l.recorded }));
-  const T = { id: comp.id, stale, fps: comp.fps, frames: comp.durationInFrames, width: comp.width, height: comp.height, kind: 'code', segments: [], shots: [], lines: [], cards: [], moves: [], props: [], audio: null };
+  const T = { id: comp.id, stale, fps: comp.fps, frames: comp.durationInFrames, width: comp.width, height: comp.height, kind: 'code', segments: [], shots: [], lines: [], cards: [], moves: [], props: [], clashes: [], audio: null };
   const sp = comp.screenplay;
   if (sp?.steps) {
     T.kind = 'screenplay';
@@ -484,13 +537,15 @@ export function timelineOf(comp, inst = {}) {
       for (const n of C.names) { const a = C.actors[n]; for (const l of a.lines) add(n, l, l.start - 0.05); for (const m of a.moves) T.moves.push({ who: n, t0: m.t0, t1: m.t1 }); }
       for (const l of C.narration ?? []) add('narrator', l, l.start - 0.05);
     }
+    T.clashes = sp.clashes?.() ?? [];
     // Replik metni altyazıda durur; ses nesnesi onu taşımayabilir.
     const subs = sp.scenes.flatMap((C) => C.subtitles);
     for (const l of T.lines) if (!l.text) l.text = subs.find((s) => Math.abs(s.t0 - l.start) < 0.2)?.text ?? '';
   } else if (comp.promo?.blocks) {
     T.kind = 'promo';
-    T.segments = comp.promo.blocks.map((b, i, B) => ({ name: `scene ${i + 1}`, t0: b.t0, t1: i === B.length - 1 ? comp.durationInFrames / comp.fps : b.t1, what: b.type }));
+    T.segments = comp.promo.blocks.map((b, i, B) => ({ name: `scene ${i + 1}`, t0: b.t0, t1: i === B.length - 1 ? comp.durationInFrames / comp.fps : b.t1, what: b.type, ...(b.part && { part: b.part }) }));
   }
+  T.muted = !!inst.muted; // ses bilerek üretilmedi (uzun film)
   const buf = inst.audio?.buffer;
   if (buf) {
     let peak = 0, sum = 0, n = 0;

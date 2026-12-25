@@ -51,10 +51,13 @@ window.__vithree = {
     const found = await loadComposition(id);
     if (!found.comp) { window.__vithree.problem = { text: problemText(id, found), code: found.error?.code ?? null }; throw new Error(window.__vithree.problem.text); }
     comp = found.comp;
-    inst = await mount(comp, { canvas, scale: q.has('width') ? Math.min(1, q.get('width') / comp.width) : parseFloat(q.get('scale') ?? '1'), ...(q.get('audio') === 'shared' && { sound: sharedAudio }) }).catch((e) => {
+    // Denetim (?audio=brief): uzun bir çizgi filmin sesi dakikalar sürer ve resmi değiştirmez; atlanır, rapor bunu söyler (bkz. cli/lint.js).
+    const mute = q.get('audio') === 'brief' && comp.screenplay && comp.audio && comp.durationInFrames / comp.fps > 120;
+    inst = await mount(comp, { canvas, scale: q.has('width') ? Math.min(1, q.get('width') / comp.width) : parseFloat(q.get('scale') ?? '1'), ...(q.get('audio') === 'shared' && { sound: sharedAudio }), ...(mute && { sound: async () => null }) }).catch((e) => {
       if (found.file && e instanceof Error && e.constructor === Error) window.__vithree.problem = { text: `${found.file}: ${e.message}` }; // JSON filmin kurulum hatası (bulunamayan görsel gibi): dosyanın adıyla, kod yığını olmadan
       throw e;
     });
+    inst.muted = !!mute;
     if (inst.audio) offerAudio(inst.audio, comp.durationInFrames);
     const gl = inst.renderer.getContext();
     const dbg = gl.getExtension('WEBGL_debug_renderer_info');

@@ -241,15 +241,17 @@ bad-occluded: 2 errors, 6 warnings (27 frames looked at, 11.2 s)
       → look from another side ("shot": { "type": "close", "on": "mia", "az": 30 }) or move bolt
 ```
 
-It draws small frames (the middle of every step or scene, and one a second) and measures them. The exit code is 1 when there is
+It draws small frames (the middle of every step or scene, and one a second) and measures them. A long film is sampled more thinly, about 180
+frames in all, and the report says so; `--every 1` looks at every second anyway. The sound of a
+cartoon over two minutes is left out as well: `npm run audio <id> -- --report` checks it. The exit code is 1 when there is
 an error, 0 when there are only warnings.
 
 | Group | Codes |
 | --- | --- |
 | Light | `blown-out` (the screen of a phone, laptop or browser does not count: a white app is not a burnt frame), `too-dark`, `low-contrast` |
-| Framing (screenplays) | `out-of-frame`, `cropped`, `occluded`, `facing-away`, `too-small`, `camera-inside` |
+| Framing (screenplays) | `out-of-frame`, `cropped`, `occluded`, `facing-away`, `too-small`, `camera-inside`, `intersect` (a character walks through or stands inside another one, a seat, a prop or a tree) |
 | Text | `text-contrast`, `name-tag-contrast` (the speaker's name in a subtitle), `text-safe-area`, `text-under-ui` (vertical videos: the strips where Reels, TikTok and Shorts draw their own interface), `text-too-small`, `text-orphan` (one word alone on the last line), `text-over-face`, `text-overlap` (with other text, a button, the logo or the progress bar), `subtitle-too-long`, `subtitle-hidden`, `subtitle-late`, `subtitle-too-fast` |
-| Ads | `text-over-product`, `device-back` (a phone or laptop turns its blank back to the camera), `product-out-of-frame` |
+| Ads | `text-over-product` (also on the light stage), `device-back` (a phone or laptop turns its blank back to the camera), `product-out-of-frame`, `screenshot-shape` (a picture that is cropped on its device, with the size to use), `label-cut` (the name on a bottle runs past its edge), `logo-contrast` (a logo that disappears into the background) |
 | Timing and sound | `line-too-long`, `line-cut`, `missing-recording`, `stale-recording`, `dead-air`, `first-frame`, `silent`, `no-audio` (a note) |
 
 Framing and line checks need to know who is in the shot, so they work on screenplays. Text checks see `textPlane`, `textLetters`

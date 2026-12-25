@@ -604,6 +604,61 @@ export function legOf(spec = {}) {
   return { len: (K.legLen ?? 0.18) + 0.15, hip: 0.08, quad: false, scale };
 }
 
+/**
+ * Dört ayaklının yerde kapladığı yer (birim, ölçek dahil), kökünden: nose: burnun ucu (öne), head: başın ortası, tail: sağrı (arkaya), yarıçaplar.
+ * Dört ayaklı değilse null. createQuadruped'in ölçülerinden çıkar; derleme sırasında, model kurulmadan önce kullanılır.
+ */
+export function quadShape(spec = {}) {
+  const kind = spec.kind, seeded = spec.seed != null && spec.seed !== false, scale = spec.scale ?? 1;
+  if (!QUADS[kind]) return null;
+  const V = seeded ? quadVariant(kind, spec.seed, spec.species) : null, S = kind === 'animal' ? SPECIES[spec.species ?? V?.species] : null, K = { ...QUADS[kind], ...S?.build, ...V?.build, ...spec.build };
+  const R = K.bodyR, D = K.bodyLen, hr = K.headR, nz = R * 0.75 + hr * 0.2, head = (D + nz) * 0.45, long = (spec.snout ?? V?.snout ?? S?.snout ?? QUADS[kind].snout) === 'long';
+  return { head: head * scale, nose: (head + hr * (long ? 1.36 : 1.08)) * scale, tail: (D + nz - head + R * 0.6) * scale, headR: hr * scale, bodyR: R * scale };
+}
+
+// Yanında bir insan (person, yetişkini 2,2 birim) varken hayvanların ve yiyeceklerin boyu: gerçeğe yakın, yüzü okunsun diye biraz iri. `scale` yazılırsa o geçer.
+export const NATURAL_SCALE = { mouse: 0.22, bunny: 0.38, cat: 0.42, fox: 0.5, dog: 0.62, pig: 0.72, sheep: 0.8, bear: 1.2, deer: 1.22, cow: 1.3, apple: 0.45, carrot: 0.55, bone: 0.55, fish: 0.6, cake: 0.6, cup: 0.5 };
+/** Bir oyuncunun ya da yiyeceğin insan yanındaki varsayılan ölçeği (listede yoksa 1). */
+export const naturalScale = (spec = {}) => NATURAL_SCALE[animalSpecies(spec) ?? spec.kind] ?? (spec.kind === 'animal' ? 0.5 : 1);
+
+/**
+ * Çizgi film nesnesini gerçekçi bir dünyaya uydurur: kontur kabukları kalkar, basamaklı gölgenin yerine sahnenin ışığını yumuşak alan mat bir yüzey gelir.
+ * fur: yüzeye ince, kısa bir tüy dokusu verir (nesne uzayında; harekette kaymaz). Yüz tuvali olduğu gibi kalır.
+ */
+export function realistic(root, { fur = false } = {}) {
+  const hulls = [], done = new Map();
+  const soft = (m) => {
+    if (!m?.isMeshToonMaterial) return m;
+    if (!done.has(m)) {
+      const k = new THREE.MeshStandardMaterial({ color: m.color, map: m.map, emissive: m.emissive, emissiveIntensity: m.emissiveIntensity, transparent: m.transparent, opacity: m.opacity, side: m.side, roughness: fur ? 0.95 : 0.72, metalness: 0, envMapIntensity: 0.5 });
+      // Çizgi film boyaları basamaklı gölge için açık seçilmiştir; gerçek ışıkta süt gibi solar: koyulup doyarlar.
+      const e = fur ? 1.15 : 1.4, g = fur ? 0.9 : 0.8; k.color.setRGB(k.color.r ** e * g, k.color.g ** e * g, k.color.b ** e * g);
+      if (fur) {
+        k.onBeforeCompile = (sh) => {
+          sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFur;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFur = position;');
+          sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+varying vec3 vFur;
+float furH(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+float furN(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(furH(i), furH(i + vec3(1, 0, 0)), f.x), mix(furH(i + vec3(0, 1, 0)), furH(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(furH(i + vec3(0, 0, 1)), furH(i + vec3(1, 0, 1)), f.x), mix(furH(i + vec3(0, 1, 1)), furH(i + vec3(1, 1, 1)), f.x), f.y), f.z); }`)
+            .replace('#include <color_fragment>', `#include <color_fragment>
+{ vec3 q = vFur * vec3(120.0, 42.0, 60.0); float fade = clamp(1.6 - length(fwidth(q)) * 0.8, 0.0, 1.0), n = furN(q) * 0.65 + furN(q * 2.1) * 0.35, big = furN(vFur * 9.0); // uzakta sönen tüy çizgileri ve iri ton farkı
+diffuseColor.rgb *= mix(1.0, 0.72 + 0.56 * n, fade) * (0.90 + 0.20 * big); }`)
+            .replace('#include <opaque_fragment>', `diffuseColor.rgb *= 0.74 + 0.26 * dot(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz); // karnın altı ve çene gölgede kalır
+{ float rim = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0); outgoingLight += outgoingLight * rim * 0.55; } // kenarda ışığı tutan tüy
+#include <opaque_fragment>`);
+        };
+        k.customProgramCacheKey = () => 'vithree-fur';
+      }
+      if (m.emissive.getHex()) Object.defineProperty(k, 'emissiveIntensity', { get: () => m.emissiveIntensity, set: (v) => { m.emissiveIntensity = v; } }); // robotun lambası: apply() eski malzemeyi sürer
+      done.set(m, k);
+    }
+    return done.get(m);
+  };
+  root.traverse((o) => { if (o.userData.isOutline) hulls.push(o); else if (o.material) o.material = Array.isArray(o.material) ? o.material.map(soft) : soft(o.material); });
+  for (const h of hulls) h.parent.remove(h);
+  return root;
+}
+
 function quadVariant(kind, seed, species) {
   const R = mulberry32(strSeed(seed) * 2654435761 + strSeed(kind)), r = (a, b) => a + (b - a) * R(), pick = (l) => l[Math.floor(R() * l.length)], chance = (p) => R() < p;
   const V = {};

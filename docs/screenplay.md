@@ -56,7 +56,7 @@ In JavaScript, `setup` and `audio` add your own objects and sounds: see [Extendi
 | --- | --- |
 | `box` | `false` removes the pill; the text then gets an outline and a soft shadow so that it stays readable |
 | `speaker` | `false` leaves out the speaker's name |
-| `maxLines` | rows a long line may wrap into, 1 to 4 (default 2). What still does not fit is made smaller, down to 60% |
+| `maxLines` | rows a long line may wrap into, 1 to 4 (default 2). A line that needs more is shown in pages |
 | `size` | 1 is the default size |
 | `position` | `bottom` (default), `top`, `middle`, or a height from -1 (bottom edge) to 1 (top edge) |
 | `font` | a [typeface](patterns.md#typefaces) by name, or a CSS font with a pixel size |
@@ -64,7 +64,10 @@ In JavaScript, `setup` and `audio` add your own objects and sounds: see [Extendi
 | `stroke`, `shadow` | `true`, a colour, or `{ color, width }` and `{ color, blur, x, y }` in em |
 | `uppercase` | `true`, or a language code whose rules to use (`"tr"` turns i into İ) |
 
-Without an object the subtitles are one row and are drawn exactly as before. `vithree lint` says when a line does not fit.
+Without an object a subtitle is one row. When any line of the film is too wide for that, the film's subtitles wrap into two rows. A line
+that is still too long (a paragraph of narration) is split at the ends of sentences and clauses into pages that follow the speech.
+Short lines are still better: `vithree info` warns about a line over 120 characters, because nothing cuts while it is spoken, and
+a single line of thousands of characters also takes many minutes to render the sound of.
 
 ### Exposure
 
@@ -146,14 +149,36 @@ strands and woven cloth. Stylised like a modern animated feature, not photoreal.
 - `hat` and `accessories` are those of the other two-legged kinds. Every action, gait and mood works, and props sit in the hands.
 - `sit` brings a seat that fits the place: a stool indoors (a chair for an elder), a log outdoors. Choose one with `["sit", "rock"]`, or sit on
   a present from the cast with `["sit", { "on": "box" }]`. The seat stands behind the person for the whole scene, so leave room there.
+  Everybody walks around it, and the sitter comes to its front and turns before sitting down.
+- `sit` takes as long as sitting down does: 1.5 s for a person (a little more straight after a walk), 0.9 s for the others; `stand` takes
+  1 s and 0.7 s. `"for": 3` holds the pose longer; a `for` below about 1.5 s cuts away while the person is still going down.
+- Next to a person, animals and food get [natural sizes](#sizes-next-to-a-person).
 - `sleep` lies down on the ground; someone who is sitting nods off in the seat.
 - In a winter set or falling snow a person in a `coat` wears gloves. `"gloves": false` keeps the hands bare.
+- In the moods `wow` and `scared` the eyes stay wide and do not blink. Actions that close the eyes (`sleep`, `yawn`, `laugh`) still do.
+- A `parka` has a fur collar: `"coat": { "style": "parka", "fur": "#6b4a32" }` sets its colour.
 - For a `hug`, let the two stand about 0.7 units apart; from further away the arms do not close.
 - Faces are drawn for close shots: use `close` for lines, and `"dof": true`. Building a person takes about a second.
 - Not possible: a photoreal person, a likeness of a real one, or clothes that come off during a film.
 
 Examples: `films/snowflake.json`, a child and her grandmother in a winter forest, and `films/quality-control.json`, a grandfather, a cake
 and a missing slice.
+
+### Sizes next to a person
+
+Cartoon kinds are all about 2 units tall, which suits a cartoon but not a scene with a human in it. As soon as the cast has a
+`person`, animals and food without a `scale` get a natural one (an adult is about 2.2 units):
+
+| | `scale` | | `scale` | | `scale` |
+| --- | --- | --- | --- | --- | --- |
+| `mouse` | 0.22 | `dog` | 0.62 | `apple` | 0.45 |
+| `bunny` | 0.38 | `pig` | 0.72 | `cup` | 0.5 |
+| `cat` | 0.42 | `sheep` | 0.8 | `carrot`, `bone` | 0.55 |
+| `fox` | 0.5 | `bear` | 1.2 | `fish`, `cake` | 0.6 |
+| | | `deer` | 1.22 | | |
+| | | `cow` | 1.3 | | |
+
+`"scale": 1` keeps the cartoon size, and any other number is yours. Small animals need closer shots: `two` and `medium` frame them for you.
 
 ### Animals
 
@@ -176,9 +201,10 @@ and a missing slice.
   `fall` rolls over. `wave`, `point` and `think` lift one front paw; `cheer`, `clap` and `hug` rear up on the hind legs.
 - The tail wags fast when the mood is `happy` and droops when `sad`; the ears follow the mood too. The jaw opens with speech.
 - A held prop is carried in the mouth (`ball`, `apple`, `carrot`, `bone`, `fish`) or balanced on the back (`gift`, `cake`, `cup`),
-  and shrinks to fit the animal, so a mouse and a cow can carry the same ball. It follows the head through nods, sitting and
-  rearing up. A `scale` on the prop switches the fitting off. `give` and `throw` are a toss of the head.
+  and is made small enough for the smallest animal that carries it. A prop keeps that one size for the whole film: in the mouth, in a hand
+  and on the ground. It follows the head through nods, sitting and rearing up. A `scale` on the prop sets the size yourself. `give` and `throw` are a toss of the head.
 - The tail rests the way the species carries it: a cow's hangs, a mouse's trails behind, a dog's and a cat's stand up.
+- In the realistic worlds (`forest`, `lake`) they are lit like the place, with a short coat of fur and no outline.
 - Each species has its own sound and its own speaking voice: see [Animal sounds](#animal-sounds).
 - Standing still and facing the camera, the body turns three-quarter so it does not hide behind the head.
 - Parts, all optional: `ears` (`floppy`, `cat`, `bunny`, `bear`, `round`, `horns`, `none`), `tail` (`long`, `fluffy`, `ball`,
@@ -202,7 +228,7 @@ or exactly `for` seconds if you set it. Everything inside one step starts at the
 | `<actor>: action` | an action, as `'name'` or `['name', argument]` |
 | `shot` | cut to a new camera set-up at the start of the step |
 | `via` | transition into that shot: `'fade'`, `'zoom'`, `'glitch'` |
-| `title`, `sub` | a title over the picture for the length of the step. `wide`, `two` and `full` shots keep every head (with hair and hat) below it; a `close` or `medium` shot does not make room |
+| `title`, `sub` | a title over the picture for the length of the step. `\n` in a `title` starts a new row (two or three rows read well). `wide`, `two` and `full` shots keep every head (with hair and hat) below it; a `close` or `medium` shot does not make room |
 | `narrate` | a line from the narrator instead of a character (see [Narration](#narration)) |
 | `card` | a full-screen card that covers the set: `"LATER THAT DAY"` or `{ title, sub, color, ink, for }` (see [Cards](#cards)) |
 | `for` | force the step's length, in seconds |
@@ -290,7 +316,7 @@ voice further; `level` is the volume of a recorded narrator and `eleven` its Ele
 
 ### Cards
 
-A `card` is a full-screen title that hides the set: a chapter break.
+A `card` is a full-screen title that hides the set: a chapter break. `\n` in its `title` starts a new row.
 
 ```json
 { "card": { "title": "MEANWHILE", "sub": "on the other side of the hill" } },
@@ -430,6 +456,11 @@ set: { preset: 'night', seed: 4, props: [{ type: 'tree', at: [3, -2], scale: 1.4
 ```
 
 - `seed` picks the place, `time` the light: `dawn`, `day`, `dusk`, `night` (the lake has no `night`).
+- `time` and faces: `dusk` is the most flattering (warm, low sun) and the safest choice for a story with people. `dawn` is soft and misty: good for
+  quiet scenes. `day` is the clearest at the lake; in the forest it is deep green shade behind lit faces. `night` is moonlit; keep the shots close. Every shot is exposed for
+  the faces in it, with a soft light on their shaded side; `fill: ["#ffe8d0", 0.6]` sets that light yourself.
+- The built-in characters, animals and props take the light of the place and lose the cartoon outline. `"outline": true` on the set
+  brings the outline and the flat shading back.
 - Positions mean the same as on a set: `[0, 0]` is a spot found for you, 1 unit is 1 unit of character size (about 2 for a kid),
   and `y` follows the ground. Feet stand on the slope, bodies lean with it, props rest on it.
 - `props` on the set (`tree`, `rock`, `mushroom`, `flower`, `bush`) stand on the terrain and take the light and the fog of the place.

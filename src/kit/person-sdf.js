@@ -126,17 +126,20 @@ export function twoBone(root, target, l1, l2, pole, bend = 1) {
 }
 
 /**
- * Giydirme: ağın köşelerini kemiklere bağlar. M: { pos, nor, idx: Uint8Array(4n), wgt: Float32Array(4n) }.
+ * Kemikler → çift kuaterniyonlar (kemik başına 8 sayı). Ağ: { pos, nor, idx: Uint8Array(4n), wgt: Float32Array(4n) }.
  * Çift kuaterniyon harmanı: eklem bükülünce hacim korunur (dirsek ve diz incelmez).
  */
-export function skin(M, bones, pos, nor) {
-  const n = M.pos.length / 3, nb = bones.length, Q = new Float64Array(nb * 8);
-  for (let b = 0; b < nb; b++) { // x' = q x q⁻¹ + t; çift parça: ½ t q
+export function dualQuats(bones, Q) {
+  for (let b = 0; b < bones.length; b++) { // x' = q x q⁻¹ + t; çift parça: ½ t q
     const { q, p, r } = bones[b], rr = qrot(q, r), t0 = p[0] - rr[0], t1 = p[1] - rr[1], t2 = p[2] - rr[2], o = b * 8;
     Q[o] = q[0]; Q[o + 1] = q[1]; Q[o + 2] = q[2]; Q[o + 3] = q[3];
     Q[o + 4] = 0.5 * (t0 * q[3] + t1 * q[2] - t2 * q[1]); Q[o + 5] = 0.5 * (-t0 * q[2] + t1 * q[3] + t2 * q[0]); Q[o + 6] = 0.5 * (t0 * q[1] - t1 * q[0] + t2 * q[3]); Q[o + 7] = -0.5 * (t0 * q[0] + t1 * q[1] + t2 * q[2]);
   }
-  const { idx, wgt, pos: P, nor: N } = M;
+  return Q;
+}
+/** Köşeleri işlemcide giydirir (çizimde aynı hesabı gölgelendirici yapar: person-pose.js). */
+export function skin(M, bones, pos, nor) {
+  const n = M.pos.length / 3, Q = dualQuats(bones, new Float64Array(bones.length * 8)), { idx, wgt, pos: P, nor: N } = M;
   for (let v = 0; v < n; v++) {
     const a = v * 4, o0 = idx[a] * 8;
     let x = 0, y = 0, z = 0, w = 0, dx = 0, dy = 0, dz = 0, dw = 0;

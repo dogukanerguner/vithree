@@ -50,6 +50,8 @@ test('sıra: önce bilinmeyen alan, sonra derleyicinin kendi iletisi, en son şe
   assert.throws(() => run({ template: 'reel', taglin: 'x' }, () => { throw new Error('derleyici'); }), /unknown field "taglin"/);
   assert.throws(() => run({ template: 'reel' }, () => { throw new Error('derleyici'); }), /derleyici/);
   assert.equal(run({ template: 'reel' }, () => 7), 7);
+  // Bütün yanlışlar bir kerede: bilinmeyen alan, yanlış "stage" sözcüğünü gizlemez.
+  assert.throws(() => run({ template: 'premium', stage: 'sofbox', taglin: 'x' }, () => 7), (e) => /"taglin"/.test(e.message) && /unknown stage "sofbox" \(did you mean "softbox"/.test(e.message));
 });
 
 test('belgelerdeki JSON örnekleri şemadan geçer', () => {

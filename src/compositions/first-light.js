@@ -23,6 +23,7 @@ export default defineComposition({
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
     const stage = new Stage({ renderer, width, height, bloom: { strength: 0.22, radius: 0.7, threshold: 1.0 } });
+    stage.bloomPass.highPassUniforms.smoothWidth.value = 2;
     renderer.toneMappingExposure = 0.5;
 
     const land = createLandscape({ renderer, aspect }), scene = land.scene;
@@ -30,7 +31,7 @@ export default defineComposition({
 
     // ── Kamera yolu: gölün üstünden alçak uçuş, sonra sırtların üzerine yükseliş ──
     const path = new THREE.CatmullRomCurve3([[-20, 9, 300], [-8, 6, 225], [14, 5, 150], [22, 6.5, 75], [6, 11, 0], [-16, 22, -75], [-20, 46, -150], [-6, 84, -215], [10, 128, -270]].map((p) => new THREE.Vector3(...p)), false, 'catmullrom', 0.5);
-    const P = new THREE.Vector3(), T = new THREE.Vector3();
+    const P = new THREE.Vector3(), T = new THREE.Vector3(), END = path.getTangentAt(1); END.y = 0;
 
     // ── Başlık ──
     const overlay = createOverlay(aspect);
@@ -47,13 +48,16 @@ export default defineComposition({
         // Kamera
         const s = fade(clamp(u)) * 0.6 + u * 0.4;
         path.getPointAt(clamp(s, 0, 1), P); path.getPointAt(clamp(s + 0.07, 0, 1), T);
+        if (s > 0.93) T.addScaledVector(END, (s - 0.93) * path.getLength());                            // yolun sonunda bakış noktası ilerlemeyi sürdürür: kamera yere dönmez
         let top = 0; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) top = Math.max(top, terrainHeight(P.x + i * 9, P.z + j * 9));
         P.y = Math.max(P.y, top + 7, 3);
         camera.position.copy(P);
-        T.y = P.y - 1.2 - 7 * sstep(0.6, 1, u);
+        T.y = P.y - 1.2 - 7 * sstep(0.6, 1, u) - 13 * sstep(0.8, 1, u);
         camera.lookAt(T);
         camera.rotateZ(Math.sin(u * Math.PI * 2.2) * 0.045); // hafif yatış
         land.update(t, u, T.set(P.x, 0, P.z - 60));
+        // Pozlama, yükselen güneşle kısılır: sabahın gökyüzü ve karlı yamaçlar beyaza yanmaz.
+        renderer.toneMappingExposure = 0.5 - 0.27 * sstep(0.32, 0.72, u);
       },
     }, { from: 0, duration: FPS * SECONDS });
 

@@ -792,7 +792,7 @@ block('denetim ve pozlama', 50, async () => {
   for (const f of plan(T).filter((f) => f / T.fps < 4)) S.push(await p.evaluate((f, who) => window.probe.frame(f, { subjects: who }), f, subjectsAt(T, f / T.fps)));
   await close();
   const found = judge(S, T, subs).filter((i) => i.level === 'error').map((i) => `${i.where} ${i.code}`);
-  check('denetim: kapanan yüz, içine giren kamera ve sığmayan altyazı bulunur', ['step 2 occluded', 'step 3 camera-inside', 'step 4 subtitle-too-long'].filter((c) => !found.includes(c)), []);
+  check('denetim: kapanan yüz ve içine giren kamera bulunur', ['step 2 occluded', 'step 3 camera-inside'].filter((c) => !found.includes(c)), []);
 
   // Pozlama ve altyazı seçenekleri: sıra ve kurulum değişse de aynı piksel; otomatik pozlama karanlık filmi aydınlatır.
   const look = await p.evaluate(async () => {
@@ -931,6 +931,41 @@ block('sahneleme ve kesme figür', 25, async () => {
   console.log(`    yüz açısı ${st.close[0][0]}° · omuz üstünde görünen yüz ${st.over[0][1]} · yan kayma ${st.slides.join(', ')}`);
 });
 
+// ───────────────────────── Oturak engeldir · eşyanın tek boyu · insan yanında doğal boylar · satırlı başlık · altyazı sayfaları ─────────────────────────
+block('oturak, boylar, başlık satırları ve altyazı sayfaları', 6, async () => {
+  const p = await browser.newPage();
+  await p.goto(`http://127.0.0.1:${port}/render.html?comp=hello&scale=0.25`);
+  const r = await p.evaluate(async () => {
+    const { film, compileScript, poseOf, seatCircles, findClashes } = await import('/src/kit/index.js'), { mount, Subtitles } = await import('/src/core/index.js'), out = {};
+    const nell = { kind: 'person', at: [-3, 0] }, cast = { nell, rusk: { kind: 'animal', species: 'fox', at: [3, 0.4] }, apple: { kind: 'apple' } };
+    // Oturan önünden yaklaşır; başkasının yolu oturağın içinden geçmez.
+    const C = compileScript({ lead: 0, set: 'meadow', cast, script: [{ nell: ['walk', { to: [0.5, 0] }] }, { nell: ['sit', 'log'] }, { rusk: ['walk', { to: [-3, -0.6] }] }, { nell: 'stand' }] });
+    const O = C.seats.flatMap(seatCircles), inside = (n, a, b) => { let k = 0; for (let t = a; t < b; t += 1 / 30) { const q = poseOf(C, n, t); if (O.some((o) => Math.hypot(q.x - o.x, q.z - o.z) < o.r)) k++; } return k; };
+    out.seat = [O.length > 0, inside('nell', 0, C.actors.nell.sits[0][0]), inside('rusk', 0, C.end), findClashes(C).length, C.steps[2].t - C.steps[1].t >= 1.5];
+    out.scale = [C.actors.rusk.spec.scale, C.actors.apple.spec.scale, compileScript({ cast: { rusk: { ...cast.rusk, scale: 1 }, nell }, script: [{ rusk: 'nod' }] }).actors.rusk.spec.scale, compileScript({ cast: { rusk: cast.rusk }, script: [{ rusk: 'nod' }] }).actors.rusk.spec.scale ?? 1];
+    // Denetim iç içe duranı bulur, yan yana duranı bulmaz.
+    const pair = (d) => findClashes(compileScript({ set: 'meadow', cast: { a: { kind: 'kid', at: [0, 0] }, b: { kind: 'kid', at: [d, 0] } }, script: [{ a: 'nod', for: 2 }] })).map((c) => [c.who, c.by]);
+    out.clash = [pair(0.3), pair(1.6)];
+    // Tilki elmayı taşır, bırakır: dünya boyu değişmez.
+    const inst = await mount(film({ id: 'x', music: false, voices: false, set: 'meadow', size: [320, 180], cast, script: [{ rusk: ['hold', 'apple'] }, { rusk: ['walk', { to: [1, 0] }] }, { rusk: ['drop', 'apple'], for: 1 }, { shot: 'wide', title: 'THE LAST\nAPPLE', for: 2 }] }), { canvas: document.createElement('canvas'), scale: 0.5 });
+    const sizes = new Set(), G = inst.renderer, draw = G.render.bind(G);
+    G.render = (s, c) => { s.traverseVisible((o) => { if (o.userData.actor === 'apple') { o.updateWorldMatrix(true, false); sizes.add(Math.hypot(...o.matrixWorld.elements.slice(0, 3)).toFixed(3)); } }); draw(s, c); };
+    for (let f = 0; f < inst.comp.durationInFrames; f += 6) inst.renderFrame(f);
+    out.sizes = sizes.size; inst.dispose(); inst.renderer.forceContextLoss();
+    // Uzun anlatım: sayfalar sırayla, boşluksuz, konuşma bitene kadar; sığan satır aynen kalır.
+    const text = 'Every autumn she walked to the log, and every autumn she brought two apples: one for herself, one for the friend who no longer came. This year she walked alone. '.repeat(3).trim();
+    const L = new Subtitles([{ from: 0, to: 613, end: 600, text }, { from: 700, to: 760, text: 'Short.' }], { aspect: 16 / 9 }), P = L.lines.filter((l) => l.from < 700);
+    out.pages = [P.length > 3, P.map((l) => l.text).join(' ') === text, P.every((l, i) => !i || l.from === P[i - 1].to), P.at(-1).to, P.every((l) => L.layout(l).fits && L.layout(l).rows.length <= 2), L.lines.at(-1).text];
+    return out;
+  });
+  await p.close();
+  check('oturak: oturan önünden gelir, başkasının yolu içinden geçmez, sit adımı oturacak kadar sürer', r.seat, [true, 0, 0, 0, true]);
+  check('boylar: insan yanında tilki ve elma doğal boyda; scale geçer; insan yoksa 1', r.scale, [0.5, 0.45, 1, 1]);
+  check('boylar: ağızda, yolda ve yerde elma aynı boyda; satırlı başlıklı film kurulur', r.sizes, 1);
+  check('denetim: iç içe duran iki oyuncu bulunur, yan yana duran bulunmaz', r.clash, [[['a', 'b']], []]);
+  check('altyazı: uzun anlatım konuşmayı izleyen iki satırlık sayfalara bölünür', r.pages, [true, true, true, 613, true, 'Short.']);
+});
+
 // ───────────────────────── İnsan (kind: person): her eylem · ayrı sayfa yüklemesinde aynı pikseller ─────────────────────────
 block('insan', 25, async () => {
   const open = async () => { const p = await browser.newPage(); await p.goto(`http://127.0.0.1:${port}/render.html?comp=hello&scale=0.25`); return p; };
@@ -944,7 +979,7 @@ block('insan', 25, async () => {
     for (const act of ACTIONS) try {
       const before = ['give', 'drop', 'throw'].includes(act) ? [{ a: ['hold', 'o'] }] : act === 'eat' ? [{ a: ['hold', 'f'] }] : [];
       const C = compileScript({ cast: { a: { kind: 'person', age: 'child' }, b: { kind: 'person', at: [2, 0] }, o: { kind: 'ball', at: [0, 1] }, f: { kind: 'apple', at: [0, 1] } }, script: [...before, { a: need[act] === undefined ? act : [act, need[act]] }, { a: 'nod' }] });
-      a.apply(poseOf(C, 'a', C.duration * 0.6));
+      a.apply({ ...poseOf(C, 'a', C.duration * 0.6), bake: true }); // bake: köşeler işlemcide de hesaplanır (çizimde gölgelendirici yapar)
       let ok = true; a.root.traverse((m) => { if (m.isMesh) { const q = m.geometry.attributes.position.array; for (let i = 0; i < q.length; i += 97) if (!Number.isFinite(q[i])) ok = false; } });
       const h = a.anchor('hands', { kind: 'ball', size: 0.5 }); if (!ok || !Number.isFinite(h.x + h.y + h.z)) out.bad.push(act);
     } catch (e) { out.bad.push(`${act}: ${e.message}`); }
@@ -953,8 +988,8 @@ block('insan', 25, async () => {
     { // Yeni ruh hâlleri, oturma yeri ve uyku: hepsi derlenir; oturan alçalır, yatan daha da alçalır
       const cast = { a: { kind: 'person', age: 'child' }, g: { kind: 'gift', at: [2, 0] } }, seat = (arg) => { const C = compileScript({ cast, script: [{ a: arg ? ['sit', arg] : 'sit', for: 2 }] }); poseOf(C, 'a', 1.5); return C.seats.map((s) => s.kind).join(); };
       out.seats = [seat(), seat('log'), seat('rock'), seat('ground')]; try { seat('sofa'); out.noSeat = null; } catch (e) { out.noSeat = e.message; }
-      out.moods = ['scared', 'sleepy', 'shy', 'proud', 'disgusted', 'curious'].filter((m) => { const C = compileScript({ cast, script: [{ a: ['mood', m], for: 1 }] }); a.apply(poseOf(C, 'a', 0.9)); let ok = true; a.root.traverse((o) => { if (o.isMesh && !Number.isFinite(o.geometry.attributes.position.array[0])) ok = false; }); return !ok; });
-      const head = (act) => { const C = compileScript({ cast, script: [{ a: act, for: 4 }] }); a.apply(poseOf(C, 'a', 3)); a.root.updateMatrixWorld(true); let top = -9; a.root.traverse((o) => { if (o.isMesh && o.visible) { const q = o.geometry.attributes.position, v = a.root.position.clone(); for (let i = 0; i < q.count; i += 53) top = Math.max(top, v.fromBufferAttribute(q, i).applyMatrix4(o.matrixWorld).y); } }); return top; }; out.low = [head('nod'), head('sit'), head(['sleep', { for: 4 }])];
+      out.moods = ['scared', 'sleepy', 'shy', 'proud', 'disgusted', 'curious'].filter((m) => { const C = compileScript({ cast, script: [{ a: ['mood', m], for: 1 }] }); a.apply({ ...poseOf(C, 'a', 0.9), bake: true }); let ok = true; a.root.traverse((o) => { if (o.isMesh && !Number.isFinite(o.geometry.attributes.position.array[0])) ok = false; }); return !ok; });
+      const head = (act) => { const C = compileScript({ cast, script: [{ a: act, for: 4 }] }); a.apply({ ...poseOf(C, 'a', 3), bake: true }); a.root.updateMatrixWorld(true); let top = -9; a.root.traverse((o) => { if (o.isMesh && o.visible) { const q = o.geometry.attributes.position, v = a.root.position.clone(); for (let i = 0; i < q.count; i += 53) top = Math.max(top, v.fromBufferAttribute(q, i).applyMatrix4(o.matrixWorld).y); } }); return top; }; out.low = [head('nod'), head('sit'), head(['sleep', { for: 4 }])];
     }
     out.seed = JSON.stringify(personVariant(7)) === JSON.stringify(personVariant(7)) && JSON.stringify(personVariant(7)) !== JSON.stringify(personVariant(8));
     return out;

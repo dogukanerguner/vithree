@@ -244,7 +244,8 @@ export async function createDevice({ kind = 'laptop', screens = [], color, accen
     } else { tex = touch ? phoneScreen(s, accent, stable) : deskScreen(s, accent, label, stable, anisotropy); tex.anisotropy = anisotropy; ar = tex.image.width / tex.image.height; info = sample(tex.image, stable); }
     const bar = kind === 'phone' && s.bar ? STATUS_BAR : 0, A = viewA / (1 - bar), tall = ar <= A * 1.01;
     // f: görüntünün ekranda görünen yüksekliğinin payı · g: eninin payı (yalnız ekrandan enli görüntüde kırpılır)
-    pages.push({ tex, bar, f: tall ? Math.min(1, ar / A) : 1, g: tall ? 1 : A / ar, ...info });
+    pages.push({ tex, bar, island: s.chrome !== false, f: tall ? Math.min(1, ar / A) : 1, g: tall ? 1 : A / ar, ...info,
+      shot: s.image || s.video ? { file: String(s.image ?? s.video).split(/[?#]/)[0].split('/').pop(), size: [tex.image?.width ?? 0, tex.image?.height ?? 0], keep: tall ? 1 : A / ar, want: touch && kind === 'phone' ? [1170, Math.round(1170 / A)] : [2880, Math.round(2880 / A)] } : null }); // vithree lint: ekrandan enli görüntü iki yandan kırpılır
   }
   const scrollMap = (P, scroll, out) => out.set(P.g, P.f, (1 - P.g) / 2, (1 - P.f) * scroll);
   const U = { tA: { value: pages[0].tex }, tB: { value: pages[0].tex }, uA: { value: new THREE.Vector4(1, 1, 0, 0) }, uB: { value: new THREE.Vector4(1, 1, 0, 0) }, uMix: { value: 0 }, uMode: { value: 0 }, uBarA: { value: 0 }, uBarB: { value: 0 }, uBarColA: { value: new THREE.Color() }, uBarColB: { value: new THREE.Color() },
@@ -253,7 +254,7 @@ export async function createDevice({ kind = 'laptop', screens = [], color, accen
   const flatMat = (map, o = {}) => new THREE.ShaderMaterial({ uniforms: { tA: { value: map }, uAces: aces, uGain: gain, uAlpha: { value: 1 }, uClip: { value: 1 } }, vertexShader: SCREEN_VERT, fragmentShader: `${COMMON} uniform sampler2D tA; uniform float uAlpha, uClip; void main() { vec4 c = texture2D(tA, vec2(vUv.x * uClip, 1.0 - vUv.y), -0.3); gl_FragColor = vec4(emit(c.rgb), c.a * uAlpha); }`, transparent: true, depthWrite: false, ...o });
 
   const lit = (m) => { m.userData.lint = { kind: 'screen' }; return m; }; // kendi ışığını veren yüzey: denetim onu yanmış saymaz
-  lit(glass);
+  lit(glass).userData.lint.device = kind;
   let address = () => {};
   if (kind === 'phone') {
     // Çentik ve alt çizgi görüntünün üstünde ayrı bir katmandır.
@@ -333,9 +334,10 @@ export async function createDevice({ kind = 'laptop', screens = [], color, accen
     show({ a = 0, b = a, mix = 0, mode = 'push', scrollA = 0, scrollB = 0, power = 1 } = {}) {
       const done = mix >= 1, A = pages[done ? b : a], B = pages[b];
       U.tA.value = A.tex; U.tB.value = B.tex; scrollMap(A, done ? scrollB : scrollA, U.uA.value); scrollMap(B, scrollB, U.uB.value); CU.uA.value.copy(U.uA.value);
+      glass.userData.lint.shot = (mix > 0.5 ? B : A).shot;
       U.uBarA.value = A.bar; U.uBarB.value = B.bar; U.uBarColA.value.copy(A.top); U.uBarColB.value.copy(B.top);
       U.uMix.value = done ? 0 : mix; U.uMode.value = { fade: 0, push: 1, swap: 2 }[mode] ?? 1; U.uPower.value = power;
-      if (U.chrome) U.chrome.visible = power > 0.5;
+      if (U.chrome) U.chrome.visible = power > 0.5 && (mix > 0.5 || done ? B : A).island;
       api.average.copy(A.avg).lerp(B.avg, done ? 1 : mix).multiplyScalar(power);
     },
     average: new THREE.Color().copy(pages[0].avg),

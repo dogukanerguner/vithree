@@ -1,4 +1,4 @@
-// Film dosyalarının denetimi: JSON, docs/*.schema.json ile karşılaştırılır ve ilk yanlış, yeri ve en yakın doğru adla bildirilir:
+// Film dosyalarının denetimi: JSON, docs/*.schema.json ile karşılaştırılır ve bütün yanlışlar bir kerede, yeri ve en yakın doğru adla bildirilir:
 //   Promo, scene 3: unknown field "subtitle" (did you mean "title"? allowed: type, for, kicker, …)
 // Saf işlevler: tarayıcıda (registry.js, film.js) ve Node'da (sınamalar, CLI) aynı çalışır; three.js gerektirmez.
 // Şemanın kullandığımız kısmı uygulanır: type, enum, const, properties, required, items, prefixItems, sınırlar, oneOf/anyOf/allOf, if/then, $ref.
@@ -169,6 +169,17 @@ export function suggestIn(message) {
 
 /** Reklam mı, senaryo mu? (Kayıtla ve sınamalarla ortak ayrım.) */
 export const isPromo = (spec) => !!(spec?.template || spec?.scenes?.[0]?.type);
+const MOST = 8; // bir kerede gösterilen yanlış sayısı
+/** Bütün sorunlar, her biri kendi satırında (bilinmeyen alanlar başta). lead: derleyicinin kendi iletisi; aynı yanlışı anlatan şema iletisi yinelenmez. */
+function explainAll(found, kind, spec, lead = null) {
+  const lines = lead ? [lead] : [];
+  for (const e of [...found].sort((p, q) => (q.code === 'unknown') - (p.code === 'unknown'))) {
+    const line = explain(e, kind, spec);
+    if (lines.includes(line) || (lead && (line.split(': ')[0] === lead.split(': ')[0] || (typeof e.value === 'string' && lead.includes(JSON.stringify(e.value)))))) continue;
+    lines.push(line);
+  }
+  return lines.length > MOST ? [...lines.slice(0, MOST), `… and ${lines.length - MOST} more`].join('\n  ') : lines.join('\n  ');
+}
 const namesOf = (spec) => (spec && typeof spec.cast === 'object' && spec.cast ? Object.keys(spec.cast) : null);
 
 const COMMON = ['brand', 'product', 'music', 'stage', 'shapeStyle'];
@@ -176,8 +187,8 @@ const COMMON = ['brand', 'product', 'music', 'stage', 'shapeStyle'];
  * own: şablon kullanıcınındır (TEMPLATES['…'] = …) ve içerik alanlarını kendi seçer; yalnız her reklamda ortak olan alanların içi denetlenir. */
 export function checkFields(spec, schema, kind, { own = false, ...opt } = {}) {
   if (own && spec) spec = Object.fromEntries(COMMON.filter((k) => spec[k] !== undefined).map((k) => [k, spec[k]]));
-  const e = validate(spec, schema, { names: kind === 'promo' ? null : namesOf(spec), ...opt }).find((x) => x.code === 'unknown');
-  if (e) throw new Error(explain(e, kind, spec));
+  const e = validate(spec, schema, { names: kind === 'promo' ? null : namesOf(spec), ...opt }).filter((x) => x.code === 'unknown');
+  if (e.length) throw new Error(explainAll(e, kind, spec));
 }
 
 /**
@@ -186,13 +197,13 @@ export function checkFields(spec, schema, kind, { own = false, ...opt } = {}) {
  */
 export function compileChecked(spec, schema, kind, compile) {
   if (!spec || typeof spec !== 'object' || Array.isArray(spec)) throw new Error(`a film is one JSON object { … }, got ${Array.isArray(spec) ? 'a list' : show(spec)}`);
-  const found = validate(spec, schema, { names: kind === 'promo' ? null : namesOf(spec) }), first = found.find((x) => x.code === 'unknown') ?? null;
-  if (first) throw new Error(explain(first, kind, spec));
+  const found = validate(spec, schema, { names: kind === 'promo' ? null : namesOf(spec) });
+  if (found.some((x) => x.code === 'unknown')) throw new Error(explainAll(found, kind, spec));
   let out;
   try { out = compile(); } catch (e) {
-    if (e.constructor !== Error && found.length) throw new Error(explain(found[0], kind, spec));
-    throw e.constructor === Error ? new Error(suggestIn(e.message)) : e;
+    if (e.constructor !== Error && found.length) throw new Error(explainAll(found, kind, spec));
+    throw e.constructor === Error ? new Error(explainAll(found, kind, spec, suggestIn(e.message))) : e;
   }
-  if (found.length) throw new Error(explain(found[0], kind, spec));
+  if (found.length) throw new Error(explainAll(found, kind, spec));
   return out;
 }

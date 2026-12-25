@@ -223,6 +223,18 @@ export default defineComposition({
   console.log(`✔ ${project === root ? 'src/compositions' : 'compositions'}/${name}/index.js\n\n  Edit it, then:\n${nextSteps(name, { run: RUN, root, project })}`);
 }
 
+/** Tablonun bir hücresi: satır sonları " / " olur, tırnak içindeki uzun yazı kısalır. */
+const oneLine = (s) => String(s).replace(/\s*\r?\n\s*/g, ' / ').replace(/"([^"]{61,})"/g, (_, t) => `"${t.slice(0, 57).trimEnd()}…"`);
+/** Çok uzun replikler ve saçma uzunlukta filmler (vithree info). */
+function lengthNotes(info) {
+  const out = [], secs = info.frames / info.fps, mm = (t) => `${Math.floor(t / 60)}:${String(Math.round(t % 60)).padStart(2, '0')}`, at = (st) => (info.scenes > 1 ? `scene ${st.scene}, step ${st.index}` : `step ${st.index}`);
+  const long = (info.steps ?? []).filter((st) => st.talk && (st.talk.chars > 120 || st.talk.seconds > 12));
+  for (const st of long.slice(0, 5)) out.push(`${at(st)}: one line of ${st.talk.chars} characters takes ${st.talk.seconds.toFixed(0)} s without a cut. Split it into steps of one sentence, each with its own shot.`);
+  if (long.length > 5) out.push(`${long.length - 5} more lines are longer than 120 characters.`);
+  if (info.steps && secs > 180) out.push(`The film is ${mm(secs)} long. A cartoon for social media is 0:15 to 1:30; check that no line or "for" is longer than you meant.`);
+  return out;
+}
+
 async function main() {
   const { pos, opt } = parseArgs(process.argv.slice(2));
   const [cmd0, compId] = pos;
@@ -282,14 +294,14 @@ async function main() {
       for (const st of info.steps) {
         const f0 = Math.ceil(st.t * info.fps - 1e-6), f1 = Math.ceil(st.t1 * info.fps - 1e-6) - 1; // adımın gerçekten etkin olduğu ilk ve son kare (stüdyoyla aynı)
         const tag = info.scenes > 1 ? `${st.scene}.${st.index}` : String(st.index);
-        console.log(`  ${tag.padEnd(5)}  ${st.t.toFixed(2).padStart(6)} s  ${(f1 < f0 ? `at ${f0}` : f1 === f0 ? `${f0}` : `${f0}–${f1}`).padEnd(11)}  ${(st.shot ?? '').padEnd(18)}  ${st.label}`);
+        console.log(`  ${tag.padEnd(5)}  ${st.t.toFixed(2).padStart(6)} s  ${(f1 < f0 ? `at ${f0}` : f1 === f0 ? `${f0}` : `${f0}–${f1}`).padEnd(11)}  ${(st.shot ?? '').padEnd(18)}  ${oneLine(st.label)}`);
       }
       console.log(`\n  A good still per step is the middle of its frame range.${info.steps.some((st) => Math.ceil(st.t1 * info.fps - 1e-6) <= Math.ceil(st.t * info.fps - 1e-6)) ? ' "at" marks a step with no length: its mood or look takes effect at that frame.' : ''}`);
     }
-    for (const n of voiceNotes(info.voices)) console.log(`\n  ⚠ ${n}`);
+    for (const n of [...lengthNotes(info), ...voiceNotes(info.voices)]) console.log(`\n  ⚠ ${n}`);
     if (info.promo) {
       console.log(`\n  scene  time      frames       type        what`);
-      for (const sc of info.promo.scenes) console.log(`  ${String(sc.index).padEnd(5)}  ${sc.t.toFixed(2).padStart(6)} s  ${sc.frames.join('–').padEnd(11)}  ${sc.type.padEnd(10)}  ${sc.label.length > 60 ? sc.label.slice(0, 59) + '…' : sc.label}`);
+      for (const sc of info.promo.scenes) console.log(`  ${String(sc.index).padEnd(5)}  ${sc.t.toFixed(2).padStart(6)} s  ${sc.frames.join('–').padEnd(11)}  ${sc.type.padEnd(10)}  ${oneLine(sc.label).length > 60 ? oneLine(sc.label).slice(0, 59) + '…' : oneLine(sc.label)}`);
       console.log(`\n  A good still per scene is the middle of its frame range.`);
     }
     process.exit(0);
@@ -376,11 +388,11 @@ const near = nearest(cmd, Object.keys(HELP));
     ],
   });
 
-  const openPage = async ({ id = compId, size = scale, shared = false, width = null } = {}) => { // shared: sesi, onu üretmiş olan açık sekmeden al
+  const openPage = async ({ id = compId, size = scale, shared = false, width = null, brief = false } = {}) => { // shared: sesi, onu üretmiş olan açık sekmeden al
     const page = await browser.newPage();
     page.on('pageerror', (e) => console.error('\n[page error]', e.message));
     page.on('console', (m) => ['error', 'warn'].includes(m.type()) && console.error(`\n[browser ${m.type()}]`, m.text()));
-    await page.goto(`${urlOf(id, size, shared)}${width ? `&width=${width}` : ''}`, { waitUntil: 'load' });
+    await page.goto(`${urlOf(id, size, shared)}${width ? `&width=${width}` : ''}${brief ? '&audio=brief' : ''}`, { waitUntil: 'load' });
     const info = await page.evaluate(() => window.__vithree.ready).catch(async (e) => {
       const p = await page.evaluate(() => window.__vithree?.problem ?? null).catch(() => null); // film yok ya da hatalı: yalnız kendi iletisi yazılır
       throw p ? new Error(p.code ? await explainModule(server, p.text, { root, project }) : p.text) : e;
@@ -422,9 +434,13 @@ const near = nearest(cmd, Object.keys(HELP));
       let broken = false;
       for (const id of pos.slice(1)) {
         const tty = !opt.json && process.stdout.isTTY;
+        let began = Date.now(), told = began;
         try {
-          const { page } = await openPage({ id });
-          const res = await lintPage(page, { every: Math.max(0.1, parseFloat(opt.every ?? 1)), onProgress: (n, of) => tty && process.stdout.write(`\r  ${id}: ${n}/${of} frames `) });
+          const { page } = await openPage({ id, brief: true }); began = Date.now();
+          const res = await lintPage(page, { every: opt.every ? Math.max(0.1, parseFloat(opt.every)) : null, onProgress: (n, of) => {
+            if (tty) process.stdout.write(`\r  ${id}: ${n}/${of} frames `);
+            else if (Date.now() - told > 10000) { told = Date.now(); console.error(`  ${id}: ${n}/${of} frames, about ${Math.ceil(((told - began) / n) * (of - n) / 1000)} s left`); } // uçbirim değilse: 10 saniyede bir satır
+          } });
           await page.close();
           if (opt.samples) for (const s of res.samples) delete s.sig; else delete res.samples; // --samples: her karenin bütün ölçümleri de yazılır
           done.push(res);
@@ -436,6 +452,10 @@ const near = nearest(cmd, Object.keys(HELP));
       return;
     }
 
+    { // yanlış ad, pahalı hazırlıktan (ve "warming up" yazısından) önce söylenir
+      const blank = await browser.newPage(); await blank.goto(`http://127.0.0.1:${port}/render.html`, { waitUntil: 'load' });
+      await requireComposition(blank, compId, { server, root, project }); await blank.close();
+    }
     const t0 = Date.now();
     let concurrency = Math.max(1, parseInt(opt.concurrency ?? 4, 10)), keep = null; // keep: sesi üretmiş olan küçük sekme
     // Yalnız değişen kısım: --splice (aralık elle verilir) ya da --changed (aralık parmak izinden bulunur). Bkz. splice.js.

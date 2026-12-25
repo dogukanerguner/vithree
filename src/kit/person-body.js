@@ -1,7 +1,7 @@
 // İnsan oyuncunun gövdesi: yaşa göre oranlar, iskelet, pozdan kemiklere çözüm, elbiseler, eller ve ayakkabılar.
 // Duruş (rest) uzayı: ayaklar y = 0'da, yüz +z'ye bakar, +x oyuncunun solu, kollar 46° açık (A duruşu). Uzunluklar boyun (H) oranıdır.
 import * as THREE from 'three';
-import { clamp, lerp, ss, smin, smax, ell, cone, rbox, grad, surfaceNets, mirrorMesh, skin, bindMesh, bone, qmul, qx, qy, qz, qinv, qrot, qslerp, qbasis, add, sub, dot, cross, norm, mix3, place, twoBone } from './person-sdf.js';
+import { clamp, lerp, ss, smin, smax, ell, cone, rbox, grad, surfaceNets, mirrorMesh, bindMesh, bone, qmul, qx, qy, qz, qinv, qrot, qslerp, qbasis, add, sub, dot, cross, norm, mix3, place, twoBone } from './person-sdf.js';
 import { bipedGait, GAITS } from './motion.js';
 
 const AGE = { child: { H: 1.5, heads: 4.7 }, teen: { H: 1.92, heads: 5.75 }, adult: { H: 2.2, heads: 6.25 }, elder: { H: 2.04, heads: 5.95 } };
@@ -37,8 +37,10 @@ const RA = qz(ARM_A), RAi = qinv(RA); // duruştaki kolun dönüşü: −y → k
 
 // ───────────────────────── İskeleti çözmek ─────────────────────────
 const W_ = {}, G_ = { L: {}, R: {} };
-/** Tutulan eşyanın ele göre ölçüsü: [yarı en, tutuş yüksekliği payı]. */
-const HOLD_R = { ball: 0.24, gift: 0.27, cake: 0.24, apple: 0.13, carrot: 0.12, bone: 0.15, fish: 0.15, cup: 0.12 };
+/** Tutulan eşyanın yarı eni. HOLD_UP: tutma noktasının üstünde kalan boy (yarı ene oranla): büyük eşya yüzü örtmez. */
+const HOLD_R = { ball: 0.24, gift: 0.27, cake: 0.34, apple: 0.13, carrot: 0.12, bone: 0.15, fish: 0.15, cup: 0.12 }, HOLD_UP = { cake: 1.2, gift: 1.45 };
+/** Küçük eşyada avuçların ortadan uzaklığı. */
+const HOLD_SIDE = { apple: 0.205, carrot: 0.10, bone: 0.11, fish: 0.12, cup: 0.125 };
 /**
  * Poz → kemikler (gövde uzayında) ve ek bilgiler. Saf. D: bodyDims, p: film.js'in pozu, st: { headR }.
  * Döner: { B: kemikler, head: { q, p }, fingers: [sol, sağ], y0, tilt, hold: eşya noktaları, legs }.
@@ -124,13 +126,14 @@ export function solve(D, p, bones) {
     if (inward > 0.3 && fwd > 1.1) want('open', 0.5);
     const both = Math.max(0, Math.min(-(p.swingL ?? 0), -(p.swingR ?? 0)));
     if (hold && !['balloon', 'umbrella', 'sign'].includes(hold.kind)) {
-      const k = ss(0, 0.6, both + lk * 0.5), r = (HR ?? 0.2) * (hold.scale ?? 1), sm = r < 0.16, c0 = holdAt(D, hold.mode === 'carry' ? 'carry' : 'hands', both, r, aT === 'eat' ? env : 0, cv, hv);
-      reach(add(c0, cd(m([sm ? r * 0.55 : r * 0.92, sm ? -0.02 * H : -r * 0.25, sm ? -0.01 * H : -r * 0.18]))), k, [0.75, -0.75, -0.35], cd(m([-1, 0.25, 0])), cd(m([-0.15, 0.25, 1]))); want('grip', k * 0.55); if (!sm) want('open', k * 0.4);
+      const k = ss(0, 0.6, both + lk * 0.5), r = Math.min((HR ?? 0.2) * (hold.scale ?? 1), 0.19 * H), sm = r < 0.16, c0 = holdAt(D, hold.mode === 'carry' ? 'carry' : 'hands', both, r, aT === 'eat' ? env : 0, cv, hv, hold.kind);
+      if (hold.kind === 'cake' && hold.mode !== 'carry') { reach(add(c0, cd(m([r * 0.62, -0.030 * H, -r * 0.42]))), k, [0.75, -0.85, -0.2], cd(m([0.1, 1, 0])), cd(m([-0.35, 0.05, 1]))); want('open', k * 0.75); } // tabak alttan, açık avuçla taşınır
+      else reach(add(c0, cd(m(sm ? [Math.max((HOLD_SIDE[hold.kind] ?? r) * (hold.scale ?? 1), 0.022 * H) + 0.006 * H, -0.012 * H, -0.42 * D.hand] : [r * 0.96, -r * 0.25, -r * 0.18 - 0.15 * D.hand]))), k, [0.75, -0.75, -0.35], cd(m([-1, 0.25, 0])), cd(m([-0.15, 0.25, 1]))); if (hold.kind !== 'cake') { want('grip', k * 0.55); if (!sm) want('open', k * 0.4); }
     } else if (hold && !i) { // balon, şemsiye, tabela: sol elde
-      const t = leftAt(D, hold.kind, cv); reach(t, 1, [0.6, -0.9, -0.3], cd([-0.7, 0, 0.6]), cd([-0.1, 0.9, 0.5])); want('grip', 1);
+      const t = add(leftAt(D, hold.kind, cv), cd([0.10 * D.hand, 0, -0.45 * D.hand])); reach(t, 1, [0.6, -0.9, -0.3], cd([-1, 0, -0.18]), cd([-0.18, 0.12, 1])); want('grip', 1); // sap yumruğun içinden geçer: başparmak üstte
     } else if (['throw', 'catch', 'give'].includes(aT)) { const k = ss(0.2, 0.7, both), c0 = holdAt(D, 'hands', both, 0.2, 0, cv, hv); reach(add(c0, cd(m([0.2, 0, -0.02]))), k, [0.75, -0.75, -0.35], cd(m([-1, 0.25, 0])), cd(m([-0.1, 0.35, 1]))); want('open', k); }
     if (env > 0) switch (aT) {
-      case 'think': if (gest) { reach(hv(gm([-0.10, -0.62, 0.36])), env, [0.35, -1, 0.1], cd(gm([0.45, 0.35, -0.8])), cd(gm([0.25, 0.85, 0.25]))); want('grip', env * 0.8); } else { reach(chestM(-0.045 * H, D.wY + 0.025 * H, D.wd + 0.055 * H), env, [0.9, -0.6, -0.2], cd([0, 0.2, -1]), cd(m([-1, 0.1, 0.1]))); } break;
+      case 'think': if (gest) { reach(hv(gm([-0.12, -0.80, 0.38])), env, [0.35, -1, 0.1], cd(gm([0.45, 0.35, -0.8])), cd(gm([0.25, 0.85, 0.05]))); want('grip', env * 0.8); } else { reach(chestM(-0.045 * H, D.wY + 0.025 * H, D.wd + 0.055 * H), env, [0.9, -0.6, -0.2], cd([0, 0.2, -1]), cd(m([-1, 0.1, 0.1]))); } break;
       case 'facepalm': if (gest) { reach(hv(gm([-0.20, -0.14, 0.56])), env, [0.55, -0.9, 0.35], qrot(hq, gm([0.15, 0, -1])), qrot(hq, gm([0.55, 0.85, -0.1]))); want('open', env * 0.85); } break;
       case 'yawn': { const k = clamp(-sw0 / 2); if (gest) { reach(hv(gm([-0.13, -0.42, 0.56])), k, [0.55, -0.9, 0.25], qrot(hq, gm([0.2, 0, -1])), qrot(hq, gm([0.5, 0.85, 0]))); want('open', k * 0.8); } break; }
       case 'eat': if (!hold) { reach(hv([s * 0.16, -0.46, 0.56]), env, [0.7, -0.8, 0.1], cd(m([-0.6, 0.2, -0.7])), cd(m([-0.4, 0.8, 0]))); want('grip', env); } break;
@@ -168,11 +171,11 @@ export function solve(D, p, bones) {
   return { head, fingers, hands, rigX, rigZ, raise: drop, down, cv, hv, chestQ: cq, wgt, sit, w };
 }
 /** Eşyanın iki el arasındaki yeri (gövde uzayı): both, kolların öne kalkışı (radyan). */
-export function holdAt(D, mode, both, r, eat, cv, hv) {
+export function holdAt(D, mode, both, r, eat, cv, hv, kind) {
   const H = D.H;
   if (mode === 'carry') return cv([0, D.wY + 0.07 * H, D.cd + r * 0.95 + 0.012 * H]);
-  const a = clamp(both, 0.5, 2.6), R = D.ua + D.fa * 0.78, top = D.shY + 0.012 * H - r * (r < 0.16 ? 0.6 : 0.95), c = cv([0, a < 1.7 ? Math.min(top, D.shY - R * Math.cos(a) - 0.02 * H) : D.shY - R * Math.cos(a) - 0.02 * H, Math.max(D.cd + r * 0.9, R * Math.sin(a))]);
-  return eat > 0 ? mix3(c, hv([0, r < 0.16 ? -0.40 : -0.66, 0.46 + r * 0.5 / D.hh]), eat) : c;
+  const a = clamp(both, 0.5, 2.6), R = D.ua + D.fa * 0.78, up = HOLD_UP[kind] ?? 0.95, top = D.shY + 0.012 * H - r * (r < 0.16 ? 0.6 : up), c = cv([0, a < 1.7 ? Math.min(top, D.shY - R * Math.cos(a) - 0.02 * H) : D.shY - R * Math.cos(a) - 0.02 * H, Math.max(D.cd + r * 0.9, R * Math.sin(a))]);
+  return eat > 0 ? mix3(c, hv([0, r < 0.16 ? -0.40 : Math.min(-0.66, -0.36 - up * r / D.hh), 0.46 + r * 0.5 / D.hh]), eat) : c;
 }
 export const leftAt = (D, kind, cv) => (kind === 'balloon' ? cv([D.shX + 0.075 * D.H, D.shY - 0.035 * D.H, 0.11 * D.H]) : cv([D.shX + 0.075 * D.H, D.cY - 0.03 * D.H, 0.125 * D.H]));
 
@@ -207,7 +210,7 @@ function torsoField(D, o0, straight = false) { // o: kumaşın payı. e: omuz ek
   return (ax, y0, z, e = D.sh) => {
     const o = straight ? o0 + 0.005 * H * ss(D.wY, D.hipY, y0) : o0, y = straight ? Math.max(y0, D.hipY + 0.012 * H) : y0; // üst giysi kalçadan aşağı düz iner
     let d = ell(ax, y - D.cY + 0.010 * H, z + 0.002 * H, D.cw + o, 0.128 * H + o, D.cd + o);
-    d = smin(d, cone(ax, y, z, c, e, D.shR * 0.92 + o, D.shR * 0.74 + o * 0.8), 0.045 * H);
+    d = smin(d, cone(ax, y, z, c, e, D.shR * 0.92 + o * 0.7, D.shR * 0.74 + o * 0.35), 0.045 * H);
     d = smin(d, ell(ax, y - D.wY, z - 0.004 * H * (1 + 3 * D.bel), D.ww + o, 0.105 * H + o, D.wd + o), 0.06 * H);
     if (D.bel && y < yBel) d = smin(d, ell(ax, y - D.wY + 0.018 * H, z - 0.034 * H, 0.066 * H * D.bel + 0.01 * H + o, 0.062 * H + o, 0.046 * H * D.bel + o), 0.05 * H);
     if (y < yHip) d = smin(d, ell(ax, y - D.hipY - 0.016 * H, z + 0.003 * H, D.pw + o, 0.078 * H + o, D.pd + o), 0.05 * H);
@@ -218,29 +221,12 @@ function torsoField(D, o0, straight = false) { // o: kumaşın payı. e: omuz ek
     return d;
   };
 }
-// Yön taşıyan birleşim: torsoField ile aynı biçimler, uzaklığın yanında türevi de verir (kare başına çalışan omuz düzeltmesi için: dört ölçü yerine bir).
-let gD = 0, gX = 0, gY = 0, gZ = 0;
-const join = (v, x, y, z, k) => { const m = Math.max(k - Math.abs(gD - v), 0) / k, w = v < gD ? 1 - m * 0.5 : m * 0.5; gD = Math.min(gD, v) - m * m * k * 0.25; gX += (x - gX) * w; gY += (y - gY) * w; gZ += (z - gZ) * w; };
-const joinEll = (x, y, z, rx, ry, rz, k) => { const a = x / rx, b = y / ry, c = z / rz, k0 = Math.sqrt(a * a + b * b + c * c), d = a / rx, e = b / ry, f = c / rz, k1 = Math.sqrt(d * d + e * e + f * f) || 1e-9; join((k0 * (k0 - 1)) / k1, d / k1, e / k1, f / k1, k); };
-function torsoGrad(D, o0) {
-  const H = D.H, c0 = 0.010 * H, c1 = D.shY + 0.030 * H, c2 = -0.012 * H, fem = D.male || D.k >= 0.8 ? 0 : 1 - 0.55 * D.k, yHip = D.wY + 0.055 * H, yBel = D.wY + 0.112 * H, ra = D.shR * 0.92, rb = D.shR * 0.74;
-  return (ax, y0, z, e) => {
-    const o = o0 + 0.005 * H * ss(D.wY, D.hipY, y0), y = Math.max(y0, D.hipY + 0.012 * H);
-    gD = 1e9; gX = gY = gZ = 0; joinEll(ax, y - D.cY + 0.010 * H, z + 0.002 * H, D.cw + o, 0.128 * H + o, D.cd + o, 1e-6);
-    { const bx = e[0] - c0, by = e[1] - c1, bz = e[2] - c2, px = ax - c0, py = y - c1, pz = z - c2, t = clamp((px * bx + py * by + pz * bz) / (bx * bx + by * by + bz * bz)), dx = px - bx * t, dy = py - by * t, dz = pz - bz * t, l = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-9, r0 = ra + o; join(l - (r0 + (rb + o * 0.8 - r0) * t), dx / l, dy / l, dz / l, 0.045 * H); }
-    joinEll(ax, y - D.wY, z - 0.004 * H * (1 + 3 * D.bel), D.ww + o, 0.105 * H + o, D.wd + o, 0.06 * H);
-    if (D.bel && y < yBel) joinEll(ax, y - D.wY + 0.018 * H, z - 0.034 * H, 0.066 * H * D.bel + 0.01 * H + o, 0.062 * H + o, 0.046 * H * D.bel + o, 0.05 * H);
-    if (y < yHip) joinEll(ax, y - D.hipY - 0.016 * H, z + 0.003 * H, D.pw + o, 0.078 * H + o, D.pd + o, 0.05 * H);
-    if (fem) { joinEll(ax - 0.034 * H, y - D.cY + 0.006 * H, z - 0.040 * H, 0.036 * H + o, 0.036 * H + o, 0.029 * H * fem + o, 0.045 * H); joinEll(ax, y - D.cY + 0.014 * H, z - 0.034 * H, 0.050 * H + o, 0.040 * H + o, 0.028 * H * fem + o, 0.05 * H); }
-    return gD;
-  };
-}
 function armField(D, o, { to = 1, cuff = 0, puff = 0, blouse = 0 } = {}) { // to: 0–1 (kolun ne kadarı; 1 bilek), blouse: ribananın üstünde toplanan kumaş
   const L = D.ua + D.fa, end = L * to, r = D.aR, H = D.H;
   return (ax, y, z) => {
     const dx = ax - D.sh[0], dy = y - D.sh[1], tr = dx * D.adir[0] + dy * D.adir[1], t = clamp(tr / L, 0, 1), px = dx - D.adir[0] * t * L, py = dy - D.adir[1] * t * L, pz = z - D.sh[2], n = Math.sqrt(px * px + py * py + pz * pz);
     const u = t * L / D.ua, w = clamp((t * L - D.ua) / D.fa), R = u < 1 ? lerp(r[0], r[1], ss(0, 1.1, u)) + 0.0045 * H * Math.sin(Math.PI * clamp(u * 1.25)) : lerp(r[1], r[2], w ** 0.9) + 0.0052 * H * Math.sin(Math.PI * clamp(w * 1.35)); // pazı ve ön kol dolgunluğu, ince bilek
-    let d = n - (R + o * (1 + puff * Math.sin(Math.PI * clamp(t / to))) + cuff * ss(end - 0.03 * H, end, t * L) + (blouse ? blouse * (gauss(tr - end + 0.046 * H, 0.022 * H) - 0.55 * ss(end - 0.030 * H, end - 0.020 * H, tr)) : 0));
+    let d = n - (R + o * (0.62 + 0.38 * ss(0.10, 0.45, t)) * (1 + puff * Math.sin(Math.PI * clamp(t / to))) + cuff * ss(end - 0.03 * H, end, t * L) + (blouse ? blouse * (gauss(tr - end + 0.046 * H, 0.022 * H) - 0.55 * ss(end - 0.030 * H, end - 0.020 * H, tr)) : 0));
     return smax(d, tr - end, 0.006 * H);
   };
 }
@@ -313,75 +299,64 @@ const RES = { high: 1, low: 1.5 };
  * Üst giysi: gövde + kollar. o: { off (kumaş payı), hem (yerden, H oranı), sleeve 0–1, collar: 'tee'|'crew'|'turtle'|'hood'|'shirt'|'coat'|'fur', puff, rib, fuzz }.
  */
 export function sculptTop(D, o, neckR, lod = 'high') {
-  const H = D.H, off = o.off * H, T = torsoField(D, off, true), A = armField(D, off * 0.72 + (o.arm ?? 0) * H, { to: o.sleeve, puff: o.puff ?? 0, cuff: (o.cuff ?? 0) * H, blouse: o.rib ? 0.0045 * H : 0 }), nb = D.neckY, hem = o.hem * H, nr = neckR + 0.004 * H, col = o.collar, K = (0.022 + off / H) * H;
+  const H = D.H, off = o.off * H, T = torsoField(D, off, true), A = armField(D, off * 0.72 + (o.arm ?? 0) * H, { to: o.sleeve, puff: o.puff ?? 0, cuff: (o.cuff ?? 0) * H, blouse: o.rib ? 0.0045 * H : 0 }), nb = D.neckY, hem = o.hem * H, nr = neckR + 0.004 * H, col = o.collar, K = (0.020 + 0.35 * off / H) * H;
   const hole = holeOf(D, col, neckR);
+  const along = (ax, y) => (ax - D.sh[0]) * D.adir[0] + (y - D.sh[1]) * D.adir[1];
   const f = (x, y, z) => {
     const ax = Math.abs(x), tt = T(ax, y, z), aa = A(ax, y, z); let d = smin(smax(tt, hem - y, 0.007 * H), aa, K); // etek ucu yalnız gövdeyi keser, kol uzun kalır
     d += (o.fold ?? 0.002) * H * fold(x, y, z, H) * (0.10 + 0.8 * Math.exp(-(((y - D.wY) / (0.07 * H)) ** 2)) + 0.5 * ss(D.sh[0] + 0.03 * H, D.sh[0] + 0.08 * H, ax));
     if (o.rib) d += 0.004 * H * (ss(hem + 0.034 * H, hem + 0.022 * H, y) - gauss(y - hem - 0.045 * H, 0.018 * H)) * ss(-0.002 * H, 0.012 * H, aa - tt); // etek ribanası toplar, üstünde kumaş taşar
-    if (o.quilt) d -= 0.0048 * H * Math.sqrt(Math.abs(Math.sin(Math.PI * (y - Math.max(0, ax - D.shX) * 0.8) / (0.050 * H))));
+    if (o.quilt) { const q = aa < tt ? along(ax, y) : y; d -= 0.0052 * H * Math.sqrt(Math.sin(Math.PI * q / (0.050 * H)) ** 2 + 0.02) * (1 - 0.8 * gauss(aa - tt, 0.012 * H)); } // dikiş arası dolgunluk; gövde ile kolun buluştuğu yerde söner
     const yy = y + 0.42 * z, rr = Math.sqrt(x * x + ((z + 0.012 * H) * 0.96) ** 2);
     if (hole && y > D.shY - 0.055 * H) d = smax(d, -hole.d(x, z) - 0.0028 * H, 0.002 * H); // yakanın kendisi ayrı süpürülür (sculptCollar)
     if (col === 'turtle') d = smin(d, rbox(rr - nr - 0.004 * H, yy - nb - 0.020 * H, 0, 0.0085 * H, 0.032 * H, 1, 0.0085 * H), 0.012 * H);
     else if (col === 'hood') { const bk = ss(-0.02 * H, 0.05 * H, -z), t = Math.hypot(rr - nr - (0.010 + 0.022 * bk) * H, (yy - nb - 0.002 * H + 0.012 * H * bk) * lerp(1, 0.72, bk)) - (0.0095 + 0.0175 * bk) * H; d = smin(d, t, 0.012 * H); if (z > 0) { const px = ax - 0.030 * H, py = y - hem - 0.072 * H; d -= 0.0040 * H * ss(0.004 * H, 0, Math.max(ax - 0.062 * H + 0.55 * Math.max(0, py), Math.abs(py) - 0.036 * H)); } } // başlık sırta yatar; önde kanguru cep
-    else if (col === 'fur') { const bk = ss(-0.05 * H, 0.03 * H, -z), t = Math.hypot(rr - nr - (0.012 + 0.018 * bk) * H, yy - nb + 0.002 * H) - (0.0115 + 0.018 * bk) * H; d = smin(d, t, 0.010 * H); d = smin(d, Math.hypot(rr - nr - (0.020 + 0.014 * bk) * H, yy - nb - (0.010 + 0.014 * bk) * H) - (0.015 + 0.007 * bk) * H - 0.0022 * H * fold(x * 2.2, y * 2.6, z * 2.2, H), 0.004 * H); }
+    else if (col === 'fur') d = smin(d, rbox(rr - nr - 0.006 * H, yy - nb - 0.004 * H, 0, 0.0075 * H, 0.022 * H, 1, 0.0075 * H), 0.012 * H); // kürkün altındaki dik yaka (sculptFur)
     return d;
   };
   const ext = D.sh[0] + D.adir[0] * (D.ua + D.fa) * o.sleeve + 0.05 * H, M = surfaceNets(f, [-ext, Math.min(hem, D.sh[1] + D.adir[1] * (D.ua + D.fa) * o.sleeve - 0.045 * H) - 0.02 * H, -0.17 * H, ext, D.neckY + 0.09 * H, 0.19 * H], 0.0068 * H * RES[lod], { ao: 0.022 * H });
   bindMesh(M, weights(D, 'top', off, [T, A]));
-  const L = D.ua + D.fa, along = (ax, y) => (ax - D.sh[0]) * D.adir[0] + (y - D.sh[1]) * D.adir[1], isArm = (ax, y, z) => along(ax, y) > 0.020 * H && ax > D.sh[0] - 0.004 * H && A(ax, y, z) < T(ax, y, z), wr = D.cw, ar = D.aR[0] * 1.35;
+  const L = D.ua + D.fa, isArm = (ax, y, z) => along(ax, y) > 0.020 * H && ax > D.sh[0] - 0.004 * H && A(ax, y, z) < T(ax, y, z), wr = D.cw, ar = D.aR[0] * 1.35;
   const uvT = (x, y, z) => [Math.atan2(x, z) * wr, y], uvA = (x, y, z) => { const ax = Math.abs(x), dx = ax - D.sh[0], dy = y - D.sh[1]; return [Math.atan2(z - D.sh[2], -dx * D.adir[1] + dy * D.adir[0]) * ar, along(ax, y)]; };
-  const ribAt = (x, y, z) => { const ax = Math.abs(x), arm = isArm(ax, y, z); return (col === 'fur' && y > nb - 0.42 * z - 0.006 * H) || (arm && o.rib && along(ax, y) > L * o.sleeve - 0.024 * H) || (o.rib && !arm && y < hem + 0.026 * H) || (col === 'turtle' && y + 0.42 * z > nb + 0.001 * H && Math.hypot(x, z) < nr + 0.02 * H) ? 1 : 0; };
+  const band = (d) => clamp(0.5 + d / (0.016 * H)), ribAt = (x, y, z) => { // ribanaya olan uzaklık: 0,5 sınırdır; gölgelendirici onu pikselde keser, sınır üçgenlerin dişini almaz
+    const ax = Math.abs(x), arm = isArm(ax, y, z); if (!o.rib) return 0;
+    return Math.max(arm ? band(along(ax, y) - L * o.sleeve + 0.024 * H) : band(hem + 0.026 * H - y), col === 'turtle' && !arm ? Math.min(band(y + 0.42 * z - nb - 0.001 * H), band(nr + 0.02 * H - Math.hypot(x, z))) : 0); };
   unwrap(M, (x, y, z) => (isArm(Math.abs(x), y, z) ? (x > 0 ? 1 : 2) : 0), [uvT, uvA, uvA], [2 * Math.PI * wr, 2 * Math.PI * ar, 2 * Math.PI * ar], (x, y, z) => {
     const ax = Math.abs(x), t = along(ax, y), arm = isArm(ax, y, z);
     return [arm ? 0.22 + 0.9 * Math.exp(-(((t - D.ua) / (0.040 * H)) ** 2)) + 0.6 * Math.exp(-(((t - L * o.sleeve + 0.03 * H) / (0.035 * H)) ** 2)) + 0.6 * gauss(t, 0.05 * H) : 0.12 + 0.55 * Math.exp(-(((y - D.wY) / (0.06 * H)) ** 2)) + 0.8 * gauss(Math.hypot(ax - D.sh[0], y - D.sh[1] + 0.055 * H), 0.045 * H), ribAt(x, y, z)];
   });
-  M.field = f; M.torso = (x, y, z) => T(Math.abs(x), y, z); M.shoulder = shoulderRig(M, D, T, torsoGrad(D, off), A, K, uvT, uvA, along); return M;
+  M.field = f; M.torso = (x, y, z) => T(Math.abs(x), y, z); M.shoulder = shoulderData(M, D, T, A, K, along, off, [off * 0.72 + (o.arm ?? 0) * H, o.sleeve, o.puff ?? 0, (o.cuff ?? 0) * H, o.rib ? 0.0045 * H : 0]); return M;
 }
 
 /**
- * Omuz: kemik giydirmesi koltuk altını çeker ve omzu şişirir. Giydirilen köşeler, o anki duruşun yumuşak alanına (göğüs + üst kol) oturtulur;
- * kumaş koordinatı da köşenin yeni yerinden okunur, böylece örgü kol kalkınca sünmez. Döner: (konum, normal, koordinat, kemikler) → yerinde düzeltir. Saf.
+ * Omuz düzeltmesinin köşe verisi (hesap gölgelendiricidedir: person-pose.js). Köşe başına: [düzeltmenin payı, duruştaki alan değeri, omzun altı, bayraklar].
+ * off, K, arm: gölgelendiricinin aynı alanı kurduğu sayılar.
  */
-function shoulderRig(M, D, T, TG, A, K, uvT, uvA, along) {
-  const H = D.H, n = M.ao.length, list = [], P = M.pos, twins = new Map(); // dikişte çoğaltılan köşeler aynı yere gider: tek kez hesaplanır
+function shoulderData(M, D, T, A, K, along, off, arm4) {
+  const H = D.H, n = M.ao.length, data = new Float32Array(n * 4), P = M.pos;
   for (let v = 0; v < n; v++) {
-    const tw = twins.get(M.from[v]); if (tw !== undefined) { if (tw) tw.push(v); continue; } twins.set(M.from[v], null);
     const x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2], ax = Math.abs(x), arm = M.sys0[M.from[v]] > 0, d = Math.hypot(ax - D.sh[0], y - D.sh[1], z * 0.8);
     const r = arm ? 1 - ss(0.080 * H, 0.125 * H, along(ax, y)) : (1 - ss(0.12 * H, 0.185 * H, d)) * ss(lerp(D.hipY, D.wY, 0.95), lerp(D.wY, D.cY, 0.75), y) * ss(0.036 * H, 0.062 * H, ax);
-    const all = [v]; if (r > 0.012) twins.set(M.from[v], all); if (r > 0.012) list.push([all, r, smin(T(ax, y, z), A(ax, y, z), K), x < 0 ? 1 : 0, arm, ss(-0.012 * H, 0.012 * H, (ax - D.sh[0]) * D.adir[1] - (y - D.sh[1]) * D.adir[0])]);
+    if (r > 0.012) data.set([r, smin(T(ax, y, z), A(ax, y, z), K), ss(-0.012 * H, 0.012 * H, (ax - D.sh[0]) * D.adir[1] - (y - D.sh[1]) * D.adir[0]), (x < 0 ? 4 : 0) + (arm ? 2 : 0) + (M.sys[v] > 0 ? 1 : 0)], v * 4);
   }
-  const g = [0, 0, 0];
-  return (pos, nor, aC, bones, far) => {
-    const C = bones[B.C], ci = qinv(C.q);
-    const S = [0, 1].map((s) => { const U = bones[s ? B.uR : B.uL], sg = s ? -1 : 1, j = qrot(ci, sub(U.p, C.p)), q = qmul(qinv(U.q), C.q), a = qrot(q, [1, 0, 0]), b = qrot(q, [0, 1, 0]), c = qrot(q, [0, 0, 1]), o = add(qrot(qinv(U.q), sub(C.p, U.p)), U.r); return { sg, e: [sg * (j[0] + C.r[0]), j[1] + C.r[1], j[2] + C.r[2]], a, b, c, o }; });
-    const X = qrot(ci, [1, 0, 0]), Y = qrot(ci, [0, 1, 0]), Z = qrot(ci, [0, 0, 1]); // gövde → göğüs
-    for (const [all, r, iso, si, arm, under] of list) {
-      const { sg, e, a, b, c, o } = S[si], i = all[0] * 3, px = pos[i] - C.p[0], py = pos[i + 1] - C.p[1], pz = pos[i + 2] - C.p[2];
-      let x = X[0] * px + Y[0] * py + Z[0] * pz, y = X[1] * px + Y[1] * py + Z[1] * pz, z = X[2] * px + Y[2] * py + Z[2] * pz; const x0 = x, y0 = y, z0 = z; // C.r'ye göre
-      let ta = 0, aa = 0;
-      for (let it = 0, last = 1; it < 3; it++) { // yön, köşe çok yürümediyse yeniden hesaplanmaz: ikinci adım tek ölçüyle düzeltir
-        const tx = x + C.r[0], ux = sg * (a[0] * x + b[0] * y + c[0] * z + o[0]), uy = a[1] * x + b[1] * y + c[1] * z + o[1], uz = a[2] * x + b[2] * y + c[2] * z + o[2], turn = last > 0.004 * H;
-        ta = (turn ? TG : T)(Math.abs(tx), y + C.r[1], z + C.r[2], e); aa = A(ux, uy, uz); const f0 = smin(ta, aa, K), oth = arm ? ta : aa; let m = f0 - iso;
-        if (turn) { // kolun yönü: ekseninden dışa
-          const dx = ux - D.sh[0], dy = uy - D.sh[1], q = clamp(dx * D.adir[0] + dy * D.adir[1], 0, D.ua + D.fa), rx = dx - D.adir[0] * q, ry = dy - D.adir[1] * q, rz = uz - D.sh[2], n = Math.sqrt(rx * rx + ry * ry + rz * rz) || 1e-9, vx = sg * rx / n, vy = ry / n, vz = rz / n;
-          if (tx < 0) gX = -gX; join(aa, vx * a[0] + vy * a[1] + vz * a[2], vx * b[0] + vy * b[1] + vz * b[2], vx * c[0] + vy * c[1] + vz * c[2], K); g[0] = gX; g[1] = gY; g[2] = gZ; const l = Math.sqrt(g[0] * g[0] + g[1] * g[1] + g[2] * g[2]) || 1; g[0] /= l; g[1] /= l; g[2] /= l; }
-        if (m < 0) m = lerp(m, lerp(0.005 * H, m, ss(-0.010 * H, -0.001 * H, oth - iso)), under); // koltuk altında öteki uzvun içinde kalan köşe gizlidir: dışarı itilmez, biraz içeri çekilir; omzun üstü hep yüzeye çıkar
-        m = clamp(m, -0.05 * H, 0.05 * H) * 0.9; x -= g[0] * m; y -= g[1] * m; z -= g[2] * m;
-        last = Math.abs(m); if (last < 6e-4 * H || far) break;
-      }
-      x = x0 + (x - x0) * r; y = y0 + (y - y0) * r; z = z0 + (z - z0) * r;
-      pos[i] = X[0] * x + X[1] * y + X[2] * z + C.p[0]; pos[i + 1] = Y[0] * x + Y[1] * y + Y[2] * z + C.p[1]; pos[i + 2] = Z[0] * x + Z[1] * y + Z[2] * z + C.p[2]; // göğüs → gövde: devriği
-      let nx = lerp(nor[i], X[0] * g[0] + X[1] * g[1] + X[2] * g[2], r), ny = lerp(nor[i + 1], Y[0] * g[0] + Y[1] * g[1] + Y[2] * g[2], r), nz = lerp(nor[i + 2], Z[0] * g[0] + Z[1] * g[1] + Z[2] * g[2], r); const l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1; nor[i] = nx / l; nor[i + 1] = ny / l; nor[i + 2] = nz / l;
-      // Kumaş koordinatı: köşenin yeni yerinden
-      for (const v of all) {
-      const arm = M.sys[v] > 0; for (let q = 0; q < 3; q++) { pos[v * 3 + q] = pos[i + q]; nor[v * 3 + q] = nor[i + q]; }
-      const uv = arm ? uvA(sg * (a[0] * x + b[0] * y + c[0] * z + o[0]), a[1] * x + b[1] * y + c[1] * z + o[1], a[2] * x + b[2] * y + c[2] * z + o[2]) : uvT(x + C.r[0], y + C.r[1], z + C.r[2]), R0 = M.aC[v * 4], per = 2 * Math.PI * (arm ? D.aR[0] * 1.35 : D.cw);
-      let u = uv[0] + M.wrap[v]; u -= Math.round((u - R0) / per) * per; // sarım dikişinde taraf değiştirmez
-      aC[v * 4] = lerp(R0, u, r); aC[v * 4 + 1] = lerp(M.aC[v * 4 + 1], uv[1], r);
-      }
-    }
-  };
+  return { data, off, K, arm: arm4 };
+}
+/** Kürk yaka: boynu saran yumuşak simit ve üstünden dışa, aşağı akan yüzlerce kısa tutam. */
+export function sculptFur(D, neckR, rnd) {
+  const H = D.H, nr = neckR + 0.004 * H, nb = D.neckY, ring = (a) => { const bk = ss(0.05, -0.75, Math.cos(a)); return { bk, R: nr + (0.021 + 0.013 * bk) * H, r: (0.0165 + 0.0075 * bk) * H, y: nb + (0.002 + 0.012 * bk) * H }; }, z0 = -0.012 * H;
+  const at = (a, b, k) => { const q = ring(a), rr = q.R + Math.cos(b) * q.r * k, z = Math.cos(a) * rr / 0.96 + z0; return [Math.sin(a) * rr, q.y - 0.42 * z + Math.sin(b) * q.r * k * 1.15, z]; };
+  const P = [], N = [], I = [], C = [], A = [], NA = 72, NB2 = 14, vert = (p, n, u, v, ao) => { P.push(...p); N.push(...n); C.push(u, v, 0.1, 0); A.push(ao); return A.length - 1; }, dirAt = (a, b) => norm(sub(at(a, b, 1.2), at(a, b, 0.8)));
+  for (let i = 0; i < NA; i++) for (let j = 0; j < NB2; j++) { const a = (i / NA) * 2 * Math.PI, b = (j / NB2) * 2 * Math.PI; vert(at(a, b, 0.92), dirAt(a, b), a * 0.1 * H, b * 0.02 * H, 0.45); }
+  for (let i = 0; i < NA; i++) for (let j = 0; j < NB2; j++) { const a = i * NB2 + j, b = ((i + 1) % NA) * NB2 + j, c = i * NB2 + ((j + 1) % NB2), d = ((i + 1) % NA) * NB2 + ((j + 1) % NB2); I.push(a, b, c, b, d, c); }
+  const GA = Math.PI * (3 - Math.sqrt(5)), NT = 1500;
+  for (let i = 0; i < NT; i++) { // tutam: üç kenarlı, ucu sivri, hafif kıvrık
+    const a = (i / NT) * 2 * Math.PI * 34, b = -1.95 + (i * GA % 6.2832) / 6.2832 * 3.9, n = dirAt(a, b), p = at(a, b, 0.86), t = norm(sub(at(a + 0.02, b, 1), at(a, b, 1))), flow = norm(add(add(add([0, 0, 0], n, 0.8), [Math.sin(a), 0, Math.cos(a)], 0.35 * rnd(0.6, 1.3)), add([0, -0.55 * rnd(0.5, 1.4), 0], t, rnd(-0.5, 0.5)))), len = rnd(0.012, 0.0195) * H, w = rnd(0.0024, 0.0036) * H, X = norm(cross(flow, n)), Y = cross(X, flow), rows = [];
+    for (const [k, ww, ao] of [[0, 1, 0.35], [0.5, 0.85, 0.75]]) { const c = add(add(p, flow, len * k), [0, -1, 0], len * 0.22 * k * k), row = []; for (let q = 0; q < 3; q++) { const g = (q / 3) * 2 * Math.PI, o = add(add([0, 0, 0], X, Math.cos(g)), Y, Math.sin(g) * 0.6); row.push(vert(add(c, o, w * ww), norm(add(norm(o), n, 1.1)), a * 0.1 * H, k * 0.02 * H, ao)); } rows.push(row); }
+    const tip = vert(add(add(p, flow, len), [0, -1, 0], len * 0.22), norm(add(flow, n, 0.8)), a * 0.1 * H, 0.02 * H, 1);
+    for (let q = 0; q < 3; q++) { const e = (q + 1) % 3; I.push(rows[0][q], rows[1][q], rows[0][e], rows[0][e], rows[1][q], rows[1][e], rows[1][q], tip, rows[1][e]); }
+  }
+  const M = { pos: new Float32Array(P), nor: new Float32Array(N), index: new Uint32Array(I), ao: new Float32Array(A), aC: new Float32Array(C) };
+  return bindMesh(M, () => [[B.C, 1]]);
 }
 /** Pantolon, şort, tayt. */
 export function sculptLegs(D, o, lod = 'high') {
@@ -393,9 +368,10 @@ export function sculptLegs(D, o, lod = 'high') {
   return unwrap(M, (x, y) => (y < D.hipY - 0.02 * H ? (x > 0 ? 1 : 2) : 0), [(x, y, z) => [Math.atan2(x, z) * D.pw, y], uvL, uvL], [2 * Math.PI * D.pw, 2 * Math.PI * r1, 2 * Math.PI * r1], (x, y) => [0.12 + 0.7 * Math.exp(-(((y - D.hipY + D.leg) / (0.045 * H)) ** 2)) + 0.8 * Math.exp(-(((y - to) / (0.045 * H)) ** 2)) + 0.5 * gauss(y - D.hipY + 0.03 * H, 0.035 * H), o.rib && y < to + 0.026 * H ? 1 : 0]);
 }
 /** Açık yakanın içinde görünen boyun dibi ve köprücük kemikleri. */
-export function sculptBust(D, neckR, lod = 'high') {
+export function sculptBust(D, neckR, lod = 'high', cover = null) { // cover: üst giysinin kesilmemiş alanı; yakanın dışında ten kumaşın altında kalır
+  const open = neckR + 0.016 * D.H;
   const H = D.H, T = torsoField(D, 0), R = neckR + 0.034 * H, a = [0, D.neckY + 0.02 * H, -0.010 * H], b = [0, D.shY - 0.01 * H, -0.012 * H];
-  const f = (x, y, z) => { const ax = Math.abs(x); let d = smin(T(ax, y, z), cone(x, y, z, a, b, neckR * 0.985, neckR * 1.08), 0.032 * H); d = smin(d, cone(ax, y, z, [0.012 * H, D.shY + 0.012 * H, D.cd * 0.62], [0.070 * H, D.shY + 0.026 * H, 0.004 * H], 0.0045 * H, 0.004 * H), 0.010 * H); return smax(smax(d, y - D.neckY - 0.006 * H, 0.004 * H), Math.hypot(x, z - 0.006 * H) - R, 0.004 * H); };
+  const f = (x, y, z) => { const ax = Math.abs(x); let d = smin(T(ax, y, z), cone(x, y, z, a, b, neckR * 0.985, neckR * 1.08), 0.032 * H); d = smin(d, cone(ax, y, z, [0.012 * H, D.shY + 0.012 * H, D.cd * 0.62], [0.070 * H, D.shY + 0.026 * H, 0.004 * H], 0.0045 * H, 0.004 * H), 0.010 * H); if (cover) d = Math.max(d, cover(x, y, z) + 0.0055 * H - 0.03 * H * ss(open + 0.004 * H, open - 0.006 * H, Math.hypot(x, z))); return smax(smax(d, y - D.neckY - 0.006 * H, 0.004 * H), Math.hypot(x, z - 0.006 * H) - R, 0.004 * H); };
   return bindMesh(surfaceNets(f, [-0.062 * H, D.neckY - 0.085 * H, -0.075 * H, 0.062 * H, D.neckY + 0.012 * H, 0.085 * H], 0.0064 * H * RES[lod], { ao: 0.02 * H }), weights(D, 'top'));
 }
 /** Çıplak ya da çoraplı kol ve bacak teni. aIn: [kan rengi, oyuk]. */
@@ -446,8 +422,9 @@ export function curlHand(hand, g, spread = 0) {
     const pt = f === 0 ? g.point : 0, k = (1 - pt) * (1 + (0.17 * f - 0.12) * (g.relax + 0.4 * g.grip)), sp = (1.5 - f) * -(0.055 * g.open + 0.03 * g.relax + spread); let q = qx(-sp), pr = J[0];
     for (let b = 0; b < 3; b++) { const j = J[1 + f * 3 + b]; q = qmul(q, qz(-(c[b] * k + 0.03))); j.p = place(pr, j.r); j.q = q; pr = j; }
   }
-  let q = qmul(qx(0.10 - 0.35 * c[4]), qmul(qy(0.75 * Math.max(0, -c[4])), qz(-0.10 - 0.5 * Math.max(0, -c[4]))));
-  for (let b = 0; b < 3; b++) { const j = J[13 + b], pr = b ? J[12 + b] : J[0]; j.p = place(pr, j.r); if (b) q = qmul(q, qmul(qx(-0.28 * c[3]), qz(-0.55 * c[3]))); j.q = q; }
+  const wr = clamp((g.grip + g.point - 0.4) / 0.6); // kapalı yumrukta başparmak kıvrılan parmakların önüne yatar
+  let q = qmul(qx(0.10 - 0.35 * c[4] + 0.42 * wr), qmul(qy(0.75 * Math.max(0, -c[4]) * (1 - 0.4 * wr)), qz(-0.10 - 0.5 * Math.max(0, -c[4]) - 0.42 * wr)));
+  for (let b = 0; b < 3; b++) { const j = J[13 + b], pr = b ? J[12 + b] : J[0]; j.p = place(pr, j.r); if (b) q = qmul(q, qmul(qx(-0.28 * c[3] + 0.62 * wr), qz(-0.55 * c[3] - 0.15 * wr))); j.q = q; }
 }
 
 // ───────────────────────── Ayakkabılar ─────────────────────────
@@ -491,37 +468,41 @@ export function createSkirt(D, { y0, y1, flare, pleats = 0, top, thick = 0.004, 
     if (j < NR - 1) { const k = (i + 1) % NA, p = (s * NR + j) * NA, A = p + i, Bq = p + k, C = A + NA, E = Bq + NA; if (s) I.push(A, Bq, C, Bq, E, C); else I.push(A, C, Bq, Bq, C, E); }
   }
   for (let i = 0; i < NA; i++) { const k = (i + 1) % NA, a = (NR - 1) * NA; I.push(a + i, a + NR * NA + i, a + k, a + k, a + NR * NA + i, a + NR * NA + k); }
-  const index = new Uint32Array(I);
+  const index = new Uint32Array(I), shape = new Float64Array(NR * NA), SN = new Float64Array(NA), CS = new Float64Array(NA), sx = new Float64Array(NR * NA), sz = new Float64Array(NR * NA), cap = new Float64Array(32); // duruştaki kesit ve açılar bir kez hesaplanır
+  for (let i = 0; i < NA; i++) { const a = (i / NA) * 2 * Math.PI; SN[i] = Math.sin(a); CS[i] = Math.cos(a); for (let j = 0; j < NR; j++) shape[j * NA + i] = prof(i, Math.min(1, j / (NR - 2))); }
   function update(bones, p, w) {
     const P = bones[B.P], S = p.sec, c0 = place(P, [0, y0 * H, 0]), up = norm(mix3(qrot(P.q, [0, 1, 0]), [0, 1, 0], 0.35)), fwd = qrot(P.q, [0, 0, 1]), yw = Math.atan2(fwd[0], fwd[2]);
     const fx = S ? clamp(-S.f[1] * 0.9, -0.22, 0.22) : 0, fs = S ? clamp(-S.s[1] * 0.9, -0.2, 0.2) : 0, tw = S ? clamp(-S.yaw[1] * 0.35, -0.5, 0.5) : 0, fl = S ? clamp(Math.abs(S.yaw[1]) * 0.09 - S.y[1] * 0.16, -0.02, 0.2) : 0, tm = p.time ?? 0;
     const caps = []; for (const s of [0, 4]) { const T = bones[B.tL + s], K = bones[B.sL + s], A = bones[B.aL + s]; caps.push([T.p, K.p, D.lR[0] + 0.014 * H, D.lR[1] + 0.031 * H], [K.p, A.p, D.lR[1] + 0.031 * H, D.lR[3] + 0.024 * H]); }
+    caps.forEach(([A, E, ra, rb], c) => { const o = c * 8, bx = E[0] - A[0], by = E[1] - A[1], bz = E[2] - A[2]; cap.set([A[0], A[1], A[2], bx, by, bz, bx * bx + by * by + bz * bz, 0], o); });
     const floor = 0.014 * H, cen = new Array(NR);
     for (let j = 0; j < NR; j++) { // sıraların merkezi: belden aşağı sarkar
       const t = Math.min(1, j / (NR - 2)), d = len * t, q = t * t; cen[j] = [c0[0] + lerp(-up[0] * d, 0, 0.45 * t) + (fs * Math.cos(yw) + fx * Math.sin(yw)) * q * len * 1.2, Math.max(floor + 0.002 * H * (NR - j), c0[1] - d * lerp(up[1], 1, 0.3 * t)), c0[2] + lerp(-up[2] * d, 0, 0.45 * t) + (fx * Math.cos(yw) - fs * Math.sin(yw)) * q * len * 1.2];
+      const cx = cen[j][0], cy = cen[j][1], cz = cen[j][2], sa = Math.sin(yw + tw * q), ca = Math.cos(yw + tw * q);
       for (let i = 0; i < NA; i++) {
-        const a = (i / NA) * 2 * Math.PI + yw + tw * q; let r = prof(i, t) * (1 + fl * q) + 0.0035 * H * q * Math.sin(tm * 2.1 + i * 0.5 + j * 0.3) * (0.4 + w);
-        const dx = Math.sin(a), dz = Math.cos(a), cx = cen[j][0], cy = cen[j][1], cz = cen[j][2];
-        if (j > 0) for (const [A, E, ra, rb] of caps) { // bacak kapsülünden çıkış uzaklığı (yatay ışın)
-          for (let q2 = 0; q2 < 3; q2++) { const x = cx + dx * r, z = cz + dz * r, bx = E[0] - A[0], by = E[1] - A[1], bz = E[2] - A[2], px = x - A[0], pyy = cy - A[1], pz = z - A[2], k = clamp((px * bx + pyy * by + pz * bz) / (bx * bx + by * by + bz * bz)), ex = px - bx * k, ey = pyy - by * k, ez = pz - bz * k, R = lerp(ra, rb, k), al = ex * dx + ez * dz, o2 = ex * ex + ey * ey + ez * ez - al * al; if (o2 >= R * R) break; const out = -al + Math.sqrt(R * R - o2); if (out <= 0) { if (al > 0.0) break; } r += Math.max(0, out); if (out < 1e-4) break; }
+        const v = j * NA + i, dx = SN[i] * ca + CS[i] * sa, dz = CS[i] * ca - SN[i] * sa; let r = shape[v] * (1 + fl * q) + 0.0035 * H * q * Math.sin(tm * 2.1 + i * 0.5 + j * 0.3) * (0.4 + w); sx[v] = dx; sz[v] = dz;
+        if (j > 0) for (let c = 0; c < 4; c++) { // bacak kapsülünden çıkış uzaklığı (yatay ışın)
+          const o = c * 8, bx = cap[o + 3], by = cap[o + 4], bz = cap[o + 5], ra = caps[c][2], rb = caps[c][3], pyy = cy - cap[o + 1];
+          for (let q2 = 0; q2 < 3; q2++) { const px = cx + dx * r - cap[o], pz = cz + dz * r - cap[o + 2], k = clamp((px * bx + pyy * by + pz * bz) / cap[o + 6]), ex = px - bx * k, ey = pyy - by * k, ez = pz - bz * k, R = ra + (rb - ra) * k, al = ex * dx + ez * dz, o2 = ex * ex + ey * ey + ez * ez - al * al; if (o2 >= R * R) break; const out = -al + Math.sqrt(R * R - o2); if (out <= 0) { if (al > 0) break; } else r += out; if (out < 1e-4) break; }
         }
-        rr[j * NA + i] = r;
+        rr[v] = r;
       }
     }
     for (let pass = 0; pass < 3; pass++) { // itilen yer çevresine yayılır: kumaş tek noktada sivrilmez
       tmp.set(rr); for (let j = 1; j < NR; j++) for (let i = 0; i < NA; i++) { const o = j * NA, m = 0.25 * (tmp[o + ((i + 1) % NA)] + tmp[o + ((i + NA - 1) % NA)] + tmp[o - NA + i] + tmp[(j < NR - 1 ? o + NA : o) + i]); rr[o + i] = Math.max(tmp[o + i], m) * 0.7 + 0.3 * m; }
     }
     for (let j = 0; j < NR; j++) for (let i = 0; i < NA; i++) {
-      const t = Math.min(1, j / (NR - 2)), a = (i / NA) * 2 * Math.PI + yw + tw * t * t, r = rr[j * NA + i], v = j * NA + i, tlt = (1 - 0.65 * t), sx = Math.sin(a), sz = Math.cos(a), y = cen[j][1] - (sx * up[0] + sz * up[2]) * r / Math.max(0.3, up[1]) * tlt;
-      for (const [s, dr] of [[0, 0], [1, thick * H]]) { const o = (s * NR * NA + v) * 3; pos[o] = cen[j][0] + sx * (r - dr); pos[o + 1] = Math.max(floor, y); pos[o + 2] = cen[j][2] + sz * (r - dr); }
+      const t = Math.min(1, j / (NR - 2)), v = j * NA + i, r = rr[v], y = Math.max(floor, cen[j][1] - (sx[v] * up[0] + sz[v] * up[2]) * r / Math.max(0.3, up[1]) * (1 - 0.65 * t)), c = cen[j];
+      for (let s = 0; s < 2; s++) { const o = (s * NR * NA + v) * 3, d = r - s * thick * H; pos[o] = c[0] + sx[v] * d; pos[o + 1] = y; pos[o + 2] = c[2] + sz[v] * d; }
     }
     for (let j = 0; j < 9; j++) { // üst sıralar gövdeyle birlikte bükülür: belde aralık kalmaz
       const t = j / (NR - 2), k = 1 - ss(0.04, 0.36, t), y = ys(j), w1 = ss(D.hipY + 0.01 * H, D.wY, y); if (k <= 0) continue;
-      for (let i = 0; i < NA; i++) for (const s of [0, 1]) { const o = ((s * NR + j) * NA + i) * 3, v = [rest[o], rest[o + 1], rest[o + 2]], a = mix3(place(P, v), place(bones[B.S], v), w1); for (let q = 0; q < 3; q++) pos[o + q] = lerp(pos[o + q], a[q], k); }
+      const at = (v) => mix3(place(P, v), place(bones[B.S], v), w1), T0 = at([0, 0, 0]), X = sub(at([1, 0, 0]), T0), Y = sub(at([0, 1, 0]), T0), Z = sub(at([0, 0, 1]), T0); // iki kemiğin harmanı bu sırada tek bir doğrusal dönüşümdür
+      for (let s = 0; s < 2; s++) for (let i = 0, o = (s * NR + j) * NA * 3; i < NA; i++, o += 3) { const x = rest[o], y = rest[o + 1], z = rest[o + 2]; for (let q = 0; q < 3; q++) pos[o + q] = lerp(pos[o + q], X[q] * x + Y[q] * y + Z[q] * z + T0[q], k); }
     }
-    const tk = [0, 1, 2].map((q) => bones[B.sL].p[q] - bones[B.tL].p[q]), seat = 1 - ss(0.6, 0.9, Math.abs(tk[1]) / Math.hypot(...tk)); if (seat > 0) for (let v = NA; v < NR * NA; v++) for (const [A, E, ra, rb] of caps) { // oturunca uyluk yataydır: yatay ışın üstünü örtmez, kumaş bacaktan dik çıkarılır
-      const o = v * 3, bx = E[0] - A[0], by = E[1] - A[1], bz = E[2] - A[2], k = clamp(((pos[o] - A[0]) * bx + (pos[o + 1] - A[1]) * by + (pos[o + 2] - A[2]) * bz) / (bx * bx + by * by + bz * bz)), ex = pos[o] - A[0] - bx * k, ey = pos[o + 1] - A[1] - by * k, ez = pos[o + 2] - A[2] - bz * k, l = Math.sqrt(ex * ex + ey * ey + ez * ez) || 1, m = (lerp(ra, rb, k) - l) * seat; if (m <= 0) continue;
-      for (const q of [o, o + NR * NA * 3]) { pos[q] += (ex / l) * m; pos[q + 1] += (ey / l) * m; pos[q + 2] += (ez / l) * m; }
+    const tk = [0, 1, 2].map((q) => bones[B.sL].p[q] - bones[B.tL].p[q]), seat = 1 - ss(0.6, 0.9, Math.abs(tk[1]) / Math.hypot(...tk)); if (seat > 0) for (let v = NA; v < NR * NA; v++) for (let c = 0; c < 4; c++) { // oturunca uyluk yataydır: yatay ışın üstünü örtmez, kumaş bacaktan dik çıkarılır
+      const o = v * 3, u = c * 8, bx = cap[u + 3], by = cap[u + 4], bz = cap[u + 5], ax = pos[o] - cap[u], ay = pos[o + 1] - cap[u + 1], az = pos[o + 2] - cap[u + 2], k = clamp((ax * bx + ay * by + az * bz) / cap[u + 6]), ex = ax - bx * k, ey = ay - by * k, ez = az - bz * k, l = Math.sqrt(ex * ex + ey * ey + ez * ez) || 1, m = (lerp(caps[c][2], caps[c][3], k) - l) * seat; if (m <= 0) continue;
+      for (let s = 0, q = o; s < 2; s++, q += NR * NA * 3) { pos[q] += (ex / l) * m; pos[q + 1] += (ey / l) * m; pos[q + 2] += (ez / l) * m; }
     }
     for (let j = 0; j < NR; j++) for (let i = 0; i < NA; i++) { const jj = Math.min(j, NR - 2), v = j * NA + i, a = ((jj) * NA + ((i + 1) % NA)) * 3, b = (jj * NA + ((i + NA - 1) % NA)) * 3, c = (Math.max(0, jj - 1) * NA + i) * 3, d = (Math.min(NR - 2, jj + 1) * NA + i) * 3, ux = pos[a] - pos[b], uy = pos[a + 1] - pos[b + 1], uz = pos[a + 2] - pos[b + 2], vx = pos[c] - pos[d], vy = pos[c + 1] - pos[d + 1], vz = pos[c + 2] - pos[d + 2]; let x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; const l = -Math.hypot(x, y, z) || 1; x /= l; y /= l; z /= l; nor[v * 3] = -x; nor[v * 3 + 1] = -y; nor[v * 3 + 2] = -z; const o = (NR * NA + v) * 3; nor[o] = x; nor[o + 1] = y; nor[o + 2] = z; }
   }
@@ -533,10 +514,9 @@ export function toGeometry(M, extra = {}) {
   const g = new THREE.BufferGeometry(), dyn = (a) => new THREE.BufferAttribute(a, 3).setUsage(THREE.DynamicDrawUsage);
   g.setAttribute('position', dyn(new Float32Array(M.pos))); g.setAttribute('normal', dyn(new Float32Array(M.nor))); g.setIndex(new THREE.BufferAttribute(M.index, 1));
   g.setAttribute('aRest', new THREE.BufferAttribute(M.rest ?? M.pos, 3));
-  if (M.aC) { g.setAttribute('aC', new THREE.BufferAttribute(M.shoulder ? M.aC.slice() : M.aC, 4).setUsage(M.shoulder ? THREE.DynamicDrawUsage : THREE.StaticDrawUsage)); g.setAttribute('aAO', new THREE.BufferAttribute(M.ao, 1)); }
+  if (M.aC) { g.setAttribute('aC', new THREE.BufferAttribute(M.aC, 4)); g.setAttribute('aAO', new THREE.BufferAttribute(M.ao, 1)); }
   if (!M.aC) { const n = M.ao.length, a = M.aIn ?? new Float32Array(n * 2); if (!M.aIn) for (let i = 0; i < n; i++) a[i * 2 + 1] = M.ao[i]; g.setAttribute('aIn', new THREE.BufferAttribute(a, 2)); }
   for (const [k, [a, n]] of Object.entries(extra)) g.setAttribute(k, new THREE.BufferAttribute(a, n));
   return g;
 }
-export const reskin = (g, M, bones, far = false) => { skin(M, bones, g.attributes.position.array, g.attributes.normal.array); if (M.shoulder) { M.shoulder(g.attributes.position.array, g.attributes.normal.array, g.attributes.aC.array, bones, far); g.attributes.aC.needsUpdate = true; } g.attributes.position.needsUpdate = g.attributes.normal.needsUpdate = true; };
 export { mir, mirQ, norm, qmul, qrot, qslerp, qinv, place, sub, add };

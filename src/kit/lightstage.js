@@ -1006,10 +1006,11 @@ export function splashState(tau, { radius = 0.016, height = 0.013, duration = 0.
  * τ'nun (çarpmadan beri geçen gerçek saniye) kapalı biçimli işlevidir; zamanı siz yavaşlatır, dondurur ya da geri sararsınız.
  *   radius, height: tacın tepe anındaki yarıçapı ve boyu (m) · duration: ömrü (gerçek sn) · lobes: parmak sayısı · drop: damlanın yarıçapı ·
  *   irregular: parmakların düzensizliği 0…1 (aralık, boy, kalınlık, yatıklık; tohumlu) · tint, tintDistance: sıvının rengi (cam gibi
- *   soğurur: kalın yerler koyu) · thickness: kırılmanın gücü (ince perde az büker, ardını gösterir).
+ *   soğurur: kalın yerler koyu) · thickness: kırılmanın gücü (ince perde az büker, ardını gösterir) · body: suyun dolgunluğu 0…1
+ *   (kalın ağız, geniş ve kısa parmaklar, dikey kıvrımlı duvar ve duvarın kendi parlaması; 0: ince, camsı bir perde).
  * Döner: { group, crown, drops, fingers, update(tau), state(tau), ripple(tau) → [x, z, yaş, güç] (zemindeki halka için) }.
  */
-export function createSplash({ seed = 5, radius = 0.016, height = 0.013, duration = 0.1, lobes = 15, drop = 0.0028, speed = 2.6, spray = 26, irregular = 0.7, tint = null, tintDistance = 0.01, thickness = null, material = null, segments = 192 } = {}) {
+export function createSplash({ seed = 5, radius = 0.016, height = 0.013, duration = 0.1, lobes = 15, drop = 0.0028, speed = 2.6, spray = 26, irregular = 0.7, tint = null, tintDistance = 0.01, thickness = null, material = null, segments = 192, body = 0 } = {}) {
   const rng = mulberry32(seed), opt = { radius, height, duration, drop, speed };
   const water = tint ? { tint, tintDistance } : {};
   const mat = material ?? waterMaterial({ thickness: thickness ?? radius * 0.3, side: THREE.DoubleSide, ...water }), dropMat = material ?? waterMaterial({ thickness: (thickness ?? radius * 0.3) * 0.3, ...water });
@@ -1018,7 +1019,7 @@ export function createSplash({ seed = 5, radius = 0.016, height = 0.013, duratio
   const fingers = [], step = TAU / lobes, ph = rng() * TAU;
   for (let k = 0; k < lobes; k++) {
     const stub = rng() < 0.22 * irregular;
-    fingers.push({ th: ph + (k + 0.5 + (rng() - 0.5) * 0.75 * irregular) * step, amp: stub ? 0.18 + 0.2 * rng() : 1 + (rng() - 0.45) * 0.9 * irregular, width: step * (0.2 + 0.16 * irregular * rng()), lean: (rng() - 0.3) * irregular, bend: (rng() - 0.5) * 0.6 * irregular });
+    fingers.push({ th: ph + (k + 0.5 + (rng() - 0.5) * 0.75 * irregular) * step, amp: stub ? 0.18 + 0.2 * rng() : 1 + (rng() - 0.45) * 0.9 * irregular, width: step * (0.2 + 0.16 * irregular * rng()) * (1 + 0.3 * body), lean: (rng() - 0.3) * irregular, bend: (rng() - 0.5) * 0.6 * irregular });
   }
   const tilt = [0.16 * irregular * (0.5 + rng()), rng() * TAU, 0.07 * irregular * rng(), rng() * TAU, rng() * TAU];
   const wrap = (d) => d - TAU * Math.round(d / TAU);
@@ -1037,6 +1038,17 @@ export function createSplash({ seed = 5, radius = 0.016, height = 0.013, duratio
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setIndex(idx);
   const crown = new THREE.Mesh(geo, mat); crown.frustumCulled = false; crown.renderOrder = 2;
   group.add(crown);
+  // Duvarın parlaması: kırılma tek başına ince bir perdeyi göstermez. Aynı kabuk ikinci kez, ışıkları yansıttığı ve yana döndüğü yerde örterek çizilir.
+  if (body > 0) {
+    const m = new THREE.MeshPhysicalMaterial({ color: tint ?? '#dfeeee', roughness: 0.06, metalness: 0, ior: 1.33, specularIntensity: 1, envMapIntensity: 1 + 1.6 * body, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
+      float edge = pow(1.0 - abs(dot(normalize(vViewPosition), normal)), 2.2);
+      vec3 shine = totalSpecular * ${(1.5 + body).toFixed(2)} + totalDiffuse * (0.10 + 0.30 * edge);
+      float lit = dot(shine, vec3(0.3, 0.5, 0.2));
+      gl_FragColor = vec4(shine / max(0.001, clamp(lit * 1.3 + 0.02 + 0.36 * edge, 0.0, 0.96)), clamp(lit * 1.3 + 0.02 + 0.36 * edge, 0.0, 0.96));`); };
+    m.customProgramCacheKey = () => `vithree-splash-${body}`;
+    const sheet = new THREE.Mesh(geo, m); sheet.frustumCulled = false; sheet.renderOrder = 3; crown.add(sheet);
+  }
   const ring = Array.from({ length: M }, (_, i) => shape((i / M) * TAU));
 
   // Düşen damla ve çarpma anında yassılması
@@ -1047,16 +1059,16 @@ export function createSplash({ seed = 5, radius = 0.016, height = 0.013, duratio
   const flights = [];
   for (const F of fingers) {
     if (F.amp < 0.6) continue;
-    const n = 1 + (rng() < 0.55 ? 1 : 0) + (rng() < 0.25 * irregular ? 1 : 0), ue = 0.1 + 0.2 * rng(), vr = 0.22 + 0.4 * rng() + 0.25 * Math.max(0, F.lean), vy = 0.38 + 0.5 * rng() * F.amp, size = 0.035 + 0.05 * rng() * rng() + 0.02 * F.amp;
+    const n = 1 + (rng() < 0.55 ? 1 : 0) + (rng() < 0.25 * irregular ? 1 : 0), ue = 0.1 + 0.2 * rng(), vr = 0.22 + 0.4 * rng() + 0.25 * Math.max(0, F.lean), vy = 0.38 + 0.5 * rng() * F.amp, size = (0.035 + 0.05 * rng() * rng() + 0.02 * F.amp) * (1 + 0.75 * body);
     for (let q = 0; q < n; q++) flights.push({ th: F.th + (rng() - 0.5) * 0.04 * (1 + q), ue: ue + 0.1 * q * (0.7 + 0.6 * rng()), vr: vr * (1 - 0.12 * q), vy: vy - 0.13 * q, r: radius * size * Math.pow(0.66, q) * (0.85 + 0.3 * rng()), tip: true });
   }
-  for (let k = 0; k < spray; k++) flights.push({ th: rng() * TAU, ue: 0.004 + 0.05 * rng(), vr: 0.7 + 1.3 * rng(), vy: 0.25 + 0.7 * rng(), r: radius * (0.008 + 0.03 * rng() * rng()), tip: false });
+  for (let k = 0; k < spray; k++) flights.push({ th: rng() * TAU, ue: 0.004 + 0.05 * rng(), vr: 0.7 + 1.3 * rng(), vy: 0.25 + 0.7 * rng(), r: radius * (0.008 + 0.03 * rng() * rng()) * (1 + 0.8 * body), tip: false });
   const drops = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 18, 12), dropMat, flights.length);
   drops.frustumCulled = false; drops.renderOrder = 2; group.add(drops);
   const Mx = new THREE.Matrix4(), G = 9.81;
   const rimOf = (S, th, Q = shape(th)) => {
     const lb = Q.lobe * S.lobes, wv = Q.wave * S.lobes, skew = 1 + tilt[0] * Math.cos(th - tilt[1]);      // taç bir yana yüksek, hafif oval
-    return { r: S.radius * 1.06 * (1 + tilt[2] * Math.cos(2 * th - tilt[3]) + 0.02 * irregular * Math.cos(5 * th - tilt[4])), y: S.height * skew * (1 + 0.1 * wv + 0.5 * lb), bead: radius * (0.026 + 0.022 * S.u) * (1 + 0.5 * wv + 0.7 * Math.min(1.5, lb)), out: radius * 0.16 * Q.lean * S.lobes, lb };
+    return { r: S.radius * 1.06 * (1 + tilt[2] * Math.cos(2 * th - tilt[3]) + 0.02 * irregular * Math.cos(5 * th - tilt[4])), y: S.height * skew * (1 + 0.1 * wv + (0.5 + 0.22 * body) * lb), bead: radius * (0.026 + 0.022 * S.u) * (1 + 0.55 * body) * (1 + 0.5 * wv + (0.7 + 0.5 * body) * Math.min(1.5, lb)), out: radius * (0.16 * Q.lean + 0.13 * body * Math.min(1.4, Q.lobe)) * S.lobes, lb };
   };
 
   /** Damlacık k'nin τ anındaki [x, y, z, yarıçap]'ı (uçmuyorsa yarıçap 0). Saf. */
@@ -1080,11 +1092,12 @@ export function createSplash({ seed = 5, radius = 0.016, height = 0.013, duratio
     }
     crown.visible = tau > 0 && u < 1;
     if (crown.visible) {
-      const w0 = radius * 0.03 * (1 - 0.45 * u), foot = radius * 0.16;
+      const w0 = radius * 0.03 * (1 - 0.45 * u) * (1 + 0.9 * body), foot = radius * 0.16;
       for (let i = 0; i < M; i++) {
-        const th = (i / M) * TAU, cs = Math.cos(th), sn = Math.sin(th), rim = rimOf(S, th, ring[i]), H = rim.y, k = rim.r / (S.radius * 1.06);
+        const th = (i / M) * TAU, cs = Math.cos(th), sn = Math.sin(th), rim = rimOf(S, th, ring[i]), H = rim.y, k = rim.r / (S.radius * 1.06),
+          fold = body * radius * S.lobes * (0.05 * (Math.min(1.2, ring[i].lobe) - 0.4) + 0.012 * Math.cos(11 * th + tilt[4]) + 0.008 * Math.cos(23 * th + tilt[3])); // duvar, parmakların altında dışa kabarır
         // Çökerken taç içe doğru devrilmez, olduğu yerde alçalır; duvar yukarı doğru dışa açılır, parmaklar uçta dışa yatar.
-        const centre = (s) => S.radius * k * (0.8 + 0.26 * Math.pow(s, 1.5)) + rim.out * s * s * s;
+        const centre = (s) => S.radius * k * (0.8 + 0.26 * Math.pow(s, 1.5)) + rim.out * s * s * s + fold * Math.sin(Math.min(1, s * 1.15) * Math.PI * 0.5);
         for (let j = 0; j < row; j++) {
           let r, y;
           if (j <= KO) { const s = j / KO, w = lerp(w0 * (1 - 0.6 * s), rim.bead, sstep(0.78, 1, s)); r = centre(s) + w + foot * Math.exp(-s / 0.07); y = H * s; }

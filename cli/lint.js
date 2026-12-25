@@ -25,13 +25,28 @@ export const LIMITS = {
   orphan: 0.5,                           // tek sözcüklük son satırın en uzun satıra oranı bundan küçükse yetim
   tag: 1.8,                              // konuşmacı etiketinin karşıtlığı
   onProduct: 0.35,                       // yazının ürünün üstüne gelen payı
+  mark: 1.5, markTint: 0.22,            // logonun zemininden ayrılması (en ayrı %8): karşıtlık ve renk farkı
+  labelEdge: 84,                         // etiketin ucunun kameraya açısı (°): 90 silüettir
+  shotKeep: 0.9,                         // ekran görüntüsünün eninden ekranda kalan pay
   back: 110, backArea: 0.015,            // ekranlı aygıtın arkası: açı (°) ve kadrajdaki alanı
   goneIn: 0.5, goneArea: 0.06,           // kadrajdan çıkan ürün: içeride kalan payı ve alanı (yakın çekim kadrajı doldurur, sayılmaz)
+  frames: 180,                           // `--every` verilmediyse bakılan karelerin üst sınırı (uzun filmde aralık açılır)
   read: 24,                              // okuma hızı (harf/sn)
 };
 
-/** Çizilecek kareler: her adımın %25, %50 ve %75'i ile her `every` saniyede bir kare. */
-export function plan(T, every = 1) {
+/**
+ * Çizilecek kareler: her adımın %25, %50 ve %75'i ile her `every` saniyede bir kare. `every` verilmezse 1 saniyedir; kare sayısı LIMITS.frames'i aşacaksa
+ * aralık açılır ve adımların yalnız ortasına bakılır: uzun bir filmin denetimi de dakikalar sürmesin.
+ */
+export function plan(T, every = null) {
+  const full = frameList(T, every ?? 1);
+  if (every != null || full.length <= LIMITS.frames) return full;
+  const half = LIMITS.frames / 2, S = T.segments, skip = Math.max(1, Math.ceil(S.length / half)), len = T.frames / T.fps, set = new Set([0, T.frames - 1]), put = (t) => set.add(Math.min(T.frames - 1, Math.max(0, Math.round(t * T.fps))));
+  S.forEach((s, i) => { if (i % skip === 0) put((s.t0 + s.t1) / 2); });
+  for (let i = 0, n = LIMITS.frames - set.size; i < n; i++) put((len * (i + 0.5)) / n);
+  return [...set].sort((a, b) => a - b);
+}
+function frameList(T, every) {
   const set = new Set(), last = T.frames - 1, put = (t) => set.add(Math.min(last, Math.max(0, Math.round(t * T.fps))));
   for (const s of T.segments) for (const k of [0.25, 0.5, 0.75]) put(s.t0 + (s.t1 - s.t0) * k);
   if (T.kind === 'promo') for (const s of T.segments) if (s.t0) put(s.t0 + 0.25); // sahne değişimi: dönen aygıtın arkası yalnız burada görünür
@@ -105,6 +120,15 @@ export function judge(S, T, subs = []) {
       if (gone) add('warning', 'product-out-of-frame', g, gone.s.frame, `only ${pct(gone.s.p.inFrame)} of the ${n} is inside the frame`, 'shorten the text beside it, or use another "format" for this ad');
     }
 
+    const shots = every.filter((s) => !edge(time(s))).flatMap((s) => (s.products ?? []).filter((p) => p.shot && p.shot.keep < LIMITS.shotKeep && p.area > 0.02).map((p) => ({ s, p: p.shot })));
+    for (const file of new Set(shots.map((x) => x.p.file))) { const { s, p } = shots.find((x) => x.p.file === file); add('warning', 'screenshot-shape', g, s.frame, `${quote(p.file)}${p.size[0] ? ` is ${p.size[0]}×${p.size[1]}` : ''} and does not fit the ${p.device}: ${pct(1 - p.keep)} of its width is cut off`, `use a picture of ${p.want[0]}×${p.want[1]} (the same shape at any size; taller ones scroll): vithree capture <url> --device ${p.device === 'browser' ? 'laptop' : p.device}`, file); }
+    if (g.part === 'label' || LABELLED.includes(g.what)) {
+      const cut = lasting(all.filter((s) => !edge(time(s))).map((s) => ({ s, frame: s.frame, p: (s.products ?? []).find((p) => p.label) })).filter((x) => x.p), (x) => x.p.label.angle > LIMITS.labelEdge || (g.part === 'label' && x.p.label.out), (x) => x.p.label.angle);
+      if (cut) add('warning', 'label-cut', g, cut.s.frame, `the label of the ${cut.s.p.name} is cut by the ${cut.s.p.label.angle > LIMITS.labelEdge ? 'edge of the product' : 'edge of the frame'}`, 'use a shorter "label", or another "from" for this scene');
+    }
+    const mark = lasting(all.filter((s) => !edge(time(s))).map((s) => ({ s, frame: s.frame, m: (s.parts ?? []).find((p) => p.kind === 'logo' && p.mark)?.mark })).filter((x) => x.m), (x) => x.m.ratio < LIMITS.mark && x.m.tint < LIMITS.markTint, (x) => -x.m.ratio);
+    if (mark) add('warning', 'logo-contrast', g, mark.s.frame, `the logo almost disappears into the background: contrast ${mark.s.m.ratio.toFixed(1)}:1`, 'use a light (or dark) version of the logo, or change "brand.colors.bg"');
+
     // ── Yazılar: birbirinin, düğmenin, göstergenin ya da ürünün üstünde ──
     const pairs = new Map();
     for (const s of all.filter((x) => !edge(time(x)))) {
@@ -155,6 +179,13 @@ export function judge(S, T, subs = []) {
 
   // ── Zamanlama ve içerik ──
   const segOf = (t) => at(t);
+  // İç içe geçen oyuncular (bkz. film.js → findClashes): aynı ikili bir kez, en uzun anıyla bildirilir.
+  const pairs = new Map(); for (const c of T.clashes ?? []) { const k = `${c.who}|${c.by}`; if (!pairs.has(k)) pairs.set(k, []); pairs.get(k).push(c); }
+  for (const list of pairs.values()) {
+    const c = list.reduce((a, b) => (b.t1 - b.t0 > a.t1 - a.t0 ? b : a)), who = c.walking.length ? c.walking[0] : c.who, by = who === c.who ? c.by : c.who, stays = c.t1 - c.t0;
+    const thing = T.moves.some((m) => m.who === by) || !/^(the|a) /.test(by) ? `"${by}"` : by;
+    add('warning', 'intersect', segOf((c.t0 + c.t1) / 2), Math.round(((c.t0 + c.t1) / 2) * T.fps), `${who} ${c.walking.length ? 'walks through' : 'stands inside'} ${thing} for ${sec(stays)} (${sec(c.t0)} to ${sec(c.t1)})${list.length > 1 ? `, and ${list.length - 1} more time${list.length > 2 ? 's' : ''}` : ''}`, /^(the|a) /.test(by) ? `move ${who} away from it with "at" or another "to"` : `give them more room: another "at", or a "to" farther from ${by}`);
+  }
   for (const l of T.lines) {
     const f = Math.round(l.start * T.fps);
     if (!l.last && l.end > l.stepEnd + 0.12) {
@@ -168,7 +199,7 @@ export function judge(S, T, subs = []) {
   const shownFor = (s) => (s.to - s.from - s.late) / T.fps;
   for (const s of subs) {
     const g = segOf(s.from / T.fps);
-    if (!s.fits) add('error', 'subtitle-too-long', g, s.from, `subtitle ${quote(s.text)} does not fit: ${s.width} px wide, ${s.max} px available`, s.styled ? 'raise "maxLines", lower "size", or split the line in two' : 'add "subtitles": { "maxLines": 2 } to the film, or split the line in two');
+    if (!s.fits) add('error', 'subtitle-too-long', g, s.from, `subtitle ${quote(s.text)} does not fit: ${s.width} px wide, ${s.max} px available`, 'one word is wider than the subtitle: shorten it, or lower "size" in "subtitles"');
     if (s.hidden) add('error', 'subtitle-hidden', g, s.from, `subtitle ${quote(s.text)} is never shown: two other lines are on screen for its whole length`, 'let at most two characters speak at once');
     else if (s.late > T.fps * 0.75) add('warning', 'subtitle-late', g, s.from, `subtitle ${quote(s.text)} appears ${sec(s.late / T.fps)} late: two other lines are still on screen`, 'let at most two characters speak at once');
     else if (s.text.length / Math.max(0.1, shownFor(s)) > LIMITS.read) add('warning', 'subtitle-too-fast', g, s.from, `subtitle ${quote(s.text)} is on screen for ${sec(shownFor(s))}: ${Math.round(s.text.length / shownFor(s))} characters per second`, 'shorten the line or slow the voice down');
@@ -180,19 +211,21 @@ export function judge(S, T, subs = []) {
   if (prev) dead(prev);
   if (T.kind === 'screenplay' && S[0]?.frame === 0 && S[0].exposure.mean > 0.05) add('warning', 'first-frame', segs[0], 0, 'the first frame is not black: the film does not fade in', 'films fade in by themselves; check a custom "setup"');
   if (T.audio && T.audio.peak < 0.004) add('error', 'silent', null, 0, 'the soundtrack is silent', 'check the audio of the film: npm run audio <id>');
+  else if (T.muted) add('note', 'no-audio', null, 0, 'the sound of a film over two minutes is not checked here: it takes minutes to make', `npm run audio ${T.id} -- --report`);
   else if (!T.audio) add('note', 'no-audio', null, 0, 'the film has no sound', 'fine for a muted loop; otherwise add an audio(ctx) function to the composition');
 
   // Aynı kusur art arda adımlarda sürüyorsa (tek uzun çekim) bir kez bildirilir.
   const rank = { error: 0, warning: 1, note: 2 }, kept = [];
   for (const i of out) {
-    const same = kept.find((k) => k.code === i.code && (i.text && k.text ? k.level === i.level : k.message.replace(/[\d.]+/g, '#') === i.message.replace(/[\d.]+/g, '#')) && ['text-contrast', 'text-overlap', 'text-over-product', 'text-orphan', 'text-too-small', 'text-under-ui', 'name-tag-contrast', 'device-back', 'product-out-of-frame', 'text-safe-area', 'text-over-face', 'blown-out', 'too-dark', 'low-contrast', 'occluded', 'cropped', 'out-of-frame', 'camera-inside', 'too-small', 'facing-away'].includes(i.code));
+    const same = kept.find((k) => k.code === i.code && (i.text && k.text ? k.level === i.level : k.message.replace(/[\d.]+/g, '#') === i.message.replace(/[\d.]+/g, '#')) && ['text-contrast', 'text-overlap', 'text-over-product', 'text-orphan', 'text-too-small', 'text-under-ui', 'name-tag-contrast', 'device-back', 'screenshot-shape', 'label-cut', 'logo-contrast', 'product-out-of-frame', 'text-safe-area', 'text-over-face', 'blown-out', 'too-dark', 'low-contrast', 'occluded', 'cropped', 'out-of-frame', 'camera-inside', 'too-small', 'facing-away'].includes(i.code));
     if (same) { (same.also ??= []).push(i.text && i.text !== same.text ? `${i.text}${i.where ? `, ${i.where}` : ''}` : i.where ?? sec(i.time)); if (rank[i.level] < rank[same.level]) same.level = i.level; } else kept.push(i);
   }
   return kept.sort((a, b) => rank[a.level] - rank[b.level] || a.frame - b.frame);
 }
 const need = (t) => (t.tint > LIMITS.tint ? LIMITS.textTinted : t.box[3] - t.box[1] >= LIMITS.large ? LIMITS.textLarge : LIMITS.textRatio);
-/** Ürünün bilerek kadrajı doldurduğu ışık sahnesi türleri: yazı ürünün önündedir. */
-const MACRO = ['detail', 'splash', 'spray', 'text', 'quote', 'countdown', 'before-after', 'compare'];
+/** Yazının ürünün önünde ya da ürünsüz durduğu sahne türleri. Işık sahnesinin yakın çekimleri (detail, splash, spray) burada değildir: orada yazının altında bir perde vardır, örtülen ürün sayılmaz. */
+const LABELLED = ['hero', 'feature', 'stat', 'cta']; // ürünün bütünüyle göründüğü sahneler: etiketi okunur
+const MACRO = ['text', 'quote', 'countdown', 'before-after', 'compare'];
 /** Bir parçanın çevresinde yazının girmemesi gereken pay: değen yazı da üst üste binmiş gibi okunur. */
 const room = ([a, b, c, d], m) => [a, b - m, c, d + m];
 /** İki kutu gerçekten kesişiyor mu? v: kısa olanın yüksekliğinden kesişmesi gereken pay (alt alta satırların kuyrukları değebilir). */
@@ -212,7 +245,7 @@ const darkText = (e, what = 'picture') => (e.black > LIMITS.darkBlack ? `the ${w
 const cover = (a, b) => (Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]))) / Math.max(1e-9, (b[2] - b[0]) * (b[3] - b[1]));
 
 /** Açık bir render sayfasında (render.html?comp=…) denetimi çalıştırır. Döner: { id, frames, issues, errors, warnings }. */
-export async function lintPage(page, { every = 1, onProgress } = {}) {
+export async function lintPage(page, { every = null, onProgress } = {}) {
   const { T, subs } = await page.evaluate(() => window.__vithree.lintStart());
   const frames = plan(T, every), S = [];
   for (const f of frames) {
@@ -220,14 +253,14 @@ export async function lintPage(page, { every = 1, onProgress } = {}) {
     onProgress?.(S.length, frames.length);
   }
   const issues = judge(S, T, subs);
-  return { id: T.id, kind: T.kind, seconds: Math.round((T.frames / T.fps) * 100) / 100, sampled: frames.length, errors: issues.filter((i) => i.level === 'error').length, warnings: issues.filter((i) => i.level === 'warning').length, issues, samples: S };
+  return { id: T.id, kind: T.kind, seconds: Math.round((T.frames / T.fps) * 100) / 100, sampled: frames.length, ...(every == null && frameList(T, 1).length > frames.length && { spaced: Math.round((T.frames / T.fps / frames.length) * 10) / 10 }), errors: issues.filter((i) => i.level === 'error').length, warnings: issues.filter((i) => i.level === 'warning').length, issues, samples: S };
 }
 
 /** Bulguların okunur dökümü. */
 export function report(r) {
   const mark = { error: '✖', warning: '▲', note: '·' }, many = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
   const lines = r.issues.map((i) => `  ${mark[i.level]} ${i.where ? `${i.where} · ` : ''}${sec(i.time)} · frame ${i.frame}  [${i.code}]\n      ${i.message}${i.also ? ` (also ${i.also.slice(0, 4).join('; ')}${i.also.length > 4 ? `; +${i.also.length - 4}` : ''})` : ''}\n      → ${i.fix}`);
-  return `${r.id}: ${r.errors || r.warnings ? `${many(r.errors, 'error')}, ${many(r.warnings, 'warning')}` : 'no problems found'} (${r.sampled} frames looked at, ${r.seconds} s)${lines.length ? `\n${lines.join('\n')}` : ''}`;
+  return `${r.id}: ${r.errors || r.warnings ? `${many(r.errors, 'error')}, ${many(r.warnings, 'warning')}` : 'no problems found'} (${r.sampled} frames looked at, ${r.seconds} s${r.spaced ? `; a long film: about one frame every ${r.spaced} s, use --every 1 to look at more` : ''})${lines.length ? `\n${lines.join('\n')}` : ''}`;
 }
 
 /** `vithree still` için tek satırlık pozlama uyarısı; sorun yoksa null. */

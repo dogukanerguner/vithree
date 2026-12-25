@@ -2,6 +2,7 @@
 // boya ve ışık tepkisi gölgelendiriciye eklenir. Eklenen parçalar three.js'in `#include` satırlarını yerinde bırakır: worlds.js sis ve
 // dolgu ışığını aynı satırların üstüne yamar.
 import * as THREE from 'three';
+import { poseVert } from './person-pose.js';
 
 const NOISE = /* glsl */ `
   float pH(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
@@ -12,12 +13,16 @@ const NOISE = /* glsl */ `
 
 /**
  * Standart malzemeye parça ekler. h: { key, uniforms, vPars, vMain, pars, color, normal, rough, direct, ao, end }.
+ * pose: { kind, uniforms } — köşeler gölgelendiricide yerleşir (person-pose.js).
  * direct: ışık başına kod (N, V, L.direction, L.color, ndl, m, r değişkenleriyle); verilmezse three.js'in kendi tepkisi kullanılır.
  */
 function hook(mat, h) {
+  const P = h.pose && poseVert(h.pose.kind); if (P) mat.userData.posed = true;
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, h.uniforms);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${h.vPars ?? ''}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${h.vMain ?? ''}`);
+    Object.assign(sh.uniforms, h.uniforms, h.pose?.uniforms);
+    let pars = h.vPars ?? ''; for (const d of P?.own ?? []) pars = pars.replace(d, ''); // ortak nitelikler poseVert'te tanımlıdır
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${P?.pars ?? ''}\n${pars}`).replace('#include <begin_vertex>', `${P ? 'vec3 transformed = pPos;' : '#include <begin_vertex>'}\n${h.vMain ?? ''}\n${P?.tail ?? ''}`);
+    if (P) sh.vertexShader = sh.vertexShader.replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${P.run}\n${P.normal}`);
     let f = sh.fragmentShader.replace('#include <common>', `#include <common>\n${NOISE}\n${h.pars ?? ''}`)
       .replace('#include <map_fragment>', `#include <map_fragment>\n${h.color ?? ''}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${h.rough ?? ''}`)
@@ -30,7 +35,7 @@ function hook(mat, h) {
       #define RE_Direct pDirect`);
     sh.fragmentShader = f;
   };
-  mat.customProgramCacheKey = () => `person-${h.key}`;
+  mat.customProgramCacheKey = () => `person-${h.key}${P ? `-${h.pose.kind}` : ''}`;
   return mat;
 }
 const col = (c) => new THREE.Color(c);
@@ -44,18 +49,26 @@ const SKIN_LIGHT = /* glsl */ `
   r.directDiffuse += L.color * m.diffuseContribution * 0.09 * pow(1.0 - saturate(dot(N, V)), 3.0) * saturate(ndl + 0.45);`;
 
 // Koyu ten gölgede kaybolmasın: dolaylı ışıktan payı artar (fotoğrafta koyu tene verilen dolgu ışığı gibi), en karanlıkta da biçim seçilir.
-const SKIN_FILL = 'outgoingLight += reflectedLight.indirectDiffuse * 1.1 * (1.0 - smoothstep(0.03, 0.30, dot(uSkin, vec3(0.299, 0.587, 0.114)))) + diffuseColor.rgb * 0.02;'
-  + ' { float mL = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)); if (mL > 0.62) outgoingLight *= (0.62 + 0.26 * (1.0 - exp((0.62 - mL) / 0.7))) / mL; outgoingLight = max(vec3(0.0), mix(vec3(dot(outgoingLight, vec3(0.299, 0.587, 0.114))), outgoingLight, 1.0 + 0.55 * smoothstep(0.5, 1.8, mL))); }'; // alçak güneşte açık ten beyaza yanmasın: parlaklık yumuşakça sınırlanır, renk oranı korunur
+const SKIN_FILL = '{ float dk = 1.0 - smoothstep(0.03, 0.26, dot(uSkin, vec3(0.299, 0.587, 0.114))), sh = dk * (1.0 - smoothstep(0.03, 0.14, dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722)))); outgoingLight += reflectedLight.indirectDiffuse * (1.1 * dk + 1.2 * sh) + diffuseColor.rgb * (0.02 + 0.06 * sh) + reflectedLight.indirectSpecular * 0.5 * sh; }'
+  + ' { float mL = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)); if (mL > 0.58) outgoingLight *= (0.58 + 0.27 * (1.0 - exp((0.58 - mL) / 0.75))) / mL; outgoingLight = max(vec3(0.0), mix(vec3(dot(outgoingLight, vec3(0.299, 0.587, 0.114))), outgoingLight, 1.0 + 0.55 * smoothstep(0.5, 1.8, mL))); }'; // alçak güneşte açık ten beyaza yanmasın: parlaklık yumuşakça sınırlanır, renk oranı korunur
 export const LID_N = 2.4, LID_P = 0.62;
 /** Göz kapağı eğrisi (JS ve GLSL aynı): X ∈ [−1, 1] (−: buruna yakın köşe), h: açıklık, sk: tepe kayması, cant: köşe eğimi. */
 export const lidCurve = (X, h, sk, cant) => { const q = Math.min(1, Math.abs(X + sk * (1 - X * X))); return cant * X + h * Math.pow(Math.max(0, 1 - Math.pow(q, LID_N)), LID_P); };
 const LID = /* glsl */ `float lidCurve(float X, float h, float sk, float cant) { float q = min(1.0, abs(X + sk * (1.0 - X * X))); return cant * X + h * pow(max(0.0, 1.0 - pow(q, ${LID_N.toFixed(3)})), ${LID_P.toFixed(3)}); }`;
 
+/**
+ * Ten rengi → malzemenin yansıtması. Çok açık ten güneşte kireç gibi, çok koyu ten gölgede simsiyah görünmesin: iki uç içeri çekilir,
+ * açık tende renk doygunluğu artar (gerçek tende en açık yansıtma da 0,6'yı geçmez). Orta tonlar değişmez.
+ */
+export function skinTone(c) {
+  const k = new THREE.Color(c), L = 0.2126 * k.r + 0.7152 * k.g + 0.0722 * k.b, hi = Math.max(0, L - 0.52); if (L < 1e-4) return k;
+  const T = L < 0.09 ? 0.09 * (L / 0.09) ** 0.8 : Math.min(L, 0.52) + hi * 0.22, e = 1 + 0.75 * Math.min(1, hi / 0.24); return k.setRGB(...[k.r, k.g, k.b].map((v) => Math.min(1, T * (v / L) ** e)));
+}
 /** Yüz ve boyun teni. U: yüzün ortak sayıları (head.js doldurur). */
-export function skinHeadMaterial(U) {
+export function skinHeadMaterial(U, pose = null) {
   return hook(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.56, metalness: 0, envMapIntensity: 0.7, alphaToCoverage: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }), {
-    key: 'head', uniforms: U, end: SKIN_FILL,
-    vPars: 'attribute vec3 aRest; attribute vec2 aIn; varying vec3 vR, vH; varying vec2 vIn;', vMain: 'vR = aRest; vH = position; vIn = aIn;',
+    key: 'head', pose, uniforms: U, end: SKIN_FILL,
+    vPars: 'attribute vec3 aRest; attribute vec2 aIn; varying vec3 vR, vH; varying vec2 vIn;', vMain: 'vR = aRest; vH = transformed; vIn = aIn;',
     pars: /* glsl */ `varying vec3 vR, vH; varying vec2 vIn;
       uniform vec3 uSkin, uLip, uBrowC, uHairC, uEyeC; uniform vec4 uLid[2], uFace, uMouthP, uBrow, uBrow2, uMarks; uniform float uHairline[8], uScalp, uHH, uLashK, uMakeup, uStubble; uniform vec3 uCheek;
       ${LID}
@@ -125,9 +138,9 @@ export function skinHeadMaterial(U) {
   });
 }
 /** Gövde, kol ve kulak teni (boyasız). uSkin ortak; knuckle: parmak boğumları ve uçları daha sıcak. */
-export function skinBodyMaterial(U) {
+export function skinBodyMaterial(U, pose = null) {
   return hook(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.6, metalness: 0, envMapIntensity: 0.65 }), {
-    key: 'skin', uniforms: { uSkin: U.uSkin, uHH: U.uHH }, end: SKIN_FILL,
+    key: 'skin', pose, uniforms: { uSkin: U.uSkin, uHH: U.uHH }, end: SKIN_FILL,
     vPars: 'attribute vec3 aRest; attribute vec2 aIn; varying vec3 vR; varying vec2 vIn;', vMain: 'vR = aRest; vIn = aIn;',
     pars: 'varying vec3 vR; varying vec2 vIn; uniform vec3 uSkin; uniform float uHH;',
     color: 'vec3 C = uSkin * (1.0 + 0.09 * (pF(vR * 30.0) - 0.5)); C = mix(C, C * vec3(1.08, 0.7, 0.64), clamp(vIn.x, 0.0, 1.0) * 0.6); if (vIn.x > 1.0) C = mix(C, uSkin * vec3(1.12, 0.86, 0.84), clamp(vIn.x - 1.0, 0.0, 1.0)); diffuseColor.rgb = C;',
@@ -174,19 +187,19 @@ export function glintMaterial(U) {
 }
 
 /** Diş, dil ve ağız içi. */
-export const teethMaterial = () => hook(new THREE.MeshStandardMaterial({ color: '#ded5c6', roughness: 0.32, envMapIntensity: 0.4, side: THREE.DoubleSide }), {
+export const teethMaterial = () => hook(new THREE.MeshStandardMaterial({ color: '#cfc5b5', roughness: 0.36, envMapIntensity: 0.4, side: THREE.DoubleSide }), {
   key: 'teeth', vPars: 'attribute vec2 aT; varying vec2 vT;', vMain: 'vT = aT;', pars: 'varying vec2 vT;',
-  color: 'float gp = abs(fract(vT.x) - 0.5) * 2.0; diffuseColor.rgb *= mix(1.0, 0.62, smoothstep(0.86, 1.0, gp)) * vT.y;',
+  color: 'float gp = abs(fract(vT.x) - 0.5) * 2.0; diffuseColor.rgb *= mix(1.0, 0.84, smoothstep(0.80, 1.0, gp)) * vT.y;',
   direct: 'r.directDiffuse += L.color * 0.30 * (0.5 + 0.5 * saturate(ndl)) * BRDF_Lambert(m.diffuseContribution);', // dudağın gölgesi: güneş dişe tam vurmaz
 });
-export const tongueMaterial = () => hook(new THREE.MeshStandardMaterial({ color: '#b04a4c', roughness: 0.42, envMapIntensity: 0.3 }), { key: 'tongue', direct: 'r.directDiffuse += L.color * 0.30 * (0.5 + 0.5 * saturate(ndl)) * BRDF_Lambert(m.diffuseContribution);' });
-export const cavityMaterial = () => hook(new THREE.MeshStandardMaterial({ color: '#2a0709', roughness: 0.8, envMapIntensity: 0.05, side: THREE.BackSide }), { key: 'cavity', direct: 'r.directDiffuse += L.color * 0.12 * BRDF_Lambert(m.diffuseContribution);' });
+export const tongueMaterial = () => hook(new THREE.MeshStandardMaterial({ color: '#b8565a', roughness: 0.5, envMapIntensity: 0.3 }), { key: 'tongue', direct: 'r.directDiffuse += L.color * 0.30 * (0.5 + 0.5 * saturate(ndl)) * BRDF_Lambert(m.diffuseContribution);' });
+export const cavityMaterial = (pose = null) => hook(new THREE.MeshStandardMaterial({ color: '#4a1114', roughness: 0.8, envMapIntensity: 0.05, side: THREE.BackSide }), { key: 'cavity', pose, direct: 'r.directDiffuse += L.color * 0.12 * BRDF_Lambert(m.diffuseContribution);' });
 
 /** Saç ve kirpik: tel boyunca yön (aTan) ile iki kademeli parlama; renk telden tele değişir. */
-export function hairMaterial(color, { tip = null, gloss = 1, key = 'hair', side = THREE.FrontSide } = {}) {
+export function hairMaterial(color, { tip = null, gloss = 1, key = 'hair', side = THREE.FrontSide, pose = null } = {}) {
   const c = col(color), t = col(tip ?? color); if (!tip) t.lerp(col('#c79a62'), 0.12).multiplyScalar(1.22);
   return hook(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.62, metalness: 0, envMapIntensity: 0.32, side }), {
-    key, uniforms: { uC: { value: c }, uT: { value: t }, uGl: { value: gloss } },
+    key, pose, uniforms: { uC: { value: c }, uT: { value: t }, uGl: { value: gloss } },
     vPars: 'attribute vec3 aTan; attribute vec4 aS; varying vec3 vTan; varying vec4 vS;', vMain: 'vTan = normalize(normalMatrix * aTan); vS = aS;',
     pars: 'varying vec3 vTan; varying vec4 vS; uniform vec3 uC, uT; uniform float uGl; vec3 gTan; float gSt;',
     color: /* glsl */ `gTan = normalize(vTan); float fine = pN(vec3(vS.x * 17.0 + vS.z * 71.0, vS.y * 2.2, vS.z * 13.0)), mid = pN(vec3(vS.x * 5.0 + vS.z * 31.0, vS.y * 1.3, 4.0)); gSt = 0.6 * fine + 0.4 * mid;
@@ -205,17 +218,17 @@ export const FABRICS = ['cotton', 'knit', 'denim', 'wool', 'puffer', 'leather', 
  * Kumaş. fabric: dokusu; color, color2 (ribana, düğme, şerit), pattern: createPattern().use() dokusu.
  * Köşe verisi aC: [çevre, boy, kıvrım payı, ek parça (0 kumaş, 1 ribana/ikinci renk)] (kişi biriminde), aAO.
  */
-export function clothMaterial({ color, color2 = null, fabric = 'cotton', pattern = null, patScale = [1, 1], stripes = 0, unit = 1, side = THREE.FrontSide }) {
+export function clothMaterial({ color, color2 = null, fabric = 'cotton', pattern = null, patScale = [1, 1], stripes = 0, unit = 1, side = THREE.FrontSide, pose = null }) {
   const F = FABRICS.indexOf(fabric), rough = [0.9, 0.95, 0.88, 0.96, 0.6, 0.5, 0.98][F] ?? 0.9;
   return hook(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: rough, metalness: 0, envMapIntensity: F === 5 || F === 4 ? 0.7 : 0.6, side }), {
-    key: `cloth-${F}-${pattern ? 1 : 0}`,
+    key: `cloth-${F}-${pattern ? 1 : 0}`, pose,
     uniforms: { uC: { value: col(color) }, uC2: { value: col(color2 ?? color) }, uU: { value: unit }, uStr: { value: stripes }, ...(pattern && { uPat: { value: pattern }, uPS: { value: new THREE.Vector2(...patScale) } }) },
     vPars: 'attribute vec4 aC; attribute float aAO; attribute vec3 aRest; varying vec4 vC; varying float vAO; varying vec3 vR;', vMain: 'vC = aC; vAO = aAO; vR = aRest;',
     pars: /* glsl */ `varying vec4 vC; varying float vAO; varying vec3 vR; uniform vec3 uC, uC2; uniform float uU, uStr; ${pattern ? 'uniform sampler2D uPat; uniform vec2 uPS;' : ''} float gH, gFold;
       float knit(vec2 p) { float cx = abs(fract(p.x) - 0.5), y = p.y + cx * 1.1, s = sin(3.14159 * fract(y)); return s * (1.0 - pow(abs(cx - 0.25) * 4.0, 2.0)); }`,
     color: /* glsl */ `
       vec2 q = vC.xy / uU; vec2 fw = fwidth(q); float px = max(fw.x < 0.05 ? fw.x : 0.0, fw.y), rib = clamp(vC.w, 0.0, 1.0); gH = 0.0;
-      vec3 C = mix(uC, uC2, smoothstep(0.4, 0.6, rib));
+      vec3 C = mix(uC, uC2, smoothstep(-0.7, 0.7, (rib - 0.5) / max(fwidth(rib), 0.004)));
       ${pattern ? 'if (rib < 0.5) C *= textureGrad(uPat, q * uPS, vec2(px, 0.0) * uPS.x, vec2(0.0, px) * uPS.y).rgb;' : ''}
       if (uStr > 0.0 && rib < 0.5) C = mix(C, uC2, smoothstep(0.25, 0.25 + px * uStr * 1.5 + 0.01, abs(fract(q.y * uStr) - 0.5)));
       float tex = 0.0; vec2 s;
@@ -224,7 +237,7 @@ export function clothMaterial({ color, color2 = null, fabric = 'cotton', pattern
     's = q * vec2(46.0, 62.0); float fk = clamp(1.18 - px * 130.0, 0.12, 1.0), k = knit(s); if (rib > 0.5) k = mix(k, sin(q.x * 46.0 * 6.283) * 0.5 + 0.5, 0.8); tex = k; gH = 0.0055 * k * fk; C *= mix(1.0, 0.62 + 0.52 * k, fk);',
     's = q * 210.0; float tw = sin((s.x + s.y) * 3.1416); tex = tw * clamp(1.0 - px * 230.0, 0.0, 1.0); gH = 0.0004 * tex; C *= (0.93 + 0.08 * tex) * (0.86 + 0.28 * pF(vR / uU * 26.0)); C = mix(C, C * 1.25 + 0.02, 0.35 * smoothstep(0.4, 0.75, pF(vR / uU * 9.0)));',
     'float f = pF(vR / uU * vec3(150.0, 150.0, 150.0)); float fk = clamp(1.0 - px * 90.0, 0.0, 1.0); gH = 0.0022 * f * fk; C *= mix(1.0, 0.72 + 0.56 * f, fk); C *= 0.92 + 0.16 * pF(vR / uU * 24.0);',
-    'float row = rib > 0.5 ? 0.0 : pow(abs(sin(3.14159 * q.y * 15.0)), 0.42); gH = 0.017 * row + 0.0035 * row * pF(vec3(q * vec2(30.0, 60.0), 1.0)); C *= mix(0.7, 1.0, row);',
+    'float row = pow(max(abs(sin(3.14159 * q.y * 9.0909)), min(1.0, px * 12.0)), 0.42); gH = 0.017 * row + 0.0035 * row * pF(vec3(q * vec2(30.0, 60.0), 1.0)); C *= mix(0.7, 1.0, row);',
     'float f = pF(vR / uU * 90.0); gH = 0.0012 * f * clamp(1.0 - px * 60.0, 0.0, 1.0); C *= 0.85 + 0.3 * f;',
     'float f = pF(vR / uU * 62.0); gH = 0.010 * f * clamp(1.2 - px * 40.0, 0.0, 1.0); C *= 0.62 + 0.62 * f;',
   ][F]}
@@ -242,3 +255,9 @@ export function clothMaterial({ color, color2 = null, fabric = 'cotton', pattern
 }
 /** Düz parça (gözlük çerçevesi, düğme, taban). */
 export const plainMaterial = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0, envMapIntensity: 0.7, ...o });
+/** Düz parça, gövdeye giydirilmiş (düğme, fermuar). */
+export function plainPosed(color, o, pose) {
+  const m = plainMaterial(color, o), P = poseVert(pose.kind); m.userData.posed = true;
+  m.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, pose.uniforms); sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${P.pars}`).replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${P.run}\n${P.normal}`).replace('#include <begin_vertex>', 'vec3 transformed = pPos;'); };
+  m.customProgramCacheKey = () => `person-plain-${pose.kind}`; return m;
+}

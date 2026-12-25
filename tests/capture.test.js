@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { brandColors, brandOf, capture, fillTemplate, newFrom, parseCapture } from '../cli/capture.js';
+import { brandColors, brandName, brandOf, capture, fillTemplate, newFrom, parseCapture } from '../cli/capture.js';
 import { serveSite } from './fixtures/site-server.mjs';
 
 // WebP ölçüsü (VP8 kayıplı biçim).
@@ -58,6 +58,28 @@ test('sayfa az şey söylüyorsa: tekrar yerine marka adıyla kısa çağrı', (
   for (const t of ['website-launch', 'saas-demo', 'app-launch']) { const s = fillTemplate(t, cap(), brand); assert.deepEqual([s.headline, 'tagline' in s, s.cta.title, s.cta.button], ['Sound that fits.', false, 'Try Humm today', 'Try it now'], t); }
   const s = fillTemplate('website-launch', cap({ sections: [{ title: 'Sound that fits.', body: 'Three sizes. Three sizes.', visual: true, region: [0, 0, 1, 0.2] }] }), brand);
   assert.deepEqual(s.features, [{ title: 'Three sizes.', zoom: [0, 0, 1, 0.2] }]);
+});
+
+test('çerez bandı: söylenir, kendiliğinden basılmaz; düğmesi sahne olmaz; --hide resimden çıkarır', async () => {
+  const url = `${site.url}/cookies.html`, run = async (o) => { const logs = []; const cap = await capture(url, { project, out: 'films/assets/cookies', scroll: true, log: (l) => logs.push(l), ...o }); return { cap, said: logs.join('\n') }; };
+  assert.match((await run({})).said, /cookie or consent banner covers \d+% .*--hide "#cookies"/);
+  const click = await run({ steps: [{ click: 'text=Only necessary' }, { click: 'text=Start free' }] });
+  assert.ok(!/banner/.test(click.said));
+  assert.deepEqual(click.cap.steps.map((s) => s.label), ['Start free']);
+  assert.equal(click.cap.info.headline, 'Billed yearly', 'uzun sayfa tıklamalardan sonra çekilir');
+  const hid = await run({ hide: ['#cookies', '.nothing'] });
+  assert.ok(!/banner/.test(hid.said)); assert.match(hid.said, /--hide "\.nothing": nothing/);
+  await assert.rejects(run({ hide: ['#('] }), /not a CSS selector/);
+});
+
+test('new --from: ad başlıkların ortak parçasından ya da logodan, düğme menüden değil, renkler sayfanın markasından', async () => {
+  const { spec } = await newFrom('rota', 'website-launch', ['rota', '--from', `${site.url}/cookies.html`, '--hide', '#cookies'], { project, repo: false });
+  assert.deepEqual([spec.brand.name, spec.brand.handle, spec.cta.button, spec.cta.title], ['Harrowgate', 'harrowgate.example', 'Start free', 'Take Sunday back']);
+  assert.ok(!JSON.stringify(spec).includes('…'));
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(spec.brand.colors.bg[0].slice(i, i + 2), 16)); assert.ok(r < g && r < b, `fon turkuaz: ${spec.brand.colors.bg}`);
+  assert.equal(brandName({ titles: ['Dashboard — Tidewick', 'Tidewick — rotas for cafés'], root: false }), 'Tidewick');
+  assert.equal(brandName({ titles: ['Dashboard | Tidewick'], root: false }), 'Tidewick');
+  assert.equal(brandName({ titles: ['Tidewick – rotas'], root: true }), 'Tidewick');
 });
 
 test('hatalar: dosya adresi, cevapsız sunucu, klasör dışı çıktı, olmayan öge, uygun olmayan şablon', async () => {

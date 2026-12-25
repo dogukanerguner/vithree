@@ -2,7 +2,7 @@
 // pencereler ve tabelalar gölgelendiricide, ıslak asfaltta uzayan yansımalar, pus içinde ışık konileri, yağmur ve şimşek.
 // Hiçbir dış dosya yok; her şey kare numarasından türetilir. Şehrin parçaları vithree/kit içindeki city.js'tedir.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import interBlack from '@fontsource/inter/files/inter-latin-900-normal.woff?url';
 import interBold from '@fontsource/inter/files/inter-latin-700-normal.woff?url';
 import { defineComposition, Stage, loadFont, createOverlay, textPlane, smoothstep, clamp, mulberry32 } from 'vithree';
@@ -75,14 +75,37 @@ export default defineComposition({
       const street = main ? 0 : Math.round((alongZ ? X0 + hash(i, 5) * (X1 - X0) : Z0 + hash(i, 5) * (Z1 - Z0)));
       return { alongZ, off: street * CELL + lane * dir, dir, speed: 9 + 9 * hash(i, 6), phase: hash(i, 7) };
     });
+    // Aynı şeritteki araçlar aynı hızda, sırayla gider: hiçbiri ötekinin içinden geçmez.
+    const lanes = new Map(); cars.forEach((c) => { const k = `${c.alongZ}/${c.off}`; if (!lanes.has(k)) lanes.set(k, []); lanes.get(k).push(c); });
+    for (const q of lanes.values()) { q.sort((a, b) => a.phase - b.phase); const p0 = q[0].phase, v = q[0].speed; q.forEach((c, i) => { c.speed = v; c.phase = p0 + (i + 0.45 * c.phase) / q.length; }); }
     const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
     const tint = (g, c) => { const n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set(c, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
-    const cabin = new THREE.BoxGeometry(1.56, 0.5, 2.4);                                   // camlar: yukarı doğru daralan kabin
-    { const p = cabin.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) > 0) p.setXYZ(i, p.getX(i) * 0.86, p.getY(i), p.getZ(i) * 0.62); cabin.translate(0, 0.39, -0.25); cabin.computeVertexNormals(); }
-    const wheel = (x, z) => new THREE.CylinderGeometry(0.34, 0.34, 0.24, 12).rotateZ(Math.PI / 2).translate(x, -0.31, z);
-    const carGeo = mergeGeometries([tint(box(1.78, 0.5, 4.3, 0, -0.1, 0), [1, 1, 1]), tint(cabin, [0.1, 0.11, 0.14]), tint(box(1.3, 0.04, 1.44, 0, 0.65, -0.25), [1, 1, 1]),
-      ...[[-0.8, 1.35], [0.8, 1.35], [-0.8, -1.35], [0.8, -1.35]].map(([x, z]) => tint(wheel(x, z), [0.03, 0.03, 0.03]))]);
-    const bodyMesh = new THREE.InstancedMesh(carGeo, new THREE.MeshStandardMaterial({ roughness: 0.25, metalness: 0.7, vertexColors: true }), CARS);
+    // Gövde kesit kesit örülür: her durakta [z, alt, üst, yarı en]; kesit yuvarlatılmış bir kutudur. pinch: üst kenar içeri yatar.
+    const loft = (st, pinch, c) => {
+      const ring = [[-1, 0.12], [-1, 0.62], [-0.965, 0.84], [-0.86, 0.97], [-0.5, 1], [0.5, 1], [0.86, 0.97], [0.965, 0.84], [1, 0.62], [1, 0.12], [0.9, 0], [-0.9, 0]], M = ring.length, pos = [], idx = [];
+      st.forEach(([z, lo, hi, w]) => ring.forEach(([u, v]) => pos.push(u * w * (1 - pinch * v), lo + (hi - lo) * v, z)));
+      for (let i = 0; i < st.length - 1; i++) for (let k = 0; k < M; k++) { const p = i * M + k, q = i * M + (k + 1) % M; idx.push(p, p + M, q, q, p + M, q + M); }
+      for (const e of [0, st.length - 1]) for (let k = 1; k < M - 1; k++) idx.push(e * M, e * M + (e ? k + 1 : k), e * M + (e ? k : k + 1));
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2)); g.setIndex(idx); g.computeVertexNormals(); return tint(g, c);
+    };
+    const hull = loft([[-2.17, -0.28, 0.1, 0.74], [-2.08, -0.36, 0.2, 0.84], [-1.5, -0.4, 0.23, 0.9], [-0.6, -0.42, 0.2, 0.91], [0.7, -0.42, 0.19, 0.91], [1.45, -0.4, 0.14, 0.9], [1.95, -0.38, 0.05, 0.85], [2.15, -0.3, -0.04, 0.75]], 0.05, [1, 1, 1]);
+    const glass = loft([[-1.75, 0.17, 0.2, 0.72], [-1.05, 0.17, 0.6, 0.76], [-0.3, 0.17, 0.66, 0.78], [0.25, 0.17, 0.62, 0.78], [1.05, 0.13, 0.17, 0.72]], 0.17, [0.05, 0.055, 0.07]);
+    const roof = loft([[-1.1, 0.58, 0.625, 0.6], [-0.3, 0.63, 0.69, 0.63], [0.3, 0.58, 0.645, 0.62]], 0.03, [1, 1, 1]);
+    const pillar = (x, z0, y0, z1, y1) => { const g = new THREE.BoxGeometry(0.05, Math.hypot(z1 - z0, y1 - y0), 0.07); g.rotateX(Math.atan2(z1 - z0, y1 - y0)); g.applyMatrix4(new THREE.Matrix4().makeShear(-Math.sign(x) * 0.16, 0, 0, 0, 0, 0)); return tint(g.translate(x, (y0 + y1) / 2, (z0 + z1) / 2), [0.7, 0.7, 0.7]); };
+    const wheels = [[-0.83, 1.32], [0.83, 1.32], [-0.83, -1.32], [0.83, -1.32]].flatMap(([x, z]) => [
+      tint(new THREE.CylinderGeometry(0.41, 0.41, 0.12, 16).rotateZ(Math.PI / 2).translate(x * 1.03, -0.27, z), [0.012, 0.012, 0.012]),   // davlumbazın karanlığı
+      tint(new THREE.CylinderGeometry(0.33, 0.33, 0.24, 16).rotateZ(Math.PI / 2).translate(x, -0.32, z), [0.03, 0.03, 0.03]), tint(new THREE.CylinderGeometry(0.2, 0.2, 0.26, 7).rotateZ(Math.PI / 2).translate(x, -0.32, z), [0.75, 0.75, 0.78])]);
+    const carGeo = mergeGeometries([hull, glass, roof, ...[-1, 1].flatMap((s) => [pillar(s * 0.65, 0.98, 0.17, 0.27, 0.63), pillar(s * 0.63, -1.7, 0.2, -1.05, 0.6), pillar(s * 0.705, -0.35, 0.17, -0.35, 0.65), tint(box(0.16, 0.1, 0.1, s * 0.95, 0.27, 0.62), [0.8, 0.8, 0.8])]),
+      tint(box(1.05, 0.13, 0.06, 0, -0.17, 2.13), [0.05, 0.05, 0.05]), tint(box(1.5, 0.12, 0.1, 0, -0.32, 2.08), [0.06, 0.06, 0.06]), tint(box(0.46, 0.11, 0.03, 0, -0.1, -2.18), [2.2, 2.2, 2.1]), tint(box(1.5, 0.14, 0.1, 0, -0.3, -2.1), [0.06, 0.06, 0.06]), ...wheels].map((g) => (g.index ? g : mergeVertices(g))));
+    // Boya ve cam geceyi yansıtır: ufkun sokak ışığı, tepeden kayan lamba şeridi, sıyıran açıda parlayan kenar.
+    const carMat = new THREE.MeshStandardMaterial({ roughness: 0.25, metalness: 0.7, vertexColors: true });
+    carMat.onBeforeCompile = (sh) => {
+      sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        { vec3 cv = normalize(vViewPosition), cn = normalize(vNormal), cr = inverseTransformDirection(reflect(-cv, cn), viewMatrix); float fr = 0.06 + 0.94 * pow(1.0 - max(dot(cv, cn), 0.0), 4.0), shine = smoothstep(0.02, 0.06, max(vColor.r, vColor.b));
+          vec3 ce = mix(vec3(0.30, 0.17, 0.15), vec3(0.02, 0.02, 0.05), smoothstep(-0.05, 0.45, cr.y)) * smoothstep(-0.5, 0.0, cr.y) + vec3(1.0, 0.62, 0.32) * 1.3 * exp(-pow((cr.y - 0.62) / 0.07, 2.0)) + vec3(0.75, 0.55, 0.9) * 0.4 * exp(-pow((cr.y - 0.14) / 0.05, 2.0)) * step(0.35, abs(cr.x));
+          totalEmissiveRadiance += ce * (fr * 0.9 + 0.09 * smoothstep(0.0, 0.4, vColor.r)) * shine; }`);
+    };
+    const bodyMesh = new THREE.InstancedMesh(carGeo, carMat, CARS);
     const headMesh = new THREE.InstancedMesh(mergeGeometries([box(0.34, 0.11, 0.06, -0.6, 0, 0), box(0.34, 0.11, 0.06, 0.6, 0, 0)]), new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 8.2, 6.6) }), CARS);
     const tailMesh = new THREE.InstancedMesh(mergeGeometries([box(0.42, 0.1, 0.06, -0.6, 0, 0), box(0.42, 0.1, 0.06, 0.6, 0, 0), box(1.5, 0.03, 0.06, 0, 0, 0)]), new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 0.2, 0.1) }), CARS);
     const paint = ['#0b0c11', '#15171d', '#2a2d35', '#3a0d10', '#0c1a33', '#4a4d55', '#101510', '#55501a'];
@@ -147,8 +170,9 @@ export default defineComposition({
     const Z_LOW = -478, lowZ = (k) => Z_LOW - 1.5 * k;
     const hidden = new Set();
     cars.forEach((c, i) => {
-      if (!c.alongZ || c.off !== -1.5) return;
-      for (let k = 0; k <= CUT_OUT - CUT_IN; k += 0.1) { const rel = mod(c.phase * LZ + c.dir * c.speed * (CUT_IN + k), LZ) + Z0 * CELL - lowZ(k); if (rel > -9 && rel < 14) { hidden.add(i); break; } }
+      if (!c.alongZ || Math.abs(c.off) !== 1.5) return;
+      const near = c.off < 0 ? [-9, 14] : [-3.4, 3.4];                                  // karşıdan gelen, ancak kameranın dibinden geçecekse gizlenir
+      for (let k = 0; k <= CUT_OUT - CUT_IN; k += 0.1) { const rel = mod(c.phase * LZ + c.dir * c.speed * (CUT_IN + k), LZ) + Z0 * CELL - lowZ(k); if (rel > near[0] && rel < near[1]) { hidden.add(i); break; } }
     });
     stage.add({ scene, camera: low, update({ globalFrame: f }) {
       const t = f / FPS, k = t - CUT_IN;                                          // asfaltın hemen üstünde, şeritlerin arasında yavaş bir kaydırma
