@@ -79,7 +79,7 @@ add `auto` on top of them without looking.
 ```js
 cast: {
   pip: {
-    kind: 'critter',            // 'robot' | 'critter' | 'blob' | 'kid' | 'bird' | 'creature' | 'dog' | 'cat' | 'animal' | 'model'
+    kind: 'critter',            // 'robot' | 'critter' | 'blob' | 'kid' | 'bird' | 'creature' | 'person' | 'dog' | 'cat' | 'animal' | 'model' | 'cutout'
     color: '#ff9ec2',           // body
     accent: '#ff6b8a',          // feet, details
     ears: 'bunny',              // 'bunny' | 'bear' | 'cat' | 'round' | 'floppy' | 'horns' | 'bolts' | 'human' | 'none'
@@ -100,9 +100,9 @@ A `kid` wears `color` as a shirt, `limbColor` as trousers and `accent` as shoes,
 (`'short'`, `'bob'`, `'long'`, `'spiky'`, `'bun'`, `'pigtails'`, `'none'`) and `hairColor`. A `bird` has wings for arms
 and a beak that opens when it speaks. `films/new-friend.json` uses both.
 
-The kinds: `robot` (the default), `critter`, `blob`, `kid`, `bird`, `creature` (a character invented from its `seed`),
+The kinds: `robot` (the default), `critter`, `blob`, `kid`, `bird`, `creature` (a character invented from its `seed`), `person` (a stylised-realistic human, [People](#people)),
 the four-legged `dog`, `cat` and `animal` ([Animals](#animals)), and `model` for a rigged glTF
-([Rigged characters](#rigged-characters)). Props are cast members too: `ball`, `gift`, `balloon`, `umbrella`, `sign`,
+([Rigged characters](#rigged-characters)), and `cutout` for a flat picture ([Cut-out figures](#cut-out-figures)). Props are cast members too: `ball`, `gift`, `balloon`, `umbrella`, `sign`,
 and the food `apple`, `carrot`, `bone`, `fish`, `cake`, `cup` ([Props](#props)). An unknown kind is an error that lists these.
 
 **Accessories** tell characters of one kind apart: `"accessories": ["glasses", "scarf"]`. Two-legged kinds take `glasses`,
@@ -114,6 +114,40 @@ and the food `apple`, `carrot`, `bone`, `fish`, `cake`, `cup` ([Props](#props)).
 A `seed` on a cast member generates another individual of its kind: proportions, face, ears, tail, hair and
 accessories. To choose them yourself there are also `tail`, `nose`, `topper`, `body`, `belly`, `accessories`, `headColor`,
 `eye` and `pattern`; the values are listed in [patterns.md → Characters from a seed](patterns.md#characters-from-a-seed) and in the schema.
+
+### People
+
+`person` is a human made entirely from code: a skinned body, hands with fingers, a modelled face with lids, lips and teeth, hair in
+strands and woven cloth. Stylised like a modern animated feature, not photoreal. It fits the realistic worlds and works in every set.
+
+```json
+"cast": {
+  "ela":  { "kind": "person", "age": "child", "skin": "#e8b596", "hair": { "style": "braids", "color": "#6b452a" },
+            "face": { "eyes": "#4f6a3c", "freckles": true }, "coat": { "style": "coat", "color": "#b03a30" },
+            "bottom": "leggings", "shoes": "boots", "hat": "beanie", "accessories": ["scarf"], "gloves": "#d9a441" },
+  "omar": { "kind": "person", "seed": "omar", "sex": "male" }
+}
+```
+
+<p align="center"><img src="media/people.jpg" width="100%" alt="Eight people generated from seeds: children, a teenager, adults and elders" /></p>
+
+- A `seed` invents a whole person (age, build, face, skin, hair, clothes), the same one every time. Fields you write win. Without a
+  seed you get a plain adult; `age` and `sex` still choose the proportions.
+- `age`: `child`, `teen`, `adult`, `elder`. `sex`: `female`, `male`. `build`: `slim`, `average`, `sturdy`, `heavy`.
+  `height` in scene units (an adult is about 2.2, a child 1.5). `skin` is any colour.
+- `hair`: a style, or `{ style, color, length, bangs, side, tips, tie }`. Styles: `bald`, `buzz`, `short`, `crop`, `spiky`, `bob`, `long`,
+  `wavy`, `ponytail`, `bun`, `braids`, `braid`, `curly`, `afro`. Long hair, tails and braids swing with the movement.
+- `face`: `eyes` (colour), `nose` (`normal`, `small`, `big`, `long`), `lips` (`normal`, `thin`, `full` or a colour), `brows` (`normal`, `thin`,
+  `thick`, `none`), `browColor`, `freckles`, `beard` (stubble), `wrinkles`, `lashes`, `makeup`; the last five go from 0 to 1.
+- Clothes: `top` (`tshirt`, `shirt`, `sweater`, `turtleneck`, `hoodie`), `bottom` (`trousers`, `jeans`, `shorts`, `leggings`, `skirt`), or a `dress`
+  (`short`, `knee`, `long`; `sleeves`), `coat` over them (`coat`, `parka`, `puffer`), `shoes` (`sneakers`, `boots`, `shoes`, `slippers`), `gloves`, `tights`.
+  Each is a style, a `"#colour"`, or `{ style, color, fabric, pattern, stripes }`. Fabrics: `cotton`, `knit`, `denim`, `wool`, `puffer`, `leather`, `fleece`.
+  `color` dresses the upper body, `limbColor` the legs, `accent` the accessories; `scarfColor` and `hatColor` set those alone.
+- `hat` and `accessories` are those of the other two-legged kinds. Every action, gait and mood works, and props sit in the hands.
+- Faces are drawn for close shots: use `close` for lines, and `"dof": true`. Building a person takes about a second.
+- Not possible: a photoreal person, a likeness of a real one, or clothes that come off during a film. `sleep` is played standing up.
+
+Example: `films/snowflake.json`, a child and her grandmother in a winter forest.
 
 ### Animals
 
@@ -180,7 +214,7 @@ Any other key in a step is the name of a cast member. A name that is not in the 
 | --- | --- | --- |
 | `say` | text, or `{ text, to, face, id, pitch, tempo, gain }` ([line ids](#recorded-dialogue)) | synthesized voice, lip sync and a subtitle; the step waits for the line to finish. `to` is who the line is said to: a cast member, `'camera'` or an angle. `face: true` turns the whole body to them, `false` only the head (see [Who looks at whom](#who-looks-at-whom)) |
 | `whisper` | text, or `{ text, to }` | a `say` at low volume: the speaker leans in with a hand by the mouth |
-| `walk`, `run` | `{ to: [x, z], for?, then?, gait? }` | the feet plant and do not slide; footsteps sound when a foot lands. The body turns toward the target before the first step. Starts with a lean, ends with a settle; afterwards the actor turns to the camera, or to `then`. `gait`: `bouncy`, `skip`, `shuffle`, `tired`, `sneak`, `march`, `stomp`. Without it the mood picks (`happy` is bouncy, `sad` shuffles). Four-legged animals walk, trot or gallop by their speed |
+| `walk`, `run` | `{ to: [x, z], for?, then?, gait? }` | the feet plant and do not slide; footsteps sound when a foot lands. The body turns on the spot before the first step (small steps if the turn is large) and leaves on a curve. The path goes around other characters, props, the decor, trees and water; see [Walking around things](#walking-around-things). Starts with a lean, ends with a settle; afterwards the actor turns to `then`, or to whoever they speak with next, or to the camera. `gait`: `bouncy`, `skip`, `shuffle`, `tired`, `sneak`, `march`, `stomp`. Without it the mood picks (`happy` is bouncy, `sad` shuffles). Four-legged animals walk, trot or gallop by their speed |
 | `look` | actor or prop name, `[x, z]`, an angle, or nothing (the camera) | body turns a little, the head does the rest, so faces stay readable. Looking at the camera follows it if it moves. Holds for its step and wins over the automatic gaze |
 | `mood` | `'normal'`, `'happy'`, `'sad'`, `'wow'`, `'angry'` | stays until changed; the face, ears and tail ease into it over a quarter of a second |
 | `jump`, `hop` | height, or `{ height, for }` (optional) | anticipation, squash and stretch, landing. Default height 1 for `jump`, 0.35 for `hop` |
@@ -203,6 +237,17 @@ Any other key in a step is the name of a cast member. A name that is not in the 
 
 Actions with a fixed length (`wave`, `nod`, `cheer`, `think` …) also take `{ for: seconds }` to play slower or faster.
 `hold`, `carry`, `give`, `drop` and `throw` are in [Props](#props).
+
+### Walking around things
+
+`to` is where the actor ends up; the way there is found for you. Characters walk around each other, around props on the ground,
+set decor, trees and water. When two of them cross at the same moment, the later one gives way. The step keeps its length, so on a
+long detour the actor hurries.
+
+- A target inside something moves to the nearest free place, and the browser log says so:
+  `Screenplay, step 3: bo cannot stand at [0, 0]: the rock is there. Moved to [-0.6, 0.1]`.
+- A prop that the actor picks up right after the walk is not an obstacle.
+- When there is no way through, the actor walks straight and the log says so.
 
 ### Narration
 
@@ -302,14 +347,23 @@ the same step as the `say`. `"gaze": false` at the top level turns the automatic
 | --- | --- |
 | `wide`, `high` | everyone, with room around them |
 | `two`, `full` | the named actors, head to toe |
-| `medium`, `close` | one actor; the camera drifts toward the side they are facing |
+| `medium`, `close` | one actor, seen from the front or the front three-quarter: the camera goes to where the face is |
 | `low` | hero angle from below |
-| `over:a,b` | over the shoulder: the camera stands behind `a` and looks at `b` — the classic dialogue shot |
+| `over:a,b` | over the shoulder: the camera stands behind `a` and looks at the face of `b` — the classic dialogue shot. It slides aside when somebody stands in between |
 
 Every shot has a slow push-in, follows its subjects, and adapts its distance to the aspect ratio.
 Group shots (`wide`, `high`, `two`, `full`, `low`) fit the whole group: the camera backs away until every subject, measured by
 its real width, is inside the frame, and slides sideways if the group is lopsided. So a row of eight stays in frame in a square
 or a vertical film as well, only smaller; when that is too small, name fewer actors (`full:pip,bolt`) or stand them closer.
+
+The camera places itself once per shot and stays there:
+
+- `close` and `medium` find the face. If the actor is turned away from the audience (talking to somebody behind them), the camera
+  comes round to the front, on the audience's side of the line between the two speakers, so a cut never swaps left and right.
+- Group shots leave room for what happens in the shot: the top of a jump, a fall, a prop in the air. A shot that fits already stays as it is.
+- If a face is hidden for most of a step by another character, a prop, the decor or a tree, the camera swings, rises or moves
+  by the smallest amount that clears it. An angle you give with `az` is kept (in a realistic world it can still move to clear a trunk).
+
 For manual control pass an object: `{ type: 'full', on: ['pip'], az: 25, elev: 12, fov: 40, zoom: 0.9 }`.
 `zoom` scales the camera distance: above 1 pulls back, below 1 pushes in. `push` sets how far the camera moves in during the shot (default `0.045`; `0.2` is a noticeable dolly, `0` is locked off), `orbit` swings it around the subject by that many degrees, and `side: 'left'` flips an `over` shot to the other shoulder. `high` looks down, so the sky leaves the frame.
 
@@ -358,8 +412,9 @@ set: { preset: 'night', seed: 4, props: [{ type: 'tree', at: [3, -2], scale: 1.4
 - `seed` picks the place, `time` the light: `dawn`, `day`, `dusk`, `night` (the lake has no `night`).
 - Positions mean the same as on a set: `[0, 0]` is a spot found for you, 1 unit is 1 unit of character size (about 2 for a kid),
   and `y` follows the ground. Feet stand on the slope, bodies lean with it, props rest on it.
-- A clearing opens around everything the script does, and grass is kept short there. The rest stays dense forest. Trees do not
-  move out of the way of a character you send outside the script's own area, so keep to the usual `x ∈ [-6, 6]`, `z ∈ [-5, 2]`.
+- `props` on the set (`tree`, `rock`, `mushroom`, `flower`, `bush`) stand on the terrain and take the light and the fog of the place.
+- A clearing opens around everything the script does, and grass is kept short there. The rest stays dense forest.
+  Characters walk around trunks and stay out of the water. The place is chosen for the usual `x ∈ [-6, 6]`, `z ∈ [-5, 2]`.
 - The camera keeps out of trunks and hills: when a shot would be blocked it swings a little or moves closer, once per shot.
 - Exposure is measured for each shot, so nothing burns to white. `key` makes a place brighter or darker (0.05 is night, 0.2 a bright
   day), `exposure` fixes it by hand.
@@ -368,7 +423,9 @@ set: { preset: 'night', seed: 4, props: [{ type: 'tree', at: [3, -2], scale: 1.4
 - Any other option of [`createForest`](api.md#landscape-and-city) passes through: `fog`, `rays`, `sun`, `wind`, `undergrowth`, `clearings`…
 - Scenes that share the same `set` share one world. Two different ones are built one after the other, which takes longer to start.
 
-A `look`, a `design` room and set decor (`props` on the set) do not apply in a world. Example: `films/forest-friends.json`.
+A `look` changes the cast, the brushwork and the titles in a world, but not its trees and ground. Not supported in a world: the room of a
+`design` (wall, floor, furniture), and the set options for sky, clouds and hills. Characters do not climb: rocks and bushes that the forest
+grows by itself are cleared around the script, not walked around. Example: `films/forest-friends.json`.
 To play a film in a world of your own, see [api.md → Worlds](api.md#worlds).
 
 ## Depth of field
@@ -422,6 +479,30 @@ turning bones, found by name (`UpperArm`/`Arm` and the bone below it, `Spine`, `
 - `sit` without a sit clip (the fox) is a small crouch.
 - Clips are sampled from the frame number and every animated bone is rewritten each frame, so the same frame gives the same
   pixels whatever was drawn before it.
+
+## Cut-out figures
+
+A drawing with a transparent background can join the cast. It stands in the 3D scene like a paper doll: always turned to the camera,
+hidden by what is in front of it, lit by the scene, with a shadow in its own shape. Files go in `films/assets/`.
+
+```json
+"ada": { "kind": "cutout", "image": "girl.png", "at": [-2, 0] }
+"bea": { "kind": "cutout", "image": "sheet.png", "grid": [4, 3], "frames": { "idle": 0, "talk": 1, "walk": 2 } }
+"cem": { "kind": "cutout", "frames": { "idle": "cem.png", "talk": ["cem-a.png", "cem-o.png"], "walk": ["cem-1.png", "cem-2.png"] } }
+"dua": { "kind": "cutout", "video": "dua.webm", "fps": 24 }
+```
+
+- `frames`: `idle` plays at `fps` (8), `talk` goes from a nearly closed to a wide-open mouth and follows the voice, `walk` is one full
+  stride. With `grid: [columns, rows]` they are row numbers from 0, otherwise a file name or a list; all pictures need the same size.
+- With only an `image` the figure stretches a little with every syllable, and rocks and bobs while it walks.
+- `faces` says which way the drawing looks (`right` by default, `left`, or `front` for never mirrored). The figure flips to look at the
+  person it talks to and to walk the other way.
+- `height` (2 units), `scale`, `headAt` (the face, as a fraction of the height, 0.84), `glow` (own brightness, 0.22), `shadow: false`.
+- Every action works in a simple form: `fall` tips it over, `sit` squashes it, `spin` turns the paper, emotes show their bubble. Gestures
+  that need arms (`wave`, `point`, `clap`) only move the body. Moods and colours do not change the picture.
+- Empty margins are trimmed, so the feet touch the ground. Leave the same margins in all frames.
+- A video needs an alpha channel: WebM with VP9. It loops, and the film picks its frames, so a render is exact. To turn a green-screen mp4
+  into one: `ffmpeg -i in.mp4 -vf "chromakey=0x00ff00:0.15:0.08,despill=green" -c:v libvpx-vp9 -pix_fmt yuva420p -g 1 -b:v 0 -crf 24 out.webm`
 
 ## Your own character
 

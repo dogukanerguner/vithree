@@ -289,6 +289,15 @@ kamera ağaçlardan kaçınır. `"season": "winter"`, `"weather": "snow"` ve `"p
 ve yerde birikir. `createForest({ season: 'winter' })`, `snow` ve `leaves` değerleri (0…1), `createPrecipitation()` ile kar, yağmur,
 yaprak ve polen (`npm run render first-snow`). → [docs/api.md](docs/api.md#forest-seasons-hooks-and-precipitation)
 
+## Koddan insanlar
+
+<p align="center"><img src="docs/media/snowflake.jpg" width="100%" alt="Snowflake: karlı ormanda konuşan örgü bereli bir kız çocuğu ve ninesi, ikisi de koddan üretildi" /></p>
+
+`"kind": "person"` arkasında model dosyası olmayan bir insandır: beden, yüz, saç ve kumaş hesaplanır. Tarzı modern bir animasyon
+filmi gibidir, fotoğraf gerçekliği değildir. `"seed"` bir kişi uydurur; `age`, `hair`, `face`, `coat`, `hat` ile kendiniz tarif
+edebilirsiniz. Bütün senaryo eylemlerini yapar, dudakları repliğe göre oynar. `films/snowflake.json` iki kişili otuz saniyelik bir
+sahnedir (`npm run render snowflake`). Fotoğraf ya da video bir figür için: `"kind": "cutout"`. → [docs/screenplay.md](docs/screenplay.md)
+
 ## Kendi işini denetle
 
 ```bash

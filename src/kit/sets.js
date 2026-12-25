@@ -62,6 +62,8 @@ const PRESETS = {
   },
 };
 // 'forest' ve 'lake' gerçekçi dünyalardır: çizici (renderer) gerekir, worlds.js → createWorld kurar.
+/** Bir setin çizim dili (gölge basamakları, kontur): görsel dil bir dünyada kullanılınca oyunculara uygulanır. */
+export const setStyle = (set) => PRESETS[typeof set === 'string' ? set : set?.preset]?.style ?? null;
 export const SET_NAMES = [...Object.keys(PRESETS), 'world', 'beach', 'forest', 'lake'];
 // 'beach': deniz kıyısı — üretilen dünyanın sabitlenmiş bir hâli (kum, palmiye, deniz); kalanı tohumdan.
 const BEACH = { climate: 'sand', trees: ['palm'], horizon: 'none', houses: 0, sea: true, time: 'day', cover: ['shell', 'starfish', 'pebble', 'castle', 'tuft', 'rock', 'shell'] };

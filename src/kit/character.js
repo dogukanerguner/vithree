@@ -7,6 +7,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { createPattern } from './patterns.js';
 import { toon, outline, mulberry32, clamp, smoothstep } from 'vithree';
 import { GAITS, QUAD_GAITS, bipedGait, quadLeg, squashScale } from './motion.js';
+import { createPerson, personStride, personVariant } from './person.js';
 
 const INK = '#2b1b3a';
 
@@ -121,7 +122,7 @@ const KINDS = {
   bird: { head: 'ball', face: 'skin', ears: 'none', topper: 'tuft', bodyR: 0.36, bodyH: 0.12, headY: 0.97, shoulder: 0.36, headR: 0.5, legLen: 0.14, armLen: 0.2, belly: true, wings: true, beak: true },
 };
 KINDS.creature = { ...KINDS.critter }; // 'creature': tohumdan baştan sona uydurulan yaratık
-export const CHARACTER_KINDS = Object.keys(KINDS);
+export const CHARACTER_KINDS = [...Object.keys(KINDS), 'person'];
 
 const SKINS = ['#f7d7bd', '#f3c7a1', '#e2ab7d', '#c68e5f', '#a36c43', '#7a4a2b', '#5a3620'];
 const HAIRS = ['#1d1d1f', '#3b2a1e', '#5a3825', '#8a5a2b', '#c98b3a', '#e8c66a', '#b5462c', '#d9d9de', '#7b5cff', '#ff6fa3', '#2ec4b6'];
@@ -133,6 +134,7 @@ const strSeed = (v) => { if (typeof v === 'number') return v >>> 0; let h = 2166
  */
 export function variant(kind = 'creature', seed = 0) {
   if (QUADS[kind]) return quadVariant(kind, seed);
+  if (kind === 'person') return personVariant(seed);
   const base = KINDS[kind] ?? KINDS.robot, R = mulberry32(strSeed(seed) * 2654435761 + strSeed(kind)), r = (a, b) => a + (b - a) * R(), pick = (l) => l[Math.floor(R() * l.length)], chance = (p) => R() < p;
   const V = { build: { bodyR: base.bodyR * r(0.84, 1.24), bodyH: base.bodyH * r(0.45, 1.9) + (chance(0.25) ? 0.14 : 0), legLen: (base.legLen ?? 0.18) * r(0.6, 1.55), armLen: (base.armLen ?? 0.3) * r(0.85, 1.3) } };
   V.build.bodyScale = [r(0.92, 1.18), 1, r(0.9, 1.1)];
@@ -230,6 +232,7 @@ export function emoteBubble(root) {
 
 export function createCharacter(spec = {}) {
   if (QUADS[spec.kind]) return createQuadruped(spec);
+  if (spec.kind === 'person') return createPerson(spec, { bubble: emoteBubble }); // yarı gerçekçi insan (person.js)
   // "seed": aynı türün başka bir bireyi. Tohumun seçtikleri varsayılandır; elle yazılan her alan onları ezer.
   const V = spec.seed != null && spec.seed !== false ? variant(spec.kind ?? 'robot', spec.seed) : null;
   const { kind = 'robot', color = '#2ec4b6', accent = '#ff8a3d', headColor, skin, limbColor = '#3a3470', eye = '#7ff4ff', ears, hair, hairColor = '#5a3825', hat, hatColor, pattern, tail, nose, topper: topperKind, body: bodyKind, accessories = [], faceStyle, build, scale = 1, aspect = 16 / 9 } = { ...V, ...spec, build: { ...V?.build, ...spec.build }, faceStyle: { ...V?.faceStyle, ...spec.faceStyle } };
@@ -589,6 +592,7 @@ export function animalSpecies(spec = {}) {
  * Döner: { len: kalça ekseninden ayağa (karakter birimi), hip: kalçanın adımla öne kayması, quad, scale }.
  */
 export function legOf(spec = {}) {
+  if (spec.kind === 'person') return personStride(spec);
   const kind = spec.kind ?? 'robot', seeded = spec.seed != null && spec.seed !== false, scale = spec.scale ?? 1;
   if (QUADS[kind]) {
     const V = seeded ? quadVariant(kind, spec.seed, spec.species) : null, S = kind === 'animal' ? SPECIES[spec.species ?? V?.species] : null;

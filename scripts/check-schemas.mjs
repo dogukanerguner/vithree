@@ -189,8 +189,9 @@ same('screenplay', '$defs.scene.properties.music.oneOf.1.properties.style.enum',
 same('screenplay', `${SP}.look.enum`, () => objectKeys('src/kit/looks.js', 'LOOKS'), 'LOOKS in src/kit/looks.js');
 same('screenplay', `${SP}.typeface.examples`, TYPEFACES, 'TABLE in src/kit/typefaces.js');
 // Kadro
-const KINDS = () => [...objectKeys(character, 'KINDS'), 'creature', ...objectKeys(character, 'QUADS'), ...stringList('src/kit/props.js', 'PROP_KINDS'), 'model'];
-same('screenplay', `${M}.kind.enum`, KINDS, 'KINDS and QUADS in src/kit/character.js, PROP_KINDS in src/kit/props.js, plus "creature" and "model"');
+const KINDS = () => [...objectKeys(character, 'KINDS'), 'creature', 'person', ...objectKeys(character, 'QUADS'), ...stringList('src/kit/props.js', 'PROP_KINDS'), 'model', 'cutout'];
+same('screenplay', `${M}.kind.enum`, KINDS, 'KINDS and QUADS in src/kit/character.js, PROP_KINDS in src/kit/props.js, plus "creature", "person", "model" and "cutout"');
+same('screenplay', `${M}.faces.enum`, () => stringList('src/kit/cutout.js', 'CUTOUT_FACES'), 'CUTOUT_FACES in src/kit/cutout.js');
 same('screenplay', `${M}.species.enum`, () => objectKeys(character, 'SPECIES'), 'SPECIES in src/kit/character.js');
 same('screenplay', `${M}.model.enum`, () => objectKeys('src/kit/modelactor.js', 'MODEL_PRESETS'), 'MODEL_PRESETS in src/kit/modelactor.js');
 for (const path of [`${M}.mood.enum`, () => argOf('mood').enum]) same('screenplay', path, () => objectKeys(character, 'MOOD'), 'MOOD in src/kit/character.js — the argument of the mood action');
@@ -200,7 +201,17 @@ covers(() => at('screenplay', `${M}.tail.enum`), () => literals(character, 'tail
 same('screenplay', `${M}.snout.enum`, QUAD('snout'), 'QUAD_PARTS.snout in src/kit/character.js');
 same('screenplay', `${M}.markings.enum`, QUAD('markings'), 'QUAD_PARTS.markings in src/kit/character.js');
 same('screenplay', `${M}.hat.enum`, () => literals(character, 'hat'), 'the hat checks in addHat, src/kit/character.js');
-same('screenplay', `${M}.hair.enum`, () => [...literals(character, 'hairKind'), 'short', 'none'], 'the hairKind checks in src/kit/character.js (short is the plain cap, none is no hair)');
+same('screenplay', `${M}.hair.anyOf.0.enum`, () => [...literals(character, 'hairKind'), 'short', 'none'], 'the hairKind checks in src/kit/character.js (short is the plain cap, none is no hair)');
+// İnsan (kind: person)
+const person = 'src/kit/person.js';
+same('screenplay', `${M}.age.enum`, () => objectKeys('src/kit/person-body.js', 'AGE'), 'AGE in src/kit/person-body.js');
+same('screenplay', `${M}.build.anyOf.0.enum`, () => stringList('src/kit/person-body.js', 'BUILDS'), 'BUILDS in src/kit/person-body.js');
+for (const path of [`${M}.hair.anyOf.1.enum`, `${M}.hair.anyOf.2.properties.style.enum`]) same('screenplay', path, () => objectKeys('src/kit/person-hair.js', 'S'), 'S in src/kit/person-hair.js');
+for (const [part, table] of [['top', 'TOPS'], ['coat', 'COATS'], ['bottom', 'BOTTOMS'], ['dress', 'DRESS_LEN']]) same('screenplay', `${M}.${part}.anyOf.3.properties.style.enum`, () => objectKeys(person, table), `${table} in ${person}`);
+same('screenplay', `${M}.shoes.anyOf.3.properties.style.enum`, () => stringList('src/kit/person-body.js', 'SHOES'), 'SHOES in src/kit/person-body.js');
+same('screenplay', `${M}.top.anyOf.3.properties.fabric.enum`, () => stringList('src/kit/person-mat.js', 'FABRICS'), 'FABRICS in src/kit/person-mat.js');
+for (const [k, list] of [['nose', 'NOSES'], ['brows', 'BROWS']]) same('screenplay', `${M}.face.properties.${k}.enum`, () => stringList(person, list), `${list} in ${person}`);
+same('screenplay', `${M}.face.properties.lips.anyOf.0.enum`, () => stringList(person, 'LIPS'), `LIPS in ${person}`);
 same('screenplay', `${M}.nose.enum`, () => [...literals(character, 'nose'), 'none'], 'the nose checks in src/kit/character.js');
 same('screenplay', `${M}.topper.enum`, () => [...literals(character, 'K.topper'), 'antenna', 'none'], 'the K.topper checks in src/kit/character.js (antenna is the fallback)');
 // Set

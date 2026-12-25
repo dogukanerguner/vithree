@@ -151,7 +151,7 @@ time, not by a clock. It returns `{ root, scene, clips, names, size, mixer, pose
 | `film(spec)` | screenplay → composition. See the [screenplay reference](screenplay.md) |
 | `compileScript(spec)` | one scene (`cast`, `script`) → timeline `{ actors, names, shots, titles, subtitles, sfx, marks, steps, shakes, narration, cards, cries, start, end, duration }`, times in seconds |
 | `poseOf(timeline, name, t, bpm, camera)` | an actor's pose at time `t`; pure |
-| `createCharacter({ kind, seed, color, accent, … })` | → `{ root, height, kind, apply(pose) }`. Kinds: `robot`, `critter`, `blob`, `kid`, `bird`, `creature`, `dog`, `cat`, `animal`. The options are the cast fields of the [screenplay reference](screenplay.md#cast) |
+| `createCharacter({ kind, seed, color, accent, … })` | → `{ root, height, kind, apply(pose) }`. Kinds: `robot`, `critter`, `blob`, `kid`, `bird`, `creature`, `person`, `dog`, `cat`, `animal`. The options are the cast fields of the [screenplay reference](screenplay.md#cast) |
 | `createProp({ kind, color, accent, text, … })` | a `ball`, `gift`, `balloon`, `umbrella`, `sign` or food (`apple`, `carrot`, `bone`, `fish`, `cake`, `cup`) with the same interface as a character |
 | `createModelActor({ model, url, clips, moods, height, scale })` | async; a rigged glTF character with the same interface. Bundled: `robot`, `fox` (`MODEL_PRESETS`) |
 | `createSet(preset or options, { aspect, seed })` | → `{ scene, sun, place(type, x, z, scale), style, update(time) }`; presets `meadow`, `night`, `studio`, `beach`, `world`, `starry-night`, `great-wave`, `composition`, `gold-leaf`, `water-lilies` (`SET_NAMES`). Options: [screenplay reference → Sets](screenplay.md#sets) |
@@ -188,7 +188,8 @@ A world is an object. Only `scene` (or `group`) is required; everything is in th
 | `update(time, camera, view)` | every frame, after the camera and the cast are placed. Pure. `view.focus` is the ground point the shot looks at; put the shadow camera there |
 | `origin: [x, z]` | where the script's `[0, 0]` lies. For a forest a flat, open spot is found when absent |
 | `unit` | length of one script unit in the world. Characters are about 2 units tall: 1 for a world in metres |
-| `obstacles: [[x, z, radius, height], …]` | the camera stays out of these and does not hide behind them. Trees of a forest are known already |
+| `obstacles: [[x, z, radius, height], …]` | the camera stays out of these and does not hide behind them. Characters walk around them. Trees of a forest are known already |
+| `waterLevel` | height of the water surface: characters do not walk on ground below it, they go around |
 | `exposure` | fixed exposure. When absent each shot is metered once during setup, aiming at `key` (default 0.15) and capped so that highlights and sunlit characters do not clip |
 | `fill: [colour, strength]` | light on the shaded side of the cast; toon materials ignore ambient light |
 | `fog` | the `uniforms` of a `createForest`, so that its fog covers the cast. Not needed with `scene.fog` |
@@ -577,6 +578,9 @@ Every name exported by the two entry points, in source order. "→" says where i
 | `GAZE` | tuning of the automatic gaze (radians and seconds) | [screenplay.md → Who looks at whom](screenplay.md#who-looks-at-whom) |
 | `createCharacter(options)` | a parametric cartoon character | [Kit](#kit-vithreekit) |
 | `emoteBubble(root)` | the `!`/`?`/`♥` bubble above a character, shared with model actors | [screenplay.md](screenplay.md) |
+| `createPerson(options)` | the human behind `kind: 'person'`; `createCharacter` calls it | [screenplay.md → People](screenplay.md#people) |
+| `personVariant(seed, { age, sex }?)` | the person a seed invents, as cast fields | [screenplay.md → People](screenplay.md#people) |
+| `PERSON_AGES`, `PERSON_BUILDS`, `PERSON_HAIR`, `PERSON_WEAR` | the words a person accepts; `PERSON_WEAR` has a list per garment | [screenplay.md → People](screenplay.md#people) |
 | `variant(kind, seed)` | the options a seed picks for a kind; spread into `createCharacter` | [patterns.md → Characters from a seed](patterns.md#characters-from-a-seed) |
 | `animalSpecies(spec)` | `'dog'`, `'cat'`, an animal's species, or `null` | [screenplay.md → Animals](screenplay.md#animals) |
 | `CHARACTER_KINDS`, `QUAD_KINDS`, `ANIMAL_SPECIES` | name lists: two-legged kinds, four-legged kinds, species | [screenplay.md → Cast](screenplay.md#cast) |

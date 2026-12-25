@@ -14,10 +14,11 @@ say which one you picked.
 | You write | a screenplay (`"cast"`, `"script"`) | code: `createForest`, `createOcean`, `createLandscape`, `createCity`, `createPlanet` | a promo with `"stage": true`, or the `premium` template |
 | Start from | `films/catch.json` | `deep-forest`, `open-water`, `first-light`, `after-dark`, `orbital-dawn` in `src/compositions/` | `templates/premium.json`, `films/asli.json` |
 
-The first two mix: `"set": { "preset": "forest" }` or `"lake"` puts the cartoon cast in a realistic place (`films/forest-friends.json`).
+The first two mix: `"set": { "preset": "forest" }` or `"lake"` puts the cast in a realistic place (`films/forest-friends.json`). There, use
+`"kind": "person"`: a human made from code in the style of an animated feature, with a modelled face, hair and cloth (`films/snowflake.json`).
 
-**Not possible:** photoreal people or animals made from code. The built-in cast is a cartoon in any light. For a realistic
-character bring a rigged glTF file ([docs/models.md](docs/models.md)). Say so before you start, not after the render.
+**Not possible:** photoreal people or animals made from code, or the likeness of a real person. `person` is stylised (think animated
+feature, not photograph) and the other kinds are cartoons in any light. For a photoreal character bring a rigged glTF file ([docs/models.md](docs/models.md)). Say so before you start, not after the render.
 
 **The loop:** `info` (what happens when) → `still` (look at frames) → `sheet` (the whole film in one image) → `lint` (what you
 missed) → `render`. After a small fix, `render --changed` draws only the frames that differ.
@@ -87,10 +88,13 @@ Screenplay mistakes are reported with the step they are in, e.g.
 - Open with a title card (`title`, `sub`, `for`) and close on a `wide` shot.
 - Sets: `meadow`, `night`, `studio`, `beach`, `world` (a generated outdoor place: `{ "preset": "world", "seed": "harbour" }`), one per look, and two realistic worlds with uneven ground, fog and real light: `{ "preset": "forest", "seed": "moss", "time": "dawn" }` (`day`, `dusk`, `night`; `"season": "winter"`; `"quality": "draft"` while writing) and `lake`. Everything in a script works there; example `films/forest-friends.json`. Add weather to any of them: `"set": { "preset": "night", "weather": "snow" }` (`rain`, `snow`, `leaves`, `petals`). They come fully dressed (trees, rocks, flowers); extra `props` are rarely needed.
 - Group shots (`wide`, `two`, `full`) frame the characters and any prop lying on the ground. To choose exactly who is in frame, name them: `two:bolt,balloon`.
+- Shots follow faces: `close`, `medium` and `over` find the front of the face, group shots leave room for jumps and falls, and the camera moves aside when somebody or a tree is in the way. Write `az` only to choose an angle on purpose. Walks go around characters, props and trees; a target inside something moves and the log says so.
 - In an object shot, `zoom` above 1 pulls the camera back, below 1 pushes in.
 - Titles sit at the top centre. Use a `wide` shot under a title so it does not cover a face; a held balloon floats above head height.
 - `high` looks down and hides the sky; prefer `wide` when the sky matters (night scenes).
-- Cast kinds, all of them. Two-legged: `robot`, `critter`, `blob`, `kid`, `bird`, `creature` (invented from its `seed`). Four-legged: `dog`, `cat`, and `animal` with `"species": "fox" | "bunny" | "pig" | "sheep" | "bear" | "cow" | "mouse" | "deer"` or any `seed`. Rigged glTF: `model` (`"model": "robot"` or `"fox"`). Props: `ball`, `gift`, `balloon`, `umbrella`, and `sign` with `"text"` for words a character holds up. Any other kind is an error.
+- Cast kinds, all of them. Two-legged: `robot`, `critter`, `blob`, `kid`, `bird`, `creature` (invented from its `seed`), `person` (a stylised-realistic human). Four-legged: `dog`, `cat`, and `animal` with `"species": "fox" | "bunny" | "pig" | "sheep" | "bear" | "cow" | "mouse" | "deer"` or any `seed`. Rigged glTF: `model` (`"model": "robot"` or `"fox"`). Flat picture: `cutout`. Props: `ball`, `gift`, `balloon`, `umbrella`, and `sign` with `"text"` for words a character holds up. Any other kind is an error.
+- A drawing as a character: `{ "kind": "cutout", "image": "girl.png" }` (transparent PNG, WebP or SVG in `films/assets/`) or `"video": "girl.webm"` (VP9 with alpha). Optional `frames: { idle, talk, walk }` as file names, or row numbers with `grid: [columns, rows]` (docs/screenplay.md → Cut-out figures).
+- A `person`: `{ "kind": "person", "seed": "omar" }` invents one; or write `age` (`child`, `teen`, `adult`, `elder`), `sex`, `build`, `skin`, `hair: { style, color }`, `face`, `top`, `bottom`, `dress`, `coat`, `shoes`, `gloves`, `hat`, `accessories` (docs/screenplay.md → People). Give two people different ages, hair and coat colours; shoot lines in `close`.
 - Tell kids apart with `hair`, `hairColor`, `skin`, `hat` and shirt `color`. Animals take every action; a design leaves their coats alone. They carry a prop in the mouth or on the back and it shrinks to fit; no `scale` needed.
 - Tell any character apart with `"accessories": ["glasses" | "scarf" | "bowtie" | "backpack" | "bow" | "headphones"]` (animals: `collar`, `scarf`, `bowtie`, `glasses`, `bow`).
 - Food props get eaten bite by bite by `eat`: `apple`, `carrot`, `bone`, `fish`, `cake`, `cup` (`"finish": true` eats it up). `carry` hugs a prop in both arms for walking with it; `hold` presents it in front.

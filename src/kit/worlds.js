@@ -11,6 +11,7 @@
 //   origin: [x, z]         senaryodaki [0, 0] noktasının dünyadaki yeri (yoksa: orman için düz bir yer aranır, ötekilerde [0, 0])
 //   unit                   bir senaryo biriminin dünyadaki uzunluğu (karakterler ~2 birim boyundadır; metre ölçekli dünyada 1)
 //   obstacles              [[x, z, yarıçap, yükseklik], …]: kameranın içine girmeyeceği, arkasında kalmayacağı şeyler (gövdeler)
+//   waterLevel             su yüzeyinin yüksekliği: oyuncular bunun altındaki zemine girmez, çevresinden dolaşır
 //   exposure               sabit pozlama; yoksa ölçülür. key: ölçümün hedef parlaklığı (0,1 loş … 0,2 aydınlık)
 //   fill: [renk, güç]      oyuncuların gölgede kalan yanına vuran gök ışığı (çizgi film malzemeleri ortam ışığını görmez)
 //   fog                    createForest'in `uniforms` nesnesi: aynı sis oyunculara da işler (scene.fog kullanan dünyada gerekmez)
@@ -60,7 +61,7 @@ function findGlade(seed, reach) {
 /** Noktaları içine alan elips [x, z, rx, rz]: kutu + pay. */
 const around = (P, pad) => { const x0 = Math.min(...P.map((p) => p[0])), x1 = Math.max(...P.map((p) => p[0])), z0 = Math.min(...P.map((p) => p[1])), z1 = Math.max(...P.map((p) => p[1])); return [(x0 + x1) / 2, (z0 + z1) / 2, (x1 - x0) / 2 + pad, (z1 - z0) / 2 + pad]; };
 
-function forestWorld({ preset, seed, time = 'dawn', quality = 'high', at, weather, exposure, key, fill, fog = {}, rays = {}, shadow = {}, sky = {}, clearings = [], sun, ...rest }, ctx) {
+function forestWorld({ preset, seed, time = 'dawn', quality = 'high', at, weather, exposure, key, fill, fog = {}, rays = {}, shadow = {}, sky = {}, clearings = [], sun, props, ...rest }, ctx) { // props: film() yerleştirir
   const T = FOREST_TIME[time];
   if (!T) throw new Error(`Set "forest": unknown time "${time}" (known: ${WORLD_TIMES.join(', ')})`);
   const n = worldSeed(seed), { fill: tFill, key: tKey, ...TT } = T, sunAt = sun ?? T.sun;
@@ -87,7 +88,7 @@ function forestWorld({ preset, seed, time = 'dawn', quality = 'high', at, weathe
     ...TT, ...rest, quality, renderer: ctx.renderer, width: ctx.width, height: ctx.height, seed: n, sun: sunAt, clearings: shift(origin), sky: { ...T.sky, ...sky },
     fog: { ...T.fog, base: forestHeight(origin[0], origin[1], n), ...fog }, rays: { ...T.rays, ...rays }, shadow,
   });
-  return { ...forest, raw: forest, origin, exposure, key: key ?? tKey, fill: fill ?? tFill, weather, seed: n };
+  return { ...forest, raw: forest, origin, waterLevel: 0.1, exposure, key: key ?? tKey, fill: fill ?? tFill, weather, seed: n };
 }
 
 const LAKE_DAY = { dawn: 0.34, day: 1, dusk: 0.2 };
@@ -116,7 +117,7 @@ function lakeWorld({ seed, time = 'day', at, weather, exposure, key, fill }, ctx
   }
   Object.assign(land.sun.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7, near: 640, far: 760 });
   land.sun.shadow.camera.updateProjectionMatrix(); land.sun.shadow.bias = -0.0002; land.sun.shadow.normalBias = 0.008;
-  return { scene: land.scene, sun: land.sun, heightAt, origin, unit, exposure, key: key ?? 0.17, fill: fill ?? ['#eaf2ff', 0.45], weather, seed: worldSeed(seed), near: 0.05, far: 30000, update: (t, camera, view) => land.update(t, LAKE_DAY[time], { x: view.focus[0], z: view.focus[2] }) };
+  return { scene: land.scene, sun: land.sun, heightAt, origin, unit, waterLevel: 0.02, exposure, key: key ?? 0.17, fill: fill ?? ['#eaf2ff', 0.45], weather, seed: worldSeed(seed), near: 0.05, far: 30000, update: (t, camera, view) => land.update(t, LAKE_DAY[time], { x: view.focus[0], z: view.focus[2] }) };
 }
 
 const WORLDS = { forest: forestWorld, lake: lakeWorld };
@@ -262,7 +263,7 @@ export function prepareWorld(raw, ctx) {
   let sunLight = raw.sun?.isLight ? raw.sun : null;
   if (!sunLight) scene.traverse((o) => { if (o.isDirectionalLight && o.castShadow) sunLight ??= o; });
   const W = {
-    raw, scene, stage, unit, origin, flat, ground, normal, quat, trunks, contact, dress, trample, zone, near: raw.near ?? 0.25 * unit, far: raw.far ?? (trees ? 40000 : 1000 * Math.max(1, unit)),
+    raw, scene, stage, unit, origin, flat, ground, normal, wet: raw.waterLevel != null && !flat ? (x, z) => H(ox + x * unit, oz + z * unit) < raw.waterLevel : null, quat, trunks, contact, dress, trample, zone, near: raw.near ?? 0.25 * unit, far: raw.far ?? (trees ? 40000 : 1000 * Math.max(1, unit)),
     exposure: raw.exposure ?? null, key: raw.key ?? 0.15, setExposure: setE,
     /** Yerel nokta → dünya (yerinde). */
     toWorld: (v) => v.multiplyScalar(unit).add(stage.position),

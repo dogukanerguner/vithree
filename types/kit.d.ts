@@ -225,14 +225,18 @@ export function loadTypeface(typeface: Typeface): Promise<unknown[]>;
 // ───────────────────────────────────────── Characters ─────────────────────────────────────────
 
 /** Characters built by `createCharacter`. `dog`, `cat` and `animal` walk on four legs. */
-export type CharacterKind = 'robot' | 'critter' | 'blob' | 'kid' | 'bird' | 'creature' | 'dog' | 'cat' | 'animal';
+export type CharacterKind = 'robot' | 'critter' | 'blob' | 'kid' | 'bird' | 'creature' | 'person' | 'dog' | 'cat' | 'animal';
 export type QuadKind = 'dog' | 'cat' | 'animal';
 /** Props that join the cast. */
 export type PropKind = 'ball' | 'gift' | 'balloon' | 'umbrella' | 'sign' | FoodKind;
 /** Props that `eat` takes bites of. */
 export type FoodKind = 'apple' | 'carrot' | 'bone' | 'fish' | 'cake' | 'cup';
-/** Everything a cast member can be. `model` is a rigged glTF character. */
-export type CastKind = CharacterKind | 'model' | PropKind;
+/** Everything a cast member can be. `model` is a rigged glTF character, `cutout` a flat picture or a transparent video. */
+export type CastKind = CharacterKind | 'model' | 'cutout' | PropKind;
+/** Which way the drawing of a `cutout` looks. */
+export type CutoutFacing = 'right' | 'left' | 'front';
+/** Pictures of a `cutout`: file names in `films/assets/`, or row numbers of a sprite sheet with `grid`. */
+export type CutoutFrames = Partial<Record<'idle' | 'talk' | 'walk', string | readonly string[] | number>>;
 
 export type Mood = 'normal' | 'happy' | 'sad' | 'wow' | 'angry';
 export type Ears = 'none' | 'bolts' | 'bunny' | 'bear' | 'human' | 'cat' | 'horns' | 'round' | 'floppy';
@@ -249,8 +253,34 @@ export type AnimalSpecies = 'fox' | 'bunny' | 'pig' | 'sheep' | 'bear' | 'cow' |
 /** Bundled rigged models for `kind: 'model'`. */
 export type ModelPreset = 'robot' | 'fox';
 
+export type PersonAge = 'child' | 'teen' | 'adult' | 'elder';
+export type PersonBuild = 'slim' | 'average' | 'sturdy' | 'heavy';
+export type PersonHairStyle = 'bald' | 'buzz' | 'short' | 'crop' | 'spiky' | 'bob' | 'long' | 'wavy' | 'ponytail' | 'bun' | 'braids' | 'braid' | 'curly' | 'afro';
+export interface PersonHair { style?: PersonHairStyle; color?: string; /** Length factor, 0.4…1.8. */ length?: number; bangs?: boolean; /** Side of the parting. */ side?: 1 | -1; /** Colour towards the ends. */ tips?: string; /** Colour of the hair tie. */ tie?: string }
+export interface PersonFace { eyes?: string; nose?: 'normal' | 'small' | 'big' | 'long'; /** A shape or a colour. */ lips?: 'normal' | 'thin' | 'full' | (string & {}); brows?: 'normal' | 'thin' | 'thick' | 'none'; browColor?: string; freckles?: boolean | number; /** Stubble, 0…1. */ beard?: boolean | number; wrinkles?: number; lashes?: number; makeup?: number }
+export type PersonFabric = 'cotton' | 'knit' | 'denim' | 'wool' | 'puffer' | 'leather' | 'fleece';
+/** A garment: a style, a `#colour`, `'none'` / `false`, or an object. */
+export type Garment<S extends string, X = {}> = S | 'none' | `#${string}` | boolean | ({ style?: S; color?: string; color2?: string; fabric?: PersonFabric; pattern?: PatternSpec | false; stripes?: boolean | number } & X);
+/** Fields that only `kind: 'person'` reads. */
+export interface PersonOptions {
+  age?: PersonAge;
+  sex?: 'female' | 'male';
+  face?: PersonFace;
+  top?: Garment<'tshirt' | 'shirt' | 'sweater' | 'turtleneck' | 'hoodie'>;
+  bottom?: Garment<'trousers' | 'jeans' | 'shorts' | 'leggings' | 'skirt'>;
+  /** Instead of `top` and `bottom`; the style is the length. */
+  dress?: Garment<'short' | 'knee' | 'long', { sleeves?: 'none' | 'short' | 'long' }>;
+  coat?: Garment<'coat' | 'parka' | 'puffer', { buttons?: string; fur?: string }>;
+  shoes?: Garment<'sneakers' | 'boots' | 'shoes' | 'slippers', { sole?: string }>;
+  gloves?: boolean | string;
+  tights?: boolean | string;
+  scarfColor?: string;
+  /** Scene units: an adult is about 2.2, a child 1.5. */
+  height?: number;
+}
+
 /** Options of `createCharacter`; the same fields describe a cast member's appearance. */
-export interface CharacterOptions {
+export interface CharacterOptions extends PersonOptions {
   kind?: CharacterKind;
   /** Body (a kid's shirt, an animal's coat). */
   color?: string;
@@ -263,7 +293,8 @@ export interface CharacterOptions {
   eye?: string;
   ears?: Ears;
   skin?: string;
-  hair?: Hair;
+  /** A person takes a `PersonHairStyle` or an object. */
+  hair?: Hair | PersonHairStyle | PersonHair;
   hairColor?: string;
   hat?: Hat;
   hatColor?: string;
@@ -295,8 +326,8 @@ export interface CharacterOptions {
   collar?: boolean;
   /** Face details a seed would pick: `{ gap, size, shape, cheeks, lashes, freckles, brows, square }`. */
   faceStyle?: { gap?: number; size?: number; shape?: 'oval' | 'round' | 'tall' | 'dot'; cheeks?: boolean; lashes?: boolean; freckles?: boolean; brows?: boolean; square?: boolean; [key: string]: unknown };
-  /** Proportions a seed would pick: `{ bodyR, bodyH, legLen, armLen, headR, … }`. */
-  build?: Record<string, unknown>;
+  /** Proportions a seed would pick: `{ bodyR, bodyH, legLen, armLen, headR, … }`. A person takes a `PersonBuild`. */
+  build?: PersonBuild | Record<string, unknown>;
 }
 
 /** What a character looks like at one instant. Every field is optional. */
@@ -379,6 +410,15 @@ export function createCharacter(options?: CharacterOptions): Character;
 export function variant(kind?: CharacterKind, seed?: Seed): Partial<CharacterOptions>;
 
 export const CHARACTER_KINDS: CharacterKind[];
+/** The human behind `kind: 'person'` (`createCharacter({ kind: 'person' })` calls this): a skinned body, a modelled face and hair, all from code. */
+export function createPerson(options?: Omit<CharacterOptions, 'kind'> & { quality?: 'draft' }): Character;
+/** The person a seed invents (age, face, hair, clothes); `fixed` pins the age or the sex. */
+export function personVariant(seed?: Seed, fixed?: { age?: PersonAge; sex?: 'female' | 'male' }): Partial<CharacterOptions>;
+export const PERSON_AGES: PersonAge[];
+export const PERSON_BUILDS: PersonBuild[];
+export const PERSON_HAIR: PersonHairStyle[];
+/** What a person can wear: `{ top, coat, bottom, dress, shoes, hat, accessories, fabric }`, each a list of names. */
+export const PERSON_WEAR: Record<'top' | 'coat' | 'bottom' | 'dress' | 'shoes' | 'hat' | 'accessories' | 'fabric', string[]>;
 export const QUAD_KINDS: QuadKind[];
 export const ANIMAL_SPECIES: AnimalSpecies[];
 /** What animal a cast member is: `'dog'`, `'cat'`, the species of an `animal` (written or picked by its seed), else `null`. */
@@ -529,6 +569,8 @@ export interface StageSet {
   update(time: number): void;
 }
 
+/** The drawing style (shading steps, outline) of a set preset, or null. */
+export function setStyle(set: string | { preset?: string }): object | null;
 export const SET_NAMES: SetName[];
 /** Falling weather as a mesh for any scene. `update(time)` is pure. */
 export function createWeather(spec: Weather | WeatherOptions, options?: { seed?: number }): { type: Weather; mesh: THREE.Object3D; update(time: number): void };
@@ -553,6 +595,8 @@ export interface World {
   unit?: number;
   /** Things the camera must stay out of and not hide behind, in world units. */
   obstacles?: readonly (readonly [x: number, z: number, radius?: number, height?: number])[];
+  /** Height of the water surface: characters walk around ground that lies below it. */
+  waterLevel?: number;
   /** A fixed exposure. Without it each shot is metered during setup. */
   exposure?: number;
   /** The brightness the meter aims for. Default 0.15. */
@@ -981,13 +1025,39 @@ export interface CastMember<C extends string = string> extends Omit<CharacterOpt
   moods?: Partial<Record<Mood, string>>;
   /** JavaScript only: your own character. Called once per scene; see docs/screenplay.md → Your own character. */
   actor?(ctx: ActorContext): Actor | Promise<Actor>;
-  /** `kind: 'model'`: height in scene units. */
+  /** `kind: 'model'` or `'cutout'`: height in scene units. */
   height?: number;
+  /** `kind: 'cutout'`: a picture with a transparent background in `films/assets/`; with `grid` a sprite sheet. */
+  image?: string;
+  /** `kind: 'cutout'`: a WebM (VP9) with alpha in `films/assets/`, instead of `image`. */
+  video?: string;
+  /** `kind: 'cutout'`: the sprite sheet in `image` as [columns, rows]. */
+  grid?: readonly [columns: number, rows: number];
+  /** `kind: 'cutout'`: pictures for standing, speaking and walking. */
+  frames?: CutoutFrames;
+  /** `kind: 'cutout'`: which way the drawing looks. Default `'right'`; `'front'` is never mirrored. */
+  faces?: CutoutFacing;
+  /** `kind: 'cutout'`: speed of the idle frames (default 8), or the frame rate of the video (default 30). */
+  fps?: number;
+  /** `kind: 'cutout'`: playback speed of the video. Default 1. */
+  speed?: number;
+  /** `kind: 'cutout'`: how much of its own colour shows whatever the light, 0…1. Default 0.22. */
+  glow?: number;
+  /** `kind: 'cutout'`: where the face is, as a fraction of the height. Default 0.84. */
+  headAt?: number;
+  /** `kind: 'cutout'`: `false` removes the shadows, a number scales the soft one under the feet. */
+  shadow?: boolean | number;
   /** `kind: 'sign'`: the words on it. */
   text?: string;
   /** `kind: 'sign'`: colour of the words. */
   ink?: string;
 }
+
+/** A flat figure made of pictures or a transparent video, with the same interface as `createCharacter`. The cast makes these from `kind: 'cutout'`. */
+export function createCutout(spec: Pick<CastMember, 'image' | 'video' | 'grid' | 'frames' | 'faces' | 'fps' | 'speed' | 'glow' | 'headAt' | 'shadow' | 'height' | 'scale'>, options?: { name?: string; /** The light that casts shadows. */ sun?: THREE.DirectionalLight | null; /** A soft shadow under the feet. Default true. */ contact?: boolean }): Promise<Actor & { clips: Record<string, number>; prepare: ((time: number) => Promise<void>) | null }>;
+/** Throws a readable error when the options of a `cutout` are wrong. */
+export function checkCutout(spec: object, name: string): void;
+export const CUTOUT_FACES: CutoutFacing[];
 
 export interface FilmMusicOptions {
   style?: MusicStyle;
