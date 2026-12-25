@@ -93,6 +93,7 @@ check('promo: bilinmeyen şablon açık hata verir', pr.err, 'Promo: unknown tem
 check('promo: bilinmeyen müzik tarzı bilinenleri sayarak hata verir', pr.vocab.slice(0, 2), Array(2).fill('Promo: unknown music style "jazz" (known: playful, gentle, upbeat, sad, tense, cinematic, lofi, corporate, electronic; or false for silence, or { "file": "<track in films/music/>" })'));
 check('promo: eksik müzik dosyası, bilinmeyen şekil ailesi, yüzey ve format hata verir', pr.vocab.slice(2).map((m) => m.slice(0, 34)), ['Promo: films/music/no-such-track.m', 'Promo: unknown shape family "cubes', 'Promo: unknown shape finish "chrom', 'Promo: unknown format "tall" (know']);
 check('promo: bilinen değerler ve tohum olarak yazı karakteri kabul edilir', pr.fine, ['', '', '', '', '', '']);
+check('promo: fon süsü yalnız adıyla yazılır, bilinmeyen ad bilinenleri sayar', pr.styles, ['', '', true]);
 const DV = pr.devices;
 check('reklam: website-launch, saas-demo, app-launch ve changelog sahneleri; her formatta derlenir', [DV.types, DV.formats], [['hero,demo,demo,cta', 'hero,demo,demo,cta', 'hero,demo,cta', 'release,demo,demo,cta'], []]);
 check('reklam: imleç yarım vuruşa oturur, her tıklama sıradaki ekranı açar', DV.clicks, [2, true, 2, true]);
@@ -643,6 +644,9 @@ block('orman', 20, async () => {
     const p1 = shot(2, { season: 'autumn' }), p2 = shot(5, { season: 'winter' }), p3 = shot(2, { season: 'autumn' });
     uPaint.value = 1; const p4 = shot(2, { season: 'autumn' });
     out.pure = p1.every((v, i) => v === p3[i]); out.snowy = mean(p2, 2) > mean(p1, 2) + 25; out.painted = mean(p4, 0) - mean(p4, 1) > mean(p1, 0) - mean(p1, 1) + 15;
+    // Yeni ışık seçenekleri çekimden çekime değişir ve iz bırakmaz: yansıyan ışık zemini aydınlatır, seyrek gölge ve güneş yönü sisi resmi değiştirir.
+    const p5 = shot(2, { season: 'autumn', bounce: { gain: 3 } }), p6 = shot(2, { season: 'autumn', shadow: { thin: 1 }, fog: { tintSun: [3, 2, 1], mist: 0.03 } }), p7 = shot(2, { season: 'autumn' });
+    out.light = [mean(p5, 0) > mean(p4, 0) + 4, p6.some((v, i) => Math.abs(v - p4[i]) > 8), p7.every((v, i) => v === p4[i])];
     out.glError = gl.getError(); out.parts = [...new Set(parts)].join();
     const g0 = forest.grassAt(0, 0); out.grass = [{ height: +g0.height.toFixed(6), density: +g0.density.toFixed(6) }, forest.grassAt(4, 4).density, forest.grassAt(60, 0).height]; out.up = Math.abs(forest.normalAt(3, 9).length() - 1) < 1e-6 && forest.normalAt(3, 9).y > 0.5;
     out.height = Math.abs(forest.heightAt(10, 10) - forestHeight(10, 10, 4)) < 1;
@@ -655,6 +659,7 @@ block('orman', 20, async () => {
   check('orman: mevsim sayıları karışır ve saf', fo.season, [4, 1, 0, true, true, 1]);
   check('orman: açıklığın dizi ve nesne biçimi aynı; ot ayarı ve temizlenen yer', [fo.clearing, fo.grass, fo.up, fo.height], [[true, true, true], [{ height: 0.2, density: 0.5 }, 0, 1], true, true]);
   check('orman: aynı kare aynı pikseller; kar zemini aydınlatır; GL hatası yok', [fo.pure, fo.snowy, fo.glError], [true, true, 0]);
+  check('orman: bounce, shadow.thin ve fog.tintSun resmi değiştirir, sonraki karede iz bırakmaz', fo.light, [true, true, true]);
   check('orman: onShade her parça için çağrılır ve zemini boyar; bilinmeyen anahtar hata verir', [fo.parts, fo.painted, fo.badHook], ['ground,bark,leaf,needle,fern,grass,rock,water', true, 'Forest, onShade("ground"): unknown key "vertex" (known: pars, color, light)']);
   check('orman: bilinmeyen mevsim ve yağış hata verir; mevsimsiz orman kar kabul etmez', [fo.errors, fo.plain], [['Forest: unknown season "monsoon" (known: spring, summer, autumn, winter)', 'Precipitation: unknown kind "frogs" (known: snow, rain, leaves, petals, pollen)'], [false, 'Forest: this forest was built without seasons; pass season (or snow, leaves, …) to createForest first']]);
 });
@@ -683,6 +688,11 @@ block('dünyalar ve sahneleme', 2, async () => {
     const W = { ground: () => 0, trunks: [{ x: 0, z: 4, r: 0.4, h: 9 }] }, me = [{ x: 0, z: 0, y: 0, h: 2, r: 0.5 }];
     out.view = [viewCost(W, { x: 0, y: 1.6, z: 9 }, me) > 1, viewCost(W, { x: 0, y: 1.6, z: 4 }, me) > 5, viewCost(W, { x: 7, y: 1.6, z: 6 }, me)];
     out.errors = [await err(() => createWorld('moon', {})), await err(() => createWorld({ preset: 'forest', time: 'noon' }, {})), await err(() => film({ world: 'forest', cast: { a: {} }, script: [{ a: 'nod' }] }))];
+    // Göl: su, pozlama levhası ayna geçişinde de çarptığı için kararıyordu. Kıyıda su, karşı yamacın parlaklığından çok uzak değildir; aynı kare aynı pikseller.
+    { const L = film({ id: 'l', music: false, size: [160, 90], set: { preset: 'lake', time: 'day' }, cast: { a: { kind: 'kid', at: [-1.5, 0] } }, script: [{ shot: 'wide', a: 'nod', for: 1 }] }), li = await mount(L, { canvas: document.createElement('canvas'), scale: 1 });
+      const grab = async (f) => { await li.prepareFrame(f); li.renderFrame(f); const c = document.createElement('canvas'); c.width = li.renderer.domElement.width; c.height = li.renderer.domElement.height; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(li.renderer.domElement, 0, 0); return x.getImageData(0, 0, c.width, c.height); };
+      const A = await grab(20), B = (await grab(8), await grab(20)); let s = 0, n = 0; for (let y = Math.round(A.height * 0.34); y < A.height * 0.5; y++) for (let x = Math.round(A.width * 0.6); x < A.width * 0.95; x++) { const i = (y * A.width + x) * 4; s += (A.data[i] + A.data[i + 1] + A.data[i + 2]) / 3; n++; }
+      out.lake = [A.data.every((v, i) => v === B.data[i]), Math.round(s / n)]; li.dispose(); li.renderer.forceContextLoss(); }
     out.seed = [worldSeed(7), worldSeed('moss') === worldSeed('moss'), worldSeed('moss') !== worldSeed('fern')];
     // Yüz yüze: konuşan ve dinleyen gövdeleriyle döner; face: false yalnız baş, true tam gövde; to bir açı olabilir; yürüyen önce hedefe döner.
     const cast = { a: { kind: 'kid', at: [-1.5, 0] }, b: { kind: 'kid', at: [1.5, 0] } }, say = (o) => { const C = compileScript({ lead: 0, cast, script: [{ a: ['say', { text: 'Hello there, my good friend.', ...o }] }] }), t = C.steps[0].t1 - 0.05, q = (n) => poseOf(C, n, t); return [q('a'), q('b')]; };
@@ -701,6 +711,7 @@ block('dünyalar ve sahneleme', 2, async () => {
   });
   check('dünya: ayaklar ve eşyalar zemindedir (yürürken de), kurulum ve güncelleme sözleşmeye uyar, kendi oyuncun yürür', [wo.feet, wo.setup, wo.calls, wo.actor], [true, [true, true, true], true, true]);
   check('dünya: kamera engeli cezalandırılır, açık görüş sıfırdır', wo.view, [true, true, 0]);
+  check(`dünya: gündüz gölün suyu göğü ve kıyıyı yansıtır (ortalama ${wo.lake[1]}), aynı kare aynı pikseller`, [wo.lake[0], wo.lake[1] > 40], [true, true]);
   check('dünya: bilinmeyen ad, saat ve yanlış tür hata verir; sözcük tohum kararlı', [wo.errors, wo.seed], [['Unknown world "moon" (known: forest, lake)', 'Set "forest": unknown time "noon" (known: dawn, day, dusk, night)', 'film: "world" must be a function (ctx) => world; in JSON use "set": { "preset": "forest" }'], [7, true, true]]);
   check('sahneleme: konuşanlar yüz yüze döner; face ve açı; yürüyen yan yan gitmez', [wo.face, wo.walk], [[true, true, true, true, true], true]);
   check('model: klipler adından bulunur, yanlış klip dosyadakileri sayar; ARKit ve Oculus anahtarları', [wo.clips, wo.noClip, wo.morph], [{ idle: 'Survey', walk: 'Walk', run: 'Run' }, 'Model "/models/RobotExpressive.glb": clip "Idel" for "idle" n', [true, 1, 1, false, true, true, true, null]]);
@@ -960,7 +971,7 @@ block('oturak, boylar, başlık satırları ve altyazı sayfaları', 6, async ()
   });
   await p.close();
   check('oturak: oturan önünden gelir, başkasının yolu içinden geçmez, sit adımı oturacak kadar sürer', r.seat, [true, 0, 0, 0, true]);
-  check('boylar: insan yanında tilki ve elma doğal boyda; scale geçer; insan yoksa 1', r.scale, [0.5, 0.45, 1, 1]);
+  check('boylar: insan yanında tilki ve elma doğal boyda; scale geçer; insan yoksa 1', r.scale, [0.5, 0.28, 1, 1]);
   check('boylar: ağızda, yolda ve yerde elma aynı boyda; satırlı başlıklı film kurulur', r.sizes, 1);
   check('denetim: iç içe duran iki oyuncu bulunur, yan yana duran bulunmaz', r.clash, [[['a', 'b']], []]);
   check('altyazı: uzun anlatım konuşmayı izleyen iki satırlık sayfalara bölünür', r.pages, [true, true, true, 613, true, 'Short.']);
@@ -1007,6 +1018,34 @@ block('insan', 25, async () => {
   check('insan: oturan ayaktakinden, uyuyan oturandan alçaktadır', [r.low[0] > r.low[1] + 0.2, r.low[1] > r.low[2] + 0.2], [true, true]);
   check('insan: bilinmeyen saç biçimi bilinenleri sayarak hata verir', r.err?.startsWith('Character: unknown hair style "mohawk" for person (known: bald, buzz, short'), true);
   check('insan: ayrı sayfa yüklemesi ve ters kare sırası aynı pikselleri verir', [s1[30] === s2[30], s1[80] === s2[80], s1[30] !== s1[80]], [true, true, true]);
+});
+
+// ───────────────────────── Ayrıntılı hayvanlar (style: 'real') ─────────────────────────
+block('hayvan', 20, async () => {
+  const p = await browser.newPage(); await p.goto(`http://127.0.0.1:${port}/render.html?comp=hello&scale=0.25`);
+  const r = await p.evaluate(async () => {
+    const { createCharacter, compileScript, poseOf, quadShape, isBeast, film, ANIMAL_SPECIES } = await import('/src/kit/index.js'), { mount } = await import('/src/core/index.js'), out = { bad: [] };
+    const need = { say: 'Hello there', whisper: 'Hush', walk: { to: [1, 0] }, run: { to: [1, 0] }, look: 'b', mood: 'happy', emote: '!', hold: 'o', carry: 'o', give: { prop: 'o', to: 'b' }, drop: 'o', throw: { prop: 'o', to: 'b' }, hug: 'b', point: 'b', eat: 'f', sound: 'bark' };
+    let ACTIONS = []; try { compileScript({ cast: { a: {} }, script: [{ a: 'zzz' }] }); } catch (e) { ACTIONS = /known: ([^)]*)/.exec(e.message)[1].split(', '); }
+    const bones = (c) => { const l = []; c.root.traverse((m) => { if (m.bones0) for (const b of m.bones0) l.push(...b.p); }); return l; };
+    // Her eylem, tavşan (zıplayan) ve tilki (yürüyen) üzerinde derlenir ve sonlu kemikler verir.
+    for (const species of ['fox', 'bunny']) { const spec = { kind: 'animal', species, style: 'real' }, a = createCharacter(spec);
+      for (const act of ACTIONS) try {
+        const before = ['give', 'drop', 'throw'].includes(act) ? [{ a: ['hold', 'o'] }] : [], C = compileScript({ cast: { a: spec, b: { kind: 'kid', at: [2, 0] }, o: { kind: 'ball', at: [0, 1] }, f: { kind: 'apple', at: [0, 1] } }, script: [...before, { a: need[act] === undefined ? act : [act, need[act]] }, { a: 'nod' }] });
+        a.apply(poseOf(C, 'a', C.duration * 0.6)); const b = bones(a), h = a.anchor('hands', { kind: 'ball', size: 0.5 }); if (b.length < 60 || !b.every(Number.isFinite) || !Number.isFinite(h.x + h.y + h.z)) out.bad.push(`${species} ${act}`);
+      } catch (e) { out.bad.push(`${species} ${act}: ${e.message}`); }
+    }
+    out.shapes = ANIMAL_SPECIES.filter((species) => !Object.values(quadShape({ kind: 'animal', species, style: 'real' })).every(Number.isFinite)); out.is = [isBeast({ kind: 'dog', style: 'real' }), isBeast({ kind: 'dog' }), isBeast({ kind: 'kid', style: 'real' })];
+    try { createCharacter({ kind: 'dog', breed: 'poodle', style: 'real' }); } catch (e) { out.err = e.message; }
+    const shot = async (frames) => { const canvas = document.createElement('canvas'), inst = await mount(film({ id: 'h', music: false, voices: false, size: [480, 270], set: 'studio', cast: { a: { kind: 'dog', style: 'real', breed: 'beagle' } }, script: [{ shot: 'full:a', a: ['walk', { to: [1, 0] }] }, { a: 'sit' }] }), { canvas, scale: 0.5 }), got = {}; for (const f of frames) { await inst.prepareFrame(f); inst.renderFrame(f); got[f] = canvas.toDataURL(); } inst.dispose(); inst.renderer.forceContextLoss(); return got; };
+    const s1 = await shot([20, 45]), s2 = await shot([45, 20]); out.same = [s1[20] === s2[20], s1[45] === s2[45], s1[20] !== s1[45]];
+    return out;
+  });
+  await p.close();
+  check('hayvan: her eylem derlenir, kemikler ve ağız yeri sonludur', r.bad, []);
+  check('hayvan: her türün ölçüsü sonludur; isBeast yalnız dört ayaklı ve gerçekçi olana doğru der', [r.shapes, r.is], [[], [true, false, false]]);
+  check('hayvan: bilinmeyen cins bilinenleri sayarak hata verir', /poodle.*retriever/.test(r.err ?? ''), true);
+  check('hayvan: yeniden kurulum ve ters kare sırası aynı pikselleri verir', r.same, [true, true, true]);
 });
 
 // ───────────────────────── Film kaydı: her dosya ayrı yüklenir, ileti yalnız istenen filmindir ─────────────────────────

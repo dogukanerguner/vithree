@@ -2,6 +2,8 @@
 // gerçek zamandan bağımsız render eder. Sonuç hem mp4'e gömülür hem de kare kare
 // analiz edilip (FFT) görsellere beslenir.
 
+import { bakeSpeech } from './voice.js';
+
 const SAMPLE_RATE = 48000;
 export const BAND_COUNT = 32;
 
@@ -10,6 +12,7 @@ export const BAND_COUNT = 32;
 // değişir (~1e-7); bu da ses analizini, analizle sürülen görselleri (birkaç pikselde ±1) ve WAV'ı oynatır.
 // Çözüm: bir girişe en çok iki kaynak bağlanır. Üçüncü kaynak gelince öndeki ikisi birim kazançlı bir ara düğümde
 // toplanır: ((k1 + k2) + k3) + k4 … sırası bağlanma sırasıdır; iki sayının toplamı ise sıradan bağımsızdır.
+const RING = 7;
 const books = new WeakMap(); // OfflineAudioContext → bağlantı defteri (yalnızca renderAudio'nun kurduğu bağlamlar)
 
 function orderedMixing(ctx) {
@@ -19,6 +22,7 @@ function orderedMixing(ctx) {
     P.connect = function (dest, output = 0, input = 0) {
       const book = books.get(this.context);
       if (!book) return connect.apply(this, arguments);
+      if (book.scope && !(dest instanceof AudioParam) && book.old(dest)) dest = book.scoped(dest, input, () => this.context.createGain()), input = 0;
       const toParam = dest instanceof AudioParam;
       if (toParam) input = 0;
       const slot = book.slot(dest, input), key = `${book.id(this)}:${output}`;
@@ -62,14 +66,37 @@ function orderedMixing(ctx) {
   }
   const ids = new Map(), slots = new Map();
   const id = (o) => { if (!ids.has(o)) ids.set(o, ids.size); return ids.get(o); };
-  books.set(ctx, {
+  // Kapsam: uzun müziğin bir ölçüsü. O sırada kurulan her şey kalıcı düğümlere kapsamın kendi toplayıcısından bağlanır; ölçü çınlayıp
+  // bitince (RING ölçü sonra) toplayıcı sökülür ve ölçünün düğümleri artık işlenmez. Toplayıcılar kalıcı düğüme sırayla RING ayrı
+  // girişten girer: aynı girişte iki ölçü bulunmaz, toplama sırası hep aynıdır.
+  const rings = new Map(), live = new Array(RING).fill(null); let turn = 0;
+  const book = {
+    scope: null,
+    old: (o) => ids.has(o) && ids.get(o) < book.scope.from,
+    scoped(dest, input, gain) {
+      const S = book.scope, k = `${id(dest)}:${input}`;
+      if (S.sums.has(k)) return S.sums.get(k);
+      book.scope = null;
+      if (!rings.has(k)) rings.set(k, Array.from({ length: RING }, () => { const g = gain(); g.channelInterpretation = dest.channelInterpretation; g.connect(dest, 0, input); return g; }));
+      const sum = gain(); sum.channelInterpretation = dest.channelInterpretation; sum.connect(rings.get(k)[S.slot]); S.sums.set(k, sum);
+      book.scope = S;
+      return sum;
+    },
+    within(fn) {
+      const slot = turn++ % RING;
+      for (const g of live[slot]?.sums.values() ?? []) g.disconnect();
+      book.scope = live[slot] = { from: ids.size, slot, sums: new Map() };
+      try { fn(); } finally { book.scope = null; }
+    },
+  };
+  books.set(ctx, Object.assign(book, {
     id, slots,
     slot(dest, input) {
       const k = `${id(dest)}:${input}`;
       if (!slots.has(k)) slots.set(k, { dest, input, direct: [], at: new Map() }); // at: anahtar → [kaynak, çıkış, bağlandığı düğüm, ara düğümde mi]
       return slots.get(k);
     },
-  });
+  }));
 }
 
 /**
@@ -85,13 +112,22 @@ export async function renderAudio(comp, { stem = null, raw = false } = {}) {
   // onlara göre düzenlenir. vithreeCues: müziğin vurgulayacağı anlar (sn) — kompozisyonun `cues` alanı, yoksa
   // reklamın sahne başlangıçları ya da senaryonun sahne geçişleri.
   ctx.vithreeFlush = [];
+  const later = []; ctx.vithreeLate = (t, fn, scoped = false) => later.push([t, scoped ? () => books.get(ctx).within(fn) : fn]); // scoped: kısa ömürlü sesler (bir ölçü); çınlaması bitince sökülür
   ctx.vithreeCues = comp.cues ?? comp.promo?.blocks?.slice(1).map((b) => b.t0) ?? sceneStarts(comp.screenplay) ?? [];
   let buffer, clips;
   try {
     const info = { duration, bpm: comp.bpm, fps: comp.fps };
+    const spoken = (comp.screenplay?.scenes ?? []).flatMap((C) => [...C.names.flatMap((n) => C.actors[n].lines), ...(C.narration ?? [])]);
+    if (spoken.length) await bakeSpeech(ctx, spoken, { silent: !!stem && stem !== 'voice' });
     clips = Array.isArray(comp.audio) ? await playClips(ctx, comp.audio, info) : void (await comp.audio(ctx, info));
     for (const flush of ctx.vithreeFlush) flush();
+    // Geç yazılan sesler: render o anda durur, düğümler kurulur, sürer.
+    const stops = new Map();
+    for (const [t, fn] of later) { const q = Math.max(1, Math.floor((t * SAMPLE_RATE) / 128)); if (!stops.has(q)) stops.set(q, []); stops.get(q).push(fn); }
+    let failed = null;
+    for (const [q, fns] of stops) ctx.suspend((q * 128) / SAMPLE_RATE).then(() => { try { for (const fn of fns) fn(); } catch (e) { failed ??= e; } ctx.resume(); });
     buffer = await ctx.startRendering();
+    if (failed) throw failed;
   } finally {
     books.delete(ctx);
   }

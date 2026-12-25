@@ -251,6 +251,8 @@ export type Topper = 'none' | 'antenna' | 'twin' | 'sprout' | 'tuft';
 export type Accessory = 'glasses' | 'scarf' | 'bowtie' | 'backpack' | 'bow' | 'headphones' | 'collar';
 export type Snout = 'none' | 'short' | 'long' | 'wide' | 'pig';
 export type Markings = 'none' | 'socks' | 'patch' | 'mask' | 'spots' | 'wool';
+/** `breed` of a dog or a cat drawn with `style: 'real'`. */
+export type BeastBreed = 'retriever' | 'shepherd' | 'beagle' | 'husky' | 'corgi' | 'dalmatian' | 'tabby' | 'ginger' | 'tuxedo' | 'siamese' | 'calico' | 'black' | 'persian';
 export type AnimalSpecies = 'fox' | 'bunny' | 'pig' | 'sheep' | 'bear' | 'cow' | 'mouse' | 'deer';
 /** Bundled rigged models for `kind: 'model'`. */
 export type ModelPreset = 'robot' | 'fox';
@@ -315,6 +317,12 @@ export interface CharacterOptions extends PersonOptions {
   belly?: boolean;
   // Animals (dog, cat, animal)
   species?: AnimalSpecies;
+  /** How a dog, cat or animal is drawn. In a film the default is `real` beside a person in a realistic world, else `toon`. */
+  style?: 'toon' | 'real';
+  /** dog or cat with `style: 'real'`; without it the seed picks one. */
+  breed?: BeastBreed;
+  /** species deer with `style: 'real'`: a stag. */
+  antlers?: boolean;
   snout?: Snout;
   markings?: Markings;
   bellyColor?: string;
@@ -430,6 +438,8 @@ export function legOf(spec?: CharacterOptions): { len: number; hip: number; quad
 export const NATURAL_SCALE: Readonly<Record<string, number>>;
 /** The natural scale of a cast entry; 1 for kinds that are not in the table. */
 export function naturalScale(spec?: CharacterOptions | { kind?: string; species?: string; seed?: Seed | false }): number;
+/** True when an animal is drawn sculpted and with fur (`style: 'real'`). */
+export function isBeast(spec?: CharacterOptions): boolean;
 /** A four-legged body seen from above: distances from its centre along the way it faces, and radii. `null` for two legs. */
 export function quadShape(spec?: CharacterOptions): { head: number; nose: number; tail: number; headR: number; bodyR: number } | null;
 /** Lit materials instead of flat shading and outline, for a cartoon object in a realistic world. */
@@ -745,8 +755,8 @@ export interface Band {
     /** One chew. */
     munch(time: number, velocity?: number): void;
   };
-  /** Turns the music down to `to` over the given `[start, end]` ranges, so dialogue stays in front. */
-  duckMusic(ranges: readonly (readonly [number, number])[], to?: number): void;
+  /** Turns the music down to `to` over the given `[start, end]` ranges, so dialogue stays in front. A third item, the speaker's `{ pitch }`, ducks deeper and lower in the spectrum for a low voice. */
+  duckMusic(ranges: readonly (readonly [number, number] | readonly [number, number, { pitch?: number; formant?: number }?])[], to?: number): void;
   /** Turns the effects down while somebody speaks. `impact` is left alone. */
   duckSfx(ranges: readonly (readonly [number, number])[], to?: number): void;
   /** Plays an effect by name, or a decoded file. */
@@ -1350,7 +1360,7 @@ export type ProductKind = 'can' | 'bottle' | 'box' | 'phone' | 'watch' | 'speake
 /** Products that show screenshots of your own site or app. */
 export type DeviceKind = 'phone' | 'tablet' | 'laptop' | 'desktop' | 'browser';
 export type ScreenTransition = 'push' | 'fade' | 'swap';
-export type ShapeFamily = 'mixed' | 'balls' | 'rings' | 'gems' | 'soft' | 'blocks' | 'sharp' | 'loops' | 'toys';
+export type ShapeFamily = 'mixed' | 'balls' | 'rings' | 'gems' | 'soft' | 'blocks' | 'sharp' | 'loops' | 'toys' | 'gradient' | 'glass' | 'lines' | 'paper';
 export type ShapeFinish = 'glossy' | 'matte' | 'metal' | 'candy';
 
 export interface BrandColors {
@@ -1770,7 +1780,8 @@ export interface Promo {
   music?: MusicStyle | false | PromoMusicOptions;
   /** Floating decorations: `false` removes them, a number sets how many. */
   shapes?: boolean | number;
-  shapeStyle?: { family?: ShapeFamily; finish?: ShapeFinish };
+  /** `gradient`, `glass`, `lines` and `paper` are drawn into the background; the others are floating solids with a `finish`. Default: by template. */
+  shapeStyle?: ShapeFamily | { family?: ShapeFamily; finish?: ShapeFinish };
   /** Any word or number: palette, background pattern, typeface and shape style. */
   design?: Seed | boolean;
   /** Seed of the floating shapes. */
@@ -1852,7 +1863,7 @@ export interface PromoDesign {
   palette: Palette;
   colors: Required<Omit<BrandColors, 'bg'>> & { bg: [string, string] };
   pattern: BrandPattern | null;
-  shapes: { family: ShapeFamily; finish: ShapeFinish };
+  shapes: { family: ShapeFamily; finish?: ShapeFinish };
 }
 export function promoDesign(seed: Seed): PromoDesign;
 
@@ -1916,8 +1927,11 @@ export interface Landscape {
   sun: THREE.DirectionalLight;
   water: THREE.Mesh;
   terrain: THREE.Mesh;
-  /** `time` in seconds, `day` 0 → 1 from sunrise to morning, `focus` the point the shadows centre on. */
-  update(time: number, day: number, focus: { x: number; z: number }): void;
+  /**
+   * `time` in seconds, `day` 0 → 1 from sunrise to morning, `focus` the point the shadows centre on. `sun` (`[elevation, azimuth]` in degrees)
+   * places the sun apart from `day`; `haze` multiplies the fog (default 1).
+   */
+  update(time: number, day: number, focus: { x: number; z: number }, options?: { sun?: readonly [elevation: number, azimuth: number] | null; haze?: number }): void;
 }
 
 /**
@@ -2165,9 +2179,10 @@ export interface ForestLayout { count: number; dynamic: number; stride: 8; data:
 /**
  * `haze` is uniform; `mist` hugs the ground above `base` and thins with `falloff`; `veil` is a second, taller layer (`veilFalloff`, `veilBase`)
  * that carries shafts seen from the air. `patchy` (0…1) breaks the mist into banks. `tint` scales the horizon colour the fog takes; `max` clamps it.
+ * `tintSun` is the tint towards the sun (default: the same as `tint`).
  */
 export interface ForestFog {
-  haze?: number; mist?: number; falloff?: number; base?: number; tint?: number | readonly [number, number, number]; max?: number;
+  haze?: number; mist?: number; falloff?: number; base?: number; tint?: number | readonly [number, number, number]; tintSun?: number | readonly [number, number, number] | null; max?: number;
   veil?: number; veilFalloff?: number; veilBase?: number; patchy?: number;
 }
 /**
@@ -2177,6 +2192,11 @@ export interface ForestFog {
 export interface ForestRays { gain?: number; far?: number; steps?: number; haze?: number; forward?: number; shafts?: number; shaftWidth?: number; shaftCover?: number; }
 /** The physical sky: Rayleigh and Mie scattering, the Mie lobe, and the brightness of the sun's disc (0…1). */
 export interface ForestSky { rayleigh?: number; mie?: number; mieG?: number; disc?: number; }
+/**
+ * Light inside the forest: `gain` of the `color` the sunlit ground sends back (default 0), a multiplier on the sky's ambient light (`sky`, default 1)
+ * and how much leaves glow against the sun (`glow`, default 0.9).
+ */
+export interface ForestBounce { color?: THREE.ColorRepresentation; gain?: number; sky?: number; glow?: number; }
 export interface ForestUpdate extends ForestSeasonValues {
   /** Only for a forest created with a season. Also sets sun, fog and motes unless you give them. */
   season?: ForestSeason;
@@ -2187,7 +2207,8 @@ export interface ForestUpdate extends ForestSeasonValues {
   sky?: ForestSky;
   fog?: ForestFog;
   rays?: ForestRays;
-  shadow?: { span?: number; focus?: readonly [number, number, number]; reach?: number };
+  shadow?: { span?: number; focus?: readonly [number, number, number]; reach?: number; /** Share of the foliage that casts no shadow, 0…1: patches of sun. */ thin?: number };
+  bounce?: ForestBounce;
   /** `[direction in degrees, strength]`. */
   wind?: readonly [direction: number, strength: number];
   motes?: number;
@@ -2208,7 +2229,7 @@ export interface ForestOptions extends ForestSeasonValues {
   lod?: readonly [number, number, number, number]; sun?: readonly [number, number]; sunColor?: THREE.ColorRepresentation | null; sky?: ForestSky;
   /** Cloud bands in the sky, 0…1. */
   clouds?: number; fog?: ForestFog; rays?: ForestRays;
-  shadow?: { span?: number; size?: number; reach?: number }; wind?: readonly [number, number]; undergrowth?: number;
+  shadow?: { span?: number; size?: number; reach?: number; thin?: number }; bounce?: ForestBounce; wind?: readonly [number, number]; undergrowth?: number;
   /** Shrubs and boulders in the meadows and along the forest edge, 0…1. */
   scatter?: number; motes?: number;
 }
@@ -2381,6 +2402,8 @@ export interface GlassOptions extends THREE.MeshPhysicalMaterialParameters {
   tint?: string | null; tintDistance?: number;
   /** Mirror reflections on the faces seen from inside the glass, 0…1. Lower it when a chamfer or a thick base blows out. */
   inner?: number;
+  /** Faces that look down do not mirror the light panels: for a vessel that stands on a shiny floor, whose sole would flash in the reflection. */
+  foot?: boolean;
 }
 /** Real glass: transmission, thickness, index of refraction, dispersion. Double-sided by default. */
 export function glassMaterial(options?: GlassOptions): THREE.MeshPhysicalMaterial;

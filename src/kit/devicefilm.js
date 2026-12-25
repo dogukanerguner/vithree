@@ -7,8 +7,8 @@ import { clamp, lerp, smoothstep, spring, Easing } from 'vithree';
 import { SCREEN_TRANSITIONS, frameDevice } from './devices.js';
 
 /** Aygıtlı reklamda kullanılabilen sahneler. */
-export const DEVICE_SCENES = ['hero', 'demo', 'feature', 'step', 'stat', 'text', 'quote', 'release', 'logo', 'cta'];
-const HIDDEN = ['text', 'quote', 'release', 'logo']; // yalnız yazı: aygıt kadrajdan çıkar
+export const DEVICE_SCENES = ['hero', 'demo', 'feature', 'step', 'stat', 'text', 'quote', 'release', 'logo', 'compare', 'versus', 'countdown', 'cta'];
+const HIDDEN = ['text', 'quote', 'release', 'logo', 'versus', 'countdown'], unseen = (b) => HIDDEN.includes(b.type) || (b.type === 'compare' && !!b.before.image); // yalnız yazı: aygıt kadrajdan çıkar
 const io = (u) => Easing.inOutCubic(clamp(u)), isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const MOVE = 0.95, SWITCH = 0.6; // sahneler arası kamera hareketi, ekran geçişi (sn)
 
@@ -44,7 +44,7 @@ export function checkScroll(v, at) {
  * devices: [asıl, eşlik eden?] · project(pose, p) → [x, y] · dive: yalnız yazı sahnesinde aygıt aşağı mı iner (klasik) yoksa yana mı kaçar (ışık sahnesi).
  * Önce her blok için frame(b, …) çağrılır (yazılar yerleşirken), sonra compile(); ardından apply(time) aygıtları o ana getirir ve duruşu döndürür.
  */
-export function createDirector({ blocks, devices, aspect, fps, project, stage = false }) {
+export function createDirector({ blocks, devices, aspect, fps, project, stage = false, wipe = null }) { // wipe(b, time) → önce/sonra çizgisinin ekrandaki x'i
   const rig = new THREE.Group(), [main, mate] = devices, wide = aspect > 1.25;
   for (const d of devices) rig.add(d.root);
   // İkili duruş: küçük aygıt önde, büyük olan arkasında ve yanında.
@@ -61,11 +61,11 @@ export function createDirector({ blocks, devices, aspect, fps, project, stage = 
   // ── Ekran ve kaydırma çizelgesi: bloklar sırayla gezilir, her aygıtın son hâli bir sonrakine geçer ──
   const track = new Map(devices.map((d) => [d, [{ t: -9, i: 0, mode: 'push' }]])), rolls = new Map(devices.map((d) => [d, []])), endScroll = new Map(devices.map((d) => [d, 0]));
   for (const b of blocks) {
-    if (HIDDEN.includes(b.type)) continue;
-    const d = deviceOf(b), T = track.get(d), cur = T.at(-1).i, ids = b.shown ?? [b.screen ?? cur], last = ids.at(-1), mode = b.transition ?? (!d.touch && b.moves?.some((m) => m.click) ? 'fade' : 'push'), // imleçle tıklanan bilgisayar ekranı yerinde değişir
+    if (unseen(b)) continue;
+    const d = deviceOf(b), T = track.get(d), cur = T.at(-1).i, ids = b.type === 'compare' ? [b.before.screen ?? cur, b.after.screen ?? b.before.screen ?? cur] : b.shown ?? [b.screen ?? cur], last = ids.at(-1), mode = b.transition ?? (!d.touch && b.moves?.some((m) => m.click) ? 'fade' : 'push'), // imleçle tıklanan bilgisayar ekranı yerinde değişir
       D = b.t1 - b.t0;
     if (ids[0] !== cur) T.push({ t: b.t0 + (b === blocks[0] ? -9 : 0.12), i: ids[0], mode });
-    ids.slice(1).forEach((i, k) => T.push({ t: b.shows[k].t, i, mode }));
+    if (b.type === 'compare') { if (last !== ids[0]) T.push({ t: b.tw, i: last, mode: 'wipe', b }); } else ids.slice(1).forEach((i, k) => T.push({ t: b.shows[k].t, i, mode }));
     const prev = ids[0] === cur ? endScroll.get(d) : 0, want = b.region ?? b.box, high = b.region && windowed(d) ? 0.06 + b.region[3] / d.pages[last].f / 2 : undefined, // geniş kadrajda bölge pencerenin üstüne yakın durur: çubuk kadrajda kalırken yakınlaşılabilir
       spec = b.scroll ?? d.specs[last]?.scroll ?? (want ? d.scrollTo(last, want[1] + want[3] / 2, high) : b.type === 'hero' || b.type === 'cta' || last !== cur ? 0 : prev);
     // Sahneye yazılan tek sayı bir yolculuktur: sayfa, durduğu yerden (yeni ekranda baştan) oraya sahne boyunca kayar. Yaklaşılan ya da vurgulanan yer varsa sayfa orada durur.
@@ -89,7 +89,7 @@ export function createDirector({ blocks, devices, aspect, fps, project, stage = 
   const frame = (b, zone, edge, o) => { const p = solve(b, zone, edge, o); poses.set(b, p); b.zone = zone; return p; };
   const mixPose = (A, B, k) => ({ f: A.f.clone().lerp(B.f, k), x: lerp(A.x, B.x, k), y: lerp(A.y, B.y, k), S: Math.exp(lerp(Math.log(A.S), Math.log(B.S), k)), ry: lerp(A.ry, B.ry, k), rx: lerp(A.rx, B.rx, k) });
 
-  const hidden = blocks.map((b) => HIDDEN.includes(b.type)), firstShown = blocks.findIndex((_, i) => !hidden[i]), tOpen = blocks[firstShown]?.t0 ?? 0;
+  const hidden = blocks.map(unseen), firstShown = blocks.findIndex((_, i) => !hidden[i]), tOpen = blocks[firstShown]?.t0 ?? 0;
   const inside = (i, time) => {
     let j = i; if (hidden[i]) { j = i; while (j >= 0 && hidden[j]) j--; if (j < 0) j = firstShown; }
     const b = blocks[j], P = poses.get(b), u = clamp((time - b.t0) / (b.t1 - b.t0)), p = mixPose(P.a, P.b, 1 - (1 - u) ** 1.7);
@@ -100,7 +100,7 @@ export function createDirector({ blocks, devices, aspect, fps, project, stage = 
     const local = time - blocks[i].t0, p = inside(i, time);
     if (!i) { if (stage || hidden[0]) return p; const s = spring({ frame: local * fps - 2, fps, stiffness: 46, damping: 12 }); return { ...p, y: p.y - 1.5 * (1 - s), rx: p.rx + (main.kind === 'laptop' ? 0 : 0.55) * (1 - s) }; }
     if (local >= MOVE) return p;
-    const q = inside(i - 1, time), k = io(local / MOVE), m = mixPose(q, p, k);
+    const q = inside(i - 1, time), k = hidden[i - 1] && !hidden[i] && !stage ? 1 - (1 - clamp(local / MOVE)) ** 3 /* kadraja giriş hemen başlar, yumuşak durur */ : io(local / MOVE), m = mixPose(q, p, k);
     // Uzak iki yer arasında kamera hafifçe geri çekilir, sonra yeniden yaklaşır.
     if (!hidden[i] && !hidden[i - 1]) m.S *= 1 - 0.16 * Math.sin(Math.PI * k) * clamp(q.f.distanceTo(p.f) / (main.screen.width * 0.5));
     return m;
@@ -118,8 +118,13 @@ export function createDirector({ blocks, devices, aspect, fps, project, stage = 
       let power = 1;
       if (d.kind === 'laptop') { d.open(l < 3 ? Easing.inOutCubic(clamp((l - 0.45) / 1.15)) : 1); power = smoothstep(1.15, 1.6, l); }
       const T = track.get(d); let k = T.length - 1; while (k > 0 && time < T[k].t) k--;
-      const sc = scrollAt(d, time), mix = k ? io((time - T[k].t) / SWITCH) : 1, prevEnd = k ? (rolls.get(d).findLast((r) => r.t0 <= T[k].t - 0.2)?.at(T[k].t) ?? 0) : 0;
-      d.show({ a: T[Math.max(0, k - 1)].i, b: T[k].i, mix, mode: T[k].mode, scrollA: prevEnd, scrollB: sc, power });
+      const sc = scrollAt(d, time); let mix = k ? io((time - T[k].t) / SWITCH) : 1, line = null;
+      const prevEnd = k ? (rolls.get(d).findLast((r) => r.t0 <= T[k].t - 0.2)?.at(T[k].t) ?? 0) : 0;
+      if (T[k].mode === 'wipe') { // çizgi ekranın neresinde: ekranın üst ve alt kenarı kadraja izdüşürülür
+        const x = wipe(T[k].b, time), at = (v) => { const [x0] = project(pose, P3(d, d.view(0, v))), [x1] = project(pose, P3(d, d.view(1, v))); return (x - x0) / (x1 - x0); };
+        line = [at(0), at(1)]; mix = Math.min(...line) >= 1 ? 1 : 0.5;
+      }
+      d.show({ a: T[Math.max(0, k - 1)].i, b: T[k].i, mix, mode: T[k].mode, scrollA: prevEnd, scrollB: sc, power, wipe: line });
       d.sheen(0.32 - pose.ry * 1.6 + 0.05 * Math.sin(time * 0.6), 0.01 + 0.022 * Math.min(1, d.average.g * 1.4)); // koyu ekranda yansıma daha hafif
       // Vurgu: kamera varınca bölge kalkar, sahne bitmeden yerine oturur.
       const own = deviceOf(b) === d && !hidden[i], hb = own ? b.box : null, first = b.moves?.[0]?.t ?? Infinity, up = hb ? spring({ frame: (time - b.t0 - 0.8) * fps, fps, stiffness: 130, damping: 17 }) * (1 - io((time - b.t1 + 0.42) / 0.36)) * (time > b.t0 + 0.8 ? 1 : 0) : 0;
@@ -138,11 +143,19 @@ export function createDirector({ blocks, devices, aspect, fps, project, stage = 
         d.cursor(p, { size: unit * (d.touch ? 0.13 : 0.125), alpha: seen, press, ring });
       } else d.cursor(null);
     }
+    // vithree lint: bu sahnede gösterilen yerler (imlecin durakları, vurgu, etiketin değdiği nokta); kamera varınca kadrajda olmalılar.
+    const marks = [], d0 = deviceOf(b), on = (u, v) => P3(d0, d0.view(...d0.toView(b.last, [u, v], scrollAt(d0, time))));
+    if (!hidden[i] && time - b.t0 > MOVE) {
+      for (const m of b.moves ?? []) if (time <= m.t + 0.1) marks.push({ what: 'cursor target', points: [on(...m.at)] });
+      if (b.box) { const [x, y, w, h] = b.box; marks.push({ what: 'highlight', points: [on(x, y), on(x + w, y), on(x, y + h), on(x + w, y + h)] }); }
+      if (b.callout && Array.isArray(b.at)) marks.push({ what: 'callout target', points: [on(...b.at)] });
+    }
+    rig.userData.lint = { kind: 'marks', device: d0.kind, marks };
     return { pose, block: b, index: i };
   };
   /** Ekrandaki video: bu anda görünen klibin saniyesi, görünmüyorsa null. */
   const clipTime = (d, screen, start, time) => { const T = track.get(d); let k = T.length - 1; while (k > 0 && time < T[k].t) k--; const e = T[k].i === screen ? T[k] : k && T[k - 1].i === screen && time < T[k].t + SWITCH ? T[k - 1] : null; return e ? Math.max(0, time - Math.max(0, e.t)) + start : null; };
   /** Görüntüdeki [x, y] noktasının rig içindeki yeri (etiket buraya değer). */
   const spot = (b, at, time) => { const d = deviceOf(b), [u, v] = d.toView(b.last, at, scrollAt(d, time)); return P3(d, d.view(u, clamp(v), 0.004)); };
-  return { rig, solve, frame, apply, spot, clipTime, deviceOf, duo, hidden: (b) => HIDDEN.includes(b.type), main, mate };
+  return { rig, solve, frame, apply, spot, clipTime, deviceOf, duo, hidden: unseen, main, mate };
 }

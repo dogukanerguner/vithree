@@ -14,7 +14,7 @@ import * as THREE from 'three';
 import { loadClip, context2d } from 'vithree';
 
 export const DEVICE_KINDS = ['phone', 'tablet', 'laptop', 'desktop', 'browser'];
-export const SCREEN_TRANSITIONS = ['push', 'fade', 'swap'];
+export const SCREEN_TRANSITIONS = ['push', 'fade', 'swap']; // 'wipe' yalnız önce/sonra sahnesinindir: silme çizgisi ekranın üstünden geçer
 /** Her aygıtın ekran görüntüsü ölçüsü (CSS pikseli) ve piksel oranı: `vithree capture` bunlarla çeker, ekranın oranı da budur. */
 export const DEVICE_VIEWPORTS = { phone: [390, 823, 3], tablet: [834, 1112, 2], laptop: [1440, 900, 2], desktop: [1440, 900, 2], browser: [1440, 900, 2] };
 /** Telefonda "bar": true → üstte saatin ve çentiğin durduğu bu pay (ekranın kesri) sayfanın üst rengiyle dolar; sayfa altında başlar. */
@@ -34,7 +34,7 @@ const COMMON = /* glsl */ `
   }
   vec3 emit(vec3 c) { return uAces > 0.5 ? unAces(c * uGain) : c * uGain; }`;
 const SCREEN_FRAG = /* glsl */ `${COMMON}
-  uniform sampler2D tA, tB; uniform vec4 uA, uB; uniform float uMix, uBarA, uBarB, uRadius, uPower, uDim, uBoxR, uSheen, uSheenAt; uniform int uMode; uniform vec2 uSize; uniform vec4 uBox; uniform vec3 uBarColA, uBarColB, uOff;
+  uniform sampler2D tA, tB; uniform vec4 uA, uB; uniform vec2 uWipe; uniform float uMix, uBarA, uBarB, uRadius, uPower, uDim, uBoxR, uSheen, uSheenAt; uniform int uMode; uniform vec2 uSize; uniform vec4 uBox; uniform vec3 uBarColA, uBarColB, uOff;
   // uA.xy: dokunun gösterilen parçasının ölçeği, uA.zw: sol üst köşesi (yukarıdan aşağı).
   vec3 page(sampler2D t, vec4 m, float bar, vec3 barCol, vec2 p) {
     vec2 q = vec2(p.x, (p.y - bar) / (1.0 - bar));
@@ -49,6 +49,8 @@ const SCREEN_FRAG = /* glsl */ `${COMMON}
     } else if (uMode == 2) { // swap: yenisi hafif büyükten yerine oturur
       vec2 z = (p - 0.5) * (1.0 - 0.07 * (1.0 - uMix)) + 0.5;
       col = mix(page(tA, uA, uBarA, uBarColA, p), page(tB, uB, uBarB, uBarColB, z), smoothstep(0.0, 0.55, uMix));
+    } else if (uMode == 3) { // wipe: çizginin (üstteki ve alttaki yeri uWipe) solunda yeni ekran
+      col = p.x < mix(uWipe.x, uWipe.y, p.y) ? page(tB, uB, uBarB, uBarColB, p) : page(tA, uA, uBarA, uBarColA, p);
     } else col = mix(page(tA, uA, uBarA, uBarColA, p), page(tB, uB, uBarB, uBarColB, p), uMix);
     vec2 m = (p - 0.5) * uSize;
     if (uDim > 0.0) { // vurgu: kutunun dışı kısılır
@@ -248,7 +250,7 @@ export async function createDevice({ kind = 'laptop', screens = [], color, accen
       shot: s.image || s.video ? { file: String(s.image ?? s.video).split(/[?#]/)[0].split('/').pop(), size: [tex.image?.width ?? 0, tex.image?.height ?? 0], keep: tall ? 1 : A / ar, want: touch && kind === 'phone' ? [1170, Math.round(1170 / A)] : [2880, Math.round(2880 / A)] } : null }); // vithree lint: ekrandan enli görüntü iki yandan kırpılır
   }
   const scrollMap = (P, scroll, out) => out.set(P.g, P.f, (1 - P.g) / 2, (1 - P.f) * scroll);
-  const U = { tA: { value: pages[0].tex }, tB: { value: pages[0].tex }, uA: { value: new THREE.Vector4(1, 1, 0, 0) }, uB: { value: new THREE.Vector4(1, 1, 0, 0) }, uMix: { value: 0 }, uMode: { value: 0 }, uBarA: { value: 0 }, uBarB: { value: 0 }, uBarColA: { value: new THREE.Color() }, uBarColB: { value: new THREE.Color() },
+  const U = { tA: { value: pages[0].tex }, tB: { value: pages[0].tex }, uA: { value: new THREE.Vector4(1, 1, 0, 0) }, uB: { value: new THREE.Vector4(1, 1, 0, 0) }, uMix: { value: 0 }, uWipe: { value: new THREE.Vector2() }, uMode: { value: 0 }, uBarA: { value: 0 }, uBarB: { value: 0 }, uBarColA: { value: new THREE.Color() }, uBarColB: { value: new THREE.Color() },
     uRadius: { value: R }, uSize: { value: new THREE.Vector2(SW, SH) }, uPower: { value: 1 }, uOff: { value: new THREE.Color('#050507') }, uDim: { value: 0 }, uBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uBoxR: { value: 0.002 }, uSheen: { value: 0.03 }, uSheenAt: { value: 0.4 }, uAces: aces, uGain: gain };
   const glass = add(new THREE.Mesh(new THREE.PlaneGeometry(SW, SH), new THREE.ShaderMaterial({ uniforms: U, vertexShader: SCREEN_VERT, fragmentShader: SCREEN_FRAG, transparent: true })), 0, 0, lift, face);
   const flatMat = (map, o = {}) => new THREE.ShaderMaterial({ uniforms: { tA: { value: map }, uAces: aces, uGain: gain, uAlpha: { value: 1 }, uClip: { value: 1 } }, vertexShader: SCREEN_VERT, fragmentShader: `${COMMON} uniform sampler2D tA; uniform float uAlpha, uClip; void main() { vec4 c = texture2D(tA, vec2(vUv.x * uClip, 1.0 - vUv.y), -0.3); gl_FragColor = vec4(emit(c.rgb), c.a * uAlpha); }`, transparent: true, depthWrite: false, ...o });
@@ -331,12 +333,12 @@ export async function createDevice({ kind = 'laptop', screens = [], color, accen
   const api = {
     root, kind, width, height, depth, tilt, touch, screen: { width: SW, height: SH }, corners, clips, pages, view, toView, scrollTo, open, address, shell,
     /** Ekranda ne var: a'dan b'ye `mix` kadar geçilmiş; her birinin kaydırması 0…1. */
-    show({ a = 0, b = a, mix = 0, mode = 'push', scrollA = 0, scrollB = 0, power = 1 } = {}) {
+    show({ a = 0, b = a, mix = 0, mode = 'push', scrollA = 0, scrollB = 0, power = 1, wipe = null } = {}) {
       const done = mix >= 1, A = pages[done ? b : a], B = pages[b];
       U.tA.value = A.tex; U.tB.value = B.tex; scrollMap(A, done ? scrollB : scrollA, U.uA.value); scrollMap(B, scrollB, U.uB.value); CU.uA.value.copy(U.uA.value);
       glass.userData.lint.shot = (mix > 0.5 ? B : A).shot;
       U.uBarA.value = A.bar; U.uBarB.value = B.bar; U.uBarColA.value.copy(A.top); U.uBarColB.value.copy(B.top);
-      U.uMix.value = done ? 0 : mix; U.uMode.value = { fade: 0, push: 1, swap: 2 }[mode] ?? 1; U.uPower.value = power;
+      U.uMix.value = done ? 0 : mix; U.uMode.value = { fade: 0, push: 1, swap: 2, wipe: 3 }[mode] ?? 1; if (wipe) U.uWipe.value.set(...wipe); U.uPower.value = power;
       if (U.chrome) U.chrome.visible = power > 0.5 && (mix > 0.5 || done ? B : A).island;
       api.average.copy(A.avg).lerp(B.avg, done ? 1 : mix).multiplyScalar(power);
     },

@@ -17,6 +17,8 @@ export function run() {
   const ub = mk({ template: 'unboxing', product: { kind: 'watch' }, headline: 'ONE', features: [{ title: 'A', callout: 'Here', at: [0.5, 0.3] }, { title: 'B' }] });
   const vs = mk({ template: 'comparison', headline: 'Us vs them', them: 'Others Inc', rows, claim: 'We win' }), pd = mk({ template: 'price-drop', product: { kind: 'speaker' }, was: '$1,299.00', now: '$999', timer: '11:59:59' });
   const U = ub.promo.blocks[0], V = vs.promo.blocks[0], P = pd.promo.blocks[0];
+  // Süsler: yalnız adıyla da yazılır, tohum birini seçer, bilinmeyen ad bilinenleri sayar.
+  const styles = [fail({ shapeStyle: 'glass' }), fail({ shapeStyle: 'mixed' }), fail({ shapeStyle: 'glas' }).includes('gradient')];
   const unknownPattern = fail({ brand: { name: 'X', pattern: 'nope' } });
   const news = {
     types: [ub, vs, pd].map((c) => c.promo.blocks.map((x) => x.type).join()),
@@ -78,6 +80,6 @@ export function run() {
     contiguous: b.every((x, i) => i === 0 || x.t0 === b[i - 1].t1),
     sizes: [[wide.width, wide.height], [reel.width, reel.height]],
     sameTiming: reel.durationInFrames === wide.durationInFrames,
-    templates: Object.keys(TEMPLATES), formats: Object.keys(FORMATS), err, vocab, fine,
+    templates: Object.keys(TEMPLATES), formats: Object.keys(FORMATS), err, vocab, fine, styles,
   };
 }

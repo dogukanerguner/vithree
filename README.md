@@ -307,7 +307,7 @@ Ads take a design too (palette, background pattern, floating-shape style), and b
 
 `deep-forest` is eighteen seconds of a forest at dawn: 93,000 procedurally built trees, wind-blown ferns and grass, light
 shafts through the mist, pollen and a river, all computed from the frame number with no assets. The kit behind it is
-`createForest` (`npm run render deep-forest`, about a minute on an Apple M-series laptop).
+`createForest` (`npm run render deep-forest`, about half a minute on an Apple M5).
 
 ### A cartoon in that forest
 
@@ -341,6 +341,14 @@ feature, not a photograph. They blink, lip-sync, look at each other and take eve
 `films/snowflake.json` is a thirty-second scene with two of them (`npm run render snowflake`), and `films/quality-control.json` is a
 grandfather, a cake and a missing slice.
 → [People](docs/screenplay.md#people)
+
+### Animals to match
+
+<p align="center"><img src="docs/media/animals-real.jpg" width="100%" alt="A teenager in a forest at dusk with a bear, a deer, a cow, a pig, a fox, a dog, a sheep, a cat, a bunny and a mouse, all with fur" /></p>
+
+Put a dog, a cat or any `animal` beside a `person` in a forest or by a lake and it gets fur, real joints and a mouth that speaks, all
+computed. `films/apple-thief.json` is a girl, a fox, a bunny and a deer (`npm run render apple-thief`).
+→ [Animals beside a person](docs/screenplay.md#animals-beside-a-person)
 
 ## First snow
 

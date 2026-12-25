@@ -19,7 +19,7 @@ import interBlackExt from '@fontsource/inter/files/inter-latin-ext-900-normal.wo
 import interBoldExt from '@fontsource/inter/files/inter-latin-ext-700-normal.woff?url';
 import * as THREE from 'three';
 import { defineComposition, Stage, restyle, outline, loadFont, createOverlay, Subtitles, textLetters, textPlane, speech, recorded, loadAudio, spring, clamp, lerp, smoothstep, Easing, hash1 } from 'vithree';
-import { createCharacter, CHARACTER_KINDS, QUAD_KINDS, animalSpecies, legOf, quadShape, naturalScale, realistic } from './character.js';
+import { createCharacter, CHARACTER_KINDS, QUAD_KINDS, animalSpecies, legOf, quadShape, isBeast, naturalScale, realistic } from './character.js';
 import { GAITS, GAIT_NAMES, QUAD_GAITS, moodGait, quadGaitFor, planStride, travel, travelInv, settle, springKernel, springLag, visemeTrack, mouthShape, lineCues, saccade, glances, planBlinks, blinkAt, hash2 } from './motion.js';
 import { createProp, PROP_KINDS, FOOD_KINDS } from './props.js';
 import { personSeat } from './person.js';
@@ -1728,6 +1728,12 @@ function decorCircles(scene) {
   return out;
 }
 
+/** Gerçekçi bir dünyada (forest, lake) kadroda insan varsa hayvanlar da gerçekçi çizilir; karar film boyuncadır. `style` yazan oyuncuya dokunulmaz. */
+function realAnimals(spec) {
+  const names = Object.keys(spec.cast ?? {}), preset = (s) => (typeof s === 'string' ? s : s?.preset);
+  if (spec.look || !names.some((n) => spec.cast[n]?.kind === 'person') || ![spec.set, ...(spec.scenes ?? []).map((s) => s?.set)].some((s) => WORLD_NAMES.includes(preset(s)))) return spec;
+  return { ...spec, cast: Object.fromEntries(names.map((n) => [n, QUAD_KINDS.includes(spec.cast[n]?.kind) && spec.cast[n].style == null ? { ...spec.cast[n], style: 'real' } : spec.cast[n]])) };
+}
 /** Oyuncunun ya da eşyanın yarı eni (kameraya dönük dururken): görünür ağların kutusundan. Kurulumda bir kez ölçülür. */
 const _box = new THREE.Box3(), _bb = new THREE.Box3();
 function halfWidth(ch) {
@@ -1756,6 +1762,7 @@ function halfWidth(ch) {
  */
 export function film(spec) {
   checkFields(spec, SCHEMA, 'screenplay', { js: true }); // yazım yanlışı olan alan sessizce atlanmaz
+  spec = realAnimals(spec);
   const [width, height] = spec.size ?? [1920, 1080], fps = spec.fps ?? 30;
   const defs = spec.scenes ?? [{ set: spec.set, script: spec.script }];
   // Görsel dil: açıkça verilir ya da ilk setin adından anlaşılır ("set": "great-wave" tek başına yeter).
@@ -1869,8 +1876,8 @@ export function film(spec) {
       const files = [...new Set(parts.flatMap((C) => [...C.names.flatMap((n) => C.actors[n].lines), ...C.narration].map((l) => l.file).filter(Boolean)).concat([...cues, ...parts.flatMap((C) => C.sfx)].map((s) => s.url).filter(Boolean)))];
       await Promise.all(files.map(async (u) => buffers.set(u, await loadAudio(ctx, u))));
       for (const C of parts) {
-        for (const n of C.names) for (const l of C.actors[n].lines) { l.render(ctx, l.file ? band.buses.voice : band.buses.synth, buffers.get(l.file)); said.push([l.start, l.end]); }
-        for (const l of C.narration) { l.render(ctx, l.file ? band.buses.voice : band.buses.synth, buffers.get(l.file)); said.push([l.start, l.end]); }
+        for (const n of C.names) for (const l of C.actors[n].lines) { l.render(ctx, l.file ? band.buses.voice : band.buses.synth, buffers.get(l.file)); said.push([l.start, l.end, l.voice]); }
+        for (const l of C.narration) { l.render(ctx, l.file ? band.buses.voice : band.buses.synth, buffers.get(l.file)); said.push([l.start, l.end, l.voice]); }
         said.push(...C.cries);
         for (const s of C.sfx) band.play(s.url ? buffers.get(s.url) : s.type === 'cry' ? s.name : s.type, s.t, s);
       }
@@ -1927,7 +1934,7 @@ export function film(spec) {
           chars[n] = c.isProp ? createProp({ ...c.spec, aspect }) : c.spec.actor ? customActor(n, await c.spec.actor({ renderer, width, height, aspect, name: n, spec: c.spec })) : c.spec.kind === 'model' ? await createModelActor(c.spec) : c.spec.kind === 'cutout' ? await createCutout(c.spec, { name: n, sun, contact: !W }) : createCharacter({ ...(cold && c.spec.kind === 'person' && c.spec.coat && c.spec.gloves === undefined && { gloves: true }), ...c.spec, aspect });
           if (chars[n].prepare) films.push(chars[n]);
           if (set.style && c.spec.kind !== 'cutout') restyle(chars[n].root, set.style, aspect); // oyuncular setin çizim diline bürünür
-          else if (W && !W.raw.outline && !c.spec.actor && !['cutout', 'model'].includes(c.spec.kind)) realistic(chars[n].root, { fur: QUAD_KINDS.includes(c.spec.kind) || c.spec.kind === 'critter' }); // dünyada çizgi film konturu ve basamaklı gölge kalkar
+          else if (W && !W.raw.outline && !c.spec.actor && !isBeast(c.spec) && !['cutout', 'model'].includes(c.spec.kind)) realistic(chars[n].root, { fur: QUAD_KINDS.includes(c.spec.kind) || c.spec.kind === 'critter' }); // dünyada çizgi film konturu ve basamaklı gölge kalkar
           heights[n] = chars[n].height; C.radii[n] = halfWidth(chars[n]); if (chars[n].portrait) C.portraits[n] = chars[n].portrait;
           chars[n].root.userData.actor = n; // vithree lint oyuncuyu sahnede bununla bulur (çizimi etkilemez)
           if (W) { // dünyada her oyuncu bir "ayak" grubunun içindedir: grup onu zemine oturtur ve eğime yatırır

@@ -13,7 +13,7 @@ const NB = 19, ARM_A = 0.80;
 /** Oranlar: yaş, cinsiyet, yapı ve boydan bütün ölçüler (sahne birimi). */
 export function bodyDims({ age, sex, build = 'average', height }) {
   const A = AGE[age], ch = age === 'child', tn = age === 'teen', male = sex === 'male' && !ch, H = height ?? A.H * (age === 'adult' || age === 'elder' ? (male ? 1.03 : 0.965) : 1), k = ch ? 1 : tn ? 0.4 : 0;
-  const w = { slim: 0.92, average: 1, sturdy: 1.1, heavy: 1.2 }[build], bel = (build === 'heavy' ? 1 : build === 'sturdy' ? 0.35 : 0) + (age === 'elder' && build !== 'slim' ? 0.22 : 0), old = age === 'elder' ? 0.90 : 1, hh = H / A.heads, s = (m, f, c) => lerp(male ? m : f, c, k) * H;
+  const w = { slim: 0.92, average: 1, sturdy: 1.1, heavy: 1.16 }[build], bel = (build === 'heavy' ? 1 : build === 'sturdy' ? 0.35 : 0) + (age === 'elder' && build !== 'slim' ? 0.22 : 0), old = age === 'elder' ? 0.90 : 1, hh = H / A.heads, s = (m, f, c) => lerp(male ? m : f, c, k) * H;
   const neckY = H - hh * lerp(male ? 1.165 : 1.19, 1.11, k), D = {
     H, hh, ch, male, k, bel, w, headY: H - 0.493 * hh, neckY,
     shX: s(0.089, 0.0725, 0.073) * lerp(1, w, 0.6), shY: neckY - H * lerp(0.060, 0.050, k), shR: s(0.031, 0.0245, 0.0265) * w,
@@ -38,9 +38,18 @@ const RA = qz(ARM_A), RAi = qinv(RA); // duruştaki kolun dönüşü: −y → k
 // ───────────────────────── İskeleti çözmek ─────────────────────────
 const W_ = {}, G_ = { L: {}, R: {} };
 /** Tutulan eşyanın yarı eni. HOLD_UP: tutma noktasının üstünde kalan boy (yarı ene oranla): büyük eşya yüzü örtmez. */
-const HOLD_R = { ball: 0.24, gift: 0.27, cake: 0.34, apple: 0.13, carrot: 0.12, bone: 0.15, fish: 0.15, cup: 0.12 }, HOLD_UP = { cake: 1.2, gift: 1.45 };
-/** Küçük eşyada avuçların ortadan uzaklığı. */
-const HOLD_SIDE = { apple: 0.205, carrot: 0.10, bone: 0.11, fish: 0.12, cup: 0.125 };
+const HOLD_R = { ball: 0.30, gift: 0.30, cake: 0.34, apple: 0.13, carrot: 0.12, bone: 0.15, fish: 0.15, cup: 0.12 }, HOLD_UP = { cake: 1.2, gift: 1.45 };
+/**
+ * Tek elle (sağ) kavranan küçük eşya. r: kavranan yerin yarıçapı, at: elin eşyanın ortasından uzaklığı (x), palm ve dir: avucun baktığı yön ve parmak yönü (göğüs uzayı, sağ el),
+ * eat: yerken aynı ikili. Çubuk (havuç, kemik, balık) yumruğun içinden geçer, top avuçta durur, bardak yandan sarılır.
+ */
+const STICK = { palm: [0, -0.70, 0.70], dir: [0.10, 0.70, 0.70], along: 0.58 }, GRIP = {
+  apple: { r: 0.205, at: 0, palm: [0.45, 0.55, 0.70], dir: [0.45, 0.75, -0.55], along: 0.62, eat: { palm: [0.50, 0.25, -0.85], dir: [0.45, 0.85, 0.50] } },
+  carrot: { r: 0.078, at: -0.16, ...STICK }, bone: { r: 0.052, at: -0.09, ...STICK }, fish: { r: 0.140, at: -0.15, ...STICK },
+  cup: { r: 0.120, at: 0, palm: [1, 0, 0.10], dir: [-0.10, 0.12, 1], along: 0.60 },
+};
+/** Kavranan eşyanın hedef yeri (gövde uzayı). */
+const gripAt = (D, kind, mode, both, r, eat, cv, hv, scale) => { const c = holdAt(D, 'hands', both, r, 0, cv, hv, kind), k = mode === 'carry' ? cv([0, D.wY + 0.10 * D.H, D.cd + 0.13 * D.H]) : c, e = hv([kind === 'carrot' || kind === 'fish' ? -0.20 * scale / D.hh : 0, kind === 'cup' ? -0.42 : -0.36, 0.47]); return eat > 0 ? mix3(k, e, eat) : add(k, cv([-0.045 * D.H, 0, 0]), 1).map((v, i) => v - cv([0, 0, 0])[i]); };
 /**
  * Poz → kemikler (gövde uzayında) ve ek bilgiler. Saf. D: bodyDims, p: film.js'in pozu, st: { headR }.
  * Döner: { B: kemikler, head: { q, p }, fingers: [sol, sağ], y0, tilt, hold: eşya noktaları, legs }.
@@ -95,11 +104,12 @@ export function solve(D, p, bones) {
   // ── Bacaklar: iki kemik (oturan kollar uyluğa dayanır, o yüzden kollardan önce) ──
   const LK = [FL, FR].map((f, i) => { const s = i ? -1 : 1, root = place(P0, bones[i ? B.tR : B.tL].r); return { root, ...twoBone(root, f.an, D.leg, D.leg, norm(mix3([Math.sin(dl) + s * (0.10 + 0.14 * cr), 0, Math.cos(dl)], seatH == null ? [s * 0.28 * (1 - lie), lerp(0.75, 0.35, lie), 0.6 + 0.3 * lie] : [s * 0.12, 0.45, 1], sit)), 1) }; });
   // ── Kollar ──
-  const lock = [Math.max(p.armLock ?? 0, p.armLockL ?? 0), Math.max(p.armLock ?? 0, p.armLockR ?? 0)], sA = Math.sin(ph - 0.35), paws = (G.paws ?? 0) * w, hold = p.hold, HR = HOLD_R[hold?.kind], fingers = [], hands = [];
+  const lock = [Math.max(p.armLock ?? 0, p.armLockL ?? 0), Math.max(p.armLock ?? 0, p.armLockR ?? 0)], sA = Math.sin(ph - 0.35), paws = (G.paws ?? 0) * w, hold = p.hold, HR = HOLD_R[hold?.kind], fingers = [], hands = [], one = hold && GRIP[hold.kind], held = one ? { kind: hold.kind, p: null } : null;
   const af = S ? clamp(-S.f[1] * 1.1, -0.3, 0.3) : 0, as = S ? clamp(S.s[1] * 0.9, -0.2, 0.2) : 0, sleeps = aT === 'sleep' ? env : 0;
   for (const i of [0, 1]) {
     const gest = +!!i === (act?.arm ? (act.arm === 'R' ? 1 : 0) : aT === 'wave' ? 0 : 1), gm = (v) => (i ? v : mir(v)); // gest: tek kollu hareketi yapan kol (çekime göre kameraya yakın olan); gm: sağ kol için yazılan yerin aynası
-    const s = i ? -1 : 1, m = (v) => (i ? mir(v) : v), a = (i ? p.armR : p.armL) ?? 0.12, sw0 = (i ? p.swingR : p.swingL) ?? 0, lk = lock[i], hang = Math.max(0, 1 - Math.abs(a - 0.12) * 1.2 - Math.abs(sw0)) * (1 - lk), raise = ss(0.5, 1.5, a);
+    const a0 = (i ? p.armR : p.armL) ?? 0.12, idle = one && !i ? ss(0.5, 0.35, a0) : 0; // tek elle tutarken öteki kol iner
+    const s = i ? -1 : 1, m = (v) => (i ? mir(v) : v), a = lerp(a0, 0.12, idle), sw0 = ((i ? p.swingR : p.swingL) ?? 0) * (1 - idle), lk = lock[i] * (1 - idle), hang = Math.max(0, 1 - Math.abs(a - 0.12) * 1.2 - Math.abs(sw0)) * (1 - lk), raise = ss(0.5, 1.5, a);
     const gaitS = -s * sA * Math.min(G.arm, 0.95) * 0.78 * w * (1 - lk), swg = sw0 + gaitS - 0.75 * paws * (1 - lk) + af * hang;
     const inward = clamp((0.08 - a) / 0.28) * clamp(-sw0 * 1.6), fwd = Math.max(0, -swg);
     let eb = 0.16 + (0.20 + id.arm[i] + 0.05 * s * wgt) * (1 - w) * hang + (0.42 * fwd) * (aT === 'point' && gest ? 0.05 : 1) + inward * 0.95 + (wk.run ? 1.15 : 0.12) * w * (1 - lk) + 0.9 * paws + 0.35 * raise * (1 - ss(2.0, 2.7, a)) - 0.25 * Math.max(0, gaitS) + 0.25 * cr;
@@ -113,7 +123,7 @@ export function solve(D, p, bones) {
     let bend = norm(mix3([-(0.25 + 0.38 * hang * (1 - w)) * (1 - raise) - 0.45 * inward, 0.12, 1], [-0.55, 0.85, 0.35], raise)); bend = norm(add(bend, dir, -dot(bend, dir)));
     const fd = add([dir[0] * Math.cos(eb), dir[1] * Math.cos(eb), dir[2] * Math.cos(eb)], bend, Math.sin(eb));
     const chestM = (x, y, z) => cv(m([x, y, z])); let hand = add(add(root, cd(m(dir)), D.ua), cd(m(fd)), D.fa), pole = cd(m([-bend[0], -bend[1], -bend[2]])), palm = cd(m(norm(mix3(mix3([-1, 0, -0.15], [-0.35, 0, 1], raise), [-0.9, 0.35, -0.2], clamp(fwd))))), bendF = null;
-    const g = { relax: 1, open: 0, grip: 0, point: 0 }, want = (kind, k) => { k = clamp(k); for (const n in g) g[n] *= 1 - k; g[kind] += k; };
+    let wrapA = 1.5; const g = { relax: 1, open: 0, grip: 0, point: 0, wrap: 0 }, want = (kind, k) => { k = clamp(k); for (const n in g) g[n] *= 1 - k; g[kind] += k; };
     // Hedefe uzanan kol: t (gövde uzayı), dirseğin yönü pl, avuç pm, parmak yönü ff (yoksa ön kolu izler), k ağırlık.
     const reach = (t, k, pl, pm, ff) => { k = clamp(k); if (k <= 0) return; hand = mix3(hand, t, k); if (pl) pole = norm(mix3(pole, cd(m(pl)), k)); if (pm) palm = norm(mix3(palm, pm, k)); if (ff) bendF = { v: ff, k }; };
     if (sit > 0 && hang > 0) { const K = LK[i], th = add(mix3(K.root, K.mid, seatH == null ? 0.78 : 0.70 - 0.10 * i), [0, D.lR[1] + 0.022 * H, 0]); reach(th, sit * hang * (1 - lie), [0.9, -0.5, -0.5], [0, -1, 0], norm([-0.25 * s, -0.12, 1])); }
@@ -121,14 +131,18 @@ export function solve(D, p, bones) {
     if (hang > 0 && sit < 1) { // sarkan el uyluğa girmez: yana itilir
       const K = LK[i], c = add(hand, [0, -0.045 * H, 0.01 * H]), ab = sub(K.mid, K.root), q = clamp(dot(sub(c, K.root), ab) / dot(ab, ab)), R = lerp(D.lR[0], D.lR[1], q) + 0.030 * H, dz = c[2] - K.root[2] - ab[2] * q, dx = s * (c[0] - K.root[0] - ab[0] * q), need = Math.sqrt(Math.max(0, R * R - dz * dz)) - dx;
       if (need > -0.02 * H) hand = add(hand, [s, 0, 0], (need > 0.02 * H ? need : (need + 0.02 * H) ** 2 / (0.08 * H)) * hang * (1 - sit));
+      if (D.hem) { const [y0, x0, y1, x1] = D.hem, y = c[1] - pel[1] + D.hipY, w = lerp(x0, x1, clamp((y0 - y) / (y0 - y1))) * ss(y1 - 0.05 * H, y1, y), out = w + 0.026 * H - s * (hand[0] - pel[0]); if (out > 0) hand = add(hand, [s, 0, 0], out * hang * (1 - sit)); } // palto eteğinin de dışında kalır
     }
     if (raise > 0.3) want('open', raise);
     if (inward > 0.3 && fwd > 1.1) want('open', 0.5);
     const both = Math.max(0, Math.min(-(p.swingL ?? 0), -(p.swingR ?? 0)));
-    if (hold && !['balloon', 'umbrella', 'sign'].includes(hold.kind)) {
-      const k = ss(0, 0.6, both + lk * 0.5), r = Math.min((HR ?? 0.2) * (hold.scale ?? 1), 0.19 * H), sm = r < 0.16, c0 = holdAt(D, hold.mode === 'carry' ? 'carry' : 'hands', both, r, aT === 'eat' ? env : 0, cv, hv, hold.kind);
-      if (hold.kind === 'cake' && hold.mode !== 'carry') { reach(add(c0, cd(m([r * 0.62, -0.030 * H, -r * 0.42]))), k, [0.75, -0.85, -0.2], cd(m([0.1, 1, 0])), cd(m([-0.35, 0.05, 1]))); want('open', k * 0.75); } // tabak alttan, açık avuçla taşınır
-      else reach(add(c0, cd(m(sm ? [Math.max((HOLD_SIDE[hold.kind] ?? r) * (hold.scale ?? 1), 0.022 * H) + 0.006 * H, -0.012 * H, -0.42 * D.hand] : [r * 0.96, -r * 0.25, -r * 0.18 - 0.15 * D.hand]))), k, [0.75, -0.75, -0.35], cd(m([-1, 0.25, 0])), cd(m([-0.15, 0.25, 1]))); if (hold.kind !== 'cake') { want('grip', k * 0.55); if (!sm) want('open', k * 0.4); }
+    if (one) { if (i) {
+      const k = ss(0, 0.6, Math.max(0, -(p.swingR ?? 0)) + lk * 0.5), sc = hold.scale ?? 1, eat = aT === 'eat' ? env : 0, r = one.r * sc, U = D.hand / 0.1, c1 = gripAt(D, hold.kind, hold.mode, both, r, eat, cv, hv, sc), pm = cd(norm(mix3(one.palm, one.eat?.palm ?? one.palm, eat))), fd1 = cd(norm(mix3(one.dir, one.eat?.dir ?? one.dir, eat))), pn = norm(add(pm, fd1, -dot(pm, fd1)));
+      reach(add(add(add(c1, cd([one.at * sc, 0, 0])), fd1, -one.along * D.hand), pn, -(0.013 * U + r)), k, [0.6, -1, -0.35], pm, fd1); want('wrap', k); wrapA = clamp(0.0535 * U / (r + 0.0085 * U), 0.5, 2.6); held.k = k;
+    } } else if (hold && !['balloon', 'umbrella', 'sign'].includes(hold.kind)) {
+      const k = ss(0, 0.6, both + lk * 0.5), r = Math.min((HR ?? 0.2) * (hold.scale ?? 1), 0.19 * H), U = D.hand / 0.1, c0 = holdAt(D, hold.mode === 'carry' ? 'carry' : 'hands', both, r, aT === 'eat' ? env : 0, cv, hv, hold.kind);
+      if (hold.kind === 'cake' && hold.mode !== 'carry') { reach(add(c0, cd(m([r * 0.62, -0.040 * H, -r * 0.42]))), k, [0.75, -0.85, -0.2], cd(m([0.1, 1, 0])), cd(m([-0.35, 0.05, 1]))); want('open', k * 0.75); } // tabak alttan, açık avuçla taşınır
+      else reach(add(c0, cd(m([r * 0.97 + 0.012 * U, -r * 0.22, -0.60 * D.hand]))), k, [0.75, -0.75, -0.35], cd(m([-1, 0.25, 0])), cd(m([-0.15, 0.25, 1]))); if (hold.kind === 'gift') want('open', k * 0.9); else { want('wrap', k); wrapA = clamp(0.0535 * U / (r + 0.0085 * U), 0.4, 2.6); }
     } else if (hold && !i) { // balon, şemsiye, tabela: sol elde
       const t = add(leftAt(D, hold.kind, cv), cd([0.10 * D.hand, 0, -0.45 * D.hand])); reach(t, 1, [0.6, -0.9, -0.3], cd([-1, 0, -0.18]), cd([-0.18, 0.12, 1])); want('grip', 1); // sap yumruğun içinden geçer: başparmak üstte
     } else if (['throw', 'catch', 'give'].includes(aT)) { const k = ss(0.2, 0.7, both), c0 = holdAt(D, 'hands', both, 0.2, 0, cv, hv); reach(add(c0, cd(m([0.2, 0, -0.02]))), k, [0.75, -0.75, -0.35], cd(m([-1, 0.25, 0])), cd(m([-0.1, 0.35, 1]))); want('open', k); }
@@ -160,7 +174,8 @@ export function solve(D, p, bones) {
     const frame = (dirv, pm) => { const Y = [-dirv[0], -dirv[1], -dirv[2]]; let X = [-s * pm[0], -s * pm[1], -s * pm[2]]; X = norm(add(X, Y, -dot(X, Y))); return qbasis(X, Y, cross(X, Y)); };
     const hQ = frame(fv, palm), fQ = qslerp(k.lo, frame(fdir, palm), 0.55);
     fB.q = qmul(fQ, i ? RA : RAi); fB.p = k.mid; hB.q = qmul(hQ, i ? RA : RAi); hB.p = k.end;
-    fingers[i] = g; hands[i] = { p: k.end, q: hQ, palm, dir: fv };
+    g.A = wrapA; fingers[i] = g; hands[i] = { p: k.end, q: hQ, palm, dir: fv };
+    if (one && i) { const sc = hold.scale ?? 1; held.p = add(add(add(k.end, qrot(hQ, [0, -1, 0]), one.along * D.hand), qrot(hQ, [1, 0, 0]), 0.013 * D.hand / 0.1 + one.r * sc), cd([-one.at * sc, 0, 0])); }
   }
   // ── Bacak kemikleri ──
   for (const [f, i] of [[FL, 0], [FR, 1]]) {
@@ -168,14 +183,19 @@ export function solve(D, p, bones) {
     T.q = kn.up; T.p = root; K.q = kn.lo; K.p = kn.mid; A.q = f.q; A.p = kn.end; O.q = qmul(f.q, qx(f.toe)); O.p = place(A, O.r);
   }
   const drop = 0.115 * H * Math.abs(Math.sin(rigZ)) + 0.075 * H * Math.abs(Math.sin(rigX));
-  return { head, fingers, hands, rigX, rigZ, raise: drop, down, cv, hv, chestQ: cq, wgt, sit, w };
+  return { head, fingers, hands, held, rigX, rigZ, raise: drop, down, cv, hv, chestQ: cq, wgt, sit, w };
+}
+/** Tek elle tutulan eşyanın yeri: el onu kavramışsa elin gerçek yerinden, yoksa (bırakılırken) hedefinden. Tek elle tutulmuyorsa null. */
+export function gripPoint(D, last, info, mode, both, eat, scale) {
+  const g = GRIP[info.kind]; if (!g) return null;
+  const c = gripAt(D, info.kind, mode, both, g.r * scale, eat, last.cv, last.hv, scale); return last.held?.kind === info.kind && last.held.p ? mix3(c, last.held.p, last.held.k) : c;
 }
 /** Eşyanın iki el arasındaki yeri (gövde uzayı): both, kolların öne kalkışı (radyan). */
 export function holdAt(D, mode, both, r, eat, cv, hv, kind) {
   const H = D.H;
   if (mode === 'carry') return cv([0, D.wY + 0.07 * H, D.cd + r * 0.95 + 0.012 * H]);
-  const a = clamp(both, 0.5, 2.6), R = D.ua + D.fa * 0.78, up = HOLD_UP[kind] ?? 0.95, top = D.shY + 0.012 * H - r * (r < 0.16 ? 0.6 : up), c = cv([0, a < 1.7 ? Math.min(top, D.shY - R * Math.cos(a) - 0.02 * H) : D.shY - R * Math.cos(a) - 0.02 * H, Math.max(D.cd + r * 0.9, R * Math.sin(a))]);
-  return eat > 0 ? mix3(c, hv([0, r < 0.16 ? -0.40 : Math.min(-0.66, -0.36 - up * r / D.hh), 0.46 + r * 0.5 / D.hh]), eat) : c;
+  const a = clamp(both, 0.5, 2.6), R = D.ua + D.fa * 0.78, up = HOLD_UP[kind] ?? 0.95, small = !!GRIP[kind], top = D.shY + 0.012 * H - r * (small ? 0.6 : up), c = cv([0, a < 1.7 ? Math.min(top, D.shY - R * Math.cos(a) - 0.02 * H) : D.shY - R * Math.cos(a) - 0.02 * H, Math.max(D.cd + r * 0.9, R * Math.sin(a))]);
+  return eat > 0 ? mix3(c, hv([0, small ? -0.40 : Math.min(-0.66, -0.36 - up * r / D.hh), 0.46 + r * 0.5 / D.hh]), eat) : c;
 }
 export const leftAt = (D, kind, cv) => (kind === 'balloon' ? cv([D.shX + 0.075 * D.H, D.shY - 0.035 * D.H, 0.11 * D.H]) : cv([D.shX + 0.075 * D.H, D.cY - 0.03 * D.H, 0.125 * D.H]));
 
@@ -243,7 +263,7 @@ function legField(D, o, { to = 0, flare = 0, split = 0.02, drape = 0 } = {}) { /
   };
 }
 const gauss = (x, s) => Math.exp(-(x * x) / (s * s));
-const fold = (x, y, z, H) => { const a = x / H, b = y / H, c = z / H; return (Math.sin(b * 62 + Math.sin(a * 21 + c * 13) * 2.1) * 0.5 + Math.sin(b * 37 - a * 26 + c * 17) * 0.5); };
+const fold = (x, y, z, H) => { const a = x / H, b = y / H, c = z / H; return Math.sin(b * 36 + a * 11 + Math.sin(a * 17 + c * 23) * 1.3) * 0.6 + Math.sin(b * 23 - a * 27 + c * 19) * 0.4; };
 
 /**
  * Kumaş koordinatı: her bölge (gövde, sol kol, sağ kol …) kendi eksenine sarılır; bölgelerin ve sarımın dikişinde köşe çoğaltılır,
@@ -279,7 +299,7 @@ export function sculptCollar(D, o, neckR) {
     const a = lerp(gap, 2 * Math.PI - gap, i / NA), p = at(a), q = at(a + 0.02), t = norm(sub(q, p)), front = ss(0.9, gap, Math.min(a, 2 * Math.PI - a)); if (prev) arc += Math.hypot(...sub(p, prev)); prev = p;
     let S; // kesit: [nokta, normal, v]
     if (fold) {
-      const up = norm([-0.10 * Math.sin(a), 1, -0.22]), out = norm(add([Math.sin(a), 0, Math.cos(a)], up, -dot([Math.sin(a), 0, Math.cos(a)], up))), L = [[0.000, -0.006], [0.0010, 0.012], [0.0030, 0.0205 - 0.004 * front], [0.0068, 0.0205 - 0.004 * front], [0.0105, 0.012 - 0.003 * front], [0.0140 + 0.003 * front, -0.001 - 0.014 * front]].map(([x, y]) => [x * k * H, y * k * H]), th = 0.0011 * H * k, side = (s) => L.map((c, j) => { const b = L[Math.max(0, j - 1)], e = L[Math.min(L.length - 1, j + 1)], l = Math.hypot(e[0] - b[0], e[1] - b[1]) || 1, n = [-(e[1] - b[1]) / l * s, (e[0] - b[0]) / l * s]; return [c[0] + n[0] * th, c[1] + n[1] * th, n]; });
+      const up = norm([-0.10 * Math.sin(a), 1, -0.22]), out = norm(add([Math.sin(a), 0, Math.cos(a)], up, -dot([Math.sin(a), 0, Math.cos(a)], up))), L = [[0.000, -0.006], [0.0010, 0.012], [0.0030, 0.0205 - 0.004 * front], [0.0068, 0.0205 - 0.004 * front], [0.0110 + 0.002 * front, 0.013 - 0.003 * front], [0.0150 + 0.006 * front, 0.0 - 0.0140 * front]].map(([x, y]) => [x * k * H, y * k * H]), th = 0.0016 * H * k, side = (s) => L.map((c, j) => { const b = L[Math.max(0, j - 1)], e = L[Math.min(L.length - 1, j + 1)], l = Math.hypot(e[0] - b[0], e[1] - b[1]) || 1, n = [-(e[1] - b[1]) / l * s, (e[0] - b[0]) / l * s]; return [c[0] + n[0] * th, c[1] + n[1] * th, n]; });
       S = [...side(1), ...side(-1).reverse()].map(([x, y, n]) => [add(add(p, out, x), up, y), norm(add([out[0] * n[0], out[1] * n[0], out[2] * n[0]], up, n[1])), y]);
     } else {
       grad(f3, ...p, 0.004 * H, g); const n = norm(add([...g], t, -dot(g, t))), s = norm(cross(t, n)), w = (o.collar === 'crew' ? 0.0125 : 0.0078) * H, th = (o.collar === 'crew' ? 0.0046 : 0.0020) * H, c = add(add(p, s, w * 0.36), n, th * 0.35);
@@ -300,7 +320,7 @@ const RES = { high: 1, low: 1.5 };
  */
 export function sculptTop(D, o, neckR, lod = 'high') {
   const H = D.H, off = o.off * H, T = torsoField(D, off, true), A = armField(D, off * 0.72 + (o.arm ?? 0) * H, { to: o.sleeve, puff: o.puff ?? 0, cuff: (o.cuff ?? 0) * H, blouse: o.rib ? 0.0045 * H : 0 }), nb = D.neckY, hem = o.hem * H, nr = neckR + 0.004 * H, col = o.collar, K = (0.020 + 0.35 * off / H) * H;
-  const hole = holeOf(D, col, neckR);
+  const hole = holeOf(D, col, neckR), lapel = col === 'shirt' || col === 'coat', cut = (x, z) => (lapel ? 0.0065 * ss(col === 'coat' ? 0.45 : 0.30, col === 'coat' ? 0.80 : 0.65, Math.atan2(Math.abs(x), z)) : 0.0028) * H; // devrik yakanın altında kenar içeride kalır, öndeki açıklıkta tam çizgidedir
   const along = (ax, y) => (ax - D.sh[0]) * D.adir[0] + (y - D.sh[1]) * D.adir[1];
   const f = (x, y, z) => {
     const ax = Math.abs(x), tt = T(ax, y, z), aa = A(ax, y, z); let d = smin(smax(tt, hem - y, 0.007 * H), aa, K); // etek ucu yalnız gövdeyi keser, kol uzun kalır
@@ -308,13 +328,18 @@ export function sculptTop(D, o, neckR, lod = 'high') {
     if (o.rib) d += 0.004 * H * (ss(hem + 0.034 * H, hem + 0.022 * H, y) - gauss(y - hem - 0.045 * H, 0.018 * H)) * ss(-0.002 * H, 0.012 * H, aa - tt); // etek ribanası toplar, üstünde kumaş taşar
     if (o.quilt) { const q = aa < tt ? along(ax, y) : y; d -= 0.0052 * H * Math.sqrt(Math.sin(Math.PI * q / (0.050 * H)) ** 2 + 0.02) * (1 - 0.8 * gauss(aa - tt, 0.012 * H)); } // dikiş arası dolgunluk; gövde ile kolun buluştuğu yerde söner
     const yy = y + 0.42 * z, rr = Math.sqrt(x * x + ((z + 0.012 * H) * 0.96) ** 2);
-    if (hole && y > D.shY - 0.055 * H) d = smax(d, -hole.d(x, z) - 0.0028 * H, 0.002 * H); // yakanın kendisi ayrı süpürülür (sculptCollar)
+    if (hole && y > D.shY - 0.055 * H) d = smax(d, -hole.d(x, z) - cut(x, z), 0.002 * H); // yakanın kendisi ayrı süpürülür (sculptCollar)
     if (col === 'turtle') d = smin(d, rbox(rr - nr - 0.004 * H, yy - nb - 0.020 * H, 0, 0.0085 * H, 0.032 * H, 1, 0.0085 * H), 0.012 * H);
     else if (col === 'hood') { const bk = ss(-0.02 * H, 0.05 * H, -z), t = Math.hypot(rr - nr - (0.010 + 0.022 * bk) * H, (yy - nb - 0.002 * H + 0.012 * H * bk) * lerp(1, 0.72, bk)) - (0.0095 + 0.0175 * bk) * H; d = smin(d, t, 0.012 * H); if (z > 0) { const px = ax - 0.030 * H, py = y - hem - 0.072 * H; d -= 0.0040 * H * ss(0.004 * H, 0, Math.max(ax - 0.062 * H + 0.55 * Math.max(0, py), Math.abs(py) - 0.036 * H)); } } // başlık sırta yatar; önde kanguru cep
     else if (col === 'fur') d = smin(d, rbox(rr - nr - 0.006 * H, yy - nb - 0.004 * H, 0, 0.0075 * H, 0.022 * H, 1, 0.0075 * H), 0.012 * H); // kürkün altındaki dik yaka (sculptFur)
     return d;
   };
   const ext = D.sh[0] + D.adir[0] * (D.ua + D.fa) * o.sleeve + 0.05 * H, M = surfaceNets(f, [-ext, Math.min(hem, D.sh[1] + D.adir[1] * (D.ua + D.fa) * o.sleeve - 0.045 * H) - 0.02 * H, -0.17 * H, ext, D.neckY + 0.09 * H, 0.19 * H], 0.0068 * H * RES[lod], { ao: 0.022 * H });
+  if (lapel) for (let v = 0, P = M.pos; v < P.length; v += 3) { // yaka deliğinin kenarı: köşeler deliğin eğrisine oturur, ızgaranın dişi kalmaz
+    const h = P[v + 1] > D.shY - 0.055 * H ? hole.d(P[v], P[v + 2]) + cut(P[v], P[v + 2]) : 1; if (Math.abs(h) > 0.0042 * H) continue;
+    const top = Math.abs(T(Math.abs(P[v]), P[v + 1], P[v + 2])) < 0.0045 * H; for (let q = 0; q < 3; q++) { const e = hole.d(P[v], P[v + 2]) + cut(P[v], P[v + 2]), gx = P[v], gz = (P[v + 2] + hole.zc) * hole.kz * hole.kz, l = Math.hypot(gx, gz), s = e * Math.hypot(P[v], (P[v + 2] + hole.zc) * hole.kz) / (l * l); P[v] -= gx * s; P[v + 2] -= gz * s; }
+    if (top) for (let q = 0; q < 6; q++) P[v + 1] -= T(Math.abs(P[v]), P[v + 1], P[v + 2]);
+  }
   bindMesh(M, weights(D, 'top', off, [T, A]));
   const L = D.ua + D.fa, isArm = (ax, y, z) => along(ax, y) > 0.020 * H && ax > D.sh[0] - 0.004 * H && A(ax, y, z) < T(ax, y, z), wr = D.cw, ar = D.aR[0] * 1.35;
   const uvT = (x, y, z) => [Math.atan2(x, z) * wr, y], uvA = (x, y, z) => { const ax = Math.abs(x), dx = ax - D.sh[0], dy = y - D.sh[1]; return [Math.atan2(z - D.sh[2], -dx * D.adir[1] + dy * D.adir[0]) * ar, along(ax, y)]; };
@@ -368,10 +393,10 @@ export function sculptLegs(D, o, lod = 'high') {
   return unwrap(M, (x, y) => (y < D.hipY - 0.02 * H ? (x > 0 ? 1 : 2) : 0), [(x, y, z) => [Math.atan2(x, z) * D.pw, y], uvL, uvL], [2 * Math.PI * D.pw, 2 * Math.PI * r1, 2 * Math.PI * r1], (x, y) => [0.12 + 0.7 * Math.exp(-(((y - D.hipY + D.leg) / (0.045 * H)) ** 2)) + 0.8 * Math.exp(-(((y - to) / (0.045 * H)) ** 2)) + 0.5 * gauss(y - D.hipY + 0.03 * H, 0.035 * H), o.rib && y < to + 0.026 * H ? 1 : 0]);
 }
 /** Açık yakanın içinde görünen boyun dibi ve köprücük kemikleri. */
-export function sculptBust(D, neckR, lod = 'high', cover = null) { // cover: üst giysinin kesilmemiş alanı; yakanın dışında ten kumaşın altında kalır
-  const open = neckR + 0.016 * D.H;
+export function sculptBust(D, neckR, lod = 'high', cover = null, collar = 'tee') { // cover: üst giysinin kesilmemiş alanı; yakanın dışında ten kumaşın altında kalır
+  const hole = holeOf(D, collar, neckR);
   const H = D.H, T = torsoField(D, 0), R = neckR + 0.034 * H, a = [0, D.neckY + 0.02 * H, -0.010 * H], b = [0, D.shY - 0.01 * H, -0.012 * H];
-  const f = (x, y, z) => { const ax = Math.abs(x); let d = smin(T(ax, y, z), cone(x, y, z, a, b, neckR * 0.985, neckR * 1.08), 0.032 * H); d = smin(d, cone(ax, y, z, [0.012 * H, D.shY + 0.012 * H, D.cd * 0.62], [0.070 * H, D.shY + 0.026 * H, 0.004 * H], 0.0045 * H, 0.004 * H), 0.010 * H); if (cover) d = Math.max(d, cover(x, y, z) + 0.0055 * H - 0.03 * H * ss(open + 0.004 * H, open - 0.006 * H, Math.hypot(x, z))); return smax(smax(d, y - D.neckY - 0.006 * H, 0.004 * H), Math.hypot(x, z - 0.006 * H) - R, 0.004 * H); };
+  const f = (x, y, z) => { const ax = Math.abs(x); let d = smin(T(ax, y, z), cone(x, y, z, a, b, neckR * 0.985, neckR * 1.08), 0.032 * H); d = smin(d, cone(ax, y, z, [0.012 * H, D.shY + 0.012 * H, D.cd * 0.62], [0.070 * H, D.shY + 0.026 * H, 0.004 * H], 0.0045 * H, 0.004 * H), 0.010 * H); if (cover) d = Math.max(d, cover(x, y, z) + 0.0065 * H - 0.03 * H * ss(0.001 * H, -0.008 * H, hole.d(x, z))); d += 0.012 * H * ss(D.neckY - 0.022 * H, D.neckY + 0.006 * H, y); return smax(smax(d, y - D.neckY - 0.006 * H, 0.004 * H), Math.hypot(x, z - 0.006 * H) - R, 0.004 * H); };
   return bindMesh(surfaceNets(f, [-0.062 * H, D.neckY - 0.085 * H, -0.075 * H, 0.062 * H, D.neckY + 0.012 * H, 0.085 * H], 0.0064 * H * RES[lod], { ao: 0.02 * H }), weights(D, 'top'));
 }
 /** Çıplak ya da çoraplı kol ve bacak teni. aIn: [kan rengi, oyuk]. */
@@ -398,7 +423,7 @@ export function sculptHand(D, puff = 0) {
     let g = 1e9; for (const f of F) g = smin(g, finger(f, x, y, z), 0.0008 * u);
     d = smin(d, g, 0.0060 * u);
     const r = 0.0091 * u * kid + puff, t = Math.min(cone(x, y, z, th[0], th[1], r * 1.35, r * 1.05), cone(x, y, z, th[1], th[2], r * 1.05, r * 0.98), cone(x, y, z, th[2], th[3], r * 0.98, r * 0.80));
-    return smax(smin(d, t, 0.012 * u), y - 0.026 * u, 0.004 * u);
+    return smax(smin(d, t, 0.012 * u), y - 0.014 * u, 0.004 * u);
   };
   const M = surfaceNets(field, [-0.040 * u, -1.12 * h, -0.044 * u, 0.032 * u, 0.035 * u, 0.062 * u], 0.0026 * u, { ao: 0.007 * u });
   bindMesh(M, (x, y, z) => {
@@ -415,16 +440,21 @@ export function sculptHand(D, puff = 0) {
 }
 const CURL = { relax: [0.30, 0.44, 0.26, 0.35, -0.12], open: [0.02, 0.06, 0.04, 0.05, 0.30], grip: [0.95, 1.15, 0.75, 0.45, -0.55], point: [1.25, 1.45, 0.9, 0.7, -0.75] };
 /** Parmakları büker: g: { relax, open, grip, point } ağırlıkları. s: 1 sol, −1 sağ (yalnız kapanma yönü). */
+const arc = (a, b) => { const c = cross(a, b), w = 1 + dot(a, b), l = Math.hypot(...c, w); return [c[0] / l, c[1] / l, c[2] / l, w / l]; };
+// Kapalı yumrukta başparmağın eklem yerleri (el birimi): kıvrılan parmakların önünden geçer.
+const THUMB = [[-0.026, -0.034, 0.024], [-0.041, -0.048, 0.012], [-0.043, -0.052, -0.007]], TREST = [[-0.005, -0.012, 0.016], [-0.012, -0.033, 0.0305], [-0.0150, -0.0545, 0.0385], [-0.0155, -0.0735, 0.0425]];
+const FIST = THUMB.map((t, k) => arc(norm(sub(TREST[k + 1], TREST[k])), norm(sub(t, k ? THUMB[k - 1] : TREST[0]))));
 export function curlHand(hand, g, spread = 0) {
   const J = hand.bones; let c = [0, 0, 0, 0, 0]; for (const n in CURL) c = c.map((v, i) => v + CURL[n][i] * g[n]);
+  const A = g.A ?? 1.5, W = g.wrap ?? 0, shut = ss(1.2, 2.4, A); if (W > 0) c = c.map((v, i) => v + [0.36 * A, 0.36 * A, 0.28 * A, 0.15 + 0.30 * shut, -0.60][i] * W); // eşyayı saran parmaklar: bükülme yarıçapa göre
   J[0].q = [0, 0, 0, 1]; J[0].p = [0, 0, 0];
   for (let f = 0; f < 4; f++) {
     const pt = f === 0 ? g.point : 0, k = (1 - pt) * (1 + (0.17 * f - 0.12) * (g.relax + 0.4 * g.grip)), sp = (1.5 - f) * -(0.055 * g.open + 0.03 * g.relax + spread); let q = qx(-sp), pr = J[0];
     for (let b = 0; b < 3; b++) { const j = J[1 + f * 3 + b]; q = qmul(q, qz(-(c[b] * k + 0.03))); j.p = place(pr, j.r); j.q = q; pr = j; }
   }
-  const wr = clamp((g.grip + g.point - 0.4) / 0.6); // kapalı yumrukta başparmak kıvrılan parmakların önüne yatar
-  let q = qmul(qx(0.10 - 0.35 * c[4] + 0.42 * wr), qmul(qy(0.75 * Math.max(0, -c[4]) * (1 - 0.4 * wr)), qz(-0.10 - 0.5 * Math.max(0, -c[4]) - 0.42 * wr)));
-  for (let b = 0; b < 3; b++) { const j = J[13 + b], pr = b ? J[12 + b] : J[0]; j.p = place(pr, j.r); if (b) q = qmul(q, qmul(qx(-0.28 * c[3] + 0.62 * wr), qz(-0.55 * c[3] - 0.15 * wr))); j.q = q; }
+  const wr = clamp((g.grip + g.point + W * shut * 0.8 - 0.4) / 0.6); // kapalı yumrukta başparmak kıvrılan parmakların önüne yatar
+  let q = qmul(qx(0.10 - 0.35 * c[4]), qmul(qy(0.75 * Math.max(0, -c[4])), qz(-0.10 - 0.5 * Math.max(0, -c[4]))));
+  for (let b = 0; b < 3; b++) { const j = J[13 + b], pr = b ? J[12 + b] : J[0]; j.p = place(pr, j.r); if (b) q = qmul(q, qmul(qx(-0.28 * c[3]), qz(-0.55 * c[3]))); j.q = wr > 0 ? qslerp(q, FIST[b], wr) : q; }
 }
 
 // ───────────────────────── Ayakkabılar ─────────────────────────

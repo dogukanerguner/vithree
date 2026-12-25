@@ -33,6 +33,7 @@ scene = land.scene;
 
 // inside render: time in seconds, day 0 → 1 from sunrise to morning, and the point shadows should centre on
 land.update(time, day, focusPoint);
+land.update(time, 1, focusPoint, { sun: [36, -48], haze: 2 }); // or place the sun yourself ([elevation, azimuth] in degrees); haze multiplies the fog
 terrainHeight(x, z);                                     // stand anything on the ground; water level is y = 0
 ```
 
@@ -75,6 +76,14 @@ forest.update(t, camera, { sun: [7, 232], fog: { mist: 0.012 }, rays: { gain: 1.
   (`veilFalloff`, `veilBase`), `fog.patchy` breaks the mist into banks, and `rays.shafts` (0…1) splits the sunlight into
   beams `rays.shaftWidth` metres wide that also fall on the ground as pools of light. Keep `fog.tint` dark (about 0.2–0.4)
   so the shafts stand out, and keep bloom low when the sun is in frame.
+- `fog.tintSun: [r, g, b]` is the fog's tint towards the sun; `fog.tint` then colours the side away from it, so a dawn can go from
+  cool to warm across the frame.
+- `shadow.thin` (0…1) lets that share of the foliage cast no shadow: sunlight falls through the crowns in patches on the
+  ground and the trunks. `bounce: { color, gain, sky, glow }` is the light the lit ground sends back up (`gain`, default 0), the
+  strength of the sky's ambient light (`sky`, default 1) and how much leaves glow against the sun (`glow`, default 0.9). The `day`
+  of the `forest` set uses all of them.
+- `shadow.size` is the shadow map in pixels (2048). The soft edges hide the difference up close; raise it to 4096 for crisp
+  shadows over a wide `span`.
 - `sky: { rayleigh, mie, mieG, disc }` and `sunColor` grade the dawn; `clouds` (0…1) is the amount of cloud bands;
   `scatter` (0…1) is the shrubs and boulders in the meadows. The aerial in `deep-forest.js` shows them together.
 - `createFlock({ color, size, from, velocity })`: pale birds against a dark canopy read better than dark ones against mist.

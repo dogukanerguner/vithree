@@ -263,8 +263,11 @@
       "additionalProperties": false
     },
     "shapeStyle": {
-      "type": "object",
-      "description": "The floating shapes behind the product.",
+      "type": [
+        "object",
+        "string"
+      ],
+      "description": "What moves behind the product. `gradient` (soft blobs of the brand colours), `glass` (frosted slabs), `lines` (thin rings) and `paper` (cut-paper layers) are drawn into the background; the other families are solid shapes that float, and only they take a `finish`. A name alone is the family. Default: chosen by the template.",
       "properties": {
         "family": {
           "enum": [
@@ -276,7 +279,11 @@
             "blocks",
             "sharp",
             "loops",
-            "toys"
+            "toys",
+            "gradient",
+            "glass",
+            "lines",
+            "paper"
           ]
         },
         "finish": {
@@ -300,7 +307,7 @@
           "minimum": 0
         }
       ],
-      "description": "Floating decorations: false removes them, a number sets how many."
+      "description": "Decorations behind the product: false removes them, a number asks for that many floating solids."
     },
     "product": {
       "type": "object",

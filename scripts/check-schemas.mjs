@@ -193,6 +193,7 @@ const KINDS = () => [...objectKeys(character, 'KINDS'), 'creature', 'person', ..
 same('screenplay', `${M}.kind.enum`, KINDS, 'KINDS and QUADS in src/kit/character.js, PROP_KINDS in src/kit/props.js, plus "creature", "person", "model" and "cutout"');
 same('screenplay', `${M}.faces.enum`, () => stringList('src/kit/cutout.js', 'CUTOUT_FACES'), 'CUTOUT_FACES in src/kit/cutout.js');
 same('screenplay', `${M}.species.enum`, () => objectKeys(character, 'SPECIES'), 'SPECIES in src/kit/character.js');
+same('screenplay', `${M}.breed.enum`, () => [/\n  dog: \{/, /\n  cat: \{/].flatMap((re) => keysAfter('src/kit/beast-form.js', re)), 'BREEDS in src/kit/beast-form.js');
 same('screenplay', `${M}.model.enum`, () => objectKeys('src/kit/modelactor.js', 'MODEL_PRESETS'), 'MODEL_PRESETS in src/kit/modelactor.js');
 for (const path of [`${M}.mood.enum`, () => argOf('mood').enum]) same('screenplay', path, () => objectKeys(character, 'MOOD'), 'MOOD in src/kit/character.js — the argument of the mood action');
 same('screenplay', `${M}.ears.enum`, () => [...QUAD('ears')(), ...literals(character, 'earKind'), 'none'], 'QUAD_PARTS.ears and the earKind checks in src/kit/character.js');

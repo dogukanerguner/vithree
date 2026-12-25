@@ -47,7 +47,7 @@ export default defineComposition({
     const stage = new Stage({ renderer, width, height, bloom: { strength: 0.3, radius: 0.75, threshold: 1.0 } });
     renderer.toneMappingExposure = 0.5;
 
-    const forest = createForest({ renderer, width, height, seed: 4, clouds: 0.55, rays: { steps: 80 }, clearings: [GLADE, [94, 57, 2.2, 9, SUN_AZ], [87.7, 39.7, 2.2, 5.5, SUN_AZ + 90]] }), scene = forest.scene;
+    const forest = createForest({ renderer, width, height, seed: 4, clouds: 0.55, rays: { steps: 44 }, clearings: [GLADE, [94, 57, 2.2, 9, SUN_AZ], [87.7, 39.7, 2.2, 5.5, SUN_AZ + 90]] }), scene = forest.scene;
     const camera = new THREE.PerspectiveCamera(40, aspect, 0.25, 40000);
     // Kuşlar: ağaçların arasından havalanır, kamerayla birlikte yükselip derenin üstünden çapraz geçer.
     const birds = createFlock({ count: 22, seed: 9, from: [95.2, 14.5, -35], velocity: [-8, 9.5, -20], spread: [34, 7, 24], size: 3.4, color: '#efe4d2', start: CUT2, fog: forest.uniforms });

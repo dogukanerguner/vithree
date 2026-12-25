@@ -154,7 +154,7 @@ const H_CON = 24, H_BRO = 17;
  * Uzak düzey: gövdede kesişen dikey kartlar; üstlerinde ağacın yandan çizilmiş görüntüsü (tex: 3 iğne yapraklı · 4 geniş yapraklı).
  * Kartın kendisi de ağaç biçimindedir: çok uzakta doku tek renge eridiğinde bile siluet dikdörtgene dönmez.
  */
-const OUTLINE = { 3: [[0.3, 0], [0.96, 0.17], [0.66, 0.53], [0.22, 0.9], [0, 1]], 4: [[0.1, 0], [0.12, 0.27], [0.8, 0.31], [1, 0.6], [0.78, 0.9], [0.3, 1], [0, 1]] };
+const OUTLINE = { 3: [[0.3, 0], [0.94, 0.15], [0.62, 0.5], [0.3, 0.8], [0.1, 0.95], [0, 1]], 4: [[0.1, 0], [0.12, 0.27], [0.8, 0.31], [1, 0.6], [0.78, 0.9], [0.3, 1], [0, 1]] };
 function cross(b, n, half, top, tex, bend, seed) {
   const o = OUTLINE[tex], pts = [...o, ...o.slice(0, -1).reverse().map(([x, y]) => [-x, y])];
   for (let k = 0; k < n; k++) {
@@ -251,13 +251,26 @@ function coniferNear(b, limbs, R, bend, snowy) {
       sprig(p, norm([ca * 0.22 + 0.3 * (R() - 0.5), -1, sa * 0.22 + 0.3 * (R() - 0.5)]), [Math.cos(a), 0, Math.sin(a)], L, L * 0.25, 1, 0, 0, norm([ca * 0.8, 0.25, sa * 0.8]), mul(tint(u), 0.72), sw(u, p) + 0.04, 1 + R(), limbPar(u, len, true));
     }
     if (!snowy || (high && len < 1)) continue;
-    // Kar yastığı: dalın sırtında kopuk kopuk kabaran topaklar. Yükseklik aData.z'de durur, gölgelendirici kar miktarıyla kaldırır.
-    const n = Math.max(3, Math.round(len * (high ? 1.6 : 3))), CS = high ? 2 : 4; let prev = null;
-    for (let i = 0; i <= n; i++) {
-      const u = lerp(0.06, 0.96, i / n), p = at(u), lump = 0.75 + 0.4 * R(), hw = (0.05 + 0.034 * len) * lerp(1.1, 0.5, u) * (0.75 + 0.5 * lump), hh = (0.045 + 0.022 * len) * lump * lerp(1, 0.6, u), end = i === 0 || i === n ? 0.15 : 1, row = [];
-      for (let c = 0; c <= CS; c++) { const v = (c / CS) * 2 - 1, dome = Math.sqrt(1 - v * v * 0.96); row.push(b.v([p[0] + sa * hw * v * end, p[1] - 0.02 - 0.035 * v * v, p[2] - ca * hw * v * end], norm([sa * v * 1.1 + ca * 0.1, 0.9 * dome + 0.12, -ca * v * 1.1 + sa * 0.1]), i / n, v * 0.5 + 0.5, ONE, 4, sw(u, p), hh * dome * end, limbPar(u, len, true))); }
-      if (prev) for (let c = 0; c < CS; c++) b.quad(prev[c], prev[c + 1], row[c + 1], row[c]);
-      prev = row;
+    // Kar topakları: dalın sırtında, iğne kütlesinin üstünde, aralarında boşluk kalan düzensiz öbekler; dipte iri, uca doğru küçük ve seyrek.
+    // Yükseklik aData.z'de durur, gölgelendirici kar miktarıyla kaldırır.
+    const clump = (o, d, side, L, hw, hh, sway, par, nr, nc) => {
+      const skew = (R() - 0.5) * 0.7, peak = 0.35 + 0.3 * R(); let prev = null;
+      for (let i = 0; i <= nr; i++) {
+        const u = i / nr, e = Math.sqrt(Math.max(0, 1 - Math.abs((u - peak) / (u < peak ? peak : 1 - peak)) ** 2.4)), wa = hw * (0.12 + 0.88 * e) * (0.72 + 0.56 * R()), wb = hw * (0.12 + 0.88 * e) * (0.72 + 0.56 * R()), c = [o[0] + d[0] * L * (u - 0.5) + side[0] * hw * skew * (u - 0.5), o[1] + d[1] * L * (u - 0.5), o[2] + d[2] * L * (u - 0.5) + side[2] * hw * skew * (u - 0.5)], row = [], rise = hh * e * (0.8 + 0.4 * R());
+        for (let k = 0; k <= nc; k++) { const v = (k / nc) * 2 - 1, w = v < 0 ? wa : wb, dome = Math.sqrt(1 - v * v * 0.96); row.push(b.v([c[0] + side[0] * w * v, c[1] - 0.015 - 0.05 * v * v, c[2] + side[2] * w * v], norm([side[0] * v * 1.1 + d[0] * (u - peak) * 1.5, 0.9 * dome + 0.12, side[2] * v * 1.1 + d[2] * (u - peak) * 1.5]), u, v * 0.5 + 0.5, ONE, 4, sway, rise * dome, par)); }
+        if (prev) for (let k = 0; k < nc; k++) b.quad(prev[k], prev[k + 1], row[k + 1], row[k]);
+        prev = row;
+      }
+    };
+    for (let x = len * 0.07 + 0.1 * R(); x < len * 0.95;) {
+      const u = x / len, L = lerp(0.5, 0.2, u) * (0.6 + 0.8 * R()) * (high ? 1.3 : 1), mid = Math.min(0.99, u + L * 0.5 / len), p = at(mid), q = at(Math.min(1, mid + 0.04)), T = norm([q[0] - p[0], q[1] - p[1], q[2] - p[2]]), off = (R() - 0.5) * 0.09 * len ** 0.5 * (1 - 0.5 * u);
+      if (R() > 0.12 + 0.3 * u) clump([p[0] + sa * off, p[1], p[2] - ca * off], T, [sa, 0, -ca], L * 1.15, (0.05 + 0.03 * len) * lerp(1.15, 0.45, u) * (0.7 + 0.6 * R()), (0.04 + 0.02 * len) * lerp(1.1, 0.5, u) * (0.7 + 0.6 * R()), sw(u, p), limbPar(u, len, true), high ? 2 : 4, high ? 2 : 4);
+      x += L * (0.75 + 0.6 * R());
+    }
+    // Yan sürgünlerin tuttuğu küçük topaklar: kar ana dalda tek çizgi olarak kalmaz, iğne yelpazesine yayılır.
+    if (!high) for (let i = Math.round(len * 3.2); i > 0; i--) {
+      const u = 0.12 + 0.72 * R(), p = at(u), sg = R() < 0.5 ? 1 : -1, off = (0.1 + 0.2 * R()) * len * lerp(0.75, 0.3, u), h = 0.05 + 0.1 * off, a = 0.9, d = norm([ca * Math.cos(a) + sa * sg * Math.sin(a), -0.15, sa * Math.cos(a) - ca * sg * Math.sin(a)]);
+      clump([p[0] + sa * sg * off + ca * off * 0.7, p[1] - h, p[2] - ca * sg * off + sa * off * 0.7], d, norm([-d[2], 0, d[0]]), 0.1 + 0.16 * R(), 0.03 + 0.035 * R(), 0.025 + 0.025 * R(), sw(u, p), limbPar(u, len, true), 2, 2);
     }
   }
   // Kuru dal kalıntıları: ışıksız kalıp ölmüş alt dallar.
@@ -299,18 +312,19 @@ function shrubGeometry(seed) {
   return b.geometry();
 }
 
-/** Eğrelti: ortadan çıkıp kavislenen yaprak kartları. */
+/** Eğrelti: iki kat yaprak. Dıştakiler uzun, yay gibi açılıp ucu aşağı düşer; içtekiler genç ve dik. Her yaprak orta damarından oluklu, boyunca hafif burulur. */
 function fernGeometry(seed) {
-  const R = mulberry32(seed), b = builder(), G = ONE, n = 9;
-  for (let k = 0; k < n; k++) {
-    const az = ((k + R() * 0.6) / n) * TAU, ca = Math.cos(az), sa = Math.sin(az), len = 0.75 + 0.5 * R(), wd = len * 0.17, rnd = R(), th0 = 1.15 - 0.3 * R();
-    let p = [ca * 0.03, 0.02, sa * 0.03], prev = null;
-    for (let s = 0; s <= 5; s++) {
-      const u = s / 5, th = th0 - 1.65 * u, c = mul(G, lerp(0.4, 1.05, u ** 0.6)), nrm = norm([ca * 0.45, 0.85, sa * 0.45]);
-      const row = [b.v([p[0] + sa * wd, p[1], p[2] - ca * wd], nrm, u, 0, c, 1, 0.07 * u * u, rnd, 1), b.v([p[0] - sa * wd, p[1], p[2] + ca * wd], nrm, u, 1, c, 1, 0.07 * u * u, rnd, 1)];
-      if (prev) b.quad(prev[0], prev[1], row[1], row[0]);
+  const R = mulberry32(seed), b = builder(), N = 6;
+  for (let k = 0; k < 13; k++) {
+    const inner = k >= 8, az = ((inner ? (k - 8) / 5 + 0.09 : k / 8) + (R() - 0.5) * 0.09) * TAU, len = (inner ? 0.55 : 0.85) + 0.42 * R(), wd = len * (0.15 + 0.04 * R()), rnd = R(), th0 = inner ? 1.4 - 0.12 * R() : 1.2 - 0.3 * R(), fall = (inner ? 1.25 : 1.75) + 0.5 * R(), turn = (R() - 0.5) * 0.7, twist = (R() - 0.5) * 0.9;
+    let p = [Math.cos(az) * 0.03, 0.02, Math.sin(az) * 0.03], prev = null;
+    for (let s = 0; s <= N; s++) {
+      const u = s / N, th = th0 - fall * u ** 1.35, a = az + turn * u * u, ca = Math.cos(a), sa = Math.sin(a), ro = twist * u, c = mul(ONE, lerp(0.34, 1.08, u ** 0.6) * (inner ? 1.12 : 0.96));
+      const up = [-ca * Math.sin(th), Math.cos(th), -sa * Math.sin(th)], side = [sa * Math.cos(ro) + up[0] * Math.sin(ro), up[1] * Math.sin(ro), -ca * Math.cos(ro) + up[2] * Math.sin(ro)], fold = 0.3 - 0.75 * u;
+      const row = [1, 0, -1].map((v) => b.v([p[0] + side[0] * wd * v + up[0] * wd * fold * Math.abs(v), p[1] + side[1] * wd * v + up[1] * wd * fold * Math.abs(v), p[2] + side[2] * wd * v + up[2] * wd * fold * Math.abs(v)], norm([ca * 0.3 + up[0] * 0.5 + side[0] * 0.45 * v, 0.55 + Math.abs(up[1]) * 0.4, sa * 0.3 + up[2] * 0.5 + side[2] * 0.45 * v]), u, 0.5 - 0.5 * v, c, 1, 0.07 * u * u, rnd, 1));
+      if (prev) { b.quad(prev[0], prev[1], row[1], row[0]); b.quad(prev[1], prev[2], row[2], row[1]); }
       prev = row;
-      p = [p[0] + ca * Math.cos(th) * len / 5, p[1] + Math.sin(th) * len / 5, p[2] + sa * Math.cos(th) * len / 5];
+      p = [p[0] + ca * Math.cos(th) * len / N, p[1] + Math.sin(th) * len / N, p[2] + sa * Math.cos(th) * len / N];
     }
   }
   return b.geometry();
@@ -443,9 +457,9 @@ function broadleafGeometry(seed, lod, sk, twigs) {
     const at = (i) => { const j = clamp(i, 1, n); return { p: pts[j], d: norm([pts[j][0] - pts[j - 1][0], pts[j][1] - pts[j - 1][1], pts[j][2] - pts[j - 1][2]]) }; };
     tips.push(at(n)); for (let i = n - 3; i > 1; i -= 3) if (rad[i] < 0.03) tips.push(at(i));
   }
-  const every = lod === 0 ? 1 : Math.max(1, tips.length / 105);
+  const every = lod === 0 ? 1 : Math.max(1, tips.length / 130);
   for (let q = 0; q < tips.length; q += every) {
-    const { p, d } = tips[Math.floor(q)], size = (lod === 0 ? 0.62 : 1.25) * (0.75 + 0.5 * R()), cn = norm([(p[0] - sk.C[0]) / sk.rad[0], (p[1] - sk.C[1]) / sk.rad[1], (p[2] - sk.C[2]) / sk.rad[2]]), sw = bend(p[1]) + 0.1;
+    const { p, d } = tips[Math.floor(q)], size = (lod === 0 ? 0.64 : 1.14) * (0.75 + 0.5 * R()), cn = norm([(p[0] - sk.C[0]) / sk.rad[0], (p[1] - sk.C[1]) / sk.rad[1], (p[2] - sk.C[2]) / sk.rad[2]]), sw = bend(p[1]) + 0.1;
     // Sürgün kartı: dalın ucundan, dalın yönünde açılan ince çatallar; ikinci kart çapraz durur.
     if (twigs) for (let j = 0; j < (lod === 0 ? 2 : 1); j++) {
       const f = norm([d[0] + (R() - 0.5) * 0.7, d[1] + (R() - 0.5) * 0.7 + 0.12, d[2] + (R() - 0.5) * 0.7]), h = norm([R() - 0.5, R() - 0.5, R() - 0.5]), s = norm([f[1] * h[2] - f[2] * h[1], f[2] * h[0] - f[0] * h[2], f[0] * h[1] - f[1] * h[0]]), rnd = R(), L = size * 1.9;
@@ -580,7 +594,7 @@ const MIST = /* glsl */ `
 // Sis: tekdüze pus + yere çöken, yükseklikle üstel azalan sis (ışın boyunca kapalı biçimde tümlenir). Rengi o yöndeki
 // ufkun rengidir (gökyüzü küpünden): uzak sırtlar dikişsiz biçimde göğe karışır, güneş yönünde sis ısınır.
 const FOG = /* glsl */ `
-  uniform samplerCube uSkyCube; uniform vec4 uFogP, uFogL; uniform vec3 uFogTint; uniform float uFogTime, uFogMax;
+  uniform samplerCube uSkyCube; uniform vec4 uFogP, uFogL; uniform vec3 uFogTint, uFogWarm, uFogDir; uniform float uFogTime, uFogMax;
   ${MIST}
   // Üstel bir katmanın ışın boyunca kapalı biçimli tümlevi: c0 yoğunluk, k azalma, base taban yüksekliği.
   float fSlab(float c0, float k, float base, vec3 ro, vec3 rd, float d) {
@@ -598,7 +612,8 @@ const FOG = /* glsl */ `
     // Yakında sis ufkun rengindedir; çok uzakta bakılan yöndeki göğün rengine yaklaşır: sisin yuttuğu uzak dağlar gökte parlak bir leke bırakmaz.
     float fFar = smoothstep(500.0, 2200.0, d);
     vec3 sky = min(textureLod(uSkyCube, normalize(vec3(rd.x, mix(0.04 + 0.3 * max(rd.y, 0.0), max(rd.y, 0.015), fFar), rd.z)), 3.0 - 1.8 * fFar).rgb, vec3(uFogMax));
-    return mix(col, sky * uFogTint, f);
+    // Güneşe doğru sis ısınır, ters yönde serin kalır.
+    return mix(col, sky * mix(uFogTint, uFogWarm, smoothstep(-0.35, 0.95, dot(rd, uFogDir))), f);
   }`;
 
 // Işık demetleri: güneşe dik düzlemde bir gürültü maskesi; sırtın ardındaki ağaçların ve bulutların böldüğü ışığı taklit eder.
@@ -693,7 +708,11 @@ function plantTextures(seed, seasonal = false) {
   // Yaprak öbeği: bir sürgünün çevresine dizilmiş, üst üste binen yapraklar; alttakiler koyu.
   const leaf = sprite(512, 512, '#2c4d1c', ({ leaf: lf, tint }) => {
     const leaves = [];
-    for (let i = 0; i < 210; i++) { const a = i * 2.39996 + rr(-0.4, 0.4), r = 232 * Math.sqrt((i + 0.5) / 210) * rr(0.82, 1); leaves.push([256 + Math.cos(a) * r * 0.84, 256 + Math.sin(a) * r * 0.84, a + rr(-1.1, 1.1), rr(38, 60), R()]); }
+    // Yapraklar, yönü ve tonu ayrı küçük dalcıklara dizilir: öbeğin kıyısı girintili, aralarından arkadaki koyuluk görünür.
+    for (let t = 0; t < 19; t++) {
+      const pa = t * 2.39996 + rr(-0.3, 0.3), pr = 176 * Math.sqrt((t + 0.3) / 19) * rr(0.85, 1.1), a0 = pa + rr(-1.2, 1.2), L = rr(62, 96), x0 = 256 + Math.cos(pa) * pr - Math.cos(a0) * L * 0.5, y0 = 256 + Math.sin(pa) * pr - Math.sin(a0) * L * 0.5, tone = R();
+      for (let q = 0; q < 9; q++) { const u = q / 8, sg = q === 8 ? 0 : q % 2 ? 1 : -1, a = a0 + sg * rr(0.6, 1.15); leaves.push([x0 + Math.cos(a0) * L * u + Math.cos(a) * 17, y0 + Math.sin(a0) * L * u + Math.sin(a) * 17, a, rr(38, 56), clamp(tone * 0.6 + 0.5 * R() - 0.05)]); }
+    }
     leaves.sort((p, q) => p[4] - q[4]);
     for (const [x, y, a, l, k] of leaves) {
       lf(x - Math.cos(a) * l * 0.5, y - Math.sin(a) * l * 0.5, a, l, rr(0.26, 0.36), hsl(lerp(124, 92, k) + rr(-6, 6), lerp(44, 54, k), lerp(9, 24, k)));
@@ -717,7 +736,7 @@ function plantTextures(seed, seasonal = false) {
   const conifer = sprite(256, 512, '#1c3a22', ({ line, snow }) => {
     line(128, 508, 128, 30, 5, '#33271c');
     for (let i = 0; i < 150; i++) {
-      const t = (i + R()) / 150, y = lerp(410, 16, t ** 0.85), len = ((1 - t) ** 0.72 * 98 + 9) * rr(0.62, 1.08), s = i % 2 ? 1 : -1, droop = lerp(0.5, -0.25, t) + rr(-0.12, 0.12), k = R();
+      const t = (i + R()) / 150, y = lerp(410, 16, t ** 0.85), len = ((1 - t) ** 0.95 * 104 + 5) * rr(0.5, 1.08), s = i % 2 ? 1 : -1, droop = lerp(0.5, -0.25, t) + rr(-0.12, 0.12), k = R();
       let px = 128, py = y;
       for (let j = 1; j <= 6; j++) {
         const u = j / 6, x = 128 + s * len * u, yy = y + len * (droop * u * u + 0.1 * u), c = hsl(lerp(146, 112, k * u), 48, lerp(9, 24, k) + 9 * u * u);
@@ -742,7 +761,12 @@ function plantTextures(seed, seasonal = false) {
 
 const PLANT_PARS_V = /* glsl */ `
   attribute vec4 aData; attribute vec3 aCol; attribute vec4 aInst;
-  varying vec2 vCard; varying vec4 vData; varying vec3 vCol; varying vec3 vFW; varying vec3 vObj; varying float vFade;
+  varying vec2 vCard; varying vec4 vData; varying float vFade;
+  #ifdef F_LEAN
+    vec3 vCol, vFW, vObj;
+  #else
+    varying vec3 vCol, vFW, vObj;
+  #endif
   ${WIND}`;
 const PLANT_PROJECT = /* glsl */ `
   vec4 mvPosition = vec4(transformed, 1.0);
@@ -816,15 +840,61 @@ const PLANT_CUT = /* glsl */ `
   float fKind = floor(vData.x + 0.5), fN = fHash(gl_FragCoord.xy + 37.0 * vData.z), fA = 1.0, fCut = 0.5; vec4 fTex = vec4(1.0);
   // Yaprak ve dal kartları bütün olarak belirip kaybolur; gövde ve uzak panolar nokta nokta (parlak gökte nokta deseni göze batar).
   if (fKind == 1.0 && vData.w < 2.5) fN = fHash(vec2(floor(vData.z * 997.0 + 0.5), 7.0));
-  if (vFade >= 0.0 ? fN >= vFade : fN < 1.0 + vFade) discard;
+  if (vFade >= 0.0 ? fN >= vFade : fN < 1.0 + vFade) { F_KILL }
   vec2 fDx = dFdx(vCard), fDy = dFdy(vCard);
   if (fKind == 1.0) {
     if (vData.w < 0.295) fTex = textureGrad(tFrond, vCard, fDx, fDy); else if (vData.w < 0.5) fTex = textureGrad(tSprig, vCard, fDx, fDy); else if (vData.w < 1.5) fTex = textureGrad(tFern, vCard, fDx, fDy); else if (vData.w < 2.5) fTex = textureGrad(tLeaf, vCard, fDx, fDy);
-    else if (vData.w < 3.5) fTex = textureGrad(tConifer, vCard, fDx, fDy); else fTex = textureGrad(tBroad, vCard, fDx, fDy);
+    else if (vData.w < 3.5) fTex = textureGrad(tConifer, vec2(vCard.x, 1.0 - vCard.y), fDx, fDy); else fTex = textureGrad(tBroad, vec2(vCard.x, 1.0 - vCard.y), fDx, fDy);
     // Uzakta doku bulanır, örtü erir: eşiği düşürerek kütleyi koru (dallar incelip kaybolmaz).
     fCut = mix(0.5, vData.w > 2.5 ? 0.1 : 0.22, smoothstep(0.003, 0.03, length(fDx) + length(fDy)));
     fA = clamp((fTex.a - fCut) / max(fwidth(fTex.a) * 1.4, 0.03) + 0.5, 0.0, 1.0);
   }`;
+
+// Yalın kesim: gölge haritası ve huzmelerin yarı çözünürlüklü derinliği. Bütün kart örtüleri tek bir küçük doku dizisindedir (r örtü, g yaprağın düşme
+// sırası, b yapraksız iskelet): dal, gürültü ve renk hesabı yoktur, tek okuma yeter. Gölge haritasının gözü (~4 cm) iğneden zaten iridir.
+const LEAN_V = (seasonal) => /* glsl */ `
+  #define F_LEAN
+  ${PLANT_PARS_V}
+  ${seasonal ? 'flat varying float vTree; float fScaleF; uniform vec4 uSeason;' : ''}
+  uniform vec3 uSunA, uSunB; varying vec2 vSun;
+  void main() { vec3 transformed = position; ${seasonal ? PLANT_PROJECT_SEASON : PLANT_PROJECT} vSun = vec2(dot(vFW, uSunA), dot(vFW, uSunB)); }`;
+const LEAN_F = (seasonal) => /* glsl */ `
+  precision highp sampler2DArray;
+  varying vec2 vCard; varying vec4 vData; varying float vFade; uniform sampler2DArray tCut; uniform float uThin; varying vec2 vSun; ${seasonal ? 'flat varying float vTree; uniform vec4 uSeason;' : ''}
+  ${NOISE}
+  void main() {
+    float fKind = floor(vData.x + 0.5);
+    if (vFade != 1.0) { float fN = fKind == 1.0 && vData.w < 2.5 ? fHash(vec2(floor(vData.z * 997.0 + 0.5), 7.0)) : fHash(gl_FragCoord.xy + 37.0 * vData.z); if (vFade >= 0.0 ? fN >= vFade : fN < 1.0 + vFade) discard; }
+    // Seyrek gölge: kartların bir bölümü ve güneşe dik düzlemde bir gürültünün açtığı delikler gölge düşürmez. Delikler ışın boyunca üst üste gelir:
+    // güneş bütün taçların arasından yere ve gövdelere benek benek iner.
+    if (fKind == 1.0 && uThin > 0.0 && (fHash(vec2(floor(vData.z * 613.0 + 0.5), 3.0)) < 0.4 * uThin || fNoise(vSun * 0.16) * 0.62 + fNoise(vSun * 0.43 + 5.3) * 0.38 > 1.0 - 0.62 * uThin)) discard;
+    if (fKind == 1.0 && vData.w < 5.5) {
+      float fPar = floor(vData.w + 0.5), foot = length(dFdx(vCard)) + length(dFdy(vCard)); bool side = fPar > 2.5 && fPar < 4.5;
+      vec3 c = texture(tCut, vec3(vCard, fPar == 0.0 ? step(0.295, vData.w) : fPar + 1.0)).rgb; float cut = mix(0.5, side ? 0.1 : 0.22, smoothstep(0.003, 0.03, foot));
+      ${seasonal ? `if (fPar == 2.0 || fPar == 4.0) { float keep = clamp(uSeason.y * 1.45 - vTree * 0.45, 0.0, 1.0); c.r = max(c.r * step(c.g * 0.72 + 0.28 * vData.z, keep * 1.06 - 0.025), c.b); }
+      else if (fPar == 0.0) cut *= 1.0 - 0.45 * uSeason.x;
+      else if (fPar == 5.0) cut = 0.3;` : ''}
+      if (c.r < cut) discard;
+    }${seasonal ? ' else if (fKind == 4.0 && (uSeason.x < 0.35 || abs(vCard.y * 2.0 - 1.0) > 0.9)) discard;' : ''}
+    gl_FragColor = vec4(1.0);
+  }`;
+/** Kart örtülerinin küçük kopyaları → 2D doku dizisi (katman sırası: dal, sürgün, eğrelti, yaprak, uzak ladin, uzak geniş yapraklı, çatal). */
+function cutTexture(tex, wtex, S) {
+  const layers = [tex.frond, tex.sprig, tex.fern, tex.leaf, tex.conifer, tex.broad, wtex.twig], out = new Uint8Array(S * S * 4 * layers.length);
+  const shrink = (t, ch, flip, k, o) => { // kutu süzgeci
+    if (!t) return; const { data, width: w, height: h } = t.image;
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      const x0 = Math.floor((x * w) / S), x1 = Math.max(x0 + 1, Math.floor(((x + 1) * w) / S)), y0 = Math.floor((y * h) / S), y1 = Math.max(y0 + 1, Math.floor(((y + 1) * h) / S)); let s = 0;
+      for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) s += data[((flip ? h - 1 - j : j) * w + i) * 4 + ch];
+      out[(k * S * S + y * S + x) * 4 + o] = Math.round(s / ((x1 - x0) * (y1 - y0)));
+    }
+  };
+  layers.forEach((t, k) => shrink(t, 3, k === 4 || k === 5, k, 0));
+  shrink(tex.aux.leaf, 0, false, 3, 1); shrink(tex.aux.broad, 0, true, 5, 1); shrink(wtex.bare, 3, false, 5, 2);
+  const t = new THREE.DataArrayTexture(out, S, S, layers.length);
+  t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
+  return t;
+}
 
 // ── Mevsim parçaları ── Yalnızca mevsimli ormanda gölgelendiriciye eklenir; mevsimsiz ormanın kodu hiç değişmez.
 // uSeason = (kar, yaprak, sonbahar, taze yeşil) · uSeason2 = (çiçek, kuru ot, buz, sisin üstündeki kar ışığı)
@@ -926,7 +996,7 @@ const PLANT_CUT_SEASON = /* glsl */ `
   float fKind = floor(vData.x + 0.5), fN = fHash(gl_FragCoord.xy + 37.0 * vData.z), fA = 1.0, fCut = 0.5, fSnow = 0.0, fLeafy = 0.0, fPad = 0.0; vec4 fTex = vec4(1.0);
   // Yaprak ve dal kartları bütün olarak belirip kaybolur; gövde ve uzak panolar nokta nokta (parlak gökte nokta deseni göze batar).
   if (fKind == 1.0 && vData.w < 2.5) fN = fHash(vec2(floor(vData.z * 997.0 + 0.5), 7.0));
-  if (vFade >= 0.0 ? fN >= vFade : fN < 1.0 + vFade) discard;
+  if (vFade >= 0.0 ? fN >= vFade : fN < 1.0 + vFade) { F_KILL }
   vec2 fDx = dFdx(vCard), fDy = dFdy(vCard); vec3 fPx3 = dFdx(vFW), fPy3 = dFdy(vFW); float fSc = length(fPx3) + length(fPy3), fFoot = length(fDx) + length(fDy);
   vec3 fGN = cross(fPx3, fPy3); fGN = normalize(fGN + vec3(0.0, 1e-7, 0.0));                                                        // kameraya bakan yüzün gerçek normali
   float fKeep = clamp(uSeason.y * 1.45 - vTree * 0.45, 0.0, 1.0), fPar = floor(vData.w + 0.5);                                                       // bu ağaçta kalan yaprak payı
@@ -958,7 +1028,7 @@ const PLANT_CUT_SEASON = /* glsl */ `
   } else if (fKind == 4.0) {
     // Kar yastığı: kenarı gürültüyle kopar, kar azken yalnız sırtı görünür.
     float ed = abs(vCard.y * 2.0 - 1.0), kn = fNoise(vFW.xz * 11.0 + vFW.y * 7.0) * 0.6 + fNoise(vFW.xz * 29.0 - vFW.y * 17.0) * 0.4;
-    if (uSeason.x < 0.35 || ed > (fPar == 1.0 ? 0.52 : 0.72) + 0.45 * kn - 0.7 * (1.0 - smoothstep(0.35, 0.95, uSeason.x))) discard;
+    if (uSeason.x < 0.35 || ed > (fPar == 1.0 ? 0.52 : 0.72) + 0.45 * kn - 0.7 * (1.0 - smoothstep(0.35, 0.95, uSeason.x))) { F_KILL }
   }`;
 const PLANT_COLOR_SEASON = /* glsl */ `
   vec3 fWN = inverseTransformDirection(normalize(vNormal), viewMatrix); float fSnowAmt = uSeason.x;
@@ -1025,7 +1095,7 @@ const PLANT_PARS_F_SEASON = /* glsl */ `
   ${SEASON_PARS}`;
 // Köşe: kar yükü dalları indirir; yukarı bakan kabuk ve kaya yüzleri karın kalınlığı kadar kabarır.
 const PLANT_PROJECT_SEASON = PLANT_PROJECT.replace('vFW = fW.xyz;', /* glsl */ `
-  { vec3 fHv = fract(vec3(fOrigin.xzx) * vec3(0.1031, 0.1030, 0.0973)); fHv += dot(fHv, fHv.yzx + 33.33); vTree = fract((fHv.x + fHv.y) * fHv.z); }
+  { vec3 fHv = fract(floor(fOrigin.xzx * 4.0 + 0.5) * vec3(0.1031, 0.1030, 0.0973)); fHv += dot(fHv, fHv.yzx + 33.33); vTree = fract((fHv.x + fHv.y) * fHv.z); }
   fScaleF = fScale;
   if (aData.x < 0.5) {
     #ifdef USE_INSTANCING
@@ -1038,6 +1108,8 @@ const PLANT_PROJECT_SEASON = PLANT_PROJECT.replace('vFW = fW.xyz;', /* glsl */ `
   if (aData.w > 0.05 && aData.w < 0.5) { float fUb = max(aData.w - (aData.w > 0.295 ? 0.3 : 0.1), 0.0) / 0.19; fW.y -= uSeason.x * 0.42 * fUb * fUb * fScale; }
   // Yakın ladin: sürgünün sırtındaki kar kartın ortasını kabartır; kar yastıkları ve gövde dibindeki tümsek kar miktarıyla yükselir.
   if (aData.x > 0.5 && aData.x < 1.5 && aData.w > 0.295 && aData.w < 0.5 && aData.z < 1.0) fW.y += uSeason.x * 0.045 * fScale * (1.0 - abs(uv.y * 2.0 - 1.0)) * smoothstep(0.0, 0.3, uv.x) * (1.0 - 0.7 * uv.x);
+  // Yaprağı tümüyle dökülmüş ağacın yaprak kartları ve kar yokken kar yastıkları köşede çöker: hiçbir geçişte tek piksel taranmaz.
+  if ((aData.x > 3.5 && uSeason.x < 0.35) || (aData.x > 0.5 && aData.x < 1.5 && aData.w > 1.5 && aData.w < 2.5 && uSeason.y * 1.45 <= vTree * 0.45)) fW.xyz = fOrigin;
   if (aData.x > 3.5) fW.y += (smoothstep(0.35, 1.0, uSeason.x) * 1.15 - 0.15) * aData.z * fScale;
   vFW = fW.xyz;`);
 
@@ -1155,18 +1227,19 @@ function softwareGL(renderer) { const gl = renderer?.getContext(), ext = gl?.get
  *   renderer, width, height (çıktı boyutu, piksel) · seed · radius (dünyanın yarıçapı, m) · inner (ayrıntılı iç bölge) ·
  *   spacing / farSpacing (ağaç aralığı) · clearings: [[x, z, rx, rz], …] · lod: [a0, a1, b0, b1] geçiş uzaklıkları ·
  *   sun: [yükseklik°, azimut°] · sunColor (güneş ışığının rengi; verilmezse yükseklikten türetilir) · sky: { rayleigh, mie, mieG, disc (güneş diskinin parlaklığı 0…1) } ·
- *   clouds (bulut şeritleri, 0…1) · fog: { haze, mist, falloff, base, tint, max, veil, veilFalloff, veilBase (yüksek ikinci katman), patchy (sis öbekleri, 0…1) } ·
+ *   clouds (bulut şeritleri, 0…1) · fog: { haze, mist, falloff, base, tint, tintSun (güneş yönündeki renk), max, veil, veilFalloff, veilBase (yüksek ikinci katman), patchy (sis öbekleri, 0…1) } ·
  *   rays: { gain, far, steps, haze, forward (güneşe doğru parlama), shafts (0…1: ışığı demetlere böler), shaftWidth (m), shaftCover (aydınlık pay) } ·
  *   season ('spring' | 'summer' | 'autumn' | 'winter' ya da [a, b, karışım]) ve tek tek snow, leaves, autumn, fresh, blossom, dry, ice (0…1): biri verilirse orman mevsimlidir ·
  *   near: false | [d0, d1] (kameranın dibindeki ladinlerin gerçek dal yapısına geçtiği uzaklıklar, m; varsayılan [20, 27]) · grass: { height, density } · clear: [[x, z, r], …] (eşya için boş yer) · onShade (parça başına GLSL ekleri) · quality: 'high' | 'draft' | 'auto' (GPU yoksa draft) ·
- *   shadow: { span, size, reach (güneş yönünde gölge düşürenlerin en çok uzaklığı, m) } · wind: [yön°, şiddet] · undergrowth (0…1) · scatter (çalı ve kaya serpintisi, 0…1) · motes (adet) · segments (arazi ızgarası).
+ *   shadow: { span, size, reach (güneş yönünde gölge düşürenlerin en çok uzaklığı, m), thin (0…1: gölge düşürmeyen dal ve yaprak payı; yerde güneş benekleri açar) } ·
+ *   bounce: { color, gain (yansıyan sıcak ışık), sky (gökten gelen ortam ışığının çarpanı), glow (yaprağın güneşe karşı parlaması) } · wind: [yön°, şiddet] · undergrowth (0…1) · scatter (çalı ve kaya serpintisi, 0…1) · motes (adet) · segments (arazi ızgarası).
  * Dönen: { scene, layout, uniforms, sun, sunDir, sky, terrain, water, heightAt, coverAt, normalAt, grassAt, clear(x, z, r), update(time, camera, opts), dispose }.
  * update'in seçenekleri (hepsi isteğe bağlı, çekimden çekime değişebilir): sun, sunColor, sky, fog, rays, shadow: { span, focus: [x, y, z], reach }, wind, motes (0…1);
  * mevsimli ormanda ayrıca season ve bütün mevsim sayıları.
  */
 export function createForest({
   renderer, width = 1920, height = 1080, scene = new THREE.Scene(), seed = 1, radius = 2600, inner = 650, spacing = 5.6, farSpacing = 12.5, clearings = [], segments = 640,
-  lod: lodOpt = null, sun: sunOpt = null, sunColor: sunColor0 = null, sky: sky0 = {}, clouds = 0.3, fog: fog0 = {}, rays: rays0 = {}, shadow: shadow0 = {}, wind: wind0 = [70, 1], undergrowth = 1, scatter = 1, motes: moteCount = 7000,
+  lod: lodOpt = null, sun: sunOpt = null, sunColor: sunColor0 = null, sky: sky0 = {}, clouds = 0.3, fog: fog0 = {}, rays: rays0 = {}, shadow: shadow0 = {}, bounce: bounce0 = {}, wind: wind0 = [70, 1], undergrowth = 1, scatter = 1, motes: moteCount = 7000,
   season = null, snow = null, leaves = null, autumn = null, fresh = null, blossom = null, dry = null, ice = null, near: hero = true, grass = {}, clear: clear0 = [], onShade = null, quality = 'high',
 } = {}) {
   // Mevsimli orman: seçeneklerden biri verilirse ek geometri, doku ve gölgelendirici parçaları kurulur; verilmezse orman eskisiyle aynıdır.
@@ -1177,7 +1250,7 @@ export function createForest({
   const draft = quality === 'draft' || (quality === 'auto' && softwareGL(renderer));
   if (draft) { segments = Math.min(segments, 220); radius = Math.min(radius, 1500); inner = Math.min(inner, 160); farSpacing = Math.max(farSpacing, 24); undergrowth *= 0.4; moteCount = Math.min(moteCount, 800); rays0 = { ...rays0, steps: Math.min(rays0.steps ?? 16, 16) }; shadow0 = { ...shadow0, size: Math.min(shadow0.size ?? 1024, 1024) }; }
   const lod = lodOpt ?? (draft ? [14, 22, 90, 130] : seasonal ? [38, 54, 300, 380] : [40, 56, 420, 520]), sun0 = sunOpt ?? S0?.sun ?? [9, 172];
-  const FOGB = { haze: 0.00026, mist: 0.008, falloff: 0.05, base: 2, tint: 0.45, max: 1.6, veil: 0, veilFalloff: 0.012, veilBase: 0, patchy: 0 }, FOGD = { ...FOGB, ...S0?.fog, ...fog0 }, RAYD = { gain: 1, far: 300, steps: 56, haze: 0.15, forward: 1, shafts: 0, shaftWidth: 70, shaftCover: 0.4, ...rays0 }, SHD = { span: 170, size: 4096, ...shadow0 }, SKYD = { rayleigh: 1.9, mie: 0.0042, mieG: 0.9, disc: 1, ...sky0 };
+  const FOGB = { haze: 0.00026, mist: 0.008, falloff: 0.05, base: 2, tint: 0.45, max: 1.6, veil: 0, veilFalloff: 0.012, veilBase: 0, patchy: 0 }, FOGD = { ...FOGB, ...S0?.fog, ...fog0 }, RAYD = { gain: 1, far: 300, steps: 36, haze: 0.15, forward: 1, shafts: 0, shaftWidth: 70, shaftCover: 0.4, ...rays0 }, SHD = { span: 170, size: 2048, ...shadow0 }, SKYD = { rayleigh: 1.9, mie: 0.0042, mieG: 0.9, disc: 1, ...sky0 };
 
   // ── Arazi ızgarası: ortada sık, kenarda seyrek (sinh eşlemesi). Yükseklik ve örtü bir kez hesaplanır, sonra ikili aradeğerle okunur. ──
   const N = segments, K = 3.5, SK = Math.sinh(K), M = N + 1;
@@ -1198,9 +1271,9 @@ export function createForest({
   const sunDir = new THREE.Vector3(), sunCol = new THREE.Color(), tmp = new THREE.Color();
   const U = {
     uTime: { value: 0 }, uWind: { value: new THREE.Vector3(1, 1, 0) }, uTransl: { value: 0.9 },
-    uSkyCube: { value: cubeRT.texture }, uFogP: { value: new THREE.Vector4() }, uFogL: { value: new THREE.Vector4(0, 0.01, 0, 0) }, uFogTint: { value: new THREE.Vector3(1, 1, 1) }, uFogTime: { value: 0 }, uFogMax: { value: 9 },
+    uSkyCube: { value: cubeRT.texture }, uFogP: { value: new THREE.Vector4() }, uFogL: { value: new THREE.Vector4(0, 0.01, 0, 0) }, uFogTint: { value: new THREE.Vector3(1, 1, 1) }, uFogWarm: { value: new THREE.Vector3(1, 1, 1) }, uFogDir: { value: new THREE.Vector3(0, 0, 1) }, uFogTime: { value: 0 }, uFogMax: { value: 9 },
     uShadowC: { value: new THREE.Vector3(0, 0, 100) },
-    uShaftA: { value: new THREE.Vector3() }, uShaftB: { value: new THREE.Vector3() }, uShaft: { value: new THREE.Vector4() },
+    uShaftA: { value: new THREE.Vector3() }, uShaftB: { value: new THREE.Vector3() }, uShaft: { value: new THREE.Vector4() }, uSunA: { value: new THREE.Vector3() }, uSunB: { value: new THREE.Vector3() },
   };
   const tex = plantTextures(seed, seasonal), skel = growSkeleton(seed * 7 + 23), wtex = seasonal ? winterTextures(seed, skel) : {};
   if (seasonal) Object.assign(U, {
@@ -1232,25 +1305,26 @@ export function createForest({
     }
     return s;
   };
-  const sky = mkSky(1), envSky = mkSky(0), envScene = new THREE.Scene();
+  const sky = mkSky(1), envSky = mkSky(0), envScene = new THREE.Scene(); sky.name = 'forest-sky';
   envScene.add(envSky); scene.add(sky); sky.renderOrder = 1;                 // opak nesnelerin sonunda: pahalı gölgelendiricisi yalnız açıkta kalan piksellerde çalışır
   const cubeCam = new THREE.CubeCamera(1, 50000, cubeRT), pmrem = renderer ? new THREE.PMREMGenerator(renderer) : null;
   let envRT = null, skyWas = '';
   const sun = new THREE.DirectionalLight('#ffffff', 3), hemi = new THREE.HemisphereLight('#a8c0e8', '#2a2a1c', 0.3);
-  sun.castShadow = true; sun.shadow.mapSize.set(SHD.size, SHD.size); sun.shadow.radius = 2.2;
-  scene.add(sun, sun.target, hemi);
+  sun.castShadow = true; sun.shadow.mapSize.set(SHD.size, SHD.size); sun.shadow.radius = Math.min(2.2, 0.35 + SHD.size / 2200);
+  const bounceLight = new THREE.AmbientLight('#c9b878', 0); bounceLight.visible = Object.keys(bounce0).length > 0;                     // güneşli zeminden ve yapraklardan yansıyan sıcak ışık
+  scene.add(sun, sun.target, hemi, bounceLight);
   if (renderer) renderer.shadowMap.enabled = true;
 
   // ── Bitki malzemesi: tek bir standart malzeme; kesim, kabuk, rüzgâr, ışık geçirgenliği ve sis içine yamanır ──
   const PLANT_V = seasonal ? `${PLANT_PARS_V}\nflat varying float vTree, fScaleF; uniform vec4 uSeason;` : PLANT_PARS_V, PROJECT = seasonal ? PLANT_PROJECT_SEASON : PLANT_PROJECT;
   const PLANT_F = seasonal ? `${PLANT_PARS_F}\n${PLANT_PARS_F_SEASON}` : PLANT_PARS_F, CUT = seasonal ? PLANT_CUT_SEASON : PLANT_CUT, plantHook = H.any(H.plants), wNormal = 'inverseTransformDirection(normalize(vNormal), viewMatrix)', snowVar = seasonal ? 'fSnow' : '0.0';
-  const plantMat = new THREE.MeshStandardMaterial({ roughness: 0.82, metalness: 0, side: THREE.DoubleSide, alphaToCoverage: true, envMapIntensity: 0.55 });
+  const plantMat = new THREE.MeshStandardMaterial({ roughness: 0.82, metalness: 0, side: THREE.DoubleSide, ...(seasonal ? { depthFunc: THREE.EqualDepth, depthWrite: false } : { alphaToCoverage: true }), envMapIntensity: 0.55 });
   plantMat.onBeforeCompile = (sh) => {
     share(sh);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${PLANT_V}`).replace('#include <project_vertex>', PROJECT);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <normalmap_pars_fragment>', `#include <normalmap_pars_fragment>\n${SURFACE}`).replace('#include <common>', `#include <common>\n${PLANT_F}\n${FOG}\n${SHAFT}${plantHook ? `\n#define forestNoise fNoise\n${H.pars(H.plants)}` : ''}`)
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\ninvariant gl_Position;\n${PLANT_V}`).replace('#include <project_vertex>', PROJECT);
+    sh.fragmentShader = `#define F_KILL ${seasonal ? '' : 'discard;'}\n${sh.fragmentShader}`.replace('#include <normalmap_pars_fragment>', `#include <normalmap_pars_fragment>\n${SURFACE}`).replace('#include <common>', `#include <common>\n${PLANT_F}\n${FOG}\n${SHAFT}${plantHook ? `\n#define forestNoise fNoise\n${H.pars(H.plants)}` : ''}`)
       .replace('#include <map_fragment>', `${CUT}
-        if (fA < 0.04) discard;
+        if (fA < 0.04) { F_KILL }
         diffuseColor.a = fA;
         float fBump = 0.0, fMoss = 0.0;
         if (fKind == 0.0) {
@@ -1266,7 +1340,7 @@ export function createForest({
             fMoss = smoothstep(0.5, 0.78, fNw.y * 0.8 + 0.7 * (fNoise(vObj.xz * 2.3 + 3.0) * 0.6 + fNoise(vObj.xz * 9.0 + vObj.y * 5.0) * 0.4) - 0.22);
           }
           if (fMoss > 0.0) {
-            float tuft = vData.w < 1.5 ? fNoiseP(vec2(vCard.x * 110.0, vObj.y * 46.0), 110.0) * 0.55 + fNoiseP(vec2(vCard.x * 260.0, vObj.y * 105.0), 260.0) * 0.45 : fNoise(vObj.xz * 41.0 + vObj.y * vec2(37.0, 29.0)) * 0.6 + fNoise(vObj.xy * 97.0 + vObj.z * 83.0) * 0.4, mk = 1.0 - smoothstep(0.004, 0.025, fM); tuft = mix(0.5, tuft, mk);
+            float tuft = vData.w < 1.5 ? fNoiseP(vec2(vCard.x * 110.0, vObj.y * 46.0), 110.0) * 0.55 + fNoiseP(vec2(vCard.x * 260.0, vObj.y * 105.0), 260.0) * 0.45 : fNoise(vObj.xz * 41.0 + vObj.y * vec2(37.0, 29.0)) * 0.6 + fNoise(vObj.xy * 97.0 + vObj.z * 83.0) * 0.4, mk = 1.0 - smoothstep(0.004, 0.025, fM); tuft = mix(0.5, tuft, mk); fMoss *= mix(0.5, 1.0, mk);
             diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.030, 0.052, 0.012), vec3(0.17, 0.235, 0.045), tuft * tuft * 1.5), fMoss); fBump = mix(fBump, 0.012 + 0.016 * tuft, fMoss);
           }
         } else diffuseColor.rgb = vCol * (fKind == 3.0 ? vec3(0.74 + 0.36 * smoothstep(0.0, 0.7, abs(vCard.y - 0.5) * 2.0)) : fTex.rgb);                      // ot: orta damar koyu, kenarlar açık${seasonal ? PLANT_COLOR_SEASON : ''}${H.at(H.plants, 'color', 'diffuseColor.rgb', snowVar, wNormal)}`)
@@ -1279,26 +1353,47 @@ export function createForest({
           // Yaprak ışığı geçirir: güneşe karşı bakarken taçlar içten aydınlanır.
           if (fKind >= 1.0${seasonal ? ' && fPar != 5.0' : ''}) reflectedLight.directDiffuse += ${seasonal ? '(1.0 - 0.8 * max(fSnow, fPar == 0.0 ? fPad : 0.0)) * ' : ''}directLight.color * material.diffuseColor * ${seasonal ? 'mix(vec3(1.5, 1.3, 0.4), vec3(1.3, 1.0, 0.7), max(uSeason.z, fSnow))' : 'vec3(1.5, 1.3, 0.4)'} * (fKind == 3.0 ? 0.5 : vData.w > 2.5 ? 0.35 : 1.0) * (0.1 + uTransl * pow(max(-dot(geometryViewDir, directLight.direction), 0.0), 2.5));
         #endif${seasonal ? SNOW_LIGHT('fSnow') : ''}`))
+      // Bitki göğü yansıtmaz: ortamın aynasal okuması (iki süzülmüş küp örneği) atlanır, yayınık olanı kalır.
+      .replace('#include <lights_fragment_maps>', THREE.ShaderChunk.lights_fragment_maps.replace('defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )', '0'))
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        reflectedLight.indirectDiffuse += irradiance * RECIPROCAL_PI * (fKind >= 1.0 ? 0.016 : 0.04);                       // mat yüzeyin göğü yansıtması: süzülmüş ortam ışığı yeter, ayrı doku okunmaz
         if (fKind >= 1.0) { reflectedLight.directSpecular *= 0.12; reflectedLight.indirectSpecular *= 0.3; }                 // yaprak ayna değildir: sıyıran ışıkta ağarmasın${seasonal ? SNOW_AMBIENT : ''}`)
       .replace('#include <fog_fragment>', `${H.at(H.plants, 'light', 'gl_FragColor.rgb', snowVar, wNormal)}gl_FragColor.rgb = fFog(gl_FragColor.rgb, vFW);`);
   };
   plantMat.customProgramCacheKey = () => `forest-plant${seasonal ? '-season' : ''}${H.key}`;
-  const plantDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
-  plantDepth.onBeforeCompile = (sh) => {
+  // Örtü geçişi: her bitki ağının renksiz bir eşi önce çizilir ve kartların kesilmiş derinliğini (çok örnekli hedefte örnek örnek) yazar; pahalı malzeme
+  // sonra yalnız görünen piksellerde, derinliği eşit olanlarda çalışır. Üst üste binen yaprak katmanları böylece bir kez boyanır.
+  // Yalnız mevsimli ormanda: mevsimsiz bitkinin boyası ucuzdur, ikinci çizim kazandırdığından pahalıya gelir (ölçüldü).
+  const coverMat = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide, alphaToCoverage: true });
+  coverMat.onBeforeCompile = (sh) => {
     share(sh);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${PLANT_V}`).replace('#include <project_vertex>', PROJECT);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${PLANT_F}`).replace('#include <map_fragment>', `${CUT}\n if (fTex.a < fCut) discard;`);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\ninvariant gl_Position;\n${PLANT_V}`).replace('#include <project_vertex>', PROJECT);
+    sh.fragmentShader = `#define F_KILL discard;\n${sh.fragmentShader}`.replace('#include <common>', `#include <common>\n${PLANT_F}`).replace('#include <map_fragment>', `${CUT}\n if (fA < 0.04) discard; diffuseColor.a = fA;`);
   };
-  plantDepth.customProgramCacheKey = () => `forest-plant-depth${seasonal ? '-season' : ''}`;
+  coverMat.customProgramCacheKey = () => `forest-plant-cover${seasonal ? '-season' : ''}`;
+  // Gölge haritası ve huzmelerin derinliği: yalın kesim.
+  U.tCut = { value: cutTexture(tex, wtex, 512) };
+  const lean = (thin) => new THREE.ShaderMaterial({ uniforms: { ...U, uThin: { value: thin } }, vertexShader: LEAN_V(seasonal), fragmentShader: LEAN_F(seasonal), side: THREE.DoubleSide }), plantDepth = lean(0), plantShadow = lean(0);
 
+  let prepass = false;
   const meshes = [];                                             // ön geçişte derinlik malzemesine geçecek her şey: [mesh, asıl malzeme, derinlik malzemesi]
-  const instanced = (geo, cap, { cast = true, receive = true } = {}) => {
+  const covers = [];
+  // three.js aynı malzemeli ağları sınır kürelerinin uzaklığına göre dizer. Hepsinin küresi aynıdır: çizim sırası kurulum sırasıdır (yakın düzey önce),
+  // ne kameraya ne de ilk çizilen kareye bağlıdır.
+  const EVEN = new THREE.Sphere(new THREE.Vector3(), 1e5);
+  const instanced = (geo, cap, { cast = true, receive = true, cover = true, name = 'plant' } = {}) => {
     const g = geo.clone ? geo : geo;
     g.setAttribute('aInst', new THREE.InstancedBufferAttribute(new Float32Array(cap * 4).fill(1), 4));
     const m = new THREE.InstancedMesh(g, plantMat, cap);
-    m.customDepthMaterial = plantDepth; m.castShadow = cast; m.receiveShadow = receive; m.frustumCulled = false; m.count = 0; m.userData.noOutline = true;
+    m.customDepthMaterial = plantShadow; m.name = `forest-${name}`; m.castShadow = cast; m.receiveShadow = receive; m.frustumCulled = false; m.boundingSphere = EVEN; m.count = 0; m.userData.noOutline = true;
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); g.attributes.aInst.setUsage(THREE.DynamicDrawUsage);
+    if (cover && seasonal) {
+      const z = new THREE.InstancedMesh(g, coverMat, 0);
+      z.instanceMatrix = m.instanceMatrix; z.name = `${m.name}-cover`; z.frustumCulled = false; z.boundingSphere = EVEN; z.renderOrder = -1; z.userData.noOutline = z.userData.twin = true;
+      Object.defineProperty(z, 'count', { get: () => m.count, set() {} }); Object.defineProperty(z, 'visible', { get: () => !prepass && m.visible, set() {} });
+      scene.add(z); covers.push(z);
+    }
+    m.renderOrder = -0.9 + 0.1 * Math.max(0, [/hero/, /near/, /grass$|fern/, /shrub|stone|boulder/, /mid/, /far/, /ring/].findIndex((q) => q.test(name)));      // önden arkaya: arkadaki pikseller boyanmadan elenir
     scene.add(m); meshes.push([m, plantMat, plantDepth]);
     return m;
   };
@@ -1307,7 +1402,7 @@ export function createForest({
   // ayrıdır. Örnek sayısı gölge geçişinin dışında sıfırdır, yani başka hiçbir geçişte görünmez.
   const caster = (m) => {
     const g = new THREE.BufferGeometry(); for (const k in m.geometry.attributes) if (k !== 'aInst') g.setAttribute(k, m.geometry.attributes[k]); g.setIndex(m.geometry.index);
-    const c = instanced(g, m.instanceMatrix.count); m.castShadow = false; c.userData.shown = 0;
+    const c = instanced(g, m.instanceMatrix.count, { cover: false, name: `${m.name.slice(7)}-shadow` }); m.castShadow = false; c.userData.shown = 0;
     c.onBeforeShadow = () => { c.count = c.userData.shown; }; c.onAfterShadow = () => { c.count = 0; };
     return c;
   };
@@ -1416,7 +1511,7 @@ export function createForest({
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) box.expandByPoint(v.fromArray(pos, (j * M + i) * 3));
       for (const k in terrainGeo.attributes) g.setAttribute(k, terrainGeo.attributes[k]);
       g.setIndex(new THREE.BufferAttribute(idx, 1)); g.boundingBox = box; g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
-      const m = new THREE.Mesh(g, terrainMat); m.receiveShadow = m.castShadow = true; m.userData.noOutline = true;
+      const m = new THREE.Mesh(g, terrainMat); m.name = 'forest-terrain'; m.receiveShadow = m.castShadow = true; m.userData.noOutline = true;
       terrain.add(m); terrainTiles.push(m); meshes.push([m, terrainMat, depthOnly]);
     }
   }
@@ -1460,7 +1555,7 @@ export function createForest({
           t *= 1.62;
         }
         vec3 sky = textureLod(uSkyCube, R, 1.0 + 2.0 * (1.0 - fine) * gust).rgb;
-        vec3 horizon = min(textureLod(uSkyCube, normalize(vec3(R.x, 0.05, R.z)), 3.0).rgb, vec3(uFogMax)) * uFogTint;
+        vec3 horizon = min(textureLod(uSkyCube, normalize(vec3(R.x, 0.05, R.z)), 3.0).rgb, vec3(uFogMax)) * mix(uFogTint, uFogWarm, smoothstep(-0.35, 0.95, dot(R, uFogDir)));
         vec3 land = mix(vec3(0.011, 0.02, 0.012) * (1.0 + 1.5 * uSunColor), horizon, 1.0 - exp(-hitT * (uFogP.x + 0.35 * uFogP.y + 0.6 * uFogL.x) * 1.4));     // karşı kıyı: koyu orman, uzaksa puslu
         vec3 refl = mix(sky, land, hit);
         vec3 body = mix(vec3(0.075, 0.062, 0.04), vec3(0.01, 0.018, 0.015), smoothstep(0.0, 1.6, depth));                                       // sığda kum ve çakıl, derinde koyu yeşil
@@ -1475,7 +1570,7 @@ ${seasonal ? WATER_SEASON : ''}${H.at(['water'], 'color', 'col', seasonal ? 'fSn
       }`,
   });
   const water = new THREE.Mesh(new THREE.PlaneGeometry(radius * 2, radius * 2).rotateX(-Math.PI / 2), waterMat);
-  water.frustumCulled = false; water.userData.noOutline = true;
+  water.name = 'forest-water'; water.frustumCulled = false; water.userData.noOutline = true;
   scene.add(water); meshes.push([water, waterMat, depthOnly]);
 
   // ── Ağaçlar: tür × ayrıntı düzeyi başına bir örneklenmiş ağ. İç bölgedeki ağaçlar her karede kameraya göre dağıtılır. ──
@@ -1490,18 +1585,18 @@ ${seasonal ? WATER_SEASON : ''}${H.at(['water'], 'color', 'col', seasonal ? 'fSn
     (i < ND ? bySpecies : bySpeciesFar)[sp]++;
   }
   const caps = [600, 1e9];
-  const tree = [0, 1].map((sp) => [instanced(GEO[sp][0], Math.min(caps[0], bySpecies[sp])), instanced(GEO[sp][1], Math.min(caps[1], bySpecies[sp])), instanced(GEO[sp][2], Math.max(1, bySpecies[sp]))]);
+  const tree = [0, 1].map((sp) => [instanced(GEO[sp][0], Math.min(caps[0], bySpecies[sp]), { name: `tree${sp}-near` }), instanced(GEO[sp][1], Math.min(caps[1], bySpecies[sp]), { name: `tree${sp}-mid` }), instanced(GEO[sp][2], Math.max(1, bySpecies[sp]), { name: `tree${sp}-far` })]);
   const treeCast = tree.map((row) => row.map(caster));
   // Kameranın dibindeki ladinler: gerçek dal yapısı. Gölgeyi aynı dallardan kurulmuş bir alt düzey düşürür (haritanın gözü iğneden iridir).
   const HERO = draft || !hero ? null : hero === true ? [20, 27] : hero;
-  if (HERO && bySpecies[0]) tree[0].push(instanced(coniferGeometry(seed * 7 + 11, -1, seasonal), Math.min(160, bySpecies[0]), { cast: false }));
+  if (HERO && bySpecies[0]) tree[0].push(instanced(coniferGeometry(seed * 7 + 11, -1, seasonal), Math.min(160, bySpecies[0]), { cast: false, name: 'tree0-hero' }));
   // Ağacın orta noktasından en uzak köşesine uzaklık (boy çarpanı 1 iken): görünürlük küresi bütün düzeyleri, her dönüşte sarar.
   const REACH = GEO.map((lods, sp) => Math.max(...lods.map((g) => { const p = g.attributes.position; let r = 0; for (let i = 0; i < p.count; i++) r = Math.max(r, Math.hypot(p.getX(i), p.getZ(i), Math.max(Math.abs(p.getY(i) * 0.92 - TH[sp] / 2), Math.abs(p.getY(i) * 1.12 - TH[sp] / 2)))); return r; })));
   // Dış halka: hiç değişmez. Gölge düşürür (sırt çizgisindeki ağaçlar havadan çekimde huzmeleri tarar), gölge almaz.
   const farTrees = [0, 1].map((sp) => {
     const M4 = new Float32Array(bySpeciesFar[sp] * 16), T4 = new Float32Array(bySpeciesFar[sp] * 4);
     for (let i = ND, k = 0; i < NT; i++) if (D[i * 8 + 5] === sp) { for (let q = 0; q < 16; q++) M4[k * 16 + q] = mats[i * 16 + q]; for (let q = 0; q < 3; q++) T4[k * 4 + q] = tints[i * 3 + q]; T4[k * 4 + 3] = 1; k++; }
-    return planted(GEO[sp][3], M4, T4, 220, { cast: true, receive: false });
+    return planted(GEO[sp][3], M4, T4, 220, { cast: true, receive: false, name: `tree${sp}-ring` });
   });
 
   // ── Serpinti: çayırda ve orman kenarında çalılar, çayırda ve dere boyunda kaya öbekleri. Bir kez yerleştirilir, hiç değişmez;
@@ -1526,18 +1621,18 @@ ${seasonal ? WATER_SEASON : ''}${H.at(['water'], 'color', 'col', seasonal ? 'fSn
         const lum = 0.7 + 0.5 * ihash(i, j, st.s + 6), warm = ihash(i, j, st.s + 7);
         T4.push(lum * (0.85 + 0.4 * warm), lum, lum * (0.95 - 0.35 * warm), 1);
       }
-      scattered.push(planted(st.geo, M4, T4, 90, { cast: st.cast }));
+      scattered.push(planted(st.geo, M4, T4, 90, { cast: st.cast, name: st.rock ? 'boulder' : 'shrub' }));
     }
   }
 
   // ── Orman altı: dünyaya çakılı hücreler; kameranın çevresindekiler her karede doldurulur, kenarda küçülerek kaybolur ──
   const layers = undergrowth > 0 ? [
-    { mesh: instanced(grassGeometry(seed + 31), 26000, { cast: false }), cell: 0.36, radius: 24, s: 101, prob: (c, y) => (y < 0.25 ? 0 : (0.95 - 0.55 * c) * undergrowth), size: [0.7, 1.4], keep: 3 },
-    { mesh: instanced(grassGeometry(seed + 33), 22000, { cast: false }), cell: 1.15, radius: 95, s: 404, prob: (c, y) => (y < 0.25 ? 0 : (0.95 - 0.6 * c) * undergrowth), size: [1.7, 3.1], keep: 0, inner: [13, 23] },
-    { mesh: instanced(fernGeometry(seed + 41), 9000), cell: 1.25, radius: 58, s: 202, prob: (c, y) => (y < 0.5 ? 0 : (0.1 + 0.62 * c) * undergrowth), size: [0.65, 1.5], keep: 8 },
-    { mesh: instanced(rockGeometry(seed + 51, draft ? 3 : 9), 1500), cell: 4.5, radius: 110, s: 303, prob: (c, y) => (y < 1.2 ? 0.3 : 0.07), size: [0.25, 1.5], keep: 12, rock: true },
-    ...(draft ? [] : [{ mesh: instanced(debrisGeometry(seed + 81), 1800), cell: 1.05, radius: 20, s: 808, prob: (c, y) => (y < 0.5 ? 0 : 0.62 * sstep(0.25, 0.7, c)), size: [0.7, 1.5], keep: 2, debris: true }]),
-    ...(seasonal ? [{ mesh: instanced(litterGeometry(seed + 71), 9000, { cast: false }), cell: 0.5, radius: 20, s: 707, prob: (c, y) => (y < 0.5 ? 0 : 0.18 + 0.75 * sstep(0.05, 0.45, c)), size: [0.8, 1.35], keep: 2, litter: true }] : []),
+    { mesh: instanced(grassGeometry(seed + 31), 26000, { cast: false, name: 'grass' }), cell: 0.36, radius: 24, s: 101, prob: (c, y) => (y < 0.25 ? 0 : (0.95 - 0.55 * c) * undergrowth), size: [0.7, 1.4], keep: 3 },
+    { mesh: instanced(grassGeometry(seed + 33), 22000, { cast: false, name: 'grass-far' }), cell: 1.15, radius: 95, s: 404, prob: (c, y) => (y < 0.25 ? 0 : (0.95 - 0.6 * c) * undergrowth), size: [1.7, 3.1], keep: 0, inner: [13, 23] },
+    { mesh: instanced(fernGeometry(seed + 41), 9000, { name: 'fern' }), cell: 1.25, radius: 58, s: 202, prob: (c, y) => (y < 0.5 ? 0 : (0.1 + 0.62 * c) * undergrowth), size: [0.65, 1.5], keep: 8 },
+    { mesh: instanced(rockGeometry(seed + 51, draft ? 3 : 9), 1500, { name: 'stone' }), cell: 4.5, radius: 110, s: 303, prob: (c, y) => (y < 1.2 ? 0.3 : 0.07), size: [0.25, 1.5], keep: 12, rock: true },
+    ...(draft ? [] : [{ mesh: instanced(debrisGeometry(seed + 81), 1800, { name: 'debris' }), cell: 1.05, radius: 20, s: 808, prob: (c, y) => (y < 0.5 ? 0 : 0.62 * sstep(0.25, 0.7, c)), size: [0.7, 1.5], keep: 2, debris: true }]),
+    ...(seasonal ? [{ mesh: instanced(litterGeometry(seed + 71), 9000, { cast: false, name: 'litter' }), cell: 0.5, radius: 20, s: 707, prob: (c, y) => (y < 0.5 ? 0 : 0.18 + 0.75 * sstep(0.05, 0.45, c)), size: [0.8, 1.35], keep: 2, litter: true }] : []),
   ] : [];
   // Ot ayarı: ormanın tamamı için bir çarpan, açıklık başına ayrı çarpan, eşya için temizlenmiş yerler (kenarı yumuşak).
   const meadows = clearings.map((c) => ({ e: asClearing(c), g: (Array.isArray(c) ? c[5] : c)?.grass })).filter((m) => m.g), spots = [], G0 = { height: 1, density: 1, ...grass }, tuned = meadows.length > 0 || G0.height !== 1 || G0.density !== 1;
@@ -1612,12 +1707,13 @@ ${seasonal ? WATER_SEASON : ''}${H.at(['water'], 'color', 'col', seasonal ? 'fSn
         float z = texture2D(tDepth, vUv).x;
         vec4 h = uProjInv * vec4(vUv * 2.0 - 1.0, z * 2.0 - 1.0, 1.0); vec3 vp = h.xyz / h.w;
         vec3 ro = uCamW[3].xyz, rd = mat3(uCamW) * vp; float dist = length(rd); rd /= dist;
-        float tmax = min(dist, uFar), jit = fIgn(gl_FragCoord.xy), L = 0.0, T = 1.0, tp = 0.0;
+        float tmax = min(dist, uFar), jit = fIgn(gl_FragCoord.xy), L = 0.0, T = 1.0, tp = 0.0, pat = 1.0;
         for (int i = 0; i < STEPS; i++) {
           // Adımlar kameraya yakın sık: yakındaki ince huzmeler kaçmaz.
           float u = (float(i) + jit) / float(STEPS), t = tmax * u * (0.3 + 0.7 * u), ds = t - tp; tp = t;
           vec3 p = ro + rd * t;
-          float mist = uFogP.y * exp(-uFogP.z * clamp(p.y - uFogP.w, -30.0, 4000.0)) * fMist(p.xz), veil = uFogL.x * exp(-uFogL.y * clamp(p.y - uFogL.z, -30.0, 4000.0)), dens = uFogP.x + mist + veil;
+          if ((i & 3) == 0 || ds > 8.0) pat = fMist(p.xz);                                        // sisin deseni onlarca metreliktir: kısa adımlarda dörtte bir sıklık yeter
+          float mist = uFogP.y * exp(-uFogP.z * clamp(p.y - uFogP.w, -30.0, 4000.0)) * pat, veil = uFogL.x * exp(-uFogL.y * clamp(p.y - uFogL.z, -30.0, 4000.0)), dens = uFogP.x + mist + veil;
           vec4 sc = uShadowM * vec4(p, 1.0);
           float inside = step(0.0, sc.x) * step(sc.x, 1.0) * step(0.0, sc.y) * step(sc.y, 1.0) * step(sc.z, 1.0);
           float vis = mix(0.55, texture(tShadow, vec3(sc.xy, sc.z - 0.001)), inside * (1.0 - smoothstep(0.8, 1.0, length(p.xz - uShadowC.xy) / uShadowC.z)));
@@ -1657,7 +1753,7 @@ ${seasonal ? WATER_SEASON : ''}${H.at(['water'], 'color', 'col', seasonal ? 'fSn
       }`,
   });
   const rays = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), rayMat);
-  rays.frustumCulled = false; rays.renderOrder = 10; rays.userData.noOutline = true;
+  rays.name = 'forest-rays'; rays.frustumCulled = false; rays.renderOrder = 10; rays.userData.noOutline = true;
   scene.add(rays);
 
   // Eşya için yer aç: r yarıçapında ot, eğrelti, kaya, çalı ve gövdesi içeride kalan ağaç kalmaz. Kurulumda çağrılır (update'te değil: kare saf kalmalı).
@@ -1693,14 +1789,14 @@ ${seasonal ? WATER_SEASON : ''}${H.at(['water'], 'color', 'col', seasonal ? 'fSn
     t[o + 8] = lum * (0.9 + 0.35 * warm); t[o + 9] = lum; t[o + 10] = lum * (1 - 0.3 * warm); t[o + 11] = ihash(i, j, s + 8); t[o + 12] = ihash(i, j, s + 9);
     return c;
   };
-  let prepass = false, autoShadow = true;
+  let autoShadow = true;
   scene.onAfterRender = () => { if (!prepass && renderer) renderer.shadowMap.autoUpdate = autoShadow; };
 
   function update(time, camera, opts = {}) {
     let W = S0, light = null;
     if (seasonal) { if (opts.season != null) light = toSeason(opts.season); W = { ...(light ?? S0) }; for (const k of SEASON_KEYS) { if (opts[k] != null) W[k] = opts[k]; W[k] = clamp(W[k]); } }
     else if (opts.season != null || SEASON_KEYS.some((k) => opts[k] != null)) throw new Error('Forest: this forest was built without seasons; pass season (or snow, leaves, …) to createForest first');
-    const { sun: s = sunOpt ?? light?.sun ?? sun0, sunColor: sunTint = sunColor0, sky: skyOpt = {}, fog = {}, rays: rayOpt = {}, shadow = {}, wind = wind0, motes: moteGain = W?.motes ?? 1 } = opts;
+    const { sun: s = sunOpt ?? light?.sun ?? sun0, sunColor: sunTint = sunColor0, sky: skyOpt = {}, fog = {}, rays: rayOpt = {}, shadow = {}, bounce = {}, wind = wind0, motes: moteGain = W?.motes ?? 1 } = opts;
     const F = light ? { ...FOGB, ...light.fog, ...fog0, ...fog } : { ...FOGD, ...fog }, RY = { ...RAYD, ...rayOpt }, SH = { ...SHD, ...shadow }, SKY = { ...SKYD, ...skyOpt };
     for (const t of terrainTiles) { t.castShadow = terrain.castShadow; t.receiveShadow = terrain.receiveShadow; }
     camera.updateMatrixWorld(); camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
@@ -1710,15 +1806,17 @@ ${seasonal ? WATER_SEASON : ''}${H.at(['water'], 'color', 'col', seasonal ? 'fSn
     // Güneş, gökyüzü, ışık rengi
     const elev = s[0] * RAD, az = s[1] * RAD;
     sunDir.set(Math.cos(elev) * Math.sin(az), Math.sin(elev), Math.cos(elev) * Math.cos(az));
-    for (const k of [sky, envSky]) { const u = k.material.uniforms; u.sunPosition.value.copy(sunDir); u.time.value = time; u.rayleigh.value = SKY.rayleigh; u.mieCoefficient.value = SKY.mie; u.mieDirectionalG.value = SKY.mieG; }
+    for (const k of [sky, envSky]) { const u = k.material.uniforms; u.sunPosition.value.copy(sunDir); u.time.value = k === sky ? time : 0; u.rayleigh.value = SKY.rayleigh; u.mieCoefficient.value = SKY.mie; u.mieDirectionalG.value = SKY.mieG; }
     sky.material.uniforms.showSunDisc.value = SKY.disc;
     const day = sstep(-0.02, 0.3, Math.sin(elev)), lift = sstep(-0.03, 0.2, Math.sin(elev));
     if (sunTint != null) sunCol.set(sunTint); else sunCol.set('#ffbc86').lerp(tmp.set('#fff2e0'), day);
     sun.color.copy(sunCol); sun.intensity = 0.5 + 5.2 * lift; hemi.intensity = 0.16 + 0.3 * day;
+    const BO = { color: '#c9b878', gain: 0, sky: 1, glow: 0.9, ...bounce0, ...bounce }; bounceLight.color.set(BO.color); bounceLight.intensity = BO.gain; bounceLight.visible = BO.gain > 0; scene.environmentIntensity = BO.sky; U.uTransl.value = BO.glow;
     if (seasonal) { U.uSeason.value.set(W.snow, W.leaves, W.autumn, W.fresh); U.uSeason2.value.set(W.blossom, W.dry, W.ice, 0); hemi.groundColor.set('#2a2a1c').lerp(tmp.set('#8fa3c4'), W.snow); }          // kar aşağıdan da aydınlatır
     sky.position.set(cx, 0, cz);
     U.uTime.value = time; U.uFogTime.value = time; U.uWind.value.set(Math.sin(wind[0] * RAD), wind[1], Math.cos(wind[0] * RAD));
-    U.uFogP.value.set(F.haze, F.mist, F.falloff, F.base); U.uFogL.value.set(F.veil, F.veilFalloff, F.veilBase, F.patchy); if (Array.isArray(F.tint)) U.uFogTint.value.fromArray(F.tint); else U.uFogTint.value.setScalar(F.tint); U.uFogMax.value = F.max;
+    U.uFogP.value.set(F.haze, F.mist, F.falloff, F.base); U.uFogL.value.set(F.veil, F.veilFalloff, F.veilBase, F.patchy); for (const [u, v] of [[U.uFogTint, F.tint], [U.uFogWarm, F.tintSun ?? F.tint]]) if (Array.isArray(v)) u.value.fromArray(v); else u.value.setScalar(v);
+    U.uFogDir.value.set(sunDir.x, 0, sunDir.z).normalize(); U.uFogMax.value = F.max;
     VU.uSunColor.value.copy(sunCol).multiplyScalar(sun.intensity);
     waterMat.uniforms.uSunColor.value.copy(sunCol).multiplyScalar(0.3 + lift);
 
@@ -1728,19 +1826,18 @@ ${seasonal ? WATER_SEASON : ''}${H.at(['water'], 'color', 'col', seasonal ? 'fSn
     right.set(0, 1, 0).cross(sunDir).normalize(); upL.copy(sunDir).cross(right);
     foc.addScaledVector(right, Math.round(foc.dot(right) / texel) * texel - foc.dot(right)).addScaledVector(upL, Math.round(foc.dot(upL) / texel) * texel - foc.dot(upL));
     sun.target.position.copy(foc); sun.position.copy(foc).addScaledVector(sunDir, span * 2.2);
-    Object.assign(sun.shadow.camera, { left: -span / 2, right: span / 2, top: span / 2, bottom: -span / 2, near: span * 2.2 - (SH.reach ?? span * 2), far: span * 4.2 });
-    sun.shadow.camera.updateProjectionMatrix(); sun.shadow.bias = -0.00025; sun.shadow.normalBias = texel * 1.6;
+    Object.assign(sun.shadow.camera, { left: -span / 2, right: span / 2, top: span / 2, bottom: -span / 2, near: span * 2.2 - (SH.reach ?? span * 2), far: span * 4.2 }); plantShadow.uniforms.uThin.value = clamp(SH.thin ?? 0);
+    sun.shadow.camera.updateProjectionMatrix(); sun.shadow.bias = -0.00025; sun.shadow.normalBias = Math.min(texel * 1.6, 0.04 + texel * 0.6);
     U.uShadowC.value.set(foc.x, foc.z, span * 0.5);
+    U.uSunA.value.copy(right); U.uSunB.value.copy(upL);
     U.uShaftA.value.copy(right).multiplyScalar(1 / RY.shaftWidth); U.uShaftB.value.copy(upL).multiplyScalar(0.45 / RY.shaftWidth); U.uShaft.value.set(RY.shafts, 0.72 - 0.5 * RY.shaftCover, 31.7 + time * 0.012, 7.3);
 
     // Ağaçlar: uzaklığa göre düzey; geçiş bandında iki düzey birden (tamamlayan noktalı desenle).
     frustum.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const [a0, a1, b0, b1] = lod, am = (a0 + a1) / 2, bm = (b0 + b1) / 2, castR = span * 0.62;
+    const [s0, s1, s2, s3] = [Math.min(30, a0), Math.min(38, a1), Math.min(66, b0), Math.min(84, b1)], sA = (s0 + s1) / 2, sB = (s2 + s3) / 2, coarse = span > 820;
     const half = span / 2, sunNear = SH.reach ?? span * 2, fr = foc.dot(right), fu = foc.dot(upL), fs = foc.dot(sunDir);
     const inLight = (p, r) => { const lx = p.dot(right) - fr, ly = p.dot(upL) - fu, lz = p.dot(sunDir) - fs; return Math.abs(lx) < half + r && Math.abs(ly) < half + r && lz < sunNear + r && lz > -span * 2 - r; };
-    // three.js aynı malzemeli ağları sınır kürelerinin uzaklığına göre dizer ve örnekli ağın küresini ilk çizimde bir kez hesaplar. Küre, yakındaki
-    // bütün ağaçlardan (elenenler dahil) hesaplanır: eleme çizim sırasını, dolayısıyla uzakta eşit derinlikli pikselleri değiştirmesin.
-    const first = tree[0][0].boundingSphere === null;
     for (const sp of lists) for (const l of sp) l.n = 0;
     for (let i = 0; i < ND; i++) {
       if (gone !== null && gone[i]) continue;
@@ -1749,15 +1846,23 @@ ${seasonal ? WATER_SEASON : ''}${H.at(['water'], 'color', 'col', seasonal ? 'fSn
       sph.center.set(x, my, z);
       let see = 0;
       if (d > castR) { sph.radius = h * 0.75; if (!frustum.intersectsSphere(sph)) continue; see = 1; } else { sph.radius = out; if (frustum.intersectsSphere(sph)) see = 1; }
-      if (inLight(sph.center, out)) see |= 2;
-      if (see === 0 && !first) continue;
+      const lit = inLight(sph.center, out);
+      if (see === 0 && !lit) continue;
       const L = lists[sp];
+      // Gölge kendi ayrıntı düzeyini kullanır: haritanın bir gözü birkaç santimetredir ve uzaktaki gölgenin inceliği seçilmez.
+      if (lit) {
+        if (coarse) add(L[2], i, d, 1, 2);
+        else {
+          if (d < s1) add(L[0], i, d, d < sA ? 1 : (s1 - d) / (s1 - sA), 2);
+          if (d >= s0 && d < s3) add(L[1], i, d, d < sA ? -Math.max(0.001, (d - s0) / (sA - s0)) : d < sB ? 1 : (s3 - d) / (s3 - sB), 2);
+          if (d >= s2) add(L[2], i, d, d < sB ? -Math.max(0.001, (d - s2) / (sB - s2)) : 1, 2);
+        }
+      }
       // Geçiş bandının ilk yarısında uzak düzey belirir, ikinci yarısında yakın düzey söner: arada delik açılmaz.
       if (sp === 0 && tree[0][3] && d < HERO[1]) {
         const hm = (HERO[0] + HERO[1]) / 2;
-        if (see & 1) add(L[3], i, d, d < hm ? 1 : (HERO[1] - d) / (HERO[1] - hm), 1);
-        if (d >= HERO[0] && see & 1) add(L[0], i, d, d < hm ? -Math.max(0.001, (d - HERO[0]) / (hm - HERO[0])) : 1, 1);
-        if (see & 2) add(L[0], i, d, 1, 2);                                                         // gölgeyi her zaman tam çizilen orta düzey düşürür
+        if (see) add(L[3], i, d, d < hm ? 1 : (HERO[1] - d) / (HERO[1] - hm), 1);
+        if (d >= HERO[0] && see) add(L[0], i, d, d < hm ? -Math.max(0.001, (d - HERO[0]) / (hm - HERO[0])) : 1, 1);
       } else if (d < a1) add(L[0], i, d, d < am ? 1 : (a1 - d) / (a1 - am), see);
       if (d >= a0 && d < b1) add(L[1], i, d, d < am ? -Math.max(0.001, (d - a0) / (am - a0)) : d < bm ? 1 : (b1 - d) / (b1 - bm), see);
       if (d >= b0) add(L[2], i, d, d < bm ? -Math.max(0.001, (d - b0) / (bm - b0)) : 1, see);
@@ -1766,7 +1871,6 @@ ${seasonal ? WATER_SEASON : ''}${H.at(['water'], 'color', 'col', seasonal ? 'fSn
       const { m, c, n: N0, M4, T4, cell, spheres, see } = st; let same = !st.dirty;
       for (let k = 0; k < spheres.length; k++) { const q = (frustum.intersectsSphere(spheres[k]) ? 1 : 0) | (c && inLight(spheres[k].center, spheres[k].radius) ? 2 : 0); if (q !== see[k]) { see[k] = q; same = false; } }
       if (same) continue;
-      if (m.boundingSphere === null) { m.instanceMatrix.array.set(M4); m.count = N0; m.computeBoundingSphere(); }                     // çizim sırası: aşağıya bakın
       st.dirty = false;
       for (const [mesh, bit] of [[m, 1], [c, 2]]) {
         if (!mesh) continue;
@@ -1781,7 +1885,6 @@ ${seasonal ? WATER_SEASON : ''}${H.at(['water'], 'color', 'col', seasonal ? 'fSn
       for (let k = 0; k < L.n; k++) order[k] = k;
       if (l !== 2) order.sort((p, q) => dist[p] - dist[q] || p - q);                                             // önden arkaya: erken derinlik reddi
       let n = 0, nc = 0;
-      if (first) { for (let k = 0; k < Math.min(cap, L.n); k++) put(m, k, L.id[order[k]], 1); m.count = Math.min(cap, L.n); m.computeBoundingSphere(); }
       for (let k = 0; k < Math.min(cap, L.n); k++) { const e = order[k]; if (L.see[e] & 1) put(m, n++, L.id[e], L.fade[e]); if (c && L.see[e] & 2) put(c, nc++, L.id[e], L.fade[e]); }
       m.count = n; uploadMesh(m, n); if (c) { c.userData.shown = nc; c.count = 0; uploadMesh(c, nc); }
     }
@@ -1822,8 +1925,9 @@ ${seasonal ? WATER_SEASON : ''}${H.at(['water'], 'color', 'col', seasonal ? 'fSn
     if (!renderer) return;
     const target = renderer.getRenderTarget();
     // Gökyüzü küpü: sisin rengi ve ortam ışığı buradan gelir.
-    // Yalnız göğü değiştiren bir şey (güneş, hava, bulutlar varsa zaman) değiştiğinde yeniden çizilir: aynı girdiler aynı küpü verir.
-    const skyIs = `${sunDir.x},${sunDir.y},${sunDir.z},${SKY.rayleigh},${SKY.mie},${SKY.mieG},${clouds > 0 ? time : 0}`;
+    // Yalnız göğü değiştiren bir şey (güneş, hava) değiştiğinde yeniden çizilir: aynı girdiler aynı küpü verir. Küpteki bulutlar durur: gerçek
+    // göktekiler bir çekim boyunca bir dereceden az kayar, sisin renginde ve yansımada görülmez; küpü her karede süzmek ise görülür biçimde pahalıdır.
+    const skyIs = `${sunDir.x},${sunDir.y},${sunDir.z},${SKY.rayleigh},${SKY.mie},${SKY.mieG}`;
     if (skyIs !== skyWas) { skyWas = skyIs; cubeCam.position.set(0, 2, 0); cubeCam.update(renderer, envScene); envRT = pmrem.fromCubemap(cubeRT.texture, envRT); scene.environment = envRT.texture; }
 
     // Derinlik ön geçişi (gölge haritası da burada, karede bir kez çizilir).
@@ -1859,7 +1963,8 @@ ${seasonal ? WATER_SEASON : ''}${H.at(['water'], 'color', 'col', seasonal ? 'fSn
     scene, layout, uniforms: U, sun, hemi, sunDir, sky, terrain, water, motes, heightAt, coverAt, normalAt, grassAt, clear, seasonal, draft, height, update,
     dispose() {
       for (const [m] of meshes) m.geometry.dispose(); terrainGeo.dispose();
-      for (const m of [plantMat, plantDepth, terrainMat, depthOnly, waterMat, moteMat, volMat, blurMat, rayMat]) m.dispose();
+      U.tCut.value.dispose();
+      for (const m of [plantMat, coverMat, plantDepth, plantShadow, terrainMat, depthOnly, waterMat, moteMat, volMat, blurMat, rayMat]) m.dispose();
       moteGeo.dispose(); rays.geometry.dispose(); for (const k in tex) tex[k].dispose?.(); for (const t of [...Object.values(tex.aux), ...Object.values(wtex)]) t.dispose(); fsq.dispose(); sky.dispose?.(); envSky.dispose?.();
       for (const t of [cubeRT, depthRT, volA, volB, hTex]) t.dispose();
       envRT?.dispose(); pmrem?.dispose();

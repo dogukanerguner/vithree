@@ -154,9 +154,9 @@ Any other word or number is a seed.
 { "template": "product-launch", "design": "neon", "brand": { "name": "FIZZ" }, "product": { "kind": "can" }, "headline": "MANGO FIZZ" }
 ```
 
-`"design"` on a promo picks the palette, a background pattern, the typeface, and the family (`mixed` `balls`
-`rings` `gems` `soft` `blocks` `sharp` `loops` `toys`) and finish (`glossy` `matte` `metal` `candy`) of the
-floating shapes. `brand.colors`, `brand.pattern`, `brand.typeface` and `shapeStyle` win over it.
+`"design"` on a promo picks the palette, a background pattern, the typeface and the decoration behind the product:
+`gradient` `glass` `lines` `paper`, or floating solids (`mixed` `balls` `rings` `gems` `soft` `blocks` `sharp` `loops`
+`toys`) with a finish (`glossy` `matte` `metal` `candy`). `brand.colors`, `brand.pattern`, `brand.typeface` and `shapeStyle` win over it.
 
 
 ```json

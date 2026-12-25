@@ -9,10 +9,44 @@
 // Tını: pitch (temel perde), wave (dalga biçimi), spread (harfler arası perde aralığı, yarım ses) ve
 // formant (ünlü bandının çarpanı: 1'in altı daha iri, üstü daha ufak bir gövde gibi duyulur).
 
+const QUANTUM = 128, GROUP = 14; // WebAudio'nun işlem adımı (örnek) · bir ön render parçasındaki harf sayısı
+const ready = new WeakMap();     // bağlam → Map(replik → AudioBuffer ya da null)
+
+/**
+ * Sentetik replikleri filmin grafiğinden önce, kısa parçalar hâlinde ayrı bağlamlarda render eder (renderAudio çağırır). Her harf dört
+ * düğümdür ve düğümler bütün film boyunca işlenir: binlerce harf tek grafikte harf × süre kadar iş demektir. Parça parça işin
+ * büyüklüğü yalnız harf sayısıyla artar. Parçalar 128 örneklik adıma hizalanır: örnekler tek grafiktekiyle (son bit dışında) aynıdır.
+ */
+export async function bakeSpeech(ctx, lines, { silent = false } = {}) {
+  const sr = ctx.sampleRate, made = new Map(), jobs = [];
+  for (const l of lines) {
+    if (!l.notes) continue;
+    if (silent) { made.set(l, null); continue; } // ölçüm: konuşma kanalı kapalı
+    const from = Math.floor((l.start * sr) / QUANTUM) * QUANTUM, len = Math.ceil((l.end + 0.2) * sr) - from, out = { at: from / sr, data: new Float32Array(len), from, parts: [] };
+    made.set(l, out);
+    for (let i = 0; i < l.notes.length; i += GROUP) jobs.push({ l, out, i, notes: l.notes.slice(i, i + GROUP) });
+  }
+  const work = async () => {
+    for (let j; (j = jobs.shift());) {
+      const a = Math.floor((j.notes[0].t * sr) / QUANTUM) * QUANTUM, z = j.notes.at(-1), n = Math.ceil((z.t + z.dur + 0.03) * sr) - a, C = new OfflineAudioContext(1, n, sr);
+      j.l.play(C, C.destination, j.notes, a / sr);
+      j.out.parts.push({ i: j.i, a, d: (await C.startRendering()).getChannelData(0) });
+    }
+  };
+  await Promise.all(Array.from({ length: 8 }, work));
+  for (const [l, o] of made) if (o) {
+    for (const { a, d } of o.parts.sort((p, q) => p.i - q.i)) for (let i = 0, k = a - o.from; i < d.length && k < o.data.length; i++, k++) o.data[k] += d[i];
+    const buffer = ctx.createBuffer(1, o.data.length, sr); buffer.copyToChannel(o.data, 0); made.set(l, { at: o.at, buffer });
+  }
+  ready.set(ctx, made);
+}
+
 const VOWELS = 'aeıioöuüAEIİOÖUÜ';
 
 export function speech(text, { at = 0, pitch = 320, rate = 13, wave = 'triangle', gain = 0.22, spread = 7, formant: body = 1 } = {}) {
   const step = 1 / rate;
+  // Kalın sesin sözü taşıyan üst sesleri (300 Hz – 4 kHz) bu dalga biçimlerinde çok zayıftır: perde indikçe ünlü bandı açılır, ham ton kısılır.
+  const chest = Math.min(1, Math.max(0, (250 - pitch) / 130)), lift = Math.pow(10, (12 * chest) / 20), body0 = 0.35 * (1 - 0.35 * chest);
   const notes = [], marks = [];
   const trimmed = text.trimEnd();
   let t = at;
@@ -31,7 +65,7 @@ export function speech(text, { at = 0, pitch = 320, rate = 13, wave = 'triangle'
   const end = t;
 
   return {
-    text, start: at, end,
+    text, start: at, end, notes, voice: { pitch, formant: body },
     /** Ağız açıklığı ∈ [0, 1]. */
     mouth(time) {
       if (time < at || time > end) return 0;
@@ -44,8 +78,16 @@ export function speech(text, { at = 0, pitch = 320, rate = 13, wave = 'triangle'
     },
     /** Sesi bir (Offline)AudioContext'e yazar. */
     render(ctx, dest) {
-      for (const n of notes) {
-        const o = ctx.createOscillator();
+      const done = ready.get(ctx);
+      if (!done?.has(this)) return this.play(ctx, dest, notes);
+      const b = done.get(this);
+      if (!b) return;
+      const s = ctx.createBufferSource(); s.buffer = b.buffer; s.connect(dest); s.start(b.at);
+    },
+    /** list'teki harfleri bağlama yazar; from: bağlamın başladığı an (sn). */
+    play(ctx, dest, list, from = 0) {
+      for (const n0 of list) {
+        const n = from ? { ...n0, t: n0.t - from } : n0, o = ctx.createOscillator();
         o.type = wave;
         o.frequency.setValueAtTime(n.f * 1.04, n.t);
         o.frequency.exponentialRampToValueAtTime(n.f * 0.97, n.t + n.dur);
@@ -55,10 +97,10 @@ export function speech(text, { at = 0, pitch = 320, rate = 13, wave = 'triangle'
         formant.Q.value = 1.2;
         const g = ctx.createGain();
         g.gain.setValueAtTime(0.0001, n.t);
-        g.gain.linearRampToValueAtTime(gain * (n.vowel ? 1 : 0.6), n.t + 0.008);
+        g.gain.linearRampToValueAtTime(gain * lift * (n.vowel ? 1 : 0.6), n.t + 0.008);
         g.gain.exponentialRampToValueAtTime(0.0001, n.t + n.dur);
         const dry = ctx.createGain();
-        dry.gain.value = 0.35; // formantın altına biraz ham ton: daha "oyuncak" bir ses
+        dry.gain.value = body0 / lift; // formantın altına biraz ham ton: daha "oyuncak" bir ses
         o.connect(formant).connect(g).connect(dest);
         o.connect(dry).connect(g);
         o.start(n.t);

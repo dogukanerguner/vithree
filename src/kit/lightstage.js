@@ -423,11 +423,15 @@ export function createLightStage({
 
 // ─────────────────────────────────────────── Kahraman malzemeler ───────────────────────────────────────────
 
+// Kabın tabanı zemine oturur: aşağı bakan yüzeye ışık ulaşmaz. Ortam küpü bunu bilmez; zemindeki yansımada (kamera aşağıdan
+// bakarken) taban, sıyırma açısında arka softbox'ı bembeyaz yansıtır ve şişenin dibinde bir parlama olurdu.
+const FOOT = /* glsl */ `{ float lsUp = 1.0 - 0.97 * smoothstep(0.55, 0.95, -inverseTransformDirection(normal, viewMatrix).y); reflectedLight.indirectSpecular *= lsUp; reflectedLight.directSpecular *= lsUp; }`;
+
 /**
  * Gerçek cam: iletim (transmission), kalınlık, kırılma indisi, renk soğurması ve (three.js sürümü destekliyorsa) dağılma.
  * Çift yüzlüdür: arka yüzler iletim tamponuna da çizilir, kalın camın iç yansımalarını verir.
  */
-export function glassMaterial({ color = '#ffffff', ior = 1.52, thickness = 0.004, roughness = 0, dispersion = 0, tint = null, tintDistance = 0.05, inner = 1, edge = 0, side = THREE.DoubleSide, ...rest } = {}) {
+export function glassMaterial({ color = '#ffffff', ior = 1.52, thickness = 0.004, roughness = 0, dispersion = 0, tint = null, tintDistance = 0.05, inner = 1, edge = 0, foot = false, side = THREE.DoubleSide, ...rest } = {}) {
   const m = new THREE.MeshPhysicalMaterial({
     color, metalness: 0, roughness, transmission: 1, ior, thickness, specularIntensity: 1, side,
     attenuationColor: tint ?? '#ffffff', attenuationDistance: tint ? tintDistance : 1e12, ...rest,
@@ -441,9 +445,10 @@ export function glassMaterial({ color = '#ffffff', ior = 1.52, thickness = 0.004
     if (inner !== 1) shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n#ifdef FLIP_SIDED\n  reflectedLight.indirectSpecular *= ${inner.toFixed(4)}; reflectedLight.directSpecular *= ${inner.toFixed(4)};\n#endif\n`);
     // edge > 0: koyu alan kenarı. Aydınlık fonda camın kenarına siyah kartlar yansır; ekran uzayındaki iletim bunu bilmez, cam beyazda erir.
     // Sıyırma açısında geçen ışık bu kadar kısılır (yüz karşıdan bakınca berrak kalır).
+    if (foot) shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${FOOT}`);
     if (edge > 0) shader.fragmentShader = shader.fragmentShader.replace('#include <transmission_fragment>', `#include <transmission_fragment>\n  totalDiffuse *= 1.0 - ${edge.toFixed(4)} * pow(1.0 - clamp(abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0), 2.2);\n`);
   };
-  m.customProgramCacheKey = () => (inner !== 1 ? `lightstage-glass-inner${inner.toFixed(4)}` : 'lightstage-glass') + (edge > 0 ? `-edge${edge.toFixed(4)}` : '');
+  m.customProgramCacheKey = () => (inner !== 1 ? `lightstage-glass-inner${inner.toFixed(4)}` : 'lightstage-glass') + (edge > 0 ? `-edge${edge.toFixed(4)}` : '') + (foot ? '-foot' : '');
   return m;
 }
 
@@ -576,7 +581,8 @@ export function liquidMaterial({ color = '#c8731a', distance = 0.03, thickness =
           float lf = 0.02 + 0.98 * pow(1.0 - clamp(dot(lN, -lI), 0.0, 1.0), 5.0);
           totalEmissiveRadiance += lenv * exp(-uLiqAbsorb * path) * (1.0 - lf) * uLiqGain;
         }
-        #endif`);
+        #endif`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${FOOT}`);
   };
   m.customProgramCacheKey = () => (bounds ? (SU ? 'lightstage-liquid-studio' : 'lightstage-liquid-box') : 'lightstage-liquid');
   return m;

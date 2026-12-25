@@ -65,8 +65,8 @@ const SHOULDER_VERT = /* glsl */ `
 
 // Uzun saç: alt uçlar göğsü izler (uNq, uNt: baş uzayından göğse) ve gecikmeyle savrulur. person-hair.js → at ile aynı hesap.
 const HAIR_VERT = /* glsl */ `
-  attribute vec3 aRest; attribute float aHang; uniform vec4 uNq; uniform vec3 uNt, uSway; vec3 pPos;
-  void pHair() { pPos = aRest; if (aHang <= 0.01) return; vec3 a = 2.0 * cross(uNq.xyz, aRest), c = aRest + uNq.w * a + cross(uNq.xyz, a) + uNt; float k = aHang * clamp((-0.3 - aRest.y) / 0.9, 0.0, 1.4); vec3 s = uSway; if (aRest.z * s.z < 0.0) s.z *= 0.35; pPos = mix(aRest, c, aHang) + s * k; }`;
+  attribute vec3 aRest; attribute vec2 aHang; uniform vec4 uNq; uniform vec3 uNt, uSway; vec3 pPos; // aHang: göğsü izleme payı, savrulma payı
+  void pHair() { vec3 a = 2.0 * cross(uNq.xyz, aRest), c = aRest + uNq.w * a + cross(uNq.xyz, a) + uNt, s = uSway; if (aHang.x > 0.0 && aRest.z * s.z < 0.0) s.z *= 0.35; s.y += 0.8 * (uSway.x * uSway.x + uSway.z * uSway.z); pPos = mix(aRest, c, aHang.x) + s * aHang.y; }`;
 
 // Yüz: köşe ızgarası (sütun × satır) dokudan okunur; komşu köşeler de aynı bükmeden geçtiği için normal, çevredeki üçgenlerin gerçek toplamıdır.
 // Bükme person-head.js → bend ile aynı hesaptır. Doku: köşe başına 4 değer [duruş xyz, yan], [ağırlıklar 0–3], [4–7], [8–10, –].

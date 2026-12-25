@@ -2692,6 +2692,35 @@
           ],
           "description": "kind: animal — which animal. Without it the seed picks one."
         },
+        "style": {
+          "enum": [
+            "toon",
+            "real"
+          ],
+          "description": "kind: dog, cat, animal — how it is drawn. \"real\": sculpted, with fur, like an animated feature; \"toon\": the cartoon kind. Default: \"real\" when the film has a person and a realistic world (forest, lake), else \"toon\"."
+        },
+        "breed": {
+          "enum": [
+            "retriever",
+            "shepherd",
+            "beagle",
+            "husky",
+            "corgi",
+            "dalmatian",
+            "tabby",
+            "ginger",
+            "tuxedo",
+            "siamese",
+            "calico",
+            "black",
+            "persian"
+          ],
+          "description": "kind: dog or cat, style real — dog: retriever, shepherd, beagle, husky, corgi, dalmatian; cat: tabby, ginger, tuxedo, siamese, calico, black, persian. Without it the seed picks one."
+        },
+        "antlers": {
+          "type": "boolean",
+          "description": "kind: animal, species deer, style real — a stag with antlers."
+        },
         "snout": {
           "enum": [
             "none",
@@ -3235,7 +3264,7 @@
             },
             "shadow": {
               "type": "object",
-              "description": "forest only: shadow map options, e.g. { \"size\": 1024 }."
+              "description": "forest only: shadow map options, e.g. { \"size\": 1024 }. \"thin\" (0…1) lets sunlight through the crowns in patches."
             },
             "wind": {
               "type": "array",
@@ -3386,7 +3415,7 @@
               "description": "Advanced: number of fireflies."
             },
             "fog": {
-              "description": "Advanced: [colour, near, far]. forest: { mist, haze, falloff, tint, … }.",
+              "description": "Advanced: [colour, near, far]. forest: { mist, haze, falloff, tint, tintSun, … }.",
               "anyOf": [
                 {
                   "type": "array",

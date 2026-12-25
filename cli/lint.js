@@ -26,6 +26,7 @@ export const LIMITS = {
   tag: 1.8,                              // konuşmacı etiketinin karşıtlığı
   onProduct: 0.35,                       // yazının ürünün üstüne gelen payı
   mark: 1.5, markTint: 0.22,            // logonun zemininden ayrılması (en ayrı %8): karşıtlık ve renk farkı
+  labelRead: 70, partIn: 0.8,            // etiketin okunduğu en büyük açı (°); makronun konusunun kadrajda kalması gereken payı
   labelEdge: 84,                         // etiketin ucunun kameraya açısı (°): 90 silüettir
   shotKeep: 0.9,                         // ekran görüntüsünün eninden ekranda kalan pay
   back: 110, backArea: 0.015,            // ekranlı aygıtın arkası: açı (°) ve kadrajdaki alanı
@@ -122,9 +123,15 @@ export function judge(S, T, subs = []) {
 
     const shots = every.filter((s) => !edge(time(s))).flatMap((s) => (s.products ?? []).filter((p) => p.shot && p.shot.keep < LIMITS.shotKeep && p.area > 0.02).map((p) => ({ s, p: p.shot })));
     for (const file of new Set(shots.map((x) => x.p.file))) { const { s, p } = shots.find((x) => x.p.file === file); add('warning', 'screenshot-shape', g, s.frame, `${quote(p.file)}${p.size[0] ? ` is ${p.size[0]}×${p.size[1]}` : ''} and does not fit the ${p.device}: ${pct(1 - p.keep)} of its width is cut off`, `use a picture of ${p.want[0]}×${p.want[1]} (the same shape at any size; taller ones scroll): vithree capture <url> --device ${p.device === 'browser' ? 'laptop' : p.device}`, file); }
-    if (g.part === 'label' || LABELLED.includes(g.what)) {
-      const cut = lasting(all.filter((s) => !edge(time(s))).map((s) => ({ s, frame: s.frame, p: (s.products ?? []).find((p) => p.label) })).filter((x) => x.p), (x) => x.p.label.angle > LIMITS.labelEdge || (g.part === 'label' && x.p.label.out), (x) => x.p.label.angle);
-      if (cut) add('warning', 'label-cut', g, cut.s.frame, `the label of the ${cut.s.p.name} is cut by the ${cut.s.p.label.angle > LIMITS.labelEdge ? 'edge of the product' : 'edge of the frame'}`, 'use a shorter "label", or another "from" for this scene');
+    if (g.part || LABELLED.includes(g.what)) {
+      const cut = lasting(all.filter((s) => !edge(time(s))).map((s) => ({ s, frame: s.frame, p: (s.products ?? []).find((p) => p.label) })).filter((x) => x.p), (x) => (g.part && g.part !== 'label' ? x.p.label.split && x.p.label.angle < LIMITS.labelRead : x.p.label.angle > LIMITS.labelEdge || (g.part === 'label' && x.p.label.out)), (x) => x.p.label.angle);
+      if (cut) add('warning', 'label-cut', g, cut.s.frame, `the label of the ${cut.s.p.name} is cut by the ${cut.s.p.label.angle > LIMITS.labelEdge ? 'edge of the product' : 'edge of the frame'}`, g.part && g.part !== 'label' ? 'show another "part" in this scene, or use a wider "format"' : 'use a shorter "label", or another "from" for this scene');
+      const part = g.part && lasting(all.filter((s) => !edge(time(s))).map((s) => ({ s, frame: s.frame, p: (s.products ?? []).find((p) => p.places?.[g.part] != null) })).filter((x) => x.p), (x) => x.p.places[g.part] < LIMITS.partIn, (x) => -x.p.places[g.part]);
+      if (part) add('warning', 'part-cut', g, part.s.frame, `the ${g.part} of the ${part.s.p.name} is what this scene shows, but only ${pct(part.s.p.places[g.part])} of it is inside the frame`, 'shorten the text of this scene, or use another "format"');
+    }
+    for (const what of new Set(every.flatMap((s) => (s.marks ?? []).map((m) => m.what)))) {
+      const off = every.map((s) => ({ s, m: s.marks?.filter((m) => m.what === what).sort((p, q) => p.inside - q.inside)[0] })).filter((x) => x.m && x.m.inside < 1).sort((p, q) => p.m.inside - q.m.inside)[0];
+      if (off) add('error', 'target-out-of-frame', g, off.s.frame, `the ${what} on the ${off.m.device} is ${off.m.inside > 0 ? 'partly ' : ''}outside the frame`, what === 'highlight' ? 'add a "zoom" on the same part, or make the "highlight" smaller' : what === 'callout target' ? 'point "at" a place nearer to the middle of the screen' : 'add a "zoom" that contains the place the cursor clicks, or remove the one that leaves it out');
     }
     const mark = lasting(all.filter((s) => !edge(time(s))).map((s) => ({ s, frame: s.frame, m: (s.parts ?? []).find((p) => p.kind === 'logo' && p.mark)?.mark })).filter((x) => x.m), (x) => x.m.ratio < LIMITS.mark && x.m.tint < LIMITS.markTint, (x) => -x.m.ratio);
     if (mark) add('warning', 'logo-contrast', g, mark.s.frame, `the logo almost disappears into the background: contrast ${mark.s.m.ratio.toFixed(1)}:1`, 'use a light (or dark) version of the logo, or change "brand.colors.bg"');
@@ -217,7 +224,7 @@ export function judge(S, T, subs = []) {
   // Aynı kusur art arda adımlarda sürüyorsa (tek uzun çekim) bir kez bildirilir.
   const rank = { error: 0, warning: 1, note: 2 }, kept = [];
   for (const i of out) {
-    const same = kept.find((k) => k.code === i.code && (i.text && k.text ? k.level === i.level : k.message.replace(/[\d.]+/g, '#') === i.message.replace(/[\d.]+/g, '#')) && ['text-contrast', 'text-overlap', 'text-over-product', 'text-orphan', 'text-too-small', 'text-under-ui', 'name-tag-contrast', 'device-back', 'screenshot-shape', 'label-cut', 'logo-contrast', 'product-out-of-frame', 'text-safe-area', 'text-over-face', 'blown-out', 'too-dark', 'low-contrast', 'occluded', 'cropped', 'out-of-frame', 'camera-inside', 'too-small', 'facing-away'].includes(i.code));
+    const same = kept.find((k) => k.code === i.code && (i.text && k.text ? k.level === i.level : k.message.replace(/[\d.]+/g, '#') === i.message.replace(/[\d.]+/g, '#')) && ['text-contrast', 'text-overlap', 'text-over-product', 'text-orphan', 'text-too-small', 'text-under-ui', 'name-tag-contrast', 'device-back', 'screenshot-shape', 'label-cut', 'part-cut', 'target-out-of-frame', 'logo-contrast', 'product-out-of-frame', 'text-safe-area', 'text-over-face', 'blown-out', 'too-dark', 'low-contrast', 'occluded', 'cropped', 'out-of-frame', 'camera-inside', 'too-small', 'facing-away'].includes(i.code));
     if (same) { (same.also ??= []).push(i.text && i.text !== same.text ? `${i.text}${i.where ? `, ${i.where}` : ''}` : i.where ?? sec(i.time)); if (rank[i.level] < rank[same.level]) same.level = i.level; } else kept.push(i);
   }
   return kept.sort((a, b) => rank[a.level] - rank[b.level] || a.frame - b.frame);

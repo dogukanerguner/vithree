@@ -26,6 +26,10 @@ test('reklam: sahnedeki yazı, ekran görüntüsünün biçimi, kesik etiket, ka
   assert.deepEqual(run('hero', bottle({ label: { angle: 100, out: false } })), ['label-cut']);
   assert.deepEqual([run('hero', bottle({ label: { angle: 50, out: false } })), run('detail', bottle({ label: { angle: 100, out: true } }), 'cap')], [[], []]);
   assert.deepEqual(run('detail', bottle({ label: { angle: 50, out: true } }), 'label'), ['label-cut']);
+  assert.deepEqual(run('detail', bottle({ label: { angle: 20, out: true, split: true } }), 'cap'), ['label-cut']);
+  assert.deepEqual([run('detail', bottle({ places: { cap: 0.5 } }), 'cap'), run('detail', bottle({ places: { cap: 0.9 } }), 'cap')], [['part-cut'], []]);
+  const mark = (inside) => ({ marks: [{ what: 'cursor target', device: 'browser', inside }] });
+  assert.deepEqual([run('demo', mark(0)), run('demo', mark(1))], [['target-out-of-frame'], []]);
   const teal = [15, 107, 107], logo = image((x, y) => (Math.hypot(x - 80, y - 45) < 20 ? [18, 112, 111] : teal)), gold = image((x, y) => (Math.hypot(x - 80, y - 45) < 20 ? (y > 45 ? [255, 213, 138] : teal) : teal)), mask = image((x, y) => (Math.hypot(x - 80, y - 45) < 20 ? 255 : 0));
   assert.deepEqual(run('cta', { parts: [{ kind: 'logo', box: [0.4, 0.4, 0.6, 0.6], mark: markContrast(logo, mask, W, H) }] }), ['logo-contrast']);
   assert.deepEqual(run('cta', { parts: [{ kind: 'logo', box: [0.4, 0.4, 0.6, 0.6], mark: markContrast(gold, mask, W, H) }] }), []);

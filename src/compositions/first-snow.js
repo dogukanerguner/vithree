@@ -38,7 +38,7 @@ export default defineComposition({
   async setup({ renderer, width, height }) {
     await loadFont('Inter', interBold, { weight: '700' });
     const aspect = width / height, stage = new Stage({ renderer, width, height, bloom: { strength: 0.2, radius: 0.75, threshold: 1.0 } });
-    const forest = createForest({ renderer, width, height, seed: 4, clouds: 0, season: 'autumn', quality: 'auto', rays: { steps: 72 }, clearings: [GLADE, PATH, SIDE] });
+    const forest = createForest({ renderer, width, height, seed: 4, clouds: 0, season: 'autumn', quality: 'auto', rays: { steps: 40 }, clearings: [GLADE, PATH, SIDE] });
     const camera = new THREE.PerspectiveCamera(40, aspect, 0.25, 40000);
     const wind = [70, 1], falling = createPrecipitation({ kind: 'leaves', forest, seed: 3, wind }), flakes = createPrecipitation({ kind: 'snow', forest, seed: 8, wind });
     forest.scene.add(falling, flakes);

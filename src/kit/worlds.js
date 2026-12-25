@@ -36,8 +36,8 @@ export const worldSeed = (v) => { if (typeof v === 'number') return v; let h = 2
 
 // Günün saati: güneş [yükseklik°, azimut°] (kamera −z'ye bakar: 180 tam karşıda, 90 sağda), sis, huzme, oyuncu dolgu ışığı, ölçüm hedefi, face: yüzün hedef parlaklığı.
 const FOREST_TIME = {
-  dawn: { sun: [16, 126], sunColor: '#ffca8c', fog: { mist: 0.012, falloff: 0.07, haze: 0.0004, tint: [0.74, 0.56, 0.4] }, rays: { gain: 2.6, far: 170 }, fill: ['#fbe9dc', 0.5], key: 0.19, face: 0.62 },
-  day: { sun: [44, 62], sunColor: '#ffe6b8', fog: { mist: 0.0025, falloff: 0.05 }, rays: { gain: 0.5, far: 140 }, fill: ['#fff4e6', 0.4], key: 0.17, face: 0.64 },
+  dawn: { sun: [16, 126], sunColor: '#ffca8c', fog: { mist: 0.012, falloff: 0.07, haze: 0.0006, tint: [0.48, 0.61, 0.82], tintSun: [1.05, 0.68, 0.42] }, shadow: { thin: 0.2 }, bounce: { color: '#d8a878', gain: 0.35, sky: 0.85, glow: 1.3 }, rays: { gain: 2.6, far: 170 }, fill: ['#fbe9dc', 0.5], key: 0.19, face: 0.62 },
+  day: { sun: [44, 112], sunColor: '#ffe0a0', fog: { mist: 0.006, falloff: 0.05, haze: 0.0018, tint: [0.9, 1.06, 0.8], tintSun: [1.4, 1.28, 0.84] }, shadow: { thin: 1 }, bounce: { color: '#ecd06c', gain: 1, sky: 0.5, glow: 3 }, rays: { gain: 1.5, far: 140 }, fill: ['#fff4e6', 0.4], key: 0.21, face: 0.64 },
   dusk: { sun: [9, 236], sunColor: '#ff9a58', fog: { mist: 0.008, falloff: 0.06, haze: 0.0004, tint: [0.7, 0.5, 0.42] }, rays: { gain: 2.2, far: 170 }, fill: ['#f6dcd2', 0.46], key: 0.14, face: 0.54 },
   night: { sun: [34, 142], sunColor: '#a9c2ff', sky: { rayleigh: 0.25, mie: 0.0006, disc: 0 }, clouds: 0, fog: { mist: 0.006, falloff: 0.06, tint: [0.25, 0.32, 0.5] }, rays: { gain: 0.7, far: 150 }, fill: ['#ece2ea', 0.34], key: 0.05, face: 0.36, motes: 0 },
 };
@@ -63,7 +63,7 @@ function findGlade(seed, reach) {
 /** Noktaları içine alan elips [x, z, rx, rz]: kutu + pay. */
 const around = (P, pad) => { const x0 = Math.min(...P.map((p) => p[0])), x1 = Math.max(...P.map((p) => p[0])), z0 = Math.min(...P.map((p) => p[1])), z1 = Math.max(...P.map((p) => p[1])); return [(x0 + x1) / 2, (z0 + z1) / 2, (x1 - x0) / 2 + pad, (z1 - z0) / 2 + pad]; };
 
-function forestWorld({ preset, seed, time = 'dawn', quality = 'high', at, weather, exposure, key, fill, fog = {}, rays = {}, shadow = {}, sky = {}, clearings = [], sun, props, outline = false, ...rest }, ctx) { // props: film() yerleştirir
+function forestWorld({ preset, seed, time = 'dawn', quality = 'high', at, weather, exposure, key, fill, fog = {}, rays = {}, shadow = {}, bounce = {}, sky = {}, clearings = [], sun, props, outline = false, ...rest }, ctx) { // props: film() yerleştirir
   const T = FOREST_TIME[time];
   if (!T) throw new Error(`Set "forest": unknown time "${time}" (known: ${WORLD_TIMES.join(', ')})`);
   const n = worldSeed(seed), { fill: tFill, key: tKey, face, ...TT } = T, sunAt = sun ?? T.sun;
@@ -88,13 +88,15 @@ function forestWorld({ preset, seed, time = 'dawn', quality = 'high', at, weathe
   }
   const forest = createForest({
     ...TT, ...rest, quality, renderer: ctx.renderer, width: ctx.width, height: ctx.height, seed: n, sun: sunAt, clearings: shift(origin), sky: { ...T.sky, ...sky },
-    fog: { ...T.fog, base: forestHeight(origin[0], origin[1], n), ...fog }, rays: { ...T.rays, ...rays }, shadow,
+    fog: { ...T.fog, base: forestHeight(origin[0], origin[1], n), ...fog }, rays: { ...T.rays, ...rays }, shadow: { ...T.shadow, ...shadow }, bounce: { ...T.bounce, ...bounce },
   });
   return { ...forest, raw: forest, origin, waterLevel: 0.1, exposure, key: key ?? tKey, fill: fill ?? tFill, face: fill ? null : face, outline, weather, seed: n };
 }
 
 const LAKE_FACE = { dawn: 0.56, day: 0.64, dusk: 0.52 };
 const LAKE_DAY = { dawn: 0.34, day: 1, dusk: 0.2 };
+// Gündüz güneş yüksekte ve kameranın sol arkasındadır: karşı kıyı ve su aydınlanır. Pus, birimi küçük bu dünyada uzaklığı okutur.
+const LAKE_LIGHT = { dawn: { haze: 1.8 }, day: { sun: [36, -48], haze: 2.4 }, dusk: { haze: 1.8 } };
 function lakeWorld({ seed, time = 'day', at, weather, exposure, key, fill, outline = false }, ctx) {
   if (LAKE_DAY[time] == null) throw new Error(`Set "lake": unknown time "${time}" (known: ${Object.keys(LAKE_DAY).join(', ')})`);
   const land = createLandscape({ renderer: ctx.renderer, aspect: ctx.aspect }), CELL = 760 / 700, unit = 0.24;
@@ -120,7 +122,7 @@ function lakeWorld({ seed, time = 'day', at, weather, exposure, key, fill, outli
   }
   Object.assign(land.sun.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7, near: 640, far: 760 });
   land.sun.shadow.camera.updateProjectionMatrix(); land.sun.shadow.bias = -0.0002; land.sun.shadow.normalBias = 0.008;
-  return { scene: land.scene, sun: land.sun, heightAt, origin, unit, waterLevel: 0.02, exposure, key: key ?? 0.17, fill: fill ?? [time === 'day' ? '#fff6ea' : '#fbe8dc', 0.45], face: fill ? null : LAKE_FACE[time], outline, weather, seed: worldSeed(seed), near: 0.05, far: 30000, update: (t, camera, view) => land.update(t, LAKE_DAY[time], { x: view.focus[0], z: view.focus[2] }) };
+  return { scene: land.scene, sun: land.sun, heightAt, origin, unit, waterLevel: 0.02, exposure, key: key ?? 0.17, fill: fill ?? [time === 'day' ? '#fff6ea' : '#fbe8dc', 0.45], face: fill ? null : LAKE_FACE[time], outline, weather, seed: worldSeed(seed), near: 0.05, far: 30000, update: (t, camera, view) => land.update(t, LAKE_DAY[time], { x: view.focus[0], z: view.focus[2] }, LAKE_LIGHT[time]) };
 }
 
 const WORLDS = { forest: forestWorld, lake: lakeWorld };
@@ -141,14 +143,14 @@ export function createWorld(spec, ctx) {
 
 // Oyuncu malzemelerine eklenen gölgelendirici parçaları: dünyanın sisi, gölgede dolgu ışığı, ışıksız (yüz, göz) malzemelerin pozlama payı.
 const ACTOR_FOG = /* glsl */ `
-  uniform samplerCube uSkyCube; uniform vec4 uFogP, uFogL; uniform vec3 uFogTint; uniform float uFogMax;
+  uniform samplerCube uSkyCube; uniform vec4 uFogP, uFogL; uniform vec3 uFogTint, uFogWarm, uFogDir; uniform float uFogMax;
   float aSlab(float c0, float k, float base, vec3 ro, vec3 rd, float d) { float c = c0 * exp(-k * clamp(ro.y - base, -30.0, 4000.0)), e = k * rd.y * d; return c * d * (abs(e) > 1e-3 ? (1.0 - exp(-e)) / e : 1.0 - 0.5 * e); }
   vec3 aFog(vec3 col, vec3 wp) {
     vec3 rd = wp - cameraPosition; float d = length(rd); rd /= max(d, 1e-4);
     float f = 1.0 - exp(-(uFogP.x * d + aSlab(uFogP.y, uFogP.z, uFogP.w, cameraPosition, rd, d) + aSlab(uFogL.x, uFogL.y, uFogL.z, cameraPosition, rd, d)));
-    return mix(col, min(textureLod(uSkyCube, normalize(vec3(rd.x, 0.04 + 0.3 * max(rd.y, 0.0), rd.z)), 3.0).rgb, vec3(uFogMax)) * uFogTint, f);
+    return mix(col, min(textureLod(uSkyCube, normalize(vec3(rd.x, 0.04 + 0.3 * max(rd.y, 0.0), rd.z)), 3.0).rgb, vec3(uFogMax)) * mix(uFogTint, uFogWarm, smoothstep(-0.35, 0.95, dot(rd, uFogDir))), f);
   }`;
-const FOG_KEYS = ['uSkyCube', 'uFogP', 'uFogL', 'uFogTint', 'uFogMax'];
+const FOG_KEYS = ['uSkyCube', 'uFogP', 'uFogL', 'uFogTint', 'uFogWarm', 'uFogDir', 'uFogMax'];
 const DYNAMIC = THREE.DynamicDrawUsage;
 
 /**
@@ -193,9 +195,11 @@ export function prepareWorld(raw, ctx) {
   const [fillC, fillK] = raw.fill ?? (fogU ? ['#eaf0ff', 0.45] : ['#ffffff', 0]), fill = new THREE.Color(fillC);
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
     transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
-    uniforms: { uE }, vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: 'uniform float uE; void main() { gl_FragColor = vec4(vec3(uE), 1.0); }',
+    uniforms: { uE: { value: 1 } }, vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: 'uniform float uE; void main() { gl_FragColor = vec4(vec3(uE), 1.0); }',
   }));
   quad.frustumCulled = false; quad.renderOrder = 1e6; quad.userData.forestSkipDepth = quad.userData.noOutline = true;
+  // Suyun ayna geçişinde levha çarpmaz: yansıma zaten asıl resmin içinde pozlanır, iki kez pozlanan su kararır.
+  quad.onBeforeRender = () => { quad.material.uniforms.uE.value = scene.userData.mirror ? 1 : uE.value; quad.material.uniformsNeedUpdate = true; };
   scene.add(quad);
 
   const done = new Map();
@@ -239,7 +243,7 @@ reflectedLight.indirectDiffuse += diffuseColor.rgb * uAFill * (0.70 + 0.14 * dot
   let plants = null;
   const trample = () => {
     if (!trees || !zone.actors.length) return;
-    plants ??= scene.children.filter((o) => { if (!o.isInstancedMesh || o.instanceMatrix.usage !== DYNAMIC) return false; o.geometry.computeBoundingBox(); o.userData.tall = o.geometry.boundingBox.max.y; o.userData.stone = o.geometry.boundingBox.min.y < -0.2; return o.userData.tall < 5; });
+    plants ??= scene.children.filter((o) => { if (!o.isInstancedMesh || o.userData.twin || o.instanceMatrix.usage !== DYNAMIC) return false; o.geometry.computeBoundingBox(); o.userData.tall = o.geometry.boundingBox.max.y; o.userData.stone = o.geometry.boundingBox.min.y < -0.2; return o.userData.tall < 5; });
     const [ax, az, rx, rz] = around(zone.actors, 1.6), [bx, bz, qx, qz] = around([...zone.actors, ...zone.cameras], 0.8);
     for (const m of plants) {
       const A = m.instanceMatrix.array;

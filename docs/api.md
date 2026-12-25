@@ -86,7 +86,7 @@ Scene sequencer and post pipeline (HDR targets → transition mix → depth of f
 ## Audio
 
 `ctx.audio` in `render`: `{ level, low, mid, high, bands }` (`bands`: `Float32Array(32)`, normalised per band, fast attack / slow release).
-`loadAudio(ctx, url)` decodes an audio file for use inside `audio(ctx)` (which may be async). `recorded(text, { at, duration, env, lead, file })` is the recorded counterpart of `speech()`.
+`loadAudio(ctx, url)` decodes an audio file for use inside `audio(ctx)` (which may be async). `recorded(text, { at, duration, env, lead, file })` is the recorded counterpart of `speech()`. A composition with a lot of synthesized speech can `await bakeSpeech(ctx, lines)` at the start of `audio()`: the lines are synthesized in small parallel contexts, so the time grows with the length of the text and not faster (screenplays do this by themselves).
 `shiftVoice(samples, sampleRate, { pitch, tempo })` changes the pitch (semitones) and speed of a mono recording; `recorded()` takes the same two options.
 
 `audio` can also be a plain list. Each entry is a file, or a function like the one above:
@@ -156,7 +156,7 @@ time, not by a clock. It returns `{ root, scene, clips, names, size, mixer, pose
 | `createProp({ kind, color, accent, text, … })` | a `ball`, `gift`, `balloon`, `umbrella`, `sign` or food (`apple`, `carrot`, `bone`, `fish`, `cake`, `cup`) with the same interface as a character |
 | `createModelActor({ model, url, clips, moods, height, scale })` | async; a rigged glTF character with the same interface. Bundled: `robot`, `fox` (`MODEL_PRESETS`) |
 | `createSet(preset or options, { aspect, seed })` | → `{ scene, sun, place(type, x, z, scale), style, update(time) }`; presets `meadow`, `night`, `studio`, `beach`, `world`, `starry-night`, `great-wave`, `composition`, `gold-leaf`, `water-lilies` (`SET_NAMES`). Options: [screenplay reference → Sets](screenplay.md#sets) |
-| `createBand(audioCtx, { seed, reverb })` | instruments (`marimba`, `bell`, `pizz`, `bass`, `pad`, `lead`, `kick`, `hat`, `clap`, `snare`), `sfx.*`, `play(name, time, { gain })`, `buses`, `duckMusic(ranges, to)`, `duckSfx(ranges, to)` |
+| `createBand(audioCtx, { seed, reverb })` | instruments (`marimba`, `bell`, `pizz`, `bass`, `pad`, `lead`, `kick`, `hat`, `clap`, `snare`), `sfx.*`, `play(name, time, { gain })`, `buses`, `duckMusic(ranges, to)` (`[start, end, { pitch }]` ducks deeper for a low voice), `duckSfx(ranges, to)` |
 | `autoScore(band, { style, bpm, duration, level, sections })` | generated background music; styles `playful`, `gentle`, `upbeat`, `sad`, `tense`, `cinematic`, `lofi`, `corporate`, `electronic` (`MUSIC_STYLES`). `sections: [{ at, style }]` changes the style on the way |
 
 Character pose: `{ x, y, z, rotY, squash, lean, tilt, headYaw, headPitch, headTilt, armL, armR, swingL, swingR, walk: { phase, amount }, topper, bulb, visible, face: { mood, blink, lookX, lookY, mouth }, emote: { char, k } }`.
@@ -284,7 +284,7 @@ Materials and objects, all seeded and all pure functions of the time you pass:
 
 | | |
 | --- | --- |
-| `glassMaterial({ ior, thickness, dispersion, tint, tintDistance, inner })`, `waterMaterial(options)` | real glass (transmission); water is the same with index 1.333 and front faces only. `inner` (0…1) turns down the mirror reflections seen from inside the glass: lower it when a chamfer or a thick base shows a white band |
+| `glassMaterial({ ior, thickness, dispersion, tint, tintDistance, inner, foot })`, `waterMaterial(options)` | real glass (transmission); water is the same with index 1.333 and front faces only. `inner` (0…1) turns down the mirror reflections seen from inside the glass: lower it when a chamfer or a thick base shows a white band. `foot: true` keeps the light panels out of the faces that look down, for a vessel on a shiny floor |
 | `liquidMaterial({ color, distance, lens, blur, gain, scatter, bounds, studio })` | the liquid inside a vessel: `color` is what is left after `distance` metres. It is opaque and does its own refraction, because three.js's transmissive objects cannot see each other and the glass around it has to. With `bounds` (a vessel passes its own) the view ray is traced through the box of liquid: it reflects off the walls and the underside of the surface, is absorbed over the real path (Beer–Lambert) and refracts on the way out, and the meniscus is a dark band under a bright line. With `studio` it sees this frame's backdrop glow, the floor and the caustic; `scatter` keeps it deep amber in front of a dark backdrop. Without `bounds` (bubbles, free shapes) it is a single lens: `thickness`, `edge` |
 | `metalMaterial({ color, finish, turned, seed })` | `finish`: `'polished'`, `'brushed'`, `'anodised'`, `'satin'`; brushed metal is anisotropic, `turned` runs the marks around a lathe-turned part |
 | `lacquerMaterial({ color, clearcoat })`, `foilLabel(text, options)` | paint under a clear coat; foil lettering on a plane (`textPlane` options) |
@@ -590,6 +590,7 @@ Every name exported by the two entry points, in source order. "→" says where i
 | `variant(kind, seed)` | the options a seed picks for a kind; spread into `createCharacter` | [patterns.md → Characters from a seed](patterns.md#characters-from-a-seed) |
 | `animalSpecies(spec)` | `'dog'`, `'cat'`, an animal's species, or `null` | [screenplay.md → Animals](screenplay.md#animals) |
 | `naturalScale(spec)`, `NATURAL_SCALE` | the scale of an animal or food next to a person (1 for the rest); the table behind it | [screenplay.md → Sizes next to a person](screenplay.md#sizes-next-to-a-person) |
+| `isBeast(spec)` | true for a four-legged kind with `style: 'real'`, the detailed animal | [screenplay.md → Animals beside a person](screenplay.md#animals-beside-a-person) |
 | `quadShape(spec)` | a four-legged body from above → `{ head, nose, tail, headR, bodyR }`: distances from its centre along the way it faces, and radii | [screenplay.md → Animals](screenplay.md#animals) |
 | `realistic(root, { fur })` | turns a cartoon character or prop into a lit one: standard materials, no outline, optional fur | [screenplay.md → Realistic worlds](screenplay.md#realistic-worlds) |
 | `seatCircles(seat)`, `bodyCircles(scene, name, time)`, `findClashes(scene)` | what the staging and `lint` use to keep bodies apart: circles on the ground, and the moments when two overlap | [getting-started.md → Lint](getting-started.md#lint) |

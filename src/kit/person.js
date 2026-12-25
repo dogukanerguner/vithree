@@ -7,9 +7,9 @@ import * as THREE from 'three';
 import { mulberry32 } from 'vithree';
 import { createPattern } from './patterns.js';
 import { clamp, lerp, ss } from './person-sdf.js';
-import { faceShape, createHead, faceState } from './person-head.js';
+import { faceShape, createHead, faceState, HAIRLINE } from './person-head.js';
 import { createHair, HAIR_STYLES } from './person-hair.js';
-import { bodyDims, personLeg, skeleton, solve, sculptTop, sculptLegs, sculptSkin, sculptBust, sculptCollar, sculptFur, sculptHand, curlHand, sculptShoe, toRight, createSkirt, toGeometry, holdAt, leftAt, AGES, BUILDS, SHOES, B, qmul, qrot, qinv, sub } from './person-body.js';
+import { bodyDims, personLeg, skeleton, solve, sculptTop, sculptLegs, sculptSkin, sculptBust, sculptCollar, sculptFur, sculptHand, curlHand, sculptShoe, toRight, createSkirt, toGeometry, gripPoint, holdAt, leftAt, AGES, BUILDS, SHOES, B, qmul, qrot, qinv, sub } from './person-body.js';
 import { hairMaterial, clothMaterial, skinBodyMaterial, plainPosed, FABRICS } from './person-mat.js';
 import { PosedMesh, createRig, createShoulder, createHairRig, shoulderUniforms, posedGeometry, joinBound, bakeSkin, depthOf } from './person-pose.js';
 import { buildHat, buildHeadWear, buildBodyWear, buildButtons, HAT_LINE } from './person-wear.js';
@@ -19,7 +19,7 @@ import { mirrorMesh } from './person-sdf.js';
 const TOPS = {
   tshirt: { off: 0.0075, arm: 0.0045, sleeve: 0.40, collar: 'tee', fabric: 'cotton', cuff: 0.0035, fold: 0.0016 },
   shirt: { off: 0.0080, arm: 0.0040, sleeve: 1, collar: 'shirt', fabric: 'cotton', cuff: 0.0015, buttons: 6, fold: 0.0022 },
-  sweater: { off: 0.0115, arm: 0.0035, sleeve: 0.99, collar: 'crew', fabric: 'knit', rib: 1, fold: 0.0022 },
+  sweater: { off: 0.0090, arm: 0.0030, sleeve: 0.99, collar: 'crew', fabric: 'knit', rib: 1, fold: 0.0022 },
   turtleneck: { off: 0.0090, arm: 0.0020, sleeve: 0.99, collar: 'turtle', fabric: 'knit', rib: 1 },
   hoodie: { off: 0.0140, arm: 0.0055, sleeve: 0.99, collar: 'hood', fabric: 'cotton', rib: 1, fold: 0.0028 },
 };
@@ -124,10 +124,12 @@ export function createPerson(spec = {}, { bubble = null } = {}) {
   // ── Baş ──
   const F = faceShape(o, rnd), neckR = F.neckR * hh, hy = (y) => (y - D.headY) / hh;
   const gray = new THREE.Color(o.hair.color), brow = o.face.browColor ?? `#${gray.clone().multiplyScalar(o.age === 'elder' ? 0.75 : 0.62).getHexString()}`;
-  const H_ = createHead(F, {
+  // Yaşlı erkek: saç çizgisi alında ve şakakta çekilir, saç seyrelir; "bald" tepede keldir, ensede ve yanlarda kısa saç kalır.
+  const thin = o.age === 'elder' && o.sex === 'male' && !o.hat ? 1 : 0, bare = o.hair.style === 'bald', horseshoe = bare && thin === 1, line = thin && !bare ? HAIRLINE.map((h, i) => h + ([0.030, 0.062, 0.085, 0.025][i] ?? 0)) : HAIRLINE;
+  const H_ = createHead(F, { line, crown: horseshoe ? 0.15 : 9,
     hh, neck: { a: [0, -0.30, -0.07], b: [0, hy(D.neckY) - 0.12, -0.012 * H / hh], r: F.neckR, end: hy(D.neckY) - 0.17 },
     colors: { skin: o.skin, lips: isColor(String(o.face.lips ?? '')) ? o.face.lips : null, brow, hair: o.hair.color, eyes: o.face.eyes },
-    scalp: o.hair.style === 'bald' ? 0 : o.age === 'elder' ? 0.62 : 1, lashes: o.face.lashes ?? 0.5, makeup: o.face.makeup ?? 0, freckles: o.face.freckles === true ? 0.8 : o.face.freckles || 0, stubble: o.face.beard === true ? 0.8 : o.face.beard || 0, wrinkles: o.face.wrinkles ?? (o.age === 'elder' ? 0.9 : 0), brow: { normal: 1, thin: 0.85, thick: 1, none: 0 }[o.face.brows ?? 'normal'],
+    scalp: bare && !horseshoe ? 0 : o.age === 'elder' ? 0.62 : 1, lashes: o.face.lashes ?? 0.5, makeup: o.face.makeup ?? 0, freckles: o.face.freckles === true ? 0.8 : o.face.freckles || 0, stubble: o.face.beard === true ? 0.8 : o.face.beard || 0, wrinkles: o.face.wrinkles ?? (o.age === 'elder' ? 0.9 : 0), brow: { normal: 1, thin: 0.85, thick: 1, none: 0 }[o.face.brows ?? 'normal'],
   });
   if (o.face.brows === 'thick') H_.U.uBrow.value.w *= 1.32; else if (o.face.brows === 'thin') H_.U.uBrow.value.w *= 0.72;
   const head = H_.group; rig.add(head); root.userData.head = head;
@@ -142,14 +144,14 @@ export function createPerson(spec = {}, { bubble = null } = {}) {
   if (tTop.collar === 'fur') posed(sculptFur(D, neckR, ((R) => (a, b) => a + (b - a) * R())(mulberry32(77))), (pose) => clothMaterial({ color: o.coat.fur ?? '#b99a76', fabric: 'fleece', unit: u, pose }));
   if (!coat && T.sleeve < 0.9) bareArms = true;
   const sk = coat?.to ? { y0: hem + 0.028, y1: coat.to, flare: coat.flare * (D.male ? 0.35 : 1), full: D.male || o.coat.style === 'parka' ? 0.007 : 0.022, mat: topMat(null), off: 0 } : o.dress ? { y0: D.wY / H - 0.002, y1: long[0], flare: long[1], mat: topMat(null) } : o.bottom.style === 'skirt' ? { under: !!T.rib, y0: T.rib ? hem + 0.016 : D.wY / H - 0.028, y1: BOTTOMS.skirt.skirt[0], flare: BOTTOMS.skirt.skirt[1], mat: cloth(o.bottom, { fabric: 'cotton' }, o.limbColor, second), pleats: 22 } : null;
-  if (sk) { skirt = createSkirt(D, { ...sk, top: sk.under ? (x, y, z) => topM.torso(x, y, z) + (tTop.off - 0.001) * H : topM.torso }); skirt.g = toGeometry(skirt); sk.mat.side = THREE.DoubleSide; put(skirt.g, sk.mat); }
+  if (sk) { skirt = createSkirt(D, { ...sk, top: sk.under ? (x, y, z) => topM.torso(x, y, z) + (tTop.off - 0.001) * H : topM.torso }); skirt.g = toGeometry(skirt); if (coat) { const x = (j) => { let w = 0; for (let i = 0; i < 84; i++) w = Math.max(w, skirt.rest[(j * 84 + i) * 3]); return w; }; D.hem = [sk.y0 * H, x(1), sk.y1 * H, x(20)]; } sk.mat.side = THREE.DoubleSide; put(skirt.g, sk.mat); }
   // Paltonun altından elbise eteği ya da pantolon görünür.
   let skirt2 = null; if (coat && o.dress && long[0] < (coat.to ?? 0.45) - 0.02) { const m2 = cloth(o.dress, TOPS.tshirt, main, second, { side: THREE.DoubleSide }); skirt2 = createSkirt(D, { y0: D.hipY / H + 0.02, y1: long[0], flare: long[1] * 0.75, top: (x, y, z) => topM.torso(x, y, z) + 0.012 * H }); skirt2.g = toGeometry(skirt2); put(skirt2.g, m2); }
   const inBoot = (b) => (o.shoes.style === 'boots' ? { ...b, to: Math.max(b.to, 0.112) } : b), bot = o.dress || o.bottom?.style === 'skirt' ? null : inBoot(BOTTOMS[o.bottom.style]), tights = tightsOf(o);
   if (bot) posed(sculptLegs(D, bot, lod), (pose) => cloth(o.bottom, bot, o.limbColor, second, { pose })); else if (tights) posed(sculptLegs(D, inBoot(BOTTOMS.leggings), lod), (pose) => clothMaterial({ color: tights === true ? shade(o.limbColor, 0.8) : tights, fabric: 'cotton', unit: u, pose })); else bareLegs = true;
   if (bot && bot.to > 0.2) bareLegs = true;
   const skinU = { uSkin: H_.U.uSkin, uHH: { value: hh } }, bodySkin = (pose) => skinBodyMaterial(skinU, pose);
-  if (['tee', 'crew', 'shirt', 'coat'].includes(tTop.collar)) posed(sculptBust(D, neckR, lod, topM.torso), bodySkin);
+  if (['tee', 'crew', 'shirt', 'coat'].includes(tTop.collar)) posed(sculptBust(D, neckR, lod, topM.torso, tTop.collar), bodySkin);
   if (bareArms) posed(sculptSkin(D, 'arms', lod, Math.max(0, T.sleeve * (D.ua + D.fa) / H - 0.022)), bodySkin);
   if (bareLegs) posed(sculptSkin(D, 'legs', lod), bodySkin);
   if (coat?.buttons || (!coat && T.buttons) || coat?.zip) { const b = buildButtons(D, outer, coat ? { y0: D.neckY - 0.045 * H, y1: hem * H + 0.03 * H, n: coat.to ? 3 : 4, zip: !!coat.zip, color: coat.zip ? '#b9bcc2' : o.coat.buttons ?? shade(wTop.color ?? main, 0.35) } : { y0: D.neckY - 0.045 * H, y1: hem * H + 0.02 * H, n: T.buttons, color: '#efe9dd' }); const M = b.M, n = M.ao.length; M.idx = new Uint8Array(n * 4); M.wgt = new Float32Array(n * 4); for (let v = 0; v < n; v++) { const k = ss(lerp(D.hipY, D.wY, 0.8), lerp(D.wY, D.cY, 0.75), M.pos[v * 3 + 1]); M.idx[v * 4] = B.C; M.wgt[v * 4] = k; M.idx[v * 4 + 1] = B.S; M.wgt[v * 4 + 1] = 1 - k; } posed(M, (pose) => plainPosed(...b.mat, pose)); }
@@ -164,8 +166,9 @@ export function createPerson(spec = {}, { bubble = null } = {}) {
 
   // ── Saç, şapka, aksesuar ──
   const acc = o.accessories, hatY = o.hat ? HAT_LINE[o.hat] : null, bodyWear = buildBodyWear(acc, D, outer, neckR, { accent: o.scarfColor ?? second, second: shade(second, 1.25) });
-  const scarfOn = acc.includes('scarf'), nb = hy(D.neckY), field = (x, y, z) => { let d = y > nb - 0.35 ? H_.field(x, y, z) : 9; if (y < -0.30) d = Math.min(d, outer(x * hh, D.headY + y * hh, z * hh) / hh); if (scarfOn && y < nb + 0.40) { const yy = y + 0.3 * z - nb - 0.022 * H / hh; d = Math.min(d, Math.hypot(Math.hypot(x, z + 0.03) - F.neckR - 0.028 * H / hh, yy * 0.62) - 0.024 * H / hh); } return d; };
-  const hair = createHair({ style: o.hair.style, length: o.hair.length, bangs: o.hair.bangs, side: o.hair.side ?? 1, field, scalpAt: H_.scalpAt, rnd, hat: hatY, lod }), hairRig = hair?.dynamic ? createHairRig() : null, hairPose = hairRig && { kind: 'hair', uniforms: hairRig.uniforms }, mHair = hairMaterial(o.hair.color, { tip: o.hair.tips ?? null, gloss: o.age === 'elder' ? 0.55 : 1, pose: hairPose }); let sway = [0, 0, 0], neckNow = null;
+  const lapel = { shirt: 1, coat: 1.45 }[tTop.collar] ?? 0; // devrik yaka: uzun saç üstünden geçer
+  const scarfOn = acc.includes('scarf'), nb = hy(D.neckY), field = (x, y, z) => { let d = y > nb - 0.35 ? H_.field(x, y, z) : 9; if (y < -0.30) d = Math.min(d, outer(x * hh, D.headY + y * hh, z * hh) / hh); if (scarfOn && y < nb + 0.40) { const yy = y + 0.3 * z - nb - 0.022 * H / hh; d = Math.min(d, Math.hypot(Math.hypot(x, z + 0.03) - F.neckR - 0.028 * H / hh, yy * 0.62) - 0.024 * H / hh); } if (lapel && y < nb + 0.40) { const e = H / hh; d = Math.min(d, Math.hypot(Math.hypot(x, z + 0.02) - F.neckR - (0.010 + 0.009 * lapel) * e, (y + 0.3 * z - nb - 0.004 * e) * 0.75) - 0.0125 * lapel * e); } return d; };
+  const hair = createHair({ style: horseshoe ? 'fringe' : o.hair.style, line, thin, ear: H_.earAt, length: o.hair.length, bangs: o.hair.bangs, side: o.hair.side ?? 1, field, scalpAt: H_.scalpAt, rnd, hat: hatY, lod }), hairRig = hair ? createHairRig() : null, hairPose = hairRig && { kind: 'hair', uniforms: hairRig.uniforms }, mHair = hairMaterial(o.hair.color, { tip: o.hair.tips ?? null, gloss: o.age === 'elder' ? 0.55 : ['crop', 'spiky', 'short'].includes(o.hair.style) ? 0.6 : 1, pose: hairPose }); let sway = [0, 0, 0], neckNow = null;
   const onHead = (g) => { g.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; m.userData.noOutline = true; } }); H_.face.add(g); };
   const ties = [];
   if (hair) { const g = hair.geometry, m = put(hairPose ? new PosedMesh(g, mHair, () => neckNow && hair.bake(neckNow, sway)) : g, mHair, H_.face), R = hair.ranges; let keep = R.full; if (hairPose) m.customDepthMaterial = depthOf('hair', hairRig.uniforms); hair.detail = (far) => { keep = far ? R.low : R.full; g.setDrawRange(...keep); }; m.onBeforeShadow = () => g.setDrawRange(...R.low); m.onAfterShadow = () => g.setDrawRange(...keep); const mt = clothMaterial({ color: o.hair.tie ?? second, fabric: 'knit', unit: 0.5 }); for (const t of hair.ties) { const g = new THREE.TorusGeometry(t.r, t.r * 0.42, 12, 28), n = g.attributes.position.count, a = new Float32Array(n * 4); for (let i = 0; i < n; i++) { a[i * 4] = g.attributes.uv.getX(i) * 0.3; a[i * 4 + 1] = g.attributes.uv.getY(i) * 0.05; } g.setAttribute('aC', new THREE.BufferAttribute(a, 4)); g.setAttribute('aAO', new THREE.BufferAttribute(new Float32Array(n).fill(1), 1)); g.setAttribute('aRest', g.attributes.position); const m = put(g, mt, H_.face); m.position.set(...t.p); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...t.n)); ties.push([m, t]); } }
@@ -203,7 +206,7 @@ export function createPerson(spec = {}, { bubble = null } = {}) {
       head.position.set(...s.head.p); head.quaternion.set(...s.head.q);
       const neck = makeNeck(s), S = p.sec;
       H_.apply(faceState(p), neck, p.bake);
-      neckNow = neck; if (hairRig) { const c = (v, m) => clamp(v, -m, m) / hh, t = p.time ?? 0, sw = S ? [c(-S.s[1] * 0.9 - S.yaw[1] * 0.10, 0.16), c(-S.y[1] * 0.25, 0.06), c(-S.f[1] * 0.9, 0.18)] : [0, 0, 0]; sw[0] += 0.012 * Math.sin(t * 1.3); sw[2] += 0.010 * Math.sin(t * 1.7 + 1); sway = sw; hairRig.update(neck.q, neck.t, sw); if (p.bake) hair.bake(neck, sw); for (const [m, tt] of ties) m.position.set(...hair.at(...tt.p, tt.h, neck, sw)); }
+      neckNow = neck; if (hairRig) { const c = (v, m) => clamp(v, -m, m) / hh, t = p.time ?? 0, sw = S ? [c(-S.s[1] * 0.9 - S.yaw[1] * 0.10, 0.16), c(-S.y[1] * 0.25, 0.06), c(-S.f[1] * 0.9, 0.18)] : [0, 0, 0]; sw[0] += 0.012 * Math.sin(t * 1.3); sw[2] += 0.010 * Math.sin(t * 1.7 + 1); sway = sw; hairRig.update(neck.q, neck.t, sw); if (p.bake) hair.bake(neck, sw); for (const [m, tt] of ties) m.position.set(...hair.at(...tt.p, tt.h, tt.free, neck, sw)); }
       hair?.detail(!!p.far); body.update(bones); shoulder.update(bones, !!p.far);
       for (const { g, w: { M, tail: tl, len } } of tails) { // atkının sarkan ucu: küçük ağ, işlemcide giydirilir ve savrulur
         bakeSkin(g, M, bones); const P = g.attributes.position.array, q = bones[B.C].q, k = S ? [clamp(-S.s[1] * 0.8 - S.yaw[1] * 0.06, -0.10, 0.10) * u, clamp(Math.max(0, -S.f[1]) * 0.9 + Math.abs(S.y[1]) * 0.3, 0, 0.14) * u] : [0, 0], t = p.time ?? 0, up = qrot(qinv(q), [0, 1, 0]), fall = clamp(-up[2] * -1, -0.6, 0.9) * len;
@@ -222,7 +225,7 @@ export function createPerson(spec = {}, { bubble = null } = {}) {
     /** Eşyanın oturacağı yer (apply'dan sonra, dünya uzayı): 'hands' iki el arası, 'left' sol el, 'carry' kucak. size: sığacak genişlik. */
     anchor(mode = 'hands', info = {}) {
       if (!last) return null;
-      const r = Math.min((info.size ?? 0.5) / 2 / scale, 0.19 * H), both = Math.max(0, Math.min(-(last.p?.swingL ?? -1.15), -(last.p?.swingR ?? -1.15))), v = mode === 'left' ? leftAt(D, info.kind, last.cv) : holdAt(D, mode === 'carry' ? 'carry' : 'hands', both, r, last.p?.act?.type === 'eat' ? last.p.act.env : 0, last.cv, last.hv, info.kind);
+      const r = Math.min((info.size ?? 0.5) / 2 / scale, 0.19 * H), both = Math.max(0, Math.min(-(last.p?.swingL ?? -1.15), -(last.p?.swingR ?? -1.15))), eat = last.p?.act?.type === 'eat' ? last.p.act.env : 0, v = mode === 'left' ? leftAt(D, info.kind, last.cv) : gripPoint(D, last, info, mode, both, eat, info.scale ?? last.p?.hold?.scale ?? 1) ?? holdAt(D, mode === 'carry' ? 'carry' : 'hands', both, r, eat, last.cv, last.hv, info.kind);
       root.updateMatrixWorld(true); const w = rig.localToWorld(new THREE.Vector3(...v));
       return { x: w.x, y: w.y + (info.kind === 'umbrella' ? 0.32 : 0), z: w.z, rotY: root.rotation.y, size: mode === 'left' ? Infinity : 0.38 * H * scale, exact: true }; // şemsiye sapının altından tutulur: örtüsü yüzü kapatmaz; büyük kutu çocuğun boyuna göre küçülür
     },

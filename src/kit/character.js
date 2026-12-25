@@ -8,6 +8,7 @@ import { createPattern } from './patterns.js';
 import { toon, outline, mulberry32, clamp, smoothstep } from 'vithree';
 import { GAITS, QUAD_GAITS, bipedGait, quadLeg, squashScale } from './motion.js';
 import { createPerson, personStride, personVariant } from './person.js';
+import { createBeast, beastLeg, beastShape } from './beast.js';
 
 const INK = '#2b1b3a';
 // Sonradan eklenen ruh halleri: göz açıklığı, göz boyu ve ağız [yarı en, kıvrım, dinlenme açıklığı, yuvarlaklık]. Kaşlar film.js → BROW'dan gelir.
@@ -233,6 +234,7 @@ export function emoteBubble(root) {
 }
 
 export function createCharacter(spec = {}) {
+  if (isBeast(spec)) return createBeast(spec, { ...beastOf(spec), bubble: emoteBubble, addHat, addBow }); // "style": "real" (beast.js)
   if (QUADS[spec.kind]) return createQuadruped(spec);
   if (spec.kind === 'person') return createPerson(spec, { bubble: emoteBubble }); // yarı gerçekçi insan (person.js)
   // "seed": aynı türün başka bir bireyi. Tohumun seçtikleri varsayılandır; elle yazılan her alan onları ezer.
@@ -595,6 +597,7 @@ export function animalSpecies(spec = {}) {
  */
 export function legOf(spec = {}) {
   if (spec.kind === 'person') return personStride(spec);
+  if (isBeast(spec)) { const o = beastOf(spec); return beastLeg(spec, o.species, o.natural); }
   const kind = spec.kind ?? 'robot', seeded = spec.seed != null && spec.seed !== false, scale = spec.scale ?? 1;
   if (QUADS[kind]) {
     const V = seeded ? quadVariant(kind, spec.seed, spec.species) : null, S = kind === 'animal' ? SPECIES[spec.species ?? V?.species] : null;
@@ -611,13 +614,14 @@ export function legOf(spec = {}) {
 export function quadShape(spec = {}) {
   const kind = spec.kind, seeded = spec.seed != null && spec.seed !== false, scale = spec.scale ?? 1;
   if (!QUADS[kind]) return null;
+  if (isBeast(spec)) { const o = beastOf(spec); return beastShape(spec, o.species, o.natural); }
   const V = seeded ? quadVariant(kind, spec.seed, spec.species) : null, S = kind === 'animal' ? SPECIES[spec.species ?? V?.species] : null, K = { ...QUADS[kind], ...S?.build, ...V?.build, ...spec.build };
   const R = K.bodyR, D = K.bodyLen, hr = K.headR, nz = R * 0.75 + hr * 0.2, head = (D + nz) * 0.45, long = (spec.snout ?? V?.snout ?? S?.snout ?? QUADS[kind].snout) === 'long';
   return { head: head * scale, nose: (head + hr * (long ? 1.36 : 1.08)) * scale, tail: (D + nz - head + R * 0.6) * scale, headR: hr * scale, bodyR: R * scale };
 }
 
-// Yanında bir insan (person, yetişkini 2,2 birim) varken hayvanların ve yiyeceklerin boyu: gerçeğe yakın, yüzü okunsun diye biraz iri. `scale` yazılırsa o geçer.
-export const NATURAL_SCALE = { mouse: 0.22, bunny: 0.38, cat: 0.42, fox: 0.5, dog: 0.62, pig: 0.72, sheep: 0.8, bear: 1.2, deer: 1.22, cow: 1.3, apple: 0.45, carrot: 0.55, bone: 0.55, fish: 0.6, cake: 0.6, cup: 0.5 };
+// Yanında bir insan (person, yetişkini 2,2 birim) varken hayvanların ve eşyaların boyu: gerçeğe yakın, yüzü okunsun diye biraz iri. `scale` yazılırsa o geçer.
+export const NATURAL_SCALE = { mouse: 0.22, bunny: 0.38, cat: 0.42, fox: 0.5, dog: 0.62, pig: 0.72, sheep: 0.8, bear: 1.2, deer: 1.22, cow: 1.3, apple: 0.28, carrot: 0.36, bone: 0.4, fish: 0.5, cake: 0.42, cup: 0.38, ball: 0.44, gift: 0.52, balloon: 0.6 };
 /** Bir oyuncunun ya da yiyeceğin insan yanındaki varsayılan ölçeği (listede yoksa 1). */
 export const naturalScale = (spec = {}) => NATURAL_SCALE[animalSpecies(spec) ?? spec.kind] ?? (spec.kind === 'animal' ? 0.5 : 1);
 
@@ -657,6 +661,14 @@ diffuseColor.rgb *= mix(1.0, 0.72 + 0.56 * n, fade) * (0.90 + 0.20 * big); }`)
   root.traverse((o) => { if (o.userData.isOutline) hulls.push(o); else if (o.material) o.material = Array.isArray(o.material) ? o.material.map(soft) : soft(o.material); });
   for (const h of hulls) h.parent.remove(h);
   return root;
+}
+
+/** Gerçekçi çizilen hayvan mı ("style": "real"); beastOf: türü ve türün insan yanındaki ölçeği. */
+export const isBeast = (spec = {}) => !!QUADS[spec.kind] && spec.style === 'real';
+function beastOf(spec) {
+  if (spec.species != null && !ANIMAL_SPECIES.includes(spec.species)) throw new Error(`Character: unknown species "${spec.species}" for ${spec.kind} (known: ${ANIMAL_SPECIES.join(', ')})`);
+  checkWear(spec.kind, spec.hat, spec.accessories ?? [], QUAD_ACCESSORIES);
+  const species = animalSpecies(spec) ?? 'fox'; return { species, natural: NATURAL_SCALE[species] };
 }
 
 function quadVariant(kind, seed, species) {

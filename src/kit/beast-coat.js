@@ -1,0 +1,117 @@
+// Gerçekçi hayvanın postu: tür ve cinse göre renk düzeni, tüy boyu ve çıplak deri (burun, dudak, tırnak, kulak içi). Köşe köşe boyanır; saf hesap.
+import * as THREE from 'three';
+import { clamp, lerp, ss, noise, GAPE } from './beast-form.js';
+
+const lin = (c) => { const k = new THREE.Color(c); return [k.r, k.g, k.b]; };
+const mix = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+const mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
+
+// main: gövde, back: sırt, belly: karın ve göğüs, sock: bacak ucu, face: yüzün altı, mark: leke/çizgi, tip: kuyruk ucu, ear: kulak arkası, inner: kulak içi, nose, lip, horn: tırnak
+const BASE = { nose: '#141010', lip: '#1a100e', inner: '#c98f84', mouth: '#5a2027', horn: '#2a211c', whisker: '#e8e4dc' };
+const PAL = {
+  fox: { main: '#c45a1e', back: '#9c3f16', belly: '#efe6da', sock: '#1d1512', face: '#f4ede2', mark: '#2a1a12', tip: '#f6f1e8', ear: '#1b1412', inner: '#cbb6a4', whisker: '#1a1412' },
+  bunny: { main: '#9a7f63', back: '#6f5842', belly: '#f1ebe2', face: '#d9cbb8', sock: '#b89f83', tip: '#fbf8f2', ear: '#8a7058', inner: '#d9a596', nose: '#c98a80', lip: '#a87268' },
+  mouse: { main: '#8d8078', back: '#6b5f58', belly: '#e6ded6', face: '#cfc4ba', sock: '#dba79c', ear: '#a98d84', inner: '#e0a79c', nose: '#dc9488', lip: '#c08078', tail: '#cf9a90' },
+  bear: { main: '#5e3d24', back: '#48301e', belly: '#5a3a24', face: '#a17a52', sock: '#33221a', ear: '#543620', inner: '#6e4c34' },
+  pig: { main: '#e0a698', back: '#d6988a', belly: '#e8b4a6', face: '#e2a899', sock: '#d89a8c', ear: '#d89688', inner: '#cf8478', nose: '#d5887e', lip: '#b06a62', horn: '#5b463c', tail: '#dba092' },
+  sheep: { main: '#e9e0cf', back: '#e2d8c4', belly: '#e6dcc9', face: '#3a322d', sock: '#332c28', ear: '#3a322d', inner: '#80625a', nose: '#241c1a', lip: '#1c1614' },
+  cow: { main: '#f0ebe3', back: '#f0ebe3', belly: '#eee4da', face: '#f0ebe3', mark: '#231a17', sock: '#ece5dc', ear: '#231a17', inner: '#cf9d90', nose: '#c08e84', lip: '#8f625a', tail: '#efe9e0', horn: '#3a302a' },
+  deer: { main: '#a9693a', back: '#7f4a28', belly: '#efe5d6', face: '#c49a72', mark: '#f4ead9', sock: '#8f5a34', tip: '#f8f3ea', ear: '#8a5936', inner: '#dcbfae', horn: '#1c1512' },
+  retriever: { main: '#c8955a', back: '#b57f45', belly: '#ecd6b2', face: '#dcb688', sock: '#d9b483', tip: '#e8cda6', ear: '#a87238' },
+  shepherd: { main: '#a8713e', back: '#1e1714', belly: '#c59a68', face: '#2a1e18', sock: '#b98450', tip: '#1e1714', ear: '#241b17' },
+  beagle: { main: '#b0713c', back: '#211814', belly: '#f4eee4', face: '#f6f0e6', sock: '#f3ece1', tip: '#f8f3ea', ear: '#96592c' },
+  husky: { main: '#6d7076', back: '#3a3c42', belly: '#f3f0ec', face: '#f6f3ee', sock: '#f0ece6', tip: '#e8e4de', ear: '#3a3c42' },
+  corgi: { main: '#c67f3e', back: '#b0692e', belly: '#f7f1e7', face: '#f8f3ea', sock: '#f7f1e7', tip: '#f3e6d2', ear: '#b0692e' },
+  dalmatian: { main: '#f2eee8', back: '#f2eee8', belly: '#f4f0ea', face: '#f2eee8', mark: '#1c1615', sock: '#f2eee8', ear: '#241c1a' },
+  tabby: { main: '#8d7a62', back: '#6a5a47', belly: '#d9ccb8', face: '#e2d8c8', mark: '#2c241d', sock: '#a08d74', ear: '#7a6850', nose: '#a85f54' },
+  ginger: { main: '#d08a48', back: '#b86f30', belly: '#f3e4cd', face: '#f6ead8', mark: '#a0561f', sock: '#e6bd8c', ear: '#c27a3a', nose: '#d08a7c' },
+  tuxedo: { main: '#272325', back: '#201d1f', belly: '#f5f2ec', face: '#f5f2ec', sock: '#f3efe8', ear: '#1d1a1b', nose: '#2a2020' },
+  siamese: { main: '#dccbb2', back: '#c8b396', belly: '#eee3d2', face: '#3a2a22', sock: '#3a2a22', tip: '#35261f', ear: '#33241d' },
+  calico: { main: '#f3eee6', back: '#f3eee6', belly: '#f6f2ec', face: '#f6f2ec', mark: '#241c19', mark2: '#c87a36', sock: '#f3eee6', ear: '#c87a36', nose: '#d59488' },
+  black: { main: '#2b2729', back: '#221f21', belly: '#332e30', face: '#201d1f', sock: '#1a1819', ear: '#1b191b', inner: '#6a5450' },
+  persian: { main: '#e9ddca', back: '#e2d2ba', belly: '#f5eee2', face: '#f4ecdf', sock: '#ece1cf', ear: '#dcc9ae', nose: '#c98f84' },
+};
+
+/** Rengi elle yazılan alanlar (screenplay) türün düzenindeki yerlerine geçer. Çizgi film boyaları gerçek ışıkta solmasın diye biraz koyulur. */
+export function palette(D, spec = {}) {
+  const P = { ...BASE, ...(PAL[D.breed] ?? PAL[D.species]) }, tone = (c) => `#${(() => { const k = new THREE.Color(c); k.setRGB(k.r ** 1.12 * 0.92, k.g ** 1.12 * 0.92, k.b ** 1.12 * 0.92); return k; })().getHexString()}`, dark = (c) => `#${new THREE.Color(c).multiplyScalar(0.62).getHexString()}`;
+  if (spec.color) { P.main = tone(spec.color); if (!['cow', 'dalmatian', 'calico', 'pig', 'sheep'].includes(D.breed ?? D.species)) P.back = dark(P.main); else P.back = P.main; if (!spec.earColor && !['fox', 'cow', 'sheep', 'dalmatian'].includes(D.breed ?? D.species)) P.ear = P.back; }
+  for (const [k, to] of [['bellyColor', ['belly', 'face', 'tip']], ['markColor', ['mark']], ['limbColor', ['sock']], ['pawColor', ['sock']], ['earColor', ['ear']], ['tailColor', ['tail']], ['snoutColor', ['face']], ['headColor', ['head']]]) if (spec[k]) for (const t of to) P[t] = tone(spec[k]);
+  const o = {}; for (const k in P) o[k] = lin(P[k]); o.breed = D.breed ?? D.species; o.seed = 0; for (const ch of String(spec.seed ?? 0)) o.seed = (o.seed * 31 + ch.charCodeAt(0)) % 997; return o;
+}
+
+const FACE = { fox: 'mask', husky: 'mask', corgi: 'mask', beagle: 'mask', tuxedo: 'mask', deer: 'muzzle', bear: 'muzzle', shepherd: 'muzzle', retriever: 'muzzle', bunny: 'muzzle', mouse: 'muzzle', tabby: 'muzzle', ginger: 'muzzle', siamese: 'point', sheep: 'all', persian: 'muzzle', calico: 'mask' };
+/**
+ * Bir köşenin postu. Q: sculpt().where çıktısı, n: normal. Döner: [r, g, b, tüy boyu (omuz birimi; eksi: çıplak parlak deri)].
+ */
+export function coat(D, P, Q, n) {
+  const F = D.fur, H = D.head, [wt, wn, wh, wf, wk, wl] = Q.w, S = P.seed, b = P.breed, { x, y, z } = Q, N = (k, o = 0) => noise(x * k + o + S, y * k + 7.3, z * k + o * 2), wob = (N(9) - 0.5) + 0.5 * (N(23, 3) - 0.5), leg = wf + wk;
+  // Gövde: sırttan karna geçiş; göğüs ve boğaz karın rengindedir.
+  const under = ss(0.05, 0.62, -n[1] + wob * 0.5) * wt, front = ss(0.35, 0.80, n[2] * 0.9 - n[1] * 0.35 + wob * 0.35) * (wt * ss(D.chest[1], D.chest[1] + D.chest[4], z + 0.1) + wn), dors = ss(0.35, 0.95, n[1] + wob * 0.35) * (wt + wn * 0.8 + leg * ss(0.5, 0.66, y));
+  let c = mix(P.main, P.back, dors); c = mix(c, P.belly, clamp(under + front));
+  let l = F.trunk; l = lerp(l, F.belly, under); l = lerp(l, F.neck, wn); l = lerp(l, F.chest, front);
+  const spots = (k, t, col, o = 0) => { const s = ss(t, t + 0.035, noise(Q.sx * k + S * 1.3 + o, y * k + 2, z * k + o)); c = mix(c, col, s); return s; };
+  if (b === 'shepherd') c = mix(c, P.back, ss(0.70, 0.78, y + wob * 0.10) * (wt + 0.6 * wn));
+  if (b === 'beagle') c = mix(c, P.back, ss(0.70, 0.76, y + wob * 0.06) * wt * (1 - under));
+  if (b === 'husky') c = mix(c, P.belly, ss(0.70, 0.60, y + wob * 0.10) * wt);
+  if (b === 'corgi') c = mix(c, P.belly, wn * ss(-0.1, 0.4, n[2]));
+  if (b === 'deer') { // benek dizileri: sırt boyunca
+    const u = z * 13 + (Math.floor(y * 15) % 2) * 0.5, v = y * 15, du = u - Math.floor(u) - 0.5 + 0.25 * (noise(Math.floor(u) + S, Math.floor(v), 1) - 0.5), dv = v - Math.floor(v) - 0.5 + 0.25 * (noise(Math.floor(v), Math.floor(u) + S, 2) - 0.5); c = mix(c, P.mark, ss(0.27, 0.17, Math.hypot(du, dv)) * wt * (1 - under) * ss(0.62, 0.70, y) * ss(0.985, 0.90, Math.abs(n[1])));
+    c = mix(c, P.tip, wt * ss(-0.70, -0.86, n[2]) * 0.9);
+  }
+  if (b === 'tabby' || b === 'ginger') { const s = ss(0.15, 0.6, Math.sin(z * 34 + 3.2 * noise(x * 7, y * 7 + S, z * 5) + y * 5)) * (wt + 0.4 * wn) * (1 - under) * 0.8; c = mix(c, P.mark, s); }
+  if (b === 'cow' || b === 'calico') { const wx = 0.5 * (N(7, 4) - 0.5) + 0.18 * (N(17, 8) - 0.5), sp = (k, t, col, o) => { c = mix(c, col, ss(t, t + 0.03, noise(Q.sx * k + S * 1.3 + o + wx, y * k + 2 + wx, z * k * 0.9 + o - wx))); }; sp(3.6, 0.53, P.mark, 0); if (P.mark2) sp(4.4, 0.56, P.mark2, 11); }
+  const dots = (k, r0) => { const u = Q.sx * k + 40 + S, v = y * k + 9, q = z * k + 40; let s = 0; for (let i = 0; i < 8; i++) { const a = Math.floor(u - 0.5) + (i & 1), d = Math.floor(v - 0.5) + ((i >> 1) & 1), e = Math.floor(q - 0.5) + (i >> 2), h = (o) => { const t = Math.sin(a * 127.1 + d * 311.7 + e * 74.7 + o) * 43758.5453; return t - Math.floor(t); }; s = Math.max(s, ss(0.10, 0.0, Math.hypot(u - a - 0.5 - (h(0) - 0.5) * 0.7, v - d - 0.5 - (h(3) - 0.5) * 0.7, q - e - 0.5 - (h(7) - 0.5) * 0.7) - r0 * (0.4 + 0.9 * h(11)))); } c = mix(c, P.mark, s); };
+  if (b === 'dalmatian') dots(9, 0.34);
+  // Kuyruk
+  if (wl > 0.01) {
+    let t = mix(P.tail ?? P.main, P.tail ?? P.back, ss(0.2, 0.9, n[1] + wob) * 0.8); if (P.tip) t = mix(t, P.tip, b === 'deer' ? ss(0.2, -0.3, n[1] + wob * 0.5) : ss(0.66, 0.74, Q.t + wob * 0.16));
+    if (b === 'tabby' || b === 'ginger') t = mix(t, P.mark, ss(0.1, 0.5, Math.sin(Q.t * 40)) * 0.8); if (D.tail.tuft) t = mix(t, P.mark ?? P.back, ss(0.74, 0.84, Q.t)); if (b === 'cow') t = mix(t, P.mark, ss(0.76, 0.86, Q.t));
+    c = mix(c, t, wl); l = lerp(l, D.tail.bare ? -0.4 : D.tail.tuft ? lerp(F.tail, 0.085, ss(0.68, 0.86, Q.t)) : F.tail * (0.45 + 0.75 * Math.sin(Math.PI * Math.min(1, 0.12 + Q.t * 0.86))), ss(0.25, 0.75, wl));
+  }
+  // Bacaklar: aşağı doğru kısalan tüy, çorap, pati
+  if (leg > 0.01) {
+    const top = D.breed === 'corgi' ? 0.24 : b === 'beagle' ? 0.42 : b === 'husky' ? 0.5 : b === 'sheep' ? 0.42 : b === 'tuxedo' ? 0.13 : b === 'mouse' ? 0.09 : b === 'bunny' ? 0.16 : 0.44, low = ss(top + 0.07, top - 0.09, y + wob * 0.10) * leg, soft = ['bunny', 'mouse', 'retriever', 'tabby', 'ginger', 'persian', 'pig'].includes(b) ? 0.75 : 1;
+    c = mix(c, P.sock, low * soft); l = lerp(l, lerp(F.leg, F.trunk, ss(0.40, 0.66, y)), leg); if (b === 'sheep') l = lerp(l, F.leg, ss(0.50, 0.42, y) * leg); if (b === 'cow') { const s = ss(0.56, 0.60, noise(Q.sx * 3.1 + S * 1.3, y * 3.1 + 2, z * 3.1)); c = mix(c, P.mark, s * leg * ss(0.35, 0.5, y)); } if (b === 'dalmatian') dots(9, 0.34);
+    if (D.paw.type === 'hoof') { if (y < D.paw.h * 1.12 && leg > 0.5) { c = mix(P.horn, mul(P.horn, 2.0), 0.5 * y / D.paw.h); l = -0.6; } } else { if (D.species === 'mouse' && y < 0.10) { c = P.sock; l = Math.min(l, 0.002); } if (n[1] < -0.72 && y < 0.03) { c = P.nose; l = -0.25; } }
+  }
+  if (wh > 0.01) { const f = head(D, P, Q, n, N, wob), k = ss(0.05, 0.7, wh); c = mix(c, f.c, k); l = f.l < 0 ? (wh > 0.5 ? f.l : l) : lerp(l, f.l, k); }
+  const v = 0.90 + 0.20 * N(6, 5); return [c[0] * v, c[1] * v, c[2] * v, l];
+}
+
+function head(D, P, Q, n, N, wob) {
+  const H = D.head, F = D.fur, b = P.breed, [x, y, z] = Q.hc, e = H.eye, [ny, nz, nx, nh, nd] = H.nose, lipY = H.hinge[0] + (z - H.hinge[1]) * Math.tan(H.alpha), mz = H.muzzle, along = ss(0.55, mz[4] * 0.92, z);
+  let c = P.head ?? mix(P.main, P.back, ss(0.3, 0.95, n[1] + wob * 0.4) * 0.8), l = lerp(F.face, F.crown, ss(0.35, 0.75, y)); const kind = FACE[b], cheek = ss(0.36, 0.62, x) * ss(0.55, 0.05, z) * ss(0.35, -0.1, y);
+  l = lerp(l, F.cheek, cheek); l = lerp(l, F.muzzle, along); l = lerp(l, F.neck, ss(-0.35, -0.85, z) * 0.8);
+  if (b === 'calico' || b === 'cow') { const s = ss(0.50, 0.55, noise(Q.sx * 3.4 + P.seed + 4, 3, Q.z * 2.0 + 1)); c = mix(c, P.mark, b === 'cow' ? ss(0.24, 0.29, x + wob * 0.10) * ss(1.12, 1.02, z + wob * 0.2) : s * ss(0.0, 0.2, y)); if (P.mark2) c = mix(c, P.mark2, ss(0.05, 0.15, -Q.sx / H.hs) * ss(-0.1, 0.1, y)); }
+  if (b === 'dalmatian') { const k = 4.2, u = (Q.sx / H.hs) * k * 0.62 + 20, v = y * k * 0.62 + 20, a = Math.floor(u), d = Math.floor(v), h = (o) => { const t = Math.sin(a * 127.1 + d * 311.7 + o + Math.floor(z * 2.2) * 9) * 43758.5453; return t - Math.floor(t); }; c = mix(c, P.mark, ss(0.08, 0, Math.hypot(u - a - 0.5, v - d - 0.5) - 0.30 * h(5) - 0.02)); }
+  if (kind === 'all') { c = mix(P.face, P.main, ss(0.52, 0.70, y + wob * 0.2) * ss(0.45, 0.2, z)); }
+  if (kind === 'mask') { // ağzın çevresi ve yanaklar açık renk; sınır gözün altından geçer
+    const line = lerp(-0.02 - 0.10 * ss(0.4, 0.9, z), mz[3] + 0.16, along); let w = ss(line + 0.07, line - 0.07, y + wob * 0.12 - 0.22 * ss(0.5, 0.9, x) * ss(0.3, -0.2, z)); if (b === 'tuxedo') w *= ss(1.0, 0.6, x);
+    if (b === 'husky') { w = Math.max(w, ss(0.34, 0.24, Math.hypot(x - 0.36, (y - 0.42) * 1.4)), ss(0.05, 0.02, x) * 0.0); w = Math.max(w, ss(0.62, 0.52, Math.hypot(x - 0.55, y - 0.02, z - 0.62))); }
+    if (b === 'corgi' || b === 'beagle' || b === 'calico') w = Math.max(w, ss(0.17, 0.10, x + wob * 0.05 + 0.10 * ss(0.4, 0.8, y))); c = mix(c, P.face, w);
+    if (b === 'fox') { const a = clamp((z - 0.95) / 0.62), d = Math.hypot(x - lerp(0.40, 0.17, a), y - lerp(0.02, -0.20, a)); c = mix(c, P.mark, 0.75 * ss(0.10, 0.03, d + wob * 0.03) * ss(0.86, 1.0, z) * ss(1.62, 1.4, z)); }
+  }
+  if (kind === 'muzzle') { const w = b === 'shepherd' ? ss(0.45, 0.80, z + 0.5 * -Math.max(0, y)) : ss(0.62, 0.95, z - 0.6 * Math.max(0, y) + wob * 0.2) * 0.9; c = mix(c, P.face, Math.max(w, ss(-0.28, -0.42, y + wob * 0.15) * (b === 'shepherd' ? 0 : 0.9))); if (b === 'deer') { c = mix(c, P.belly, ss(0.20, 0.06, Math.abs(Math.hypot(x - e.p[0], y - e.p[1], z - e.p[2]) - e.r * 1.35)) * 0.55); c = mix(c, P.mark, ss(-0.02, -0.10, y - mz[3]) * along); c = mix(c, P.nose, 0.7 * ss(0.30, 0.14, Math.hypot(x, y - ny, (z - nz) * 0.8))); } }
+  if (kind === 'point') c = mix(c, P.face, ss(0.98, 0.62, Math.hypot(x, y + 0.05, (z - 0.95) * 0.9) + wob * 0.2) * 0.92);
+  if (b === 'tabby' || b === 'ginger') { const m = ss(0.2, 0.7, Math.sin(x * 21 + 0.6)) * ss(0.38, 0.55, y) * ss(-0.5, 0.0, z), k = ss(0.35, 0.75, Math.sin(y * 20 - x * 6)) * ss(0.55, 0.75, x) * ss(0.9, 0.2, z); c = mix(c, P.mark, Math.max(m, k) * 0.8); }
+  // Göz çevresi kısa tüylüdür.
+  const de = Math.hypot(x - e.p[0], y - e.p[1], z - e.p[2]) / e.r; l = lerp(Math.min(l, F.muzzle * 0.9 + 0.001), l, ss(1.02, 1.75, de));
+  // Çıplak yerler: burun, dudak, ağız içi.
+  const dn = H.disc ? Math.max(Math.hypot(x / (nx * 1.06), (y - ny) / (nh * 1.06)) - 1, (nz - 0.10 - z) * 6) : Math.hypot(x / (nx * 1.08), (y - ny) / (nh * 1.05), (z - nz) / (nd * 1.1)) - 1, r = Math.hypot(y - H.hinge[0], z - H.hinge[1]), f = Math.atan2(y - H.hinge[0], z - H.hinge[1]) - H.alpha, q = r - Math.max(0, x - (H.mw ?? 0.42)) * 1.5;
+  if (dn < 0.16) { const k = ss(0.16, 0.02, dn); if (k > 0.55) return { c: mul(P.nose, 0.9 + 0.5 * ss(0.2, 0.9, n[1])), l: -1 }; l *= 1 - k; }
+  if (['cow', 'sheep', 'deer', 'pig'].includes(D.species)) l *= ss(mz[4] * 1.12, mz[4] * 0.8, z) * 0.9 + 0.1;
+  if (Q.in < 0) l = Math.min(l, F.muzzle * 0.6);
+  if (Q.in > 0) { const deep = ss(H.reach * 0.95, H.corner, r), hf = Math.atan2(Q.h[1] - H.hinge[0], Q.h[2] - H.hinge[1]) - H.alpha, pl = Math.min(Math.abs(hf), Math.abs(hf + GAPE)) * r; if (pl < 0.075) return { c: P.lip, l: -0.35 }; return { c: mix(P.mouth, mul(P.mouth, 0.35), deep), l: -0.55 }; }
+  const lip = q > H.corner - 0.06 && Q.in === 0 ? ss(0.050, 0.022, Math.abs(f) * r) : 0; if (lip > 0) { c = mix(c, P.lip, lip); if (lip > 0.45) return { c, l: -0.35 }; l *= 1 - lip; }
+  return { c, l };
+}
+
+/** Kulak: loc kulak birimindeki yer [yan, uç, ön], nz: yüzeyin öne bakışı. */
+export function earCoat(D, P, loc, nl) {
+  const E = D.head.ear, t = clamp(loc[1] / E.len), hang = E.type === 'flop', inn = hang ? 0 : ss(0.05, 0.55, nl), edge = ss(0.75, 1.0, Math.abs(loc[0]) / E.w), F = D.fur, w = noise(loc[0] * 7, loc[1] * 7, 3 + P.seed) - 0.5;
+  let c = P.ear; if (P.breed === 'fox') c = mix(P.main, P.ear, ss(0.10, 0.45, t + w * 0.2)); if (P.breed === 'corgi' || P.breed === 'deer' || P.breed === 'bunny') c = mix(c, P.back, ss(0.8, 1, t)); if (P.breed === 'dalmatian') c = mix(P.main, P.ear, ss(0.5, 0.56, w + 0.5));
+  const fringe = ss(0.35, 0.9, Math.abs(loc[0]) / E.w) * (1 - ss(0.5, 0.95, t)), ic = mix(mul(P.inner, 0.55 + 0.45 * t), ['pig', 'mouse', 'cow'].includes(P.breed) ? P.inner : P.belly, fringe * 0.75);
+  return [...mix(c, ic, inn), lerp(hang ? (F.ear * 1.3 + 0.22 * F.cheek) * ss(-0.05, 0.3, t) + 0.006 : F.ear, inn > 0.6 && D.species === 'mouse' ? 0 : F.ear * (0.5 + 1.3 * fringe), inn) * (1 - 0.35 * edge * (hang ? 0 : 1))];
+}
+export { lin, mix };

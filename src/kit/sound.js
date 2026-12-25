@@ -20,6 +20,7 @@ const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const hashStr = (s) => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
 
+const LONG = 60; // sn: bundan uzun filmin müziği ölçü ölçü yazılır (bkz. compose)
 const SYNTH = 3.2; // sentetik sesin kayıtlı repliklerle aynı yükseklikte duyulması için (ölçülerek)
 
 export function createBand(ctx, { seed = 404, reverb: wet = 0.4 } = {}) {
@@ -62,7 +63,7 @@ export function createBand(ctx, { seed = 404, reverb: wet = 0.4 } = {}) {
   const tone = filt('lowpass', 20000, 0.5);                    // tarzın genel rengi (lofi: koyu); normalde açık
   const eqLow = filt('peaking', 210, 0.55, 0), eqHigh = filt('highshelf', 2600, 0.7, 0); // tarzın dengesi: alt orta ve üst (bkz. STYLES.eq)
   const score = G(1, musicLevel);                              // yalnızca üretilen müzik (salonuyla birlikte): müzik listesinde dosyaya yer açarken kısılır
-  tone.connect(eqLow).connect(eqHigh).connect(glue); glue.connect(G(0.8, score));
+  tone.connect(eqLow).connect(eqHigh).connect(glue); const even = G(1, score); glue.connect(G(0.8, even));     // even: tarzın yükseklik eşitlemesi (bkz. STYLES.db); salonu da kapsar
   const trim = G(1, tone);                                     // tarzlar aynı `level` ile aynı yükseklikte duyulsun (autoScore ayarlar)
   const music = G(1, trim);
   const sc = G(1, music);                                      // kick ile çöken kanal: bas ve pedler
@@ -97,7 +98,7 @@ export function createBand(ctx, { seed = 404, reverb: wet = 0.4 } = {}) {
     for (let k = 0; k < 7; k++) { const i = Math.floor(sr * (0.006 + rng() * 0.055)); d[i] += (rng() < 0.5 ? -1 : 1) * (0.5 - k * 0.05); }
   }
   const hall = (to) => { const cv = ctx.createConvolver(); cv.buffer = ir; cv.connect(filt('highpass', 280, 0.707)).connect(filt('lowpass', 8500, 0.5)).connect(G(wet, to)); return G(1, cv); };
-  const rev = hall(score);             // müziğin salonu: müzikle birlikte kısılır
+  const rev = hall(even);             // müziğin salonu: müzikle birlikte kısılır
   const fxWet = hall(sfxBus);          // efektlerin salonu
   voice.connect(G(0.1, hall(stem('voice', master))));
   // Gecikme (tempo bilinince kurulur: bkz. setTempo): sol noktalı sekizlik, sağ dörtlük, çapraz geri besleme.
@@ -125,7 +126,7 @@ export function createBand(ctx, { seed = 404, reverb: wet = 0.4 } = {}) {
   let fxGain = 1;                      // band.play'in verdiği çarpan: o çağrıda kurulan efektlere uygulanır
   const fx = (p = 0, send = 0) => { const g = G(fxGain), pn = pan(p, fxDry); g.connect(pn); if (send) pn.connect(G(send, fxWet)); return g; };
   // Lofi: klavyenin perdesi bant gibi hafifçe dalgalanır (derinlik sent; autoScore açar).
-  const wow = G(0); { const l = ctx.createOscillator(); l.frequency.value = 0.55; l.connect(wow); l.start(0); const l2 = ctx.createOscillator(); l2.frequency.value = 3.1; l2.connect(G(0.25, wow)); l2.start(0); }
+  let wobbles = 0, wowBuf = null; const wow = G(0); { const l = ctx.createOscillator(); l.frequency.value = 0.55; l.connect(wow); l.start(0); const l2 = ctx.createOscillator(); l2.frequency.value = 3.1; l2.connect(G(0.25, wow)); l2.start(0); }
 
   // Karplus–Strong: gürültüyle doldurulan bir gecikme hattı her turda biraz yumuşar; telli çalgının tınısı böyle doğar.
   // Tampon bir kez hesaplanır (perde × çeşit), çalarken perde düzeltmesi playbackRate ile yapılır.
@@ -232,7 +233,11 @@ export function createBand(ctx, { seed = 404, reverb: wet = 0.4 } = {}) {
       g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.17 * vel, t + 0.004); g.gain.setTargetAtTime(0.17 * vel * 0.25, t + 0.004, tau); g.gain.setTargetAtTime(0, end, 0.07);
       const c = osc('sine', f, t, len), mod = osc('sine', f, t, len), mi = G(0);
       mi.gain.setValueAtTime(f * (1 + 2.6 * vel), t); mi.gain.setTargetAtTime(f * 0.45, t, 0.3);
-      mod.connect(mi).connect(c.frequency); wow.connect(c.detune); wow.connect(mod.detune);
+      mod.connect(mi).connect(c.frequency); 
+      if (!band.late) { wow.connect(c.detune); wow.connect(mod.detune); } else if (wobbles) { // ölçü ölçü yazılan müzikte ortak osilatör sökülüp takılamaz (evresi kayar): aynı dalga her notaya bir tampondan verilir
+        if (!wowBuf) { const R = 3000, W = 2 * Math.PI, d = (wowBuf = ctx.createBuffer(1, Math.ceil((ctx.length / sr) * R) + R, R)).getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.sin((W * 0.55 * i) / R) + 0.25 * Math.sin((W * 3.1 * i) / R); }
+        const w = ctx.createBufferSource(), wg = G(wobbles); w.buffer = wowBuf; w.connect(wg); w.start(t, t, len); wg.connect(c.detune); wg.connect(mod.detune);
+      }
       c.connect(g);
       const tg = G(0, g); env(tg, t, 0.001, 0.45 * vel, 0.09); const tc = osc('sine', f * 2, t, 0.1), tm = osc('sine', Math.min(f * 14, TOP), t, 0.1); tm.connect(G(f * 1.5, tc.frequency)); tc.connect(tg);
     },
@@ -437,17 +442,19 @@ export function createBand(ctx, { seed = 404, reverb: wet = 0.4 } = {}) {
      * Verilen aralıklarda (sn) müziği kısar: diyalog öne çıksın. to: müziğin replik altında kaldığı düzey (1 = dokunma).
      * Birbirine 0,9 sn'den yakın replikler tek aralık sayılır (müzik replik aralarında inip çıkmaz). Müzik `to`
      * düzeyine iner; konuşma bandı (1–3 kHz) bunun üstüne yarısı kadar daha çekilir. Otomatik müzik de bu aralıklarda ezgiyi susturur.
+     * Aralığın üçüncü öğesi konuşanın sesidir ({ pitch, formant }, bkz. speech): kalın sesin sözü taşıyan üst sesleri zayıftır ve daha
+     * alçakta durur; o konuşurken müzik biraz daha iner, çukur derinleşir ve o banda kayar. Sesi bilinmeyen (kayıtlı) replik ortadadır.
      */
     duckMusic(ranges, to = 0.5) {
       const merged = [];
-      for (const [a, b] of [...ranges].sort((x, y) => x[0] - y[0])) { const last = merged[merged.length - 1]; if (last && a - last[1] < 0.9) last[1] = Math.max(last[1], b); else merged.push([a, b]); }
+      for (const [a, b, v] of [...ranges].sort((x, y) => x[0] - y[0])) { const last = merged[merged.length - 1], deep = v?.pitch ? clamp((330 - v.pitch) / 200, 0, 1) : 0.3; if (last && a - last[1] < 0.9) { last[1] = Math.max(last[1], b); last[2] = Math.max(last[2], deep); } else merged.push([a, b, deep]); }
       band.speech.push(...merged);
       if (to >= 1) return;
-      const depth = 20 * Math.log10(Math.max(0.02, to)), wide = to;
-      for (const [a, b] of merged) {
+      const depth = 20 * Math.log10(Math.max(0.02, to));
+      for (const [a, b, deep] of merged) {
         const t0 = Math.max(0, a - 0.3);
-        musicLevel.gain.setTargetAtTime(wide, t0, 0.09); musicLevel.gain.setTargetAtTime(1, b + 0.05, 0.22);
-        speechDip.gain.setTargetAtTime(depth * 0.5, t0, 0.09); speechDip.gain.setTargetAtTime(0, b + 0.05, 0.22);
+        musicLevel.gain.setTargetAtTime(to * (1 - 0.3 * deep), t0, 0.09); musicLevel.gain.setTargetAtTime(1, b + 0.05, 0.22);
+        speechDip.frequency.setTargetAtTime(1700 - 700 * deep, t0, 0.03); speechDip.gain.setTargetAtTime(depth * (0.5 + 0.6 * deep), t0, 0.09); speechDip.gain.setTargetAtTime(0, b + 0.05, 0.22);
       }
     },
     /** Efektleri verilen aralıklarda (replikler) kısar: aynı adımdaki havlama ya da adım sesi sözü örtmesin. Çarpma (impact) kısılmaz. */
@@ -455,7 +462,7 @@ export function createBand(ctx, { seed = 404, reverb: wet = 0.4 } = {}) {
     /** Bekleyen müziği yazar. renderAudio, audio() döndükten sonra çağırır; elle kurulan bağlamlarda autoScore hemen yazar. */
     flush() { return band.pending.splice(0).map((o) => compose(band, o)); },
     /** Müziğin rengi: üst sınır (Hz) ve bant dalgalanması (sent). autoScore lofi için kullanır. */
-    color(t, lp = 20000, wobble = 0, gain = 1, [low = 0, high = 0] = []) { const t0 = Math.max(0, t - 0.05); eqLow.gain.setTargetAtTime(low, t0, 0.05); eqHigh.gain.setTargetAtTime(high, t0, 0.05); tone.frequency.setTargetAtTime(lp, t0, 0.08); wow.gain.setTargetAtTime(wobble, t0, 0.2); if (t0 === 0) trim.gain.setValueAtTime(gain, 0); else trim.gain.setTargetAtTime(gain, t0, 0.05); },
+    color(t, lp = 20000, wobble = 0, gain = 1, [low = 0, high = 0] = [], db = 0) { wobbles = wobble; const lv = Math.pow(10, db / 20); const t0 = Math.max(0, t - 0.05); eqLow.gain.setTargetAtTime(low, t0, 0.05); eqHigh.gain.setTargetAtTime(high, t0, 0.05); tone.frequency.setTargetAtTime(lp, t0, 0.08); wow.gain.setTargetAtTime(wobble, t0, 0.2); if (t0 === 0) even.gain.setValueAtTime(lv, 0); else even.gain.setTargetAtTime(lv, t0, 0.05); if (t0 === 0) trim.gain.setValueAtTime(gain, 0); else trim.gain.setTargetAtTime(gain, t0, 0.05); },
     /** Plak cızırtısı: seyrek çıtırtılar ve hafif bir hışırtı. */
     vinyl(t0, t1, level = 0.05) {
       const buf = ctx.createBuffer(2, sr * 4, sr), r = mulberry32(seed + 99);
@@ -524,6 +531,7 @@ const inRange = (pc, lo) => lo + ((((pc - lo) % 12) + 12) % 12); // perde sını
 // ───────────────────────── Tarzlar ─────────────────────────
 // A ve B: dört ölçülük akor yürüyüşleri (ölçüde iki akor: 'Dm7 G7'); cad: son ölçünün akoru; end: kapanış akoru.
 // rh: ezginin ritim kalıpları ([16'lık konum, uzunluk]); swing: 0,5 düz, 0,6 belirgin sallantı (su: sallanan birim, 16'lık ya da 8'lik).
+// db: ölçülen yükseklik farkı (30 sn, 112 vuruş; hepsi -22,4 LUFS çevresinde: scripts/audio-report.mjs --styles).
 // trim: tarzlar aynı `level` ile aynı yükseklikte duyulsun diye ölçülerek bulunmuş düzeltme.
 const RH = {
   bounce: [[[0, 2], [2, 2], [4, 4], [8, 2], [10, 2], [12, 4]], [[0, 3], [3, 3], [6, 2], [8, 4], [12, 2], [14, 2]], [[0, 4], [4, 2], [6, 2], [8, 4], [12, 4]], [[2, 2], [4, 2], [6, 2], [8, 4], [14, 2]]],
@@ -533,15 +541,15 @@ const RH = {
   lazy: [[[2, 4], [6, 2], [8, 6]], [[0, 3], [3, 5], [10, 6]], [[4, 2], [6, 2], [8, 8]], [[0, 6], [8, 3], [11, 5]]],
 };
 const STYLES = {
-  playful: { key: 0, mode: 'major', A: ['C', 'Am7', 'Dm7', 'G7'], B: ['F', 'C/E', 'Dm7', 'G7sus4 G7'], cad: 'G7', end: 'C6', rh: 'bounce', swing: 0.55, su: 2, pump: 0.15, center: 74, trim: 1.2 },
-  gentle: { key: 0, mode: 'major', A: ['Fmaj7', 'Cadd9/E', 'G6', 'Am7'], B: ['Dm7', 'Am7', 'Fmaj7', 'Gsus4 G'], cad: 'Gsus4', end: 'Cadd9', rh: 'sparse', swing: 0.5, su: 2, pump: 0, center: 79, trim: 1.0, eq: [-4, 7] },
-  upbeat: { key: 0, mode: 'major', A: ['C', 'G', 'Am7', 'F'], B: ['Am7', 'F', 'C/E', 'G'], cad: 'G', end: 'C', rh: 'drive', swing: 0.5, su: 1, pump: 0.55, center: 74, trim: 0.82, eq: [-1.5, 0] },
-  sad: { key: 9, mode: 'minor', A: ['Am', 'Fmaj7', 'Dm7', 'E7'], B: ['Dm7', 'G', 'Cmaj7', 'E7'], cad: 'E7', end: 'Amadd9', rh: 'long', swing: 0.5, su: 2, pump: 0, center: 69, trim: 1.0, eq: [-4, 8] },
-  tense: { key: 2, mode: 'minor', A: ['Dm', 'Eb/D', 'Dm', 'C#dim/D'], B: ['Bb', 'Gm', 'Em7b5', 'A7'], cad: 'A7', end: 'Dm', rh: 'sparse', swing: 0.5, su: 2, pump: 0.2, center: 74, trim: 1.17 },
-  cinematic: { key: 2, mode: 'minor', A: ['Dm', 'Bb', 'F', 'C'], B: ['Gm', 'Bb', 'Dm/A', 'Asus4 A'], cad: 'A', end: 'Dm', rh: 'long', swing: 0.5, su: 2, pump: 0.2, center: 69, trim: 1.08 },
-  lofi: { key: 0, mode: 'major', A: ['Dm9', 'G7', 'Cmaj7', 'Am7'], B: ['Fmaj7', 'Em7', 'Dm9', 'G7sus4'], cad: 'G7', end: 'Cmaj9', rh: 'lazy', swing: 0.6, su: 1, pump: 0.3, center: 74, trim: 1.03, lp: 6500, wobble: 9, eq: [-2, 3] },
-  corporate: { key: 0, mode: 'major', A: ['C', 'G/B', 'Am7', 'Fadd9'], B: ['F', 'Am7', 'Dm7', 'Gsus4 G'], cad: 'Gsus4 G', end: 'Cadd9', rh: 'bounce', swing: 0.5, su: 1, pump: 0.3, center: 76, trim: 0.84, eq: [-1.5, 1.5] },
-  electronic: { key: 9, mode: 'minor', A: ['Am', 'F', 'C', 'G'], B: ['F', 'G', 'Am', 'Em7'], cad: 'G', end: 'Am', rh: 'drive', swing: 0.5, su: 1, pump: 0.7, center: 72, trim: 0.92, eq: [-2.5, 0] },
+  playful: { key: 0, mode: 'major', A: ['C', 'Am7', 'Dm7', 'G7'], B: ['F', 'C/E', 'Dm7', 'G7sus4 G7'], cad: 'G7', end: 'C6', rh: 'bounce', swing: 0.55, su: 2, pump: 0.15, center: 74, trim: 1.2, db: 0.8 },
+  gentle: { key: 0, mode: 'major', A: ['Fmaj7', 'Cadd9/E', 'G6', 'Am7'], B: ['Dm7', 'Am7', 'Fmaj7', 'Gsus4 G'], cad: 'Gsus4', end: 'Cadd9', rh: 'sparse', swing: 0.5, su: 2, pump: 0, center: 79, trim: 1.0, db: 2.6, eq: [-4, 7] },
+  upbeat: { key: 0, mode: 'major', A: ['C', 'G', 'Am7', 'F'], B: ['Am7', 'F', 'C/E', 'G'], cad: 'G', end: 'C', rh: 'drive', swing: 0.5, su: 1, pump: 0.55, center: 74, trim: 0.82, db: -1.9, eq: [-1.5, 0] },
+  sad: { key: 9, mode: 'minor', A: ['Am', 'Fmaj7', 'Dm7', 'E7'], B: ['Dm7', 'G', 'Cmaj7', 'E7'], cad: 'E7', end: 'Amadd9', rh: 'long', swing: 0.5, su: 2, pump: 0, center: 69, trim: 1.0, db: 1.9, eq: [-4, 8] },
+  tense: { key: 2, mode: 'minor', A: ['Dm', 'Eb/D', 'Dm', 'C#dim/D'], B: ['Bb', 'Gm', 'Em7b5', 'A7'], cad: 'A7', end: 'Dm', rh: 'sparse', swing: 0.5, su: 2, pump: 0.2, center: 74, trim: 1.17, db: 0.1 },
+  cinematic: { key: 2, mode: 'minor', A: ['Dm', 'Bb', 'F', 'C'], B: ['Gm', 'Bb', 'Dm/A', 'Asus4 A'], cad: 'A', end: 'Dm', rh: 'long', swing: 0.5, su: 2, pump: 0.2, center: 69, trim: 1.08, db: -0.8 },
+  lofi: { key: 0, mode: 'major', A: ['Dm9', 'G7', 'Cmaj7', 'Am7'], B: ['Fmaj7', 'Em7', 'Dm9', 'G7sus4'], cad: 'G7', end: 'Cmaj9', rh: 'lazy', swing: 0.6, su: 1, pump: 0.3, center: 74, trim: 1.03, db: 0.8, lp: 6500, wobble: 9, eq: [-2, 3] },
+  corporate: { key: 0, mode: 'major', A: ['C', 'G/B', 'Am7', 'Fadd9'], B: ['F', 'Am7', 'Dm7', 'Gsus4 G'], cad: 'Gsus4 G', end: 'Cadd9', rh: 'bounce', swing: 0.5, su: 1, pump: 0.3, center: 76, trim: 0.84, db: -0.7, eq: [-1.5, 1.5] },
+  electronic: { key: 9, mode: 'minor', A: ['Am', 'F', 'C', 'G'], B: ['F', 'G', 'Am', 'Em7'], cad: 'G', end: 'Am', rh: 'drive', swing: 0.5, su: 1, pump: 0.7, center: 72, trim: 0.92, db: -1, eq: [-2.5, 0] },
 };
 /** Otomatik müziğin tarzları. */
 export const MUSIC_STYLES = Object.keys(STYLES);
@@ -616,11 +624,15 @@ function compose(band, { style = 'playful', bpm = 112, duration, sections = null
     electronic: (tt, m, d, v) => band.lead(tt, m, d, v),
     upbeat: (tt, m, d, v, B) => { band.lead(tt, m, d, v * 0.8); if (B) band.bell(tt, m + 12, v * 0.4); },
   };
-  for (const p of P) {
-    if (!p) { plan.chords.push(null); continue; }
+  // Uzun filmde ölçüler, çalınmalarından az önce yazılır (renderAudio → ctx.vithreeLate): yoksa binlerce nota, film boyunca, susarken
+  // bile işlenir ve süre filmin uzunluğunun karesiyle artar. Yazılış sırası aynıdır, müzik değişmez.
+  const late = band.ctx.vithreeLate && duration > LONG ? band.ctx.vithreeLate : null;
+  band.late = !!late;
+  const write = (p) => {
+    if (!p) { plan.chords.push(null); return; }
     const { k, S, st } = p, t = k * bar, e = p.sec === 'intro' ? 0.35 : p.sec === 'B' ? 1 : p.block === 0 ? 0.7 : 0.9;
     band.pump = S.pump;
-    if (p.first) { band.color(t, S.lp ?? 20000, S.wobble ?? 0, S.trim, S.eq); if (st === 'lofi') vinylFrom = t; }
+    if (p.first) { band.color(t, S.lp ?? 20000, S.wobble ?? 0, S.trim, S.eq, S.db); if (st === 'lofi' && !late) vinylFrom = t; }
     const sw = (pos) => { const u = S.su, pair = Math.floor(pos / (2 * u)), w = pos - pair * 2 * u; return pair * 2 * u + (w < u ? w * 2 * S.swing : 2 * u * S.swing + (w - u) * 2 * (1 - S.swing)); };
     const at = (pos, j = 1) => Math.max(0, t + sw(pos) * s16 + (j ? jit(j) : 0));
     // Akorlar: ölçüde bir ya da iki tane. segs: [{ ch, vo, sc, from, to (16'lık) }]
@@ -765,11 +777,18 @@ function compose(band, { style = 'playful', bpm = 112, duration, sections = null
     // Ölçü içindeki kesmeler: zilli bir vurgu (davulsuz tarzlarda çan ya da büyük davul).
     for (const a of p.accents) { if (st === 'gentle' || st === 'sad') band.bell(a, vo[vo.length - 1] + 12, 0.45); else if (st === 'tense' || st === 'cinematic') band.boom(a, 0.5); else if (e > 0.5) { band.crash(a, 0.35); band.kick(a, 0.8, st === 'upbeat' || st === 'electronic' ? 'punch' : 'soft'); } }
     if (vinylFrom != null && (p.turn || p.last)) { band.vinyl(vinylFrom, p.last ? duration - 0.1 : t + bar, 0.035); vinylFrom = null; }
-  }
+  };
+  P.forEach((p, k) => {
+    if (!late) { write(p); return; }
+    const t = k * bar - bar - 0.5, vinyl = p?.first && p.st === 'lofi';
+    let z = k; while (vinyl && P[z] && !P[z].turn && !P[z].last) z++;
+    const crackle = () => vinyl && band.vinyl(k * bar, P[z]?.last ? duration - 0.1 : (z + 1) * bar, 0.035);
+    if (k < 2) { write(p); crackle(); } else { late(t, () => write(p), true); late(t, crackle); }
+  });
 
   // ── Kapanış: son ölçüdeki kadansın çözüldüğü akor, çalgılar susarken çınlar ──
   const closing = styleAt(bars);
-  if (closing) {
+  const finale = () => {
     const S = STYLES[closing], ch = parseChord(S.end), vo = voicing(ch, prevVo), hold = Math.max(0.8, duration - end - 0.6), root = inRange(ch.bass, 36);
     band.pump = 0; plan.chords.push(S.end);
     if (lastNote != null && sing[closing]) { // ezgi de çözülür: son notaya en yakın kök ya da üçlü
@@ -785,6 +804,7 @@ function compose(band, { style = 'playful', bpm = 112, duration, sections = null
     else if (closing === 'lofi' || closing === 'sad' || closing === 'corporate') { vo.forEach((m, i) => band.keys(end + i * 0.035, m, hold, 0.5)); if (closing === 'corporate') { band.kick(end, 0.7, 'soft'); band.crash(end, 0.4); } }
     else if (closing === 'playful') { band.pizz(end, root + 12, 1); vo.forEach((m, i) => band.marimba(end + i * 0.05, m + 12, 0.7)); }
     if (closing === 'gentle' || closing === 'playful' || closing === 'corporate') vo.forEach((m, i) => band.bell(end + 0.1 + i * 0.12, m + 12, 0.55));
-  }
+  };
+  if (closing) { if (late) late(end - bar - 0.4, finale); else finale(); }
   return plan;
 }

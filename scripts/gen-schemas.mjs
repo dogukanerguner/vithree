@@ -35,6 +35,7 @@ const PERSON = {
   dress: ['short', 'knee', 'long'], shoes: ['sneakers', 'boots', 'shoes', 'slippers'], fabric: ['cotton', 'knit', 'denim', 'wool', 'puffer', 'leather', 'fleece'],
   nose: ['normal', 'small', 'big', 'long'], lips: ['normal', 'thin', 'full'], brows: ['normal', 'thin', 'thick', 'none'],
 };
+const BREEDS = ['retriever', 'shepherd', 'beagle', 'husky', 'corgi', 'dalmatian', 'tabby', 'ginger', 'tuxedo', 'siamese', 'calico', 'black', 'persian'];
 const SPECIES = ['fox', 'bunny', 'pig', 'sheep', 'bear', 'cow', 'mouse', 'deer'];
 const MODELS = ['robot', 'fox'];
 const TYPEFACES = ['inter', 'bebas', 'anton', 'archivo', 'dm-serif', 'abril', 'righteous', 'fredoka', 'baloo', 'grotesk', 'syne', 'unbounded', 'bungee', 'pacifico', 'lilita', 'rubik', 'oswald', 'caveat', 'pixel', 'slab', 'playfair', 'fraunces', 'cinzel', 'cormorant', 'zen'];
@@ -60,7 +61,7 @@ const STAGE_RIGS = ['softbox', 'strips', 'bright'];
 const STAGE_FLOORS = ['gloss', 'wet', 'seamless'];
 const STAGE_GRADES = ['neutral', 'warm', 'cool', 'rich', 'mono'];
 const CAP_METALS = ['gold', 'silver', 'rose', 'copper', 'steel', 'black'];
-const SHAPE_FAMILY = ['mixed', 'balls', 'rings', 'gems', 'soft', 'blocks', 'sharp', 'loops', 'toys'];
+const SHAPE_FAMILY = ['mixed', 'balls', 'rings', 'gems', 'soft', 'blocks', 'sharp', 'loops', 'toys', 'gradient', 'glass', 'lines', 'paper'];
 const SHAPE_FINISH = ['glossy', 'matte', 'metal', 'candy'];
 
 const typefaceText = `One of ${TYPEFACES.join(', ')}; or any other word or number as a seed that picks one.`;
@@ -362,6 +363,9 @@ const member = {
       properties: { gap: num('Distance between the eyes (1 = default).'), size: num('Eye size (1 = default).'), shape: { enum: ['oval', 'round', 'tall', 'dot'] }, cheeks: bool(), lashes: bool(), freckles: bool(), brows: bool(), square: bool('Robots: square eyes.'), cheekColor: color() },
     },
     species: { enum: SPECIES, description: 'kind: animal — which animal. Without it the seed picks one.' },
+    style: { enum: ['toon', 'real'], description: 'kind: dog, cat, animal — how it is drawn. "real": sculpted, with fur, like an animated feature; "toon": the cartoon kind. Default: "real" when the film has a person and a realistic world (forest, lake), else "toon".' },
+    breed: { enum: BREEDS, description: 'kind: dog or cat, style real — dog: retriever, shepherd, beagle, husky, corgi, dalmatian; cat: tabby, ginger, tuxedo, siamese, calico, black, persian. Without it the seed picks one.' },
+    antlers: bool('kind: animal, species deer, style real — a stag with antlers.'),
     snout: { enum: ['none', 'short', 'long', 'wide', 'pig'], description: 'kind: dog, cat, animal — the muzzle; its jaw opens when the character speaks.' },
     markings: { enum: ['none', 'socks', 'patch', 'mask', 'spots', 'wool'], description: 'kind: dog, cat, animal — coat markings (markColor).' },
     bellyColor: color('kind: dog, cat, animal — muzzle, chest, belly and tail tip.'),
@@ -464,7 +468,7 @@ const set = {
         inner: num('forest only: the radius planted with full-detail trees.'),
         segments: { type: 'integer', minimum: 8, description: 'forest only: ground mesh resolution.' },
         motes: num('forest only: floating dust in the light, 0 turns it off.'),
-        shadow: { type: 'object', description: 'forest only: shadow map options, e.g. { "size": 1024 }.' },
+        shadow: { type: 'object', description: 'forest only: shadow map options, e.g. { "size": 1024 }. "thin" (0…1) lets sunlight through the crowns in patches.' },
         wind: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2, description: 'forest only: [direction in degrees, strength].' },
         rays: { type: 'object', description: 'forest only: light shafts, e.g. { "gain": 2 }.' },
         clearings: { type: 'array', items: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 5 }, description: 'forest only: extra ellipses without trees, [x, z, rx, rz, degrees] in script coordinates. The acting area is always cleared.' },
@@ -484,7 +488,7 @@ const set = {
         hills: { type: ['string', 'null'], description: 'Advanced: colour of the far hills; null removes them.' },
         moon: bool('Advanced: a moon in the sky.'),
         fireflies: { type: 'integer', minimum: 0, description: 'Advanced: number of fireflies.' },
-        fog: { description: 'Advanced: [colour, near, far]. forest: { mist, haze, falloff, tint, … }.', anyOf: [{ type: 'array', minItems: 3, maxItems: 3 }, { type: 'object' }] },
+        fog: { description: 'Advanced: [colour, near, far]. forest: { mist, haze, falloff, tint, tintSun, … }.', anyOf: [{ type: 'array', minItems: 3, maxItems: 3 }, { type: 'object' }] },
         hemi: { type: 'array', minItems: 3, maxItems: 3, description: 'Advanced: ambient light, [sky colour, ground colour, intensity].' },
         sun: { type: 'array', minItems: 2, maxItems: 3, description: 'Advanced: key light, [colour, intensity, [x, y, z]]. forest: [elevation, azimuth] in degrees; azimuth 180 is behind the actors.' },
         rim: { type: 'array', minItems: 2, maxItems: 2, description: 'Advanced: back light, [colour, intensity].' },
@@ -844,8 +848,8 @@ const promo = {
       },
       additionalProperties: false,
     },
-    shapeStyle: { type: 'object', description: 'The floating shapes behind the product.', properties: { family: { enum: SHAPE_FAMILY }, finish: { enum: SHAPE_FINISH } }, additionalProperties: false },
-    shapes: { oneOf: [{ type: 'boolean' }, { type: 'integer', minimum: 0 }], description: 'Floating decorations: false removes them, a number sets how many.' },
+    shapeStyle: { type: ['object', 'string'], description: 'What moves behind the product. `gradient` (soft blobs of the brand colours), `glass` (frosted slabs), `lines` (thin rings) and `paper` (cut-paper layers) are drawn into the background; the other families are solid shapes that float, and only they take a `finish`. A name alone is the family. Default: chosen by the template.', properties: { family: { enum: SHAPE_FAMILY }, finish: { enum: SHAPE_FINISH } }, additionalProperties: false },
+    shapes: { oneOf: [{ type: 'boolean' }, { type: 'integer', minimum: 0 }], description: 'Decorations behind the product: false removes them, a number asks for that many floating solids.' },
     product: {
       type: 'object',
       description: 'The 3D product in the middle of the ad. Without it the ad is text only (feature-tour brings a phone of its own).',

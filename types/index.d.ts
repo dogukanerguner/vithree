@@ -614,6 +614,12 @@ export interface SpeechOptions {
  */
 export function speech(text: string, options?: SpeechOptions): SpokenLine;
 
+/**
+ * Synthesizes the lines ahead in small offline contexts, one buffer per line; `render()` then plays the buffer. Keeps long films fast.
+ * The films' own `script` lines are baked for you. `silent` marks the lines as ready without a sound (for stems without the voice).
+ */
+export function bakeSpeech(ctx: BaseAudioContext, lines: readonly SpokenLine[], options?: { silent?: boolean }): Promise<void>;
+
 export interface RecordedOptions {
   at?: number;
   /** Length of the recording in seconds. */

@@ -139,7 +139,8 @@ strands and woven cloth. Stylised like a modern animated feature, not photoreal.
 - `age`: `child`, `teen`, `adult`, `elder`. `sex`: `female`, `male`. `build`: `slim`, `average`, `sturdy`, `heavy`.
   `height` in scene units (an adult is about 2.2, a child 1.5). `skin` is any colour.
 - `hair`: a style, or `{ style, color, length, bangs, side, tips, tie }`. Styles: `bald`, `buzz`, `short`, `crop`, `spiky`, `bob`, `long`,
-  `wavy`, `ponytail`, `bun`, `braids`, `braid`, `curly`, `afro`. Long hair, tails and braids swing with the movement.
+  `wavy`, `ponytail`, `bun`, `braids`, `braid`, `curly`, `afro`. Long hair, tails and braids swing with the movement. An
+  elder man has a receding, thinner hairline; `bald` leaves him short hair at the sides and the back.
 - `face`: `eyes` (colour), `nose` (`normal`, `small`, `big`, `long`), `lips` (`normal`, `thin`, `full` or a colour), `brows` (`normal`, `thin`,
   `thick`, `none`), `browColor`, `freckles`, `beard` (stubble), `wrinkles`, `lashes`, `makeup`; the last five go from 0 to 1.
 - Clothes: `top` (`tshirt`, `shirt`, `sweater`, `turtleneck`, `hoodie`), `bottom` (`trousers`, `jeans`, `shorts`, `leggings`, `skirt`), or a `dress`
@@ -167,16 +168,18 @@ and a missing slice.
 ### Sizes next to a person
 
 Cartoon kinds are all about 2 units tall, which suits a cartoon but not a scene with a human in it. As soon as the cast has a
-`person`, animals and food without a `scale` get a natural one (an adult is about 2.2 units):
+`person`, animals and props without a `scale` get a natural one (an adult is about 2.2 units):
 
 | | `scale` | | `scale` | | `scale` |
 | --- | --- | --- | --- | --- | --- |
-| `mouse` | 0.22 | `dog` | 0.62 | `apple` | 0.45 |
-| `bunny` | 0.38 | `pig` | 0.72 | `cup` | 0.5 |
-| `cat` | 0.42 | `sheep` | 0.8 | `carrot`, `bone` | 0.55 |
-| `fox` | 0.5 | `bear` | 1.2 | `fish`, `cake` | 0.6 |
-| | | `deer` | 1.22 | | |
-| | | `cow` | 1.3 | | |
+| `mouse` | 0.22 | `dog` | 0.62 | `apple` | 0.28 |
+| `bunny` | 0.38 | `pig` | 0.72 | `carrot`, `cup` | 0.36, 0.38 |
+| `cat` | 0.42 | `sheep` | 0.8 | `bone`, `cake` | 0.4, 0.42 |
+| `fox` | 0.5 | `bear` | 1.2 | `ball`, `fish` | 0.44, 0.5 |
+| | | `deer` | 1.22 | `gift` | 0.52 |
+| | | `cow` | 1.3 | `balloon` | 0.6 |
+
+An `umbrella` and a `sign` keep their size. A person holds an apple, a carrot, a bone, a fish or a cup in the right hand, and a ball, a gift or a cake in both.
 
 `"scale": 1` keeps the cartoon size, and any other number is yours. Small animals need closer shots: `two` and `medium` frame them for you.
 
@@ -204,7 +207,8 @@ Cartoon kinds are all about 2 units tall, which suits a cartoon but not a scene 
   and is made small enough for the smallest animal that carries it. A prop keeps that one size for the whole film: in the mouth, in a hand
   and on the ground. It follows the head through nods, sitting and rearing up. A `scale` on the prop sets the size yourself. `give` and `throw` are a toss of the head.
 - The tail rests the way the species carries it: a cow's hangs, a mouse's trails behind, a dog's and a cat's stand up.
-- In the realistic worlds (`forest`, `lake`) they are lit like the place, with a short coat of fur and no outline.
+- In the realistic worlds (`forest`, `lake`) they are lit like the place, with a short coat of fur and no outline. With a `person` in
+  the cast they are [drawn in full detail](#animals-beside-a-person).
 - Each species has its own sound and its own speaking voice: see [Animal sounds](#animal-sounds).
 - Standing still and facing the camera, the body turns three-quarter so it does not hide behind the head.
 - Parts, all optional: `ears` (`floppy`, `cat`, `bunny`, `bear`, `round`, `horns`, `none`), `tail` (`long`, `fluffy`, `ball`,
@@ -213,6 +217,29 @@ Cartoon kinds are all about 2 units tall, which suits a cartoon but not a scene 
 - Colours: `color` (coat), `accent` (collar, scarf), `headColor`, `limbColor`, `bellyColor` (muzzle, chest, tail tip),
   `markColor`, `earColor`, `pawColor`, `snoutColor`, `tailColor`.
 - A `design` dresses people, not animals: they keep their own coat unless you give them a `color` or a `pattern`.
+
+#### Animals beside a person
+
+Next to a `person` in a realistic world, the same `dog`, `cat` and `animal` are drawn to match: a sculpted body with fur, eyes with
+lids, a mouth with teeth and a tongue, and feet that stay where they step. You write nothing for it, and every action works the same.
+
+<p align="center"><img src="https://raw.githubusercontent.com/dogukanerguner/vithree/main/docs/media/animals-real.jpg" width="100%" alt="A teenager in a forest at dusk with a bear, a deer, a cow, a pig, a fox, a dog, a sheep, a cat, a bunny and a mouse, all with fur" /></p>
+
+- The rule: the cast has a `person`, any scene plays in `forest` or `lake`, and the film has no painted `look`. It holds for the
+  whole film, so an animal does not change between scenes. Everywhere else they are cartoons.
+- `"style": "real"` or `"style": "toon"` on an animal decides it yourself, in any set.
+- `breed`: for a `dog` `retriever`, `shepherd`, `beagle`, `husky`, `corgi`, `dalmatian`; for a `cat` `tabby`, `ginger`, `tuxedo`, `siamese`,
+  `calico`, `black`, `persian`. Without it the `seed` picks one, and without a seed it is the first of the list.
+- `"antlers": true` gives a `deer` antlers.
+- `color`, `hat`, `accessories`, `scale` and `seed` work as above. The cartoon parts (`ears`, `tail`, `snout`, `markings`) and `pattern` are
+  ignored: the species and the breed decide them.
+
+```json
+"rust": { "kind": "animal", "species": "fox" },
+"bo":   { "kind": "dog", "breed": "beagle", "accessories": ["collar"] }
+```
+
+Example: `films/apple-thief.json`, a girl, a fox, a bunny and a deer.
 
 ## Script
 
@@ -457,7 +484,7 @@ set: { preset: 'night', seed: 4, props: [{ type: 'tree', at: [3, -2], scale: 1.4
 
 - `seed` picks the place, `time` the light: `dawn`, `day`, `dusk`, `night` (the lake has no `night`).
 - `time` and faces: `dusk` is the most flattering (warm, low sun) and the safest choice for a story with people. `dawn` is soft and misty: good for
-  quiet scenes. `day` is the clearest at the lake; in the forest it is deep green shade behind lit faces. `night` is moonlit; keep the shots close. Every shot is exposed for
+  quiet scenes. `day` is the clearest at the lake; in the forest it is a bright, hazy glade with patches of sun on the ground. `night` is moonlit; keep the shots close. Every shot is exposed for
   the faces in it, with a soft light on their shaded side; `fill: ["#ffe8d0", 0.6]` sets that light yourself.
 - The built-in characters, animals and props take the light of the place and lose the cartoon outline. `"outline": true` on the set
   brings the outline and the flat shading back.

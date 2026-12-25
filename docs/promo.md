@@ -453,9 +453,22 @@ larger: count on a third less.
 ```
 
 `"logo": "my-logo.svg"` (a file in `films/assets/`) sits in the top-left corner after the opening scene.
-`bg` is one colour or a top-to-bottom gradient, `accent` colours kickers and the button, `shapes` the floating decorations
-(`"shapes": false` on the promo removes them, a number sets how many, and `seed` places them differently). An ad that shows
-a device (`browser`, `laptop`, a phone in `app-promo` or a `demo` scene) has none unless you write `"shapes": true` or a number.
+`bg` is one colour or a top-to-bottom gradient, `accent` colours kickers and the button, `shapes` the decorations behind the
+product (`"shapes": false` on the promo removes them, and `seed` places them differently). An ad that shows a device (`browser`,
+`laptop`, a phone in `app-promo` or a `demo` scene) has none unless you write `"shapes": true` or a `"shapeStyle"`.
+
+`"shapeStyle"` chooses the decoration:
+
+| `shapeStyle` | What you see | Default in |
+| --- | --- | --- |
+| `"gradient"` | wide, slow blobs of the brand colours with fine grain | `reel`, `countdown`, `feature-tour`, and ads with their own `scenes` |
+| `"glass"` | frosted slabs that bend and blur the colours behind them | `product-launch`, `testimonial`, `price-drop` |
+| `"lines"` | thin rings, a travelling arc, small crosses | `event`, `logo-sting`, `carousel`, `comparison` |
+| `"paper"` | layers of cut paper with soft shadows in two corners | `sale`, `unboxing`, `before-after` |
+| `"mixed"`, `"balls"`, `"rings"`, `"gems"`, `"soft"`, `"blocks"`, `"sharp"`, `"loops"`, `"toys"` | solid shapes that float (`mixed` was the look up to v0.25) | – |
+
+The first four pull `colors.shapes` towards the background, so text on top of them stays readable. The solids take a finish,
+`{ "family": "soft", "finish": "matte" }`, and `"shapes": 8` asks for that many of them.
 `handle` (or `url`) is written under the button of every `cta` that has no `handle` of its own.
 
 ### Brand kits
@@ -597,7 +610,7 @@ file does; your own template may read any top-level field it likes.
 ## Designs and typefaces
 
 `"design": "<any word or number>"` gives an ad its own palette, background pattern, typeface and floating-shape
-style, so two ads from the same template do not look alike. `brand.typeface` and `shapeStyle: { family, finish }`
+style, so two ads from the same template do not look alike. `brand.typeface` and `shapeStyle`
 set those parts by hand. → [Designs](patterns.md#in-ads)
 
 An unknown `format`, `music` style, shape `family` or `finish`, or `brand.pattern` name is an error that lists the

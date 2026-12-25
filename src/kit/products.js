@@ -381,7 +381,7 @@ const V2 = (pts) => pts.map(([x, y]) => new THREE.Vector2(x, y));
 const mix1 = (a, b, t) => a + (b - a) * t;
 const hexMix = (a, b, t) => `#${new THREE.Color(a).lerp(new THREE.Color(b), t).getHexString()}`;
 /** Kabın camı: aydınlık düzende (bright) kenarı koyu çizilir, yoksa beyaz fonda erir. */
-const glassOf = (bright, o) => glassMaterial({ ...o, ...(bright ? { edge: 0.82 } : {}) });
+const glassOf = (bright, o) => glassMaterial({ foot: true, ...o, ...(bright ? { edge: 0.82 } : {}) });
 /** Beyaz seramik ve plastik ışığın hepsini geri vermez: açık renkler, sahnede kâğıt gibi yanmasın diye biraz kısılır (koyular aynı kalır). */
 const matte = (hex) => { const c = new THREE.Color(hex); return `#${c.multiplyScalar(1 - 0.34 * Math.min(1, Math.max(c.r, c.g, c.b))).getHexString()}`; };
 const capColor = (cap, fallback) => (cap == null ? fallback : CAP_METALS[cap] ?? cap);
@@ -397,6 +397,8 @@ function withAnyParts(P) {
 
 /** Denetim için: basılı adın yarı açısı (radyan) ve ön yüzdeki yeri; round ürünlerde sahne ürünü kamerayla döndürür (promo.js → FOLLOW). */
 const labelLint = (half, at) => ({ kind: 'label', half, at });
+/** Düz yüzeydeki yazı: half yazının yarı eni (m). */
+const plateLint = (m, at, min = 0) => ({ kind: 'label', half: Math.max(min, (m.userData.width * m.scale.x) / 2), flat: true, at });
 
 /** Bir silindire sarılı yaldız yazı (etiket): `foilLabel` ile aynı malzeme, yazı yazılımsal çizilir. Ortası +z'ye bakar. */
 function curvedLabel(text, { radius, y, maxArc = 1.5, color, ...opts }) {
@@ -646,7 +648,7 @@ const REAL_BUILD = {
     g.add(top, new THREE.Mesh(knurled(0.0112, 0.00045, 56, H + 0.0018, H + 0.0062), polished), disc);
     // Yazı camın İÇİNDE durur: cam onu iletim tamponundan kırarak gösterir (öne konursa iki kez görünür).
     const foil = ink ? { color: ink } : {};
-    if (label) { const m = foilLabel(String(label), { font: font(150), size: 0.0068, letterSpacing: 0.3, ...foil }); m.scale.setScalar(Math.min(1, 0.04 / m.userData.width)); m.position.set(0.0068 * 0.15 * m.scale.x, 0.0375, D - 0.0003); g.add(m); }
+    if (label) { const m = foilLabel(String(label), { font: font(150), size: 0.0068, letterSpacing: 0.3, ...foil }); m.scale.setScalar(Math.min(1, 0.04 / m.userData.width)); m.position.set(0.0068 * 0.15 * m.scale.x, 0.0375, D - 0.0003); g.add(m); g.userData.lint = plateLint(m, [0, 0.0375, D]); }
     if (sub) { const m = foilLabel(String(sub).toUpperCase(), { font: font2(90), size: 0.00185, letterSpacing: 0.5, ...foil }); m.scale.setScalar(Math.min(1, 0.04 / m.userData.width)); m.position.set(0.00185 * 0.25 * m.scale.x, 0.0322, D - 0.0003); g.add(m); }
     const [f0, f1] = bottle.faces.front, onLabel = (a, b) => (Math.abs(a - 0.5) < 0.36 && b > 0.36 && b < 0.6 ? 0.3 : 1);
     return {
@@ -761,13 +763,13 @@ const REAL_BUILD = {
     ring.position.set(0, yn, AR + 0.0001); hole.position.set(0, yn, AR + 0.00025);
     head.add(at(new THREE.Mesh(new THREE.LatheGeometry(V2([...capProfile(AR, AH, 0.0014).slice(0, -1), [AR - 0.003, AH], [AR - 0.0034, AH - 0.0005], [0.0001, AH - 0.0005]]), 96), capMetal(cap ?? 'rose', { repeat: [4, 1.4], seed: 12 })), ya), disc, ring, hole);
     const foil = { color: ink ?? hexMix(metal, '#ffffff', 0.45) }, zf = RA - 0.0005, wmax = 0.0184;
-    if (label) { const m = foilLabel(String(label), { font: font(150), size: 0.0068, letterSpacing: 0.22, ...foil }); m.scale.setScalar(Math.min(1, wmax / m.userData.width)); m.position.set(0.0068 * 0.11 * m.scale.x, 0.0268, zf); g.add(m); }
+    if (label) { const m = foilLabel(String(label), { font: font(150), size: 0.0068, letterSpacing: 0.22, ...foil }); m.scale.setScalar(Math.min(1, wmax / m.userData.width)); m.position.set(0.0068 * 0.11 * m.scale.x, 0.0268, zf); g.add(m); g.userData.lint = plateLint(m, [0, 0.0268, zf], sub ? wmax / 2 : 0.0083); }
     if (sub) { const m = foilLabel(String(sub).toUpperCase(), { font: font2(90), size: 0.0027, letterSpacing: 0.1, ...foil }); m.scale.setScalar(Math.min(1, wmax / m.userData.width)); m.position.set(0.0027 * 0.05 * m.scale.x, 0.0207, zf); g.add(m); }
     const hair = new THREE.MeshPhysicalMaterial({ color: foil.color, metalness: 0.4, roughness: 0.5 });
     for (const y of [0.0338, 0.0174]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(0.0165, 0.00028), hair); m.position.set(0, y, zf); g.add(m); }
     return {
       group: g, height: ya + AH, width: 0.061, depth: 0.061, liquid: liq, press: (k) => { head.position.y = -0.0021 * k; }, spray: { at: [0, yn, AR + 0.0004], dir: [0, 0.04, 1] },
-      parts: { atomiser: { at: [0, yn, AR], r: 0.017, az: 26, el: 8, exp: 0.6 }, collar: { at: [0, H + 0.003, 0.011], r: 0.02, az: -28, el: 10, exp: 0.6 }, label: { at: [0, 0.026, 0.0282], r: 0.019, az: -9, el: 2 }, liquid: { at: [0.004, 0.028, 0.028], r: 0.03, az: 20, el: 1 }, facets: { at: [0.014, 0.041, 0.02], r: 0.023, az: 32, el: 7, exp: 0.62, strip: 0.3, env: [16, -2] } },
+      parts: { atomiser: { at: [0, yn, AR], r: 0.017, az: 26, el: 8, exp: 0.6 }, collar: { at: [0, H + 0.003, 0.011], r: 0.02, az: -28, el: 10, exp: 0.6 }, label: { at: [0, 0.026, 0.0282], r: 0.019, az: -9, el: 2 }, liquid: { at: [0.004, 0.028, 0.028], r: 0.03, az: 20, el: 1 }, facets: { at: [0.01, 0.041, 0.022], r: 0.024, az: 21, el: 7, exp: 0.62, strip: 0.3, env: [16, -2] } },
       dew: turnedDew(() => RA, 0.0145, 0.0355, { count: 2000, seed: 5, cut: true, arc: 3.6, glass: { thickness: 0.006, ...tint } }),
     };
   },
@@ -943,7 +945,7 @@ const REAL_BUILD = {
     const surf = new THREE.Mesh(new THREE.CircleGeometry(rl, 96), new THREE.MeshPhysicalMaterial({ map: top, roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.04 }));
     surf.rotation.x = -Math.PI / 2; surf.position.y = level;
     g.add(surf);
-    if (label) { const m = curvedLabel(String(label), { radius: rO(y0 + 0.036) + 0.0003, y: y0 + 0.031, maxArc: 1.1, font: font(150), size: 0.0078, letterSpacing: 0.2, color: ink ?? '#2a211c', roughness: 0.6, metalness: 0 }); g.add(m); }
+    if (label) { const m = curvedLabel(String(label), { radius: rO(y0 + 0.036) + 0.0003, y: y0 + 0.031, maxArc: 1.1, font: font(150), size: 0.0078, letterSpacing: 0.2, color: ink ?? '#2a211c', roughness: 0.6, metalness: 0 }); g.add(m); const r = rO(y0 + 0.036); g.userData.lint = labelLint(m.userData.width / (2 * r), [0, y0 + 0.031, r]); }
     // Duman: kameraya dönen iki perde; yoğunluk yukarı akan gürültüden gelir, kenarlarda ve tepede erir.
     if (steam) {
       const U = { uTime: { value: 0 }, uColor: { value: new THREE.Color('#ffffff') } }, SH = 0.13, SW = 0.085;

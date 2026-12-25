@@ -213,7 +213,7 @@ export function createProbe(inst) {
           if (box) { const w = box[2] - box[0], h = box[3] - box[1]; shades.push([box[0] + a * w, box[1] + b * h, box[0] + c * w, box[1] + d * h]); }
           return;
         }
-        if (parts && tag && tag !== 'screen' && tag !== 'label' && camera.isOrthographicCamera) { const box = boxOf(o, camera); if (box) parts.set(o, { kind: tag, text: o.userData.text ?? null, box, ...(tag === 'logo' && o.isMesh && o.material.opacity > 0.95 && { mark: measureMark(o, camera) }) }); }
+        if (parts && tag && !['screen', 'label', 'marks'].includes(tag) && camera.isOrthographicCamera) { const box = boxOf(o, camera); if (box) parts.set(o, { kind: tag, text: o.userData.text ?? null, box, ...(tag === 'logo' && o.isMesh && o.material.opacity > 0.95 && { mark: measureMark(o, camera) }) }); }
         if (o.isSubtitles) {
           if (o.current && o.material.opacity > 0.95) found.push({ kind: 'subtitle', text: o.current.text, camera, meshes: [o], map: () => o.glyphs(o.current), key: o.current });
           const U = o.upper;
@@ -336,12 +336,21 @@ export function createProbe(inst) {
           if (L?.kind === 'screen' && L.shot && (!P.shot || L.shot.keep < P.shot.keep)) P.shot = { device: L.device, ...L.shot };
           if (L?.kind !== 'label' || !(L.half > 0)) return;
           const edge = (s) => { // etiketin bir ucu: yüzeyin orada baktığı yön ile kameranın arasındaki açı
-            _v.set(0, 0, 1).applyAxisAngle(o.up, s * L.half); const n = _v.clone().transformDirection(o.matrixWorld), q = new THREE.Vector3(_v.x * L.at[2], L.at[1], _v.z * L.at[2]).applyMatrix4(o.matrixWorld);
+            _v.set(0, 0, 1); if (!L.flat) _v.applyAxisAngle(o.up, s * L.half); const n = _v.clone().transformDirection(o.matrixWorld), q = (L.flat ? new THREE.Vector3(L.at[0] + s * L.half, L.at[1], L.at[2]) : new THREE.Vector3(L.at[0] + _v.x * L.at[2], L.at[1], _v.z * L.at[2])).applyMatrix4(o.matrixWorld);
             const angle = THREE.MathUtils.radToDeg(n.angleTo(_w2.copy(cam.position).sub(q))); q.project(cam);
-            return { angle, out: Math.abs(q.x) > 1 || Math.abs(q.y) > 1 };
+            return { angle, x: q.x, y: q.y, out: Math.abs(q.x) > 1 || Math.abs(q.y) > 1 };
           }, ends = [edge(-1), edge(1)];
-          P.label = { angle: Math.max(ends[0].angle, ends[1].angle), out: ends[0].out || ends[1].out };
+          P.label = { angle: Math.max(ends[0].angle, ends[1].angle), out: ends[0].out || ends[1].out, split: Math.abs(ends[0].y) <= 1 && Math.abs(ends[1].y) <= 1 && Math.min(ends[0].x, ends[1].x) < 1 && Math.max(ends[0].x, ends[1].x) > -1 && (ends[0].out || ends[1].out) }; // split: bir parçası kadrajda, bir parçası dışarıda
         });
+        const PL = p.root.userData.lint.places;
+        if (PL) { // ürünün adlandırılmış yerleri: kadrajda kalan payları (yerin çevresindeki kare, ekrana paralel)
+          P.places = {}; p.root.updateWorldMatrix(true, false);
+          for (const k in PL) {
+            const c = _v.set(...PL[k].at).applyMatrix4(p.root.matrixWorld), r = PL[k].r * 0.7, d = _w2.copy(c).sub(cam.position).dot(_w.set(0, 0, -1).applyQuaternion(cam.quaternion)); c.project(cam);
+            const ry = r / (d * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))), rx = ry / camera.aspect, span = (m, q) => Math.max(0, Math.min(1, m + q) - Math.max(-1, m - q)) / (2 * q);
+            P.places[k] = Math.round(span(c.x, rx) * span(c.y, ry) * 100) / 100;
+          }
+        }
         if (all[i]) out.push(P);
       });
     } finally { undo(); }
@@ -495,6 +504,8 @@ export function createProbe(inst) {
       F.texts = found.flatMap((t) => [measureText(t), t.kind === 'subtitle' ? measureTag(t) : null]).filter(Boolean);
       F.parts = [...parts.values()];
       const shop = comp.promo && worlds.findLast((c) => { let hit = false; c.scene.traverseVisible((o) => { if (o.userData.lint?.kind === 'product') hit = true; }); return hit && Math.abs(c.camera.aspect - W / H) < 0.05; });
+      F.marks = []; // aygıtın gösterilen yerleri (bkz. devicefilm.js → apply): kadrajda kalan nokta payı
+      if (shop) shop.scene.traverseVisible((o) => { const L = o.userData.lint; if (L?.kind === 'marks') for (const m of L.marks) F.marks.push({ what: m.what, device: L.device, inside: m.points.filter((p) => { _v.copy(p).applyMatrix4(o.matrixWorld).project(shop.camera); return Math.abs(_v.x) <= 1 && Math.abs(_v.y) <= 1; }).length / m.points.length }); });
       F.products = shop ? products(shop.scene, shop.camera, F.texts, shades) : [];
       const staged = worlds.filter((c) => { let hit = false; c.scene.traverse((o) => { if (o.userData.actor) hit = true; }); return hit; });
       F.transition = staged.length > 1;
