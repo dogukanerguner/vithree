@@ -203,7 +203,7 @@ npm run still  my-film -- --frame 0,60,120 --out "out/my-film-%d.png"
 npm run info   my-film                       # length; for a screenplay, every step with its time and frames
 ```
 
-Other options of `render`: `--out <file>`, `--concurrency <tabs>` (default 4), `--crf <n>` (default 19), `--preset <x264 preset>`
+Other options of `render`: `--out <file>`, `--concurrency <tabs>` (default: 1 to 4, from the measured cost of a frame), `--crf <n>` (default 19), `--preset <x264 preset>`
 and `--debug`.
 
 ### Lint
@@ -265,6 +265,8 @@ encoder kept the frame queue waiting.
   when they are ready. One Chrome has one GPU process that serves all tabs in turn, so a scene that is heavy on the GPU gets
   two. `--concurrency 3` sets the number by hand; above 4 mostly costs warm-up time.
 - The soundtrack is synthesized once, in the first tab, and handed to the others.
+- A forest is limited by the GPU and by the encoder (leaves are hard to compress). It draws only what the camera and the light see, at the
+  same pixels; `"quality": "draft"` is the faster, coarser version for writing.
 - Short films are dominated by warm-up (loading the film, compiling shaders, the soundtrack), not by drawing.
 - `VITHREE_FEED=stdin` sends frames to ffmpeg through its stdin instead of a local TCP socket. It is the automatic
   fallback when ffmpeg was built without network support, and a little slower.
