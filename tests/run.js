@@ -66,6 +66,7 @@ check('screenplay: altyazı konuşmacı etiketiyle üretilir', sp.subtitle, ['B'
 check('screenplay: adım en uzun eylem kadar sürer', [sp.lastStep, sp.waveLongerThanJump, sp.durationMatches], [0.85, true, true]);
 check('screenplay: adım sesleri yürüyüşten üretilir', sp.steps, 2);
 check('screenplay: hatalar adım numarasıyla bildirilir', sp.errors, ['Screenplay, step 2: unknown action "fl', 'Screenplay, step 1: "bob" is neither a', 'Screenplay, step 1: unknown shot "dron', 'Screenplay, step 1: "hat" is not in th']);
+check('screenplay: kapı açılır, çıkan görünmez olur, giren dışarıda başlar; kapısız sette açık hata', sp.door, { moves: [[0, 1], [1, 1], [1, 0]], sfx: ['door', 'door', 'shut'], vis: [[1, 0], [0, 1]], starts: [false, true], errors: ['Screenplay, step 1: a finds no door to open:', 'Screenplay, step 1: a finds no door to open:', 'Screenplay, step 1: door needs what to do: [', 'Screenplay, step 1: door: this room has no "', 'Screenplay, step 2: a is in the room; "enter', 'Screenplay, step 2: a went out of the door a'] });
 check('screenplay: fırlatılan eşya uçar ve yakalanır', [sp.throwPath, sp.catcherHolds, sp.sits], [[['a', 0], ['b', 0.7]], ['ball'], [1]]);
 const jsonFilm = await page.evaluate(async () => { const { compositions } = await import('/src/compositions/index.js'); return compositions.catch?.durationInFrames > 100; });
 check('json: films/ klasöründeki senaryo kompozisyona dönüşür', jsonFilm, true);
@@ -1136,12 +1137,12 @@ block('insan', 25, async () => {
   const r = await p.evaluate(async () => {
     const { createCharacter, compileScript, poseOf, personVariant } = await import('/src/kit/index.js'), out = {};
     // Her eylem derlenir ve sonlu bir poz ile sonlu köşeler verir.
-    const a = createCharacter({ kind: 'person', age: 'child', quality: 'draft', hair: 'braids', dress: 'knee' }), need = { say: 'Hello there', whisper: 'Hush', walk: { to: [1, 0] }, run: { to: [1, 0] }, look: 'b', mood: 'happy', emote: '!', hold: 'o', carry: 'o', give: { prop: 'o', to: 'b' }, pick: 'o', take: { prop: 'h', from: 'b' }, put: { prop: 'o', at: [0.4, 0.8] }, drop: 'o', throw: { prop: 'o', to: 'b' }, hug: 'b', point: 'b', eat: 'f', sound: 'bark' };
+    const a = createCharacter({ kind: 'person', age: 'child', quality: 'draft', hair: 'braids', dress: 'knee' }), need = { say: 'Hello there', whisper: 'Hush', walk: { to: [1, 0] }, run: { to: [1, 0] }, look: 'b', mood: 'happy', emote: '!', hold: 'o', carry: 'o', give: { prop: 'o', to: 'b' }, pick: 'o', take: { prop: 'h', from: 'b' }, put: { prop: 'o', at: [0.4, 0.8] }, drop: 'o', throw: { prop: 'o', to: 'b' }, hug: 'b', point: 'b', eat: 'f', sound: 'bark', door: 'open' };
     let ACTIONS = []; try { compileScript({ cast: { a: {} }, script: [{ a: 'zzz' }] }); } catch (e) { ACTIONS = /known: ([^)]*)/.exec(e.message)[1].split(', '); }
     out.bad = ACTIONS.length > 45 ? [] : ['action list'];
     for (const act of ACTIONS) try {
       const before = ['give', 'drop', 'throw', 'put'].includes(act) ? [{ a: ['hold', 'o'] }] : act === 'eat' ? [{ a: ['hold', 'f'] }] : [];
-      const C = compileScript({ cast: { a: { kind: 'person', age: 'child' }, b: { kind: 'person', at: [2, 0] }, h: { kind: 'book', heldBy: 'b' }, o: { kind: 'ball', at: [0, 1] }, f: { kind: 'apple', at: [0, 1] } }, script: [...before, { a: need[act] === undefined ? act : [act, need[act]] }, { a: 'nod' }] });
+      const C = compileScript({ ...(act === 'door' ? { set: { preset: 'home' } } : {}), cast: { a: { kind: 'person', age: 'child' }, b: { kind: 'person', at: [2, 0] }, h: { kind: 'book', heldBy: 'b' }, o: { kind: 'ball', at: [0, 1] }, f: { kind: 'apple', at: [0, 1] } }, script: [...before, { a: need[act] === undefined ? act : [act, need[act]] }, { a: 'nod' }] });
       a.apply({ ...poseOf(C, 'a', C.duration * 0.6), bake: true }); // bake: köşeler işlemcide de hesaplanır (çizimde gölgelendirici yapar)
       let ok = true; a.root.traverse((m) => { if (m.isMesh) { const q = m.geometry.attributes.position.array; for (let i = 0; i < q.length; i += 97) if (!Number.isFinite(q[i])) ok = false; } });
       const h = a.anchor('hands', { kind: 'ball', size: 0.5 }); if (!ok || !Number.isFinite(h.x + h.y + h.z)) out.bad.push(act);
@@ -1186,13 +1187,13 @@ block('hayvan', 20, async () => {
   const p = await browser.newPage(); await p.goto(`http://127.0.0.1:${port}/render.html?comp=hello&scale=0.25`);
   const r = await p.evaluate(async () => {
     const { createCharacter, compileScript, poseOf, quadShape, isBeast, film, ANIMAL_SPECIES } = await import('/src/kit/index.js'), { mount } = await import('/src/core/index.js'), out = { bad: [] };
-    const need = { say: 'Hello there', whisper: 'Hush', walk: { to: [1, 0] }, run: { to: [1, 0] }, look: 'b', mood: 'happy', emote: '!', hold: 'o', carry: 'o', give: { prop: 'o', to: 'b' }, pick: 'o', take: { prop: 'h', from: 'b' }, put: { prop: 'o', at: [0.4, 0.8] }, drop: 'o', throw: { prop: 'o', to: 'b' }, hug: 'b', point: 'b', eat: 'f', sound: 'bark' };
+    const need = { say: 'Hello there', whisper: 'Hush', walk: { to: [1, 0] }, run: { to: [1, 0] }, look: 'b', mood: 'happy', emote: '!', hold: 'o', carry: 'o', give: { prop: 'o', to: 'b' }, pick: 'o', take: { prop: 'h', from: 'b' }, put: { prop: 'o', at: [0.4, 0.8] }, drop: 'o', throw: { prop: 'o', to: 'b' }, hug: 'b', point: 'b', eat: 'f', sound: 'bark', door: 'open' };
     let ACTIONS = []; try { compileScript({ cast: { a: {} }, script: [{ a: 'zzz' }] }); } catch (e) { ACTIONS = /known: ([^)]*)/.exec(e.message)[1].split(', '); }
     const bones = (c) => { const l = []; c.root.traverse((m) => { if (m.bones0) for (const b of m.bones0) l.push(...b.p); }); return l; };
     // Her eylem, tavşan (zıplayan) ve tilki (yürüyen) üzerinde derlenir ve sonlu kemikler verir.
     for (const species of ['fox', 'bunny']) { const spec = { kind: 'animal', species, style: 'real' }, a = createCharacter(spec);
       for (const act of ACTIONS) try {
-        const before = ['give', 'drop', 'throw', 'put'].includes(act) ? [{ a: ['hold', 'o'] }] : [], C = compileScript({ cast: { a: spec, b: { kind: 'kid', at: [2, 0] }, h: { kind: 'book', heldBy: 'b' }, o: { kind: 'ball', at: [0, 1] }, f: { kind: 'apple', at: [0, 1] } }, script: [...before, { a: need[act] === undefined ? act : [act, need[act]] }, { a: 'nod' }] });
+        const before = ['give', 'drop', 'throw', 'put'].includes(act) ? [{ a: ['hold', 'o'] }] : [], C = compileScript({ ...(act === 'door' ? { set: { preset: 'home' } } : {}), cast: { a: spec, b: { kind: 'kid', at: [2, 0] }, h: { kind: 'book', heldBy: 'b' }, o: { kind: 'ball', at: [0, 1] }, f: { kind: 'apple', at: [0, 1] } }, script: [...before, { a: need[act] === undefined ? act : [act, need[act]] }, { a: 'nod' }] });
         a.apply(poseOf(C, 'a', C.duration * 0.6)); const b = bones(a), h = a.anchor('hands', { kind: 'ball', size: 0.5 }); if (b.length < 60 || !b.every(Number.isFinite) || !Number.isFinite(h.x + h.y + h.z)) out.bad.push(`${species} ${act}`);
       } catch (e) { out.bad.push(`${species} ${act}: ${e.message}`); }
     }

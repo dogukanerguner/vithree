@@ -21,7 +21,7 @@
 //   fog                    createForest'in `uniforms` nesnesi: aynı sis oyunculara da işler (scene.fog kullanan dünyada gerekmez)
 //   near, far              kameranın yakın ve uzak düzlemi
 //   dispose()
-import { createHome } from './interior.js';
+import { createHome, homeDoors, HOME_ROOMS } from './interior.js';
 import { createStreet } from './street.js';
 import * as THREE from 'three';
 import { createForest, forestHeight, forestCover, forestLayout } from './forest.js';
@@ -116,6 +116,10 @@ const RAIN = (time) => ({ clouds: 1, sunColor: { dawn: '#5f5a5c', day: '#59626c'
 const homeWorld = ({ preset, seed, props, season, ...o }, ctx) => createHome({ ...o, seed: worldSeed(seed) }, ctx);
 const streetWorld = ({ preset, seed, props, season, ...o }, ctx) => createStreet({ ...o, seed: worldSeed(seed) }, ctx);
 
+/** Setin açılan kapıları, yaklaşık yerleriyle (yalnız `home`; kesin yerleri kurulan dünyadadır: raw.doors). Saf. */
+export const worldDoors = (set) => { const o = typeof set === 'string' ? { preset: set } : set; return o?.preset === 'home' && HOME_ROOMS.includes(o.room ?? 'living') ? homeDoors(o.room ?? 'living', worldSeed(o.seed)) : []; };
+/** Kapısı olan odalar. */
+export const doorRooms = () => HOME_ROOMS.filter((r) => homeDoors(r, 1).length);
 const WORLDS = { forest: forestWorld, lake: lakeWorld, home: homeWorld, street: streetWorld };
 export const WORLD_NAMES = Object.keys(WORLDS);
 
@@ -301,7 +305,7 @@ reflectedLight.indirectDiffuse += diffuseColor.rgb * uAFill * (0.70 + 0.14 * dot
       W.toWorld(focus.set(at.x, ground(at.x, at.z), at.z));
       const f = [focus.x, focus.y, focus.z];
       if (fall) { const d = Math.max(1.5, camera.position.distanceTo(focus)); fall.update(time, camera, { amount: Math.min(1, 0.7 * (wx.amount ?? 1)), focus: d, near: d < 4 || !wx.type.match(/leaves|petals/) ? [0.85 * d, 0.4] : [Math.min(3, 0.4 * d), 0.6] }); }
-      raw.update?.(time, camera, { focus: f, shadow: { focus: f }, naps: at.naps, exposure: uE.value === 1 ? null : uE.value }); // null: pozlama daha ölçülmedi
+      raw.update?.(time, camera, { focus: f, shadow: { focus: f }, naps: at.naps, doors: at.doors, exposure: uE.value === 1 ? null : uE.value }); // null: pozlama daha ölçülmedi
     },
     /**
      * Otomatik pozlama: sahne küçük bir hedefe çizilir, parlaklığın logaritmik ortalaması `key`e taşınır. Parlak bölgeler (en parlak %4) ve

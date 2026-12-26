@@ -31,7 +31,7 @@ import { bindSeats, bindBeds, napsAt, ROOM_SEATS } from './seating.js';
 import { createCutout, checkCutout } from './cutout.js';
 import { createModelActor, MODEL_PRESETS } from './modelactor.js';
 import { createSet, setStyle } from './sets.js';
-import { createWorld, prepareWorld, viewCost, WORLD_NAMES } from './worlds.js';
+import { createWorld, prepareWorld, viewCost, WORLD_NAMES, worldDoors, doorRooms } from './worlds.js';
 import { LOOKS, LOOK_NAMES } from './looks.js';
 import { createBand, autoScore, MUSIC_STYLES } from './sound.js';
 import { collectLines, resolveVoices, lineKey } from './voicelines.js';
@@ -85,7 +85,7 @@ const tagColor = (c) => {
   return out;
 };
 const STEP_KEYS = new Set(['shot', 'via', 'title', 'sub', 'for', 'gap', 'sfx', 'mark', 'note', 'shake', 'narrate', 'card']);
-const STEP_SFX = ['sparkle', 'pop', 'impact', 'whoosh', 'thud', 'boing', 'step', 'clap', 'slide', 'bark', 'meow', 'purr', 'growl', 'moo', 'oink', 'squeak', 'baa', 'chirp', 'munch'];
+const STEP_SFX = ['sparkle', 'pop', 'impact', 'whoosh', 'thud', 'boing', 'step', 'clap', 'slide', 'bark', 'meow', 'purr', 'growl', 'moo', 'oink', 'squeak', 'baa', 'chirp', 'munch', 'door', 'shut'];
 // Hayvan sesleri: n tekrar, each tekrarlar arası süre, pulse tek sesin süresi (sn). hold: tek ve uzun bir ses (`for` ile uzar).
 const CRIES = {
   bark: { n: 2, each: 0.3, pulse: 0.17 }, oink: { n: 2, each: 0.3, pulse: 0.16 }, squeak: { n: 3, each: 0.17, pulse: 0.08 }, chirp: { n: 3, each: 0.16, pulse: 0.09 },
@@ -112,7 +112,7 @@ const CARD_KEYS = ['title', 'sub', 'color', 'ink', 'for'];
 // Eylemin yüze verdiği ruh hali (eylem sürerken). `fall` kendi içinde değişir: bkz. moodAt.
 const ACT_MOOD = { cheer: 'happy', surprise: 'wow', sad: 'sad', hug: 'happy', clap: 'happy', laugh: 'happy', dance: 'happy', purr: 'happy', growl: 'angry' };
 const MOOD_EASE = 0.25; // ruh hali geçişinin süresi (sn)
-const ACTIONS = new Set(['say', 'walk', 'run', 'look', 'mood', 'jump', 'hop', 'wave', 'nod', 'shake', 'bow', 'spin', 'cheer', 'surprise', 'sad', 'dance', 'emote', 'show', 'hide', 'hold', 'carry', 'give', 'take', 'pick', 'put', 'drop', 'throw', 'sit', 'stand', 'point', 'hug', 'sleep', 'pause', 'clap', 'laugh', 'think', 'shrug', 'fall', 'shiver', 'facepalm', 'eat', 'whisper', 'yawn', 'stretch', 'sound', 'bark', 'meow', 'purr', 'growl', 'moo', 'oink', 'squeak', 'baa', 'chirp']);
+const ACTIONS = new Set(['say', 'walk', 'run', 'look', 'mood', 'jump', 'hop', 'wave', 'nod', 'shake', 'bow', 'spin', 'cheer', 'surprise', 'sad', 'dance', 'emote', 'show', 'hide', 'hold', 'carry', 'give', 'take', 'pick', 'put', 'drop', 'throw', 'sit', 'stand', 'point', 'hug', 'sleep', 'pause', 'clap', 'laugh', 'think', 'shrug', 'fall', 'shiver', 'facepalm', 'eat', 'whisper', 'yawn', 'stretch', 'sound', 'bark', 'meow', 'purr', 'growl', 'moo', 'oink', 'squeak', 'baa', 'chirp', 'door']);
 const DUR = { clap: 1.3, laugh: 1.6, think: 1.8, shrug: 1.1, fall: 2.4, shiver: 1.6, facepalm: 1.5, yawn: 2.0, stretch: 2.2, point: 1.3, hug: 1.9, sleep: 2.6, catch: 0.5, jump: 0.85, hop: 0.45, wave: 1.4, nod: 0.9, shake: 1.0, spin: 0.9, cheer: 1.5, emote: 1.3, surprise: 1.0, dance: 2.4, sad: 1.6, bow: 1.2, look: 0, mood: 0, face: 0, hide: 0, show: 0, pause: 0.5, eat: 2.4 };
 // Dört ayaklılar eşyayı nerede taşır: ağızda ya da sırtta (eşya hayvana sığacak kadar küçülür; elle yazılan `scale` kazanır).
 const CARRY_MODE = { ball: 'mouth', gift: 'back', apple: 'mouth', carrot: 'mouth', bone: 'mouth', fish: 'mouth', cake: 'back', cup: 'back', book: 'mouth', phone: 'mouth', letter: 'mouth', key: 'mouth', flower: 'mouth', bouquet: 'mouth', bag: 'mouth', lantern: 'mouth', toy: 'mouth', plate: 'back', tray: 'back', bowl: 'back' };
@@ -126,6 +126,22 @@ const MOOD_NAMES = ['normal', 'happy', 'sad', 'wow', 'angry', 'scared', 'sleepy'
 const MOOD_BODY = { scared: [-0.07, -0.02, 0, 0, 0.975, 0, 0], sleepy: [0.03, 0.15, 0.05, 0, 0.985, 0.18, 0.2], shy: [0.02, 0.15, 0.11, 0.12, 0.985, 0, 0.35], proud: [-0.06, -0.10, 0, 0, 1.02, 0, 0.1], disgusted: [-0.08, -0.03, -0.07, 0.14, 1, 0, 0.1], curious: [0.09, 0.02, 0.17, 0, 1.005, 0, 0] };
 const SIT = { person: { sit: 1.5, stand: 1.0 }, other: { sit: 0.9, stand: 0.7 } }; // oturma ve kalkmanın kendi süresi (sn): iniş ve yerleşme; sonraki kesme hareketi gizlemesin
 const SEAT_WORDS = [...SEATS, 'ground', ...ROOM_SEATS];
+// Kapı: `open` ve `close` kolun önüne yürür, uzanır, kanat döner. `exit` kapıdan çıkar, `enter` dışarıdan girer; ikisi de kapıyı bulduğu gibi bırakır.
+const DOOR_WORDS = ['open', 'close', 'enter', 'exit'], DOOR_SWING = 0.8, DOOR_REACH = 0.3; // kanadın dönme süresi ve elin kola varması (sn)
+/**
+ * Kapının çevresindeki yerler: in (odada, kapının önü: geçecek olan buradan uzanır), past (odanın içi: açık kapıdan giren buraya kadar yürür, kapıyı tutanın önünde durmaz), hold (kolun yanı: açıp kenarda duran geçişi kapatmaz), out (kapının ardı),
+ * side (koridorda, menteşe yanında, açık kanadın ve duvarın arkası: odadan görünmez), knob. d: kapı (bkz. interior.js → doorPlaces). Saf.
+ */
+const doorSpots = (d) => { const k = -d.s, at = (u, v) => [d.x + d.t[0] * u + d.n[0] * v, d.z + d.t[1] * u + d.n[1] * v]; return { in: at(k * 0.15, 0.66), past: at(-k * 0.25, 1.6), hold: at(k * 0.9, 0.6), out: at(0, -1.7), side: at(-k * 1.2, -1.75), knob: at(k * d.w * 0.4, 0) }; };
+/** Kapıların t anındaki açıklığı (0 kapalı … 1 açık), kapı sırasıyla. Zamanın kapalı fonksiyonu: world.update'e gider. */
+const doorsAt = (C, t) => (C.doors ?? []).map((_, i) => { let k = 0; for (const m of C.doorMoves) if (m.door === i && t >= m.t0) k = lerp(k, m.to, io((t - m.t0) / (m.t1 - m.t0))); return k; });
+/** Kapıya bağlı yerleri (yürüyüş uçları, bakışlar, başlangıç) kapıların kesin yerine oturtur: derlemede en küçük odaya göre yazılmışlardır. Yeniden çağrılabilir. */
+function bindDoors(C, doors) {
+  if (!C.doorRefs?.length) return;
+  C.doors = doors?.length === C.doorsEst.length ? doors : C.doorsEst; const S = C.doors.map(doorSpots);
+  for (const r of C.doorRefs) r.obj[r.key] = [...S[r.door][r.spot]];
+  for (const n of C.names) for (const m of C.actors[n].moves) if (m.door != null) { const f = m.src ?? m.from; m.dist = Math.hypot(m.goal[0] - f[0], m.goal[1] - f[1]); }
+}
 const TURN_LEAD = 0.2; // yürüyüşten bu kadar önce (sn) gidilecek yöne dönülür
 const TURN_BACK = 0.42; // yürüyüş bitince son duruşa dönüş süresi (sn)
 // Yürüyenin ve yolundaki şeylerin yarı eni (birim, ölçek 1): derleme sırasında, model kurulmadan önce kullanılır. Yiyecek engel sayılmaz.
@@ -163,7 +179,7 @@ function describeStep(step, A) {
     const [name, arg] = Array.isArray(one) ? one : [one];
     const detail = typeof arg === 'string' ? (SAYS.has(name) ? ` "${arg}"` : ` ${arg}`)
       : SAYS.has(name) && arg?.text ? ` "${arg.text}"${arg.to ? ` → ${arg.to}` : ''}`
-      : arg?.to ? ` → ${Array.isArray(arg.to) ? `[${arg.to.join(', ')}]` : arg.to}` : '';
+      : arg?.to ? ` → ${Array.isArray(arg.to) ? `[${arg.to.join(', ')}]` : arg.to}` : name === 'door' && arg?.do ? ` ${arg.do}${arg.which ? ` (${arg.which})` : ''}` : '';
     out.push(`${k} ${name}${detail}`);
     }
   }
@@ -188,6 +204,7 @@ export function compileScript(spec) {
   const shots = [], titles = [], subtitles = [], sfx = [], marks = {}, steps = [], shakes = [], narration = [], cards = [], early = [];
   const talks = [], looks = []; // otomatik bakış için: replikler ve açık bakış komutları
   const cries = []; // hayvan seslerinin aralıkları: müzik altlarında kısılır
+  const doorList = worldDoors(spec.set), doorOpen = doorList.map(() => 0), doorMoves = [], doorRefs = []; // açılan kapılar (yalnız `home`): yaklaşık yerleri, o anki hâlleri, kanat hareketleri
   const start = spec.start ?? 0;
   let t = start + (spec.lead ?? 0.3);
   // Eşya en baştan bir oyuncunun elinde olabilir: cast: { gift: { kind: 'gift', heldBy: 'pip' } }
@@ -262,6 +279,31 @@ export function compileScript(spec) {
     for (const n of names) {
       if (!(n in step)) continue;
       const a = A[n];
+      /** Yürüyüş: a.pos'tan arg.to'ya, t anında başlar. Döner: yürüyüşün kaydı (len: süresi). */
+      const stroll = (arg, run, t) => {
+        const to = arg.to, d = Math.hypot(to[0] - a.pos[0], to[1] - a.pos[1]);
+        const len = arg.for ?? Math.max(0.4, d / (WALK_SPEED * (run ? 2 : 1)));
+        // Yol alma: yavaş başlar, yavaş durur (hızlanma ve yavaşlama en çok 0,3 sn). Koşudan önce kısa bir hazırlık vardır (geri çekilir, sonra fırlar).
+        // Yolun kendisi (dönüş, yay, engel çevresi) bütün senaryo derlenince planWalks içinde çıkar; süre düz mesafeden gelir ve değişmez.
+        const wind = run && a.leg ? Math.min(0.16, len * 0.2) / len : 0;
+        const m = { t0: t, t1: t + len, from: [...a.pos], to: [...to], goal: [...to], step: si, dist: d, run, ramp: Math.min(0.3, len * 0.38) / len, hold: wind, wind, in: Math.min(0.2, len * 0.3), out: Math.min(0.24, len * 0.3), dir: Math.atan2(to[0] - a.pos[0], to[1] - a.pos[1]) };
+        // Adım: mesafe tam sayıda adıma bölünür, faz mesafeyle orantılıdır; yerdeki ayak kaymaz. Tarz `gait` ile seçilir ya da ruh halinden çıkar.
+        if (a.leg?.quad) {
+          const qg = quadGaitFor(d / len, a.leg.len * a.leg.scale, run), Q = QUAD_GAITS[qg];
+          Object.assign(m, planStride(d, Q, { ...a.leg, duty: Q.duty }, a.leg.scale), { quadGait: qg, gait: arg.gait ?? moodGait(a.moods.at(-1)[1], run) });
+        } else if (a.leg) {
+          m.gait = arg.gait ?? moodGait(a.moods.at(-1)[1], run);
+          Object.assign(m, planStride(d, GAITS[m.gait], a.leg, a.leg.scale));
+        } else { m.turns = d * STRIDE; m.steps = Math.max(1, Math.round((d * STRIDE) / Math.PI)); m.ramp = 0; m.hold = m.wind = 0; m.legacy = true; }
+        a.moves.push(m);
+        // Yön: oyuncu yola çıkmadan hemen önce dönmeye başlar ve gittiği yere tam döner; yan yan yürümez. Art arda yürüyüşlerde arada kameraya dönmez.
+        a.faces.push({ t: Math.max(start, t - TURN_LEAD, a.faces.at(-1)?.t ?? start), kind: 'angle', value: m.dir, body: 1, walk: true });
+        // Yürüyüş bitince oyuncu `then` hedefine, yoksa birazdan konuşacağı kişiye (bkz. planEnds), o da yoksa kameraya döner: yüz hep okunur kalsın.
+        a.faces.push((m.end = { t: Math.max(t + len - 0.06, a.faces.at(-1).t), ...faceEvent(arg.then), open: arg.then == null }));
+        if (arg.then != null) looks.push({ who: n, t: t + len - 0.2, step: si, to: lookTarget(arg.then) });
+        a.pos = [...to]; m.len = len;
+        return m;
+      };
       for (const raw of actionsOf(step[n], (m) => fail(si, `${n}: ${m}`))) {
       const [type, arg] = Array.isArray(raw) ? raw : [raw, undefined];
       if (ACTIONS.has(type) && (Array.isArray(arg) ? ACTIONS.has(arg[0]) : typeof arg === 'string' && ACTIONS.has(arg) && PLAIN.has(type))) fail(si, `${n}: write several actions as a list of lists: [["${type}"], ${JSON.stringify(arg)}] (one timed action per step)`);
@@ -270,6 +312,7 @@ export function compileScript(spec) {
       for (const ref of [['hold', 'carry', 'drop', 'take', 'pick', 'put'].includes(type) && typeof arg !== 'object' ? arg : null, arg?.prop, type === 'take' ? arg?.from : null, arg?.to && !Array.isArray(arg.to) && addr !== 'camera' && typeof addr !== 'number' ? arg.to : null, type === 'hug' ? arg : null]) if (ref != null && !A[ref]) fail(si, `"${ref}" is not in the cast`);
       const toward = type === 'look' || type === 'point' ? arg : type === 'walk' || type === 'run' ? arg?.then : null;
       if (typeof toward === 'string' && toward !== 'camera' && !A[toward]) fail(si, `unknown name "${toward}" for ${n} to look at (known: ${names.join(', ')}, camera)`);
+      if (A[n].out != null && !['door', 'say', 'whisper', 'mood'].includes(type)) fail(si, `${n} went out of the door and cannot ${type} out there; bring ${n} back first with ["door", "enter"]`); // dışarıdaki oyuncu görünmez: yalnız sesi duyulur
       if (type === 'hug' && typeof arg !== 'string') fail(si, `hug needs who to hug: ["hug", "<name>"]`);
       if (type === 'throw' && (typeof arg?.to !== 'string' || typeof arg?.prop !== 'string')) fail(si, 'throw needs { prop: "<prop name>", to: "<who catches it>" }');
       const feel = type === 'mood' && arg && typeof arg === 'object' ? arg : { mood: arg }; // { mood, amount }: insanda ruh halinin şiddeti
@@ -298,28 +341,41 @@ export function compileScript(spec) {
         subtitles.push({ t0: t, t1: line.end + 0.45, end: line.end, text, speaker: a.spec.label ?? n.toUpperCase(), color: a.spec.labelColor ?? tagColor(a.spec.color) });
         dur = Math.max(dur, line.end - t + 0.3);
       } else if (type === 'walk' || type === 'run') {
-        const to = arg.to, d = Math.hypot(to[0] - a.pos[0], to[1] - a.pos[1]), run = type === 'run';
-        const len = arg.for ?? Math.max(0.4, d / (WALK_SPEED * (run ? 2 : 1)));
-        // Yol alma: yavaş başlar, yavaş durur (hızlanma ve yavaşlama en çok 0,3 sn). Koşudan önce kısa bir hazırlık vardır (geri çekilir, sonra fırlar).
-        // Yolun kendisi (dönüş, yay, engel çevresi) bütün senaryo derlenince planWalks içinde çıkar; süre düz mesafeden gelir ve değişmez.
-        const wind = run && a.leg ? Math.min(0.16, len * 0.2) / len : 0;
-        const m = { t0: t, t1: t + len, from: [...a.pos], to: [...to], goal: [...to], step: si, dist: d, run, ramp: Math.min(0.3, len * 0.38) / len, hold: wind, wind, in: Math.min(0.2, len * 0.3), out: Math.min(0.24, len * 0.3), dir: Math.atan2(to[0] - a.pos[0], to[1] - a.pos[1]) };
-        // Adım: mesafe tam sayıda adıma bölünür, faz mesafeyle orantılıdır; yerdeki ayak kaymaz. Tarz `gait` ile seçilir ya da ruh halinden çıkar.
-        if (a.leg?.quad) {
-          const qg = quadGaitFor(d / len, a.leg.len * a.leg.scale, run), Q = QUAD_GAITS[qg];
-          Object.assign(m, planStride(d, Q, { ...a.leg, duty: Q.duty }, a.leg.scale), { quadGait: qg, gait: arg.gait ?? moodGait(a.moods.at(-1)[1], run) });
-        } else if (a.leg) {
-          m.gait = arg.gait ?? moodGait(a.moods.at(-1)[1], run);
-          Object.assign(m, planStride(d, GAITS[m.gait], a.leg, a.leg.scale));
-        } else { m.turns = d * STRIDE; m.steps = Math.max(1, Math.round((d * STRIDE) / Math.PI)); m.ramp = 0; m.hold = m.wind = 0; m.legacy = true; }
-        a.moves.push(m);
-        // Yön: oyuncu yola çıkmadan hemen önce dönmeye başlar ve gittiği yere tam döner; yan yan yürümez. Art arda yürüyüşlerde arada kameraya dönmez.
-        a.faces.push({ t: Math.max(start, t - TURN_LEAD, a.faces.at(-1)?.t ?? start), kind: 'angle', value: m.dir, body: 1, walk: true });
-        // Yürüyüş bitince oyuncu `then` hedefine, yoksa birazdan konuşacağı kişiye (bkz. planEnds), o da yoksa kameraya döner: yüz hep okunur kalsın.
-        a.faces.push((m.end = { t: Math.max(t + len - 0.06, a.faces.at(-1).t), ...faceEvent(arg.then), open: arg.then == null }));
-        if (arg.then != null) looks.push({ who: n, t: t + len - 0.2, step: si, to: lookTarget(arg.then) });
-        a.pos = [...to];
-        dur = Math.max(dur, len);
+        dur = Math.max(dur, stroll(arg, type === 'run', t).len);
+      } else if (type === 'door') {
+        const o = typeof arg === 'string' ? { do: arg } : arg && typeof arg === 'object' && !Array.isArray(arg) ? arg : {};
+        for (const k of Object.keys(o)) if (k !== 'do' && k !== 'which') fail(si, `door: unknown option "${k}" (known: do, which)`);
+        if (!DOOR_WORDS.includes(o.do)) fail(si, `door needs what to do: ["door", "open"] (known: ${DOOR_WORDS.join(', ')})`);
+        if (!doorList.length) fail(si, `${n} finds no door to ${o.do}: only the rooms of the "home" set have doors that open, e.g. "set": { "preset": "home", "room": "living" } (rooms with a door: ${doorRooms().join(', ')})`);
+        const di = o.which == null ? 0 : doorList.findIndex((d) => d.name === o.which);
+        if (di < 0) fail(si, `door: this room has no "${o.which}" door (it has: ${doorList.map((d) => d.name).join(', ')})`);
+        if (a.isProp) fail(si, `${n} is a prop and cannot ${o.do} a door`);
+        if (sits(a)) fail(si, `${n} is sitting; add "stand" before the door`);
+        const P = doorSpots(doorList[di]), was = doorOpen[di], ref = (obj, key, spot) => { obj[key] = [...P[spot]]; doorRefs.push({ obj, key, door: di, spot }); };
+        let at = t;
+        // Kanat: açılırken kolun tıkı başta, kapanırken çarpma sonda duyulur.
+        const swing = (to, t0) => { if (doorOpen[di] === to) return; doorMoves.push({ door: di, t0, t1: t0 + DOOR_SWING, to }); doorOpen[di] = to; sfx.push(to ? { t: t0, type: 'door' } : { t: t0 + DOOR_SWING - 0.1, type: 'shut' }); };
+        const go = (from, to, then) => { a.pos = [...P[from]]; const m = stroll({ to: [...P[to]], then: [...P[then]] }, false, at); m.door = di; ref(m, 'goal', to); ref(m, 'src', from); m.to = [...m.goal]; m.from = [...m.src]; ref(m.end, 'value', then); at += m.len; return m; };
+        const near = (spot) => { if (Math.hypot(a.pos[0] - P[spot][0], a.pos[1] - P[spot][1]) > 0.3) { const m = stroll({ to: [...P[spot]], then: [...P.knob] }, false, at); m.door = di; ref(m, 'goal', spot); m.to = [...m.goal]; ref(m.end, 'value', 'knob'); at += m.len + 0.25; } }; // varınca kola döner, sonra uzanır
+        const hand = (to) => { const f = { t: at, ...faceEvent(P.knob), body: 1 }; ref(f, 'value', 'knob'); a.faces.push(f); a.acts.push({ t0: at, t1: at + DOOR_REACH + DOOR_SWING, type: 'door', arg: to ? 'open' : 'close' }); swing(to, at + DOOR_REACH); at += DOOR_REACH + DOOR_SWING + 0.1; if (!to) a.faces.push({ t: at - 0.1, kind: 'angle', value: 0, body: 1 }); }; // kapattıktan sonra odaya döner
+        if (o.do === 'open' || o.do === 'close') {
+          const to = o.do === 'open' ? 1 : 0;
+          if (a.out != null) fail(si, `${n} is outside the room and cannot ${o.do} the door from there; use ["door", "enter"]`);
+          if (was === to) early.push(`step ${si + 1}: the door is already ${to ? 'open' : 'closed'}; ${n} does nothing`); else { near(Math.hypot(a.pos[0] - P.in[0], a.pos[1] - P.in[1]) > 0.3 ? 'hold' : 'in'); hand(to); }
+        } else if (o.do === 'exit') {
+          if (a.out != null) fail(si, `${n} is already outside; use ["door", "enter"] to come back`);
+          near('in'); if (!was) hand(1);
+          go('in', 'out', 'side'); if (!was) { swing(0, at - 0.15); at += DOOR_SWING - 0.15; } else { at += 0.2; go('out', 'side', 'side'); } // kapalı bulduysa ardından çeker: kapının arkasında görünmez
+          a.vis.push([at, 0]); a.out = di;
+        } else {
+          if (a.out == null && (a.moves.length || a.acts.length || a.sits.length)) fail(si, `${n} is in the room; "enter" brings in somebody who is outside: make it their first action in the scene, or let them ["door", "exit"] first`);
+          if (a.out == null) { ref(a, 'start', was ? 'side' : 'out'); if (a.vis.length === 1) a.vis[0][1] = 0; a.doorStart = true; } // sahneye dışarıda başlar
+          a.vis.push([at + (was ? 0.4 : 0.04), 1]); // yeri değiştikten sonra görünür; açık kapıda ilk dönüşünü duvarın ardında yapar
+          if (was) { go('side', 'out', 'in'); at += 0.2; } else { a.pos = [...P.out]; swing(1, at); at += DOOR_SWING * 0.7; }
+          go('out', was ? 'past' : 'in', was ? 'past' : 'knob'); if (was) a.faces.push({ t: at, kind: 'angle', value: 0, body: 1 }); a.out = null;
+          if (!was) { at += 0.25; hand(0); } // döner, kapıyı ardından kapatır
+        }
+        dur = Math.max(dur, at - t);
       } else if (type === 'look') { a.faces.push({ t, ...faceEvent(arg) }); looks.push({ who: n, t, step: si, to: lookTarget(arg) }); }
       else if (type === 'mood') a.moods.push([t, feel.mood, feel.amount]);
       else if (type === 'hide' || type === 'show') a.vis.push([t, type === 'show' ? 1 : 0]);
@@ -456,7 +512,7 @@ export function compileScript(spec) {
     a.cuts = [...new Set(ts)].sort((p, q) => p - q);
   }
   planActing(A, names, talks, start, end);
-  const C = { actors: A, names, shots, titles, subtitles, sfx, marks, steps, shakes, narration, cards, cries, talks, start, end, duration, warnings: early.map((w) => `Screenplay${spec.sceneLabel ?? ''}, ${w}`), label: spec.sceneLabel ?? '' };
+  const C = { actors: A, names, shots, titles, subtitles, sfx, marks, steps, shakes, narration, cards, cries, talks, start, end, duration, doorsEst: doorList, doors: doorList, doorMoves, doorRefs, warnings: early.map((w) => `Screenplay${spec.sceneLabel ?? ''}, ${w}`), label: spec.sceneLabel ?? '' };
   C.obstacles = (typeof spec.set === 'object' && Array.isArray(spec.set?.props) ? spec.set.props : []).filter((p) => SET_PROP_GIRTH[p.type] && Array.isArray(p.at)).map((p) => ({ x: p.at[0], z: p.at[1], r: SET_PROP_GIRTH[p.type] * (p.scale ?? 1), name: `the ${p.type}` }));
   planStage(C);
   // Adım sesleri ayağın yere değdiği anlara oturur (iki ayaklıda her adım, dört ayaklıda her ayak çifti).
@@ -499,7 +555,7 @@ function standsAt(C, n, t) {
  * oturana kadar (en çok dört kez) yinelenir. Oturak sahne boyunca durduğu için sahnenin her yürüyüşüne, oturacak kişininkine de engeldir.
  */
 function planStage(C, opts = {}) {
-  C.turnSides = null; C.statics = bindSeats(C, opts.seats, opts.obstacles ?? []); opts = { ...opts, obstacles: C.statics }; C.seats = []; planWalks(C, opts); planFalls(C); planSeats(C);
+  C.turnSides = null; C.statics = bindSeats(C, opts.seats, opts.obstacles ?? []); bindDoors(C, opts.doors); opts = { ...opts, obstacles: C.statics }; C.seats = []; planWalks(C, opts); planFalls(C); planSeats(C);
   for (let k = 0, seen = ''; k < 4 && C.seats.length; k++) {
     const now = C.seats.map((s) => [s.x, s.z, s.yaw].map((v) => v.toFixed(3))).join();
     if (now === seen) break;
@@ -671,7 +727,8 @@ function resting(a, t) {
 }
 /** Oyuncunun gövdesinin yeri ve başının ayaktakine göre ne kadar alçaldığı (oturan ve yatan insan). Diğerlerinde locate ile aynıdır. */
 function spot(C, n, t, head = 1) {
-  const a = C.actors[n], L = locate(a, t), Q = a.seatDims;
+  const a = C.actors[n], Q = a.seatDims; let L = locate(a, t);
+  for (const d of C.keep ?? []) { const s = (L.x - d.x) * d.n[0] + (L.z - d.z) * d.n[1]; if (s < 0.55) { const u = ((L.x - d.x) * d.t[0] + (L.z - d.z) * d.t[1]) * (1 - clamp(-s / 0.5)); L = { ...L, x: d.x + d.t[0] * u + d.n[0] * 0.55, z: d.z + d.t[1] * u + d.n[1] * 0.55 }; } } // kapının ardındaki oyuncu: kadraj kapının önünde kalır, duvarın dışına çıkmaz
   if (a.spec.kind === 'person' && !a.sits.length) for (const x of a.acts) if (x.at && t > x.t0 && t < x.t1 && C.heights) { // yere çömelen: başı alçalır ve öne gider, kadraj izler
     const H = tall(C, n), r = ((C.restAt?.(...x.at) ?? 0) + (C.grips?.[x.prop] ?? 0.1)) / H; if (r > 0.42) break;
     const e = smoothstep(x.t0, lerp(x.t0, x.tc, 0.92), t) * (1 - smoothstep(x.tc + 0.04, lerp(x.tc, x.t1, 0.85), t)), d = Math.hypot(x.at[0] - L.x, x.at[1] - L.z) || 1, go = clamp(d - 0.10 * H, -0.3, 1.6) / d * e * head;
@@ -1245,6 +1302,7 @@ function poseBase(C, n, t, bpm, cam, lite) {
       }
       case 'catch': p.swingL = p.swingR = -1.15 * io(u * 2); p.armL = p.armR = 0.3; p.squash *= 1 - 0.07 * bump(clamp((u - 0.7) / 0.3)); p.lean -= 0.07 * bump(clamp((u - 0.68) / 0.32)); break;
       case 'point': p.swingR = -1.5 * env; p.armR = 0.12 + 0.15 * env; p.lean += 0.06 * env; break;
+      case 'door': { const e = smoothstep(0, 0.28, u) * (1 - smoothstep(0.62, 1, u)), push = smoothstep(0.25, 0.7, u) * (arg === 'open' ? 1 : -0.5); p.swingR = -(1.02 + 0.16 * push) * e; p.armR = 0.12 + 0.05 * e; p.lean += (0.05 + 0.05 * push) * e; p.headPitch += 0.08 * e; break; } // kola uzanır; açarken iter, kapatırken çeker
       case 'hug': if (cuddled) { p.headPitch -= 0.12 * env; break; } p.swingL = p.swingR = -1.3 * env; p.armL = p.armR = 0.12 + 0.2 * env; p.lean += 0.10 * env; p.headTilt += 0.18 * env; if (!quadMe && a.spec.kind !== 'person') p.headYaw = clamp(p.headYaw - 0.55 * env * clamp(wrap(p.rotY + p.headYaw), -1.6, 1.6), -1.2, 1.2); break; // yüzü seyirciye de dönük kalır: yanağını dayar
       case 'take': { // alan eşyaya bakar ve uzanır; eşyayı alınca kollar tutma pozuna geçer
         const k = smoothstep(0.08, 0.42, u) * (1 - smoothstep(0.58, 0.98, u)), look = smoothstep(0.02, 0.2, u) * (1 - smoothstep(0.75, 1, u));
@@ -1820,7 +1878,7 @@ const SAMPLES = [0.02, 0.25, 0.5, 0.75, 0.98];
 /** Sahnenin dünyada kapladığı yer (yerel [x, z] noktaları): oyuncuların ve kameraların geçtiği yerler. Dünya kurulmadan önce hesaplanır. Saf. */
 function footprint(C, aspect) {
   const actors = [], cameras = [], heights = Object.fromEntries(C.names.map((n) => [n, (C.actors[n].isProp ? 0.6 : 1.9) * (C.actors[n].spec.scale ?? 1)])), cam = new THREE.PerspectiveCamera(50, aspect);
-  for (const n of C.names) { const a = C.actors[n]; if (!a.vis.some(([, v]) => v > 0)) continue; actors.push(a.start, ...a.moves.map((m) => m.to), ...a.attach.filter((e) => e.at).map((e) => e.at)); }
+  for (const n of C.names) { const a = C.actors[n]; if (!a.vis.some(([, v]) => v > 0)) continue; actors.push(...(a.doorStart ? [] : [a.start]), ...a.moves.filter((m) => m.door == null).map((m) => m.to), ...a.attach.filter((e) => e.at).map((e) => e.at)); } // kapının önü ve ardı odayı büyütmez
   for (const s of C.shots) { const shot = shotOf(C, s); for (const u of SAMPLES) { aimCamera(cam, shot, C, heights, lerp(s.t, s.t1, u), aspect); cameras.push([cam.position.x, cam.position.z]); } }
   // free: eşyanın durduğu ve birinin oturacağı yerler; mobilya oralara gelebilir (eşya masanın üstüne konur, oturan sandalyeye bağlanır).
   const free = C.names.flatMap((n) => { const a = C.actors[n]; return a.isProp ? [a.start, ...a.attach.filter((e) => e.at).map((e) => e.at)] : a.spec.kind !== 'person' ? [] : a.sits.filter(([, v, on]) => v && on !== 'ground').map(([t]) => a.moves.findLast((m) => m.t1 <= t + 0.05)?.to ?? a.start); });
@@ -2002,7 +2060,10 @@ function composeShot(shot, C, { W, heights, aspect, chars, scene, crew, apply })
     return H;
   };
   const faces = (H, free) => H.reduce((s, row) => s + row.reduce((q, h) => q + Math.max(0, h - free) * 5, 0) / Math.max(1, people.length), 0) / Math.max(1, steps.length);
-  const trunks = (c) => { if (!W) return 0; let s = 0; for (const u of SAMPLES) { const t = lerp(shot.t, shot.t1, u); s += viewCost(W, view(c, t), who.map((n) => { const L = locate(C.actors[n], t); return { x: L.x, z: L.z, y: W.ground(L.x, L.z), h: heights[n], r: C.radii[n] }; })); } return s / SAMPLES.length; };
+  // Açılan kapı: kamera kapının duvarının dışına çıkmaz (duvar gizlenmesin); çekimde kapı oynuyorsa ya da biri geçiyorsa duvara yandan değil karşıdan bakar.
+  const walls = (W?.raw.doors ?? []).map((d, i) => ({ ...d, busy: C.doorMoves.some((m) => m.door === i && m.t0 < shot.t1 + 0.3 && m.t1 > shot.t - 0.3) || C.names.some((n) => C.actors[n].moves.some((m) => m.door === i && m.t0 < shot.t1 && m.t1 > shot.t)) })).filter((d) => d.live);
+  const beyond = (e, t) => { let s = 0; for (const d of walls) { if ((e.x - d.x) * d.n[0] + (e.z - d.z) * d.n[1] < 0.25) s += 8; else if (d.busy) { const L = who.map((n) => spot(C, n, t)), vx = L.reduce((q, p) => q + p.x, 0) / L.length - e.x, vz = L.reduce((q, p) => q + p.z, 0) / L.length - e.z; s += 2.5 * (1 - clamp(-(vx * d.n[0] + vz * d.n[1]) / (Math.hypot(vx, vz) || 1) / 0.6)); } } return s; };
+  const trunks = (c) => { if (!W) return 0; let s = 0; for (const u of SAMPLES) { const t = lerp(shot.t, shot.t1, u); s += beyond(view(c, t), t) + viewCost(W, view(c, t), who.map((n) => { const L = locate(C.actors[n], t); return { x: L.x, z: L.z, y: W.ground(L.x, L.z), h: heights[n], r: C.radii[n] }; })); } return s / SAMPLES.length; };
   // Kadrajda olmayan oyuncu ya tümüyle görünür ya hiç: kenarda yarım kalan gövde, tek başına bir burun ya da kesik bir baş göze batar.
   const rest = C.names.filter((n) => !C.actors[n].isProp && !shot.on.includes(n)), own = aspect < 1.05 && !one && !over ? people : [], W2 = rest.length || own.length ? [0.04, 0.2, 0.36, 0.52, 0.68, 0.84, 0.98].map((u) => lerp(shot.t, shot.t1, u)) : [];
   const strays = (c) => {
@@ -2262,9 +2323,9 @@ export function film(spec) {
       for (const C of parts) planStage(C); // önceki kurulumun dekora göre çıkardığı yollar silinir: her kurulum aynı yerden başlar
       const films = []; // videolu kesme figürler: kare, çizimden önce hazırlanır
       const worlds = new Map(), worldKey = (w) => (typeof w === 'function' ? w : JSON.stringify(w)), feet = new Map();
-      for (const C of parts) if (C.world) { const k = worldKey(C.world), z = footprint(C, aspect), e = worlds.get(k) ?? { spec: C.world, actors: [], cameras: [], free: [] }; e.free.push(...z.free); e.actors.push(...z.actors); e.cameras.push(...z.cameras); worlds.set(k, e); }
+      for (const C of parts) if (C.world) { const k = worldKey(C.world), z = footprint(C, aspect), e = worlds.get(k) ?? { spec: C.world, actors: [], cameras: [], free: [], doors: false }; e.doors ||= C.doorMoves.length > 0; e.free.push(...z.free); e.actors.push(...z.actors); e.cameras.push(...z.cameras); worlds.set(k, e); }
       for (const e of worlds.values()) {
-        const ctx = { renderer, width, height, aspect, stage: { actors: e.actors, cameras: e.cameras, free: e.free } };
+        const ctx = { renderer, width, height, aspect, stage: { actors: e.actors, cameras: e.cameras, free: e.free, doors: e.doors } };
         e.W = prepareWorld(typeof e.spec === 'function' ? await e.spec(ctx) : createWorld(e.spec, ctx), ctx);
         Object.assign(e.W.zone, { actors: e.actors, cameras: e.cameras });
       }
@@ -2276,8 +2337,8 @@ export function film(spec) {
         C.inWorld = !!W; // düz mekânda da (ev) eşya gerçek ele oturur
         if (W) { W.stage.add(crew); (W.crews ??= []).push(crew); C.ground = W.flat ? null : W.ground; }
         C.looseSeat = W?.raw.looseKind ?? null;
-        if (C.names.some((n) => C.actors[n].moves.length || (W?.raw.seats && (C.actors[n].sits.length || C.actors[n].naps?.length)))) { // yürüyüş yolları, kurulan dekorun (dünyada gövdelerin ve suyun) çevresinden yeniden çıkarılır
-          planStage(C, W ? { obstacles: W.trunks.map((T) => ({ x: T.x, z: T.z, r: T.r, name: T.name ?? 'a tree', seat: T.seat })), wet: W.wet, seats: W.raw.seats } : { obstacles: decorCircles(set.scene) });
+        if (C.doorRefs.length || C.names.some((n) => C.actors[n].moves.length || (W?.raw.seats && (C.actors[n].sits.length || C.actors[n].naps?.length)))) { // yürüyüş yolları, kurulan dekorun (dünyada gövdelerin ve suyun) çevresinden yeniden çıkarılır
+          planStage(C, W ? { obstacles: W.trunks.map((T) => ({ x: T.x, z: T.z, r: T.r, name: T.name ?? 'a tree', seat: T.seat })), wet: W.wet, seats: W.raw.seats, doors: W.raw.doors } : { obstacles: decorCircles(set.scene) });
         }
         if (W && typeof C.set === 'object') groundProps(W, crew, C.set.props, aspect, !!W.raw.outline);
         const cold = C.set?.season === 'winter' || C.set?.weather === 'snow'; // karda paltolu insan, tersi yazılmadıkça eldivenlidir
@@ -2374,6 +2435,7 @@ export function film(spec) {
         // Hareket ölçümü (motionprobe.js): k. çekimin t anındaki kamerası ve pozları, çizmeden. Kamera yereldir (dünyada da).
         const takes = [], eyeCam = new THREE.PerspectiveCamera(50, aspect);
         Object.defineProperty(C, 'probe', { configurable: true, enumerable: false, value: { chars, W, at(k, t) { aimCamera(eyeCam, takes[k], C, heights, t, aspect); eyeCam.updateMatrixWorld(); apply(t, eyeCam.userData.eye); (crew ?? set.scene).updateMatrixWorld(true); return eyeCam; } } });
+        C.keep = (W?.raw.doors ?? []).filter((d) => d.live);
         { const B = W?.raw.size; C.box = B?.hx && W.raw.indoor ? { x0: -B.hx + 0.35, x1: B.hx - 0.35, z0: B.zb + 0.35, z1: B.zf - 0.25 } : null; } C.sunAt = W?.sunAt?.() ?? null; recut(C, heights, aspect);
         C.shots.forEach((s, k) => {
           const shot = (takes[k] = shotOf(C, s));
@@ -2395,7 +2457,7 @@ export function film(spec) {
               W.toWorld(camera.position); camera.updateMatrixWorld();
               apply(t, camera.userData.eye);
               W.setExposure(shot.exposure ?? W.exposure ?? 1, shot.light);
-              const on = shot.on.filter((n) => C.actors[n]).map((n) => locate(C.actors[n], t)), at = { x: 0, z: 0, naps: napsAt(C, t) };
+              const on = shot.on.filter((n) => C.actors[n]).map((n) => locate(C.actors[n], t)), at = { x: 0, z: 0, naps: napsAt(C, t), doors: doorsAt(C, t) };
               for (const p of on) { at.x += p.x / on.length; at.z += p.z / on.length; }
               W.update(t, camera, at);
               W.busy = false;

@@ -707,6 +707,12 @@ export const WORLD_NAMES: WorldName[];
 export const WORLD_TIMES: TimeOfDay[];
 /** A word as a small number seed; numbers pass unchanged. */
 export function worldSeed(seed?: Seed): number;
+/** A door that opens, as the `door` action sees it: its middle on the wall, the direction along the wall (`t`) and into the room (`n`), and the hinge side. */
+export interface DoorPlace { name: 'front' | 'side'; side: 'back' | 'front' | 'left' | 'right'; x: number; z: number; ry: number; t: [number, number]; n: [number, number]; w: number; h: number; s: 1 | -1; front: boolean }
+/** The doors of a set that open (only `home` rooms have them), placed for the smallest room; the built world has the exact places in `doors`. */
+export function worldDoors(set: unknown): DoorPlace[];
+/** The `home` rooms that have a door. */
+export function doorRooms(): string[];
 /** A ready-made world: `'forest'`, `'lake'`, `'home'`, `'street'` or `{ preset, seed, time, … }`. */
 export function createWorld(spec: WorldName | (SetOptions & { preset: WorldName }), ctx: WorldContext): World;
 /** Completes a world for a screenplay: script space, exposure, light and fog on the cast. `film()` calls it. */
@@ -795,6 +801,10 @@ export interface Band {
     chirp(time: number, pitch?: number, velocity?: number): void;
     /** One chew. */
     munch(time: number, velocity?: number): void;
+    /** A door opens: the handle clicks and the hinge creaks. */
+    door(time: number, velocity?: number): void;
+    /** A door falls shut. */
+    shut(time: number, velocity?: number): void;
   };
   /** Turns the music down to `to` over the given `[start, end]` ranges, so dialogue stays in front. A third item, the speaker's `{ pitch }`, ducks deeper and lower in the spectrum for a low voice. */
   duckMusic(ranges: readonly (readonly [number, number] | readonly [number, number, { pitch?: number; formant?: number }?])[], to?: number): void;
@@ -828,13 +838,16 @@ export function autoScore(band: Band, options: { style?: MusicStyle; bpm?: numbe
 export type ActionName =
   | 'say' | 'walk' | 'run' | 'look' | 'mood' | 'jump' | 'hop' | 'wave' | 'nod' | 'shake' | 'bow' | 'spin' | 'cheer' | 'surprise'
   | 'sad' | 'dance' | 'emote' | 'show' | 'hide' | 'hold' | 'carry' | 'give' | 'take' | 'pick' | 'put' | 'drop' | 'throw' | 'sit' | 'stand' | 'point' | 'hug' | 'sleep'
-  | 'pause' | 'clap' | 'laugh' | 'think' | 'shrug' | 'fall' | 'shiver' | 'facepalm' | 'eat' | 'whisper' | 'yawn' | 'stretch' | 'sound' | CryName;
+  | 'pause' | 'clap' | 'laugh' | 'think' | 'shrug' | 'fall' | 'shiver' | 'facepalm' | 'eat' | 'whisper' | 'yawn' | 'stretch' | 'sound' | 'door' | CryName;
+
+/** What `door` does. `enter` and `exit` leave the door as they found it. */
+export type DoorVerb = 'open' | 'close' | 'enter' | 'exit';
 
 /** How a character walks or runs. Without one the mood picks: happy is `bouncy`, sad is `shuffle`. */
 export type GaitName = 'bouncy' | 'skip' | 'shuffle' | 'tired' | 'sneak' | 'march' | 'stomp';
 
 /** Actions that can be written as a bare name: `pip: 'wave'`. */
-export type SimpleAction = Exclude<ActionName, 'say' | 'whisper' | 'walk' | 'run' | 'mood' | 'emote' | 'hold' | 'carry' | 'give' | 'take' | 'pick' | 'put' | 'drop' | 'throw' | 'hug'>;
+export type SimpleAction = Exclude<ActionName, 'say' | 'whisper' | 'walk' | 'run' | 'mood' | 'emote' | 'hold' | 'carry' | 'give' | 'take' | 'pick' | 'put' | 'drop' | 'throw' | 'hug' | 'door'>;
 
 /** What `look`, `point` and `then` can aim at: a cast member or prop, the camera, a point on the ground, or an angle in radians. */
 export type LookTarget<C extends string = string> = C | 'camera' | GroundPoint | number;
@@ -894,6 +907,8 @@ export type OneAction<C extends string = string> =
   | readonly ['put', { prop: C; at?: readonly [number, number] }]
   | readonly ['give', { prop: C; to: C }]
   | readonly ['throw', { prop: C; to: C; arc?: number }]
+  /** A door of a `home` room: `open` and `close` walk to the handle and swing it, `exit` walks out through it, `enter` comes in from outside. `which` picks one where a room has two (`hallway`). */
+  | readonly ['door', DoorVerb | { do: DoorVerb; which?: 'front' | 'side' }]
   /** Chews what they hold (or grazes). `finish: true` makes the held prop disappear at the end. */
   | readonly ['eat', { for?: number; finish?: boolean }?]
   /** The animal's own sound (a dog barks, a cow moos), or a named one. A number is how many times (1…12). */
@@ -937,7 +952,7 @@ export interface ShotOptions<C extends string = string> {
 export type Shot<C extends string = string> = ShotString | ShotOptions<C>;
 export type TransitionName = 'fade' | 'zoom' | 'glitch';
 /** Sound effects for `"sfx"` on a step. */
-export type SfxName = 'sparkle' | 'pop' | 'impact' | 'whoosh' | 'thud' | 'boing' | 'step' | 'clap' | 'slide' | 'munch' | CryName;
+export type SfxName = 'sparkle' | 'pop' | 'impact' | 'whoosh' | 'thud' | 'boing' | 'step' | 'clap' | 'slide' | 'munch' | 'door' | 'shut' | CryName;
 
 /** The keys of a step that are not cast members. */
 export type StepKey = 'shot' | 'via' | 'title' | 'sub' | 'for' | 'gap' | 'sfx' | 'mark' | 'note' | 'shake' | 'narrate' | 'card';

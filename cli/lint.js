@@ -105,7 +105,8 @@ export function judge(S, T, subs = []) {
       if (gone) { add('error', 'out-of-frame', g, gone.s.frame, `${n} is outside the frame in the ${label(gone.s)}`, `name who must be seen ("two:${n},…"), move ${n} closer with "at" or walk, or pull back with "zoom" above 1`); continue; }
       const cut = lasting(still, (s) => !front(s) && (F(s).headIn != null ? F(s).headIn < (tight(s) ? 0.7 : 0.8) : !tight(s) && F(s).inFrame < 0.6), (s) => -(F(s).headIn ?? F(s).inFrame));
       if (cut) add('warning', 'cropped', g, cut.s.frame, `${n}'s ${F(cut.s).headIn != null ? 'head' : 'body'} is cut by the edge of the frame in the ${label(cut.s)} (${pct(F(cut.s).headIn ?? F(cut.s).inFrame)} visible)`, 'use "zoom" above 1 on the shot, or keep the character nearer to the others');
-      const hid = lasting(list, (s) => !front(s) && F(s).headSeen != null && F(s).headIn > 0.3 && F(s).headSeen < (tight(s) || shot(s).type === 'over' ? 0.6 : F(s).by && F(s).headSize > 0.09 ? 0.5 : 0.35), (s) => -F(s).headSeen);
+      const off = (s) => /^(room (back|front|left|right)|hall|the (front|side) door)$/.test(F(s).by ?? F(s).piece ?? ''); // kapının ardındaki oyuncu: duvarın arkasında olması kusur değildir
+      const hid = lasting(list, (s) => !front(s) && !off(s) && F(s).headSeen != null && F(s).headIn > 0.3 && F(s).headSeen < (tight(s) || shot(s).type === 'over' ? 0.6 : F(s).by && F(s).headSize > 0.09 ? 0.5 : 0.35), (s) => -F(s).headSeen);
       if (hid) {
         const f = F(hid.s), by = f.by ?? f.piece, hard = f.headSeen < 0.35 && (tight(hid.s) || shot(hid.s).type === 'over');
         add(hard ? 'error' : 'warning', 'occluded', g, hid.s.frame, `${n}'s face is ${pct(1 - f.headSeen)} hidden behind ${by ? `"${by}"` : 'the set'} in the ${label(hid.s)}`, `look from another side ("shot": { "type": "${shot(hid.s).type}", "on": ${JSON.stringify(shot(hid.s).on.length > 1 ? shot(hid.s).on : n)}, "az": 30 }) or move ${by ?? n}`);

@@ -42,6 +42,16 @@ export function run() {
     sits: thrown.actors.b.sits.map((x) => x[1]),
     steps: C.sfx.filter((s) => s.type === 'step').length,
     gaze: gaze(),
+    door: (() => { // kapı: açılır, kapanır, çıkan görünmez olur, giren dışarıda başlar; kapısız sette açık bir hata
+      const home = { preset: 'home', room: 'hallway', seed: 3 }, cast = { a: { kind: 'person', seed: 'a', at: [0, 0.5] }, b: { kind: 'person', seed: 'b' } };
+      const D = compileScript({ lead: 0, tail: 0, voices: false, music: false, set: home, cast, script: [{ a: ['door', 'open'] }, { b: ['door', 'enter'] }, { a: ['door', { do: 'exit', which: 'side' }] }, { a: ['say', 'Bye!'] }] });
+      const bad = (set, script) => { try { compileScript({ set, cast, script }); return null; } catch (e) { return e.message; } };
+      return {
+        moves: D.doorMoves.map((m) => [m.door, m.to]), sfx: D.sfx.filter((e) => e.type === 'door' || e.type === 'shut').map((e) => e.type),
+        vis: [D.actors.a.vis.map(([, v]) => v), D.actors.b.vis.map(([, v]) => v)], starts: [!!D.actors.a.doorStart, !!D.actors.b.doorStart],
+        errors: [bad('meadow', [{ a: ['door', 'open'] }]), bad({ preset: 'home', room: 'attic' }, [{ a: ['door', 'open'] }]), bad(home, [{ a: ['door', 'lock'] }]), bad({ preset: 'home', room: 'living' }, [{ a: ['door', { do: 'open', which: 'front' }] }]), bad(home, [{ a: 'wave' }, { a: ['door', 'enter'] }]), bad(home, [{ a: ['door', 'exit'] }, { a: 'wave' }])].map((m) => m?.slice(0, 44)),
+      };
+    })(),
   };
 }
 

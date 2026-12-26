@@ -296,7 +296,9 @@
               "squeak",
               "baa",
               "chirp",
-              "munch"
+              "munch",
+              "door",
+              "shut"
             ],
             "description": "A built-in effect."
           },
@@ -768,7 +770,9 @@
             "squeak",
             "baa",
             "chirp",
-            "munch"
+            "munch",
+            "door",
+            "shut"
           ],
           "description": "A built-in effect."
         },
@@ -895,7 +899,8 @@
                 "oink",
                 "squeak",
                 "baa",
-                "chirp"
+                "chirp",
+                "door"
               ]
             },
             {
@@ -921,7 +926,8 @@
                       "put",
                       "drop",
                       "throw",
-                      "hug"
+                      "hug",
+                      "door"
                     ]
                   }
                 ]
@@ -1491,6 +1497,57 @@
               "if": {
                 "prefixItems": [
                   {
+                    "const": "door"
+                  }
+                ]
+              },
+              "then": {
+                "prefixItems": [
+                  true,
+                  {
+                    "description": "What to do with the door of a \"home\" room: \"open\" and \"close\" walk to the handle, reach and swing it; \"exit\" walks out through it and \"enter\" comes in from outside (as a first action the character starts the scene behind the door); both leave the door as they found it. Or { \"do\": …, \"which\": \"front\" | \"side\" } where a room has two doors (hallway).",
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "open",
+                          "close",
+                          "enter",
+                          "exit"
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "do"
+                        ],
+                        "properties": {
+                          "do": {
+                            "enum": [
+                              "open",
+                              "close",
+                              "enter",
+                              "exit"
+                            ]
+                          },
+                          "which": {
+                            "enum": [
+                              "front",
+                              "side"
+                            ],
+                            "description": "Which door. \"front\" is the front door of the hallway; every other door is \"side\". Default: the first door of the room."
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "if": {
+                "prefixItems": [
+                  {
                     "const": "eat"
                   }
                 ]
@@ -1922,7 +1979,9 @@
                 "squeak",
                 "baa",
                 "chirp",
-                "munch"
+                "munch",
+                "door",
+                "shut"
               ]
             },
             {
@@ -1952,7 +2011,9 @@
                       "squeak",
                       "baa",
                       "chirp",
-                      "munch"
+                      "munch",
+                      "door",
+                      "shut"
                     ]
                   },
                   {

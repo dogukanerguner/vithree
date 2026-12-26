@@ -144,13 +144,14 @@ export class Kit {
   /**
    * Delikli düz levha (duvar, tavan, zemin): o köşesinden U ve V yönlerinde w × h; içi U×V yönüne bakar. holes: [{ u, v, w, h, … }].
    * Izgara aralığı step: köşe ışığı bu incelikte değişir. Doku konumu metre cinsinden (u, v).
+   * cut: yalnız çizimde açılan delikler (açılan kapı): ışık hesabı ve güneş gölgesi levhayı orada kapalı görür.
    */
-  panel({ o, U, V, w, h, holes = [], m, step = 0.16, sheet = true, caster = true }) {
+  panel({ o, U, V, w, h, holes = [], cut = [], m, step = 0.16, sheet = true, caster = true }) {
     const cuts = (len, list) => { const a = [0, len, ...list.flat()].filter((x) => x >= 0 && x <= len).sort((p, q) => p - q), out = []; for (let i = 0; i < a.length - 1; i++) { if (a[i + 1] - a[i] < 1e-4) continue; const n = Math.max(1, Math.round((a[i + 1] - a[i]) / step)); for (let k = 0; k < n; k++) out.push(a[i] + ((a[i + 1] - a[i]) * k) / n); } out.push(len); return out; };
-    const A = cuts(w, holes.map((q) => [q.u, q.u + q.w])), B = cuts(h, holes.map((q) => [q.v, q.v + q.h])), n = new THREE.Vector3(...U).cross(new THREE.Vector3(...V)).normalize().toArray(), P = [], N = [], L = [], I = [];
+    const all = cut.length ? [...holes, ...cut] : holes, A = cuts(w, all.map((q) => [q.u, q.u + q.w])), B = cuts(h, all.map((q) => [q.v, q.v + q.h])), n = new THREE.Vector3(...U).cross(new THREE.Vector3(...V)).normalize().toArray(), P = [], N = [], L = [], I = [], J = [];
     for (const v of B) for (const u of A) { P.push(o[0] + U[0] * u + V[0] * v, o[1] + U[1] * u + V[1] * v, o[2] + U[2] * u + V[2] * v); N.push(...n); L.push(u, v, 0); }
-    for (let j = 0; j < B.length - 1; j++) for (let i = 0; i < A.length - 1; i++) { const cu = (A[i] + A[i + 1]) / 2, cv = (B[j] + B[j + 1]) / 2; if (holes.some((q) => cu > q.u && cu < q.u + q.w && cv > q.v && cv < q.v + q.h)) continue; const k = j * A.length + i, W = A.length; I.push(k, k + 1, k + W, k + 1, k + W + 1, k + W); }
-    if (sheet) this.raw(P, N, I, m, { L });
+    for (let j = 0; j < B.length - 1; j++) for (let i = 0; i < A.length - 1; i++) { const cu = (A[i] + A[i + 1]) / 2, cv = (B[j] + B[j + 1]) / 2; const inside = (q) => cu > q.u && cu < q.u + q.w && cv > q.v && cv < q.v + q.h; if (holes.some(inside)) continue; const k = j * A.length + i, W = A.length; I.push(k, k + 1, k + W, k + 1, k + W + 1, k + W); if (!cut.some(inside)) J.push(k, k + 1, k + W, k + 1, k + W + 1, k + W); }
+    if (sheet) this.raw(P, N, cut.length ? J : I, m, { L });
     const wo = this.world(...o), dir = (d) => { const q = this.world(o[0] + d[0], o[1] + d[1], o[2] + d[2]); return q.map((v, i) => v - wo[i]); }; // kayıtlar dünya konumundadır
     (this.panels ??= []).push({ o: wo, U: dir(U), V: dir(V), n: dir(n), w, h, holes, c: m.c });
     if (caster) { const Q = []; for (let i = 0; i < P.length; i += 3) Q.push(...this.world(P[i], P[i + 1], P[i + 2])); (this.casters ??= []).push([Q, I]); }

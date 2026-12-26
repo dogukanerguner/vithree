@@ -418,6 +418,21 @@ export function createBand(ctx, { seed = 404, reverb: wet = 0.4 } = {}) {
         for (let i = 0, dt = 0; i < n; i++) { const g = G(0, out); env(g, t + dt, 0.003, 0.34 * vel * vary(0.25) * (1 - i * 0.22), 0.045); noise(t + dt, 0.08).connect(filt('bandpass', 1250 * vary(0.3), 1.4)).connect(g); dt += 0.022 + vr() * 0.02; }
         const og = G(0, out); env(og, t, 0.003, 0.16 * vel, 0.05); osc('sine', 150 * vary(0.1), t, 0.08).connect(og);
       },
+      /** Kapı açılır: kolun tıkı, dilin tokluğu, menteşenin kısa gıcırtısı. */
+      door(t, vel = 1) {
+        const out = fx((vr() - 0.5) * 0.2, 0.15), k = vary(0.08);
+        const c = G(0, out); env(c, t, 0.001, 0.2 * vel, 0.02); noise(t, 0.04).connect(filt('bandpass', 2100 * k, 1.2)).connect(c);
+        const b = G(0, out); env(b, t + 0.02, 0.003, 0.13 * vel, 0.05); osc('sine', 190 * k, t + 0.02, 0.09).connect(b);
+        const g = G(0, out), o = osc('sawtooth', 280 * k, t + 0.12, 0.5); o.frequency.setValueAtTime(260 * k, t + 0.12); o.frequency.linearRampToValueAtTime(380 * k, t + 0.55);
+        g.gain.setValueAtTime(0.0001, t + 0.12); g.gain.linearRampToValueAtTime(0.03 * vel, t + 0.24); g.gain.linearRampToValueAtTime(0.0001, t + 0.58); o.connect(filt('bandpass', 950 * k, 3)).connect(g);
+      },
+      /** Kapı kapanır: kanadın kasaya vuruşu ve dilin tıkı. */
+      shut(t, vel = 1) {
+        const out = fx((vr() - 0.5) * 0.2, 0.2), k = vary(0.08);
+        const o = osc('sine', 96 * k, t, 0.22); o.frequency.setValueAtTime(104 * k, t); o.frequency.exponentialRampToValueAtTime(58 * k, t + 0.1); const g = G(0, out); env(g, t, 0.003, 0.34 * vel, 0.13); o.connect(g);
+        const n = G(0, out); env(n, t, 0.001, 0.2 * vel, 0.05); noise(t, 0.09).connect(filt('lowpass', 900 * k, 0.7)).connect(n);
+        const c = G(0, out); env(c, t + 0.05, 0.001, 0.14 * vel, 0.018); noise(t + 0.05, 0.04).connect(filt('bandpass', 2300 * k, 1.2)).connect(c);
+      },
       sparkle(t, n = 10, span = 0.8) { const out = fx(0, 0.6); for (let i = 0; i < n; i++) band.bell(t + (i / n) * span + rng() * 0.03, 84 + [0, 4, 7, 12, 16, 19][Math.floor(rng() * 6)], Math.max(0.12, 0.5 - i * 0.03), out); },
     },
     /**

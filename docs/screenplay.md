@@ -281,7 +281,7 @@ or exactly `for` seconds if you set it. Everything inside one step starts at the
 | `card` | a full-screen card that covers the set: `"LATER THAT DAY"` or `{ title, sub, color, ink, for }` (see [Cards](#cards)) |
 | `for` | force the step's length, in seconds |
 | `gap` | extra pause after the step |
-| `sfx` | a sound at the start of the step (a name, `{ type, gain, delay }`, `{ file: 'bell.wav' }` from `films/sfx/`, or a list): `'sparkle'`, `'pop'`, `'impact'`, `'whoosh'`, `'thud'`, `'boing'`, `'step'`, `'clap'`, `'slide'`, `'munch'`, or an animal off-screen (`'bark'`, `'meow'`, `'purr'`, `'growl'`, `'moo'`, `'oink'`, `'squeak'`, `'baa'`, `'chirp'`) |
+| `sfx` | a sound at the start of the step (a name, `{ type, gain, delay }`, `{ file: 'bell.wav' }` from `films/sfx/`, or a list): `'sparkle'`, `'pop'`, `'impact'`, `'whoosh'`, `'thud'`, `'boing'`, `'step'`, `'clap'`, `'slide'`, `'munch'`, or an animal off-screen (`'bark'`, `'meow'`, `'purr'`, `'growl'`, `'moo'`, `'oink'`, `'squeak'`, `'baa'`, `'chirp'`), or a door off-screen (`'door'`, `'shut'`) |
 | `shake` | shake the camera at the start of the step: `true` or a strength (`0.5` gentle, `2` violent) — pair it with `sfx: 'impact'` |
 | `mark` | names this moment for [music and effect cues](#music-and-effects-by-moment). It changes nothing on screen; a JavaScript film reads the time in `audio(band, { marks })` (see [Extending a film](#extending-a-film)) |
 | `note` | a comment for people; ignored |
@@ -301,6 +301,7 @@ Any other key in a step is the name of a cast member. A name that is not in the 
 | `wave`, `nod`, `shake`, `bow`, `spin` | — | |
 | `cheer`, `surprise`, `sad` | — | compound reactions with their own sound |
 | `clap`, `laugh`, `think`, `shrug`, `shiver`, `facepalm` | — | `clap` makes a sound on each of its three claps |
+| `door` | `'open'`, `'close'`, `'enter'`, `'exit'`, or `{ do, which: 'front' \| 'side' }` | only in the rooms of the `home` set. The character walks to the door, reaches for the handle and the leaf swings; `exit` walks out and is gone, `enter` comes in from behind the wall. See [Doors](#doors) |
 | `yawn`, `stretch` | `{ for }` (optional) | a big yawn with a hand to the mouth; arms up on tiptoe (animals bow down and stretch their backs) |
 | `fall` | `'left'`, `'right'`, `'back'` (optional) | tips over with a thud, lies there, gets up; picks the side with room by default |
 | `dance` | `{ for: seconds }` | on the beat of the music |
@@ -613,7 +614,35 @@ Where things stand, `[x, z]` in units, with the height of the top. `±` means th
 
 The door is usually in a side wall near `z = 2` to `3` (`cafe`: `z = -2.6`; `hallway`: the front door, in the back wall at `x = 0`; `attic`: none).
 
-Doors do not open yet: to go from the street into a house, cut between two scenes.
+### Doors
+
+The door of a room opens and closes with the `door` action. It works in every room of the `home` set except the `attic`, which has none;
+in any other set it is an error that lists the rooms.
+
+```json
+{ "ada": ["door", "open"] },
+{ "ben": ["door", "enter"] },
+{ "ada": ["door", "close"] }
+```
+
+| Word | What happens |
+| --- | --- |
+| `open`, `close` | the character walks to the handle, reaches for it and the leaf swings (0.8 s). The door stays that way until somebody changes it |
+| `exit` | walks to the door, opens it if it is closed, walks out and pulls it shut behind. Through a door that already stands open, the character just walks out and the door stays open. After that the character is gone until an `enter` |
+| `enter` | the opposite: the character comes in from behind the wall, and closes the door again if it was closed. A character whose first action is `enter` starts the scene outside, unseen, so `at` is not needed |
+
+- The `hallway` has two doors: the front door in the back wall and a side door. `["door", { "do": "exit", "which": "side" }]` chooses;
+  without `which` it is the front door there, and the only door everywhere else.
+- Behind the door is a dim corridor, not the street. To go from the street into a house, cut between two scenes: `exit` or a walk
+  towards the door in the first, `["door", "enter"]` in the second.
+- A door is closed at the start of every scene. It opens away from the room, so it never hits furniture or people.
+- Each of the four words is a whole action with its own walk: put it alone in a step for that character, and let others talk in the next one.
+  Somebody who has left can still `say` a line from outside; any other action needs an `enter` first.
+- The step sounds `"sfx": "door"` and `"sfx": "shut"` are the same sounds, for a door nobody sees.
+- Use a `wide` shot (or leave the shot to the film) while a door moves: the camera stays inside the room and turns towards the door wall.
+- Films that never use `door` are drawn exactly as before: the wall is cut open only when a script asks for it.
+
+Example: `films/come-in.json`.
 
 ## Depth of field
 

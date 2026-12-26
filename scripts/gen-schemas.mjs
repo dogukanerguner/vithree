@@ -11,12 +11,12 @@ const color = (description) => ({ type: 'string', description: description ?? 'A
 const seed = (description) => ({ type: ['string', 'number'], ...(description && { description }) });
 
 // ── Vocabularies (checked against the source by scripts/check-schemas.mjs) ──
-const ACTIONS = ['say', 'walk', 'run', 'look', 'mood', 'jump', 'hop', 'wave', 'nod', 'shake', 'bow', 'spin', 'cheer', 'surprise', 'sad', 'dance', 'emote', 'show', 'hide', 'hold', 'carry', 'give', 'take', 'pick', 'put', 'drop', 'throw', 'sit', 'stand', 'point', 'hug', 'sleep', 'pause', 'clap', 'laugh', 'think', 'shrug', 'fall', 'shiver', 'facepalm', 'eat', 'whisper', 'yawn', 'stretch', 'sound', 'bark', 'meow', 'purr', 'growl', 'moo', 'oink', 'squeak', 'baa', 'chirp'];
+const ACTIONS = ['say', 'walk', 'run', 'look', 'mood', 'jump', 'hop', 'wave', 'nod', 'shake', 'bow', 'spin', 'cheer', 'surprise', 'sad', 'dance', 'emote', 'show', 'hide', 'hold', 'carry', 'give', 'take', 'pick', 'put', 'drop', 'throw', 'sit', 'stand', 'point', 'hug', 'sleep', 'pause', 'clap', 'laugh', 'think', 'shrug', 'fall', 'shiver', 'facepalm', 'eat', 'whisper', 'yawn', 'stretch', 'sound', 'bark', 'meow', 'purr', 'growl', 'moo', 'oink', 'squeak', 'baa', 'chirp', 'door'];
 const CRIES = ['bark', 'oink', 'squeak', 'chirp', 'meow', 'moo', 'baa', 'purr', 'growl'];
-const NEEDS_ARG = ['say', 'whisper', 'walk', 'run', 'mood', 'hold', 'carry', 'give', 'take', 'pick', 'put', 'drop', 'throw', 'hug'];
+const NEEDS_ARG = ['say', 'whisper', 'walk', 'run', 'mood', 'hold', 'carry', 'give', 'take', 'pick', 'put', 'drop', 'throw', 'hug', 'door'];
 const GAITS = ['bouncy', 'skip', 'shuffle', 'tired', 'sneak', 'march', 'stomp'];
 const SHOTS = ['wide', 'high', 'two', 'full', 'medium', 'close', 'low', 'over'];
-const SFX = ['sparkle', 'pop', 'impact', 'whoosh', 'thud', 'boing', 'step', 'clap', 'slide', 'bark', 'meow', 'purr', 'growl', 'moo', 'oink', 'squeak', 'baa', 'chirp', 'munch'];
+const SFX = ['sparkle', 'pop', 'impact', 'whoosh', 'thud', 'boing', 'step', 'clap', 'slide', 'bark', 'meow', 'purr', 'growl', 'moo', 'oink', 'squeak', 'baa', 'chirp', 'munch', 'door', 'shut'];
 const VIA = ['fade', 'glitch', 'zoom'];
 const MOODS = ['normal', 'happy', 'sad', 'wow', 'angry', 'scared', 'sleepy', 'shy', 'proud', 'disgusted', 'curious'];
 const SEATS = ['stool', 'chair', 'log', 'rock'], ROOM_SEATS = ['sofa', 'armchair', 'bench', 'bed'];
@@ -188,6 +188,7 @@ const argOf = {
   give: { type: 'object', required: ['prop', 'to'], properties: { prop: str('The prop to hand over.'), to: str('The cast member who receives it.') }, additionalProperties: false },
   throw: { type: 'object', required: ['prop', 'to'], properties: { prop: str('The prop to throw.'), to: str('The cast member who catches it.'), arc: num('Height of the arc (default 1.3).') }, additionalProperties: false },
   fall: { description: 'Which way to fall. Without it the character falls away from the others.', anyOf: [{ enum: ['left', 'right', 'back'] }, { $ref: '#/$defs/hold' }] },
+  door: { description: 'What to do with the door of a "home" room: "open" and "close" walk to the handle, reach and swing it; "exit" walks out through it and "enter" comes in from outside (as a first action the character starts the scene behind the door); both leave the door as they found it. Or { "do": …, "which": "front" | "side" } where a room has two doors (hallway).', anyOf: [{ enum: ['open', 'close', 'enter', 'exit'] }, { type: 'object', required: ['do'], properties: { do: { enum: ['open', 'close', 'enter', 'exit'] }, which: { enum: ['front', 'side'], description: 'Which door. "front" is the front door of the hallway; every other door is "side". Default: the first door of the room.' } }, additionalProperties: false }] },
   eat: { type: 'object', properties: { for: num('Length in seconds (default 2.4).'), finish: bool('The held prop disappears at the end (food is eaten up bite by bite). Needs a held prop, or for an animal food within reach on the ground.') }, additionalProperties: false },
   sound: {
     description: 'Which sound; without it the species\' own (dog bark, cat meow, cow moo…; a bird chirps). A number repeats it.',
