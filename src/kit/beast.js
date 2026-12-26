@@ -174,7 +174,7 @@ export function createBeast(spec, { species, natural, bubble, addHat, addBow }) 
   const set = (b, q, p) => { bones[b].q = q; bones[b].p = p; };
 
   /** Eşyanın çenede tutulduğu yer: kalınlığına göre açılma açısı (ang), kökten uzaklığı (at) ve yönü (dir); uzunluklar baş biriminde. */
-  const grab = (kind, size = 0) => { const long = THICK[kind] < 1, th = Math.min(size * (THICK[kind] ?? 1) / (hs * unit * scale), 1), hold = long ? lerp(H.corner, H.reach, 0.62) : H.reach * 0.93, ang = Math.min(GAPE * 1.15, 2 * Math.asin(Math.min(0.6, th * (long ? 0.42 : 0.36) / hold))); return { ang, at: long ? hold : hold + th * 0.16, dir: H.alpha - ang * (long ? 0.5 : 0.36) }; };
+  const grab = (kind, size = 0) => { const long = THICK[kind] < 1, th = Math.min(size * (THICK[kind] ?? 1) / (hs * unit * scale), 1), hold = long ? lerp(H.corner, H.reach, 0.62) : H.reach * 0.93, ang = Math.min(GAPE * 1.15, 2 * Math.asin(Math.min(0.6, th * (long ? 0.42 : 0.36) / hold))); return { ang, at: long ? hold : hold + th * 0.32, dir: H.alpha - ang * (long ? 0.5 : 0.36) }; };
 
   return {
     root, kind: spec.kind, height: height * scale, lod: { eye: D.hc[1] * unit * scale, head: hs * 2 * unit * scale },
