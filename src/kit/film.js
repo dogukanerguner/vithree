@@ -32,6 +32,7 @@ import { createCutout, checkCutout } from './cutout.js';
 import { createModelActor, MODEL_PRESETS } from './modelactor.js';
 import { createSet, setStyle } from './sets.js';
 import { createWorld, prepareWorld, viewCost, WORLD_NAMES, worldDoors, doorRooms } from './worlds.js';
+import { DOOR_OPEN } from './interior.js';
 import { LOOKS, LOOK_NAMES } from './looks.js';
 import { createBand, autoScore, MUSIC_STYLES } from './sound.js';
 import { collectLines, resolveVoices, lineKey } from './voicelines.js';
@@ -127,14 +128,27 @@ const MOOD_BODY = { scared: [-0.07, -0.02, 0, 0, 0.975, 0, 0], sleepy: [0.03, 0.
 const SIT = { person: { sit: 1.5, stand: 1.0 }, other: { sit: 0.9, stand: 0.7 } }; // oturma ve kalkmanın kendi süresi (sn): iniş ve yerleşme; sonraki kesme hareketi gizlemesin
 const SEAT_WORDS = [...SEATS, 'ground', ...ROOM_SEATS];
 // Kapı: `open` ve `close` kolun önüne yürür, uzanır, kanat döner. `exit` kapıdan çıkar, `enter` dışarıdan girer; ikisi de kapıyı bulduğu gibi bırakır.
-const DOOR_WORDS = ['open', 'close', 'enter', 'exit'], DOOR_SWING = 0.8, DOOR_REACH = 0.3; // kanadın dönme süresi ve elin kola varması (sn)
+// El kolu bırakmaz: iterken gövde kanadın ardından eşiğe adım atar (kol uzanır), çekerken önce eşiğe gider, kolu tutar ve kanatla birlikte geri çekilir (bkz. doorStep, doorHand).
+const DOOR_WORDS = ['open', 'close', 'enter', 'exit'], DOOR_STATES = ['open', 'closed'], DOOR_SWING = 0.9, DOOR_REACH = 0.35, DOOR_STEP = 1.0, DOOR_FREE = 0.25, DOOR_BACK = 1.0, KNOB_Y = 1.24, DOOR_VIEW = 0.7; // kanadın dönmesi, elin kola varması, (kapatırken) eşiğe adım, kolu bırakma, (açınca) kenara çekilme (sn); kolun yerden yüksekliği; yakın çekimde kameranın kapı duvarının dikmesinden menteşe yanına açısı (radyan)
 /**
- * Kapının çevresindeki yerler: in (odada, kapının önü: geçecek olan buradan uzanır), past (odanın içi: açık kapıdan giren buraya kadar yürür, kapıyı tutanın önünde durmaz), hold (kolun yanı: açıp kenarda duran geçişi kapatmaz), out (kapının ardı),
+ * Kapının çevresindeki yerler: in (odada, kapının önü: geçecek olan buradan uzanır), past (odanın içi: açık kapıdan giren buraya kadar yürür, kapıyı tutanın önünde durmaz), hold (kolun yanı: açıp kenarda duran geçişi kapatmaz), sill (eşik: kanadı iten buraya kadar adım atar, çeken buradan tutar), out (kapının ardı; açık kanadın ucundan uzak, kol yanında),
  * side (koridorda, menteşe yanında, açık kanadın ve duvarın arkası: odadan görünmez), knob. d: kapı (bkz. interior.js → doorPlaces). Saf.
  */
-const doorSpots = (d) => { const k = -d.s, at = (u, v) => [d.x + d.t[0] * u + d.n[0] * v, d.z + d.t[1] * u + d.n[1] * v]; return { in: at(k * 0.15, 0.66), past: at(-k * 0.25, 1.6), hold: at(k * 0.9, 0.6), out: at(0, -1.7), side: at(-k * 1.2, -1.75), knob: at(k * d.w * 0.4, 0) }; };
+const doorSpots = (d) => { const k = -d.s, at = (u, v) => [d.x + d.t[0] * u + d.n[0] * v, d.z + d.t[1] * u + d.n[1] * v]; return { in: at(k * 0.15, 0.66), past: at(-k * 0.25, 1.6), hold: at(k * 0.9, 0.6), sill: at(k * 0.05, -0.38), out: at(0, -1.7), side: at(-k * 1.2, -1.75), knob: at(k * d.w * 0.4, 0) }; };
+/** Odaya bakan topuzun k açıklığındaki yeri [x, z]: kanat menteşesinde koridora doğru döner (interior.js → liveDoors ile aynı ölçüler). Saf. */
+const knobAt = (d, k) => { const th = DOOR_OPEN * clamp(k), c = Math.cos(th), s = Math.sin(th), u = -d.s * (-d.w / 2 + 0.9 * d.w * c + 0.1 * s), v = -0.9 * d.w * s + 0.1 * c; return [d.x + d.t[0] * u + d.n[0] * v, d.z + d.t[1] * u + d.n[1] * v]; };
 /** Kapıların t anındaki açıklığı (0 kapalı … 1 açık), kapı sırasıyla. Zamanın kapalı fonksiyonu: world.update'e gider. */
-const doorsAt = (C, t) => (C.doors ?? []).map((_, i) => { let k = 0; for (const m of C.doorMoves) if (m.door === i && t >= m.t0) k = lerp(k, m.to, io((t - m.t0) / (m.t1 - m.t0))); return k; });
+const doorsAt = (C, t) => (C.doors ?? []).map((_, i) => { let k = C.doorInit?.[i] ?? 0; for (const m of C.doorMoves) if (m.door === i && t >= m.t0) k = lerp(k, m.to, io((t - m.t0) / (m.t1 - m.t0))); return k; });
+/** Sahnenin başında kapıların hâli (0 kapalı, 1 açık): "set": { …, "door": "open" } ya da kapı adıyla { "front": "open", "side": "closed" }. Yoksa hepsi kapalı. */
+function doorStart(spec, doors) {
+  const v = typeof spec.set === 'object' ? spec.set?.door : undefined, bad = (msg) => { throw new Error(`Screenplay${spec.sceneLabel ?? ''}: set.door: ${msg}`); };
+  if (v == null) return doors.map(() => 0);
+  if (!doors.length) bad(`this set has no door that opens; only the rooms of the "home" set have one (${doorRooms().join(', ')})`);
+  if (typeof v === 'string') { if (!DOOR_STATES.includes(v)) bad(`unknown state "${v}" (known: ${DOOR_STATES.join(', ')})`); return doors.map(() => (v === 'open' ? 1 : 0)); }
+  if (typeof v !== 'object' || Array.isArray(v)) bad(`write "open", "closed", or one state per door: { "${doors[0].name}": "open" }`);
+  for (const [k, s] of Object.entries(v)) { if (!doors.some((d) => d.name === k)) bad(`this room has no "${k}" door (it has: ${doors.map((d) => d.name).join(', ')})`); if (!DOOR_STATES.includes(s)) bad(`unknown state "${s}" for the ${k} door (known: ${DOOR_STATES.join(', ')})`); }
+  return doors.map((d) => (v[d.name] === 'open' ? 1 : 0));
+}
 /** Kapıya bağlı yerleri (yürüyüş uçları, bakışlar, başlangıç) kapıların kesin yerine oturtur: derlemede en küçük odaya göre yazılmışlardır. Yeniden çağrılabilir. */
 function bindDoors(C, doors) {
   if (!C.doorRefs?.length) return;
@@ -204,7 +218,7 @@ export function compileScript(spec) {
   const shots = [], titles = [], subtitles = [], sfx = [], marks = {}, steps = [], shakes = [], narration = [], cards = [], early = [];
   const talks = [], looks = []; // otomatik bakış için: replikler ve açık bakış komutları
   const cries = []; // hayvan seslerinin aralıkları: müzik altlarında kısılır
-  const doorList = worldDoors(spec.set), doorOpen = doorList.map(() => 0), doorMoves = [], doorRefs = []; // açılan kapılar (yalnız `home`): yaklaşık yerleri, o anki hâlleri, kanat hareketleri
+  const doorList = worldDoors(spec.set), doorOpen = doorStart(spec, doorList), doorInit = [...doorOpen], doorMoves = [], doorRefs = []; // açılan kapılar (yalnız `home`): yaklaşık yerleri, o anki hâlleri, kanat hareketleri
   const start = spec.start ?? 0;
   let t = start + (spec.lead ?? 0.3);
   // Eşya en baştan bir oyuncunun elinde olabilir: cast: { gift: { kind: 'gift', heldBy: 'pip' } }
@@ -351,21 +365,25 @@ export function compileScript(spec) {
         if (di < 0) fail(si, `door: this room has no "${o.which}" door (it has: ${doorList.map((d) => d.name).join(', ')})`);
         if (a.isProp) fail(si, `${n} is a prop and cannot ${o.do} a door`);
         if (sits(a)) fail(si, `${n} is sitting; add "stand" before the door`);
+        const paws = !!a.shape || (a.spec.kind === 'model' && !!a.spec.quad); // dört ayaklı: kola uzanamaz, yalnız açık kapıdan geçer
+        if (paws && (o.do === 'open' || o.do === 'close')) fail(si, `${n} is an animal and cannot ${o.do} a door (no hand for the handle); let a person do it, or start the scene with it open: "set": { …, "door": "open" }`);
+        if (paws && !doorOpen[di]) fail(si, `${n} is an animal and the door is closed: an animal only goes through an open door. Let a person ["door", "open"] it first, or start the scene with it open: "set": { …, "door": "open" }`);
         const P = doorSpots(doorList[di]), was = doorOpen[di], ref = (obj, key, spot) => { obj[key] = [...P[spot]]; doorRefs.push({ obj, key, door: di, spot }); };
         let at = t;
         // Kanat: açılırken kolun tıkı başta, kapanırken çarpma sonda duyulur.
         const swing = (to, t0) => { if (doorOpen[di] === to) return; doorMoves.push({ door: di, t0, t1: t0 + DOOR_SWING, to }); doorOpen[di] = to; sfx.push(to ? { t: t0, type: 'door' } : { t: t0 + DOOR_SWING - 0.1, type: 'shut' }); };
         const go = (from, to, then) => { a.pos = [...P[from]]; const m = stroll({ to: [...P[to]], then: [...P[then]] }, false, at); m.door = di; ref(m, 'goal', to); ref(m, 'src', from); m.to = [...m.goal]; m.from = [...m.src]; ref(m.end, 'value', then); at += m.len; return m; };
         const near = (spot) => { if (Math.hypot(a.pos[0] - P[spot][0], a.pos[1] - P[spot][1]) > 0.3) { const m = stroll({ to: [...P[spot]], then: [...P.knob] }, false, at); m.door = di; ref(m, 'goal', spot); m.to = [...m.goal]; ref(m.end, 'value', 'knob'); at += m.len + 0.25; } }; // varınca kola döner, sonra uzanır
-        const hand = (to) => { const f = { t: at, ...faceEvent(P.knob), body: 1 }; ref(f, 'value', 'knob'); a.faces.push(f); a.acts.push({ t0: at, t1: at + DOOR_REACH + DOOR_SWING, type: 'door', arg: to ? 'open' : 'close' }); swing(to, at + DOOR_REACH); at += DOOR_REACH + DOOR_SWING + 0.1; if (!to) a.faces.push({ t: at - 0.1, kind: 'angle', value: 0, body: 1 }); }; // kapattıktan sonra odaya döner
+        // ts: kanadın dönmeye başladığı an (el o anda koldadır); back: açtıktan sonra eşikten yerine çekilme süresi (stay: eşikte kalır, oradan yürür)
+        const hand = (to, stay) => { const f = { t: at, ...faceEvent(P.knob), body: 1 }; ref(f, 'value', 'knob'); a.faces.push(f); const ts = at + (to ? DOOR_REACH : DOOR_STEP), back = to && !stay ? DOOR_BACK : 0, t1 = ts + DOOR_SWING + DOOR_FREE + back; a.acts.push({ t0: at, t1, type: 'door', arg: { to, door: di, ts, back } }); swing(to, ts); at = t1 + (stay ? 0 : 0.1); if (!to) a.faces.push({ t: at - 0.1, kind: 'angle', value: 0, body: 1 }); }; // kapattıktan sonra odaya döner
         if (o.do === 'open' || o.do === 'close') {
           const to = o.do === 'open' ? 1 : 0;
           if (a.out != null) fail(si, `${n} is outside the room and cannot ${o.do} the door from there; use ["door", "enter"]`);
           if (was === to) early.push(`step ${si + 1}: the door is already ${to ? 'open' : 'closed'}; ${n} does nothing`); else { near(Math.hypot(a.pos[0] - P.in[0], a.pos[1] - P.in[1]) > 0.3 ? 'hold' : 'in'); hand(to); }
         } else if (o.do === 'exit') {
           if (a.out != null) fail(si, `${n} is already outside; use ["door", "enter"] to come back`);
-          near('in'); if (!was) hand(1);
-          go('in', 'out', 'side'); if (!was) { swing(0, at - 0.15); at += DOOR_SWING - 0.15; } else { at += 0.2; go('out', 'side', 'side'); } // kapalı bulduysa ardından çeker: kapının arkasında görünmez
+          near('in'); if (!was) hand(1, true);
+          go(was ? 'in' : 'sill', 'out', 'side'); if (!was) { swing(0, at - 0.15); at += DOOR_SWING - 0.15; } else { at += 0.2; go('out', 'side', 'side'); } // kapalı bulduysa ardından çeker: kapının arkasında görünmez
           a.vis.push([at, 0]); a.out = di;
         } else {
           if (a.out == null && (a.moves.length || a.acts.length || a.sits.length)) fail(si, `${n} is in the room; "enter" brings in somebody who is outside: make it their first action in the scene, or let them ["door", "exit"] first`);
@@ -512,7 +530,7 @@ export function compileScript(spec) {
     a.cuts = [...new Set(ts)].sort((p, q) => p - q);
   }
   planActing(A, names, talks, start, end);
-  const C = { actors: A, names, shots, titles, subtitles, sfx, marks, steps, shakes, narration, cards, cries, talks, start, end, duration, doorsEst: doorList, doors: doorList, doorMoves, doorRefs, warnings: early.map((w) => `Screenplay${spec.sceneLabel ?? ''}, ${w}`), label: spec.sceneLabel ?? '' };
+  const C = { actors: A, names, shots, titles, subtitles, sfx, marks, steps, shakes, narration, cards, cries, talks, start, end, duration, doorsEst: doorList, doors: doorList, doorInit, doorMoves, doorRefs, warnings: early.map((w) => `Screenplay${spec.sceneLabel ?? ''}, ${w}`), label: spec.sceneLabel ?? '' };
   C.obstacles = (typeof spec.set === 'object' && Array.isArray(spec.set?.props) ? spec.set.props : []).filter((p) => SET_PROP_GIRTH[p.type] && Array.isArray(p.at)).map((p) => ({ x: p.at[0], z: p.at[1], r: SET_PROP_GIRTH[p.type] * (p.scale ?? 1), name: `the ${p.type}` }));
   planStage(C);
   // Adım sesleri ayağın yere değdiği anlara oturur (iki ayaklıda her adım, dört ayaklıda her ayak çifti).
@@ -729,6 +747,7 @@ function resting(a, t) {
 function spot(C, n, t, head = 1) {
   const a = C.actors[n], Q = a.seatDims; let L = locate(a, t);
   for (const d of C.keep ?? []) { const s = (L.x - d.x) * d.n[0] + (L.z - d.z) * d.n[1]; if (s < 0.55) { const u = ((L.x - d.x) * d.t[0] + (L.z - d.z) * d.t[1]) * (1 - clamp(-s / 0.5)); L = { ...L, x: d.x + d.t[0] * u + d.n[0] * 0.55, z: d.z + d.t[1] * u + d.n[1] * 0.55 }; } } // kapının ardındaki oyuncu: kadraj kapının önünde kalır, duvarın dışına çıkmaz
+  { const D = head >= 1 && a.acts.length && C.doors?.length ? doorShift(C, a, t, L, 0.45) : null; if (D) L = { ...L, x: L.x + D[0], z: L.z + D[1] }; } // kapıyı iten eşiğe adım atar: tek kişilik kadraj izler (eşik duvarın hizasındadır, kamera odada kalır); grup çekimi yerinde durur
   if (a.spec.kind === 'person' && !a.sits.length) for (const x of a.acts) if (x.at && t > x.t0 && t < x.t1 && C.heights) { // yere çömelen: başı alçalır ve öne gider, kadraj izler
     const H = tall(C, n), r = ((C.restAt?.(...x.at) ?? 0) + (C.grips?.[x.prop] ?? 0.1)) / H; if (r > 0.42) break;
     const e = smoothstep(x.t0, lerp(x.t0, x.tc, 0.92), t) * (1 - smoothstep(x.tc + 0.04, lerp(x.tc, x.t1, 0.85), t)), d = Math.hypot(x.at[0] - L.x, x.at[1] - L.z) || 1, go = clamp(d - 0.10 * H, -0.3, 1.6) / d * e * head;
@@ -1302,7 +1321,7 @@ function poseBase(C, n, t, bpm, cam, lite) {
       }
       case 'catch': p.swingL = p.swingR = -1.15 * io(u * 2); p.armL = p.armR = 0.3; p.squash *= 1 - 0.07 * bump(clamp((u - 0.7) / 0.3)); p.lean -= 0.07 * bump(clamp((u - 0.68) / 0.32)); break;
       case 'point': p.swingR = -1.5 * env; p.armR = 0.12 + 0.15 * env; p.lean += 0.06 * env; break;
-      case 'door': { const e = smoothstep(0, 0.28, u) * (1 - smoothstep(0.62, 1, u)), push = smoothstep(0.25, 0.7, u) * (arg === 'open' ? 1 : -0.5); p.swingR = -(1.02 + 0.16 * push) * e; p.armR = 0.12 + 0.05 * e; p.lean += (0.05 + 0.05 * push) * e; p.headPitch += 0.08 * e; break; } // kola uzanır; açarken iter, kapatırken çeker
+      case 'door': doorHand(C, n, act, p, t, holding ? holdKind : null); break; // el kolda kalır: açarken iter ve ardından adım atar, kapatırken eşikten tutup geri çeker
       case 'hug': if (cuddled) { p.headPitch -= 0.12 * env; break; } p.swingL = p.swingR = -1.3 * env; p.armL = p.armR = 0.12 + 0.2 * env; p.lean += 0.10 * env; p.headTilt += 0.18 * env; if (!quadMe && a.spec.kind !== 'person') p.headYaw = clamp(p.headYaw - 0.55 * env * clamp(wrap(p.rotY + p.headYaw), -1.6, 1.6), -1.2, 1.2); break; // yüzü seyirciye de dönük kalır: yanağını dayar
       case 'take': { // alan eşyaya bakar ve uzanır; eşyayı alınca kollar tutma pozuna geçer
         const k = smoothstep(0.08, 0.42, u) * (1 - smoothstep(0.58, 0.98, u)), look = smoothstep(0.02, 0.2, u) * (1 - smoothstep(0.75, 1, u));
@@ -1427,6 +1446,40 @@ function reachTo(C, n, act, p, t) {
   else { const far = h - Math.sqrt(Math.max(0.01 * H * H, arm * arm - dy * dy)); if (far > 0) p.lean += clamp(far / ((sat ? 0.27 : 0.42) * H), 0, sat ? 0.85 : 0.62) * e; if (dy > arm) p.stoop = clamp((dy - arm) / (0.2 * H), 0, 1) * e; } void low;
   p.act.reach = { p: v, k: before || (tau < tc && p.hold && !p.hold.soon) ? go : 1 - smoothstep(tc + 0.03, tc + 0.5, tau), down: !!W.down, loose: before ? smoothstep(tc, tc + 0.16, tau) : 0 };
   p.headPitch += 0.5 * smoothstep(0.5, 0.1, r) * e;
+}
+/**
+ * Kapıyı açan ya da kapatanın o andaki payları. e: gövdenin durduğu yerden eşiğe kayması (0–1; iterken kanatla birlikte gider, sonra geri çekilir; çekerken önce gider, kanatla döner),
+ * g: elin kolda olması (0–1; kanat dönerken 1). act.arg: { to, door, ts, back } (bkz. compileScript → hand). Saf.
+ */
+function doorStep(act, t) {
+  const { to, ts, back } = act.arg, te = ts + DOOR_SWING, g = smoothstep(to ? act.t0 : ts - 0.4, ts, t) * (1 - smoothstep(te, te + DOOR_FREE, t));
+  const ez = (u) => 0.5 - 0.5 * Math.cos(Math.PI * clamp(u)); // gövde kosinüsle hızlanır ve yavaşlar: ivmesi küçük kalır, kadraj sarsılmaz
+  const e = to ? ez((t - ts - 0.08) / (DOOR_SWING - 0.08)) * (back ? 1 - ez((t - te - 0.12) / (back + DOOR_FREE - 0.2)) : 1) : ez((t - act.t0) / (ts - act.t0 - 0.12)) * (1 - ez((t - ts) / DOOR_SWING));
+  return { e, g };
+}
+/** Kapı eylemindeki oyuncunun eşiğe doğru kayması: [dx, dz, e] ya da null. Kadraj da bunu izler (spot). Saf. */
+function doorShift(C, a, t, L, soft = 0) {
+  for (const act of a.acts) if (act.type === 'door' && t > act.t0 - soft && t < act.t1 + soft) { const d = C.doors?.[act.arg.door]; if (!d) return null; const S = doorSpots(d).sill; let e = 0; if (soft) { for (let i = -3; i <= 3; i++) e += (4 - Math.abs(i)) / 16 * doorStep(act, clamp(t + (i * soft) / 3, act.t0, act.t1)).e; if (t > act.t1) e *= 1 - (t - act.t1) / soft; } else e = doorStep(act, t).e; return [(S[0] - L.x) * e, (S[1] - L.z) * e, e, act]; } // soft: kadraj için yumuşatılmış (kamera adımla birlikte sarsılmaz)
+  return null;
+}
+/**
+ * Kapıyı açan ya da kapatan: gövde eşiğe iki küçük adım atar (basan ayak kaymaz, dönüşte geri geri gider), topuza döner ve uzanır. İnsanda el topuzun üstünde kalır:
+ * topuzun gövde uzayındaki yeri p.act.door = { p, k, r } olarak gider (person-body.js → solve). p'yi yazar.
+ */
+function doorHand(C, n, act, p, t, held) {
+  const a = C.actors[n], d = C.doors?.[act.arg.door]; if (!d) return;
+  const s = a.spec.scale ?? 1, H = tall(C, n), S = doorSpots(d).sill, { e, g } = doorStep(act, t), dx = S[0] - p.x, dz = S[1] - p.z, need = Math.hypot(dx, dz);
+  if (need > 0.02 && e > 0) {
+    p.x += dx * e; p.z += dz * e;
+    if (!p.sit) { const Q = a.leg?.quad ? QUAD_GAITS.walk : { duty: 0.6 }, cyc = need > 0.85 * H ? 2 : 1, w = 4 * e * (1 - e) * clamp(0.36 + 0.9 * need, 0, 0.9); if (w > p.walk.amount) Object.assign(p.walk, { phase: Math.PI * 2 * e * cyc, amount: w, soft: 1, run: false, gait: 'walk', quadGait: 'walk', duty: Q.duty, F: (need * Q.duty) / 2 / cyc / s, dir: Math.atan2(dx, dz), bank: 0 }); }
+  }
+  const K = knobAt(d, doorsAt(C, t)[act.arg.door]), kx = K[0] - p.x, kz = K[1] - p.z, far = Math.hypot(kx, kz), turn = Math.max(g, e), yaw = Math.atan2(kx, kz);
+  p.rotY += wrap(yaw - p.rotY) * turn; // gövde topuzu izler
+  const push = act.arg.to ? 1 : -0.5, c = Math.cos(p.rotY), q = Math.sin(p.rotY), ground = C.ground?.(p.x, p.z) ?? 0;
+  p.lean += (0.04 + 0.03 * push + clamp((far - 0.30 * H) / (0.6 * H), 0, 0.3)) * g; p.headPitch += 0.08 * g;
+  if (held && !['balloon', 'umbrella', 'sign'].includes(held)) return; // eli dolu: omzuyla iter (balon, şemsiye ve tabela sol eldedir)
+  p.swingR = -(1.02 + 0.16 * push) * g; p.armR = 0.12 + 0.05 * g;
+  if (a.spec.kind === 'person') p.act.door = { p: [(kx * c - kz * q) / s, (KNOB_Y - ground - p.y) / s, (kx * q + kz * c) / s], k: g, r: 0.035 / s };
 }
 /** Sokulmanın ölçüleri: d: duruştaki uzaklık, need: kişi başına yürünecek yol, k: o andaki payı (0–1), sum: yürüyenlerin sayısı. Gidiş ve dönüş: sarılmada adım boyunca kalınır; elden ele verişte eller eşya geçerken buluşur. */
 function closing(C, n, act, t) {
@@ -1678,6 +1731,8 @@ function propLift(C, n, t) {
 function aimShot(cam, shot, C, heights, t, aspect) {
   const u = clamp((t - shot.t) / Math.max(0.01, shot.t1 - shot.t)), tan = Math.tan(THREE.MathUtils.degToRad(shot.fov) / 2);
   const P = shot.on.filter((n) => C.actors[n]).map((n) => { const q = shot.frame === 'one' || shot.frame === 'over' ? followed(C, n, t, 1) : spot(C, n, t, 0.5); return { ...q, h: heights[n] - (q.low ?? 0), r: C.radii?.[n] ?? 0.5 }; });
+  // Grup çekiminde kapıyı açan ya da kapatan eşiğe adım atar: eşik çekim boyunca kadrajın içinde sayılır (kamera adımla oynamaz, dikey kadrajda da kapı görünür).
+  if (C.doorMoves?.length && shot.frame !== 'one' && shot.frame !== 'over') for (const n of shot.on) for (const x of C.actors[n]?.acts ?? []) if (x.type === 'door' && x.t0 < shot.t1 && x.t1 > shot.t && C.doors?.[x.arg.door]) { const S = doorSpots(C.doors[x.arg.door]).sill; P.push({ x: S[0], z: S[1], h: heights[n], r: C.radii?.[n] ?? 0.5 }); }
   // Dünyada zemin düz değildir: her oyuncunun ayağı g yüksekliğindedir, kadraj ortalama zemine (gm) göre kurulur.
   const L1 = shot.frame === 'one' && P.length && C.actors[shot.on.find((n) => C.actors[n])].isProp ? propLift(C, shot.on.find((n) => C.actors[n]), t) : null; if (L1) { P[0].x = L1.x; P[0].z = L1.z; if (L1.held) P[0].h = Math.max(P[0].h, 0.3 * L1.held); }
   let gm = 0;
@@ -1865,6 +1920,8 @@ function faceOf(C, shot) {
   const n = shot.on[0], a = C.actors[n], base = clamp(poseYaw(C, n, shot.t + 0.5), -1.25, 1.25) * shot.follow;
   if (a.isProp) return base;
   if (a.spec.kind === 'cutout') return 0; // düz çizim zaten kameraya döner
+  // Kapıyı açan ya da kapatan yüzünü kapıya döner: kamera odada, kapı boşluğunun önünde (menteşe yanına doğru) durur; el, kol ve eşiğe atılan adım boşluktan görünür.
+  { const x = a.acts.find((x) => x.type === 'door' && x.t0 < shot.t1 && x.t1 > shot.t), d = x && C.doors?.[x.arg.door]; if (d) { const c = Math.cos(DOOR_VIEW), q = Math.sin(DOOR_VIEW) * d.s; return Math.atan2(d.n[0] * c + d.t[0] * q, d.n[1] * c + d.t[1] * q); } }
   const list = [], len = shot.t1 - shot.t, t0 = shot.t + Math.min(0.5, len * 0.4);
   for (let k = 0; k < 12; k++) {
     const t = lerp(t0, shot.t1 - 0.02, k / 11);
@@ -2067,8 +2124,10 @@ function composeShot(shot, C, { W, heights, aspect, chars, scene, crew, apply })
   const faces = (H, free) => H.reduce((s, row) => s + row.reduce((q, h) => q + Math.max(0, h - free) * 5, 0) / Math.max(1, people.length), 0) / Math.max(1, steps.length);
   // Açılan kapı: kamera kapının duvarının dışına çıkmaz (duvar gizlenmesin); çekimde kapı oynuyorsa ya da biri geçiyorsa duvara yandan değil karşıdan bakar.
   const walls = (W?.raw.doors ?? []).map((d, i) => ({ ...d, busy: C.doorMoves.some((m) => m.door === i && m.t0 < shot.t1 + 0.3 && m.t1 > shot.t - 0.3) || C.names.some((n) => C.actors[n].moves.some((m) => m.door === i && m.t0 < shot.t1 && m.t1 > shot.t)) })).filter((d) => d.live);
-  const beyond = (e, t) => { let s = 0; for (const d of walls) { if ((e.x - d.x) * d.n[0] + (e.z - d.z) * d.n[1] < 0.25) s += 8; else if (d.busy) { const L = who.map((n) => spot(C, n, t)), vx = L.reduce((q, p) => q + p.x, 0) / L.length - e.x, vz = L.reduce((q, p) => q + p.z, 0) / L.length - e.z; s += 2.5 * (1 - clamp(-(vx * d.n[0] + vz * d.n[1]) / (Math.hypot(vx, vz) || 1) / 0.6)); } } return s; };
-  const trunks = (c) => { if (!W) return 0; let s = 0; for (const u of SAMPLES) { const t = lerp(shot.t, shot.t1, u); s += beyond(view(c, t), t) + viewCost(W, view(c, t), who.map((n) => { const L = locate(C.actors[n], t); return { x: L.x, z: L.z, y: W.ground(L.x, L.z), h: heights[n], r: C.radii[n] }; })); } return s / SAMPLES.length; };
+  // Kapıyı iten ya da çeken eşiktedir: kamera onu duvarın ardında bırakmaz, kapı boşluğundan görür (bakış çizgisi duvarı boşluğun içinde keser).
+  const sill = (e, t) => { let s = 0; for (const n of who) { const a = C.actors[n], L = locate(a, t), D = doorShift(C, a, t, L), d = D && C.doors[D[3].arg.door]; if (!d) continue; const px = L.x + D[0] - d.x, pz = L.z + D[1] - d.z, pv = px * d.n[0] + pz * d.n[1] - 0.12, ev = (e.x - d.x) * d.n[0] + (e.z - d.z) * d.n[1]; if (pv >= 0) continue; if (ev <= 0.25) { s += 9; continue; } const pu = px * d.t[0] + pz * d.t[1], eu = (e.x - d.x) * d.t[0] + (e.z - d.z) * d.t[1], u = pu + (eu - pu) * (-pv / (ev - pv)); s += 9 * clamp(-pv / 0.2) * clamp((Math.abs(u) - d.w / 2 + 0.34) / 0.2); } return s; };
+  const beyond = (e, t) => { let s = C.doorMoves.length ? sill(e, t) : 0; for (const d of walls) { if ((e.x - d.x) * d.n[0] + (e.z - d.z) * d.n[1] < 0.25) s += 8; else if (d.busy) { const L = who.map((n) => spot(C, n, t)), vx = L.reduce((q, p) => q + p.x, 0) / L.length - e.x, vz = L.reduce((q, p) => q + p.z, 0) / L.length - e.z; s += 2.5 * (1 - clamp(-(vx * d.n[0] + vz * d.n[1]) / (Math.hypot(vx, vz) || 1) / 0.6)); } } return s; };
+  const trunks = (c) => { if (!W) return 0; let s = 0; for (const u of SAMPLES) { const t = lerp(shot.t, shot.t1, u); s += beyond(view(c, t), t) + viewCost(W, view(c, t), who.map((n) => { const L0 = locate(C.actors[n], t), D = C.doorMoves.length ? doorShift(C, C.actors[n], t, L0) : null, L = D ? { x: L0.x + D[0], z: L0.z + D[1] } : L0; return { x: L.x, z: L.z, y: W.ground(L.x, L.z), h: heights[n], r: C.radii[n] }; })); } return s / SAMPLES.length; };
   // Kadrajda olmayan oyuncu ya tümüyle görünür ya hiç: kenarda yarım kalan gövde, tek başına bir burun ya da kesik bir baş göze batar.
   const rest = C.names.filter((n) => !C.actors[n].isProp && !shot.on.includes(n)), own = aspect < 1.05 && !one && !over ? people : [], W2 = rest.length || own.length ? [0.04, 0.2, 0.36, 0.52, 0.68, 0.84, 0.98].map((u) => lerp(shot.t, shot.t1, u)) : [];
   const strays = (c) => {
@@ -2233,7 +2292,7 @@ export function film(spec) {
     // Dünya: JavaScript'ten bir işlev (sahnenin ya da filmin `world`ü) ya da adıyla hazır bir dünya ("set": "forest").
     const wfn = sc.world ?? (sc.set == null ? spec.world : null);
     if (wfn != null && typeof wfn !== 'function') throw new Error('film: "world" must be a function (ctx) => world; in JSON use "set": { "preset": "forest" }');
-    if (wfn) C.world = wfn; else if (WORLD_NAMES.includes(typeof C.set === 'string' ? C.set : C.set?.preset)) C.world = C.set;
+    if (wfn) C.world = wfn; else if (WORLD_NAMES.includes(typeof C.set === 'string' ? C.set : C.set?.preset)) C.world = C.set?.door != null ? (({ door, ...o }) => o)(C.set) : C.set; // kapının başlangıç hâli dünyayı değiştirmez: aynı oda bir kez kurulur
     C.via = i ? sc.via ?? 'fade' : null;
     parts.push(C);
     clock = C.end;
@@ -2328,7 +2387,7 @@ export function film(spec) {
       for (const C of parts) planStage(C); // önceki kurulumun dekora göre çıkardığı yollar silinir: her kurulum aynı yerden başlar
       const films = []; // videolu kesme figürler: kare, çizimden önce hazırlanır
       const worlds = new Map(), worldKey = (w) => (typeof w === 'function' ? w : JSON.stringify(w)), feet = new Map();
-      for (const C of parts) if (C.world) { const k = worldKey(C.world), z = footprint(C, aspect), e = worlds.get(k) ?? { spec: C.world, actors: [], cameras: [], free: [], doors: false }; e.doors ||= C.doorMoves.length > 0; e.free.push(...z.free); e.actors.push(...z.actors); e.cameras.push(...z.cameras); worlds.set(k, e); }
+      for (const C of parts) if (C.world) { const k = worldKey(C.world), z = footprint(C, aspect), e = worlds.get(k) ?? { spec: C.world, actors: [], cameras: [], free: [], doors: false }; e.doors ||= C.doorMoves.length > 0 || C.doorInit.some((k) => k > 0); e.free.push(...z.free); e.actors.push(...z.actors); e.cameras.push(...z.cameras); worlds.set(k, e); }
       for (const e of worlds.values()) {
         const ctx = { renderer, width, height, aspect, stage: { actors: e.actors, cameras: e.cameras, free: e.free, doors: e.doors } };
         e.W = prepareWorld(typeof e.spec === 'function' ? await e.spec(ctx) : createWorld(e.spec, ctx), ctx);

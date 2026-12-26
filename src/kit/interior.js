@@ -124,7 +124,7 @@ function shell(K, C, S) {
   for (const d of S.doors ?? []) wallAt(K, S, d.side, d.u, () => (d.front ? F.door(K, C, 0, { w: 1.28, h: 2.7, color: C.accent, leaf: !S.live }) : F.door(K, C, 0, { leaf: !S.live })));
 }
 // ───────── Açılan kapılar ─────────
-export const DOOR_OPEN = 1.62; // tam açık kanadın açısı (radyan); kanat odanın dışına, koridora doğru döner
+export const DOOR_OPEN = 1.35; // tam açık kanadın açısı (radyan); kanat odanın dışına, koridora doğru döner. Dik açıdan az: topuz eşikten uzanan elin erimindedir (film.js → doorHand), kanat da boşluktan bakana yan görünür
 /**
  * Kapıların dünyadaki yeri. S: odanın ölçüleri ve S.doors (plan). Döner: [{ name: 'front' | 'side', side, x, z (duvardaki ortası), ry, t: [x, z] duvar boyunca
  * (yerel +x), n: [x, z] odanın içine, w, h, s: menteşenin yanı (yerel x işareti; yan duvarda kameraya yakın uç: açık kanat duvarın ardında kalır, boşluktan koridor görünür) }]. Saf.
@@ -155,12 +155,19 @@ function liveDoors({ S, C, seed, bake, material, scene, casters }) {
     // Koridor: kapıdan uzaklaştıkça kararır. Kanat: odaya bakan yüzü pişmiş ışığı alır, arka yüzü koridorun ışığını.
     const hall = meshOf(B, (g, P, N, E) => { for (let v = 0; v < P.length; v += 3) { const q = clamp(-((P[v] - d.x) * d.n[0] + (P[v + 2] - d.z) * d.n[1]) / depth), k = lerp(0.62, 0.14, Math.sqrt(q)) * (N[v + 1] > 0.5 ? 1.15 : 1); for (let c = 0; c < 3; c++) E[v + c] = e[c] * k; } });
     const leaf = meshOf(Q, (g, P, N, E) => { bake.paint(g); for (let v = 0; v < P.length; v += 3) if (N[v] * d.n[0] + N[v + 2] * d.n[1] < -0.4) for (let c = 0; c < 3; c++) E[v + c] = e[c] * 0.5; });
+    // Kanadın ışığı açıya göre: kapalıyken pişmiş ışık (E0); döndükçe köşeler koridora girer, orada ışık kapı boşluğundan gelir: derinleştikçe kararır, boşluğa dönük yüz aydınlık kalır.
+    const lit = (() => { const g = leaf.geometry, P = g.attributes.position.array, N = g.attributes.normal.array, A = g.attributes.aIrr, E = A.array, E0 = Float32Array.from(E); let last = 0;
+      return (k) => { if (k === last) return; last = k; const th = -d.s * DOOR_OPEN * k, c = Math.cos(th), s = Math.sin(th), m = 1 - (1 - k) * (1 - k);
+        for (let v = 0; v < P.length; v += 3) { const x = P[v] - hp[0], z = P[v + 2] - hp[1], px = hp[0] + x * c + z * s - d.x, pz = hp[1] - x * s + z * c - d.z, nx = N[v] * c + N[v + 2] * s, nz = -N[v] * s + N[v + 2] * c; // dönmüş köşe (kapının ortasına göre) ve normali
+          const deep = -(px * d.n[0] + pz * d.n[1]), l = Math.hypot(px, pz) || 1, face = Math.max(0, -(nx * px + nz * pz) / l), f = lerp(0.62, 0.14, Math.sqrt(clamp(deep / depth))) * (0.5 + 0.5 * face) * (N[v + 1] > 0.5 ? 1.15 : 1), w = m * clamp(deep / 0.12 + 0.5);
+          for (let q = 0; q < 3; q++) E[v + q] = lerp(E0[v + q], e[q] * f, w); }
+        A.needsUpdate = true; }; })();
     casters.push(...B.casters); // koridora güneş girmez
     // Dışarıdan bakınca koridor görünmez: çevresinde arka planın renginde, dışa bakan bir kabuk (odaya bakan yüzü ve tabanı yok). Koridordaki oyuncu da ardında kalır.
     const sg = new THREE.BoxGeometry(hw * 2 + 0.06, top + 0.05, depth + 0.13).translate(0, (top + 0.05) / 2, -0.16 - (depth + 0.13) / 2 + 0.1); sg.setIndex([...sg.index.array].filter((_, k) => (k < 18 || k >= 24) && (k < 24 || k >= 30))); sg.applyMatrix4(new THREE.Matrix4().makeRotationY(d.ry).setPosition(d.x, 0, d.z));
     const shell = new THREE.Mesh(sg, new THREE.MeshBasicMaterial({ color: scene.background })); shell.frustumCulled = false; shell.userData.noOutline = true; scene.add(shell);
     leaf.name = `the ${d.name} door`; hall.name = 'hall'; leaf.matrixAutoUpdate = false; const T0 = new THREE.Matrix4().makeTranslation(hp[0], 0, hp[1]), T1 = new THREE.Matrix4().makeTranslation(-hp[0], 0, -hp[1]), R = new THREE.Matrix4();
-    return { ...d, leaf, hall, shell, set(k) { leaf.matrix.copy(T0).multiply(R.makeRotationY(-d.s * DOOR_OPEN * clamp(k))).multiply(T1); leaf.matrixWorldNeedsUpdate = true; } };
+    return { ...d, leaf, hall, shell, set(k) { k = clamp(k); leaf.matrix.copy(T0).multiply(R.makeRotationY(-d.s * DOOR_OPEN * k)).multiply(T1); leaf.matrixWorldNeedsUpdate = true; lit(k); } };
   });
 }
 /** Halı: kenarı kalkık ince levha. */

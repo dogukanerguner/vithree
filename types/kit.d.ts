@@ -571,6 +571,8 @@ export interface SetOptions extends Omit<WorldOptions, 'time'> {
   time?: TimeOfDay | 'morning' | 'evening';
   /** `home` only: which room. Default `'living'`. */
   room?: HomeRoom;
+  /** `home` only: how the door stands when the scene starts (default closed). Where a room has two doors (`hallway`), one state per door. */
+  door?: 'open' | 'closed' | { front?: 'open' | 'closed'; side?: 'open' | 'closed' };
   /** Default `'meadow'`. */
   preset?: SetName;
   /** Extra decor: `{ type: 'tree', at: [3, -2], scale: 1.4 }`. */
@@ -907,7 +909,7 @@ export type OneAction<C extends string = string> =
   | readonly ['put', { prop: C; at?: readonly [number, number] }]
   | readonly ['give', { prop: C; to: C }]
   | readonly ['throw', { prop: C; to: C; arc?: number }]
-  /** A door of a `home` room: `open` and `close` walk to the handle and swing it, `exit` walks out through it, `enter` comes in from outside. `which` picks one where a room has two (`hallway`). */
+  /** A door of a `home` room: `open` and `close` walk to the handle and swing it with the hand on it (an animal cannot), `exit` walks out through it, `enter` comes in from outside. `which` picks one where a room has two (`hallway`). */
   | readonly ['door', DoorVerb | { do: DoorVerb; which?: 'front' | 'side' }]
   /** Chews what they hold (or grazes). `finish: true` makes the held prop disappear at the end. */
   | readonly ['eat', { for?: number; finish?: boolean }?]

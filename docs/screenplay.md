@@ -627,7 +627,7 @@ in any other set it is an error that lists the rooms.
 
 | Word | What happens |
 | --- | --- |
-| `open`, `close` | the character walks to the handle, reaches for it and the leaf swings (0.8 s). The door stays that way until somebody changes it |
+| `open`, `close` | the character walks to the handle, takes it and the leaf swings (0.9 s) with the hand on the knob: to open, they push it and follow it one step onto the threshold, let go and step back beside the door; to close, they step onto the threshold, take the knob and pull it shut while stepping back. The door stays that way until somebody changes it |
 | `exit` | walks to the door, opens it if it is closed, walks out and pulls it shut behind. Through a door that already stands open, the character just walks out and the door stays open. After that the character is gone until an `enter` |
 | `enter` | the opposite: the character comes in from behind the wall, and closes the door again if it was closed. A character whose first action is `enter` starts the scene outside, unseen, so `at` is not needed |
 
@@ -635,11 +635,19 @@ in any other set it is an error that lists the rooms.
   without `which` it is the front door there, and the only door everywhere else.
 - Behind the door is a dim corridor, not the street. To go from the street into a house, cut between two scenes: `exit` or a walk
   towards the door in the first, `["door", "enter"]` in the second.
-- A door is closed at the start of every scene. It opens away from the room, so it never hits furniture or people.
+- A door is closed at the start of a scene unless the set says otherwise: `"set": { "preset": "home", "room": "living", "door": "open" }`
+  (`"closed"` is the default). In the `hallway`, one state per door: `"door": { "front": "open", "side": "closed" }`. Each scene has its own.
+- It opens away from the room, into the corridor, so it never hits furniture or people. It stops at about 77°: seen from the front
+  (the `hallway` front door) the open leaf stands in the doorway, lit by the room; in a side wall it is behind the wall on the camera side.
+- An animal has no hand for the handle: `open` and `close` are errors for a `dog`, `cat` or `animal`, and it uses `enter` and `exit` only
+  through a door that stands open (opened by a person before, or `"door": "open"` on the set). Other cartoon characters reach towards the knob
+  with a simpler arm; only a `person` closes the hand on it.
 - Each of the four words is a whole action with its own walk: put it alone in a step for that character, and let others talk in the next one.
   Somebody who has left can still `say` a line from outside; any other action needs an `enter` first.
 - The step sounds `"sfx": "door"` and `"sfx": "shut"` are the same sounds, for a door nobody sees.
-- Use a `wide` shot (or leave the shot to the film) while a door moves: the camera stays inside the room and turns towards the door wall.
+- Use a `wide` shot (or leave the shot to the film) while a door moves: the camera stays inside the room and turns towards the door wall,
+  and the threshold is kept in frame (also in `reel`). `medium:<actor>` and `close:<actor>` on somebody who opens or closes a door look over
+  their shoulder from inside the room: you see the hand, the knob and the doorway, and the back of the head, not the face.
 - Films that never use `door` are drawn exactly as before: the wall is cut open only when a script asks for it.
 
 Example: `films/come-in.json`.

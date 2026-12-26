@@ -1505,7 +1505,7 @@
                 "prefixItems": [
                   true,
                   {
-                    "description": "What to do with the door of a \"home\" room: \"open\" and \"close\" walk to the handle, reach and swing it; \"exit\" walks out through it and \"enter\" comes in from outside (as a first action the character starts the scene behind the door); both leave the door as they found it. Or { \"do\": …, \"which\": \"front\" | \"side\" } where a room has two doors (hallway).",
+                    "description": "What to do with the door of a \"home\" room: \"open\" and \"close\" walk to the handle, take it and swing the door with the hand on it (a person; an animal cannot); \"exit\" walks out through it and \"enter\" comes in from outside (as a first action the character starts the scene behind the door); both leave the door as they found it. Or { \"do\": …, \"which\": \"front\" | \"side\" } where a room has two doors (hallway).",
                     "anyOf": [
                       {
                         "enum": [
@@ -3618,6 +3618,35 @@
                 "restaurant"
               ],
               "description": "home only: which room (default living)."
+            },
+            "door": {
+              "description": "home only: how the door stands when the scene starts: \"open\" or \"closed\" (default closed). Where a room has two doors (hallway), one state per door: { \"front\": \"open\", \"side\": \"closed\" }. An open door lets an animal use [\"door\", \"enter\"] and [\"door\", \"exit\"].",
+              "anyOf": [
+                {
+                  "enum": [
+                    "open",
+                    "closed"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "front": {
+                      "enum": [
+                        "open",
+                        "closed"
+                      ]
+                    },
+                    "side": {
+                      "enum": [
+                        "open",
+                        "closed"
+                      ]
+                    }
+                  }
+                }
+              ]
             },
             "time": {
               "enum": [

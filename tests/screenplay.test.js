@@ -46,7 +46,12 @@ export function run() {
       const home = { preset: 'home', room: 'hallway', seed: 3 }, cast = { a: { kind: 'person', seed: 'a', at: [0, 0.5] }, b: { kind: 'person', seed: 'b' } };
       const D = compileScript({ lead: 0, tail: 0, voices: false, music: false, set: home, cast, script: [{ a: ['door', 'open'] }, { b: ['door', 'enter'] }, { a: ['door', { do: 'exit', which: 'side' }] }, { a: ['say', 'Bye!'] }] });
       const bad = (set, script) => { try { compileScript({ set, cast, script }); return null; } catch (e) { return e.message; } };
+      // sahne açık kapıyla başlar; hayvan yalnız açık kapıdan geçer, kola uzanamaz; el kanat dönerken koldadır (eylem dönüşü kapsar)
+      const pets = { a: cast.a, rex: { kind: 'dog' } }, open = { ...home, door: { front: 'open' } }, E = compileScript({ lead: 0, tail: 0, voices: false, music: false, set: open, cast: pets, script: [{ rex: ['door', 'enter'] }, { a: ['door', 'close'] }] });
+      const act = E.actors.a.acts.find((x) => x.type === 'door'), mv = E.doorMoves[0], badPet = (set, script) => { try { compileScript({ set, cast: pets, script }); return null; } catch (e) { return e.message; } };
       return {
+        start: [E.doorInit, D.doorInit, E.actors.rex.doorStart === true, E.doorMoves.map((m) => [m.door, m.to])], grip: act.arg.ts === mv.t0 && act.t0 < mv.t0 && act.t1 >= mv.t1,
+        pets: [badPet(home, [{ rex: ['door', 'enter'] }]), badPet(open, [{ rex: ['door', 'close'] }]), badPet({ ...home, door: 'ajar' }, [{ a: 'wave' }]), badPet({ preset: 'home', room: 'attic', door: 'open' }, [{ a: 'wave' }]), badPet({ ...home, door: { back: 'open' } }, [{ a: 'wave' }])].map((m) => m?.slice(0, 52)),
         moves: D.doorMoves.map((m) => [m.door, m.to]), sfx: D.sfx.filter((e) => e.type === 'door' || e.type === 'shut').map((e) => e.type),
         vis: [D.actors.a.vis.map(([, v]) => v), D.actors.b.vis.map(([, v]) => v)], starts: [!!D.actors.a.doorStart, !!D.actors.b.doorStart],
         errors: [bad('meadow', [{ a: ['door', 'open'] }]), bad({ preset: 'home', room: 'attic' }, [{ a: ['door', 'open'] }]), bad(home, [{ a: ['door', 'lock'] }]), bad({ preset: 'home', room: 'living' }, [{ a: ['door', { do: 'open', which: 'front' }] }]), bad(home, [{ a: 'wave' }, { a: ['door', 'enter'] }]), bad(home, [{ a: ['door', 'exit'] }, { a: 'wave' }])].map((m) => m?.slice(0, 44)),
