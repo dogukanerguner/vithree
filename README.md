@@ -353,7 +353,7 @@ grandfather, a cake and a missing slice.
 <p align="center"><img src="docs/media/home-street.jpg" width="100%" alt="Rooms and a street made from code, at different times of day and in rain and snow" /></p>
 
 `"set": { "preset": "home", "room": "kitchen", "time": "morning" }` builds a furnished room from a seed, and `"preset": "street"` a
-small-town street. There are fourteen kinds of room, from a kitchen to a hospital ward. People sit on the real sofa, sleep in the bed and walk around the table; rain runs down the window and wets the cobbles.
+small-town street. There are fourteen kinds of room, from a kitchen to a hospital ward. People sit on the real sofa, sleep in the bed, walk around the table and open the door (`["door", "enter"]`, example `films/come-in.json`); rain runs down the window and wets the cobbles.
 `films/the-guest.json` plays in both (`npm run render the-guest`).
 → [Rooms and a street](docs/screenplay.md#rooms-and-a-street)
 
