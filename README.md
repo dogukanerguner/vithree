@@ -522,7 +522,7 @@ vithree info   <composition> [--json]       # length and, for screenplays, each 
 vithree tempo  <audio file>                 # BPM and first beat, for cutting promos on the beat
 vithree voice  <film> [--provider elevenlabs | say | import --from <dir>] [--script] [--force]
 vithree render <composition> [--out out/x.mp4] [--scale 0.5] [--concurrency 4] [--loudness -14|off]
-                             [--frames 600-900] [--crf 19] [--preset medium] [--debug]
+                             [--frames 600-900] [--crf 19] [--preset faster] [--debug]
                              [--as mp4|webm|mov|gif] [--motion-blur 8] [--shutter 180]
 vithree still  <composition> --frame 120 [--out frame.png]
 vithree still  <composition> --frame 0,60,120 --out "out/frame-%d.png"

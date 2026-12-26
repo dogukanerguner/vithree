@@ -3,7 +3,7 @@
 //
 //   vithree render <kompozisyon> [--out out/x.mp4] [--scale 1] [--concurrency 4]
 //                                [--as mp4|webm|mov|gif]
-//                                [--frames 0-599] [--crf 19] [--preset medium] [--debug]
+//                                [--frames 0-599] [--crf 19] [--preset faster] [--debug]
 //                                [--splice out/x.mp4 --frames a-b] [--changed]
 //   vithree still  <kompozisyon> --frame 120 [--out out/x.png] [--scale 1]
 
@@ -489,7 +489,7 @@ const near = nearest(cmd, Object.keys(HELP));
       if (!I.serial) small.push(...await Promise.all(Array.from({ length: concurrency - 1 }, () => openPage({ size: FINGERPRINT_SCALE, shared: true }))));
       const parts = await Promise.all(small.map(({ page }, k) => page.evaluate((a) => window.__vithree.fingerprint(a), { first: 0, last: I.durationInFrames - 1, step: small.length, offset: k })));
       const frames = []; for (const p of parts) for (const [f, h] of p) frames[f] = h;
-      prints = { scale, crf: String(opt.crf ?? 19), preset: opt.preset ?? 'medium', loudness: String(opt.loudness ?? -14), audio: await small[0].page.evaluate(() => window.__vithree.audioPrint()), frames };
+      prints = { scale, crf: String(opt.crf ?? 19), preset: opt.preset ?? 'faster', loudness: String(opt.loudness ?? -14), audio: await small[0].page.evaluate(() => window.__vithree.audioPrint()), frames };
       const old = readSidecar(patchFile), alike = old && ['scale', 'crf', 'preset', 'loudness'].every((k) => old[k] === prints[k]);
       if (alike && old.frames.length === frames.length) {
         const diff = frames.flatMap((h, f) => (h === old.frames[f] ? [] : [f])), sound = sameSound(old.audio, prints.audio) ? 'keep' : 'new';
@@ -666,7 +666,7 @@ const near = nearest(cmd, Object.keys(HELP));
 
 /** Çıktı biçimleri: ffmpeg'e giden video ve ses seçenekleri. vf: kare süzgeçleri (yuv420p'ye çevrildikten sonra). */
 const FORMATS = {
-  mp4: { vf: () => [], video: (o) => ['-c:v', 'libx264', '-preset', o.preset ?? 'medium', '-crf', String(o.crf ?? 19)], audio: ['-c:a', 'aac', '-b:a', '256k'], tail: ['-movflags', '+faststart'] },
+  mp4: { vf: () => [], video: (o) => ['-c:v', 'libx264', '-preset', o.preset ?? 'faster', '-crf', String(o.crf ?? 19)], audio: ['-c:a', 'aac', '-b:a', '256k'], tail: ['-movflags', '+faststart'] },
   webm: { vf: () => [], video: (o) => ['-c:v', 'libvpx-vp9', '-crf', String(o.crf ?? 30), '-b:v', '0', '-row-mt', '1', '-deadline', 'good', '-cpu-used', '2', '-pix_fmt', 'yuv420p'], audio: ['-c:a', 'libopus', '-b:a', '160k'], tail: [] },
   mov: { vf: () => [], video: () => ['-c:v', 'prores_ks', '-profile:v', '3', '-vendor', 'apl0', '-pix_fmt', 'yuv422p10le'], audio: ['-c:a', 'pcm_s16le'], tail: [] },
   gif: { gif: true, vf: (info, o) => [`fps=${Math.min(info.fps, Number(o.fps ?? 15))}`, ...(info.width > 720 && !o.scale ? ['scale=720:-2:flags=lanczos'] : []), 'split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4'], video: () => ['-loop', '0'], audio: null, tail: [] },
