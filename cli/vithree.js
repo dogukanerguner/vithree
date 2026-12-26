@@ -422,7 +422,7 @@ const near = nearest(cmd, Object.keys(HELP));
       const frames = String(opt.frame ?? 0).split(',').map((f) => parseInt(f, 10));
       const { page, info: I } = await openPage({ silent: true }); // ses üretilmez: senaryolarda resim sesten bağımsızdır
       if (opt.debug && I.stages?.length) { const sum = new Map(); for (const [k, ms] of I.stages) sum.set(k, (sum.get(k) ?? 0) + ms); console.log(`  set-up: ${[...sum].filter(([, ms]) => ms >= 50).map(([k, ms]) => `${k} ${(ms / 1000).toFixed(1)} s`).join(' · ')}`); }
-      if (opt.debug && I.cache) { const NAMES = { nets: 'meshes', bake: 'room light', shot: 'shots', expo: 'exposures', face: 'faces', 'face-ao': 'face shading' }, L = Object.entries(I.cache).map(([k, [r, b]]) => `${NAMES[k] ?? k} ${r} read${b ? `, ${b} built` : ''}`); if (L.length) console.log(`  build cache: ${L.join(' · ')}`); }
+      if (opt.debug && I.cache) { const NAMES = { nets: 'meshes', bake: 'room light', volume: 'light volumes', shot: 'shots', expo: 'exposures', face: 'faces', 'face-ao': 'face shading' }, L = Object.entries(I.cache).map(([k, [r, b]]) => `${NAMES[k] ?? k} ${r} read${b ? `, ${b} built` : ''}`); if (L.length) console.log(`  build cache: ${L.join(' · ')}`); }
       for (const frame of frames) {
         const out = resolve(project, (opt.out ?? `out/${compId}-%d.png`).replace('%d', frame));
         mkdirSync(dirname(out), { recursive: true });

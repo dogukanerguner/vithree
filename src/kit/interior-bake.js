@@ -91,6 +91,9 @@ export function bakeLight({ boxes, panels = [], windows = [], lamps = [], sun = 
     for (let c = 0; c < 8; c++) { const I = i + (c & 1), J = j + ((c >> 1) & 1), K = k + (c >> 2), id = I + NX * (J + NY * K); if (!ok[id]) continue; const q = (c & 1 ? u : 1 - u) * (c & 2 ? v : 1 - v) * (c & 4 ? w : 1 - w) + 1e-5, o = id * 18; s += q; r += q * (V[o + ax] * X + V[o + ay] * Y + V[o + az] * Z); g += q * (V[o + ax + 1] * X + V[o + ay + 1] * Y + V[o + az + 1] * Z); b += q * (V[o + ax + 2] * X + V[o + ay + 2] * Y + V[o + az + 2] * Z); }
     if (s) { out[0] += r / s; out[1] += g / s; out[2] += b / s; } return out;
   };
+  // Hacmin kurulması (ışın atma + sekmeler) pahalıdır: kalıcı bellek açıksa (CLI) aynı oda için diskten gelir.
+  const SIG = buildCacheOpen() ? (sky && skyKey == null ? 0 : digestSpec({ boxes, panels, windows, lamps, sun, skyKey, bounds, detail, cell, bounces, dim }) ?? 0) : 0;
+  const volume = () => {
   const S = []; // vurulan noktalar: [ızgara, yön, x, y, z, nx, ny, nz, renk…, doğrudan E…]
   for (let k = 0; k < NZ; k++) for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) {
     const x = px(i), y = py(j), z = pz(k), id = i + NX * (j + NY * k); if (inside(x, y, z)) continue; ok[id] = 1;
@@ -109,6 +112,8 @@ export function bakeLight({ boxes, panels = [], windows = [], lamps = [], sun = 
     for (const s of S) { if (!s[2]) { acc(W, s[0], D[s[1]], s[3]); continue; } const [id, q, p, n, c, E] = s; e[0] = E[0]; e[1] = E[1]; e[2] = E[2]; if (b) sample(...p, ...n, e); acc(W, id, D[q], [(c[0] * e[0]) / PI, (c[1] * e[1]) / PI, (c[2] * e[2]) / PI]); }
     V = W;
   }
+  return [V, ok, Float64Array.of(S.length)]; };
+  let hits = 0; if (SIG) { const [v, o, n] = cachedArrays(`volume:${SIG}`, volume); V = v; ok.set(o); hits = n[0]; } else hits = volume()[2][0];
 
   // ── Köşeler: doğrudan ışık (yumuşak gölge) + hacimden dolaylı ışık × yakın çevrenin kapattığı pay ──
   const NA = Math.max(6, Math.round(18 * detail)), KD = Math.max(2, Math.round(5 * detail)), HEM = []; for (let i = 0; i < NA; i++) { const r = Math.sqrt((i + 0.5) / NA), a = i * GOLD; HEM.push([Math.cos(a) * r, Math.sin(a) * r, Math.sqrt(1 - r * r)]); }
@@ -123,18 +128,17 @@ export function bakeLight({ boxes, panels = [], windows = [], lamps = [], sun = 
     out[0] *= open; out[1] *= open; out[2] *= open;
     direct(X, Y, Z, nx, ny, nz, fine ? 2 : KD, out, 0.7); out[0] /= PI; out[1] /= PI; out[2] /= PI; return out;
   };
-  let SIG = null; // tarifin özeti (ilk boyamada hesaplanır)
   return {
     /** E/π: beyaz bir yüzeyin o noktada görünen parlaklığı. */
     at: (x, y, z, nx, ny, nz) => { const e = [0, 0, 0]; return point(x, y, z, nx, ny, nz, false, e); },
     paint(g) { // Kalıcı bellek (CLI): aynı oda ve aynı köşeler için ışık yeniden hesaplanmaz.
-      const sig = buildCacheOpen() ? (SIG ??= sky && skyKey == null ? 0 : digestSpec({ boxes, panels, windows, lamps, sun, skyKey, bounds, detail, cell, bounces, dim }) ?? 0) : 0, A = g.attributes;
+      const sig = SIG, A = g.attributes;
       if (!sig) return this.compute(g);
       const [e] = cachedArrays(`bake:${sig}:${digest(A.position.array)}:${digest(A.normal.array)}:${digest(g.userData.fine)}`, () => { this.compute(g); return [Float32Array.from(A.aIrr.array)]; });
       A.aIrr.array.set(e); A.aIrr.needsUpdate = true; },
     compute(g) { const P = g.attributes.position.array, N = g.attributes.normal.array, E = g.attributes.aIrr.array, F = g.userData.fine, e = [0, 0, 0], memo = new Map(); // aynı yerdeki köşeler bir kez hesaplanır
       for (let i = 0, v = 0; i < P.length; i += 3, v++) { const f = F?.[v], k = f ? null : `${Math.round(P[i] * 200)},${Math.round(P[i + 1] * 200)},${Math.round(P[i + 2] * 200)},${Math.round(N[i] * 6)},${Math.round(N[i + 1] * 6)},${Math.round(N[i + 2] * 6)}`, was = k && memo.get(k); if (was != null) { E[i] = E[was]; E[i + 1] = E[was + 1]; E[i + 2] = E[was + 2]; continue; } point(P[i], P[i + 1], P[i + 2], N[i], N[i + 1], N[i + 2], f, e); E[i] = e[0]; E[i + 1] = e[1]; E[i + 2] = e[2]; if (k) memo.set(k, i); }
       g.attributes.aIrr.needsUpdate = true; },
-    stats: { boxes: boxes.length, probes: NP, hits: S.length },
+    stats: { boxes: boxes.length, probes: NP, hits },
   };
 }
