@@ -3,11 +3,11 @@
 // Anahtar girdinin tamamını taşımalıdır; kaynak kodu değişince sunucu bütün belleği geçersiz sayar (sürüm = kaynak dosyalarının özeti).
 // Değerler tipli dizi listeleridir: bit bit aynı geri gelir, yani bellekli ve belleksiz kurulum aynı kareyi çizer.
 const TYPES = [Float32Array, Uint32Array, Float64Array, Uint16Array, Uint8Array, Int32Array];
-let store = null, used = null, dirty = false, where = null;
+let store = null, used = null, dirty = false, where = null, counts = {};
 
 /** Filmin belleğini açar (kurulumdan önce, bir kez). Sunucu yoksa ya da hata verirse bellek kapalı kalır. */
 export async function openBuildCache(id) {
-  store = null; used = null; dirty = false; where = null;
+  store = null; used = null; dirty = false; where = null; counts = {};
   try {
     const r = await fetch(`/__vithree/cache?id=${encodeURIComponent(id)}`);
     if ((r.status !== 200 && r.status !== 204) || r.headers.get('x-vithree-cache') === 'off') return;
@@ -20,7 +20,8 @@ export async function openBuildCache(id) {
 export function cachedArrays(key, make) {
   if (!store) return make();
   let v = store.get(key);
-  if (!v) { v = make(); store.set(key, v); dirty = true; }
+  const kind = key.slice(0, key.indexOf(':')), n = (counts[kind] ??= [0, 0]); // [okunan, kurulan]
+  if (!v) { v = make(); store.set(key, v); dirty = true; n[1]++; } else if (!used.has(key)) n[0]++;
   used.set(key, v);
   return v;
 }
@@ -34,6 +35,8 @@ export async function closeBuildCache() {
 }
 
 export const buildCacheOpen = () => !!store;
+/** Bu kurulumda bellekten okunan ve yeniden kurulan kayıtlar, türüne göre: { nets: [okunan, kurulan], … }; bellek kapalıysa null (--debug). */
+export const buildCacheStats = () => (Object.keys(counts).length ? counts : null);
 
 /** Bir dizinin (tipli ya da düz) içeriğinin kısa özeti: anahtar yapmak için. İki bağımsız 32 bitlik FNV-1a. */
 export function digest(a) {

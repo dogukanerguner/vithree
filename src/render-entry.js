@@ -1,6 +1,6 @@
 // Başsız Chrome'da çalışan render ucu. CLI bu sayfadaki window.__vithree ile konuşur.
 import { mount } from './core/runtime.js';
-import { openBuildCache, closeBuildCache } from './core/cache.js';
+import { openBuildCache, closeBuildCache, buildCacheStats } from './core/cache.js';
 import { encodeWav, renderAudio } from './core/audio.js';
 import { createReader } from './core/readback.js';
 import { loadComposition, problemText } from './registry.js';
@@ -73,6 +73,7 @@ window.__vithree = {
       durationInFrames: comp.durationInFrames, hasAudio: !!inst.audio, voices: comp.screenplay?.voices ?? null, serial: !!globalThis.__vithreeSerial,
       gpu: dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : 'bilinmiyor',
       stages, // [aşama, ms]: kurulumun nereye gittiği (--debug)
+      cache: buildCacheStats(), // { tür: [okunan, kurulan] } ya da null: kalıcı bellekten ne geldi (--debug)
     };
   })(),
 

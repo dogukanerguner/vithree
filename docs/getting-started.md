@@ -304,7 +304,9 @@ encoder kept the frame queue waiting.
   realistic film takes about a third of the time (a still of `late-for-tea`: 17 s the first time, 5 s after; `the-guest`: 9 s, then 4). The picture is the
   same, byte for byte. Only the parts you changed are built again, and a new version of vithree starts a fresh cache.
   `--no-cache` (or `VITHREE_CACHE=off`) builds everything again; deleting the folder is always safe.
-  `still <film> --debug` prints where the set-up time went.
+  Shots and exposures are kept per scene: after an edit, only the scene you touched is solved again.
+  `still <film> --debug` prints where the set-up time went and what came from the cache
+  (`shots 24 read, 17 built`).
 - At full size the x264 encoder is usually the limit, so a faster machine or `--preset faster` helps more than tabs do.
   `--preset` and `--crf` change the file; everything else leaves the pixels alone.
 - `--scale 0.5` is the quick draft: a quarter of the pixels and about twice the frame rate.

@@ -2390,6 +2390,7 @@ export function film(spec) {
     }
     const C = compileScript({ cast, set: sc.set ?? spec.set, voiceBank: V.bank, lineIds: V.ids, gaze: spec.gaze, narrator: spec.narrator, script: sc.script, sceneLabel: defs.length > 1 ? ` (scene ${i + 1})` : '', start: clock, lead: sc.lead ?? (i ? 0.25 : spec.lead), tail: i === defs.length - 1 ? spec.tail ?? 1.2 : sc.tail ?? 0.3 });
     C.set = dressSet(sc.set ?? spec.set ?? look?.set ?? (Ds ? 'studio' : 'meadow'), Ds, !!(sc.set ?? spec.set ?? look?.set));
+    Object.defineProperty(C, 'src', { value: sc, enumerable: false }); // sahnenin kendi tarifi (kalıcı belleğin anahtarı için)
     // Dünya: JavaScript'ten bir işlev (sahnenin ya da filmin `world`ü) ya da adıyla hazır bir dünya ("set": "forest").
     const wfn = sc.world ?? (sc.set == null ? spec.world : null);
     if (wfn != null && typeof wfn !== 'function') throw new Error('film: "world" must be a function (ctx) => world; in JSON use "set": { "preset": "forest" }');
@@ -2481,7 +2482,7 @@ export function film(spec) {
       if (typo) await loadTypeface(typo);
       if (subType) await loadTypeface(subType);
       tick('fonts');
-      const filmSig = buildCacheOpen() ? digestSpec(spec) : null; // filmin tarifinin özeti (içinde işlev varsa null)
+      const filmSig = buildCacheOpen() ? digestSpec({ ...spec, scenes: undefined, script: undefined }) : null; // filmin sahneler dışındaki tarifinin özeti (içinde işlev varsa null)
       const aspect = width / height;
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -2607,7 +2608,7 @@ export function film(spec) {
         Object.defineProperty(C, 'probe', { configurable: true, enumerable: false, value: { chars, W, at(k, t) { aimCamera(eyeCam, takes[k], C, heights, t, aspect); eyeCam.updateMatrixWorld(); apply(t, eyeCam.userData.eye); (crew ?? set.scene).updateMatrixWorld(true); return eyeCam; } } });
         C.keep = (W?.raw.doors ?? []).filter((d) => d.live && !d.kind);
         { const B = W?.raw.size; C.box = B?.hx && W.raw.indoor ? { x0: -B.hx + 0.35, x1: B.hx - 0.35, z0: B.zb + 0.35, z1: B.zf - 0.25 } : null; } C.sunAt = W?.sunAt?.() ?? null; recut(C, heights, aspect);
-        const sceneSig = filmSig && !C.names.some((n) => ['cutout', 'model'].includes(C.actors[n].spec.kind) || C.actors[n].spec.actor) ? `${filmSig}:${index}:${aspect.toFixed(5)}:${digest(JSON.stringify([C.duration, C.shots.map((s) => [s.t, s.t1]), C.steps.map((s) => [s.t, s.t1])]))}` : null;
+        const sceneSig = filmSig && !C.names.some((n) => ['cutout', 'model'].includes(C.actors[n].spec.kind) || C.actors[n].spec.actor) && digestSpec(C.src) ? `${filmSig}:${digestSpec(C.src)}:${index}:${aspect.toFixed(5)}:${digest(JSON.stringify([C.duration, C.shots.map((s) => [s.t, s.t1]), C.steps.map((s) => [s.t, s.t1])]))}` : null;
         C.sig = sceneSig;
         C.shots.forEach((s, k) => {
           const shot = (takes[k] = shotOf(C, s));
@@ -2657,15 +2658,18 @@ export function film(spec) {
         if (W.exposure != null) continue;
         // Otomatik pozlama: her çekimin ortasında bir kez ölçülür. Komşu çekimler arasında göz kırpan parlaklık olmasın diye ortalamaya çekilir.
         // Yüzlere düşen ışık da ölçülür: güneşte kalan saç beyaza yanmaz, gölgede kalan yüz dolgu ışığıyla okunur (bkz. worlds.js → faceLight).
-        // Ölçüm çekim başına iki küçük çizim ister; filmin saf işlevidir, kalıcı bellek açıksa (CLI) diskten gelir.
-        const meterSig = W.shots.every(([, , C]) => C.sig) ? `expo:${digest(JSON.stringify(W.shots.map(([shot, , C]) => [C.sig, shot.t, shot.t1, shot.fix, shot.on])))}` : null;
-        const measure = () => {
+        // Ölçüm çekim başına iki küçük çizim ister; çekimin saf işlevidir, kalıcı bellek açıksa (CLI) diskten gelir (çekim başına bir kayıt:
+        // bir sahne değişince ötekilerin ölçümü yerinde kalır).
         const F = [], E = W.shots.map(([shot, camera, C], i) => {
-          const t = lerp(shot.t, shot.t1, 0.5); camera.userData.prepare(t);
-          const heads = shot.on.filter((n) => C.actors[n] && !C.actors[n].isProp && visibleAt(C.actors[n], t)).slice(0, 3).map((n) => { const L = spot(C, n, t); return { x: L.x, z: L.z, y: W.ground(L.x, L.z) + C.heights[n] * 0.85 - (L.low ?? 0) }; });
-          F[i] = W.faceLight(renderer, camera, heads); return W.meter(renderer, camera, F[i]);
-        }); return [Float64Array.from(E), Float64Array.from(F.flatMap((f) => (f ? [1, f.mean, f.peak] : [0, 0, 0])))]; };
-        const [E, F3] = meterSig ? cachedArrays(meterSig, measure) : measure(), F = Array.from(E, (_, i) => (F3[i * 3] ? { mean: F3[i * 3 + 1], peak: F3[i * 3 + 2] } : null));
+          const measure = () => {
+            const t = lerp(shot.t, shot.t1, 0.5); camera.userData.prepare(t);
+            const heads = shot.on.filter((n) => C.actors[n] && !C.actors[n].isProp && visibleAt(C.actors[n], t)).slice(0, 3).map((n) => { const L = spot(C, n, t); return { x: L.x, z: L.z, y: W.ground(L.x, L.z) + C.heights[n] * 0.85 - (L.low ?? 0) }; });
+            const f = W.faceLight(renderer, camera, heads), e = W.meter(renderer, camera, f);
+            return [Float64Array.from([e, f ? 1 : 0, f?.mean ?? 0, f?.peak ?? 0])];
+          };
+          const [m] = C.sig ? cachedArrays(`expo:${C.sig}:${digest(JSON.stringify([shot.t, shot.t1, shot.fix, shot.on, shot.type]))}`, measure) : measure();
+          F[i] = m[1] ? { mean: m[2], peak: m[3] } : null; return m[0];
+        });
         const G = Math.exp(E.reduce((s, e) => s + Math.log(e), 0) / E.length);
         W.shots.forEach(([shot], i) => { shot.exposure = Math.min(E[i], G * 1.2); shot.light = W.fillFor(F[i], shot.exposure); });
         for (const [shot] of W.shots) if (shot.glide) { shot.exposure = shot.glide.from.exposure; shot.light = shot.glide.from.light; } // süzülen çekim öncekinin ışığını sürdürür: parlaklık sıçramaz
