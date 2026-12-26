@@ -2,6 +2,7 @@
 // vithree CLI — başsız Chrome'da kareleri GPU ile çizer, ham pikselleri ffmpeg'e akıtır.
 //
 //   vithree render <kompozisyon> [--out out/x.mp4] [--scale 1] [--concurrency 4]
+//                                [--as mp4|webm|mov|gif]
 //                                [--frames 0-599] [--crf 19] [--preset medium] [--debug]
 //                                [--splice out/x.mp4 --frames a-b] [--changed]
 //   vithree still  <kompozisyon> --frame 120 [--out out/x.png] [--scale 1]
@@ -9,7 +10,7 @@
 import { spawn, spawnSync, execFile } from 'node:child_process';
 import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { formatId } from './format.js';
-import { basename, dirname, isAbsolute, relative, resolve } from 'node:path';
+import { basename, dirname, extname, isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { createServer as createTcpServer } from 'node:net';
@@ -527,7 +528,12 @@ const near = nearest(cmd, Object.keys(HELP));
     }
     const [first, last] = opt.frames ? String(opt.frames).split('-').map(Number) : [0, info.durationInFrames - 1];
     const total = patch ? patch.ranges.reduce((n, [a, b]) => n + b - a + 1, 0) : last - first + 1;
-    const out = resolve(project, opt.out ?? patchFile ?? `out/${compId}.mp4`);
+    // Çıktı biçimi: --format ya da --out'un uzantısı. mp4 (H.264) varsayılandır; webm (VP9 + Opus), mov (ProRes 422 HQ + PCM, kurgu için), gif (sessiz, 15 fps).
+    const kind = String(opt.as ?? (opt.out && !patchFile ? extname(String(opt.out)).slice(1) : '') ?? '').toLowerCase() || 'mp4';
+    if (!FORMATS[kind]) throw new Error(`render: unknown format "${kind}" (known: ${Object.keys(FORMATS).join(', ')})`);
+    if (patchFile && kind !== 'mp4') throw new Error(`render: --changed and --splice work on mp4 files only (asked for ${kind})`);
+    if (opt.out && !patchFile && extname(String(opt.out)).slice(1).toLowerCase() !== kind) throw new Error(`render: --out ${opt.out} does not end in .${kind} (the --as asked for)`);
+    const out = resolve(project, opt.out ?? patchFile ?? `out/${compId}.${kind}`);
     mkdirSync(dirname(out), { recursive: true });
     if (opt.debug) console.log(` one frame: ${cost.cpu.toFixed(1)} ms of JavaScript and draw calls, ${cost.gpu.toFixed(1)} ms of GPU`);
     console.log(` done\n▸ ${info.id}: ${info.width}×${info.height} @ ${info.fps}fps, ${total}${patch ? ` of ${info.durationInFrames}` : ''} frames · GPU: ${info.gpu}`);
@@ -538,7 +544,7 @@ const near = nearest(cmd, Object.keys(HELP));
     let finished = false, late = null, startOn = null; // startOn(sekme): süren işe katar
     for (let n = 1; n < concurrency; n++) openWorker(info.hasAudio).then((w) => { workers.push(w); startOn?.(w); }, (e) => { if (!finished) late?.(e); });
 
-    const withAudio = patch ? patch.audio === 'new' : info.hasAudio && !opt.frames && opt.audio !== 'false';
+    const withAudio = patch ? patch.audio === 'new' : info.hasAudio && !opt.frames && opt.audio !== 'false' && opt.as !== 'gif' && !/\.gif$/i.test(String(opt.out ?? ''));
     if (withAudio) await workers[0].page.evaluate(() => window.__vithree.sendAudio());
     for (const n of voiceNotes(info.voices)) console.log(`  ⚠ ${n}`);
 
@@ -549,6 +555,7 @@ const near = nearest(cmd, Object.keys(HELP));
     /** Bir kare aralığını çizip `to` dosyasına kodlar. sound: ses de girsin mi; before: ilerleme çubuğunda daha önce biten kareler. */
     let tRender = null, tWorkers = tReady, tFrames = tReady, feedKind = 'stdin', blocked = 0;
     const encode = async ({ first, last, to, sound = false, before = 0 }) => {
+      const F = FORMATS[patch ? 'mp4' : kind]; if (!F.audio) sound = false;
       const feed = (await tcpFeed) ? createTcpServer() : null;
       if (feed) await new Promise((res, rej) => feed.once('error', rej).listen(0, '127.0.0.1', res));
       const ready = cost.format === 'yuv420p', ff = spawn(
@@ -557,11 +564,11 @@ const near = nearest(cmd, Object.keys(HELP));
           '-y', '-loglevel', 'error',
           '-f', 'rawvideo', '-pix_fmt', cost.format, ...(ready ? ['-color_range', 'tv', '-colorspace', 'bt709'] : []), '-s', `${info.width}x${info.height}`, '-framerate', String(info.fps), '-i', feed ? `tcp://127.0.0.1:${feed.address().port}` : 'pipe:0',
           ...(sound ? ['-i', audioPath] : []),
-          ...(ready ? [] : ['-vf', 'vflip,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p']), // yuv420p'yi GPU hazırladı (src/core/readback.js)
-          '-c:v', 'libx264', '-preset', opt.preset ?? 'medium', '-crf', String(opt.crf ?? 19), ...(prints ? ['-g', String(Math.round(info.fps * 2))] : []), // --changed: sık anahtar kare, sonraki eklemeler kısa kalsın
-          '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-color_range', 'tv',
-          ...(sound ? [...audioFilter, '-c:a', 'aac', '-b:a', '256k', '-shortest'] : []),
-          '-movflags', '+faststart', to,
+          ...(() => { const vf = [...(ready ? [] : ['vflip', 'scale=out_color_matrix=bt709:out_range=tv', 'format=yuv420p']), ...F.vf(info, opt)]; return vf.length ? ['-vf', vf.join(',')] : []; })(), // yuv420p'yi GPU hazırladı (src/core/readback.js)
+          ...F.video(opt), ...(prints ? ['-g', String(Math.round(info.fps * 2))] : []), // --changed: sık anahtar kare, sonraki eklemeler kısa kalsın
+          ...(F.gif ? [] : ['-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-color_range', 'tv']),
+          ...(sound ? [...audioFilter, ...F.audio, '-shortest'] : []),
+          ...F.tail, to,
         ],
         { stdio: [feed ? 'ignore' : 'pipe', 'inherit', 'inherit'] },
       );
@@ -650,6 +657,14 @@ const near = nearest(cmd, Object.keys(HELP));
     if (audioPath) rmSync(audioPath, { force: true });
   }
 }
+
+/** Çıktı biçimleri: ffmpeg'e giden video ve ses seçenekleri. vf: kare süzgeçleri (yuv420p'ye çevrildikten sonra). */
+const FORMATS = {
+  mp4: { vf: () => [], video: (o) => ['-c:v', 'libx264', '-preset', o.preset ?? 'medium', '-crf', String(o.crf ?? 19)], audio: ['-c:a', 'aac', '-b:a', '256k'], tail: ['-movflags', '+faststart'] },
+  webm: { vf: () => [], video: (o) => ['-c:v', 'libvpx-vp9', '-crf', String(o.crf ?? 30), '-b:v', '0', '-row-mt', '1', '-deadline', 'good', '-cpu-used', '2', '-pix_fmt', 'yuv420p'], audio: ['-c:a', 'libopus', '-b:a', '160k'], tail: [] },
+  mov: { vf: () => [], video: () => ['-c:v', 'prores_ks', '-profile:v', '3', '-vendor', 'apl0', '-pix_fmt', 'yuv422p10le'], audio: ['-c:a', 'pcm_s16le'], tail: [] },
+  gif: { gif: true, vf: (info, o) => [`fps=${Math.min(info.fps, Number(o.fps ?? 15))}`, ...(info.width > 720 && !o.scale ? ['scale=720:-2:flags=lanczos'] : []), 'split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4'], video: () => ['-loop', '0'], audio: null, tail: [] },
+};
 
 main().then(() => process.exit()) // çıkış kodu: process.exitCode (lint) ya da 0
   .catch((e) => {

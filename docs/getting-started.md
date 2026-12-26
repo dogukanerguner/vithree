@@ -224,6 +224,10 @@ level of the file, with the place and the nearest name that would work:
 Only the film you ask for is read, so a mistake in another file does not get in the way; `vithree list` names the files that have one.
 
 Other options of `render`: `--out <file>`, `--concurrency <tabs>` (default: 1 to 4, from the measured cost of a frame), `--crf <n>` (default 19), `--preset <x264 preset>`
+
+Other kinds of file: `--as webm` (VP9 and Opus, for the web), `--as mov` (ProRes 422 HQ with uncompressed sound, for an editing program; large),
+`--as gif` (no sound, 15 frames a second and 720 wide unless `--fps` or `--scale` says otherwise). The end of `--out` chooses too:
+`--out out/teaser.gif`. `--crf` for `webm` is 30 by default. `--changed` and `--splice` work on mp4 files only.
 and `--debug`.
 
 ### Lint
