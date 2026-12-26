@@ -1,6 +1,6 @@
 // Başsız Chrome'da çalışan render ucu. CLI bu sayfadaki window.__vithree ile konuşur.
 import { mount } from './core/runtime.js';
-import { openBuildCache, closeBuildCache, buildCacheStats } from './core/cache.js';
+import { openBuildCache, closeBuildCache, buildCacheStats, cachedGet, cachedPut } from './core/cache.js';
 import { encodeWav, renderAudio } from './core/audio.js';
 import { createReader } from './core/readback.js';
 import { loadComposition, problemText } from './registry.js';
@@ -23,6 +23,25 @@ function offerAudio(a, frames) {
 async function sharedAudio() {
   const d = await new Promise((res) => { channel.onmessage = ({ data }) => data.audio === comp.id && res(data); channel.postMessage({ need: comp.id }); });
   channel.onmessage = null;
+  return revive(d);
+}
+/**
+ * Yalnız sentezlenen ses (dosya kullanmayan film) filmin saf işlevidir: kalıcı bellek açıksa (CLI) bir kez üretilir, sonra diskten gelir.
+ * Kayıt: [başlık (JSON), kare toplamları, bantlar, kanallar…]. Anahtar filmin tarifidir (comp.cacheKey; kod verilen filmde yoktur).
+ */
+async function cachedSound(c) {
+  const key = c.cacheKey ? `audio:${c.cacheKey}` : null, hit = key && cachedGet(key);
+  if (hit) { const [head, sums, bands, ...channels] = hit; return revive({ ...JSON.parse(new TextDecoder().decode(head)), sums, bands, channels }); }
+  const a = await renderAudio(c);
+  if (key && !a.files.length) {
+    const frames = c.durationInFrames, sums = new Float64Array(frames * 4), bands = new Float32Array(frames * a.bandCount), channels = [];
+    for (let f = 0; f < frames; f++) { const v = a.at(f); sums.set([v.level, v.low, v.mid, v.high], f * 4); bands.set(v.bands, f * a.bandCount); }
+    for (let ch = 0; ch < a.buffer.numberOfChannels; ch++) channels.push(a.buffer.getChannelData(ch).slice());
+    cachedPut(key, [new TextEncoder().encode(JSON.stringify({ frames, sampleRate: a.buffer.sampleRate, mastering: a.mastering, lines: a.lines, bandCount: a.bandCount })), sums, bands, ...channels]);
+  }
+  return a;
+}
+function revive(d) {
   const buffer = new AudioBuffer({ length: d.channels[0].length, numberOfChannels: d.channels.length, sampleRate: d.sampleRate });
   d.channels.forEach((c, i) => buffer.copyToChannel(c, i));
   const at = (frame) => { const f = Math.min(d.frames - 1, Math.max(0, Math.round(frame))), k = f * 4; return { level: d.sums[k], low: d.sums[k + 1], mid: d.sums[k + 2], high: d.sums[k + 3], bands: d.bands.subarray(f * d.bandCount, (f + 1) * d.bandCount) }; };
@@ -55,7 +74,7 @@ window.__vithree = {
     // Denetim (?audio=brief): uzun bir çizgi filmin sesi dakikalar sürer ve resmi değiştirmez; atlanır, rapor bunu söyler (bkz. cli/lint.js).
     const mute = comp.screenplay && comp.audio && (q.get('audio') === 'off' || (q.get('audio') === 'brief' && comp.durationInFrames / comp.fps > 120)); // off: tek kare ve kontak tabakası sesi hiç kullanmaz
     if (q.get('cache') !== 'off') await openBuildCache(id); // kurulumun pahalı sonuçları diskten (src/core/cache.js)
-    inst = await mount(comp, { canvas, scale: q.has('width') ? Math.min(1, q.get('width') / comp.width) : parseFloat(q.get('scale') ?? '1'), ...(q.get('audio') === 'shared' && { sound: sharedAudio }), ...(mute && { sound: async () => null }) }).catch((e) => {
+    inst = await mount(comp, { canvas, scale: q.has('width') ? Math.min(1, q.get('width') / comp.width) : parseFloat(q.get('scale') ?? '1'), sound: cachedSound, ...(q.get('audio') === 'shared' && { sound: sharedAudio }), ...(mute && { sound: async () => null }) }).catch((e) => {
       if (found.file && e instanceof Error && e.constructor === Error) window.__vithree.problem = { text: `${found.file}: ${e.message}` }; // JSON filmin kurulum hatası (bulunamayan görsel gibi): dosyanın adıyla, kod yığını olmadan
       throw e;
     });

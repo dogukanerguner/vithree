@@ -2426,7 +2426,7 @@ export function film(spec) {
   const marks = Object.assign({}, ...parts.map((C) => C.marks));
 
   return defineComposition({
-    id: spec.id, width, height, fps, bpm, durationInFrames,
+    id: spec.id, width, height, fps, bpm, durationInFrames, cacheKey: digestSpec([spec, V.bank]), // kalıcı bellekte sesin anahtarı (işlev içeren tarifte null)
     ...(spec.exposure != null && { exposure: spec.exposure }),
     peak: spec.peak ?? 0.7, // -3 dB: konuşma ağırlıklı içerik için baş payı
     screenplay: { clashes: () => parts.flatMap(findClashes), scenes: parts, marks, duration, voices: V.report, narrator: spec.narrator ?? null, steps: parts.flatMap((C, i) => C.steps.map((st) => ({ ...st, scene: i + 1 }))) },

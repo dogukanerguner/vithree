@@ -12,6 +12,7 @@
 // zemin, alan derinliği, film rengi; ürünler gerçek cam, sıvı ve metal olur. Yazılar aynı kalır (yazılımsal çizilir, keskin).
 // `scenes` ile bloklar elle de yazılabilir.
 // Aynı içerik her formatta (wide 16:9, square 1:1, portrait 4:5, reel/story 9:16) yeniden yerleşir.
+import { digestSpec } from '../core/cache.js';
 import interBlack from '@fontsource/inter/files/inter-latin-900-normal.woff?url';
 import interBold from '@fontsource/inter/files/inter-latin-700-normal.woff?url';
 // latin-ext: Türkçe ve diğer Avrupa harfleri (İ, ş, ğ, ı, ő, ł…); yoksa bu harfler sistem yazı tipine düşer.
@@ -652,7 +653,7 @@ export function promo(spec) {
   const kickInk = C.accent && Math.min(...C.bg.map((q) => contrast(C.accent, q))) < 1.8 ? C.text : C.accent;
   const live = { flat: false, spot: null };
   return defineComposition({
-    id: spec.id, width, height, fps, bpm, durationInFrames, peak: spec.peak ?? 0.75, promo: { blocks, duration, live }, // live: denetimin (lint-ads.js) kancası: detay parçasının ekrandaki yeri, merceği kapatma
+    id: spec.id, width, height, fps, bpm, durationInFrames, cacheKey: digestSpec(spec), peak: spec.peak ?? 0.75, promo: { blocks, duration, live }, // live: denetimin (lint-ads.js) kancası: detay parçasının ekrandaki yeri, merceği kapatma
 
     async audio(ctx) {
       const band = createBand(ctx);

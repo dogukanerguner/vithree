@@ -300,7 +300,7 @@ written to disk in between. `--debug` prints where the time went: start-up, tab 
 encoder kept the frame queue waiting.
 
 - Set-up is remembered. The first `still`, `sheet`, `lint` or `render` of a film builds its people, animals, room light,
-  camera placements and exposure and stores them in `node_modules/.cache/vithree/`; the next run reads them back, so opening a
+  camera placements, exposure and synthesized sound and stores them in `node_modules/.cache/vithree/`; the next run reads them back, so opening a
   realistic film takes about a third of the time (a still of `late-for-tea`: 17 s the first time, 5 s after; `the-guest`: 9 s, then 4). The picture is the
   same, byte for byte. Only the parts you changed are built again, and a new version of vithree starts a fresh cache.
   `--no-cache` (or `VITHREE_CACHE=off`) builds everything again; deleting the folder is always safe.
