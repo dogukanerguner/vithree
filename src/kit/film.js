@@ -2556,7 +2556,7 @@ export function film(spec) {
         const applyWorld = (t, cam) => {
           const frames = {}, late = [];
           for (const n of C.names) {
-            const p = poseOf(C, n, t, bpm, cam); aimFlat(n, p, t, cam); if (C.drafting || cam?.shot?.far?.has(n)) p.far = true; p.bake = C.drafting; if (p.hold?.n) p.hold.size = chars[p.hold.n].size * fits[p.hold.n];
+            const p = poseOf(C, n, t, bpm, cam); aimFlat(n, p, t, cam); if (C.drafting || cam?.shot?.far?.has(n)) p.far = true; p.bake = C.drafting && 'rough'; if (p.hold?.n) p.hold.size = chars[p.hold.n].size * fits[p.hold.n];
             if (C.actors[n].isProp) { late.push([n, p]); continue; }
             // Zemine oturt; iki ayaklı eğime kısmen, dört ayaklı tam yatar.
             const quad = QUAD_KINDS.includes(C.actors[n].spec.kind) || chars[n].quad, F = (frames[n] = { x: p.x, z: p.z, g: W.ground(p.x, p.z), q: new THREE.Quaternion().setFromUnitVectors(UP, W.normal(p.x, p.z, _v)) });
@@ -2588,7 +2588,7 @@ export function film(spec) {
           if (W) { applyWorld(t, cam); return; }
           set.update(t);
           const late = [];
-          for (const n of C.names) { const p = poseOf(C, n, t, bpm, cam); aimFlat(n, p, t, cam); if (C.drafting || cam?.shot?.far?.has(n)) p.far = true; p.bake = C.drafting; if (p.hold?.n) p.hold.size = chars[p.hold.n].size * fits[p.hold.n]; if (C.actors[n].isProp) p.scale = fits[n]; if (p.carry) late.push([n, p]); else chars[n].apply(p); }
+          for (const n of C.names) { const p = poseOf(C, n, t, bpm, cam); aimFlat(n, p, t, cam); if (C.drafting || cam?.shot?.far?.has(n)) p.far = true; p.bake = C.drafting && 'rough'; if (p.hold?.n) p.hold.size = chars[p.hold.n].size * fits[p.hold.n]; if (C.actors[n].isProp) p.scale = fits[n]; if (p.carry) late.push([n, p]); else chars[n].apply(p); }
           for (const [n, p] of late) {
             const c = p.carry, a = c.from && hand(n, c.from), b = c.to && hand(n, c.to);
             if (a || b) {

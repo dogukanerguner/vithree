@@ -30,7 +30,21 @@ export function grad(f, x, y, z, e, out) {
  * Surface nets: f = 0 yüzeyinin düzgün dörtgen ağı. box: [x0, y0, z0, x1, y1, z1], cell: hücre boyu.
  * Uzak bölgeler kaba örnekle atlanır. Döner: { pos: Float32Array, nor, index: Uint32Array, ao: Float32Array }.
  */
-export function surfaceNets(f, box, cell, { ao = cell * 4 } = {}) {
+/**
+ * Aynı tarifle ikinci kez kurulan figür (çok sahneli filmde her sahne oyuncusunu yeniden kurar) ağlarını yeniden hesaplamaz:
+ * meshCache(anahtar, kur) içindeki surfaceNets çağrıları sırasıyla saklanır; aynı anahtarla sonraki kurulum aynı sırayla kopyalarını alır.
+ * Kurulum eşzamanlı ve tarifin saf işlevi olmalıdır. Kutu ve hücre boyu da anahtara girer: sıra şaşarsa ağ yeniden hesaplanır.
+ */
+const NETS = new Map(); let scope = null;
+export function meshCache(key, build) { const old = scope; scope = { key, n: 0 }; try { return build(); } finally { scope = old; } }
+const copyNet = (m) => ({ pos: m.pos.slice(), nor: m.nor.slice(), index: m.index.slice(), ao: m.ao.slice() });
+export function surfaceNets(f, box, cell, o = {}) {
+  if (!scope) return computeNets(f, box, cell, o);
+  const id = `${scope.key}#${scope.n++}|${box.join(',')}|${cell}|${o.ao ?? ''}`; let m = NETS.get(id);
+  if (!m) { m = computeNets(f, box, cell, o); NETS.set(id, m); }
+  return copyNet(m);
+}
+function computeNets(f, box, cell, { ao = cell * 4 } = {}) {
   const nx = Math.ceil((box[3] - box[0]) / cell) + 1, ny = Math.ceil((box[4] - box[1]) / cell) + 1, nz = Math.ceil((box[5] - box[2]) / cell) + 1, B = 4;
   const D = new Float32Array(nx * ny * nz), at = (i, j, k) => i + nx * (j + ny * k), reach = cell * B * 1.1;
   for (let k0 = 0; k0 < nz; k0 += B) for (let j0 = 0; j0 < ny; j0 += B) for (let i0 = 0; i0 < nx; i0 += B) {

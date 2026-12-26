@@ -8,6 +8,7 @@ import { createPattern } from './patterns.js';
 import { toon, outline, mulberry32, clamp, smoothstep } from 'vithree';
 import { GAITS, QUAD_GAITS, bipedGait, quadLeg, quadCheat, plantShift, squashScale } from './motion.js';
 import { createPerson, personStride, personVariant } from './person.js';
+import { meshCache } from './person-sdf.js';
 import { createBeast, beastLeg, beastShape } from './beast.js';
 
 const INK = '#2b1b3a';
@@ -236,7 +237,7 @@ export function emoteBubble(root) {
 export function createCharacter(spec = {}) {
   if (isBeast(spec)) return createBeast(spec, { ...beastOf(spec), bubble: emoteBubble, addHat, addBow }); // "style": "real" (beast.js)
   if (QUADS[spec.kind]) return createQuadruped(spec);
-  if (spec.kind === 'person') return createPerson(spec, { bubble: emoteBubble }); // yarı gerçekçi insan (person.js)
+  if (spec.kind === 'person') return meshCache(`person:${JSON.stringify(spec)}`, () => createPerson(spec, { bubble: emoteBubble })); // yarı gerçekçi insan (person.js)
   // "seed": aynı türün başka bir bireyi. Tohumun seçtikleri varsayılandır; elle yazılan her alan onları ezer.
   const V = spec.seed != null && spec.seed !== false ? variant(spec.kind ?? 'robot', spec.seed) : null;
   const { kind = 'robot', color = '#2ec4b6', accent = '#ff8a3d', headColor, skin, limbColor = '#3a3470', eye = '#7ff4ff', ears, hair, hairColor = '#5a3825', hat, hatColor, pattern, tail, nose, topper: topperKind, body: bodyKind, accessories = [], faceStyle, build, scale = 1, aspect = 16 / 9 } = { ...V, ...spec, build: { ...V?.build, ...spec.build }, faceStyle: { ...V?.faceStyle, ...spec.faceStyle } };
