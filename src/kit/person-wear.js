@@ -143,7 +143,9 @@ export function buildBodyWear(list, D, field, neckR, { accent, accentPattern, se
   if (list.includes('scarf')) {
     const nb = D.neckY, drop = chin ? Math.max(0, nb + 0.046 * H - 0.3 * (nr + 0.034 * H) - (chin - 0.020 * H)) : 0, f = (x, y, z) => { const a = Math.atan2(x, z), yy = y + 0.30 * z + drop * ss(-0.045 * H, 0.045 * H, z), // önde çenenin altında kalır
       zz = z + 0.008 * H, r = Math.hypot(x, zz); let d = 1e9; for (const [ry, dy, w, h, ph] of [[0.030, 0.008, 0.0185, 0.022, 0], [0.024, 0.036, 0.0165, 0.019, 2]]) { const wob = 0.0035 * Math.sin(a * 5 + ph) + 0.002 * Math.sin(a * 11 + ph * 2 + y / H * 90), q = ell(r - nr - (ry + wob) * H, yy - nb - (dy + 0.004 * Math.sin(a * 2 + ph)) * H, 0, w * H, h * H, 1); d = smin(d, q, 0.005 * H); } return d - 0.0016 * H * Math.sin((yy - nb) / H * 260 + a * 6); };
-    const M = surfaceNets(f, [-0.13 * H, nb - 0.09 * H, -0.13 * H, 0.13 * H, nb + 0.10 * H, 0.14 * H], 0.0052 * H, { ao: 0.012 * H }); bindMesh(M, () => [[B.C, 0.82], [B.S, 0.18]]); M.idx.fill(B.C); for (let v = 0; v < M.wgt.length; v++) M.wgt[v] = v % 4 ? 0 : 1;
+    const M = surfaceNets(f, [-0.13 * H, nb - 0.09 * H, -0.13 * H, 0.13 * H, nb + 0.10 * H, 0.14 * H], 0.0052 * H, { ao: 0.012 * H }); bindMesh(M, () => [[B.C, 1]]);
+    // Halka kendi iki kemiğine bağlanır (person.js): 0 göğüs, 1 boyun. Üst ve arka kenar boynu izler; yoksa baş öne eğilince atkı ensede ayrı durur.
+    M.neck = true; for (let v = 0; v < M.wgt.length / 4; v++) { const k = 0.85 * ss(-0.020 * H, 0.050 * H, M.pos[v * 3 + 1] + 0.30 * M.pos[v * 3 + 2] - nb); M.idx[v * 4] = 0; M.idx[v * 4 + 1] = 1; M.idx[v * 4 + 2] = M.idx[v * 4 + 3] = 0; M.wgt[v * 4] = 1 - k; M.wgt[v * 4 + 1] = k; M.wgt[v * 4 + 2] = M.wgt[v * 4 + 3] = 0; }
     const n = M.ao.length; M.aC = new Float32Array(n * 4); for (let v = 0; v < n; v++) { M.aC[v * 4] = Math.atan2(M.pos[v * 3], M.pos[v * 3 + 2]) * nr * 1.6; M.aC[v * 4 + 1] = M.pos[v * 3 + 1] + 0.3 * M.pos[v * 3 + 2]; M.aC[v * 4 + 2] = 0.8; }
     const mat = (pose) => clothMaterial({ color: accent, color2: second, fabric: 'knit', unit: u, pose });
     out.push({ M, mat });

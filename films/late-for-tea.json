@@ -118,7 +118,7 @@
         { "shot": { "type": "wide", "on": ["ada", "grandpa", "biscuit"] }, "ada": ["run", { "to": [-0.8, -0.8], "for": 2.2, "then": "biscuit" }], "grandpa": ["walk", { "to": [-2.2, -1.2], "for": 2.8, "then": "biscuit" }], "for": 2.3 },
         { "biscuit": ["look", "ada"], "ada": [["mood", "happy"], ["throw", { "prop": "bone", "to": "biscuit", "arc": 0.7 }]] },
         { "shot": "close:biscuit", "biscuit": [["mood", "happy"], ["eat", { "for": 1.3 }]] },
-        { "shot": "medium:ada", "ada": [["mood", { "mood": "sad", "amount": 0.4 }], ["look", "biscuit"], ["say", "He was waiting for her."]] },
+        { "shot": { "type": "medium", "on": "ada", "zoom": 1.2 }, "ada": [["mood", { "mood": "sad", "amount": 0.4 }], ["look", "biscuit"], ["say", "He was waiting for her."]] },
         { "shot": "close:grandpa", "grandpa": [["mood", { "mood": "sad", "amount": 0.8 }], ["say", "Every Sunday. And I never came."]], "gap": 0.3 },
         { "shot": "wide", "grandpa": ["walk", { "to": [0.6, -0.9], "for": 1.6, "then": "biscuit" }] },
         { "grandpa": ["sit", "rock"], "biscuit": ["look", "grandpa"], "for": 1.5 },

@@ -9,7 +9,7 @@ import { createPattern } from './patterns.js';
 import { clamp, lerp, ss } from './person-sdf.js';
 import { faceShape, createHead, faceState, HAIRLINE } from './person-head.js';
 import { createHair, HAIR_STYLES } from './person-hair.js';
-import { bodyDims, personLeg, skeleton, solve, sculptTop, sculptLegs, sculptSkin, sculptBust, sculptCollar, sculptFur, sculptHand, curlHand, sculptShoe, sculptFoot, sculptSandal, SANDAL_UP, toRight, createSkirt, toGeometry, gripPoint, holdAt, meetAt, leftAt, AGES, BUILDS, SHOES, B, qmul, qrot, qinv, sub } from './person-body.js';
+import { bodyDims, personLeg, skeleton, solve, sculptTop, sculptLegs, sculptSkin, sculptBust, sculptCollar, sculptFur, sculptHand, curlHand, sculptShoe, sculptFoot, sculptSandal, SANDAL_UP, toRight, createSkirt, toGeometry, gripPoint, holdAt, meetAt, leftAt, AGES, BUILDS, SHOES, B, qmul, qrot, qslerp, qinv, sub } from './person-body.js';
 import { hairMaterial, clothMaterial, skinBodyMaterial, plainPosed, FABRICS } from './person-mat.js';
 import { PosedMesh, createRig, createShoulder, createHairRig, shoulderUniforms, posedGeometry, joinBound, bakeSkin, depthOf } from './person-pose.js';
 import { buildHat, buildHeadWear, buildBodyWear, buildButtons, buildApron, buildUniform, buildHood, APRONS, HAT_LINE } from './person-wear.js';
@@ -203,7 +203,8 @@ export function createPerson(spec = {}, { bubble = null } = {}) {
   if (beard) { const pose = { kind: 'beard', uniforms: H_.rig.uniforms }, m = put(beard, hairMaterial(o.face.beardColor ?? o.hair.color, { gloss: 0.5, key: 'beard', pose }), H_.face, o.face.beard === 'long'); m.customDepthMaterial = depthOf('beard', H_.rig.uniforms); }
   const aid = o.aid ? (o.aid === 'cane' ? createCane : createWheelchair)(D, typeof spec.aid === 'object' ? spec.aid : {}) : null; if (aid) rig.add(aid.group);
   buildHeadWear(acc, F, H_.scalpAt, H_.field, { accent: second, hatY, lift: hatY != null ? 0 : { afro: 0.20, curly: 0.10 }[o.hair.style] ?? 0 }, onHead);
-  const tails = []; for (const w of bodyWear) if (w.tail) { const g = toGeometry(w.M); put(g, w.mat(null)); tails.push({ g, w }); } else posed(w.M, w.mat);
+  let scarf = null;
+  const tails = []; for (const w of bodyWear) if (w.tail) { const g = toGeometry(w.M); put(g, w.mat(null)); tails.push({ g, w }); } else if (w.M.neck) { const nr0 = [0, D.headY, 0], J = [{ q: [0, 0, 0, 1], p: [0, 0, 0], r: [...bones[B.C].r] }, { q: [0, 0, 0, 1], p: [...nr0], r: nr0 }], rig = createRig(); scarf = { J, rig, m: posed(w.M, w.mat, J, { kind: 'skin', uniforms: rig.uniforms }) }; } else posed(w.M, w.mat);
 
   const height = H + (hatG && (o.hat === 'top' || o.hat === 'party') ? 0.45 * hh : 0), restHead = [0, D.headY, 0]; let last = null;
   const drawBubble = bubble?.(root);
@@ -237,6 +238,7 @@ export function createPerson(spec = {}, { bubble = null } = {}) {
       const neck = makeNeck(s), S = p.sec;
       H_.apply(faceState(p), neck, p.bake);
       neckNow = neck; if (hairRig) { const c = (v, m) => clamp(v, -m, m) / hh, t = p.time ?? 0, sw = S ? [c(-S.s[1] * 0.9 - S.yaw[1] * 0.10, 0.16), c(-S.y[1] * 0.25, 0.06), c(-S.f[1] * 0.9, 0.18)] : [0, 0, 0]; sw[0] += 0.012 * Math.sin(t * 1.3); sw[2] += 0.010 * Math.sin(t * 1.7 + 1); sway = sw; hairRig.update(neck.q, neck.t, sw); if (p.bake) hair.bake(neck, sw); for (const [m, tt] of ties) m.position.set(...hair.at(...tt.p, tt.h, tt.free, neck, sw)); }
+      if (scarf) { const C = bones[B.C], J = scarf.J; J[0].q = [...C.q]; J[0].p = [...C.p]; J[1].q = qslerp(C.q, s.head.q, 0.5); J[1].p = [...s.head.p]; scarf.rig.update(J); } // atkı halkası: ikinci kemik başla birlikte kayar, eğimini yarı yarıya izler
       aid?.update(s, p); hair?.detail(!!p.far); body.update(bones); shoulder.update(bones, !!p.far);
       for (const { g, w: { M, tail: tl, len } } of tails) { // atkının sarkan ucu: küçük ağ, işlemcide giydirilir ve savrulur
         bakeSkin(g, M, bones); const P = g.attributes.position.array, q = bones[B.C].q, k = S ? [clamp(-S.s[1] * 0.8 - S.yaw[1] * 0.06, -0.10, 0.10) * u, clamp(Math.max(0, -S.f[1]) * 0.9 + Math.abs(S.y[1]) * 0.3, 0, 0.14) * u] : [0, 0], t = p.time ?? 0, up = qrot(qinv(q), [0, 1, 0]), fall = clamp(-up[2] * -1, -0.6, 0.9) * len;

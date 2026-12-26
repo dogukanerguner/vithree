@@ -12,7 +12,7 @@
   },
   "script": [
     { "shot": { "type": "wide", "on": ["ela", "rust"], "orbit": 6, "zoom": 0.85 }, "title": "THE APPLE THIEF", "sub": "a girl, a fox and a very small witness", "rust": ["walk", { "to": [0.75, 0.2], "gait": "sneak", "for": 3.2 }], "for": 3.4 },
-    { "shot": "medium:ela", "ela": ["say", { "text": "Lunch time. Just me and my apple.", "to": "camera" }] },
+    { "shot": "two:ela,apple", "ela": ["say", { "text": "Lunch time. Just me and my apple.", "to": "camera" }] },
     { "shot": "close:rust", "rust": [["mood", "curious"], ["say", "Hello, apple."]] },
     { "shot": "two:ela,rust", "rust": ["hold", "apple"], "ela": "surprise" },
     { "shot": "medium:ela", "ela": [["mood", "angry"], ["say", "Hey! That is mine!"]] },
