@@ -422,7 +422,7 @@ sonuç hem mp4'e eklenir hem de görseller için kare kare çözümlenir (düzey
 Apple M5'te 4 sekmeyle, 40 saniyelik 1080p60 kısa film (2.400 kare) yaklaşık 50 saniyede, 24 saniyelik 1080p30
 çizgi film (`catch`, 731 kare) yaklaşık 11 saniyede render edilir; çizgi filmin yarım boyutlu taslağı 7 saniyeden kısa
 sürer. `--debug` sürenin nereye gittiğini yazar ([render hızı](docs/getting-started.md#render-speed)). Kurulum (insanlar, oda ışığı, kamera
-yerleşimleri) filmin ilk çalıştırılmasından sonra diskte saklanır; ikinci `still` ya da `render` yarısından kısa sürede başlar.
+yerleşimleri) filmin ilk çalıştırılmasından sonra diskte saklanır; ikinci `still` ya da `render` yaklaşık üçte bir sürede başlar.
 
 ## CLI
 

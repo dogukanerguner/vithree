@@ -45,6 +45,8 @@ export function surfaceNets(f, box, cell, o = {}) {
   const [pos, nor, index, ao] = cachedArrays(`nets:${id}`, () => { let m = NETS.get(id); if (!m) { m = computeNets(f, box, cell, o); if (!buildCacheOpen()) NETS.set(id, m); } return [m.pos, m.nor, m.index, m.ao]; });
   return { pos: pos.slice(), nor: nor.slice(), index: index.slice(), ao: ao.slice() };
 }
+/** meshCache içindeki, ağ dışındaki pahalı bir dizi hesabı (make → tipli diziler): aynı anahtar ve sırayla kalıcı bellekten gelir. */
+export function scoped(tag, make) { return scope ? cachedArrays(`${tag}:${scope.key}#${scope.n++}`, make).map((a) => a.slice()) : make(); }
 function computeNets(f, box, cell, { ao = cell * 4 } = {}) {
   const nx = Math.ceil((box[3] - box[0]) / cell) + 1, ny = Math.ceil((box[4] - box[1]) / cell) + 1, nz = Math.ceil((box[5] - box[2]) / cell) + 1, B = 4;
   const D = new Float32Array(nx * ny * nz), at = (i, j, k) => i + nx * (j + ny * k), reach = cell * B * 1.1;

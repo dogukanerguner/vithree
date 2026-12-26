@@ -3,7 +3,7 @@
 // Yüz tek bir ağdır; her karede pozdan yeniden bükülür (apply): çene menteşeden döner, dudak ağız biçimine, kaş ve yanak ifadeye uyar.
 // Göz kapağı geometri değil eğridir: ten, göz küresini saran bir yüzeydir ve açıklığı gölgelendiricide kesilir (person-mat.js).
 import * as THREE from 'three';
-import { clamp, lerp, ss, gauss, smin, smax, ell, cone, grad, occlusion, surfaceNets, mirrorMesh } from './person-sdf.js';
+import { clamp, lerp, ss, gauss, smin, smax, ell, cone, grad, occlusion, surfaceNets, mirrorMesh, scoped } from './person-sdf.js';
 import { skinTone, skinHeadMaterial, skinBodyMaterial, eyeMaterial, glintMaterial, teethMaterial, tongueMaterial, cavityMaterial, hairMaterial, lidCurve } from './person-mat.js';
 import { PosedMesh, createHeadRig, depthOf } from './person-pose.js';
 import { MOOD } from './person-act.js';
@@ -104,8 +104,9 @@ export function createHead(F, { hh, neck, colors, scalp = 1, line = HAIRLINE, cr
     r = Math.max(0.01, r); return [dx * r, oy + dy * r, C0[2] + dz * r];
   };
   const oM = F.mouthY + 0.105, lipY = (x) => F.mouthY + 0.010 * Math.min(1, (x / F.mouthW) ** 2);
-  const rows = UP + 1 + LOW + NECK + 1, nMain = rows * COLS, rest = new Float32Array(nMain * 3), RAD = Math.PI / 180;
+  const rows = UP + 1 + LOW + NECK + 1, nMain = rows * COLS, RAD = Math.PI / 180;
   const azs = Array.from({ length: COLS }, (_, i) => { const u = (i / COLS) * 2 - 1; return Math.PI * (0.27 * u + 0.73 * u * u * u); });
+  const [rest] = scoped('face', () => { const rest = new Float32Array(nMain * 3); // ışın yürüyüşü pahalıdır: kalıcı bellekten gelir (bkz. person-sdf.js → scoped)
   for (let i = 0; i < COLS; i++) {
     const az = azs[i];
     let lo = -70 * RAD, hi = 5 * RAD;
@@ -120,6 +121,7 @@ export function createHead(F, { hh, neck, colors, scalp = 1, line = HAIRLINE, cr
       rest.set(p, (j * COLS + i) * 3);
     }
   }
+  return [rest]; });
   // Ağız şeridi: yarığın içine kıvrılan iç dudak (üst ve alt ayrı).
   const mouthCols = []; for (let i = 0; i < COLS; i++) if (Math.abs(rest[(UP * COLS + i) * 3]) < F.mouthW * 1.02 && Math.cos(azs[i]) > 0) mouthCols.push(i);
   const INR = 4, nIn = mouthCols.length * INR * 2, nV = nMain + nIn, R = new Float32Array(nV * 3), aIn = new Float32Array(nV * 2), inner = [];
@@ -132,7 +134,9 @@ export function createHead(F, { hh, neck, colors, scalp = 1, line = HAIRLINE, cr
     if (s === 0) quad(p, q, r, t); else quad(r, t, p, q);
   }
   const g3 = [0, 0, 0];
-  for (let v = 0; v < nMain; v++) { const x = R[v * 3], y = R[v * 3 + 1], z = R[v * 3 + 2]; grad(f, x, y, z, 0.004, g3); const o = occlusion(f, x, y, z, g3, 0.03); aIn[v * 2 + 1] = lerp(o, 1, 0.62 * gauss(x, 0.05) * ss(F.mouthY, F.mouthY + 0.02, y) * ss(F.noseY + 0.01, F.noseY - 0.03, y) * ss(0.2, 0.3, z)); }
+  { const [shade] = scoped('face-ao', () => { const A = new Float32Array(nMain);
+  for (let v = 0; v < nMain; v++) { const x = R[v * 3], y = R[v * 3 + 1], z = R[v * 3 + 2]; grad(f, x, y, z, 0.004, g3); const o = occlusion(f, x, y, z, g3, 0.03); A[v] = lerp(o, 1, 0.62 * gauss(x, 0.05) * ss(F.mouthY, F.mouthY + 0.02, y) * ss(F.noseY + 0.01, F.noseY - 0.03, y) * ss(0.2, 0.3, z)); }
+    return [A]; }); for (let v = 0; v < nMain; v++) aIn[v * 2 + 1] = shade[v]; }
   const geo = new THREE.BufferGeometry(), pos = new Float32Array(nV * 3), nor = new Float32Array(nV * 3), index = new Uint32Array(I);
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   geo.setAttribute('aRest', new THREE.BufferAttribute(R, 3)); geo.setAttribute('aIn', new THREE.BufferAttribute(aIn, 2)); geo.setIndex(new THREE.BufferAttribute(index, 1));
