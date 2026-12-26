@@ -2471,6 +2471,7 @@ export function film(spec) {
     },
 
     async setup({ renderer }) {
+      const took = (globalThis.__vithreeSetup = []), tick = (what) => took.push([what, performance.now()]); tick('start'); // kurulumun aşamaları: still --debug
       await loadFont('Inter', interBlack, { weight: '900' });
       await loadFont('Inter', interBold, { weight: '700' });
       await loadFont('Inter', interBlackExt, { weight: '900', unicodeRange: 'U+0100-02AF, U+0304, U+0308, U+0329, U+1E00-1E9F, U+1EF2-1EFF, U+20A0-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF' });
@@ -2478,6 +2479,7 @@ export function film(spec) {
       for (const [family, url, desc] of look?.fonts ?? []) await loadFont(family, url, desc);
       if (typo) await loadTypeface(typo);
       if (subType) await loadTypeface(subType);
+      tick('fonts');
       const aspect = width / height;
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -2491,6 +2493,7 @@ export function film(spec) {
       for (const e of worlds.values()) {
         const ctx = { renderer, width, height, aspect, stage: { actors: e.actors, cameras: e.cameras, free: e.free, doors: e.doors, fridge: e.fridge } };
         e.W = prepareWorld(typeof e.spec === 'function' ? await e.spec(ctx) : createWorld(e.spec, ctx), ctx);
+        tick('world');
         Object.assign(e.W.zone, { actors: e.actors, cameras: e.cameras });
       }
 
@@ -2534,6 +2537,7 @@ export function film(spec) {
           fits[n] = sized || !mode ? 1 : Math.min(1, ...parts.flatMap((Q) => Q.actors[n].attach).filter((e) => e.to && (QUAD_KINDS.includes(C.actors[e.to].spec.kind) || (C.actors[e.to].spec.kind === 'model' && modelQuad(C.actors[e.to].spec)))).map((e) => (chars[e.to].anchor?.(mode, { kind: own.kind })?.size ?? Infinity) / chars[n].size));
           heights[n] *= fits[n]; C.radii[n] *= fits[n];
         }
+        tick('cast');
         const extra = await spec.setup?.({ scene: set.scene, set, chars, renderer, screenplay: C, index });
         C.restAt = W?.rest ? (x, z) => W.rest(x, z) - W.ground(x, z) : null; C.grips = Object.fromEntries(C.names.filter((n) => C.actors[n].isProp).map((n) => [n, chars[n].grip * fits[n]])); // uzanan elin hedefi: eşyanın durduğu yükseklik
         C.aspect = aspect; C.heights = heights; // bakışın baş eğimi için boylar
@@ -2656,6 +2660,7 @@ export function film(spec) {
         W.live = null;
       }
 
+      tick('shots');
       await patternsReady(); // SVG ve ikon desenleri çizilmeden ilk kare alınmaz
       const overlay = createOverlay(aspect);
       stage.overlay = overlay;

@@ -415,7 +415,8 @@ const near = nearest(cmd, Object.keys(HELP));
     if (cmd === 'still') {
       // --frame 120  ya da  --frame 0,60,120 (çoklu karede --out içinde %d kullanın)
       const frames = String(opt.frame ?? 0).split(',').map((f) => parseInt(f, 10));
-      const { page } = await openPage({ silent: true }); // ses üretilmez: senaryolarda resim sesten bağımsızdır
+      const { page, info: I } = await openPage({ silent: true }); // ses üretilmez: senaryolarda resim sesten bağımsızdır
+      if (opt.debug && I.stages?.length) { const sum = new Map(); for (const [k, ms] of I.stages) sum.set(k, (sum.get(k) ?? 0) + ms); console.log(`  set-up: ${[...sum].filter(([, ms]) => ms >= 50).map(([k, ms]) => `${k} ${(ms / 1000).toFixed(1)} s`).join(' · ')}`); }
       for (const frame of frames) {
         const out = resolve(project, (opt.out ?? `out/${compId}-%d.png`).replace('%d', frame));
         mkdirSync(dirname(out), { recursive: true });

@@ -57,16 +57,19 @@ window.__vithree = {
       if (found.file && e instanceof Error && e.constructor === Error) window.__vithree.problem = { text: `${found.file}: ${e.message}` }; // JSON filmin kurulum hatası (bulunamayan görsel gibi): dosyanın adıyla, kod yığını olmadan
       throw e;
     });
+    const tMount = performance.now();
     inst.muted = !!mute;
     if (inst.audio) offerAudio(inst.audio, comp.durationInFrames);
     const gl = inst.renderer.getContext();
     const dbg = gl.getExtension('WEBGL_debug_renderer_info');
     await inst.prepareFrame(0);
     inst.renderFrame(0); // shader'ları ısıt
+    const stages = (globalThis.__vithreeSetup ?? []).map(([what, t], i, L) => [what, i ? t - L[i - 1][1] : 0]).slice(1); if (stages.length) stages.push(['the rest of the set-up', tMount - globalThis.__vithreeSetup.at(-1)[1]]); stages.push(['first frame (shaders)', performance.now() - tMount]);
     return {
       id: comp.id, width: inst.width, height: inst.height, fps: comp.fps,
       durationInFrames: comp.durationInFrames, hasAudio: !!inst.audio, voices: comp.screenplay?.voices ?? null, serial: !!globalThis.__vithreeSerial,
       gpu: dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : 'bilinmiyor',
+      stages, // [aşama, ms]: kurulumun nereye gittiği (--debug)
     };
   })(),
 
