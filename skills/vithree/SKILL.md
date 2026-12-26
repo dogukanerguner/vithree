@@ -38,7 +38,7 @@ say which one you picked.
 | You write | a screenplay (`"cast"`, `"script"`) | code: `createForest`, `createOcean`, `createLandscape`, `createCity`, `createPlanet` | a promo with `"stage": true`, or the `premium` template |
 | Start from | `films/catch.json` | `deep-forest`, `open-water`, `first-light`, `after-dark`, `orbital-dawn` in `src/compositions/` | `templates/premium.json`, `films/asli.json` |
 
-The first two mix: `"set": { "preset": "forest" }`, `"lake"`, `"home"` (a furnished room) or `"street"` puts the cartoon cast in a realistic place (`films/forest-friends.json`).
+The first two mix: `"set": { "preset": "forest" }`, `"lake"`, `"home"` (a furnished room: `"room": "living" | "kitchen" | "bedroom" | "attic" | "classroom" | "cafe" | "office" | "bathroom" | "hallway" | "shop" | "library" | "workshop" | "hospital" | "restaurant"`) or `"street"` puts the cartoon cast in a realistic place (`films/forest-friends.json`). Forest and lake also take `"trees": "mixed" | "broadleaf" | "conifer"`, `season`, `weather` and `"time": "night"`; the forest `path`, `flora` (0–1) and `dapple` (0–1); the lake `"shore": "jetty" | "boat" | "wild"` and `birds`. `"formats": ["wide", "reel"]` adds a vertical film `<id>-reel` with the shots recomposed.
 
 **Not possible:** photoreal people or animals made from code. The built-in cast is a cartoon in any light. For a realistic
 character bring a rigged glTF file ([docs/models.md](https://github.com/dogukanerguner/vithree/blob/main/docs/models.md)). Say so before you start, not after the render.
@@ -81,7 +81,7 @@ Read `AGENTS.md` in the checkout before writing: it is the short, current guide.
 - `"design"` is any word or number. It picks a furnished, patterned room or a generated outdoor world, a
   palette, a title typeface, and a build, colour and fabric for each character. **Give every film its own
   design word** so no two films look alike. Leave `color` off the cast to let the design dress them.
-- Kinds: `kid`, `robot`, `critter`, `blob`, `bird`, `creature` (invented from the seed), four-legged `dog`, `cat`, `animal` (`"species": "fox"`…), `model` (a rigged glTF: `"model": "robot"` or `"fox"`), and props `ball`, `gift`, `balloon`, `umbrella`, `sign`.
+- Kinds: `kid`, `robot`, `critter`, `blob`, `bird`, `creature` (invented from the seed), four-legged `dog`, `cat`, `animal` (`"species": "fox"`…), `model` (a rigged glTF: `"model": "robot"` or `"fox"`), and props `ball`, `gift`, `balloon`, `umbrella`, `sign`, `book`, `phone`, `plate`, `tray`, `letter`, `key`, `flower`, `bouquet`, `bag`, `lantern`, `toy`, `bowl`. `pick`, `take`, `put`, `give` and `throw` move them; one prop per pair of hands.
 - Sets, when you do not use a design: `meadow`, `night`, `studio`, `beach`, `world`; weather with `"set": { "preset": "meadow", "weather": "snow" }`.
 - A storyteller: `"narrate": "…"` on a step; a chapter break: `"card": "LATER THAT DAY"`.
 - Positions are `[x, z]`; keep actors within `x` in [-6, 6] and `z` in [-2, 2]. One idea per step.

@@ -228,9 +228,9 @@ export function loadTypeface(typeface: Typeface): Promise<unknown[]>;
 export type CharacterKind = 'robot' | 'critter' | 'blob' | 'kid' | 'bird' | 'creature' | 'person' | 'dog' | 'cat' | 'animal';
 export type QuadKind = 'dog' | 'cat' | 'animal';
 /** Props that join the cast. */
-export type PropKind = 'ball' | 'gift' | 'balloon' | 'umbrella' | 'sign' | FoodKind;
+export type PropKind = 'ball' | 'gift' | 'balloon' | 'umbrella' | 'sign' | 'book' | 'phone' | 'plate' | 'tray' | 'letter' | 'key' | 'flower' | 'bouquet' | 'bag' | 'lantern' | 'toy' | FoodKind;
 /** Props that `eat` takes bites of. */
-export type FoodKind = 'apple' | 'carrot' | 'bone' | 'fish' | 'cake' | 'cup';
+export type FoodKind = 'apple' | 'carrot' | 'bone' | 'fish' | 'cake' | 'cup' | 'bowl';
 /** Everything a cast member can be. `model` is a rigged glTF character, `cutout` a flat picture or a transparent video. */
 export type CastKind = CharacterKind | 'model' | 'cutout' | PropKind;
 /** Which way the drawing of a `cutout` looks. */
@@ -257,12 +257,16 @@ export type AnimalSpecies = 'fox' | 'bunny' | 'pig' | 'sheep' | 'bear' | 'cow' |
 /** Bundled rigged models for `kind: 'model'`. */
 export type ModelPreset = 'robot' | 'fox';
 
-export type PersonAge = 'child' | 'teen' | 'adult' | 'elder';
-export type PersonBuild = 'slim' | 'average' | 'sturdy' | 'heavy';
+export type PersonAge = 'toddler' | 'child' | 'teen' | 'adult' | 'elder';
+export type PersonBuild = 'thin' | 'slim' | 'average' | 'sturdy' | 'heavy' | 'large';
+/** Where the empty hands of a standing person rest. */
+export type PersonStance = 'crossed' | 'hips' | 'clasped' | 'behind';
+export type PersonBeard = 'stubble' | 'moustache' | 'goatee' | 'short' | 'full' | 'long';
+export type PersonAid = 'cane' | 'wheelchair';
 export type PersonHairStyle = 'bald' | 'buzz' | 'short' | 'crop' | 'spiky' | 'bob' | 'long' | 'wavy' | 'ponytail' | 'bun' | 'braids' | 'braid' | 'curly' | 'afro';
 export interface PersonHair { style?: PersonHairStyle; color?: string; /** Length factor, 0.4…1.8. */ length?: number; bangs?: boolean; /** Side of the parting. */ side?: 1 | -1; /** Colour towards the ends. */ tips?: string; /** Colour of the hair tie. */ tie?: string }
-export interface PersonFace { eyes?: string; nose?: 'normal' | 'small' | 'big' | 'long'; /** A shape or a colour. */ lips?: 'normal' | 'thin' | 'full' | (string & {}); brows?: 'normal' | 'thin' | 'thick' | 'none'; browColor?: string; freckles?: boolean | number; /** Stubble, 0…1. */ beard?: boolean | number; wrinkles?: number; lashes?: number; makeup?: number }
-export type PersonFabric = 'cotton' | 'knit' | 'denim' | 'wool' | 'puffer' | 'leather' | 'fleece';
+export interface PersonFace { eyes?: string; nose?: 'normal' | 'small' | 'big' | 'long'; /** A shape or a colour. */ lips?: 'normal' | 'thin' | 'full' | (string & {}); brows?: 'normal' | 'thin' | 'thick' | 'none'; browColor?: string; freckles?: boolean | number; /** A style, or stubble 0…1. */ beard?: PersonBeard | boolean | number; beardColor?: string; wrinkles?: number; lashes?: number; makeup?: number }
+export type PersonFabric = 'cotton' | 'knit' | 'denim' | 'wool' | 'puffer' | 'leather' | 'fleece' | 'vinyl';
 /** A garment: a style, a `#colour`, `'none'` / `false`, or an object. */
 export type Garment<S extends string, X = {}> = S | 'none' | `#${string}` | boolean | ({ style?: S; color?: string; color2?: string; fabric?: PersonFabric; pattern?: PatternSpec | false; stripes?: boolean | number } & X);
 /** Fields that only `kind: 'person'` reads. */
@@ -270,12 +274,16 @@ export interface PersonOptions {
   age?: PersonAge;
   sex?: 'female' | 'male';
   face?: PersonFace;
-  top?: Garment<'tshirt' | 'shirt' | 'sweater' | 'turtleneck' | 'hoodie'>;
+  top?: Garment<'tshirt' | 'shirt' | 'sweater' | 'turtleneck' | 'hoodie' | 'polo' | 'uniform', { sleeves?: 'none' | 'short' | 'long'; /** hoodie: the hood is up. */ hood?: boolean; badge?: boolean }>;
   bottom?: Garment<'trousers' | 'jeans' | 'shorts' | 'leggings' | 'skirt'>;
   /** Instead of `top` and `bottom`; the style is the length. */
-  dress?: Garment<'short' | 'knee' | 'long', { sleeves?: 'none' | 'short' | 'long' }>;
-  coat?: Garment<'coat' | 'parka' | 'puffer', { buttons?: string; fur?: string }>;
-  shoes?: Garment<'sneakers' | 'boots' | 'shoes' | 'slippers', { sole?: string }>;
+  dress?: Garment<'short' | 'knee' | 'midi' | 'long', { sleeves?: 'none' | 'short' | 'long' }>;
+  coat?: Garment<'coat' | 'parka' | 'puffer' | 'raincoat', { buttons?: string; fur?: string; hood?: boolean }>;
+  apron?: Garment<'bib' | 'waist'>;
+  stance?: PersonStance;
+  /** A walking stick, or a wheelchair for the whole film. */
+  aid?: PersonAid | { kind?: PersonAid; color?: string };
+  shoes?: Garment<'sneakers' | 'boots' | 'shoes' | 'slippers' | 'sandals' | 'wellies' | 'barefoot', { sole?: string }>;
   gloves?: boolean | string;
   tights?: boolean | string;
   scarfColor?: string;
@@ -426,6 +434,9 @@ export function createPerson(options?: Omit<CharacterOptions, 'kind'> & { qualit
 export function personVariant(seed?: Seed, fixed?: { age?: PersonAge; sex?: 'female' | 'male' }): Partial<CharacterOptions>;
 export const PERSON_AGES: PersonAge[];
 export const PERSON_BUILDS: PersonBuild[];
+export const PERSON_STANCES: PersonStance[];
+export const PERSON_BEARDS: PersonBeard[];
+export const PERSON_AIDS: PersonAid[];
 export const PERSON_HAIR: PersonHairStyle[];
 /** What a person can wear: `{ top, coat, bottom, dress, shoes, hat, accessories, fabric }`, each a list of names. */
 export const PERSON_WEAR: Record<'top' | 'coat' | 'bottom' | 'dress' | 'shoes' | 'hat' | 'accessories' | 'fabric', string[]>;
@@ -464,6 +475,12 @@ export interface PropOptions {
   text?: string;
   /** Colour of the words on a sign. */
   ink?: string;
+  /** `bowl`: what is in it. Default `'kibble'`. */
+  fill?: 'kibble' | 'water' | 'milk' | 'empty';
+  /** `cup`, `bowl`: steam rises from it. */
+  hot?: boolean;
+  /** `lantern`: the flame burns. */
+  lit?: boolean;
   /** `real`: lit materials at the same size, no outline. In a film the default is `real` beside a person in a realistic world, else `toon`. */
   style?: 'toon' | 'real';
 }
@@ -581,7 +598,19 @@ export interface SetOptions extends Omit<WorldOptions, 'time'> {
   fill?: readonly [color: string, strength: number];
   /** Realistic worlds: keep the cartoon outline and flat shading of the built-in cast. */
   outline?: boolean;
-  /** `forest`: `'draft'` renders much faster. Every other option of `createForest` passes through too. */
+  /** `forest` and `lake`: the tree mix, `'mixed'`, `'broadleaf'` or `'conifer'`. Generated worlds and cartoon sets: a list of tree kinds or colours. */
+  trees?: ForestTrees | readonly string[];
+  /** `lake`: what lies on the shore. The seed chooses when absent. */
+  shore?: LakeShore;
+  /** `lake`: birds far away in the sky. */
+  birds?: number;
+  /** `forest`: a trodden path through the glade; `{ x, z, deg }` places it. */
+  path?: boolean | { x?: number; z?: number; deg?: number; phase?: number };
+  /** `forest` and `lake`: flowers, mushrooms, fallen logs and stumps, 0…1. */
+  flora?: number;
+  /** `forest`: moving patches of sunlight through the leaves, 0…1. */
+  dapple?: number | ForestDapple;
+  /** `forest` and `lake`: `'draft'` renders much faster. Every other option of `createForest` passes through too. */
   quality?: 'high' | 'draft' | 'auto';
   /** Lower-level overrides of the preset: `ground`, `hemi`, `sun`, `rim`, `fog`, `clouds`, `hills`, `style`… */
   [key: string]: unknown;
@@ -614,7 +643,7 @@ export function createWeather(spec: Weather | WeatherOptions, options?: { seed?:
 
 export type WorldName = 'forest' | 'lake' | 'home' | 'street';
 /** The rooms of `preset: 'home'`. */
-export type HomeRoom = 'living' | 'kitchen' | 'bedroom' | 'attic' | 'classroom' | 'cafe' | 'office';
+export type HomeRoom = 'living' | 'kitchen' | 'bedroom' | 'attic' | 'classroom' | 'cafe' | 'office' | 'bathroom' | 'hallway' | 'shop' | 'library' | 'workshop' | 'hospital' | 'restaurant';
 export interface WorldView { /** The ground point the shot looks at, in world space. */ focus: [number, number, number]; shadow: { focus: [number, number, number] }; /** The exposure of the shot. */ exposure?: number }
 /** What a `world` function receives. `stage` holds the ground points the actors and cameras use, in script coordinates. */
 export interface WorldContext { renderer: THREE.WebGLRenderer; width: number; height: number; aspect: number; stage?: { actors: [number, number][]; cameras: [number, number][] } }
@@ -798,14 +827,14 @@ export function autoScore(band: Band, options: { style?: MusicStyle; bpm?: numbe
 /** Every action a cast member can take. */
 export type ActionName =
   | 'say' | 'walk' | 'run' | 'look' | 'mood' | 'jump' | 'hop' | 'wave' | 'nod' | 'shake' | 'bow' | 'spin' | 'cheer' | 'surprise'
-  | 'sad' | 'dance' | 'emote' | 'show' | 'hide' | 'hold' | 'carry' | 'give' | 'drop' | 'throw' | 'sit' | 'stand' | 'point' | 'hug' | 'sleep'
+  | 'sad' | 'dance' | 'emote' | 'show' | 'hide' | 'hold' | 'carry' | 'give' | 'take' | 'pick' | 'put' | 'drop' | 'throw' | 'sit' | 'stand' | 'point' | 'hug' | 'sleep'
   | 'pause' | 'clap' | 'laugh' | 'think' | 'shrug' | 'fall' | 'shiver' | 'facepalm' | 'eat' | 'whisper' | 'yawn' | 'stretch' | 'sound' | CryName;
 
 /** How a character walks or runs. Without one the mood picks: happy is `bouncy`, sad is `shuffle`. */
 export type GaitName = 'bouncy' | 'skip' | 'shuffle' | 'tired' | 'sneak' | 'march' | 'stomp';
 
 /** Actions that can be written as a bare name: `pip: 'wave'`. */
-export type SimpleAction = Exclude<ActionName, 'say' | 'whisper' | 'walk' | 'run' | 'mood' | 'emote' | 'hold' | 'carry' | 'give' | 'drop' | 'throw' | 'hug'>;
+export type SimpleAction = Exclude<ActionName, 'say' | 'whisper' | 'walk' | 'run' | 'mood' | 'emote' | 'hold' | 'carry' | 'give' | 'take' | 'pick' | 'put' | 'drop' | 'throw' | 'hug'>;
 
 /** What `look`, `point` and `then` can aim at: a cast member or prop, the camera, a point on the ground, or an angle in radians. */
 export type LookTarget<C extends string = string> = C | 'camera' | GroundPoint | number;
@@ -859,7 +888,10 @@ export type OneAction<C extends string = string> =
   /** Both actors turn and hug. */
   | readonly ['hug', C]
   /** `hold`: the prop glides into the actor's hands. `drop`: it is put on the ground beside them. */
-  | readonly ['hold' | 'carry' | 'drop', C]
+  | readonly ['hold' | 'carry' | 'drop' | 'take' | 'pick' | 'put', C]
+  | readonly ['pick', { prop: C }]
+  | readonly ['take', { prop: C; from?: C }]
+  | readonly ['put', { prop: C; at?: readonly [number, number] }]
   | readonly ['give', { prop: C; to: C }]
   | readonly ['throw', { prop: C; to: C; arc?: number }]
   /** Chews what they hold (or grazes). `finish: true` makes the held prop disappear at the end. */
@@ -2251,7 +2283,19 @@ export interface ForestUpdate extends ForestSeasonValues {
   wind?: readonly [direction: number, strength: number];
   motes?: number;
 }
+export type ForestTrees = 'mixed' | 'broadleaf' | 'conifer';
+export const FOREST_TREES: ForestTrees[];
+/** Patches of sun: `amount` 0…1, `cover` the share kept in leaf shade, `shade` the light left in it. */
+export interface ForestDapple { amount?: number; cover?: number; shade?: number }
 export interface ForestOptions extends ForestSeasonValues {
+  /** Tree mix. Default `'mixed'`: conifers on the heights, broadleaf in the valleys, in groups. */
+  trees?: ForestTrees;
+  /** Flowers, mushrooms, fallen logs and stumps, 0…1. Default 0. */
+  flora?: number;
+  /** Moving patches of sunlight on every surface. Default 0. */
+  dapple?: number | ForestDapple;
+  /** A trodden path through `[x, z]`, in the compass direction `deg`. */
+  path?: { x?: number; z?: number; deg?: number; phase?: number } | null;
   season?: ForestSeason | null;
   grass?: ForestGrass;
   /** Distances (m) over which the nearest conifers fade to full branches, or false. Default [20, 27]. */
@@ -2308,6 +2352,27 @@ export function createFlock(options?: {
  * forest.update(t, camera, { sun: [7, 232] });
  */
 export function createForest(options: ForestOptions): Forest;
+export type LakeTime = 'dawn' | 'day' | 'dusk' | 'night';
+export type LakeShore = 'jetty' | 'boat' | 'wild';
+export const LAKE_TIMES: LakeTime[];
+export const LAKE_SHORES: LakeShore[];
+export interface LakeOptions extends Omit<ForestOptions, 'path'> {
+  time?: LakeTime;
+  /** What lies on the shore; the seed chooses when absent. */
+  shore?: LakeShore | null;
+  /** Birds far away in the sky. Default 9, none at night. */
+  birds?: number;
+  /** Rings of raindrops on the water, 0…1. */
+  rain?: number;
+}
+export interface Lake extends Forest {
+  origin: [number, number]; waterLevel: number; time: LakeTime; shore: LakeShore; preset: Record<string, unknown>;
+  obstacles: { x: number; z: number; r: number; h: number; name: string }[];
+  /** Distance to the waterline in metres: positive on land, negative on the water. */
+  dist(x: number, z: number): number;
+}
+/** The shore of a mountain lake, in metres. `[0, 0]` is on the beach and the water lies towards −z. */
+export function createLake(options: LakeOptions): Lake;
 export const FOREST_SEASONS: ForestSeasonName[];
 /** The numbers of a season, or of a blend of two; spread them into `update`. */
 export function forestSeason(from: ForestSeasonName, to?: ForestSeasonName, mix?: number): Required<ForestSeasonValues> & { motes: number; sun: [number, number]; fog: ForestFog };

@@ -9,8 +9,8 @@ export const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 export const ss = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 
 /** Malzeme sözcükleri → gölgelendiricideki numara (interior-mat.js → MAT). */
-export const MAT = { plain: 0, wood: 1, fabric: 2, gloss: 3, metal: 4, wall: 5, planks: 6, tiles: 7, rug: 8, atlas: 9, leaf: 10, glow: 11, leather: 12, brick: 13, paving: 14, glass: 15, water: 16, asphalt: 17 };
-const ROUGH = { plain: 0.6, wood: 0.5, fabric: 0.95, gloss: 0.16, metal: 0.32, wall: 0.92, planks: 0.38, tiles: 0.25, rug: 1, atlas: 0.6, leaf: 0.5, glow: 1, leather: 0.42, brick: 0.9, paving: 0.85, glass: 0.05, water: 0.05, asphalt: 0.9 };
+export const MAT = { plain: 0, wood: 1, fabric: 2, gloss: 3, metal: 4, wall: 5, planks: 6, tiles: 7, rug: 8, atlas: 9, leaf: 10, glow: 11, leather: 12, brick: 13, paving: 14, glass: 15, water: 16, asphalt: 17, drape: 18 };
+const ROUGH = { plain: 0.6, wood: 0.5, fabric: 0.95, gloss: 0.16, metal: 0.32, wall: 0.92, planks: 0.38, tiles: 0.25, rug: 1, atlas: 0.6, leaf: 0.5, glow: 1, leather: 0.42, brick: 0.9, paving: 0.85, glass: 0.05, water: 0.05, asphalt: 0.9, drape: 0.95 };
 const _c = new THREE.Color(), _v = new THREE.Vector3(), _n = new THREE.Vector3();
 /** Malzeme: m('wood', '#8a5a34', { rough, p, seed }). p: malzemenin kendi sayısı (kumaşta desen, ışıkta güç…). */
 export const mat = (kind, color = '#ffffff', { rough = ROUGH[kind], p = 0, seed = 0 } = {}) => { if (MAT[kind] == null) throw new Error(`interior: unknown material "${kind}"`); _c.set(color); return { id: MAT[kind], c: [_c.r, _c.g, _c.b], rough, p, seed }; };
@@ -21,12 +21,15 @@ export class Kit {
     this.groups = new Map(); this.stack = [new THREE.Matrix4()]; this.yaws = [0]; this.name = 'core';
     this.boxes = []; // ışık pişirmede ışınları durduran kutular: [x0, y0, z0, x1, y1, z1, r, g, b]
     this.seats = []; this.surfaces = []; this.obstacles = []; this.lamps = []; this.panes = [];
-    this.serial = 0; this.isSolid = true; this.isFine = false;
+    this.serial = 0; this.isSolid = true; this.isFine = false; this.isFar = false; // isFar: uzaktaki ev, pahsız kutular
+    this.beds = []; this.drips = []; this.moving = []; // saçak kenarları [a, b] ve kıpırdayan parçaların yerleri (bkz. street-life.js)
   }
   rnd(a = 1, b = null) { return b == null ? this.R() * a : a + (b - a) * this.R(); }
   pick(l) { return l[Math.floor(this.R() * l.length) % l.length]; }
   chance(p) { return this.R() < p; }
   /** fn kendi rastlantı dizisini kullanır: saate ya da havaya bağlı parçalar (alev, yaprak) odanın geri kalanını değiştirmez. */
+  /** Havaya ya da kaliteye bağlı parça: kendi rastlantısını bulunduğu yerden alır; yapılsa da yapılmasa da odanın geri kalanı aynı kalır. */
+  aside(fn, salt = 0) { const was = this.R, f = this.forks, p = this.world(0, 0, 0); this.R = mulberry32((Math.round(p[0] * 97) * 73856093 ^ Math.round(p[1] * 97) * 83492791 ^ Math.round(p[2] * 97) * 19349663 ^ 4177 ^ Math.round(salt * 97) * 2654435) >>> 0); try { fn(); } finally { this.R = was; this.forks = f; } }
   fork(fn) { const was = this.R; this.R = mulberry32(((this.forks = (this.forks ?? 0) + 1) * 7331 + 17) >>> 0); fn(); this.R = was; }
   shuffle(l) { const a = [...l]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(this.R() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
   /** Bundan sonraki parçalar bu öbeğe girer (kamera duvarın dışına çıkınca o duvarın öbeği gizlenir). */
@@ -39,6 +42,8 @@ export class Kit {
   }
   /** Işık hesabına katı olarak girmeyen küçük parçalar. fine: köşe ışığı kaba hesaplanır (yaprak, püskül). */
   loose(fn, fine = false) { const a = this.isSolid, b = this.isFine; this.isSolid = false; this.isFine = fine || b; fn(); this.isSolid = a; this.isFine = b; }
+  /** Uzaktan görülen parçalar: kutular pahsız (24 köşe), köşe ışığı kaba. */
+  far(fn) { const a = this.isFar; this.isFar = true; this.loose(fn, true); this.isFar = a; }
   bucket() { let g = this.groups.get(this.name); if (!g) this.groups.set(this.name, (g = { pos: [], nor: [], col: [], loc: [], mat: [], fine: [], idx: [] })); return g; }
   world(x, y, z) { return _v.set(x, y, z).applyMatrix4(this.M).toArray(); }
 
@@ -65,6 +70,11 @@ export class Kit {
    * sub: büyük yüzlerin ışık için bölünme aralığı, rx/ry/rz: ortası çevresinde dönme. Doku, en uzun kenar boyunca akar.
    */
   box([x, y, z], [w, h, d], m, { r = 0.012, seg = 1, puff = 0, sub = 0, rx = 0, ry = 0, rz = 0, solid = true, skip = '' } = {}) {
+    if (this.isFar) { // düz yüzlü kutu
+      const A = [w / 2, h / 2, d / 2], P = [], N = [], L = [], I = [], lg = w >= h && w >= d ? 0 : h >= d ? 1 : 2, q = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+      for (let a = 0; a < 3; a++) for (const s of [1, -1]) { if (skip.includes(`${'xyz'[a]}${s > 0 ? '+' : '-'}`)) continue; const u = (a + 1) % 3, v = (a + 2) % 3, b = P.length / 3; for (const [i, j] of q) { const e = [0, 0, 0], n = [0, 0, 0]; e[a] = s * A[a]; e[u] = i * A[u]; e[v] = j * A[v]; n[a] = s; P.push(...e); N.push(...n); L.push(e[lg], e[(lg + 1) % 3], e[(lg + 2) % 3]); } if (s > 0) I.push(b, b + 1, b + 2, b, b + 2, b + 3); else I.push(b, b + 2, b + 1, b, b + 3, b + 2); }
+      this.at([x, y + h / 2, z], ry, () => this.raw(P, N, I, m, { L }), 1, rx, rz); return;
+    }
     const H = [w / 2, h / 2, d / 2], rr = Math.min(r, ...H.map((v) => v * 0.98)), long = w >= h && w >= d ? 0 : h >= d ? 1 : 2;
     const lines = (a) => { const l = [], q = H[a] - rr; for (let k = 0; k <= seg; k++) l.push(-q - rr * Math.tan((1 - k / seg) * Math.PI / 4)); const n = Math.max(sub ? Math.ceil((2 * q) / sub) : 1, puff ? 7 : 1); for (let k = 1; k < n; k++) l.push(-q + (2 * q * k) / n); for (let k = 0; k <= seg; k++) l.push(q + rr * Math.tan((k / seg) * Math.PI / 4)); return l; };
     const LN = [lines(0), lines(1), lines(2)], P = [], N = [], L = [], I = [], ox = this.serial * 0.37;
@@ -101,15 +111,15 @@ export class Kit {
   ball([x, y, z], r, m, { seg = 18, sy = 1 } = {}) { const g = new THREE.SphereGeometry(r, seg, Math.round(seg * 0.7)); g.scale(1, sy, 1); g.translate(x, y, z); this.geo(g, m); if (r > 0.12) this.solid([x - r * 0.75, y - r * sy * 0.75, z - r * 0.75], [x + r * 0.75, y + r * sy * 0.75, z + r * 0.75], m); }
   geo(g, m, uv = false) { const p = g.attributes.position.array, i = g.index ? g.index.array : Array.from({ length: p.length / 3 }, (_, k) => k), t = g.attributes.uv; this.raw(p, g.attributes.normal.array, i, m, uv && t ? { L: Array.from({ length: p.length }, (_, k) => (k % 3 === 2 ? 0 : t.array[Math.floor(k / 3) * 2 + (k % 3)])) } : {}); }
   /** Parametrik yüzey: f(u, v) → [x, y, z]; doku konumu (u·su, v·sv). twoSided: arka yüzü de çizilir. */
-  sheet(nu, nv, f, m, { su = 1, sv = 1, twoSided = true, thick = 0.004, color = null } = {}) {
+  sheet(nu, nv, f, m, { su = 1, sv = 1, twoSided = true, thick = 0.004, color = null, sway = null } = {}) { // sway(u, v): 'drape' malzemesinde rüzgârla oynama payı (birim)
     const P = [], N = [], L = [], C = color ? [] : null, I = [], h = 1e-3;
     for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
       const u = i / nu, v = j / nv, p = f(u, v), a = f(u + h, v), b = f(u - h, v), c = f(u, v + h), d = f(u, v - h), U = a.map((q, k) => q - b[k]), V = c.map((q, k) => q - d[k]);
-      const n = [U[1] * V[2] - U[2] * V[1], U[2] * V[0] - U[0] * V[2], U[0] * V[1] - U[1] * V[0]], l = Math.hypot(...n) || 1; P.push(...p); N.push(n[0] / l, n[1] / l, n[2] / l); L.push(u * su, v * sv, 0); if (C) C.push(...color(u, v));
+      const n = [U[1] * V[2] - U[2] * V[1], U[2] * V[0] - U[0] * V[2], U[0] * V[1] - U[1] * V[0]], l = Math.hypot(...n) || 1; P.push(...p); N.push(n[0] / l, n[1] / l, n[2] / l); L.push(u * su, v * sv, sway ? sway(u, v) : 0); if (C) C.push(...color(u, v));
     }
     const W = nu + 1; for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const k = j * W + i; I.push(k, k + 1, k + W, k + 1, k + W + 1, k + W); }
     this.raw(P, N, I, m, { L, C });
-    if (twoSided) this.raw(P.map((q, i) => q - N[i] * thick), N.map((q) => -q), I.map((_, i) => I[i - (i % 3) + [0, 2, 1][i % 3]]), m, { L, C });
+    if (twoSided) this.raw(P.map((q, i) => q - N[i] * thick), N.map((q) => -q), I.map((_, i) => I[i - (i % 3) + [0, 2, 1][i % 3]]), m, { L: sway ? L.map((q, i) => (i % 3 === 2 ? -q : q)) : L, C }); // arka yüzün normali terstir: aynı yöne oynasın
   }
   /** Atlas parçası: resmin w × h'lik düz levhası; [x, y, z] ortası, +z'ye bakar. uv: [u0, v0, u1, v1]. */
   decal([x, y, z], [w, h], uv, { rough = 0.6, rx = 0, ry = 0, rz = 0, p = 0 } = {}) {
@@ -120,6 +130,8 @@ export class Kit {
   // ───────── Sahneleme bilgisi: oturaklar, üstüne eşya konan tablalar, engeller, lambalar ─────────
   /** Oturma yeri: kalçanın geleceği nokta (minderin üstü y), baktığı yön yerel +z. */
   seat(kind, [x, y, z], ry = 0) { const p = this.world(x, y, z); this.seats.push({ kind, x: p[0], z: p[2], h: p[1], yaw: this.yaws.at(-1) + ry, id: this.seats.length, table: this.table ?? false, front: { sofa: 0.50, armchair: 0.50, chair: 0.31, stool: 0.22, bench: 0.31 }[kind] ?? 0.30 }); return this.seats.length - 1; }
+  /** Yatılacak yatak: ortası [x, z], döşeğin üstü h; son konan yatak oturağına bağlanır. cover: örtünün malzemesi. */
+  bed([x, z], w, l, h, cover) { const p = this.world(x, 0, z), id = this.beds.length; this.beds.push({ id, x: p[0], z: p[2], w, l, h, yaw: this.yaws.at(-1), cover }); this.seats.at(-1).lie = this.beds.at(-1); }
   /** Eşyanın üstünde durabildiği yatay yüzey. */
   surface([x, y, z], [w, d], name) { const p = this.world(x, y, z); this.surfaces.push({ x: p[0], y: p[1], z: p[2], w, d, yaw: this.yaws.at(-1), name }); }
   /** Yerde kaplanan dikdörtgen → yan yana daireler. h: yükseklik (kamera bunun üstünden görür). seat: bu parçaya oturan kişiye engel değildir. */

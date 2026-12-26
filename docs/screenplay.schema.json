@@ -864,6 +864,9 @@
                 "hold",
                 "carry",
                 "give",
+                "take",
+                "pick",
+                "put",
                 "drop",
                 "throw",
                 "sit",
@@ -913,6 +916,9 @@
                       "hold",
                       "carry",
                       "give",
+                      "take",
+                      "pick",
+                      "put",
                       "drop",
                       "throw",
                       "hug"
@@ -1273,6 +1279,121 @@
               "if": {
                 "prefixItems": [
                   {
+                    "const": "pick"
+                  }
+                ]
+              },
+              "then": {
+                "prefixItems": [
+                  true,
+                  {
+                    "description": "The prop to pick up from the ground or a table: its name, or { \"prop\": … }.",
+                    "oneOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "prop"
+                        ],
+                        "properties": {
+                          "prop": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "if": {
+                "prefixItems": [
+                  {
+                    "const": "take"
+                  }
+                ]
+              },
+              "then": {
+                "prefixItems": [
+                  true,
+                  {
+                    "description": "The prop to take: out of the hands of whoever holds it, otherwise from where it lies. Its name, or { \"prop\": …, \"from\": holder }.",
+                    "oneOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "prop"
+                        ],
+                        "properties": {
+                          "prop": {
+                            "type": "string"
+                          },
+                          "from": {
+                            "type": "string",
+                            "description": "Who holds it (checked)."
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "if": {
+                "prefixItems": [
+                  {
+                    "const": "put"
+                  }
+                ]
+              },
+              "then": {
+                "prefixItems": [
+                  true,
+                  {
+                    "description": "The held prop to put down gently: its name (in front of the character), or { \"prop\": …, \"at\": [x, z] }. Over a table it lands on the table.",
+                    "oneOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "prop"
+                        ],
+                        "properties": {
+                          "prop": {
+                            "type": "string"
+                          },
+                          "at": {
+                            "type": "array",
+                            "items": {
+                              "type": "number"
+                            },
+                            "minItems": 2,
+                            "maxItems": 2,
+                            "description": "Where to put it, [x, z]."
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "if": {
+                "prefixItems": [
+                  {
                     "const": "give"
                   }
                 ]
@@ -1386,7 +1507,7 @@
                       },
                       "finish": {
                         "type": "boolean",
-                        "description": "The held prop disappears at the end (food is eaten up bite by bite). Needs a held prop."
+                        "description": "The held prop disappears at the end (food is eaten up bite by bite). Needs a held prop, or for an animal food within reach on the ground."
                       }
                     },
                     "additionalProperties": false
@@ -1890,7 +2011,19 @@
             "bone",
             "fish",
             "cake",
-            "cup"
+            "cup",
+            "book",
+            "phone",
+            "plate",
+            "tray",
+            "letter",
+            "key",
+            "flower",
+            "bouquet",
+            "bag",
+            "lantern",
+            "toy",
+            "bowl"
           ],
           "description": "Characters: robot (default), critter, blob, kid, bird, creature (invented from `seed`), person (a stylised-realistic human: see `age`, `hair`, `face`, `top`, `coat`…), dog, cat, animal (see `species`), model (a rigged glTF), cutout (a flat picture or a transparent video). Props: ball, gift, balloon, umbrella, sign, and food that `eat` takes bites of: apple, carrot, bone, fish, cake, cup."
         },
@@ -2150,6 +2283,7 @@
         },
         "age": {
           "enum": [
+            "toddler",
             "child",
             "teen",
             "adult",
@@ -2217,11 +2351,29 @@
               "description": "true, or 0 to 1."
             },
             "beard": {
-              "type": [
-                "boolean",
-                "number"
-              ],
-              "description": "Stubble: true, or 0 to 1."
+              "description": "A style, or stubble as true or 0 to 1.",
+              "anyOf": [
+                {
+                  "enum": [
+                    "stubble",
+                    "moustache",
+                    "goatee",
+                    "short",
+                    "full",
+                    "long"
+                  ]
+                },
+                {
+                  "type": [
+                    "boolean",
+                    "number"
+                  ]
+                }
+              ]
+            },
+            "beardColor": {
+              "type": "string",
+              "description": "Default: the hair colour."
             },
             "wrinkles": {
               "type": "number",
@@ -2247,6 +2399,8 @@
                 "sweater",
                 "turtleneck",
                 "hoodie",
+                "polo",
+                "uniform",
                 "none"
               ]
             },
@@ -2267,7 +2421,9 @@
                     "shirt",
                     "sweater",
                     "turtleneck",
-                    "hoodie"
+                    "hoodie",
+                    "polo",
+                    "uniform"
                   ]
                 },
                 "color": {
@@ -2282,7 +2438,8 @@
                     "wool",
                     "puffer",
                     "leather",
-                    "fleece"
+                    "fleece",
+                    "vinyl"
                   ],
                   "description": "Weave and shine; each style has its own."
                 },
@@ -2299,6 +2456,21 @@
                 "color2": {
                   "type": "string",
                   "description": "Colour of the stripes and of ribbed edges."
+                },
+                "sleeves": {
+                  "enum": [
+                    "none",
+                    "short",
+                    "long"
+                  ]
+                },
+                "hood": {
+                  "type": "boolean",
+                  "description": "hoodie: true puts the hood up."
+                },
+                "badge": {
+                  "type": "boolean",
+                  "description": "uniform: false leaves the badge off."
                 }
               }
             }
@@ -2349,7 +2521,8 @@
                     "wool",
                     "puffer",
                     "leather",
-                    "fleece"
+                    "fleece",
+                    "vinyl"
                   ],
                   "description": "Weave and shine; each style has its own."
                 },
@@ -2378,6 +2551,7 @@
               "enum": [
                 "short",
                 "knee",
+                "midi",
                 "long",
                 "none"
               ]
@@ -2397,6 +2571,7 @@
                   "enum": [
                     "short",
                     "knee",
+                    "midi",
                     "long"
                   ]
                 },
@@ -2412,7 +2587,8 @@
                     "wool",
                     "puffer",
                     "leather",
-                    "fleece"
+                    "fleece",
+                    "vinyl"
                   ],
                   "description": "Weave and shine; each style has its own."
                 },
@@ -2449,6 +2625,7 @@
                 "coat",
                 "parka",
                 "puffer",
+                "raincoat",
                 "none"
               ]
             },
@@ -2467,7 +2644,8 @@
                   "enum": [
                     "coat",
                     "parka",
-                    "puffer"
+                    "puffer",
+                    "raincoat"
                   ]
                 },
                 "color": {
@@ -2482,7 +2660,8 @@
                     "wool",
                     "puffer",
                     "leather",
-                    "fleece"
+                    "fleece",
+                    "vinyl"
                   ],
                   "description": "Weave and shine; each style has its own."
                 },
@@ -2507,6 +2686,10 @@
                 "fur": {
                   "type": "string",
                   "description": "parka: colour of the fur collar."
+                },
+                "hood": {
+                  "type": "boolean",
+                  "description": "true puts the hood up (raincoat, parka, puffer)."
                 }
               }
             }
@@ -2521,6 +2704,9 @@
                 "boots",
                 "shoes",
                 "slippers",
+                "sandals",
+                "wellies",
+                "barefoot",
                 "none"
               ]
             },
@@ -2540,7 +2726,10 @@
                     "sneakers",
                     "boots",
                     "shoes",
-                    "slippers"
+                    "slippers",
+                    "sandals",
+                    "wellies",
+                    "barefoot"
                   ]
                 },
                 "color": {
@@ -2555,7 +2744,8 @@
                     "wool",
                     "puffer",
                     "leather",
-                    "fleece"
+                    "fleece",
+                    "vinyl"
                   ],
                   "description": "Weave and shine; each style has its own."
                 },
@@ -2587,6 +2777,104 @@
             "string"
           ],
           "description": "kind: person — true, or the colour of knitted gloves."
+        },
+        "apron": {
+          "description": "kind: person — an apron over everything but a coat (default bib). A style, a \"#colour\" for the default style, \"none\", or an object.",
+          "anyOf": [
+            {
+              "enum": [
+                "bib",
+                "waist",
+                "none"
+              ]
+            },
+            {
+              "type": "string",
+              "pattern": "^(#|rgb|hsl)"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "style": {
+                  "enum": [
+                    "bib",
+                    "waist"
+                  ]
+                },
+                "color": {
+                  "type": "string",
+                  "description": "A CSS colour, e.g. \"#ff6a13\"."
+                },
+                "fabric": {
+                  "enum": [
+                    "cotton",
+                    "knit",
+                    "denim",
+                    "wool",
+                    "puffer",
+                    "leather",
+                    "fleece",
+                    "vinyl"
+                  ],
+                  "description": "Weave and shine; each style has its own."
+                },
+                "pattern": {
+                  "$ref": "#/$defs/pattern"
+                },
+                "stripes": {
+                  "type": [
+                    "boolean",
+                    "number"
+                  ],
+                  "description": "Horizontal stripes: true, or how many."
+                },
+                "color2": {
+                  "type": "string",
+                  "description": "Colour of the stripes and of ribbed edges."
+                }
+              }
+            }
+          ]
+        },
+        "stance": {
+          "enum": [
+            "crossed",
+            "hips",
+            "clasped",
+            "behind"
+          ],
+          "description": "kind: person — where empty hands rest while standing: arms crossed, on the hips, clasped in front, behind the back."
+        },
+        "aid": {
+          "description": "kind: person — a walking stick, or a wheelchair the person sits in for the whole film (moves roll it; do not use sit or stand).",
+          "anyOf": [
+            {
+              "enum": [
+                "cane",
+                "wheelchair"
+              ]
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "cane",
+                    "wheelchair"
+                  ]
+                },
+                "color": {
+                  "type": "string",
+                  "description": "The stick, or the frame of the chair."
+                }
+              }
+            }
+          ]
         },
         "tights": {
           "type": [
@@ -2677,17 +2965,19 @@
           "anyOf": [
             {
               "enum": [
+                "thin",
                 "slim",
                 "average",
                 "sturdy",
-                "heavy"
+                "heavy",
+                "large"
               ]
             },
             {
               "type": "object"
             }
           ],
-          "description": "kind: person: slim, average, sturdy or heavy. Other kinds, advanced: proportions that override the kind's (and the seed's), e.g. { \"legLen\": 0.4, \"bodyR\": 0.3 }. Two-legged: bodyR, bodyH, legLen, armLen, headR, bodyScale, headScale, headBox. Four-legged: bodyR, bodyLen, legLen, legR, headR, earSize, tailLen, headScale."
+          "description": "kind: person: thin, slim, average, sturdy, heavy or large. Other kinds, advanced: proportions that override the kind's (and the seed's), e.g. { \"legLen\": 0.4, \"bodyR\": 0.3 }. Two-legged: bodyR, bodyH, legLen, armLen, headR, bodyScale, headScale, headBox. Four-legged: bodyR, bodyLen, legLen, legR, headR, earSize, tailLen, headScale."
         },
         "faceStyle": {
           "type": "object",
@@ -2980,6 +3270,23 @@
         "ink": {
           "type": "string",
           "description": "kind: sign — text colour (default white)."
+        },
+        "hot": {
+          "type": "boolean",
+          "description": "kind: cup or bowl — steam rises from it."
+        },
+        "fill": {
+          "enum": [
+            "kibble",
+            "water",
+            "milk",
+            "empty"
+          ],
+          "description": "kind: bowl — what is in the pet bowl (default kibble)."
+        },
+        "lit": {
+          "type": "boolean",
+          "description": "kind: lantern — false puts the candle out (default: it burns and gives light)."
         }
       },
       "additionalProperties": false
@@ -3240,7 +3547,14 @@
                 "attic",
                 "classroom",
                 "cafe",
-                "office"
+                "office",
+                "bathroom",
+                "hallway",
+                "shop",
+                "library",
+                "workshop",
+                "hospital",
+                "restaurant"
               ],
               "description": "home only: which room (default living)."
             },
@@ -3253,7 +3567,7 @@
                 "morning",
                 "evening"
               ],
-              "description": "world, beach, forest and lake (lake has no night): dawn, day, dusk, night. home and street: morning, day, evening, night (dawn and dusk mean the same as morning and evening there)."
+              "description": "world, beach, forest and lake: dawn, day, dusk, night. home and street: morning, day, evening, night (dawn and dusk mean the same as morning and evening there)."
             },
             "at": {
               "$ref": "#/$defs/point",
@@ -3283,10 +3597,10 @@
                 "draft",
                 "auto"
               ],
-              "description": "forest: draft plants a thinner forest that renders much faster. home and street: draft computes the light coarsely and leaves out the floor reflections."
+              "description": "forest and lake: draft plants a thinner forest that renders much faster. home and street: draft computes the light coarsely and leaves out the floor reflections."
             },
             "season": {
-              "description": "forest only: spring, summer, autumn or winter; or [from, to, mix].",
+              "description": "forest and lake: spring, summer, autumn or winter; or [from, to, mix].",
               "anyOf": [
                 {
                   "enum": [
@@ -3305,36 +3619,36 @@
             },
             "snow": {
               "type": "number",
-              "description": "forest only: snow on the ground and branches, 0…1."
+              "description": "forest and lake: snow on the ground and branches, 0…1."
             },
             "leaves": {
               "type": "number",
-              "description": "forest only: how many leaves are on the trees, 0…1."
+              "description": "forest and lake: how many leaves are on the trees, 0…1."
             },
             "undergrowth": {
               "type": "number",
-              "description": "forest only: ferns and grass, 0…1."
+              "description": "forest and lake: ferns and grass, 0…1."
             },
             "radius": {
               "type": "number",
-              "description": "forest only: how far the trees reach from the acting area. Smaller is faster."
+              "description": "forest and lake: how far the trees reach from the acting area. Smaller is faster."
             },
             "inner": {
               "type": "number",
-              "description": "forest only: the radius planted with full-detail trees."
+              "description": "forest and lake: the radius planted with full-detail trees."
             },
             "segments": {
               "type": "integer",
               "minimum": 8,
-              "description": "forest only: ground mesh resolution."
+              "description": "forest and lake: ground mesh resolution."
             },
             "motes": {
               "type": "number",
-              "description": "forest only: floating dust in the light, 0 turns it off."
+              "description": "forest and lake: floating dust in the light, 0 turns it off."
             },
             "shadow": {
               "type": "object",
-              "description": "forest only: shadow map options, e.g. { \"size\": 1024 }. \"thin\" (0…1) lets sunlight through the crowns in patches."
+              "description": "forest and lake: shadow map options, e.g. { \"size\": 1024 }. \"thin\" (0…1) lets sunlight through the crowns in patches."
             },
             "wind": {
               "type": "array",
@@ -3343,7 +3657,7 @@
               },
               "minItems": 2,
               "maxItems": 2,
-              "description": "forest only: [direction in degrees, strength]."
+              "description": "forest and lake: [direction in degrees, strength]."
             },
             "rays": {
               "type": "object",
@@ -3376,11 +3690,61 @@
               "description": "world only: ground and foliage colours."
             },
             "trees": {
-              "type": "array",
-              "description": "world and beach: tree kinds. meadow and night: foliage colours.",
-              "items": {
-                "type": "string"
-              }
+              "description": "forest and lake: the tree mix, one word: mixed, broadleaf or conifer (default: broadleaf in spring and autumn, mixed otherwise; conifer at the lake). world and beach: a list of tree kinds. meadow and night: a list of foliage colours.",
+              "anyOf": [
+                {
+                  "enum": [
+                    "mixed",
+                    "broadleaf",
+                    "conifer"
+                  ]
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ]
+            },
+            "shore": {
+              "enum": [
+                "jetty",
+                "boat",
+                "wild"
+              ],
+              "description": "lake only: what lies on the shore: a jetty, a rowing boat pulled up on the sand, or only driftwood (wild). The seed chooses when absent."
+            },
+            "birds": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "lake only: birds that cross the sky far away (default 9, none at night)."
+            },
+            "path": {
+              "description": "forest only: a trodden path through the glade, true or false; the seed chooses when absent. An object places it: { x, z, deg }.",
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "object"
+                }
+              ]
+            },
+            "flora": {
+              "type": "number",
+              "description": "forest and lake: flowers, mushrooms, fallen logs and stumps, 0…1 (default 1; 0.7 at the lake)."
+            },
+            "dapple": {
+              "description": "forest only: moving patches of sunlight that come through the leaves, on the ground and on the cast: a strength 0…1, or { amount, cover, shade }. 0 turns it off.",
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "object"
+                }
+              ]
             },
             "cover": {
               "type": "array",

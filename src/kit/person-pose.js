@@ -68,15 +68,9 @@ const HAIR_VERT = /* glsl */ `
   attribute vec3 aRest; attribute vec2 aHang; uniform vec4 uNq; uniform vec3 uNt, uSway; vec3 pPos; // aHang: göğsü izleme payı, savrulma payı
   void pHair() { vec3 a = 2.0 * cross(uNq.xyz, aRest), c = aRest + uNq.w * a + cross(uNq.xyz, a) + uNt, s = uSway; if (aHang.x > 0.0 && aRest.z * s.z < 0.0) s.z *= 0.35; s.y += 0.8 * (uSway.x * uSway.x + uSway.z * uSway.z); pPos = mix(aRest, c, aHang.x) + s * aHang.y; }`;
 
-// Yüz: köşe ızgarası (sütun × satır) dokudan okunur; komşu köşeler de aynı bükmeden geçtiği için normal, çevredeki üçgenlerin gerçek toplamıdır.
-// Bükme person-head.js → bend ile aynı hesaptır. Doku: köşe başına 4 değer [duruş xyz, yan], [ağırlıklar 0–3], [4–7], [8–10, –].
-// aGrid: [sütun, satır, yaprak (0 üst, 1 alt), kaynaşma]. Ağız yarığının iki yaprağı içeride birbirinden ayrı iç dudak satırlarıyla sürer.
-const HEAD_VERT = /* glsl */ `
-  attribute vec4 aGrid; uniform highp sampler2D uHT; uniform vec4 uHG, uNq, uH0, uH1, uH2; uniform vec4 uH3, uH4; uniform vec3 uNt; vec3 pPos, pNor;
-  // uHG: sütun, dudak satırı, son satır, – · uHM: ağzın ilk ve son sütunu · uH0: çene açısı, genişleme, büzülme, büzme(pout) · uH1: üst dudak, sıkma, fv, alt dudak · uH2: gülme (− asılma), –, yanak, çatma · uH3: kaş iç, kaş dış, burun kırıştırma, – · uH4: ağız eğriliği, kaş eğriliği, çenenin yana kayması, –
-  uniform vec2 uHM;
-  vec3 hBend(int c, int r) {
-    vec4 A = texelFetch(uHT, ivec2(c * 4, r), 0), W0 = texelFetch(uHT, ivec2(c * 4 + 1, r), 0), W1 = texelFetch(uHT, ivec2(c * 4 + 2, r), 0), W2 = texelFetch(uHT, ivec2(c * 4 + 3, r), 0); vec3 p = A.xyz; float sx = A.w;
+// Yüzün bir noktasını büker: p duruştaki yer, sx yan, W0–W2 ağırlıklar. Yüz ağı (HEAD_VERT) ve sakal (BEARD_VERT) aynı hesabı kullanır.
+const HWARP = /* glsl */ `uniform vec4 uNq, uH0, uH1, uH2, uH3, uH4; uniform vec3 uNt;
+  vec3 hWarp(vec3 p, float sx, vec4 W0, vec4 W1, vec4 W2) {
     if (W0.y > 1e-3) { p.x += p.x * W0.y * (0.24 * uH0.y - 0.40 * uH0.z); p.z += W0.y * (0.030 * uH0.z - 0.010 * uH0.y + 0.012 * uH0.w); }
     if (W1.x > 1e-3) { p.y += W1.x * (0.017 * uH1.x - 0.006 * uH1.y); p.z += W1.x * (-0.006 * uH1.y + 0.010 * uH0.z); }
     if (W1.y > 1e-3) { p.y += W1.y * (0.013 * uH1.z + 0.007 * uH1.y + 0.006 * uH0.w - 0.012 * uH1.w); p.z += W1.y * (-0.022 * uH1.z - 0.007 * uH1.y + 0.012 * uH0.w + 0.008 * uH0.z); }
@@ -92,6 +86,20 @@ const HEAD_VERT = /* glsl */ `
     if (W2.x > 1e-4) { vec3 a = 2.0 * cross(uNq.xyz, p); p = mix(p, p + uNq.w * a + cross(uNq.xyz, a) + uNt, W2.x); }
     return p;
   }
+`;
+// Sakal ve bıyık: her tel kökünün bastığı derinin ağırlıklarıyla bükülür (person-beard.js).
+const BEARD_VERT = /* glsl */ `attribute vec3 aRest; attribute vec4 aW0, aW1, aW2; vec3 pPos; ${HWARP}
+  void pBeard() { pPos = hWarp(aRest, aW2.w, aW0, aW1, vec4(aW2.xyz, 0.0)); }`;
+
+// Yüz: köşe ızgarası (sütun × satır) dokudan okunur; komşu köşeler de aynı bükmeden geçtiği için normal, çevredeki üçgenlerin gerçek toplamıdır.
+// Bükme person-head.js → bend ile aynı hesaptır. Doku: köşe başına 4 değer [duruş xyz, yan], [ağırlıklar 0–3], [4–7], [8–10, –].
+// aGrid: [sütun, satır, yaprak (0 üst, 1 alt), kaynaşma]. Ağız yarığının iki yaprağı içeride birbirinden ayrı iç dudak satırlarıyla sürer.
+const HEAD_VERT = /* glsl */ `
+  attribute vec4 aGrid; uniform highp sampler2D uHT; uniform vec4 uHG; vec3 pPos, pNor;
+  // uHG: sütun, dudak satırı, son satır, – · uHM: ağzın ilk ve son sütunu · uH0: çene açısı, genişleme, büzülme, büzme(pout) · uH1: üst dudak, sıkma, fv, alt dudak · uH2: gülme (− asılma), –, yanak, çatma · uH3: kaş iç, kaş dış, burun kırıştırma, – · uH4: ağız eğriliği, kaş eğriliği, çenenin yana kayması, –
+  uniform vec2 uHM;
+  ${HWARP}
+  vec3 hBend(int c, int r) { vec4 A = texelFetch(uHT, ivec2(c * 4, r), 0); return hWarp(A.xyz, A.w, texelFetch(uHT, ivec2(c * 4 + 1, r), 0), texelFetch(uHT, ivec2(c * 4 + 2, r), 0), texelFetch(uHT, ivec2(c * 4 + 3, r), 0)); }
 // Bükme tek yerden çağrılır: yazılımsal çizici her çağrıyı ayrı ayrı açar, ayrı çağrılar derlemeyi yarım dakika uzatır.
   bool hAt(int sh, int c, int r, out vec3 p) { // yaprağın (sütun, satır) köşesi; yoksa false
     int UP = int(uHG.y), k = sh == 0 ? r - UP : UP + 1 - r; int n = int(uHG.x); c = c < 0 ? c + n : c >= n ? c - n : c; p = vec3(0.0);
@@ -115,6 +123,7 @@ export const poseVert = (kind) => ({
   skin: { own: ['attribute vec3 aRest;'], pars: SKIN_VERT, run: 'pSkin();', normal: 'objectNormal = pNor;' },
   shoulder: { own: ['attribute vec3 aRest;', 'attribute vec4 aC;'], pars: `attribute vec4 aC;\n${SKIN_VERT}\n${SHOULDER_VERT}`, run: 'pSkin(); pShoulder();', normal: 'objectNormal = pNor;', tail: 'vC.xy = pUV;' },
   hair: { own: [], pars: HAIR_VERT, run: 'pHair();', normal: '' },
+  beard: { own: [], pars: BEARD_VERT, run: 'pBeard();', normal: '' },
   head: { own: [], pars: HEAD_VERT, run: 'pHead(true);', shade: 'pHead(false);', normal: 'objectNormal = pNor;' },
 }[kind]);
 

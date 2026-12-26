@@ -129,8 +129,9 @@ const visibleNow = (o) => { for (let p = o; p; p = p.parent) if (!p.visible) ret
 /** inst: mount() sonucu. Döner: { frame(f) → ölçümler, exposure(f) → yalnız pozlama, timeline(), dispose() }. */
 export function createProbe(inst) {
   const { renderer: R, comp, width: W, height: H } = inst, draw = R.render;
-  let calls = null;
-  R.render = function (scene, camera) { if (calls && scene.isScene) calls.push({ scene, camera }); return draw.call(R, scene, camera); };
+  let calls = null, deep = 0;
+  // Parlak zeminin ve suyun yansıması aynı sahneyi kendi kamerasıyla çizer: çekim sayılmaz (sayılınca her kare "geçiş" sanılır, kimse ölçülmezdi).
+  R.render = function (scene, camera) { if (calls && scene.isScene && !deep && !scene.userData.mirror) calls.push({ scene, camera }); deep++; try { return draw.call(R, scene, camera); } finally { deep--; } };
   const target = () => new THREE.WebGLRenderTarget(W, H, { type: THREE.UnsignedByteType, samples: 0 });
   let rt = null;
   const px = new Uint8Array(W * H * 4), px2 = new Uint8Array(W * H * 4), buf = new Uint8Array(W * H * 4);
@@ -381,7 +382,7 @@ export function createProbe(inst) {
         for (let p = o; p && p !== root.parent; p = p.parent) if (p === head) { inHead = true; break; }
         const was = o.material, layers = o.layers.mask, one = Array.isArray(was) ? was[0] : was;
         if (one.transparent && (one.opacity < 0.5 || (shop && (one.depthWrite === false || one.blending === THREE.AdditiveBlending)))) return;
-        o.material = one.alphaTest > 0 && one.map ? holed((i + 1) * 12, one) : flat((i + 1) * 12, inHead ? 255 : 0, 255, one.side);
+        o.material = one.alphaTest > 0 && one.map ? holed((i + 1) * 12, one) : flat((i + 1) * 12, inHead ? (o.userData.skin ? 255 : 252) : 0, 255, one.side);
         o.layers.enable(LAYER);
         undo.push(() => { o.material = was; o.layers.mask = layers; });
       });
@@ -457,6 +458,11 @@ export function createProbe(inst) {
           }
         }
         if (own > W * H * 0.004) F.burnt = white / own; // yanmış pikselleri
+        if (a.root.userData.person && seen.head > W * H * 0.004) { // yüzde alçak güneşin bıraktığı yanık şerit: doygun turuncu, kenarı keskin (sıcak odanın yumuşak ışığı değil)
+          const on = (k) => px2[k + 1] > 253 && code(px2, k) === id, sat = (k) => (px[k] - px[k + 2]) / Math.max(1, px[k]), step = Math.max(2, Math.round(H / 180)); let n = 0, hot = 0;
+          for (let y = 0; y < H; y++) for (let x = step; x < W - step; x++) { const k = (y * W + x) * 4; if (!on(k)) continue; n++; if (px[k] > 200 && sat(k) > 0.62 && [-step, step].some((d) => on(k + d * 4) && sat(k) - sat(k + d * 4) > 0.2)) hot++; }
+          if (n > W * H * 0.002) F.neon = hot / n;
+        }
         facts[a.name] = F;
       }
     } finally { undo(); }
@@ -553,7 +559,7 @@ export function createProbe(inst) {
 /** Kompozisyonun denetim için düz veri özeti: bölümler (adım / sahne), çekimler, replikler, kartlar, ses. */
 export function timelineOf(comp, inst = {}) {
   const stale = (comp.screenplay?.voices?.changed ?? []).map((l) => ({ id: l.id, text: l.text, recorded: l.recorded }));
-  const T = { id: comp.id, stale, fps: comp.fps, frames: comp.durationInFrames, width: comp.width, height: comp.height, kind: 'code', segments: [], shots: [], lines: [], cards: [], moves: [], props: [], clashes: [], audio: null };
+  const T = { id: comp.id, stale, fps: comp.fps, frames: comp.durationInFrames, width: comp.width, height: comp.height, kind: 'code', segments: [], shots: [], lines: [], cards: [], moves: [], eats: [], props: [], clashes: [], audio: null };
   const sp = comp.screenplay;
   if (sp?.steps) {
     T.kind = 'screenplay';
@@ -566,7 +572,7 @@ export function timelineOf(comp, inst = {}) {
       for (const c of C.cards) T.cards.push([c.t0 ?? c.t, c.t + c.dur + 0.4]);
       const step = (t) => C.steps.find((s) => t >= s.t - 1e-6 && t < s.t1 - 1e-6) ?? C.steps.at(-1);
       const add = (who, l, t) => { const s = step(t); T.lines.push({ who, text: l.text ?? '', start: l.start, end: l.end, stepEnd: s.t1, last: s === C.steps.at(-1), recorded: !!l.file }); };
-      for (const n of C.names) { const a = C.actors[n]; for (const l of a.lines) add(n, l, l.start - 0.05); for (const m of a.moves) T.moves.push({ who: n, t0: m.t0, t1: m.t1 }); }
+      for (const n of C.names) { const a = C.actors[n]; for (const l of a.lines) add(n, l, l.start - 0.05); for (const m of a.moves) T.moves.push({ who: n, t0: m.t0, t1: m.t1 }); for (const x of a.acts) if (x.type === 'eat') T.eats.push({ who: n, t0: x.t0, t1: x.t1, what: x.what ?? null, miss: x.miss ?? null }); }
       for (const l of C.narration ?? []) add('narrator', l, l.start - 0.05);
     }
     T.clashes = sp.clashes?.() ?? [];

@@ -79,6 +79,62 @@ export function buildHeadWear(list, F, scalpAt, field, { accent, hatY, lift = 0 
   return g;
 }
 
+/** Yüzeyin üstünden geçen yassı kayış. key: yol noktaları, w ve t: yarı en ve yarı kalınlık (H oranı). */
+function strapAlong(key, field, H, w, t) {
+  const cv = new THREE.CatmullRomCurve3(key.map((p) => new THREE.Vector3(...p))), NS = 46, P = [], N = [], I = [], g = [0, 0, 0], pts = [];
+  for (let i = 0; i <= NS; i++) { let p = cv.getPoint(i / NS).toArray(); for (let q = 0; q < 8; q++) { const d = field(p[0], p[1], p[2]) - (t + 0.0005) * H; grad(field, p[0], p[1], p[2], 0.004 * H, g); p = add(p, g, -d * 0.9); } grad(field, p[0], p[1], p[2], 0.012 * H, g); pts.push([p, [...g]]); }
+  pts.forEach(([p, n], i) => { const tg = norm(sub(pts[Math.min(NS, i + 1)][0], pts[Math.max(0, i - 1)][0])), nn = norm(add(n, tg, -dot(n, tg))), x = cross(tg, nn); for (const [a, b] of [[-1, 0.2], [-0.8, 1], [0.8, 1], [1, 0.2], [1, -0.9], [-1, -0.9]]) { P.push(...add(add(p, x, a * w * H), nn, b * t * H)); N.push(...norm(add([x[0] * a * 0.5, x[1] * a * 0.5, x[2] * a * 0.5], nn, b))); } if (i < NS) for (let c = 0; c < 6; c++) { const a = i * 6 + c, b = i * 6 + ((c + 1) % 6); I.push(a, a + 6, b, b, a + 6, b + 6); } });
+  return { pos: new Float32Array(P), nor: new Float32Array(N), index: new Uint32Array(I), ao: new Float32Array(P.length / 3).fill(1) };
+}
+const spine = (D) => (x, y) => { const s1 = ss(D.hipY + 0.01 * D.H, D.wY, y), s2 = ss(lerp(D.hipY, D.wY, 0.8), lerp(D.wY, D.cY, 0.75), y); return [[B.P, 1 - s1], [B.S, s1 * (1 - s2)], [B.C, s1 * s2]]; }; // gövde ağırlıkları (kolsuz)
+export const APRONS = ['bib', 'waist'];
+/**
+ * Önlüğün gövdeye yapışan parçaları: göğüslük, boyun askısı, bel bağı ve arkadaki fiyonk. field: üst giysinin alanı. Belden aşağısı createSkirt'in ön dilimidir (person.js).
+ * Döner: { M (bağlı ağ, aC'li), y: belin yüksekliği (H oranı) }.
+ */
+export function buildApron(style, D, field, neckR, torso = field) { // torso: kolsuz gövde alanı (bel bağı duruştaki kola çarpmasın)
+  const H = D.H, yW = D.wY - 0.012 * H, parts = [], front = (x, y, off) => { let z = 0.3 * H; for (let i = 0; i < 40; i++) { const d = field(x, y, z) - off; z -= d * 0.9; if (Math.abs(d) < 1e-5) break; } return z; };
+  if (style === 'bib') {
+    const yT = D.cY + 0.050 * H, NX = 18, NY = 22, P = [], N = [], I = [], A = [], Z = [], hw = (t) => lerp(D.ww * 0.98, 0.050 * H, ss(0, 0.9, t)) ;
+    for (let j = 0; j <= NY; j++) { const t = j / NY, y = lerp(yW, yT, t), row = []; for (let i = 0; i <= NX; i++) { const x = (i / NX * 2 - 1) * hw(t); row.push(front(x, y, 0.0080 * H)); } Z.push(row); }
+    for (let q = 0; q < 14; q++) for (let j = 1; j < NY; j++) for (let i = 0; i <= NX; i++) Z[j][i] = Math.max(Z[j][i], 0.5 * (Z[j - 1][i] + Z[j + 1][i])); // kumaş çukuru izlemez, gerilir
+    for (const s of [1, -1]) for (let j = 0; j <= NY; j++) for (let i = 0; i <= NX; i++) { const t = j / NY, x = (i / NX * 2 - 1) * hw(t), a = Math.max(0, i - 1), b = Math.min(NX, i + 1), dx = (Z[j][b] - Z[j][a]) / ((b - a) / NX * 2 * hw(t)); P.push(x, lerp(yW, yT, t), Z[j][i] + (s > 0 ? 0 : -0.0040 * H)); N.push(...norm([-dx * s, 0, s])); A.push(s > 0 ? 1 : 0.5); }
+    const row = NX + 1, half = row * (NY + 1); for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) { const a = j * row + i, b = a + half; I.push(a, a + 1, a + row, a + 1, a + row + 1, a + row, b, b + row, b + 1, b + 1, b + row, b + row + 1); }
+    for (let j = 0; j < NY; j++) for (const [i, fl] of [[0, 0], [NX, 1]]) { const a = j * row + i, b = a + row, c = a + half, d = b + half; if (fl) I.push(a, c, b, b, c, d); else I.push(a, b, c, b, d, c); }
+    for (let i = 0; i < NX; i++) { const a = NY * row + i; I.push(a, a + 1, a + half, a + 1, a + half + 1, a + half); }
+    parts.push({ pos: new Float32Array(P), nor: new Float32Array(N), index: new Uint32Array(I), ao: new Float32Array(A) });
+    const nk = neckR + 0.012 * H; for (const s of [1, -1]) parts.push(strapAlong([[s * 0.044 * H, yT - 0.012 * H, D.cd + 0.01 * H], [s * 0.050 * H, D.shY + 0.030 * H, 0.030 * H], [s * 0.046 * H, D.shY + 0.050 * H, -0.010 * H], [s * nk * 0.75, D.shY + 0.045 * H, -0.040 * H], [0, D.shY + 0.030 * H, -0.052 * H]], field, H, 0.0068, 0.0022));
+  }
+  { // bel bağı: gövdeyi saran bant
+    const NA = 72, P = [], N = [], I = [], A = []; for (let i = 0; i <= NA; i++) { const a = (i / NA) * 2 * Math.PI, sx = Math.sin(a), cz = Math.cos(a), at = (y) => { let r = 0.3 * H; for (let q = 0; q < 40; q++) { const d = torso(sx * r, y, cz * r) - 0.0065 * H; r -= d; if (Math.abs(d) < 1e-5) break; } return r; }, r0 = Math.max(at(yW - 0.008 * H), at(yW), at(yW + 0.008 * H)) + (cz > 0 && style === 'bib' ? 0.0045 * H * ss(0.2, 0.6, cz) : 0); for (const [dy, o] of [[-0.0085, -0.004], [-0.0085, 0], [0, 0.0016], [0.0085, 0], [0.0085, -0.004]]) { const r = r0 + o * H; P.push(sx * r, yW + dy * H, cz * r); N.push(...norm([sx, dy * 40, cz])); A.push(1); } if (i < NA) for (let j = 0; j < 4; j++) { const b = i * 5 + j; I.push(b, b + 5, b + 1, b + 1, b + 5, b + 6); } }
+    parts.push({ pos: new Float32Array(P), nor: new Float32Array(N), index: new Uint32Array(I), ao: new Float32Array(A) });
+  }
+  { // arkadaki fiyonk
+    let z0 = -0.3 * H; for (let i = 0; i < 40; i++) { const d = field(0, yW, z0) - 0.012 * H; z0 += d * 0.9; if (Math.abs(d) < 1e-5) break; }
+    const f = (x, y, z) => { const ax = Math.abs(x), Y = y - yW, Z = z - z0; let d = smax(ell(ax - 0.024 * H, Y - 0.002 * H, Z, 0.026 * H, 0.0105 * H, 0.0075 * H), -ell(ax - 0.029 * H, Y - 0.002 * H, Z, 0.016 * H, 0.0055 * H, 0.02 * H), 0.002 * H); d = smin(d, ell(x, Y, Z, 0.008 * H, 0.0085 * H, 0.0085 * H), 0.003 * H); return smin(d, smax(cone(ax, Y, 0, [0.004 * H, -0.004 * H, 0], [0.018 * H, -0.075 * H, 0], 0.0045 * H, 0.0085 * H), Math.abs(Z + 0.2 * Math.min(0, Y) * 0) - 0.0022 * H, 0.002 * H), 0.002 * H); };
+    parts.push(surfaceNets(f, [-0.06 * H, yW - 0.095 * H, z0 - 0.02 * H, 0.06 * H, yW + 0.03 * H, z0 + 0.02 * H], 0.0030 * H, { ao: 0.006 * H }));
+  }
+  return { M: bindMesh(flat(joinMeshes(parts)), spine(D)), y: yW / H };
+}
+/** Üniformanın apoletleri (kumaş) ve göğsündeki rozet (metal). Döner: [{ M, mat }]. */
+export function buildUniform(D, field, { color, badge = true, unit }) {
+  const H = D.H, out = [], f = (x, y, z) => { const ax = Math.abs(x), F = field(x, y, z); return smax(smax(Math.abs(F) - 0.0046 * H, Math.max(Math.abs(ax - D.shX * 0.86) - 0.024 * H, Math.abs(z + 0.004 * H) - 0.0125 * H), 0.0022 * H), D.shY - 0.004 * H - y, 0.002 * H); }, e = D.shX + 0.02 * H;
+  const M = flat(surfaceNets(f, [-e, D.shY - 0.01 * H, -0.03 * H, e, D.shY + 0.09 * H, 0.03 * H], 0.0030 * H)); bindMesh(M, (x) => [[x >= 0 ? B.cL : B.cR, 0.85 * ss(0.02 * H, D.sh[0], Math.abs(x))], [B.C, 1 - 0.85 * ss(0.02 * H, D.sh[0], Math.abs(x))]]); out.push({ M, mat: (pose) => clothMaterial({ color, fabric: 'cotton', unit, pose }) });
+  if (badge) {
+    const cx = 0.041 * H, cy = D.cY + 0.046 * H, g = [0, 0, 0]; let z = 0.3 * H; for (let i = 0; i < 40; i++) { const d = field(cx, cy, z); z -= d * 0.9; if (Math.abs(d) < 1e-5) break; } grad(field, cx, cy, z, 0.006 * H, g); const c = add([cx, cy, z], g, 0.0015 * H), n = [...g], X = norm(cross([0, 1, 0], n)), Y = cross(n, X);
+    const bf = (x, y, zz) => { const d = [x - c[0], y - c[1], zz - c[2]], u = dot(d, X) / H, v = dot(d, Y) / H, h = dot(d, n), a = Math.atan2(u, v), r = Math.hypot(u, v); return smax(r * H - (0.0088 + 0.0016 * Math.cos(a * 6)) * H, Math.abs(h) - (0.0014 + 0.0016 * ss(0.0055, 0.0040, r)) * H, 0.0012 * H); };
+    out.push({ M: bindMesh(surfaceNets(bf, [c[0] - 0.014 * H, c[1] - 0.014 * H, c[2] - 0.014 * H, c[0] + 0.014 * H, c[1] + 0.014 * H, c[2] + 0.014 * H], 0.0011 * H), () => [[B.C, 1]]), plain: ['#d9b04a', { roughness: 0.3, metalness: 0.9, envMapIntensity: 1 }] });
+  }
+  return out;
+}
+/** Başa geçirilmiş başlık (baş birimi): başı ve enseyi saran kabuk, yüzün çevresinde kalın bir kenar; altı yakanın içine girer. */
+export function buildHood(F, mat, addTo, { loose = 0 } = {}) {
+  const g = new THREE.Group(), o = 0.075 + loose, W = F.skullW + o, base = (x, y, z) => { let d = ell(x, y - 0.110, z + 0.070, W, F.skullH + o + 0.012, F.skullD + o * 0.95); d = smin(d, ell(x, y - 0.20, z + 0.34, 0.20, 0.25, 0.22), 0.16); return smin(d, cone(x, y, z, [0, -0.12, -0.075], [0, -0.64, -0.060], W * 0.90, F.neckR + 0.115), 0.12); };
+  const cut = (x, y, z) => { const zz = z - 0.155 + 0.10 * ss(0.15, 0.55, y) - 0.05 * ss(-0.30, -0.55, y), q = Math.hypot(x / 0.345, (y + 0.045) / (y > -0.045 ? 0.465 : 0.445)); return Math.max((q - 1) * 0.30, -zz * 0.9); }; // yüz açıklığı
+  const f = (x, y, z) => { const b = base(x, y, z), c = cut(x, y, z), wr = 0.006 * Math.sin(y * 21 + 3 * Math.abs(x)) * ss(0.05, -0.35, y); let d = smax(Math.abs(b + wr + 0.012) - 0.0135, -c, 0.012); d = smin(d, Math.hypot(b + 0.010, c) - 0.0235, 0.016); return smax(d, -0.76 - y, 0.01); };
+  const M = flat(surfaceNets(f, [-0.60, -0.80, -0.76, 0.60, 0.68, 0.56], 0.0155, { ao: 0.06 }), 3), m = new THREE.Mesh(toGeometry(M), mat); mat.side = THREE.DoubleSide; g.add(m); addTo(g); return g;
+}
+
 /**
  * Gövdedekiler (duruş uzayı): scarf, bowtie, backpack. field: üst giysinin alanı. Döner: [{ M, mat, tail? }] (M bağlanmış ağ).
  */
@@ -109,10 +165,7 @@ export function buildBodyWear(list, D, field, neckR, { accent, accentPattern, se
     const f = (x, y, z) => { let d = rbox(x, y - yb, z - bz + dp * 0.95, w, h, dp, 0.028 * H); d = smin(d, rbox(x, y - yb + 0.034 * H, z - bz + dp * 1.95, w * 0.74, 0.045 * H, 0.016 * H, 0.014 * H), 0.006 * H); d = smin(d, rbox(x, y - yb - h * 0.56, z - bz + dp * 1.0, w * 1.03, h * 0.46, dp * 1.12, 0.03 * H), 0.004 * H); return smin(d, Math.hypot(Math.hypot(x, y - yb - h - 0.004 * H) - 0.017 * H, z - bz + dp * 0.8) - 0.0045 * H, 0.004 * H); };
     const parts = [surfaceNets(f, [-0.11 * H, yb - 0.13 * H, bz - 0.13 * H, 0.11 * H, yb + 0.15 * H, bz + 0.03 * H], 0.0066 * H, { ao: 0.018 * H })];
     for (const s of [1, -1]) { // askı: sırttan omzun üstüne, önden koltuk altına
-      const key = [[s * 0.050 * H, yb + h * 0.80, bz - 0.004 * H], [s * 0.058 * H, D.shY + 0.055 * H, -0.03 * H], [s * 0.062 * H, D.shY + 0.05 * H, 0.03 * H], [s * 0.064 * H, D.cY + 0.01 * H, 0.10 * H], [s * 0.076 * H, D.cY - 0.075 * H, 0.06 * H], [s * 0.078 * H, yb - h * 0.62, bz + 0.012 * H]], cv = new THREE.CatmullRomCurve3(key.map((p) => new THREE.Vector3(...p))), NS = 46, P = [], N = [], I = [], g = [0, 0, 0], pts = [];
-      for (let i = 0; i <= NS; i++) { let p = cv.getPoint(i / NS).toArray(); for (let q = 0; q < 8; q++) { const d = field(p[0], p[1], p[2]) - 0.0055 * H; grad(field, p[0], p[1], p[2], 0.004 * H, g); p = add(p, g, -d * 0.9); } grad(field, p[0], p[1], p[2], 0.012 * H, g); pts.push([p, [...g]]); }
-      pts.forEach(([p, n], i) => { const t = norm(sub(pts[Math.min(NS, i + 1)][0], pts[Math.max(0, i - 1)][0])), nn = norm(add(n, t, -dot(n, t))), x = cross(t, nn); for (const [a, b] of [[-1, 0.2], [-0.8, 1], [0.8, 1], [1, 0.2], [1, -0.9], [-1, -0.9]]) { P.push(...add(add(p, x, a * 0.0145 * H), nn, b * 0.0050 * H)); N.push(...norm(add([x[0] * a * 0.5, x[1] * a * 0.5, x[2] * a * 0.5], nn, b))); } if (i < NS) for (let c = 0; c < 6; c++) { const a = i * 6 + c, b = i * 6 + ((c + 1) % 6); I.push(a, a + 6, b, b, a + 6, b + 6); } });
-      parts.push({ pos: new Float32Array(P), nor: new Float32Array(N), index: new Uint32Array(I), ao: new Float32Array(P.length / 3).fill(1) });
+      parts.push(strapAlong([[s * 0.050 * H, yb + h * 0.80, bz - 0.004 * H], [s * 0.058 * H, D.shY + 0.055 * H, -0.03 * H], [s * 0.062 * H, D.shY + 0.05 * H, 0.03 * H], [s * 0.064 * H, D.cY + 0.01 * H, 0.10 * H], [s * 0.076 * H, D.cY - 0.075 * H, 0.06 * H], [s * 0.078 * H, yb - h * 0.62, bz + 0.012 * H]], field, H, 0.0145, 0.0050));
     }
     const M = flat(joinMeshes(parts)); bindMesh(M, (x, y) => [[B.C, 1 - 0.35 * (1 - ss(D.wY, D.cY, y))], [B.S, 0.35 * (1 - ss(D.wY, D.cY, y))]]); out.push({ M, mat: (pose) => clothMaterial({ color: accent, fabric: 'cotton', unit: u, side: THREE.DoubleSide, pose }) });
   }

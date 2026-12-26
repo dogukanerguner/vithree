@@ -6,16 +6,18 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { toon, outline } from 'vithree';
 import { createPattern } from './patterns.js';
 import { buildRealProp } from './props-real.js';
+import { MORE_KINDS, buildMore, createSteam } from './props-more.js';
 
-export const PROP_KINDS = ['ball', 'gift', 'balloon', 'umbrella', 'sign', 'apple', 'carrot', 'bone', 'fish', 'cake', 'cup'];
+export const PROP_KINDS = ['ball', 'gift', 'balloon', 'umbrella', 'sign', 'apple', 'carrot', 'bone', 'fish', 'cake', 'cup', 'book', 'phone', 'plate', 'tray', 'letter', 'key', 'flower', 'bouquet', 'bag', 'lantern', 'toy', 'bowl'];
 /** Yenebilen eşyalar: `eat` bunlardan ısırık alır. */
-export const FOOD_KINDS = ['apple', 'carrot', 'bone', 'fish', 'cake', 'cup'];
+export const FOOD_KINDS = ['apple', 'carrot', 'bone', 'fish', 'cake', 'cup', 'bowl'];
 const FOOD_COLORS = { apple: ['#e5383b', '#6ddc7a'], carrot: ['#ff8a3d', '#58b368'], bone: ['#f6f2ea', '#e3dccd'], fish: ['#5fb7e5', '#ffd23f'], cake: ['#ff9ec2', '#d8d2e6'], cup: ['#6f8cff', '#ff5d73'] };
 
-export function createProp({ kind = 'ball', color, accent, pattern, scale = 1, aspect = 16 / 9, text = '', ink, style } = {}) {
+export function createProp({ kind = 'ball', color, accent, pattern, scale = 1, aspect = 16 / 9, text = '', ink, style, fill, lit, hot = false } = {}) {
   if (style != null && style !== 'toon' && style !== 'real') throw new Error(`Unknown prop style "${style}" (known: toon, real)`);
   if (!PROP_KINDS.includes(kind)) throw new Error(`Unknown prop kind "${kind}" (known: ${PROP_KINDS.join(', ')})`);
-  const given = { color, accent, text, ink }; // yazılmamış renk gerçekçi eşyada malzemenin kendi rengidir
+  if (fill != null && !['kibble', 'water', 'milk', 'empty'].includes(fill)) throw new Error(`Unknown fill "${fill}" (known: kibble, water, milk, empty)`);
+  const given = { fill, lit, color, accent, text, ink }; // yazılmamış renk gerçekçi eşyada malzemenin kendi rengidir
   color ??= FOOD_COLORS[kind]?.[0] ?? '#ff5d73'; accent ??= FOOD_COLORS[kind]?.[1] ?? '#ffd23f';
   const root = new THREE.Group(), body = new THREE.Group();
   root.add(body);
@@ -30,9 +32,10 @@ export function createProp({ kind = 'ball', color, accent, pattern, scale = 1, a
   }
   const main = (rx = 2, ry = 1, extra) => (skin ? Object.assign(skin(rx, ry), extra) : toon(color, extra));
   // size: taşıyana sığdırmak için genişlik; grip: ağızda taşınırken tutulan noktanın (ortanın) yüksekliği.
-  let height = 0.6, spinner = null, size = 0.6, grip = 0.3, bite = null;
+  let height = 0.6, spinner = null, size = 0.6, grip = 0.3, bite = null, open = null, steam = null;
   const cream = '#fff3d6';
-  if (style === 'real') { // insanın yanında: gerçek malzemeler (props-real.js); film.js bunu hayvanlarla aynı kurala göre seçer
+  if (MORE_KINDS.includes(kind)) { const R = buildMore(kind, given, body, style === 'real'); height = R.height; size = R.size; grip = R.grip; bite = R.bite ?? null; open = R.open ?? null; }
+  else if (style === 'real') { // insanın yanında: gerçek malzemeler (props-real.js); film.js bunu hayvanlarla aynı kurala göre seçer
     const R = buildRealProp(kind, given, body, skin && ((rx, ry) => skin(rx, ry).map));
     height = R.height; size = R.size; grip = R.grip; spinner = R.spinner ?? null; bite = R.bite ?? null;
   } else if (kind === 'ball') {
@@ -153,6 +156,7 @@ export function createProp({ kind = 'ball', color, accent, pattern, scale = 1, a
     add(new THREE.CylinderGeometry(0.008, 0.008, 0.68, 5), toon('#fff6e0'), 0, 0.34, 0).userData.noOutline = true;
     height = 1.6; size = 0.72; grip = 0;
   }
+  if (hot && (kind === 'cup' || kind === 'bowl')) { steam = createSteam(kind === 'cup' ? 0.32 : 0.12, 0.12); body.add(steam.group); }
   if (style !== 'real') outline(root, { aspect });
   bite?.(0);
   return {
@@ -162,7 +166,8 @@ export function createProp({ kind = 'ball', color, accent, pattern, scale = 1, a
       root.scale.setScalar(scale * (p.scale ?? 1)); // p.scale: dört ayaklının ağzına ya da sırtına sığdırma oranı
       bite?.(p.eaten ?? 0);
       root.position.set(p.x ?? 0, (p.y ?? 0) * 1, p.z ?? 0);
-      root.rotation.y = p.rotY ?? 0;
+      root.rotation.set(0, p.rotY ?? 0, 0); if (p.tip?.a) root.quaternion.premultiply(_q.setFromAxisAngle(_v.set(Math.cos(p.tip.yaw), 0, -Math.sin(p.tip.yaw)), -p.tip.a)); // tip: tutanın yan ekseni çevresinde ona doğru yatma
+      open?.(p.open ?? 0); steam?.update(p.time ?? 0);
       const s = p.squash ?? 1, inv = 1 / Math.sqrt(s);
       body.scale.set(inv, s, inv);
       if (spinner) spinner.rotation.x = (p.walk?.phase ?? 0) * 0.9;
@@ -171,3 +176,4 @@ export function createProp({ kind = 'ball', color, accent, pattern, scale = 1, a
     },
   };
 }
+const _q = new THREE.Quaternion(), _v = new THREE.Vector3();

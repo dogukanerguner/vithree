@@ -13,8 +13,13 @@ const NOISE = /* glsl */ `
   float fbm2(vec2 p) { return 0.5 * vn2(p) + 0.3 * vn2(p * 2.03 + 7.1) + 0.2 * vn2(p * 4.1 + 3.7); }`;
 export const ROOM_NOISE = NOISE;
 
+// Rüzgâr: yapraklar (10) yükseldikçe, ince kumaş (18) kendi payı (aLoc.z) kadar oynar. Yer yalnız konumdan ve saatten gelir.
+export const SWAY = /* glsl */ `if (uWind > 0.0) { float sid = floor(aMat.x + 0.5); vec3 q = position;
+        if (sid == 10.0) { float a = uWind * smoothstep(1.2, 4.0, q.y); transformed += a * vec3(0.034 * sin(uTime * 1.25 + q.x * 0.8 + q.z * 0.6) + 0.016 * sin(uTime * 4.1 + q.x * 9.0 + q.y * 7.0), 0.014 * sin(uTime * 3.3 + q.z * 8.0 + q.x * 5.0), 0.022 * sin(uTime * 1.05 + q.z * 0.9 + q.y)); }
+        else if (sid == 18.0) { float w = aLoc.z * uWind; transformed += normal * w * (sin(uTime * 1.9 + aLoc.x * 2.6 + aMat.w) + 0.45 * sin(uTime * 3.7 + aLoc.x * 5.2 - aLoc.y * 4.0 + aMat.w * 2.0)); } }`;
+
 // Yüzey: renk (k), pürüz (rg), kabartma yüksekliği (hb, birim), metal (mt), parlaklık (gl), yarı saydamlık (tr), ıslaklık (wt).
-const SURFACE = /* glsl */ `
+export const SURFACE = /* glsl */ `
   float gwood(vec3 p, float sd, out float fine) { // damar boyuna (x) akar
     float w = vn(vec3(p.x * 0.9 + sd, p.yz * 3.0 + sd)) * 2.0, ring = vn(vec3(p.x * 0.7, (p.yz + w * 0.12) * 17.0) + sd); fine = vn(vec3(p.x * 5.0, p.yz * 120.0) + sd);
     return ring; }
@@ -22,7 +27,8 @@ const SURFACE = /* glsl */ `
     hb = 0.0; mt = 0.0; gl = 0.0; tr = 0.0; wt = 0.0; fl = 0.0; float id = M.x, sd = M.w * 3.17, near = 1.0 - smoothstep(0.004, 0.012, px), mid = 1.0 - smoothstep(0.012, 0.05, px);
     if (id < 0.5) { float n = vn(L * 9.0 + sd); k *= 0.96 + 0.08 * n; rg += 0.10 * (vn(L * 26.0 + sd) - 0.5); }
     else if (id < 1.5) { float f, g = gwood(L, sd, f); k *= mix(1.0, mix(0.62, 1.16, g) * (0.90 + 0.20 * f), 0.45 + 0.4 * mid); k *= 0.92 + 0.16 * h21(vec2(sd, 1.7)); rg += 0.16 * (f - 0.5) + 0.10 * (g - 0.5); hb = 0.0006 * f * near; }
-    else if (id < 2.5) { // kumaş
+    else if (id < 2.5 || id > 17.5) { // kumaş; 18: rüzgârda oynayan ince kumaş (ışığı geçirir)
+      tr = id > 17.5 ? 0.75 : 0.0;
       vec3 a = abs(N); vec2 q = L.xy; if (M.z > 9.5) q = L.xy; float big = vn(L * 3.0 + sd), nap = vn(L * 46.0 + sd); vec2 w = q * 520.0; float weave = (sin(w.x) * sin(w.y)) * 0.5 + 0.5, fine = 1.0 - smoothstep(0.0012, 0.0035, px);
       if (M.z > 0.5 && M.z < 1.5) k *= mix(1.0, 0.68, smoothstep(0.42, 0.5, abs(fract(q.x * 7.0) - 0.5) * 2.0 * 0.5 + 0.02) );
       else if (M.z > 1.5 && M.z < 2.5) { vec2 c = smoothstep(vec2(0.46), vec2(0.5), abs(fract(q * 3.6) - 0.5) * 1.0 + 0.24); k *= mix(1.0, 0.66, 0.5 * (c.x + c.y)); }
@@ -42,7 +48,7 @@ const SURFACE = /* glsl */ `
     else if (id < 6.5) { // döşeme tahtası (dünya x boyunca)
       float W = 0.155, r = P.z / W, row = floor(r), len = 1.75, c = P.x / len + 0.37 * row + 0.31 * h21(vec2(row, 3.0)), pl = floor(c), t = h21(vec2(row, pl) + 0.5), fr = fract(r), fc = fract(c), f, g = gwood(vec3(P.x, fr * W, 0.0) + vec3(t * 40.0, 0.0, 0.0), t * 61.0 + sd, f);
       k *= mix(0.78, 1.14, t) * mix(1.0, mix(0.70, 1.12, g) * (0.90 + 0.20 * f), 0.35 + 0.6 * mid); k = mix(k, k * vec3(1.10, 0.96, 0.80), h21(vec2(pl, row) + 9.0) * 0.6);
-      float e = min(min(fr, 1.0 - fr) * W, min(fc, 1.0 - fc) * len), aa = max(px, 0.002), gap = 1.0 - smoothstep(0.0, 0.004 + aa, e); k *= 1.0 - 0.55 * gap * min(1.0, 0.0045 / aa); hb = (0.004 * smoothstep(0.0, 0.010, e) + 0.0005 * f + 0.0016 * (t - 0.5)) * mid; rg += 0.16 * (f - 0.5) + 0.22 * (fbm2(P.xz * 1.9) - 0.35) + 0.08 * (t - 0.5) + 0.4 * gap; }
+      float e = min(min(fr, 1.0 - fr) * W, min(fc, 1.0 - fc) * len), aa = max(px, 0.002), gap = 1.0 - smoothstep(0.0, 0.004 + aa, e); k *= 1.0 - 0.55 * gap * min(1.0, 0.0045 / aa); hb = (0.004 * smoothstep(0.0, 0.010, e) + 0.0005 * f + 0.0016 * (t - 0.5) * smoothstep(0.0, 0.010, e)) * mid; rg += 0.16 * (f - 0.5) + 0.22 * (fbm2(P.xz * 1.9) - 0.35) + 0.08 * (t - 0.5) + 0.4 * gap; }
     else if (id < 7.5) { // karo: p 0 düz, 1 dama, 2 küçük duvar karosu (L.xy)
       vec2 q = M.z > 1.5 ? L.xy * vec2(3.3, 6.6) : P.xz * (M.z > 0.5 ? 2.0 : 1.6); if (M.z > 1.5) q.x += 0.5 * mod(floor(q.y), 2.0); vec2 i2 = floor(q), f2 = fract(q); float t = h21(i2 + sd), e = min(min(f2.x, 1.0 - f2.x), min(f2.y, 1.0 - f2.y)), aa = max(px * 3.0, 0.01), gap = 1.0 - smoothstep(0.012, 0.022 + aa, e);
       if (M.z > 0.5 && M.z < 1.5) k = mix(k, vec3(0.80, 0.76, 0.68), mod(i2.x + i2.y, 2.0)); k *= 0.90 + 0.16 * t; k *= 0.94 + 0.10 * fbm2(P.xz * 5.0 + t * 7.0 + L.xy); k = mix(k, vec3(0.42, 0.39, 0.35), gap * 0.8); hb = 0.005 * smoothstep(0.0, 0.05, e) * mid + 0.002 * vn2(q * 1.3); rg += 0.5 * gap + 0.10 * (vn2(q * 3.0) - 0.4); }
@@ -58,9 +64,12 @@ const SURFACE = /* glsl */ `
     else if (id < 12.5) { float c = vn(L * 40.0 + sd); k *= 0.84 + 0.28 * vn(L * 5.0 + sd); hb = 0.0022 * c * mid; rg += 0.18 * (c - 0.5); }
     else if (id < 13.5) { // tuğla (L.xy)
       vec2 q = L.xy * vec2(3.4, 9.6); q.x += 0.5 * mod(floor(q.y), 2.0); vec2 i2 = floor(q), f2 = fract(q); float t = h21(i2 + sd), aa = max(px * 5.0, 0.02), e = min(min(f2.x, 1.0 - f2.x) * 2.8, min(f2.y, 1.0 - f2.y)), gap = 1.0 - smoothstep(0.05, 0.09 + aa, e); k *= mix(0.62, 1.22, t) * (0.86 + 0.26 * vn2(q * 6.0)); k = mix(k, vec3(0.55, 0.50, 0.44), gap * 0.8); hb = (0.010 * smoothstep(0.02, 0.16, e) + 0.004 * vn2(q * 8.0)) * mid; }
-    else if (id < 14.5) { // kaldırım taşı: p 0 büyük levha, 1 parke taşı
-      vec2 q = M.z > 0.5 ? P.xz * vec2(4.7, 5.6) : P.xz * vec2(0.9, 1.25); q.x += (M.z > 0.5 ? 0.5 : 0.37) * mod(floor(q.y), 2.0) + (M.z > 0.5 ? 0.16 * (h21(vec2(floor(q.y), 5.0)) - 0.5) * 2.0 : 0.0); vec2 i2 = floor(q), f2 = fract(q); float t = h21(i2 + 2.0), sc = M.z > 0.5 ? 1.0 : 0.22, e = min(min(f2.x, 1.0 - f2.x), min(f2.y, 1.0 - f2.y)) / sc, aa = max(px * 5.0 / sc * 0.7, 0.02), gap = 1.0 - smoothstep(0.03, 0.10 + aa, e);
-      k *= mix(0.70, 1.20, t) * (0.82 + 0.34 * fbm2(P.xz * 7.0)); k *= 1.0 - 0.45 * gap; hb = ((M.z > 0.5 ? 0.013 : 0.006) * smoothstep(0.0, 0.30, e) + 0.004 * vn2(P.xz * 30.0) + 0.010 * (t - 0.5)) * mid; wt = 1.0 - 0.5 * smoothstep(0.1, 0.5, e); }
+    else if (id < 14.5) { // kaldırım taşı: p 0 büyük levha, 1 yay yay döşenmiş parke taşı. Yükseklik derzde hep sıfırdır: komşu taşlar arasında sıçramaz
+      bool cob = M.z > 0.5; float xf = fract(P.x / 1.9) - 0.5, zz = P.z + (cob ? 1.5 * xf * xf : 0.0); vec2 q = cob ? vec2(P.x * 5.1, zz * 5.9) : P.xz * vec2(0.9, 1.25); float row = floor(q.y); q.x += (cob ? 0.5 : 0.37) * mod(row, 2.0) + (cob ? 0.34 * (h21(vec2(row, 5.0)) - 0.5) : 0.0);
+      vec2 i2 = floor(q), f2 = abs(fract(q) - 0.5); float t = h21(i2 + 2.0), t2 = h21(i2 + 9.3), rr = cob ? 0.17 : 0.04, e = rr - length(max(f2 - (0.5 - rr), 0.0)) + min(max(f2.x, f2.y) - (0.5 - rr), 0.0) * -1.0, sc = cob ? 1.0 : 0.30, aa = clamp(px * 5.0, 0.012, 0.3), gap = 1.0 - smoothstep(0.045 * sc, 0.045 * sc + aa * 1.3, e);
+      float n = fbm2(P.xz * 7.0), wide = vn2(P.xz * 0.5 + 4.0); k *= mix(0.78, 1.14, t) * (0.88 + 0.24 * n) * (0.90 + 0.20 * wide); k = mix(k, k * mix(vec3(1.12, 0.94, 0.80), vec3(0.90, 0.98, 1.06), step(0.62, t2)), 0.65 * abs(t2 - 0.62) * 1.6); k = mix(k, k * vec3(0.52, 0.48, 0.43), gap * (cob ? 0.85 : 0.6)); if (!cob) k *= 0.96;
+      if (cob && uZebra.z > 0.0) { vec2 z = P.xz - uZebra.xy; float st = abs(fract(z.y / 1.0) - 0.5), m = (1.0 - smoothstep(uZebra.z - 0.02, uZebra.z + 0.02, abs(z.x))) * step(0.0, z.y) * step(z.y, uZebra.w) * smoothstep(0.24, 0.26, st); if (m > 0.0) m *= smoothstep(0.30, 0.52, fbm2(P.xz * 5.0) + 0.22 * vn2(P.xz * 31.0)) * (1.0 - 0.55 * gap); k = mix(k, vec3(0.80, 0.78, 0.72), 0.86 * m); }
+      float dome = smoothstep(0.0, cob ? 0.26 : 0.05, e); hb = ((cob ? 0.010 : 0.005) * dome * (0.8 + 0.4 * t) + 0.0016 * vn2(P.xz * 34.0) * dome) * mid; rg += 0.10 * (n - 0.5) + 0.15 * gap; wt = 1.0 - 0.75 * gap; }
     else if (id < 15.5) { rg = 0.04; k *= 0.5 + 0.5 * vn(L * 2.0 + sd); fl = -1.0; }
     else if (id < 16.5) { rg = 0.04; hb = 0.004 * vn(vec3(P.xz * 6.0, sd)); }
     else { float n = vn2(P.xz * 60.0); k *= (0.80 + 0.36 * fbm2(P.xz * 1.1)) * (0.75 + 0.5 * n); hb = 0.006 * n * mid; wt = 1.0; }
@@ -70,23 +79,25 @@ const SURFACE = /* glsl */ `
  * Malzemeyi kurar. o: { atlas: doku, sun: güneş var mı (ışık sırası: güneş, ana ışık), box: yansıma küpünün duvarları [min, max, merkez], wet: ıslak zemin (0–1) }.
  * uniforms: { uMirror, uMirrorM, uMirrorK, uShade, uTime, … } mirror ve güncelleme için dışarı verilir.
  */
-export function roomMaterial({ atlas, sun, box, wet = 0, mean = 0.3, spec = 1, rain = 0, snow = 0 }) {
-  const U = { uAtlas: { value: atlas }, uBoxA: { value: new THREE.Vector3(...box[0]) }, uBoxB: { value: new THREE.Vector3(...box[1]) }, uBoxC: { value: new THREE.Vector3(...box[2]) }, uMirror: { value: null }, uMirrorM: { value: new THREE.Matrix4() }, uMirrorK: { value: 0 }, uShade: { value: 0.8 }, uWet: { value: wet }, uMean: { value: mean }, uSpec: { value: spec }, uTime: { value: 0 }, uRain: { value: rain }, uSnow: { value: snow }, uGlow: { value: 1 } };
+export function roomMaterial({ atlas, sun, box, wet = 0, mean = 0.3, spec = 1, rain = 0, snow = 0, wind = 0, zebra = null, haze = null }) {
+  const U = { uAtlas: { value: atlas }, uBoxA: { value: new THREE.Vector3(...box[0]) }, uBoxB: { value: new THREE.Vector3(...box[1]) }, uBoxC: { value: new THREE.Vector3(...box[2]) }, uMirror: { value: null }, uMirrorM: { value: new THREE.Matrix4() }, uMirrorK: { value: 0 }, uShade: { value: 0.8 }, uWet: { value: wet }, uMean: { value: mean }, uSpec: { value: spec }, uTime: { value: 0 }, uRain: { value: rain }, uSnow: { value: snow }, uGlow: { value: 1 }, uWind: { value: wind }, uZebra: { value: new THREE.Vector4(...(zebra ?? [0, 0, 0, 0])) }, uRoof: { value: null }, uRoofB: { value: new THREE.Vector4(0, 0, 0, 0) }, uHaze: { value: new THREE.Vector4(...(haze ?? [0, 0, 0, 0])) } };
   const m = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, metalness: 0 });
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aCol, aLoc, aIrr; attribute vec4 aMat; varying vec3 vCol, vLoc, vIrr, vWP, vWN; varying vec4 vMat;')
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aCol, aLoc, aIrr; attribute vec4 aMat; uniform float uTime, uWind; varying vec3 vCol, vLoc, vIrr, vWP, vWN; varying vec4 vMat;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${SWAY}`)
       .replace('#include <project_vertex>', '#include <project_vertex>\nvCol = aCol; vLoc = aLoc; vIrr = aIrr; vMat = aMat; vWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = normal;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
       varying vec3 vCol, vLoc, vIrr, vWP, vWN; varying vec4 vMat;
-      uniform sampler2D uAtlas, uMirror; uniform mat4 uMirrorM; uniform vec3 uBoxA, uBoxB, uBoxC; uniform float uMirrorK, uShade, uWet, uMean, uSpec, uTime, uRain, uSnow, uGlow;
+      uniform sampler2D uAtlas, uMirror; uniform mat4 uMirrorM; uniform vec3 uBoxA, uBoxB, uBoxC; uniform float uMirrorK, uShade, uWet, uMean, uSpec, uTime, uRain, uSnow, uGlow; uniform sampler2D uRoof; uniform vec4 uRoofB, uZebra, uHaze;
       ${NOISE}${SURFACE}`)
       .replace('#include <color_fragment>', `vec4 sM = vec4(floor(vMat.x + 0.5), vMat.yzw); vec3 sN = normalize(vWN); float sPx = length(fwidth(vWP)) * 0.7, sR = sM.y, sH, sMt, sGl, sTr, sWt, sFl; vec3 sK = vCol;
         if (abs(sM.x - 9.0) < 0.5) { vec4 tx = texture2D(uAtlas, vLoc.xy); if (tx.a < 0.5) discard; sK *= tx.rgb; }
         surface(sM, vLoc, vWP, sN, sPx, sK, sR, sH, sMt, sGl, sTr, sWt, sFl);
-        float sPud = 0.0; if (uWet > 0.0 && sN.y > 0.7) { float pd = fbm2(vWP.xz * 0.42 + 3.0) + 0.10 * vn2(vWP.xz * 3.0); sPud = sWt * uWet * smoothstep(0.50, 0.60, pd); sK *= mix(1.0, 0.52, uWet * 0.9); sR = mix(mix(sR, 0.34, uWet * 0.85), 0.04, sPud); sH = mix(sH * (1.0 - 0.4 * uWet), 0.0, sPud);
-          if (uRain > 0.0) { vec2 rp = vWP.xz * 3.2; for (int i = 0; i < 2; i++) { vec2 c = floor(rp), f = fract(rp) - 0.5; float t = fract(uTime * 1.3 + h21(c + float(i) * 17.0)), d = length(f - (vec2(h21(c + 3.1), h21(c + 8.7)) - 0.5) * 0.4), ring = sin((d - t * 0.42) * 60.0) * exp(-abs(d - t * 0.42) * 22.0) * (1.0 - t); sH += 0.0035 * ring * sWt * (0.3 + 0.7 * sPud); rp = rp * 1.37 + 5.3; } } }
-        if (uSnow > 0.0) { float sw = uSnow * smoothstep(0.55, 0.85, sN.y + 0.25 * (vn2(vWP.xz * 5.0) - 0.5)); if (sWt > 0.0) sw *= smoothstep(0.30, 0.52, fbm2(vWP.xz * 0.9) + 0.35 * uSnow); sK = mix(sK, vec3(0.86, 0.90, 0.96), sw); sR = mix(sR, 0.85, sw); sH = mix(sH, 0.012 * vn2(vWP.xz * 14.0), sw); sMt *= 1.0 - sw; sPud *= 1.0 - sw; }
+        float sOpen = 1.0; if (uRoofB.z > 0.0) { vec2 ru = (vWP.xz - uRoofB.xy) * uRoofB.zw; if (all(greaterThan(ru, vec2(0.0))) && all(lessThan(ru, vec2(1.0)))) sOpen = smoothstep(-0.34, -0.10, vWP.y - textureLod(uRoof, ru, 0.0).r); } // üstü açık mı: tente, saçak ve çatı altı kuru kalır
+        float sPud = 0.0; if (uWet > 0.0 && sN.y > 0.7) { float pd = fbm2(vWP.xz * 0.42 + 3.0) + 0.10 * vn2(vWP.xz * 3.0), wv = uWet * mix(0.30, 1.0, sOpen); sPud = sWt * wv * smoothstep(0.50, 0.60, pd) * smoothstep(0.4, 0.9, sOpen); sK *= mix(1.0, 0.55, wv * 0.9); sR = mix(mix(sR, 0.27, wv * 0.9), 0.05, sPud); sH = mix(sH * (1.0 - 0.55 * wv), 0.0, sPud);
+          if (uRain > 0.0 && sOpen > 0.5) { vec2 rp = vWP.xz * 2.6; float rh = 0.0; for (int i = 0; i < 2; i++) { vec2 c = floor(rp), f = fract(rp) - 0.5; float t = fract(uTime * 1.25 + h21(c + float(i) * 17.0)), d = length(f - (vec2(h21(c + 3.1), h21(c + 8.7)) - 0.5) * 0.3), w = d - t * 0.36; rh += sin(clamp(w * 46.0, -6.2832, 6.2832)) * (1.0 - t) * smoothstep(0.5, 0.36, d); rp = rp * 1.37 + 5.3; } sH += 0.0011 * rh * sPud * (1.0 - smoothstep(0.006, 0.02, sPx)); } }
+        if (uSnow > 0.0 && sM.x < 8.5 || uSnow > 0.0 && sM.x > 9.5 || uSnow > 0.0 && sM.z < 1.5) { float sw = uSnow * smoothstep(0.50, 0.78, sN.y + 0.25 * (vn2(vWP.xz * 5.0) - 0.5)) * sOpen; if (sWt > 0.0) sw *= mix(0.45, 1.0, smoothstep(0.30, 0.52, fbm2(vWP.xz * 0.9) + 0.35 * uSnow)); else if (sFl > -0.5) sw = max(sw, uSnow * sOpen * 0.35 * smoothstep(0.45, 0.75, vn(vWP * 9.0)) * smoothstep(-0.2, 0.5, sN.y)); sK = mix(sK, vec3(0.86, 0.90, 0.96) * (0.95 + 0.05 * vn2(vWP.xz * 60.0)), sw); sR = mix(sR, 0.85, sw); sH = mix(sH, 0.010 * vn2(vWP.xz * 11.0) * (1.0 - smoothstep(0.01, 0.05, sPx)), sw); sMt *= 1.0 - sw; sPud *= 1.0 - sw; sTr *= 1.0 - sw; }
         diffuseColor.rgb = sK;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(sR, 0.04, 1.0);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = sMt;')
@@ -94,7 +105,7 @@ export function roomMaterial({ atlas, sun, box, wet = 0, mean = 0.3, spec = 1, r
       .replace('#include <lights_fragment_begin>', /* glsl */ `
         vec3 geometryPosition = -vViewPosition, geometryNormal = normal, geometryViewDir = normalize(vViewPosition), geometryClearcoatNormal = vec3(0.0);
         float dotNVms = saturate(dot(normal, geometryViewDir)); material.dfg = textureLod(dfgLUT, vec2(material.roughness, dotNVms), 0.0).rg; material.multiScatteringCompensation = vec3(1.0);
-        vec3 irr = vIrr; IncidentLight directLight;
+        float il = dot(vIrr, vec3(0.2126, 0.7152, 0.0722)) / uMean; vec3 irr = vIrr * (il > 2.2 ? (2.2 + (il - 2.2) / (1.0 + (il - 2.2) * 0.45)) / il : 1.0); /* lambanın ve pencerenin dibi beyaza boğulmasın */ IncidentLight directLight;
         #define KEY ${sun ? 1 : 0}
         { // ana ışık: yönü kabartmayı okutur, gölgesi yalnız oyuncularındır
           vec3 kd = directionalLights[KEY].direction; float a = dot(normal, kd) - dot(nonPerturbedNormal, kd); irr *= clamp(1.0 + 0.9 * a, 0.3, 1.9);
@@ -118,11 +129,13 @@ export function roomMaterial({ atlas, sun, box, wet = 0, mean = 0.3, spec = 1, r
         #if defined(USE_ENVMAP) && defined(ENVMAP_TYPE_PMREM)
         { vec3 R = transformDirectionByInverseViewMatrix(normalize(mix(reflect(-geometryViewDir, normal), normal, pow4(material.roughness))), viewMatrix); vec3 q = ((step(vec3(0.0), R) * (uBoxB - uBoxA) + uBoxA) - vWP) / (abs(R) + 1e-4) * (step(vec3(0.0), R) * 2.0 - 1.0); float tt = max(0.0, min(q.x, min(q.y, q.z))); vec3 dir = vWP + R * tt - uBoxC;
           vec3 rad = textureLod(envMap, dir, roughnessToMip(material.roughness)).rgb * uSpec; float mk = uMirrorK * smoothstep(0.75, 0.95, sN.y) * step(vWP.y, 0.03) * ((abs(sM.x - 6.5) < 0.8 || abs(sM.x - 14.0) < 0.5 || sM.x > 16.5) ? 1.0 : 0.0) * (1.0 - smoothstep(0.35, 0.75, material.roughness));
-          if (mk > 0.0) { vec4 mc = uMirrorM * vec4(vWP, 1.0); vec3 nw = transformDirectionByInverseViewMatrix(normal, viewMatrix); vec2 uv = mc.xy / mc.w + nw.xz * 0.10; rad = mix(rad, textureLod(uMirror, uv, material.roughness * 7.0).rgb, mk); occ = mix(occ, 1.0, mk); }
+          if (mk > 0.0) { vec4 mc = uMirrorM * vec4(vWP, 1.0); vec2 uv = mc.xy / mc.w, wob = vec2(vn2(vWP.xz * 4.0), vn2(vWP.xz * 4.0 + 19.0)) - 0.5; // ıslak taş görüntüyü dikey uzatır; kabartmanın ekran türevi okunmaz, yakında kıymık kıymık bölünürdü
+            float sp = material.roughness * 0.10, lod = material.roughness * 6.0 + 0.5; uv += wob * vec2(0.010, 0.022) * step(0.5, uWet) + vec2(0.0, sH * 0.8); vec3 ms = vec3(0.0); for (int i = 0; i < 3; i++) ms += textureLod(uMirror, uv + vec2(0.0, (float(i) - 1.0) * sp * 1.4), lod).rgb * (i == 1 ? 0.4 : 0.3); rad = mix(rad, ms, mk); occ = mix(occ, 1.0, mk); }
           reflectedLight.indirectSpecular += rad * (material.specularColorBlended * material.dfg.x + material.specularF90 * material.dfg.y) * occ; }
         #endif
         totalEmissiveRadiance += diffuseColor.rgb * sGl * uGlow; if (sGl > 0.0) reflectedLight.indirectDiffuse *= 0.4;`)
-      .replace('#include <lights_fragment_maps>', '').replace('#include <lights_fragment_end>', '');
+      .replace('#include <lights_fragment_maps>', '').replace('#include <lights_fragment_end>', '')
+      .replace('#include <opaque_fragment>', 'if (uHaze.w > 0.0) outgoingLight = mix(uHaze.rgb, outgoingLight, exp(-uHaze.w * max(0.0, length(vViewPosition) - 9.0)));\n#include <opaque_fragment>');
   };
   m.customProgramCacheKey = () => `vithree-room|${!!sun}`;
   m.shadowSide = THREE.DoubleSide;
@@ -139,10 +152,10 @@ export const OUTSIDE = {
   night: { top: '#0b1430', low: '#27386a', tint: [0.10, 0.145, 0.30], sun: '#8fa8e0', glow: 0.55, lit: 1, stars: 1 },
 };
 /** Pencere camı: ardındaki manzarayı ışın izleyerek çizer (gök, bulut, ağaçlar, evler; camda yağmur damlası, dışarıda kar). Paralaks doğrudur. */
-export function paneMaterial({ time = 'day', view = 'garden', weather = null, seed = 1, amount = 1, gain = 1 }) {
-  const O = OUTSIDE[time], c = (h) => ({ value: new THREE.Color(h) }), rain = weather === 'rain', snow = weather === 'snow', dull = rain ? 0.85 : snow ? 0.7 : 0, V = paintView(view, seed);
+export function paneMaterial({ time = 'day', view = 'garden', weather = null, seed = 1, amount = 1, gain = 1, far = false }) { // far: yalnız gök ve en uzak katman (yakını interior-outside.js kurar)
+  const O = OUTSIDE[time], c = (h) => ({ value: new THREE.Color(h) }), rain = weather === 'rain', snow = weather === 'snow', dull = rain ? 0.85 : snow ? 0.7 : 0, W = far ? 0 : 1, V = paintView(view, seed);
   return new THREE.ShaderMaterial({
-    uniforms: { uTop: c(O.top), uLow: c(O.low), uSunC: c(O.sun), uTint: { value: new THREE.Vector3(...O.tint).multiplyScalar(rain ? 0.72 : 1) }, uMap: { value: V.map }, uLitMap: { value: V.lit }, uLayer: { value: V.layers }, uGlow: { value: O.glow * gain * (rain ? 0.75 : 1) }, uLit: { value: Math.max(O.lit, rain ? 0.45 : 0) }, uStars: { value: O.stars * (1 - dull) }, uDull: { value: dull }, uRain: { value: rain ? Math.min(1.5, amount) : 0 }, uSnow: { value: snow ? Math.min(1.5, amount) : 0 }, uSeed: { value: (seed % 97) + 0.5 }, uTime: { value: 0 } },
+    uniforms: { uTop: c(O.top), uLow: c(O.low), uSunC: c(O.sun), uTint: { value: new THREE.Vector3(...O.tint).multiplyScalar(rain ? 0.72 : 1) }, uMap: { value: V.map }, uLitMap: { value: V.lit }, uLayer: { value: V.layers }, uGlow: { value: O.glow * gain * (rain ? 0.75 : 1) }, uLit: { value: Math.max(O.lit, rain ? 0.45 : 0) }, uStars: { value: O.stars * (1 - dull) }, uDull: { value: dull }, uRain: { value: rain ? W * Math.min(1.5, amount) : 0 }, uSnow: { value: snow ? W * Math.min(1.5, amount) : 0 }, uSeed: { value: (seed % 97) + 0.5 }, uTime: { value: 0 } }, defines: { LAYERS: far ? 1 : 3 },
     vertexShader: 'attribute vec3 aN, aU; varying vec3 vP, vN, vU; varying vec2 vQ; void main() { vP = (modelMatrix * vec4(position, 1.0)).xyz; vN = aN; vU = aU; vQ = uv; gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0); }',
     fragmentShader: /* glsl */ `
       uniform vec3 uTop, uLow, uSunC, uTint; uniform sampler2D uMap, uLitMap; uniform vec4 uLayer[3]; uniform float uGlow, uLit, uStars, uDull, uRain, uSnow, uSeed, uTime; varying vec3 vP, vN, vU; varying vec2 vQ;
@@ -152,7 +165,7 @@ export function paneMaterial({ time = 'day', view = 'garden', weather = null, se
         vec2 cp = d.xz / max(d.y + 0.12, 0.05) * 0.8 + uSeed + uTime * 0.004; float cl = smoothstep(0.48, 0.78, fbm2(cp)); sky = mix(sky, mix(uLow, uSunC, 0.6) * 1.1, cl * 0.75 * (1.0 - uDull) * (1.0 - 0.8 * uStars));
         if (uStars > 0.0) { vec2 s = d.xy / dz * 34.0; float r = h21(floor(s) + uSeed); sky += step(0.965, r) * smoothstep(0.32, 0.0, length(fract(s) - 0.5)) * uStars * 0.8; vec2 mn = d.xy / dz - vec2(0.42, 0.62); sky += vec3(1.6, 1.55, 1.35) * smoothstep(0.095, 0.080, length(mn)) + vec3(0.10, 0.13, 0.22) * exp(-length(mn) * 5.0); }
         vec3 col = sky, haze = mix(uLow, gray, uDull);
-        for (int i = 0; i < 3; i++) { vec4 L = uLayer[i]; vec2 p = o.xy + d.xy * (L.x / dz), q = vec2(p.x / L.y + 0.37 * uSeed, (p.y - L.w) / L.z); if (q.y > 1.0) continue; float e = max(length(vec2(dFdx(p.x), dFdy(p.x))) / L.y, 1e-6), lod = clamp(log2(e * 2048.0), 0.0, 5.0); q.y = clamp(q.y, 0.012, 0.988);
+        for (int i = 0; i < LAYERS; i++) { vec4 L = uLayer[i]; vec2 p = o.xy + d.xy * (L.x / dz), q = vec2(p.x / L.y + 0.37 * uSeed, (p.y - L.w) / L.z); if (q.y > 1.0) continue; float e = max(length(vec2(dFdx(p.x), dFdy(p.x))) / L.y, 1e-6), lod = clamp(log2(e * 2048.0), 0.0, 5.0); q.y = clamp(q.y, 0.012, 0.988);
           vec2 uv = vec2(q.x, 1.0 - (float(i) + 1.0 - q.y) / 3.0); vec4 t = textureLod(uMap, uv, lod); vec3 l = textureLod(uLitMap, uv, lod).rgb; float hz = (i == 0 ? 0.52 : i == 1 ? 0.16 : 0.03) + 0.10 * uDull; vec3 k = t.rgb * uTint; k = mix(k, vec3(dot(k, vec3(0.3, 0.6, 0.1))) * vec3(0.94, 1.0, 1.06), 0.55 * uDull); if (uSnow > 0.0) k = mix(k, t.a * vec3(0.86, 0.92, 1.0) * dot(uTint, vec3(0.32)), 0.52);
           col = col * (1.0 - t.a) + mix(k, haze * t.a, hz) + l * vec3(1.9, 1.5, 1.1) * uLit; }
         if (uSnow > 0.0) { float s = 0.0; for (int i = 0; i < 4; i++) { float D = 1.2 + 2.2 * float(i); vec2 p = o.xy + d.xy * (D / dz); p.y += uTime * (0.9 + 0.12 * float(i)); p.x += 0.18 * sin(uTime * 0.8 + p.y * 1.3 + float(i)); vec2 c = floor(p * 3.4), f = fract(p * 3.4) - 0.5; float r = h21(c + float(i) * 31.0); s += step(1.0 - 0.17 * uSnow, r) * smoothstep(0.13, 0.03, length(f - (vec2(h21(c + 2.0), h21(c + 5.0)) - 0.5) * 0.7)); } col = mix(col * 0.80, vec3(1.0) * dot(uLow, vec3(0.42)) + 0.10, min(1.0, s) * 0.8); }

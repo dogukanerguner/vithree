@@ -1,27 +1,10 @@
 {
  "$schema": "../docs/screenplay.schema.json",
  "set": {
-  "preset": "studio",
-  "wall": {
-   "use": "stripes",
-   "colors": [
-    "#7d9a8c",
-    "#86a395"
-   ]
-  },
-  "floor": {
-   "use": "herringbone",
-   "colors": [
-    "#9a6b43",
-    "#a87750",
-    "#8d603b"
-   ],
-   "scale": 2.4
-  },
-  "furnish": {
-   "seed": "attic",
-   "rug": false
-  }
+  "preset": "home",
+  "room": "kitchen",
+  "seed": "honey",
+  "time": "morning"
  },
  "music": "playful",
  "dof": true,

@@ -1,0 +1,55 @@
+{
+  "$schema": "../docs/screenplay.schema.json",
+  "typeface": "fredoka",
+  "music": [{ "style": "playful", "level": 0.4 }, { "style": "gentle", "level": 0.18, "from": "caught", "to": "laugh", "fadeOut": 0.4 }],
+  "dof": true,
+  "tail": 0.6,
+  "set": { "preset": "home", "room": "living", "seed": "plum", "time": "night" },
+  "cast": {
+    "liv": {
+      "kind": "person", "age": "adult", "sex": "female", "build": "slim", "at": [-0.1, 0.3], "facing": 1.0, "skin": "#e3b28e",
+      "hair": { "style": "ponytail", "color": "#7a3b22" }, "face": { "eyes": "#4f6a3c", "brows": "thick" },
+      "top": { "style": "turtleneck", "color": "#3e6b8c" }, "bottom": { "style": "trousers", "color": "#2f3340" }, "shoes": "shoes", "voice": { "pitch": 260, "rate": 13 }
+    },
+    "mo": {
+      "kind": "person", "age": "adult", "sex": "male", "build": "heavy", "at": [-1.6, 0.1], "facing": 1.0, "skin": "#8a5a3c",
+      "hair": { "style": "short", "color": "#1c1512" }, "face": { "eyes": "#3a2416", "beard": 0.8 },
+      "top": { "style": "sweater", "color": "#d98a3d", "fabric": "knit" }, "bottom": { "style": "jeans" }, "shoes": "sneakers", "voice": { "pitch": 130, "rate": 9.5 }
+    },
+    "june": {
+      "kind": "person", "age": "elder", "sex": "female", "at": [3.5, 2.1], "facing": -1.4, "hidden": true, "skin": "#d9a583",
+      "hair": { "style": "bun", "color": "#d6d0ca" }, "face": { "eyes": "#4a7590", "wrinkles": 0.5 },
+      "coat": { "style": "coat", "color": "#8a5f8f" }, "bottom": { "style": "trousers", "color": "#3a3f4a" }, "shoes": "boots", "accessories": ["glasses"], "voice": { "pitch": 210, "rate": 10 }
+    },
+    "cat": { "kind": "cat", "breed": "tuxedo", "at": [3.4, 2.0], "facing": -1.4, "hidden": true },
+    "cake": { "kind": "cake", "heldBy": "mo" }
+  },
+  "script": [
+    { "shot": { "type": "wide", "on": ["mo", "liv"], "zoom": 1.15 }, "title": "SURPRISE", "liv": ["look", [4, 2.6]], "mo": ["look", "liv"], "for": 1.3 },
+    { "shot": { "type": "medium", "on": "liv", "az": -30, "zoom": 0.8 }, "liv": ["whisper", { "text": "Shh. She is coming.", "to": "mo" }] },
+    { "shot": { "type": "two", "on": ["mo", "liv"], "zoom": 0.78 }, "liv": [["mood", "wow"], ["look", [4, 2.6]]], "mo": [["mood", "wow"], ["look", [4, 2.6]]], "sfx": [{ "type": "step" }, { "type": "step", "delay": 0.45 }, { "type": "step", "delay": 0.9 }], "for": 1.5 },
+    { "liv": [["mood", "happy"], ["say", { "text": "Surprise!", "to": 0.85 }]], "mo": [["mood", "happy"], ["look", [4, 2.6]]], "sfx": "pop", "gap": 0.2 },
+    { "cat": "show", "shot": { "type": "wide", "on": ["mo", "liv", "cat"] }, "for": 0.2 },
+    { "cat": ["walk", { "to": [1.7, 0.7], "for": 1.5, "then": "liv" }] },
+    { "shot": "close:cat", "cat": ["look", "camera"], "for": 1.1 },
+    { "shot": { "type": "medium", "on": "mo", "az": 30, "zoom": 0.8 }, "mo": [["mood", "normal"], ["say", { "text": "That is the cat.", "to": "liv" }]] },
+    { "shot": { "type": "medium", "on": "liv", "az": -30, "zoom": 0.8 }, "liv": "facepalm" },
+    { "liv": [["mood", { "mood": "angry", "amount": 0.4 }], ["say", { "text": "Again. Places.", "to": "mo" }]], "gap": 0.3 },
+    { "shot": { "type": "two", "on": ["mo", "liv"], "zoom": 0.78 }, "liv": [["mood", "wow"], ["look", [4, 2.6]]], "mo": [["mood", "wow"], ["look", [4, 2.6]]], "sfx": [{ "type": "step" }, { "type": "step", "delay": 0.4 }, { "type": "step", "delay": 0.8 }], "for": 1.3 },
+    { "liv": [["mood", "happy"], ["say", { "text": "Surprise!", "to": 0.85 }]], "mo": [["mood", "happy"], ["look", [4, 2.6]]], "sfx": "pop", "gap": 0.2 },
+    { "shot": "close:cat", "cat": ["meow", 1], "for": 1.2 },
+    { "shot": { "type": "medium", "on": "mo", "az": 30, "zoom": 0.8 }, "mo": [["mood", "normal"], ["say", { "text": "Still the cat.", "to": "liv" }]] },
+    { "shot": { "type": "wide", "on": ["mo", "liv", "cat"] }, "cat": ["walk", { "to": [-3.0, 0.9], "for": 1.9, "then": "liv" }], "liv": [["mood", "normal"], ["look", "cat"]], "mo": ["look", "cat"] },
+    { "mark": "caught", "june": "show", "shot": { "type": "medium", "on": "liv", "az": -30, "zoom": 0.8 }, "liv": [["mood", "angry"], ["say", { "text": "You are ruining this!", "to": "cat" }]] },
+    { "shot": { "type": "wide", "on": ["mo", "liv", "june", "cat"], "zoom": 0.92 }, "june": ["walk", { "to": [1.8, 0.7], "for": 1.5, "then": "liv" }], "liv": ["look", "cat"], "mo": ["look", "cat"] },
+    { "shot": "medium:june", "june": [["mood", "curious"], ["say", { "text": "Ruining what, dear?", "to": "liv" }]], "liv": ["look", "cat"], "mo": ["look", "cat"] },
+    { "shot": { "type": "close", "on": "liv" }, "liv": [["mood", "wow"], ["look", "camera"]], "mo": ["look", "cat"], "for": 1.1 },
+    { "shot": "close:mo", "mo": [["mood", "wow"], ["look", "camera"]], "for": 0.9 },
+    { "shot": "two:mo,liv,june,cat", "liv": ["look", "june"], "mo": ["whisper", { "text": "…Surprise.", "to": "june" }], "gap": 0.6 },
+    { "mark": "laugh", "shot": "medium:june", "june": [["mood", "happy"], ["laugh", { "for": 1.2 }]], "mo": [["mood", "happy"], ["look", "june"], ["drop", "cake"]] },
+    { "shot": "two:mo,liv,june,cat", "liv": [["mood", "happy"], "laugh"], "mo": [["look", 0.9], "laugh"], "june": "laugh" },
+    { "cat": ["walk", { "to": [-1.2, 0.72], "for": 1.1, "then": "cake" }] },
+    { "shot": { "type": "medium", "on": "cat", "zoom": 1.6, "az": 8 }, "cat": ["eat", { "for": 1.4 }] },
+    { "shot": { "type": "medium", "on": "mo", "az": 30, "zoom": 0.8 }, "mo": [["mood", "normal"], ["say", { "text": "That is the cat.", "to": "camera" }]], "gap": 0.2 }
+  ]
+}

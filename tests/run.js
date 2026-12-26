@@ -735,6 +735,29 @@ block('orman', 20, async () => {
   check('orman: bilinmeyen mevsim ve yağış hata verir; mevsimsiz orman kar kabul etmez', [fo.errors, fo.plain], [['Forest: unknown season "monsoon" (known: spring, summer, autumn, winter)', 'Precipitation: unknown kind "frogs" (known: snow, rain, leaves, petals, pollen)'], [false, 'Forest: this forest was built without seasons; pass season (or snow, leaves, …) to createForest first']]);
 });
 
+// ─────────────── Göl kıyısı ve ormanın yeni sözcükleri: ağaç karışımı, kıyı, saat; aynı kare aynı pikseller ───────────────
+block('göl ve orman sözcükleri', 15, async () => {
+  const g = await page.evaluate(async () => {
+    const { film, forestLayout, createWorld, FOREST_TREES, LAKE_TIMES, LAKE_SHORES } = await import('/src/kit/index.js'), { mount } = await import('/src/core/index.js'), { lakeLand } = await import('/src/kit/lake.js');
+    const err = async (f) => { try { await f(); return null; } catch (e) { return e.message; } }, out = { words: [FOREST_TREES.join(), LAKE_TIMES.join(), LAKE_SHORES.join()] };
+    // Karışım: iğne yapraklıların payı sözcükle değişir, yerleşim saftır.
+    const share = (trees) => { const L = forestLayout({ seed: 4, inner: 160, radius: 0, trees }); let c = 0; for (let i = 0; i < L.count; i++) c += L.data[i * 8 + 6] < 3 ? 1 : 0; return JSON.stringify(Array.from(L.data.slice(0, 400))) + c; };
+    out.mix = [share('broadleaf') !== share('conifer'), share('mixed') === share('mixed')];
+    // Sahne her tohumda kurudur ve önünde su vardır; arazi saftır.
+    out.shore = [1, 2, 7, 50, 313, 996].map((s) => { const L = lakeLand(s); let dry = true; for (let x = -6; x <= 6; x += 1.5) for (let z = -1.7; z <= 6; z += 1.1) if (L.height(x, z) < 0.05) dry = false; return dry && L.height(0, -14) < -0.3 && L.height(3, -60) < -5 && L.height(2, 2) === lakeLand(s).height(2, 2); });
+    out.errors = [await err(() => forestLayout({ trees: 'palm' })), await err(() => createWorld({ preset: 'lake', time: 'noon' }, {})), await err(() => createWorld({ preset: 'lake', shore: 'pier' }, {}))];
+    const run = async (set) => { const F = film({ id: 'w', music: false, size: [160, 90], set, cast: { a: { kind: 'kid', at: [0, 0] } }, script: [{ shot: 'wide', a: 'nod', for: 1 }] }), i = await mount(F, { canvas: document.createElement('canvas'), scale: 1 });
+      const grab = async (f) => { await i.prepareFrame(f); i.renderFrame(f); const c = document.createElement('canvas'); c.width = 160; c.height = 90; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(i.renderer.domElement, 0, 0); return x.getImageData(0, 0, 160, 90).data; };
+      const A = await grab(20), o = await grab(6), B = await grab(20), r = [A.every((v, k) => v === B[k]), A.some((v, k) => v !== o[k]), A.reduce((s, v) => s + v, 0) / A.length > 70, i.renderer.getContext().getError()]; i.dispose(); i.renderer.forceContextLoss(); return r; };
+    out.night = await run({ preset: 'lake', seed: 'moss', time: 'night', shore: 'boat', weather: 'rain', quality: 'draft' }); out.autumn = await run({ preset: 'forest', seed: 'moss', time: 'day', season: 'autumn', weather: 'leaves', path: true, quality: 'draft' });
+    return out;
+  });
+  check('göl ve orman: sözcükler; ağaç karışımı yerleşimi değiştirir ve saftır', [g.words, g.mix], [['mixed,broadleaf,conifer', 'dawn,day,dusk,night', 'jetty,boat,wild'], [true, true]]);
+  check('göl: altı tohumda da sahne kuru, önü su', g.shore, Array(6).fill(true));
+  check('göl ve orman: yanlış sözcük doğru sözcükleri söyler', g.errors, ['Forest: unknown trees "palm" (known: mixed, broadleaf, conifer)', 'Set "lake": unknown time "noon" (known: dawn, day, dusk, night)', 'Set "lake": unknown shore "pier" (known: jetty, boat, wild)']);
+  check('göl (gece, yağmur) ve orman (sonbahar, yaprak): aynı kare aynı pikseller, kare değişince resim değişir, GL hatası yok', [g.night, g.autumn], [[true, true, true, 0], [true, true, true, 0]]);
+});
+
 // ─────────────── Dünyalar: film() gerçekçi bir mekânda, kendi oyuncun ve yüz yüze konuşma ───────────────
 block('dünyalar ve sahneleme', 2, async () => {
   const wo = await page.evaluate(async () => {
@@ -804,7 +827,7 @@ block('odalar ve sokak', 12, async () => {
     // Sözleşme: her oda ve saat oturak, engel, yüzey verir; değerler sonludur
     const { createWorld, WORLD_NAMES } = await import('/src/kit/worlds.js'), { HOME_ROOMS } = await import('/src/kit/interior.js'), THREE = await import('/node_modules/three/build/three.module.js').catch(() => import('three'));
     const renderer = new THREE.WebGLRenderer({ canvas: document.createElement('canvas') }), ctx = { renderer, width: 320, height: 180, aspect: 16 / 9, stage: { actors: [[0, 0]], cameras: [[0, 8]] } };
-    for (const [preset, room] of [...HOME_ROOMS.filter((_, i) => !soft || i % 5 === 1).map((k) => ['home', k]), ['street']]) {
+    for (const [preset, room] of [...HOME_ROOMS.filter((_, i) => !soft || i === 1 || i === 8).map((k) => ['home', k]), ['street']]) {
       const W = createWorld({ preset, ...(room ? { room } : {}), seed: 5, quality: 'draft' }, ctx), ok = W.scene && W.seats.length && W.obstacles.length && W.surfaces && Number.isFinite(W.heightAt?.(0, 0) ?? 0) && W.seats.every((q) => Number.isFinite(q.x + q.z));
       if (!ok) out.bad.push(room ?? preset); W.dispose?.();
     }
@@ -819,8 +842,20 @@ block('odalar ve sokak', 12, async () => {
     out.sofa = +Math.min(...seat).toFixed(2); out.inside = at.filter(([x, z]) => W.obstacles.some((T) => Math.hypot(T.x - o0[0] - x, T.z - o0[1] - z) < T.r)).length;
     { const h = S.chars.a.anchor('hands', { kind: 'apple', size: S.chars.elma.size }), e = S.chars.elma.root.getWorldPosition(new THREE.Vector3()); out.held = +Math.hypot(h.x - e.x, h.z - e.z).toFixed(3); } // düz mekânda da eşya gerçek eldedir
     inst.dispose(); inst.renderer.forceContextLoss();
+    // Yatak: yanında uyuyan yatağa yatar, yorgan yalnız o yatarken görünür
+    if (!soft) { let B = null; const n = await mount(film({ id: 'uyku', music: false, voices: false, size: [160, 90], set: { preset: 'home', room: 'bedroom', seed: 3, quality: 'draft' }, setup(c) { B = c; }, cast: { a: { kind: 'person', seed: 1, at: [0, 0] } }, script: [{ shot: 'wide', for: 0.5 }, { a: 'sleep', for: 4 }] }), { canvas: document.createElement('canvas') });
+      const w = B.set.world, bed = w.seats.find((q) => q.lie).lie, o1 = w.origin ?? [0, 0]; out.beds = w.seats.filter((q) => q.lie).length > 0; for (const f of [112]) { await n.prepareFrame(f); n.renderFrame(f); } const p = B.chars.a.root.position; /* önce kenarına oturur, sonra yatar */ out.bed = [+Math.hypot(bed.x - o1[0] - p.x, bed.z - o1[1] - p.z).toFixed(2), +p.y.toFixed(2)]; n.dispose(); n.renderer.forceContextLoss(); }
+    // Duvara dayalı tezgâha konan bardak duvarı geri itmez, tezgâhın üstünde durur
+    if (!soft) { out.rest = []; for (const room of ['workshop', 'hallway', 'restaurant']) { let B = null; const put = async (at) => { const n = await mount(film({ id: 'bardak', music: false, voices: false, size: [160, 90], set: { preset: 'home', room, seed: 3, quality: 'draft' }, setup(c) { B = c; }, cast: { me: { actor: dot, at: [0, 1] }, cup: { kind: 'cup', at } }, script: [{ shot: 'wide', for: 1 }] }), { canvas: document.createElement('canvas') }); await n.prepareFrame(15); n.renderFrame(15); const w = B.set.world, o2 = w.origin ?? [0, 0], s = w.surfaces.filter((q) => !/sill/.test(q.name)).map((q) => [q.x - o2[0], q.z - o2[1], q.y])[0], y = B.chars.cup.root.getWorldPosition(new THREE.Vector3()).y; n.dispose(); n.renderer.forceContextLoss(); return [s, y]; }; const [s] = await put([0.6, 1]), [, y] = await put([s[0], s[1]]); out.rest.push(Math.abs(y - s[2]) < 0.03); } }
+    // Hava ve saat evi değiştirmez: aynı tohumun engelleri ve oturakları aynı yerdedir
+    if (!soft) { const place = (o) => { const W2 = createWorld({ preset: 'street', seed: 9, quality: 'draft', ...o }, ctx2), q = JSON.stringify(W2.seats.map((s) => [s.kind, +s.x.toFixed(3), +s.z.toFixed(3)])); W2.dispose?.(); return q; }, r2 = new THREE.WebGLRenderer({ canvas: document.createElement('canvas') }), ctx2 = { ...ctx, renderer: r2 }; const dry = place({}); out.still = [place({ weather: 'snow' }) === dry, place({ weather: 'rain', time: 'night' }) === dry]; r2.forceContextLoss(); }
     return out;
   }, soft);
+  if (r.bed) { // yalnız donanımda: yerleşim mantığıdır, piksele bakmaz
+  check(`odalar: "sleep" yatağa yatar (${r.bed.join(' / ')} birim)`, [r.beds, r.bed[0] < 1.6, r.bed[1] > 0.3], [true, true, true]);
+  check('odalar: duvara dayalı tezgâha konan eşya üstünde durur', r.rest.every(Boolean), true);
+  check('sokak: hava ve saat dükkânların ve oturakların yerini değiştirmez', r.still, [true, true]);
+  }
   check(`odalar ve sokak: aynı kare her sırada ve her kurulumda aynıdır (${r.ms.join(' / ')} ms)`, r.same, [true, true, true, true]);
   check('odalar ve sokak: her oda oturak, engel, yüzey ve zemin verir', [r.bad, r.names], [[], ['forest', 'lake', 'home', 'street']]);
   check(`odalar: "sit" koltuğa bağlanır (${r.sofa} birim), yürüyen mobilyanın içinden geçmez, eşya eldedir`, [r.sofa < 0.7, r.inside, r.held < 0.03], [true, 0, true]);
@@ -913,6 +948,14 @@ block('denetim ve pozlama', 50, async () => {
   await close();
   const found = judge(S, T, subs).filter((i) => i.level === 'error').map((i) => `${i.where} ${i.code}`);
   check('denetim: kapanan yüz ve içine giren kamera bulunur', ['step 2 occluded', 'step 3 camera-inside'].filter((c) => !found.includes(c)), []);
+
+  // Derideki yanık şerit ve yüzü örten bardak: aynı ölçüm, değeri değiştirilerek.
+  const tell = (over, eats = []) => judge(S.filter((s) => s.frame / T.fps < 1.3).map((s) => ({ ...s, actors: { ...s.actors, mia: { ...s.actors.mia, headSeen: 1, headIn: 1, neon: 0, ...over } } })), { ...T, eats }, []).map((i) => i.code).filter((c) => ['burnt-skin', 'prop-over-face'].includes(c)).join(), sip = [{ who: 'mia', t0: 0, t1: 3, what: 'cup', miss: null }];
+  check('denetim: derideki yanık şerit ve yüzü örten bardak bildirilir, temiz yüz bildirilmez', [tell({}, sip), tell({ neon: 0.03 }), tell({ headSeen: 0.55, by: 'cup' }, sip)], ['', 'burnt-skin', 'prop-over-face']);
+  if (!soft) { // yansıtan zeminli odada da oyuncular ölçülür (yansıma çizimi ikinci çekim sayılınca hiçbiri ölçülmüyordu)
+    const { T: T2 } = await open({ id: 'parlak', voices: false, set: { preset: 'home', room: 'living', seed: 3 }, cast: { a: { kind: 'person', age: 'child', at: [0, 1] } }, script: [{ shot: 'full:a', for: 2 }] }, 0.15), s = await p.evaluate((f) => window.probe.frame(f, { subjects: ['a'] }), 40); await close();
+    check('denetim: parlak zeminli odada oyuncu ölçülür', [T2.shots.length > 0, s.actors?.a?.inFrame > 0.8], [true, true]);
+  }
 
   // Pozlama ve altyazı seçenekleri: sıra ve kurulum değişse de aynı piksel; otomatik pozlama karanlık filmi aydınlatır.
   const look = await p.evaluate(async () => {
@@ -1093,18 +1136,26 @@ block('insan', 25, async () => {
   const r = await p.evaluate(async () => {
     const { createCharacter, compileScript, poseOf, personVariant } = await import('/src/kit/index.js'), out = {};
     // Her eylem derlenir ve sonlu bir poz ile sonlu köşeler verir.
-    const a = createCharacter({ kind: 'person', age: 'child', quality: 'draft', hair: 'braids', dress: 'knee' }), need = { say: 'Hello there', whisper: 'Hush', walk: { to: [1, 0] }, run: { to: [1, 0] }, look: 'b', mood: 'happy', emote: '!', hold: 'o', carry: 'o', give: { prop: 'o', to: 'b' }, drop: 'o', throw: { prop: 'o', to: 'b' }, hug: 'b', point: 'b', eat: 'f', sound: 'bark' };
+    const a = createCharacter({ kind: 'person', age: 'child', quality: 'draft', hair: 'braids', dress: 'knee' }), need = { say: 'Hello there', whisper: 'Hush', walk: { to: [1, 0] }, run: { to: [1, 0] }, look: 'b', mood: 'happy', emote: '!', hold: 'o', carry: 'o', give: { prop: 'o', to: 'b' }, pick: 'o', take: { prop: 'h', from: 'b' }, put: { prop: 'o', at: [0.4, 0.8] }, drop: 'o', throw: { prop: 'o', to: 'b' }, hug: 'b', point: 'b', eat: 'f', sound: 'bark' };
     let ACTIONS = []; try { compileScript({ cast: { a: {} }, script: [{ a: 'zzz' }] }); } catch (e) { ACTIONS = /known: ([^)]*)/.exec(e.message)[1].split(', '); }
     out.bad = ACTIONS.length > 45 ? [] : ['action list'];
     for (const act of ACTIONS) try {
-      const before = ['give', 'drop', 'throw'].includes(act) ? [{ a: ['hold', 'o'] }] : act === 'eat' ? [{ a: ['hold', 'f'] }] : [];
-      const C = compileScript({ cast: { a: { kind: 'person', age: 'child' }, b: { kind: 'person', at: [2, 0] }, o: { kind: 'ball', at: [0, 1] }, f: { kind: 'apple', at: [0, 1] } }, script: [...before, { a: need[act] === undefined ? act : [act, need[act]] }, { a: 'nod' }] });
+      const before = ['give', 'drop', 'throw', 'put'].includes(act) ? [{ a: ['hold', 'o'] }] : act === 'eat' ? [{ a: ['hold', 'f'] }] : [];
+      const C = compileScript({ cast: { a: { kind: 'person', age: 'child' }, b: { kind: 'person', at: [2, 0] }, h: { kind: 'book', heldBy: 'b' }, o: { kind: 'ball', at: [0, 1] }, f: { kind: 'apple', at: [0, 1] } }, script: [...before, { a: need[act] === undefined ? act : [act, need[act]] }, { a: 'nod' }] });
       a.apply({ ...poseOf(C, 'a', C.duration * 0.6), bake: true }); // bake: köşeler işlemcide de hesaplanır (çizimde gölgelendirici yapar)
       let ok = true; a.root.traverse((m) => { if (m.isMesh) { const q = m.geometry.attributes.position.array; for (let i = 0; i < q.length; i += 97) if (!Number.isFinite(q[i])) ok = false; } });
       const h = a.anchor('hands', { kind: 'ball', size: 0.5 }); if (!ok || !Number.isFinite(h.x + h.y + h.z)) out.bad.push(act);
     } catch (e) { out.bad.push(`${act}: ${e.message}`); }
     const err = (o) => { try { createCharacter({ kind: 'person', quality: 'draft', ...o }); return null; } catch (e) { return e.message; } };
     out.err = err({ hair: 'mohawk' });
+    { // Yeni gardırop, yaş, yapı, sakal ve araçlar: hepsi kurulur, köşeleri sonludur; bilinmeyen sözcük bilinenleri sayar
+      const words = [{ age: 'toddler' }, { build: 'thin' }, { build: 'large' }, { top: 'polo' }, { top: 'uniform' }, { top: { style: 'hoodie', hood: true } }, { coat: { style: 'raincoat', hood: true }, shoes: 'wellies' }, { dress: 'midi', shoes: 'sandals' }, { shoes: 'barefoot', bottom: 'shorts' }, { apron: 'bib' }, { apron: 'waist' }, { aid: 'cane' }, { aid: 'wheelchair' },
+        ...['crossed', 'hips', 'clasped', 'behind'].map((stance) => ({ stance })), ...['stubble', 'moustache', 'goatee', 'short', 'full', 'long'].map((beard) => ({ sex: 'male', face: { beard } }))], tall = {};
+      out.wear = words.filter((w) => { const spec = { kind: 'person', quality: 'draft', ...w }, C = compileScript({ cast: { a: spec }, script: [{ a: ['walk', { to: [1, 0] }] }, { a: 'nod' }] }), c = createCharacter(spec); let ok = true; if (w.aid) tall[w.aid] = c.height;
+        for (const t of [0.5, C.duration - 0.2]) { c.apply({ ...poseOf(C, 'a', t), bake: true }); c.root.updateMatrixWorld(true); c.root.traverse((m) => { if (m.isMesh) { const q = m.geometry.attributes.position.array; for (let i = 0; i < q.length; i += 31) if (!Number.isFinite(q[i])) ok = false; if (!m.matrixWorld.elements.every(Number.isFinite)) ok = false; } }); } return !ok; });
+      out.low2 = tall.wheelchair < tall.cane * 0.85; out.words = [err({ aid: 'crutch' }), err({ apron: 'cape' }), err({ face: { beard: 'goat' } }), err({ stance: 'zen' })].map((m) => /known: /.test(m ?? ''));
+      const steps = (aid) => compileScript({ cast: { a: { kind: 'person', aid } }, script: [{ a: ['walk', { to: [3, 0] }] }] }).sfx.filter((s) => /step/.test(s.type)).length; out.steps = [steps('cane') > 0, steps('wheelchair')];
+    }
     { // Yeni ruh hâlleri, oturma yeri ve uyku: hepsi derlenir; oturan alçalır, yatan daha da alçalır
       const cast = { a: { kind: 'person', age: 'child' }, g: { kind: 'gift', at: [2, 0] } }, seat = (arg) => { const C = compileScript({ cast, script: [{ a: arg ? ['sit', arg] : 'sit', for: 2 }] }); poseOf(C, 'a', 1.5); return C.seats.map((s) => s.kind).join(); };
       out.seats = [seat(), seat('log'), seat('rock'), seat('ground')]; try { seat('throne'); out.noSeat = null; } catch (e) { out.noSeat = e.message; }
@@ -1125,6 +1176,7 @@ block('insan', 25, async () => {
   check('insan: her eylem derlenir, köşeler ve el yeri sonludur; tohum hep aynı kişiyi verir', [r.bad, r.seed], [[], true]);
   check('insan: oturma yeri seçilir, bilinmeyeni bilinenleri sayarak hata verir; yeni ruh hâlleri sonlu poz verir', [r.seats, r.noSeat?.includes('unknown seat "throne" for a (known: stool, chair, log, rock, ground'), r.moods], [['stool', 'log', 'rock', ''], true, []]);
   check('insan: oturan ayaktakinden, uyuyan oturandan alçaktadır', [r.low[0] > r.low[1] + 0.2, r.low[1] > r.low[2] + 0.2], [true, true]);
+  check('insan: yeni giysi, yaş, yapı, duruş, sakal ve araçlar kurulur; bilinmeyenler bilinenleri sayar; tekerlekli sandalye alçaktır ve adım sesi çıkarmaz', [r.wear, r.words, r.low2, r.steps], [[], [true, true, true, true], true, [true, 0]]);
   check('insan: bilinmeyen saç biçimi bilinenleri sayarak hata verir', r.err?.startsWith('Character: unknown hair style "mohawk" for person (known: bald, buzz, short'), true);
   check('insan: ayrı sayfa yüklemesi ve ters kare sırası aynı pikselleri verir', [s1[30] === s2[30], s1[80] === s2[80], s1[30] !== s1[80]], [true, true, true]);
 });
@@ -1134,13 +1186,13 @@ block('hayvan', 20, async () => {
   const p = await browser.newPage(); await p.goto(`http://127.0.0.1:${port}/render.html?comp=hello&scale=0.25`);
   const r = await p.evaluate(async () => {
     const { createCharacter, compileScript, poseOf, quadShape, isBeast, film, ANIMAL_SPECIES } = await import('/src/kit/index.js'), { mount } = await import('/src/core/index.js'), out = { bad: [] };
-    const need = { say: 'Hello there', whisper: 'Hush', walk: { to: [1, 0] }, run: { to: [1, 0] }, look: 'b', mood: 'happy', emote: '!', hold: 'o', carry: 'o', give: { prop: 'o', to: 'b' }, drop: 'o', throw: { prop: 'o', to: 'b' }, hug: 'b', point: 'b', eat: 'f', sound: 'bark' };
+    const need = { say: 'Hello there', whisper: 'Hush', walk: { to: [1, 0] }, run: { to: [1, 0] }, look: 'b', mood: 'happy', emote: '!', hold: 'o', carry: 'o', give: { prop: 'o', to: 'b' }, pick: 'o', take: { prop: 'h', from: 'b' }, put: { prop: 'o', at: [0.4, 0.8] }, drop: 'o', throw: { prop: 'o', to: 'b' }, hug: 'b', point: 'b', eat: 'f', sound: 'bark' };
     let ACTIONS = []; try { compileScript({ cast: { a: {} }, script: [{ a: 'zzz' }] }); } catch (e) { ACTIONS = /known: ([^)]*)/.exec(e.message)[1].split(', '); }
     const bones = (c) => { const l = []; c.root.traverse((m) => { if (m.bones0) for (const b of m.bones0) l.push(...b.p); }); return l; };
     // Her eylem, tavşan (zıplayan) ve tilki (yürüyen) üzerinde derlenir ve sonlu kemikler verir.
     for (const species of ['fox', 'bunny']) { const spec = { kind: 'animal', species, style: 'real' }, a = createCharacter(spec);
       for (const act of ACTIONS) try {
-        const before = ['give', 'drop', 'throw'].includes(act) ? [{ a: ['hold', 'o'] }] : [], C = compileScript({ cast: { a: spec, b: { kind: 'kid', at: [2, 0] }, o: { kind: 'ball', at: [0, 1] }, f: { kind: 'apple', at: [0, 1] } }, script: [...before, { a: need[act] === undefined ? act : [act, need[act]] }, { a: 'nod' }] });
+        const before = ['give', 'drop', 'throw', 'put'].includes(act) ? [{ a: ['hold', 'o'] }] : [], C = compileScript({ cast: { a: spec, b: { kind: 'kid', at: [2, 0] }, h: { kind: 'book', heldBy: 'b' }, o: { kind: 'ball', at: [0, 1] }, f: { kind: 'apple', at: [0, 1] } }, script: [...before, { a: need[act] === undefined ? act : [act, need[act]] }, { a: 'nod' }] });
         a.apply(poseOf(C, 'a', C.duration * 0.6)); const b = bones(a), h = a.anchor('hands', { kind: 'ball', size: 0.5 }); if (b.length < 60 || !b.every(Number.isFinite) || !Number.isFinite(h.x + h.y + h.z)) out.bad.push(`${species} ${act}`);
       } catch (e) { out.bad.push(`${species} ${act}: ${e.message}`); }
     }
@@ -1226,6 +1278,81 @@ block('hareket: sarılma, verme ve zamana bağlı ölçüm', 4, async () => {
   check(`hareket: sarılanlar birbirine yaklaşır ve adımın sonuna kadar öyle kalır (${r.apart.toFixed(2)} → ${r.mid.toFixed(2)} → ${r.late.toFixed(2)})`, [r.mid < r.apart * 0.65, Math.abs(r.late - r.mid) < 0.1], [true, true]);
   check('hareket: alma, verme, bırakma ve sarılma sıçramasız, ayak kaymasız, kamera sarsılmadan', r.codes, []);
   check('kadraj: sarılanlardan birine çekilen yakın plan ikisini de alır; son başlık filmin sonuna kadar kalır', [r.pair, r.end], ['a,b', true]);
+});
+
+block('hareket: insan sıçramasız oynar', 8, async () => {
+  const p = await browser.newPage(); await p.goto(`http://127.0.0.1:${port}/render.html`);
+  const r = await p.evaluate(async () => {
+    const { film } = await import('/src/kit/index.js'), { mount } = await import('/src/core/index.js'), { sampleMotion } = await import('/src/kit/motionprobe.js'), { findPops } = await import('/src/kit/motionlint.js');
+    const P = (age, x, o = {}) => ({ kind: 'person', age, at: [x, 0], ...o }), films = {
+      say: [{ a: P('child', -0.5), b: P('adult', 0.6) }, [{ a: ['say', 'You there, look at me! One, two, stop!'] }, { shot: 'medium:a', a: [['mood', 'angry'], ['say', 'Hey! That is mine!']] }, { b: 'surprise', for: 1.2 }, { shot: 'medium:a', a: [['mood', 'happy'], ['say', 'There is enough for four.']] }]],
+      hold: [{ a: P('adult', -0.4), o: { kind: 'balloon', at: [-0.8, 0.3] }, u: { kind: 'umbrella', at: [0.6, 0.3] } }, [{ a: ['hold', 'o'] }, { a: ['drop', 'o'] }, { a: ['hold', 'u'] }, { a: ['drop', 'u'] }]],
+      give: [{ a: P('child', -1), b: P('elder', 1), o: { kind: 'apple', at: [-1.2, 0.3] } }, [{ a: ['hold', 'o'] }, { a: ['give', { prop: 'o', to: 'b' }] }]],
+      seated: [{ a: P('adult', 0) }, [{ a: 'sit', for: 2 }, { a: 'laugh' }, { a: 'cheer' }]],
+      skip: [{ a: P('elder', -1.5) }, [{ a: ['walk', { to: [1.5, 0], gait: 'skip' }] }]],
+      kneel: [{ a: P('elder', -0.4), b: P('toddler', 0.4) }, [{ a: ['hug', 'b'], for: 2.5 }]],
+      lap: [{ a: P('child', -0.4), b: P('elder', 0.4) }, [{ b: ['sit', 'chair'], for: 1.6 }, { a: ['hug', 'b'], for: 1.4 }]],
+      dog: [{ a: P('child', -0.4), b: { kind: 'dog', at: [0.4, 0] } }, [{ a: ['hug', 'b'], for: 2.5 }]] }, out = { pops: [] };
+    for (const [id, [cast, script]] of Object.entries(films)) {
+      const comp = film({ id, music: false, voices: false, size: [320, 180], set: 'studio', cast, script: [{ shot: 'wide', for: 0.4 }, ...script] }), inst = await mount(comp, { canvas: document.createElement('canvas'), scale: 0.25 }), M = sampleMotion(comp);
+      for (const x of findPops(M)) out.pops.push(`${id}: ${x.who} ${x.joint} f${x.frame}`);
+      if (id === 'seated') { const A = M.actors.a, n = A.names.length * 3, y = []; for (let f = Math.round(2.4 * comp.fps); f < M.frames - 6; f++) y.push(A.P[f * n + 4]); out.bounce = Math.max(...y) - Math.min(...y); } // gövde oturaktan havalanmaz
+      const R = inst.renderer; inst.dispose(); R.forceContextLoss();
+    }
+    return out;
+  });
+  await p.close();
+  check('hareket: konuşma hareketi, alıp bırakma, verme, oturarak gülme, sekme ve sarılmalar sıçramasız', r.pops, []);
+  check(`hareket: oturan kişi gülerken oturaktan havalanmaz (${r.bounce.toFixed(3)})`, r.bounce < 0.12, true);
+});
+
+block('temas: el, eşya, yemek ve dikey kadraj', 12, async () => {
+  const { formatId } = await import('../cli/format.js'), { judge } = await import('../cli/lint.js'), said = (fn) => { try { return fn(); } catch (e) { return e.message.slice(0, 34); } };
+  check('biçim: --format ikinci boyu bulur, olmayanı söyler', [said(() => formatId('late-for-tea', 'reel', [root])), said(() => formatId('late-for-tea', 'wide', [root])), said(() => formatId('late-for-tea', 'square', [root])), said(() => formatId('nope', 'reel', [root]))], ['late-for-tea-reel', 'late-for-tea', '"late-for-tea" has no "square" for', '--format works with a film from a ']);
+  const p = await browser.newPage(); await p.goto(`http://127.0.0.1:${port}/render.html`);
+  const r = await p.evaluate(async () => {
+    const { film } = await import('/src/kit/index.js'), { mount } = await import('/src/core/index.js'), { sampleMotion } = await import('/src/kit/motionprobe.js'), { findPops, adrift, project } = await import('/src/kit/motionlint.js'), { timelineOf } = await import('/src/kit/lint.js');
+    const out = { pops: [], air: [], far: [], shut: [] }, P = (age, x, o = {}) => ({ kind: 'person', age, at: [x, 0], ...o });
+    const run = async (id, cast, script, o, fn) => {
+      const comp = film({ id, music: false, voices: false, size: [320, 180], set: 'studio', cast, script, ...o }), inst = await mount(comp, { canvas: document.createElement('canvas'), scale: 0.25 }), C = comp.screenplay.scenes[0], M = sampleMotion(comp), at = (n, k, f) => { const A = M.actors[n], i = (f * A.names.length + Math.max(0, A.names.indexOf(k))) * 3; return [A.P[i], A.P[i + 1], A.P[i + 2]]; };
+      for (const x of findPops(M)) out.pops.push(`${id}: ${x.who} ${x.joint} f${x.frame}`); for (const x of adrift(M)) out.air.push(`${id}: ${x.who} f${x.frame}`);
+      const v = fn?.({ comp, inst, C, M, at }); const R = inst.renderer; inst.dispose(); R.forceContextLoss(); return v;
+    };
+    const near = ({ M, at, n = 'o', who, f }) => { const q = at(n, 0, f), B = M.actors[who]; return Math.min(...['left hand', 'right hand'].map((k) => Math.hypot(...at(who, k, f).map((v, i) => v - q[i])))) / B.h; };
+    // Alma, verme (oturana), koyma: eşya hep bir eldedir. Aynı kayıtta eşya yerinden oynatılınca denetim bunu bulur.
+    await run('pass', { a: P('child', -0.8), b: P('elder', 0.8), o: { kind: 'cup', at: [-1.2, 0.5] } }, [{ b: ['sit', 'chair'], for: 1.4 }, { a: ['pick', 'o'] }, { a: ['give', { prop: 'o', to: 'b' }] }, { a: ['take', 'o'] }, { a: ['put', { prop: 'o', at: [-1.2, 0.5] }] }], {}, ({ M, C }) => {
+      const x = C.actors.a.acts.find((q) => q.type === 'give'), A = M.actors.o, f0 = Math.round(x.t0 * M.fps) + 2, was = A.P.slice(), k = A.names.length * 3; for (let f = f0; f < f0 + 12; f++) for (let i = 1; i < k; i += 3) A.P[f * k + i] += (f - f0) * 0.12; out.caught = adrift(M).length > 0; A.P.set(was);
+    });
+    // Yeni eşyaların her biri elde durur.
+    for (const kind of ['book', 'phone', 'plate', 'tray', 'letter', 'key', 'flower', 'bouquet', 'bag', 'lantern', 'toy', 'bowl']) { const d = await run(kind, { a: P('adult', 0), o: { kind, at: [0.4, 0.5] } }, [{ a: ['pick', 'o'] }, { for: 0.5 }], {}, (x) => near({ ...x, who: 'a', f: x.M.frames - 4 })); if (d > 0.24) out.far.push(`${kind} ${d.toFixed(2)}`); }
+    // Yerdeki yemek ısırılır; ulaşılamayan bildirilir.
+    out.eats = await run('eat', { d: { kind: 'dog', at: [0, 0] }, c: { kind: 'cake', at: [0.9, 0.3] }, e: { kind: 'cat', at: [-3, 0] }, z: { kind: 'fish', at: [-1.4, 1.6] } }, [{ d: ['eat', { for: 2 }] }, { e: ['eat', { for: 1.5 }] }], {}, ({ comp, inst }) => timelineOf(comp, inst).eats.map((x) => [x.who, x.what, x.miss]));
+    // Elleri dolu olan alamaz.
+    const full = (act) => { try { film({ id: 'x', set: 'studio', cast: { a: P('adult', 0), u: { kind: 'cup' }, v: { kind: 'book' } }, script: [{ a: ['pick', 'u'] }, { a: act }] }); return ''; } catch (e) { return e.message; } }; out.full = /already holds "u"/.test(full(['pick', 'v']));
+    // Bukleler tepede halka gibi kalkmaz: en yüksek tel başın üst sınırını aşmaz (baş birimi).
+    const { createPerson } = await import('/src/kit/person.js'); out.crown = 0; for (const age of ['child', 'adult']) for (const seed of [1, 2, 3]) createPerson({ kind: 'person', age, seed, hair: { style: 'curly' } }).root.traverse((m) => { const g = m.geometry?.attributes; if (g?.aHang) for (let i = 0; i < g.aRest.count; i++) out.crown = Math.max(out.crown, g.aRest.getY(i)); });
+    // Uyku, sonraki kendi eylemine kadar sürer; `for` verilen en az o kadar.
+    out.sleep = await run('sleep', { a: P('adult', 0), b: P('child', 2) }, [{ a: ['sleep', { for: 3 }] }, { b: ['say', 'Good night.'] }, { a: 'stand' }], {}, ({ C }) => { const x = C.actors.a.acts.find((q) => q.type === 'sleep'); return x.t1 - x.t0 > 3 && x.t1 > C.steps[2].t - 0.1 && x.t1 < C.steps[2].t + 1.4; });
+    // Masada oturanın elleri masanın üstündedir; dikey kadrajda kamera odanın içinde, konuşanın başı karededir.
+    const room = { preset: 'home', room: 'kitchen', seed: 'plum', quality: 'draft' }, talk = [{ shot: 'wide', a: ['sit', 'chair'], b: ['sit', 'chair'], for: 2 }, { a: ['say', 'Is it still raining?'] }, { b: ['say', 'It never stopped.'] }, { shot: 'full:a,b', a: ['say', 'Then we wait.'] }], who = { a: P('adult', -1.6, { at: [-1.6, 0.4] }), b: P('child', 1.6, { at: [1.6, 0.4] }) };
+    out.table = await run('table', who, talk.slice(0, 1), { set: room }, ({ C, at }) => { const s = C.actors.a.seats?.[0], f = 55, h = Math.min(at('a', 'left hand', f)[1], at('a', 'right hand', f)[1]); return [!!s?.table, h > 0.85 && h < 1.25]; });
+    for (const [id, size] of [['reel', [180, 320]], ['square', [240, 240]]]) await run(id, who, talk, { set: room, size }, ({ C, M, at }) => {
+      const B = C.box; if (!C.recut || !B) out.shut.push(`${id}: not recomposed`);
+      for (const s of C.steps.slice(1)) { const f = Math.round((s.t + 0.6) * M.fps), c = M.cam.subarray(f * 8, f * 8 + 3), n = C.actors.a.lines.some((l) => l.start < s.t + 0.6 && l.start > s.t - 0.2) ? 'a' : 'b', q = project(M, f, ...at(n, 'head', f)); if (c[0] < B.x0 - 0.1 || c[0] > B.x1 + 0.1 || c[2] < B.z0 - 0.1 || c[2] > B.z1 + 0.1 || c[1] > 3.4) out.shut.push(`${id} f${f}: camera outside the room`); if (!q || Math.abs(q.x) > M.aspect / 2 || Math.abs(q.y) > 0.5) out.shut.push(`${id} f${f}: ${n} is not in the frame`); }
+    });
+    return out;
+  });
+  await p.close();
+  check('temas: alma, verme, geri alma ve koyma sıçramasız; eşya boşlukta yol almaz', [r.pops, r.air], [[], []]);
+  check('temas: boşlukta giden eşyayı denetim bulur', r.caught, true);
+  check('temas: yeni eşyaların her biri eldedir', r.far, []);
+  check('temas: yerdeki yemek yenir, uzaktaki bildirilir', r.eats, [['d', 'c', null], ['e', null, 'z']]);
+  check('temas: eli dolu olan ikinci eşyayı alamaz; uyku sonraki eyleme kadar sürer', [r.full, r.sleep], [true, true]);
+  check(`temas: bukleler tepede ayağa kalkmaz (${r.crown.toFixed(3)})`, r.crown > 0.5 && r.crown < 0.615, true);
+  check('temas: masada oturanın elleri masanın üstündedir', r.table, [true, true]);
+  check('biçim: dikey ve kare kadrajda kamera odanın içinde, konuşan karede', r.shut, []);
+  const T = { fps: 30, frames: 90, width: 1920, height: 1080, segments: [{ scene: 1, step: 1, t0: 0, t1: 3 }], shots: [{ t0: 0, t1: 3, type: 'wide', on: ['d'] }], lines: [], cards: [], moves: [], eats: [{ who: 'd', t0: 0.5, t1: 2, what: null, miss: 'c' }], props: [], clashes: [], kind: 'screenplay' };
+  check('denetim: yenmeyen yemek bildirilir', judge([], T).filter((i) => i.code === 'uneaten').length, 1);
 });
 
 // ───────────────────────── Tarayıcı istemeyen dosyalar ─────────────────────────

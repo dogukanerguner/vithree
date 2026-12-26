@@ -278,7 +278,9 @@ yüzdürmek istediğiniz her şeyin altındaki dalga yüksekliğini söyler (`np
 
 Senaryo katmanı gerçekçi dünyalarda da çalışır. `films/forest-friends.json` tek bir JSON dosyasıdır; yeri tek satır söyler:
 `"set": { "preset": "forest", "seed": "moss", "time": "dawn" }`. Karakterler engebeli zeminde yürür, ormanın ışığını ve sisini alır,
-kamera ağaçlardan kaçınır. `"season": "winter"`, `"weather": "snow"` ve `"preset": "lake"` de vardır
+kamera ağaçlardan kaçınır. `"season": "winter"`, `"weather": "snow"` ve `"preset": "lake"` de vardır.
+İki dünya da `trees` (`mixed`, `broadleaf`, `conifer`) ve `"time": "night"` alır; ormanda `path`, `flora` ve `dapple` (patika, çiçekler, güneş benekleri), gölde `shore`
+(`jetty`, `boat`, `wild`) ve `birds` vardır. `"formats": ["wide", "reel"]` aynı senaryodan çekimleri yeniden kurulmuş dikey bir film de çıkarır: `<ad>-reel`
 (`npm run render forest-friends`). → [docs/screenplay.md](docs/screenplay.md)
 
 ## İlk kar
@@ -288,6 +290,15 @@ kamera ağaçlardan kaçınır. `"season": "winter"`, `"weather": "snow"` ve `"p
 `first-snow`, aynı ormanın sonbahardan derin kışa geçtiği on sekiz saniyedir: yapraklar dökülür, ilk taneler düşer, kar dallarda
 ve yerde birikir. `createForest({ season: 'winter' })`, `snow` ve `leaves` değerleri (0…1), `createPrecipitation()` ile kar, yağmur,
 yaprak ve polen (`npm run render first-snow`). → [docs/api.md](docs/api.md#forest-seasons-hooks-and-precipitation)
+
+## Odalar ve sokak
+
+<p align="center"><img src="docs/media/home-street.jpg" width="100%" alt="Koddan üretilen odalar ve bir sokak: günün farklı saatlerinde, yağmurda ve karda" /></p>
+
+`"set": { "preset": "home", "room": "kitchen", "time": "morning" }` bir tohumdan döşeli bir oda kurar; on dört oda vardır (oturma odası,
+mutfak, yatak odası, çatı katı, sınıf, kafe, ofis, banyo, antre, dükkân, kütüphane, atölye, hastane odası, lokanta). `"preset": "street"`
+küçük bir kasaba meydanıdır. İnsanlar gerçek koltuğa oturur, yatakta yorganın altında uyur; yağmur camdan süzülür, kar tentelere yatar.
+→ [docs/screenplay.md](docs/screenplay.md#rooms-and-a-street)
 
 ## Koddan insanlar
 

@@ -21,11 +21,13 @@ export const PRECIPITATION_KINDS = Object.keys(KINDS);
 /**
  * Kameraya bağlı yağış katmanı → THREE.Mesh; mesh.update(time, camera, { amount, focus, wind, travel }).
  *   kind · forest (createForest'in döndürdüğü: rüzgâr, sis, güneş, gölge ondan gelir) · seed · count · size: [en küçük, en büyük] (m) · speed · drift · sway ·
+ *   roofs: [{ texture, box }] (ormansız): yukarıdan yükseklik haritaları (street-life.js → roofMap); taneler bunların altında görünmez · update'te near: [uzaklık, pay]
+ *   verilirse bundan yakındaki taneler kadrajın ortasından çekilir (yakın çekimde yüzün önünden geçmesin). ·
  *   shutter · aperture · focus (m) · opacity · color (bir renk ya da liste) · light (ormansız kullanımda ışığın rengi) · wind: [yön°, şiddet] · fog: { color, density } (ormansız).
  * amount (0…1) tanelerin kaçının göründüğüdür; canlandırılınca taneler tek tek belirir. Hız sabit olmalıdır; değişen rüzgârda gidilen yolu
  * `travel: [x, z]` (m) olarak ver. Hızlandırılmış çekimde `time` olarak kendi saatini ver.
  */
-export function createPrecipitation({ kind = 'snow', forest = null, seed = 1, count, size, speed, drift, sway, shutter, aperture, focus = 12, opacity, color, light = '#ffffff', wind = null, fog = null } = {}) {
+export function createPrecipitation({ kind = 'snow', forest = null, seed = 1, count, size, speed, drift, sway, shutter, aperture, focus = 12, opacity, color, light = '#ffffff', wind = null, fog = null, roofs = null } = {}) {
   const K = KINDS[kind];
   if (!K) throw new Error(`Precipitation: unknown kind "${kind}" (known: ${PRECIPITATION_KINDS.join(', ')})`);
   const P = { ...K, ...Object.fromEntries(Object.entries({ count, size, speed, drift, sway, shutter, aperture, opacity }).filter(([, v]) => v != null)) };
@@ -49,17 +51,22 @@ export function createPrecipitation({ kind = 'snow', forest = null, seed = 1, co
     uT: { value: 0 }, uWindP: { value: dir(wind ?? [70, 1]) }, uTravel: { value: new THREE.Vector2() }, uSize: { value: new THREE.Vector2(...P.size) }, uMove: { value: new THREE.Vector4(P.speed, P.drift, P.sway, P.shutter) },
     uLens: { value: new THREE.Vector4(focus, P.aperture, 1000, 60) }, uAmount: { value: 1 }, uOpacity: { value: P.opacity },
     uLight: { value: new THREE.Color(light) }, uSunC: { value: new THREE.Color(0, 0, 0) }, uSunD: { value: forest?.sunDir ?? new THREE.Vector3(0, 1, 0) }, tShadowP: { value: null }, uShadowP: { value: forest?.sun.shadow.matrix ?? new THREE.Matrix4() }, uHazeP: { value: new THREE.Vector4(1, 1, 1, 0) },
+    ...(roofs && { tRoofA: { value: roofs[0].texture }, uRoofA: { value: roofs[0].box }, tRoofB: { value: (roofs[1] ?? roofs[0]).texture }, uRoofB: { value: (roofs[1] ?? roofs[0]).box } }), uNearP: { value: new THREE.Vector2(0, 1) },
   };
   if (fog) { const c = new THREE.Color(fog.color ?? '#c8d2e0'); uniforms.uHazeP.value.set(c.r, c.g, c.b, fog.density ?? 0.01); }
   const mat = new THREE.ShaderMaterial({
     uniforms, transparent: !P.flat, depthWrite: !!P.flat, side: THREE.DoubleSide, alphaToCoverage: !!P.flat,
-    defines: { ...(forest ? { P_FOREST: 1 } : {}), ...(P.flat ? { P_FLAT: 1 } : {}), ...(kind === 'rain' ? { P_RAIN: 1 } : {}), ...(kind === 'pollen' ? { P_POLLEN: 1 } : {}), ...(kind === 'petals' ? { P_PETAL: 1 } : {}) },
+    defines: { ...(roofs ? { P_ROOF: 1 } : {}), ...(forest ? { P_FOREST: 1 } : {}), ...(P.flat ? { P_FLAT: 1 } : {}), ...(kind === 'rain' ? { P_RAIN: 1 } : {}), ...(kind === 'pollen' ? { P_POLLEN: 1 } : {}), ...(kind === 'petals' ? { P_PETAL: 1 } : {}) },
     vertexShader: /* glsl */ `
       attribute vec4 aA, aB; attribute vec3 aC;
       uniform float uT, uAmount, uOpacity; uniform vec3 uWindP, uSunD; uniform vec2 uTravel, uSize; uniform vec4 uMove, uLens;
-      varying vec2 vQ; varying float vA, vVis, vSoft; varying vec3 vC, vP, vN;
+      uniform vec2 uNearP; varying vec2 vQ; varying float vA, vVis, vSoft; varying vec3 vC, vP, vN;
       #ifdef P_FOREST
         uniform mat4 uShadowP; uniform sampler2DShadow tShadowP;
+      #endif
+      #ifdef P_ROOF
+        uniform sampler2D tRoofA, tRoofB; uniform vec4 uRoofA, uRoofB;
+        float under(sampler2D m, vec4 b, vec3 p) { vec2 u = (p.xz - b.xy) * b.zw; if (any(lessThan(u, vec2(0.0))) || any(greaterThan(u, vec2(1.0)))) return 0.0; return step(p.y + 0.02, textureLod(m, u, 0.0).r); }
       #endif
       vec3 pRot(vec3 v, vec3 k, float a) { float c = cos(a), s = sin(a); return v * c + cross(k, v) * s + k * dot(k, v) * (1.0 - c); }
       void main() {
@@ -78,6 +85,10 @@ export function createPrecipitation({ kind = 'snow', forest = null, seed = 1, co
           vec4 sc = uShadowP * vec4(p, 1.0);
           if (all(greaterThan(sc.xyz, vec3(0.0))) && all(lessThan(sc.xyz, vec3(1.0)))) vVis = texture(tShadowP, vec3(sc.xy, sc.z - 0.0015));
         #endif
+        #ifdef P_ROOF
+          on *= (1.0 - under(tRoofA, uRoofA, p)) * (1.0 - under(tRoofB, uRoofB, p));
+        #endif
+          if (uNearP.x > 0.0) { vec4 cq = projectionMatrix * viewMatrix * vec4(p, 1.0); on *= 1.0 - (1.0 - smoothstep(uNearP.x - uNearP.y, uNearP.x + uNearP.y, cq.w)) * (1.0 - smoothstep(0.42, 0.72, abs(cq.x / cq.w))); }
         vec4 mv = viewMatrix * vec4(p, 1.0); float dist = max(-mv.z, 0.02), size = mix(uSize.x, uSize.y, aB.z * aB.z) * (box < 20.0 ? 1.0 : 1.15);
         vQ = position.xy; vC = aC; vSoft = 0.3; vN = vec3(0.0, 1.0, 0.0);
         #ifdef P_FLAT
@@ -151,7 +162,8 @@ export function createPrecipitation({ kind = 'snow', forest = null, seed = 1, co
   });
   const mesh = new THREE.Mesh(geo, mat), v2 = new THREE.Vector2();
   mesh.frustumCulled = false; mesh.renderOrder = P.flat ? 0 : 12; Object.assign(mesh.userData, { noOutline: true, forestSkipDepth: true });
-  mesh.update = (time, camera, { amount = 1, focus: fd = focus, wind: w = wind, travel = null, height = null } = {}) => {
+  mesh.update = (time, camera, { amount = 1, focus: fd = focus, wind: w = wind, travel = null, height = null, near = null } = {}) => {
+    uniforms.uNearP.value.set(...(near ?? [0, 1]));
     uniforms.uT.value = time; uniforms.uAmount.value = amount; mesh.visible = amount > 0;
     if (w) uniforms.uWindP.value.copy(dir(w)); else if (forest) uniforms.uWindP.value.copy(forest.uniforms.uWind.value);
     if (travel) { uniforms.uTravel.value.set(...travel); uniforms.uWindP.value.y = 0; }

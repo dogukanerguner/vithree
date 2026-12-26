@@ -22,10 +22,12 @@ import { defineComposition, Stage, restyle, outline, loadFont, createOverlay, Su
 import { createCharacter, CHARACTER_KINDS, QUAD_KINDS, animalSpecies, legOf, quadShape, isBeast, naturalScale, realistic } from './character.js';
 import { GAITS, GAIT_NAMES, QUAD_GAITS, moodGait, quadGaitFor, planStride, travel, travelInv, turnSteps, quadCheat, settle, springKernel, springLag, visemeTrack, mouthShape, lineCues, saccade, glances, planBlinks, blinkAt, hash2 } from './motion.js';
 import { createProp, PROP_KINDS, FOOD_KINDS } from './props.js';
+import { HELD_TIP } from './props-more.js';
 import { personSeat } from './person.js';
-import { personMind, hugGap } from './person-act.js';
+import { seated } from './person-aid.js';
+import { personMind, hugGap, kneelsTo, KNEEL } from './person-act.js';
 import { createSeat, SEATS } from './person-seat.js';
-import { bindSeats, ROOM_SEATS } from './seating.js';
+import { bindSeats, bindBeds, napsAt, ROOM_SEATS } from './seating.js';
 import { createCutout, checkCutout } from './cutout.js';
 import { createModelActor, MODEL_PRESETS } from './modelactor.js';
 import { createSet, setStyle } from './sets.js';
@@ -72,6 +74,7 @@ function takeOf(base, line, what) {
 }
 
 const WALK_SPEED = 1.7; // birim/sn
+const BITE_AT = 0.42; // yeme turunda ısırığın anı (0–1)
 const CHEW = 3.2; // çiğneme hızı (1/sn): poz ve ses aynı sayıyı kullanır
 const STRIDE = 3.4; // radyan/birim (iskeletli modeller; öteki oyuncularda adım bacak boyundan hesaplanır: bkz. motion.js → planStride)
 // Altyazıdaki ad etiketi koyu bir bant üstünde durur: oyuncunun rengi koyuysa okunana kadar beyaza yaklaştırılır.
@@ -109,11 +112,12 @@ const CARD_KEYS = ['title', 'sub', 'color', 'ink', 'for'];
 // Eylemin yüze verdiği ruh hali (eylem sürerken). `fall` kendi içinde değişir: bkz. moodAt.
 const ACT_MOOD = { cheer: 'happy', surprise: 'wow', sad: 'sad', hug: 'happy', clap: 'happy', laugh: 'happy', dance: 'happy', purr: 'happy', growl: 'angry' };
 const MOOD_EASE = 0.25; // ruh hali geçişinin süresi (sn)
-const ACTIONS = new Set(['say', 'walk', 'run', 'look', 'mood', 'jump', 'hop', 'wave', 'nod', 'shake', 'bow', 'spin', 'cheer', 'surprise', 'sad', 'dance', 'emote', 'show', 'hide', 'hold', 'carry', 'give', 'drop', 'throw', 'sit', 'stand', 'point', 'hug', 'sleep', 'pause', 'clap', 'laugh', 'think', 'shrug', 'fall', 'shiver', 'facepalm', 'eat', 'whisper', 'yawn', 'stretch', 'sound', 'bark', 'meow', 'purr', 'growl', 'moo', 'oink', 'squeak', 'baa', 'chirp']);
+const ACTIONS = new Set(['say', 'walk', 'run', 'look', 'mood', 'jump', 'hop', 'wave', 'nod', 'shake', 'bow', 'spin', 'cheer', 'surprise', 'sad', 'dance', 'emote', 'show', 'hide', 'hold', 'carry', 'give', 'take', 'pick', 'put', 'drop', 'throw', 'sit', 'stand', 'point', 'hug', 'sleep', 'pause', 'clap', 'laugh', 'think', 'shrug', 'fall', 'shiver', 'facepalm', 'eat', 'whisper', 'yawn', 'stretch', 'sound', 'bark', 'meow', 'purr', 'growl', 'moo', 'oink', 'squeak', 'baa', 'chirp']);
 const DUR = { clap: 1.3, laugh: 1.6, think: 1.8, shrug: 1.1, fall: 2.4, shiver: 1.6, facepalm: 1.5, yawn: 2.0, stretch: 2.2, point: 1.3, hug: 1.9, sleep: 2.6, catch: 0.5, jump: 0.85, hop: 0.45, wave: 1.4, nod: 0.9, shake: 1.0, spin: 0.9, cheer: 1.5, emote: 1.3, surprise: 1.0, dance: 2.4, sad: 1.6, bow: 1.2, look: 0, mood: 0, face: 0, hide: 0, show: 0, pause: 0.5, eat: 2.4 };
 // Dört ayaklılar eşyayı nerede taşır: ağızda ya da sırtta (eşya hayvana sığacak kadar küçülür; elle yazılan `scale` kazanır).
-const CARRY_MODE = { ball: 'mouth', gift: 'back', apple: 'mouth', carrot: 'mouth', bone: 'mouth', fish: 'mouth', cake: 'back', cup: 'back' };
-const FOOD_BITE = { apple: 0.19, carrot: 0.1, bone: 0.1, fish: 0.13, cake: 0.36, cup: 0.4 }; // yiyeceğin ağza gelen noktasının yüksekliği: yerken yüzü kapatmaz
+const CARRY_MODE = { ball: 'mouth', gift: 'back', apple: 'mouth', carrot: 'mouth', bone: 'mouth', fish: 'mouth', cake: 'back', cup: 'back', book: 'mouth', phone: 'mouth', letter: 'mouth', key: 'mouth', flower: 'mouth', bouquet: 'mouth', bag: 'mouth', lantern: 'mouth', toy: 'mouth', plate: 'back', tray: 'back', bowl: 'back' };
+const FOOD_LIE = { apple: [0.20, 0.12], carrot: [0.10, 0.05], bone: [0.10, 0.05], fish: [0.14, 0.07], cake: [0.30, 0.13], cup: [0.10, 0.30], bowl: [0.22, 0.10] }; // yerdeki yiyecek: ağzın değdiği yerin ortadan uzaklığı ve yüksekliği
+const FOOD_BITE = { apple: 0.19, carrot: 0.1, bone: 0.1, fish: 0.13, cake: 0.36, cup: 0.4, bowl: 0.12 }; // yiyeceğin ağza gelen noktasının yüksekliği: yerken yüzü kapatmaz
 const modelPreset = (c) => MODEL_PRESETS[c.model ?? (c.url || c.actor ? '' : 'robot')]; // kendi modelin (url) ya da kendi oyuncun (actor) hazır robotun ayarlarını almaz
 const modelQuad = (c) => c.quad ?? modelPreset(c)?.quad ?? false; // dört ayaklı model: eşyayı ağzında taşır
 const modelSits = (c) => !!{ ...modelPreset(c)?.clips, ...c.clips }.sit; // modelin oturma klibi var mı
@@ -181,7 +185,7 @@ export function compileScript(spec) {
     A[n].pos = [...A[n].start];
     if (c.facing != null) A[n].faces.push({ t: 0, kind: 'angle', value: c.facing, body: 1 });
   });
-  const shots = [], titles = [], subtitles = [], sfx = [], marks = {}, steps = [], shakes = [], narration = [], cards = [];
+  const shots = [], titles = [], subtitles = [], sfx = [], marks = {}, steps = [], shakes = [], narration = [], cards = [], early = [];
   const talks = [], looks = []; // otomatik bakış için: replikler ve açık bakış komutları
   const cries = []; // hayvan seslerinin aralıkları: müzik altlarında kısılır
   const start = spec.start ?? 0;
@@ -236,6 +240,25 @@ export function compileScript(spec) {
       dur = Math.max(dur, line.end - t + 0.3);
     }
 
+    // ── Elden ele, masadan ve yerden: eşya hep bir elin içinde ya da bir yerin üstündedir (değme anı act.tc; yer ve uzanış contactOf) ──
+    const lies = (k) => !A[k].attach.at(-1)?.to && A[k].vis.at(-1)[1] === 1, near = (a, k) => Math.hypot(A[k].pos[0] - a.pos[0], A[k].pos[1] - a.pos[1]), sits = (a) => a.sits.at(-1)?.[1] === 1;
+    const armOf = (a) => (a.spec.kind === 'person' ? (sits(a) ? 0.30 : 0.25) * (a.seatDims ??= personSeat(a.spec)).H : a.shape ? a.shape.nose * 1.05 : 0.72 * (a.spec.scale ?? 1)), low = !['home'].includes(typeof spec.set === 'string' ? spec.set : spec.set?.preset), handTime = (far = 0) => (low ? [0.75 + far, 1.65 + far * 1.7] : [0.6 + far, 1.35 + far * 1.7]); // odada masa vardır: yere çökmeye göre kısadır
+    const full = (m, prop) => { const h = A[m].holds.at(-1)?.[1]; return h && h !== prop && A[h]?.attach.at(-1)?.to === m ? h : null; }, hands = (m, prop) => { const h = full(m, prop); if (h) early.push(`step ${si + 1}: ${m} already holds "${h}" when "${prop}" comes; put one down first (["put", "${h}"]), a character holds one prop at a time`); };
+    const farOf = (a, at) => (a.spec.kind === 'person' && !sits(a) ? clamp((Math.hypot(at[0] - a.pos[0], at[1] - a.pos[1]) - 0.75) / 2, 0, 0.6) : 0); // uzaktaki eşyaya yürünür: adımlar koşturmasın
+    const pickUp = (n, prop, mode) => {
+      const a = A[n], at = A[prop].pos, [tc, len] = handTime(farOf(a, at)), act = { t0: t, t1: t + len, type: 'pick', at, tc: t + tc, prop };
+      a.acts.push(act); a.faces.push({ t, ...faceEvent(at) }); looks.push({ who: n, t, step: si, to: at });
+      A[prop].attach.push({ t: t + tc, to: n, carry: mode === 'carry', act, ...(a.spec.kind === 'person' ? { glide: 0.1 } : { arc: 0.12 }) }); a.holds.push([t + tc, prop, mode]); sfx.push({ t: t + tc, type: 'pop' }); dur = Math.max(dur, len);
+    };
+    const handOver = (from, to, prop) => {
+      hands(to, prop);
+      // Uzat (0,5 sn) → eşya karşıdakinin eline geçer. İkisi de birbirine sokulur (bkz. approach); biri oturuyorsa yolun tamamını öteki yürür ve süre uzar.
+      const a = A[from], b = A[to], person = a.spec.kind === 'person' || b.spec.kind === 'person', movers = (sits(a) ? 0 : 1) + (sits(b) ? 0 : 1), d = Math.hypot(b.pos[0] - a.pos[0], b.pos[1] - a.pos[1]), lag = person && movers ? clamp(((d - armOf(a) - armOf(b)) / movers - 0.5) / 1.5, 0, 0.8) : 0, tc = t + 0.5 + lag;
+      a.acts.push({ t0: t, t1: t + 1.0 + 2 * lag, type: 'give', with: to, tc, lag, prop }); b.acts.push({ t0: t, t1: t + 1.1 + 2 * lag, type: 'take', with: from, tc, lag, prop });
+      if (!a.isProp) { a.faces.push({ t, ...faceEvent(to) }); b.faces.push({ t, ...faceEvent(from) }); looks.push({ who: from, t, step: si, to }, { who: to, t, step: si, to: from }); }
+      A[prop].attach.push({ t: tc, to, ...(a.spec.kind === 'person' && b.spec.kind === 'person' && { glide: 0.12, turn: true }) }); a.holds.push([tc, null]); b.holds.push([tc, prop]);
+      sfx.push({ t: tc, type: 'pop' }); dur = Math.max(dur, 1.1 + 2 * lag);
+    };
     for (const n of names) {
       if (!(n in step)) continue;
       const a = A[n];
@@ -244,7 +267,7 @@ export function compileScript(spec) {
       if (ACTIONS.has(type) && (Array.isArray(arg) ? ACTIONS.has(arg[0]) : typeof arg === 'string' && ACTIONS.has(arg) && PLAIN.has(type))) fail(si, `${n}: write several actions as a list of lists: [["${type}"], ${JSON.stringify(arg)}] (one timed action per step)`);
       if (!ACTIONS.has(type)) fail(si, `unknown action "${type}" for ${n} (known: ${[...ACTIONS].join(', ')})`);
       const addr = SAYS.has(type) && arg?.to != null ? arg.to : null; // say'in muhatabı: oyuncu adı ya da 'camera'
-      for (const ref of [type === 'hold' || type === 'carry' || type === 'drop' ? arg : null, arg?.prop, arg?.to && !Array.isArray(arg.to) && addr !== 'camera' && typeof addr !== 'number' ? arg.to : null, type === 'hug' ? arg : null]) if (ref != null && !A[ref]) fail(si, `"${ref}" is not in the cast`);
+      for (const ref of [['hold', 'carry', 'drop', 'take', 'pick', 'put'].includes(type) && typeof arg !== 'object' ? arg : null, arg?.prop, type === 'take' ? arg?.from : null, arg?.to && !Array.isArray(arg.to) && addr !== 'camera' && typeof addr !== 'number' ? arg.to : null, type === 'hug' ? arg : null]) if (ref != null && !A[ref]) fail(si, `"${ref}" is not in the cast`);
       const toward = type === 'look' || type === 'point' ? arg : type === 'walk' || type === 'run' ? arg?.then : null;
       if (typeof toward === 'string' && toward !== 'camera' && !A[toward]) fail(si, `unknown name "${toward}" for ${n} to look at (known: ${names.join(', ')}, camera)`);
       if (type === 'hug' && typeof arg !== 'string') fail(si, `hug needs who to hug: ["hug", "<name>"]`);
@@ -304,20 +327,43 @@ export function compileScript(spec) {
         // hold: eşya öne uzatılmış ellerde durur. carry: iki kolla gövdeye yaslanır, yürürken kollar sallanmaz (dört ayaklılarda ikisi de aynıdır).
         if (typeof arg !== 'string') fail(si, `${type} needs the name of a prop: ["${type}", "<prop name>"]`);
         if (!A[arg].isProp) fail(si, `${n} cannot ${type} "${arg}": it is not a prop (props: ${names.filter((m) => A[m].isProp).join(', ') || 'none in the cast'})`);
-        A[arg].attach.push({ t, to: n, carry: type === 'carry' }); a.holds.push([t, arg, type]); sfx.push({ t, type: 'pop' }); dur = Math.max(dur, 0.5);
+        if (a.spec.kind === 'person' && lies(arg) && near(a, arg) < 1.9) pickUp(n, arg, type); // yanında duran eşya ele uçmaz: insan uzanır, kavrar, kaldırır
+        else { A[arg].attach.push({ t, to: n, carry: type === 'carry' }); a.holds.push([t, arg, type]); sfx.push({ t, type: 'pop' }); dur = Math.max(dur, 0.5); }
+      }
+      else if (type === 'pick' || type === 'take' || type === 'put') {
+        // pick: masadan ya da yerden alır. take: birinin elinden (değilse durduğu yerden) alır. put: önüne ya da `at` noktasına bırakır; masanın üstüne denk gelirse masaya.
+        const o = typeof arg === 'string' ? { prop: arg } : arg ?? {}, prop = o.prop;
+        if (typeof prop !== 'string') fail(si, `${type} needs the name of a prop: ["${type}", "<prop name>"]`);
+        if (!A[prop].isProp) fail(si, `${n} cannot ${type} "${prop}": it is not a prop (props: ${names.filter((m) => A[m].isProp).join(', ')})`);
+        const who = A[prop].attach.at(-1)?.to ?? null;
+        if (type === 'put') {
+          if (who !== n) fail(si, `${n} does not hold "${prop}"; add ["hold", "${prop}"] or ["pick", "${prop}"] before ["put", "${prop}"]`);
+          if (o.at != null && !(Array.isArray(o.at) && o.at.length === 2 && o.at.every((v) => typeof v === 'number'))) fail(si, 'put: "at" must be [x, z]');
+          const last = a.faces.at(-1), to = last?.kind === 'actor' ? A[last.value]?.pos : last?.kind === 'point' ? last.value : null, yaw = to ? Math.atan2(to[0] - a.pos[0], to[1] - a.pos[1]) : lastAngle(a), r = armOf(a), far = o.at && sits(a) ? Math.hypot(o.at[0] - a.pos[0], o.at[1] - a.pos[1]) : 0, max = r * 1.6, at = far > max ? [lerp(a.pos[0], o.at[0], max / far), lerp(a.pos[1], o.at[1], max / far)] : o.at ?? [a.pos[0] + Math.sin(yaw) * r, a.pos[1] + Math.cos(yaw) * r]; // oturan yürümez: kolunun yettiği yere koyar
+          if (far > max) early.push(`step ${si + 1}: ${n} is sitting and cannot reach [${o.at.join(', ')}]; "${prop}" is put down ${(far - max).toFixed(1)} units nearer. Let them stand first, or choose a nearer place`);
+          const [tc, len] = handTime(farOf(a, at)), act = { t0: t, t1: t + len, type: 'put', at, tc: t + tc, prop, auto: !o.at };
+          a.acts.push(act); if (o.at) { a.faces.push({ t, ...faceEvent(at) }); looks.push({ who: n, t, step: si, to: at }); }
+          A[prop].attach.push({ t: t + tc, to: null, at, act, ...(sits(a) ? { fall: 0.3 } : { glide: 0.1 }) }); A[prop].pos = at; a.holds.push([t + tc, null]); sfx.push({ t: t + tc, type: 'step' }); dur = Math.max(dur, len);
+        } else {
+          if (o.from != null && who !== o.from) fail(si, `${o.from} does not hold "${prop}", so ${n} cannot take it from them`);
+          if (who === n) fail(si, `${n} already holds "${prop}"`);
+          if (full(n, prop)) fail(si, `${n} already holds "${full(n, prop)}"; put it down first: ["put", "${full(n, prop)}"]`);
+          if (who && type === 'pick') fail(si, `${who} holds "${prop}"; use ["take", "${prop}"]`);
+          if (who) handOver(who, n, prop); else pickUp(n, prop, 'hold');
+        }
       }
       else if (type === 'drop' && A[arg]) {
         // Yana ve biraz öne bırakılır: kamerayla oyuncunun arasına girmesin.
         // Dört ayaklı ağzındakini burnunun dibine koyar.
         const Q = a.shape, look = a.faces.at(-1), to = look?.kind === 'actor' ? A[look.value]?.pos : look?.kind === 'point' ? look.value : null;
         const yaw = Q && to ? Math.atan2(to[0] - a.pos[0], to[1] - a.pos[1]) : lastAngle(a), side = a.pos[0] > 0 ? -1 : 1, at = Q && CARRY_MODE[A[arg].spec.kind] === 'mouth' ? [a.pos[0] + Math.sin(yaw) * Q.nose * 0.95 + Math.cos(yaw) * Q.headR * 0.8 * side, a.pos[1] + Math.cos(yaw) * Q.nose * 0.95 - Math.sin(yaw) * Q.headR * 0.8 * side] : [a.pos[0] + Math.sin(yaw) * 0.35 + Math.cos(yaw) * 0.85 * side, a.pos[1] + Math.cos(yaw) * 0.35 - Math.sin(yaw) * 0.85 * side];
-        A[arg].attach.push({ t, to: null, at }); A[arg].pos = at; a.holds.push([t, null]); sfx.push({ t: t + 0.3, type: 'thud' }); dur = Math.max(dur, 0.6);
+        A[arg].attach.push({ t, to: null, at, fall: 0.38 }); A[arg].pos = at; a.holds.push([t, null]); sfx.push({ t: t + 0.36, type: 'thud' }); dur = Math.max(dur, 0.6);
       } else if (type === 'throw') {
         // Kurulma (0,3 sn) → eşya yay çizerek uçar (0,7 sn) → karşıdaki yakalar.
-        a.acts.push({ t0: t, t1: t + 0.8, type: 'throw' });
+        a.acts.push({ t0: t, t1: t + 0.8, type: 'throw', mate: arg.to });
         A[arg.prop].attach.push({ t: t + 0.3, to: arg.to, flight: 0.7, arc: arg.arc ?? 1.3 });
         a.holds.push([t + 0.3, null]); A[arg.to].holds.push([t + 0.85, arg.prop]);
-        A[arg.to].acts.push({ t0: t + 0.6, t1: t + 1.1, type: 'catch' });
+        A[arg.to].acts.push({ t0: t + 0.6, t1: t + 1.1, type: 'catch', mate: n });
         sfx.push({ t: t + 0.3, type: 'whoosh', len: 0.6 }, { t: t + 1.0, type: 'pop' });
         dur = Math.max(dur, 1.3);
       } else if (type === 'sit' || type === 'stand') {
@@ -326,13 +372,7 @@ export function compileScript(spec) {
         a.sits.push([t + settle, type === 'sit' ? 1 : 0, typeof arg === 'string' ? arg : arg?.on ?? null]); dur = Math.max(dur, SIT[a.spec.kind === 'person' ? 'person' : 'other'][type] + settle);
       }
       else if (type === 'give' && A[arg?.prop] && A[arg?.to]) {
-        // Uzat (0,5 sn) → eşya karşıdakinin eline geçer.
-        // İkisi de birbirine sokulur (bkz. approach), alan eşyaya bakıp uzanır: eşya ellerin buluştuğu yerde el değiştirir.
-        a.acts.push({ t0: t, t1: t + 1.0, type: 'give', with: arg.to }); A[arg.to].acts.push({ t0: t, t1: t + 1.1, type: 'take', with: n });
-        if (!a.isProp) { a.faces.push({ t, ...faceEvent(arg.to) }); A[arg.to].faces.push({ t, ...faceEvent(n) }); looks.push({ who: n, t, step: si, to: arg.to }, { who: arg.to, t, step: si, to: n }); }
-        A[arg.prop].attach.push({ t: t + 0.5, to: arg.to }); a.holds.push([t + 0.5, null]); A[arg.to].holds.push([t + 0.5, arg.prop]);
-        sfx.push({ t: t + 0.5, type: 'pop' });
-        dur = Math.max(dur, 1.1);
+        handOver(n, arg.to, arg.prop);
       }
       else if (type === 'sound' || CRIES[type]) {
         // Hayvan sesi: `sound` türün kendi sesini seçer (köpek havlar, inek möler…); adıyla da istenebilir: "bark", ["sound", "moo"].
@@ -352,17 +392,20 @@ export function compileScript(spec) {
       } else if (type === 'eat') {
         // Yemek: elindekini (varsa) ağzına götürür, çiğner. Eli boşsa iki ayaklılar ellerini ağzına götürür, dört ayaklılar yerden yer.
         const o = typeof arg === 'object' && arg ? arg : {}, len = o.for ?? DUR.eat, held = a.holds.at(-1)?.[1] ?? null;
-        if (o.finish && !held) fail(si, `${n} holds nothing to finish; drop "finish" or add a hold first`);
-        a.acts.push({ t0: t, t1: t + len, type: 'eat', arg: { held: !!held } });
-        let bites = 0;
-        for (let k = 0; t + 0.35 + k / CHEW < t + len - 0.3; k++) { sfx.push({ t: t + 0.35 + k / CHEW, type: 'munch' }); bites++; }
-        // Isırıklar: elde yiyecek varsa her çiğneme sesinde biraz eksilir (finish: tamamı; yoksa üçte biri kadar). Zamanın kapalı fonksiyonu.
-        if (held && FOOD_KINDS.includes(A[held].spec.kind)) { const from = A[held].eaten, to = o.finish ? 1 : Math.min(0.84, from + 0.34); A[held].bites.push({ t0: t + 0.35, n: Math.max(1, bites), each: 1 / CHEW, from, to }); A[held].eaten = to; }
-        if (o.finish) { A[held].vis.push([t + len - 0.2, 0]); a.holds.push([t + len - 0.2, null]); sfx.push({ t: t + len - 0.2, type: 'pop' }); }
+        const S = a.spec, person = S.kind === 'person', S0 = !held && QUAD_KINDS.includes(S.kind) ? names.filter((m) => FOOD_KINDS.includes(A[m].spec.kind) && lies(m) && near(a, m) < a.shape.nose + 1.2).sort((p, q) => near(a, p) - near(a, q))[0] : null, food = held ?? S0 ?? null; // dört ayaklı, önündeki yiyeceği yerden yer
+        if (o.finish && !food) fail(si, `${n} holds nothing to finish; drop "finish" or add a hold first${a.shape ? ' (an animal also eats food that lies within reach)' : ''}`);
+        const cyc = person && held ? Math.max(1, Math.round((len - 0.25) / 1.35)) : 0, drink = !!food && A[food].spec.kind === 'cup', E = { t0: t, t1: t + len, type: 'eat', arg: { held: !!held, ...(cyc && { cycles: cyc, drink }) } }; E.what = food; if (!food) E.miss = names.filter((m) => FOOD_KINDS.includes(A[m].spec.kind) && lies(m)).sort((p, q) => near(a, p) - near(a, q))[0] ?? null; a.acts.push(E); // insan: her turda kaldırır, ısırır ya da yudumlar, indirir
+        if (S0) { const fs = A[S0].spec.scale ?? 1, [r, h] = FOOD_LIE[A[S0].spec.kind]; Object.assign(E, { at: [...A[S0].pos], food: S0, r: r * fs, y: h * fs, tc: t + Math.min(0.55 + 0.6 * Math.max(0, near(a, S0) - a.shape.nose - 0.35), len * 0.45), arg: { held: false, lick: A[S0].spec.kind === 'bowl' && ['water', 'milk'].includes(A[S0].spec.fill) } }); a.faces.push({ t, ...faceEvent(E.at), body: 1 }); looks.push({ who: n, t, step: si, to: E.at }); }
+        const t0 = S0 ? E.tc - 0.02 : t + 0.35; let bites = 0;
+        if (cyc) { const each = len / cyc; for (let k = 0; k < cyc; k++) for (let q = 0; q < (drink ? 1 : 4); q++) if (q / CHEW < each * 0.55) sfx.push({ t: t + (k + BITE_AT) * each + q / CHEW, type: 'munch', ...(drink && { gain: 0.3 }) }); }
+        else for (let k = 0; t0 + k / CHEW < t + len - 0.3; k++) { sfx.push({ t: t0 + k / CHEW, type: 'munch' }); bites++; }
+        // Isırıklar: her çiğneme sesinde (insanda her turun tepesinde) biraz eksilir (finish: tamamı; yoksa üçte biri kadar, yerdekinin yarısından çoğu). Zamanın kapalı fonksiyonu.
+        if (food && FOOD_KINDS.includes(A[food].spec.kind)) { const from = A[food].eaten, to = o.finish ? 1 : Math.min(0.84, from + (held ? 0.34 : 0.6)); A[food].bites.push(cyc ? { t0: t + (BITE_AT * len) / cyc, n: cyc, each: len / cyc, from, to } : { t0, n: Math.max(1, bites), each: 1 / CHEW, from, to }); A[food].eaten = to; }
+        if (o.finish && (held || A[food].spec.kind !== 'bowl')) { A[food].vis.push([t + len - 0.2, 0]); if (held) a.holds.push([t + len - 0.2, null]); sfx.push({ t: t + len - 0.2, type: 'pop' }); }
         dur = Math.max(dur, len);
       }
       else {
-        const len = (typeof arg === 'object' && arg?.for) || (type === 'hug' ? Math.max(DUR.hug, step.for ?? 0) : DUR[type]) || 1; // sarılma adım boyunca sürer
+        const len = (typeof arg === 'object' && arg?.for) || (type === 'hug' || type === 'sleep' ? Math.max(DUR[type], step.for ?? 0) : DUR[type]) || 1; // sarılma ve uyku adım boyunca sürer
         if (type === 'point' && arg != null) { a.faces.push({ t, ...faceEvent(arg) }); looks.push({ who: n, t, step: si, to: lookTarget(arg) }); }
         if (type === 'hug') { for (const [k, o] of [[n, arg], [arg, n]]) A[k].faces.push({ t, ...faceEvent(o), ...(A[k].spec.kind === 'person' && { body: 1 }) }); looks.push({ who: n, t, step: si, to: arg }, { who: arg, t, step: si, to: n }); A[arg].acts.push({ t0: t, t1: t + len, type: 'hug', with: n }); sfx.push({ t: t + 0.3, type: 'sparkle' }); }
         let arg2 = arg;
@@ -374,7 +417,7 @@ export function compileScript(spec) {
         a.acts.push({ t0: t, t1: t + len, type, arg: arg2, ...(type === 'fall' && arg2 !== arg && { auto: true }) });
         if (type === 'jump') sfx.push({ t: t + len * 0.2, type: 'boing' }, { t: t + len * 0.84, type: 'thud' });
         if (type === 'hop') sfx.push({ t: t + 0.05, type: 'boing', hi: 1 });
-        if (type === 'emote' || type === 'surprise') sfx.push({ t: t + 0.04, type: 'pop' });
+        if (type === 'emote' || (type === 'surprise' && a.spec.kind !== 'person')) sfx.push({ t: t + 0.04, type: 'pop' });
         if (type === 'spin') sfx.push({ t, type: 'whoosh', len });
         if (type === 'cheer') sfx.push({ t: t + 0.1, type: 'sparkle' });
         if (type === 'clap') for (let k = 0; k < 3; k++) sfx.push({ t: t + (len * (k + 0.5)) / 3, type: 'clap' }); // her temas anında
@@ -393,12 +436,18 @@ export function compileScript(spec) {
   shots[0].t = start;
   const end = t + (spec.tail ?? 1.2), duration = end - start;
   shots.forEach((s, i) => { s.t1 = shots[i + 1]?.t ?? end; });
+  for (const s of subtitles) { const cut = shots.find((q) => q.t > s.end && q.t < s.t1); if (cut) s.t1 = cut.t; } // biten repliğin altyazısı sonraki çekime taşmaz
   steps.forEach((s, i) => { s.t1 = steps[i + 1]?.t ?? end; });
   if (spec.gaze !== false) { planGaze(A, names, talks, looks, steps); planEnds(A, names, talks); }
   // Sarılma adımın sonuna kadar sürer; ayrılma, ikisi de boşsa sonraki adımın ilk 0,6 saniyesinde olur.
   for (const n of names) for (const x of A[n].acts) if (x.type === 'hug' && x.arg && !x.with) {
     const o = x.arg, free = Math.min(end, ...[n, o].flatMap((k) => [...A[k].moves.map((m) => m.t0 - 0.35), ...A[k].acts.filter((y) => y.t0 > x.t0 + 0.05).map((y) => y.t0), ...A[k].sits.map(([s]) => s), ...A[k].vis.map(([s]) => s), ...A[k].attach.map((e) => e.t)].filter((s) => s > x.t0 + 0.05))), to = Math.min(x.t1 + 0.6, free);
     const y = A[o].acts.find((v) => v.type === 'hug' && v.with === n && Math.abs(v.t0 - x.t0) < 1e-6); if (to > x.t1) { if (y) y.t1 = to; x.t1 = to; }
+  }
+  // İnsan, kendi sıradaki işine kadar uyur (stand: uyanıp kalkar).
+  for (const n of names) if (A[n].spec.kind === 'person') for (const x of A[n].acts) if (x.type === 'sleep') {
+    const a = A[n], up = a.sits.find(([s, v]) => !v && s >= x.t1 - 0.05)?.[0], next = Math.min(end, up != null ? up + 1.3 : Infinity, ...[...a.moves.map((m) => m.t0), ...a.acts.filter((y) => y !== x).map((y) => y.t0), ...a.sits.filter(([, v]) => v).map(([s]) => s), ...a.holds.map(([s]) => s), ...talks.filter((q) => (q.who ?? q.n) === n).map((q) => q.t0 ?? q.t), ...a.vis.map(([s]) => s)].filter((s) => s > x.t0 + 0.3));
+    if (next > x.t1) x.t1 = next;
   }
   // Ruh halinin değişebileceği anlar: geçiş yumuşatması bunlara bakar (kareler arasında durum tutulmaz).
   for (const n of names) {
@@ -407,11 +456,11 @@ export function compileScript(spec) {
     a.cuts = [...new Set(ts)].sort((p, q) => p - q);
   }
   planActing(A, names, talks, start, end);
-  const C = { actors: A, names, shots, titles, subtitles, sfx, marks, steps, shakes, narration, cards, cries, talks, start, end, duration, warnings: [], label: spec.sceneLabel ?? '' };
+  const C = { actors: A, names, shots, titles, subtitles, sfx, marks, steps, shakes, narration, cards, cries, talks, start, end, duration, warnings: early.map((w) => `Screenplay${spec.sceneLabel ?? ''}, ${w}`), label: spec.sceneLabel ?? '' };
   C.obstacles = (typeof spec.set === 'object' && Array.isArray(spec.set?.props) ? spec.set.props : []).filter((p) => SET_PROP_GIRTH[p.type] && Array.isArray(p.at)).map((p) => ({ x: p.at[0], z: p.at[1], r: SET_PROP_GIRTH[p.type] * (p.scale ?? 1), name: `the ${p.type}` }));
   planStage(C);
   // Adım sesleri ayağın yere değdiği anlara oturur (iki ayaklıda her adım, dört ayaklıda her ayak çifti).
-  for (const n of names) for (const m of A[n].moves) for (let k = 0; k < m.steps; k++) {
+  for (const n of names) if (!seated(A[n].spec)) for (const m of A[n].moves) for (let k = 0; k < m.steps; k++) {
     const e = m.legacy || A[n].leg.quad ? (k + 0.5) / m.steps : (k + 1 - m.duty) / m.steps;
     sfx.push({ t: m.t0 + (m.legacy ? m.hold + e * (1 - m.hold) : travelInv(e, m.ramp, m.hold)) * (m.t1 - m.t0), type: 'step' });
   }
@@ -583,7 +632,7 @@ function planSeats(C) {
     for (const ev of a.sits) if (ev[1]) {
       const [t0, , on] = ev, own = a.bound?.get(ev);
       if (on === 'ground') continue;
-      if (own) { a.seats.push({ t0, yaw: own.yaw, kind: own.kind, who: n, h: own.h, w: Q.w, x: own.x, z: own.z, feet: own.feet }); continue; } // mekânın kendi oturağı
+      if (own) { a.seats.push({ t0, yaw: own.yaw, kind: own.kind, who: n, h: own.h, w: Q.w, x: own.x, z: own.z, feet: own.feet, table: own.table }); continue; } // mekânın kendi oturağı
       const t1 = Math.min(next(t0), walk(t0)), L = locate(a, t0 + 0.01); let sx = 0, sz = 0;
       for (let k = 0; k < 9; k++) { const y = facing(C, a, n, L, lerp(Math.min(t0 + 0.5, t1), t1 - 0.01, k / 8), null).yaw; sx += Math.sin(y); sz += Math.cos(y); }
       const yaw = Math.atan2(sx, sz), prop = on && C.actors[on]?.isProp ? C.actors[on] : null, kind = prop ? null : on ?? C.looseSeat ?? (indoor ? (Q.old ? 'chair' : 'stool') : 'log');
@@ -592,27 +641,46 @@ function planSeats(C) {
       a.seats.push(E);
       if (kind && !C.seats.some((s) => s.kind === kind && Math.hypot(s.x - E.x, s.z - E.z) < 0.2)) C.seats.push(E);
     }
-    for (const x of a.acts) if (x.type === 'sleep') { const b = a.naps.at(-1); if (b && x.t0 - b.t1 < 0.7) b.t1 = x.t1; else a.naps.push({ t0: x.t0, t1: x.t1, in: x.t0 > C.start + 0.05, out: true }); }
+    for (const x of a.acts) if (x.type === 'sleep') { const b = a.naps.at(-1); if (b && x.t0 - b.t1 < 0.7) b.t1 = x.t1; else a.naps.push({ t0: x.t0 + (x.edge ? 0.7 : 0), t1: x.t1, in: x.t0 > C.start + 0.05, out: true, edge: x.edge }); }
+    for (const b of a.naps) if (b.edge && b.t1 < C.end - 0.05) b.t1 -= 0.95; // yatağın kenarına oturur, oradan yatar; kalkarken de öyle
     for (const b of a.naps) if (b.t1 >= C.end - 0.05) b.out = false; // sahne uykuda biterse kalkmaz
     for (const b of a.naps) b.yaw = facing(C, a, n, locate(a, b.t0), b.t0, null).yaw; // uyurken dönmez
+    bindBeds(C, a, (t) => { const s = resting(a, t), L = locate(a, t); return s.seat && s.sit > 0.5 ? s.seat : L; }); // yakında yatak varsa oraya yatar
+    for (const x of a.acts) if (x.at && x.type !== 'eat') { // oturan: `put` önündeki masaya bırakır; kolunun yetmediği yer söylenir
+      const R = resting(a, x.tc), s = R.seat, H = Q.H; if (!s || R.sit < 0.5) continue;
+      if (x.auto && x.type === 'put') { x.at[0] = s.x + Math.sin(s.yaw) * 0.40 * H + Math.cos(s.yaw) * -0.10 * H; x.at[1] = s.z + Math.cos(s.yaw) * 0.40 * H - Math.sin(s.yaw) * -0.10 * H; }
+      else { const d = Math.hypot(x.at[0] - s.x, x.at[1] - s.z), w = `Screenplay${C.label}: ${n} is sitting at ${x.t0.toFixed(1)} s and cannot reach "${x.prop}", ${(d - 0.62 * H).toFixed(1)} units too far. Let them stand first, or move the prop nearer`; if (d > 0.62 * H && !C.warnings.includes(w)) C.warnings.push(w); }
+    }
   }
+}
+/** Oturanın önündeki masa: { y: yükseklik, z: kenarının oturma noktasından uzaklığı } ya da null. Oturağa bir kez yazılır (mekân değişmez). */
+function deskOf(C, s, H) {
+  if (s.desk !== undefined || !C.restAt || !s.table) return s.desk ?? null;
+  for (let d = 0.10; d < 0.46; d += 0.01) { const y = C.restAt(s.x + Math.sin(s.yaw) * d * H, s.z + Math.cos(s.yaw) * d * H); if (y > 0.22 * H && y < 0.66 * H) return (s.desk = { y, z: d * H }); }
+  return (s.desk = null);
 }
 /** Oturma (0–1), oturduğu yer ve yatma (0–1). Saf. */
 function resting(a, t) {
-  let sit = 0, seat = null, lie = 0, yaw = 0;
+  let sit = 0, seat = null, lie = 0, yaw = 0, bed = null, edge = false;
   for (const [st, v] of a.sits) if (t >= st) sit = lerp(sit, v, io((t - st) / (a.seats?.length ? 0.7 : 0.45)));
   if (a.seats?.length) for (const s of a.seats) if (t >= s.t0) seat = s;
   if (seat && a.sits.some(([st, v, on]) => v && on === 'ground' && st > seat.t0 && t >= st)) seat = null;
-  for (const b of a.naps ?? []) if (t > b.t0 && t < b.t1) { yaw = b.yaw ?? 0; const r = Math.min(1.1, (b.t1 - b.t0) * 0.35); lie = Math.min(b.in ? io((t - b.t0) / r) : 1, b.out ? io((b.t1 - t) / r) : 1); }
-  return { sit, seat, lie, yaw };
+  for (const b of a.naps ?? []) if (t > b.t0 && t < b.t1) { yaw = b.yaw ?? 0; bed = b.bed ?? null; edge = !!b.edge; const r = Math.min(1.1, (b.t1 - b.t0) * 0.35); lie = Math.min(b.in ? io((t - b.t0) / r) : 1, b.out ? io((b.t1 - t) / r) : 1); }
+  edge &&= !!seat && sit > 0; if (bed && !edge) sit *= 1 - lie;
+  return { sit, seat, lie, yaw, bed, edge, flat: edge ? lie : lie * (1 - sit) }; // edge: yatağın kenarında oturuyorken yatar (kalça yüksekliği korunur, ayağa kalkmaz)
 }
 /** Oyuncunun gövdesinin yeri ve başının ayaktakine göre ne kadar alçaldığı (oturan ve yatan insan). Diğerlerinde locate ile aynıdır. */
 function spot(C, n, t, head = 1) {
   const a = C.actors[n], L = locate(a, t), Q = a.seatDims;
+  if (a.spec.kind === 'person' && !a.sits.length) for (const x of a.acts) if (x.at && t > x.t0 && t < x.t1 && C.heights) { // yere çömelen: başı alçalır ve öne gider, kadraj izler
+    const H = tall(C, n), r = ((C.restAt?.(...x.at) ?? 0) + (C.grips?.[x.prop] ?? 0.1)) / H; if (r > 0.42) break;
+    const e = smoothstep(x.t0, lerp(x.t0, x.tc, 0.92), t) * (1 - smoothstep(x.tc + 0.04, lerp(x.tc, x.t1, 0.85), t)), d = Math.hypot(x.at[0] - L.x, x.at[1] - L.z) || 1, go = clamp(d - 0.10 * H, -0.3, 1.6) / d * e * head;
+    return { ...L, x: L.x + (x.at[0] - L.x) * go, z: L.z + (x.at[1] - L.z) * go, low: (r < 0.21 ? 0.36 : 0.16) * H * e };
+  }
   if (!Q || (!a.sits.length && !a.naps?.length)) return L;
-  const { sit, seat, lie, yaw: y } = resting(a, t), flat = lie * (1 - sit); if (sit <= 0 && lie <= 0) return L;
+  const { sit, seat, lie, yaw: y, bed, flat } = resting(a, t); if (sit <= 0 && lie <= 0) return L;
   let x = L.x, z = L.z, low = seat ? Q.low + Q.h - seat.h : Q.floor; if (seat) { x = lerp(x, seat.x, sit); z = lerp(z, seat.z, sit); }
-  low = lerp(low * sit, Q.lie, flat); if (flat > 0) { x -= Math.cos(y) * Q.len * 0.8 * flat * head; z += Math.sin(y) * Q.len * 0.8 * flat * head; }
+  low = lerp(low * sit, Q.lie - (bed ? bed.h : 0), flat); if (bed) { x = lerp(x, bed.x, flat); z = lerp(z, bed.z, flat); } if (flat > 0) { x -= Math.cos(y) * Q.len * 0.8 * flat * head; z += Math.sin(y) * Q.len * 0.8 * flat * head; }
   return { ...L, x, z, low };
 }
 
@@ -1013,7 +1081,7 @@ function poseBase(C, n, t, bpm, cam, lite) {
   const mv = L.move;
   if (mv && !mv.legacy) {
     const G = GAITS[mv.gait] ?? GAITS.walk, len = mv.t1 - mv.t0, tau = t - mv.t0, Tr = Math.max(0.05, mv.ramp * len), Th = mv.hold * len, Tw = mv.wind * len;
-    Object.assign(p.walk, { gait: mv.gait, F: mv.F, duty: mv.duty, dir: pathHeading(mv.path, L.along), quadGait: mv.quadGait, ...(quadMe && { plan: { from: L.from, turns: mv.turns } }) });
+    Object.assign(p.walk, { gait: mv.gait, F: mv.F, duty: mv.duty, dir: pathHeading(mv.path, L.along), quadGait: mv.quadGait, ...(a.spec.kind === 'person' && !mv.path.straight && { curve: wrap(pathHeading(mv.path, L.along + 0.02) - pathHeading(mv.path, L.along - 0.02)) / (0.04 * Math.max(0.1, mv.path.len)) * (a.spec.scale ?? 1) }), /* insan: yolun eğriliği, basan ayak dönüşte de yerinde kalır */ ...(quadMe && { plan: { from: L.from, turns: mv.turns } }) });
     wl = G.lean * L.amount + (mv.run ? 0.15 : 0.07) * bump(clamp((tau - Th) / Tr)) - (mv.run ? 0.17 : 0.08) * bump(clamp((mv.t1 - t) / Tr));
     if (Tw > 0 && tau > Th - Tw && tau < Th + 0.1) { const k = bump((tau - Th + Tw) / (Tw + 0.1)); wl -= 0.2 * k; p.squash *= 1 - 0.08 * k; if (biped) p.swingL = p.swingR = 0.55 * k; } // koşu hazırlığı: çök, geri çekil
     p.walk.bank = clamp(-0.05 * turn, -0.13, 0.13) * L.amount;
@@ -1039,18 +1107,19 @@ function poseBase(C, n, t, bpm, cam, lite) {
     if (m === 'scared') p.x += 0.006 * Math.sin(t * 47) * k; // ince titreme
     if (m === 'sleepy') p.headPitch += 0.07 * k * Math.max(0, Math.sin(t * 0.9 + a.seed)) ** 3; // başı düşer, toparlar
   }
-  const rest = resting(a, t), chair = rest.seat, flat = a.spec.kind === 'person' ? rest.lie * (1 - rest.sit) : 0; let sit = rest.sit;
+  const rest = resting(a, t), chair = rest.seat, flat = a.spec.kind === 'person' ? rest.flat : 0; let sit = rest.sit;
   if (chair && sit > 0) { // gövde oturağın yönünde kalır, artan dönüşü baş alır
-    const d = wrap(p.rotY - chair.yaw), y = chair.yaw + clamp(d, -0.22, 0.22), r = p.rotY + wrap(y - p.rotY) * sit;
-    p.headYaw = clamp(p.headYaw + wrap(p.rotY - r), -1.05, 1.05); p.rotY = r; p.x += (chair.x - L.x) * sit; p.z += (chair.z - L.z) * sit; p.seat = chair.h;
+    const d = wrap(p.rotY - chair.yaw), y = chair.yaw + (a.spec.kind === 'person' ? 0.22 * Math.tanh(d / 0.7) : clamp(d, -0.22, 0.22)), r = p.rotY + wrap(y - p.rotY) * sit;
+    p.headYaw = clamp(p.headYaw + wrap(p.rotY - r), -1.05, 1.05); p.rotY = r; p.x += (chair.x - L.x) * sit; p.z += (chair.z - L.z) * sit; p.seat = chair.h; if (a.spec.kind === 'person') p.desk = deskOf(C, chair, a.seatDims.H);
   }
-  if (flat > 0) { p.lie = flat; sit = Math.max(sit, flat); p.rotY += wrap(rest.yaw - p.rotY) * flat; }
+  if (flat > 0) { if (rest.bed) { const b = rest.bed; p.x = lerp(p.x, b.x, flat); p.z = lerp(p.z, b.z, flat); if (!b.side) p.narrow = 1; p.y += b.h * flat + (rest.edge ? 0.10 : 0.25) * Math.sin(flat * Math.PI); if (rest.edge) { p.seat = Math.max(0, chair.h - b.h * flat); p.bedded = flat; } } p.lie = flat; sit = Math.max(sit, flat); p.rotY += wrap(rest.yaw - p.rotY) * flat; }
   if (sit > 0) { p.sit = sit; p.y -= (quadMe || (model && !modelSits(a.spec)) ? 0 : a.spec.kind === 'blob' ? 0.16 : 0.3) * sit; p.walk.amount *= 1 - sit; if (p.weight) p.weight *= 1 - sit; }
   let holding = null, holdT = 0, holdMode = null, held = null;
   for (const [ht, h, hm] of a.holds) if (t >= ht) { if (holding && !h) held = { n: holding, mode: holdMode }; holding = h; holdT = ht; holdMode = hm; }
   const holdKind = holding ? C.actors[holding].spec.kind : null;
-  if (!holding && held && a.spec.kind === 'person' && (t - holdT < HOLD_T || a.acts.some((x) => (x.type === 'give' || x.type === 'throw') && holdT >= x.t0 && holdT < x.t1 && t < x.t1))) p.hold = { kind: C.actors[held.n].spec.kind, mode: held.mode, scale: C.actors[held.n].spec.scale ?? 1, k: 1 - io(clamp((t - holdT) / HOLD_T)) }; // eller, kollar inene kadar açılır
-  if (holding && a.spec.kind === 'person') p.hold = { kind: holdKind, mode: holdMode, scale: C.actors[holding].spec.scale ?? 1, k: io(clamp((t - holdT) / HOLD_T)) }; // k: tutuşun yerleşmesi (0–1); insan: elleri eşyaya göre açar
+  if (!holding && held && a.spec.kind === 'person' && (t - holdT < HOLD_T || a.acts.some((x) => (x.type === 'give' || x.type === 'put' || x.type === 'throw') && holdT >= x.t0 && holdT < x.t1 && t < x.t1))) p.hold = { kind: C.actors[held.n].spec.kind, mode: held.mode, scale: C.actors[held.n].spec.scale ?? 1, k: 1 - io(clamp((t - holdT) / HOLD_T)) }; // eller, kollar inene kadar açılır
+  if (holding && a.spec.kind === 'person') p.hold = { kind: holdKind, mode: holdMode, scale: C.actors[holding].spec.scale ?? 1, k: a.acts.some((x) => (x.type === 'take' || x.type === 'pick') && x.tc === holdT) ? 1 : io(clamp((t - holdT) / HOLD_T)) }; // k: tutuşun yerleşmesi (0–1); insan: elleri eşyaya göre açar
+  if (a.spec.kind === 'person') for (const x of a.acts) if ((x.type === 'take' || x.type === 'pick') && t >= x.t0 && t < x.tc && !holding) { const q = C.actors[x.prop].spec; p.hold = { kind: q.kind, mode: null, soon: true, scale: q.scale ?? 1, k: smoothstep(x.t0 + 0.06, lerp(x.t0, x.tc, 0.92), t) }; } // el, eşyaya onu kavrayacak biçimde uzanır
   if (a.bites.length) { let e = 0; for (const b of a.bites) { if (t < b.t0) break; e = b.from + ((b.to - b.from) * Math.min(b.n, Math.floor((t - b.t0) / b.each) + 1)) / b.n; } p.eaten = e; }
 
   // Jestler ve dinleyen tepkileri (bkz. planActing). Kollar yalnız boştaysa oynar; baş ve kaşlar her zaman.
@@ -1062,7 +1131,7 @@ function poseBase(C, n, t, bpm, cam, lite) {
       switch (g.type) {
         case 'beat': p.headPitch += 0.07 * e; br.raise += 0.12 * e; if (arms) { if (sd > 0) { p.swingL -= 0.24 * e; p.armL += 0.1 * e; } else { p.swingR -= 0.24 * e; p.armR += 0.1 * e; } } break;
         case 'ask': p.headTilt += 0.15 * e * sd; br.raise += 0.7 * e; p.lean += 0.04 * e; if (arms) { p.swingR -= 0.62 * e; p.armR += 0.42 * e; p.swingL -= 0.26 * e; p.armL += 0.2 * e; } break;
-        case 'bang': p.y += 0.05 * bump(d / 0.32); p.squash *= 1 + 0.05 * e; br.raise += 0.5 * e; p.lean += 0.05 * e; p.face.pupil += 0.08 * e; if (arms) { p.armL += 0.85 * e; p.armR += 0.85 * e; p.swingL -= 0.3 * e; p.swingR -= 0.3 * e; } break;
+        case 'bang': p.y += 0.05 * bump(d / 0.32) * (1 - clamp(p.sit ?? 0)); p.squash *= 1 + 0.05 * e; br.raise += 0.5 * e; p.lean += 0.05 * e; p.face.pupil += 0.08 * e; if (arms) { p.armL += 0.85 * e; p.armR += 0.85 * e; p.swingL -= 0.3 * e; p.swingR -= 0.3 * e; } break;
         case 'no': p.headYaw += 0.19 * e * Math.sin(d * 14.5); br.raise -= 0.15 * e; break;
         case 'yes': p.headPitch += 0.17 * e * (0.5 - 0.5 * Math.cos(d * 16.3)); br.raise += 0.2 * e; break;
         case 'you': p.lean += 0.05 * e; if (arms) { p.swingR -= 1.28 * e; p.armR += 0.06 * e; } else p.headPitch += 0.05 * e; break;
@@ -1095,16 +1164,18 @@ function poseBase(C, n, t, bpm, cam, lite) {
   for (const act of a.acts) { const tau = t - act.t1; if (tau > 0 && tau < 0.5 && AFTER[act.type]) p.squash *= 1 + settle(tau, AFTER[act.type]); }
   for (const act of a.acts) {
     if (t < act.t0 || t >= act.t1) continue;
-    const u = (t - act.t0) / (act.t1 - act.t0), len = act.t1 - act.t0, rin = clamp(0.15 * len, 0.16, 0.5) / len, rout = (act.type === 'hug' ? clamp(0.25 * len, 0.2, 0.75) : clamp(0.15 * len, 0.2, 0.5)) / len, env = smoothstep(0, Math.min(rin, 0.45), u) * (1 - smoothstep(Math.max(1 - rout, 0.55), 1, u)); // kısa eylemde de kalkış ve iniş birkaç kare sürer
+    const u = (t - act.t0) / (act.t1 - act.t0), len = act.t1 - act.t0, rin = (act.type === 'hug' && a.spec.kind === 'person' ? clamp(0.26 * len, 0.3, 0.55) : clamp(0.15 * len, 0.16, 0.5)) / len, rout = (act.type === 'hug' ? clamp(0.25 * len, 0.2, 0.75) : clamp(0.15 * len, 0.2, 0.5)) / len, env = smoothstep(0, Math.min(rin, 0.45), u) * (1 - smoothstep(Math.max(1 - rout, 0.55), 1, u)); // kısa eylemde de kalkış ve iniş birkaç kare sürer
     const arg = act.arg, was = [p.armL, p.armR, p.swingL, p.swingR];
+    const up = 1 - clamp((p.sit ?? 0) * 1.2); // oturan kişi gülerken, sevinirken ve şaşırınca oturaktan havalanmaz
     p.act = { type: act.type, u, env, t0: act.t0 };
     if (arg?.held) p.act.held = true;
     const usual = act.type === 'wave' ? 'L' : 'R', oneArm = NEAR_ARM.has(act.type) && biped && !holding && cam?.shot; // eli doluyken kol değişmez
     if (oneArm) p.act.arm = nearArm(C, n, act, cam.shot, usual);
     const other = !!oneArm && p.act.arm !== usual && !a.spec.actor, arms0 = other ? [p.armL, p.armR, p.swingL, p.swingR] : null; // kendi oyuncun p.act.arm değerini kendisi okur; insan hem aynalanan kolları hem onu kullanır (person-body.js)
-    const near = act.type === 'hug' || act.type === 'give' || act.type === 'take' ? approach(C, n, act, p, t) : null;
-    if (near && act.type === 'hug' && a.spec.kind === 'person') p.act.hug = { d: near.d, h: C.heights?.[near.who] ?? 2 }; // insan: kollar karşıdakini sarar
-    if (near && act.type !== 'hug' && a.spec.kind === 'person') p.act.meet = { d: near.d, h: C.heights?.[near.who] ?? 2 }; // insan: iki çift el eşyada buluşur
+    const near = act.type === 'hug' || act.type === 'give' || act.type === 'take' || act.at ? approach(C, n, act, p, t) : null;
+    if (near && act.type === 'hug' && a.spec.kind === 'person') p.act.hug = hugOf(C, n, near, p, t, env); // insan: kollar karşıdakini sarar
+    const cuddled = near?.who && act.type === 'hug' && quadMe && C.actors[near.who].spec.kind === 'person'; // insanın sarıldığı hayvan dört ayak üstünde kalır
+    if (near && act.type !== 'hug' && a.spec.kind === 'person') reachTo(C, n, act, p, t); // insan: eller eşyada, eller buluşma noktasında
     if (p.weight) p.weight *= 1 - env;
     if (act.cry) { // hayvan sesi: her seste ağız açılır, baş ve gövde sese eşlik eder (anlar derleyicideki seslerle aynı)
       const { each, pulse, count, lead } = act.cry, tau = t - act.t0 - lead, i = clamp(Math.floor(tau / each), 0, count - 1), v = (tau - i * each) / pulse;
@@ -1121,6 +1192,14 @@ function poseBase(C, n, t, bpm, cam, lite) {
     }
     switch (act.type) {
       case 'eat': { // çiğneme: CHEW hızında, derleyicideki çiğneme sesleriyle aynı anlarda
+        if (arg?.cycles) { // insan: kaldır → ağzı aç → ısır (yudumla) → indirirken çiğne
+          const N = arg.cycles, q = clamp(u * N, 0, N - 1e-6), i = Math.floor(q), v = q - i, rest = 0.22, r0 = i ? rest : 0, r1 = i < N - 1 ? rest : 0, r = v < 0.5 ? lerp(r0, 1, smoothstep(0, 0.34, v)) : lerp(r1, 1, 1 - smoothstep(0.62, 1, v)), sip = arg.drink ? smoothstep(0.30, 0.44, v) * (1 - smoothstep(0.54, 0.70, v)) : 0;
+          p.act.eat = { r, tip: sip };
+          if (arg.drink) { p.headPitch += -0.13 * sip + 0.05 * r; p.face.mouth = Math.max(p.face.mouth, 0.10 * sip); p.face.vis = { w: -0.5, t: 0.2, g: 0 }; p.face.blink = Math.max(p.face.blink, 0.5 * sip); }
+          else { const bite = smoothstep(0.20, 0.36, v) * (1 - smoothstep(BITE_AT, 0.50, v)), ch = smoothstep(0.50, 0.56, v) * (1 - smoothstep(0.93, 1, v)); p.face.mouth = Math.max(p.face.mouth, 0.55 * bite, ch * 0.20 * (0.5 - 0.5 * Math.cos((v - BITE_AT) * (len / N) * CHEW * Math.PI * 2))); p.headPitch += 0.10 * r; }
+          p.swingL = p.swingR = -1.15 - 0.4 * r; p.armL = p.armR = 0.3 - 0.1 * r; break;
+        }
+        if (act.at) { const b = smoothstep(act.t0, act.tc, t) * (1 - smoothstep(act.t1 - 0.4, act.t1, t)); p.graze = b; p.grazeY = act.y; const c = (t - act.tc + 0.02) * CHEW * Math.PI * 2, o = (0.5 + 0.5 * Math.cos(c)) * b; p.face.mouth = Math.max(p.face.mouth, (arg.lick ? 0.34 : 0.45) * o); p.lick = arg.lick ? o : 0; p.headPitch += 0.04 * o; break; }
         const chew = (0.5 - 0.5 * Math.cos((t - act.t0 - 0.35) * CHEW * Math.PI * 2)) * env, quad = quadMe;
         p.face.mouth = Math.max(p.face.mouth, 0.42 * chew); p.headPitch += 0.05 * chew; p.squash *= 1 + 0.015 * chew;
         if (quad) { if (!arg?.held) p.graze = env; }
@@ -1143,13 +1222,13 @@ function poseBase(C, n, t, bpm, cam, lite) {
       case 'spin': p.rotY += Math.PI * 2 * io(u); p.y += 0.25 * bump(u); p.armL = p.armR = 0.12 + 1.3 * env; break;
       case 'cheer': {
         const hop = Math.abs(Math.sin(u * Math.PI * 3));
-        p.rotY *= 1 - env * 0.7 * (1 - F0.pair); p.y += 0.3 * hop * env; p.squash *= 1 + 0.08 * hop * env - 0.1 * Math.pow(1 - hop, 6) * env; p.armL = p.armR = 0.12 + env * (2.6 + 0.2 * Math.sin(u * 30)); p.tuck = hop * env * 0.5;
+        p.rotY *= 1 - env * 0.7 * (1 - F0.pair); p.y += 0.3 * hop * env * up; p.squash *= 1 + 0.08 * hop * env - 0.1 * Math.pow(1 - hop, 6) * env; p.armL = p.armR = 0.12 + env * (2.6 + 0.2 * Math.sin(u * 30)); p.tuck = hop * env * 0.5;
         break;
       }
       case 'surprise':
-        p.y += 0.28 * bump(Math.min(1, u * 3)); p.squash *= 1 + 0.16 * bump(Math.min(1, u * 2.2));
+        p.y += 0.28 * bump(Math.min(1, u * 3)) * up; p.squash *= 1 + 0.16 * bump(Math.min(1, u * 2.2));
         p.armL = p.armR = 0.12 + 1.1 * env; p.lean -= 0.1 * bump(Math.min(1, u * 2.2));
-        p.emote = { char: '!', k: spring({ frame: (t - act.t0) * 60, fps: 60, stiffness: 260, damping: 13 }) * (1 - smoothstep(0.8, 1, u)) };
+        if (a.spec.kind !== 'person') p.emote = { char: '!', k: spring({ frame: (t - act.t0) * 60, fps: 60, stiffness: 260, damping: 13 }) * (1 - smoothstep(0.8, 1, u)) };
         break;
       case 'emote':
         p.emote = { char: typeof arg === 'string' ? arg : arg?.char ?? '!', k: spring({ frame: (t - act.t0) * 60, fps: 60, stiffness: 260, damping: 13 }) * (1 - smoothstep(0.82, 1, u)) };
@@ -1166,19 +1245,25 @@ function poseBase(C, n, t, bpm, cam, lite) {
       }
       case 'catch': p.swingL = p.swingR = -1.15 * io(u * 2); p.armL = p.armR = 0.3; p.squash *= 1 - 0.07 * bump(clamp((u - 0.7) / 0.3)); p.lean -= 0.07 * bump(clamp((u - 0.68) / 0.32)); break;
       case 'point': p.swingR = -1.5 * env; p.armR = 0.12 + 0.15 * env; p.lean += 0.06 * env; break;
-      case 'hug': p.swingL = p.swingR = -1.3 * env; p.armL = p.armR = 0.12 + 0.2 * env; p.lean += 0.10 * env; p.headTilt += 0.18 * env; if (!quadMe && a.spec.kind !== 'person') p.headYaw = clamp(p.headYaw - 0.55 * env * clamp(wrap(p.rotY + p.headYaw), -1.6, 1.6), -1.2, 1.2); break; // yüzü seyirciye de dönük kalır: yanağını dayar
+      case 'hug': if (cuddled) { p.headPitch -= 0.12 * env; break; } p.swingL = p.swingR = -1.3 * env; p.armL = p.armR = 0.12 + 0.2 * env; p.lean += 0.10 * env; p.headTilt += 0.18 * env; if (!quadMe && a.spec.kind !== 'person') p.headYaw = clamp(p.headYaw - 0.55 * env * clamp(wrap(p.rotY + p.headYaw), -1.6, 1.6), -1.2, 1.2); break; // yüzü seyirciye de dönük kalır: yanağını dayar
       case 'take': { // alan eşyaya bakar ve uzanır; eşyayı alınca kollar tutma pozuna geçer
         const k = smoothstep(0.08, 0.42, u) * (1 - smoothstep(0.58, 0.98, u)), look = smoothstep(0.02, 0.2, u) * (1 - smoothstep(0.75, 1, u));
         if (!quadMe) for (const s of ['L', 'R']) { p[`swing${s}`] = lerp(p[`swing${s}`] ?? 0, -1.4, k); p[`arm${s}`] = lerp(p[`arm${s}`] ?? 0.12, 0.3, k); }
         p.lean += 0.10 * bump(clamp(u * 1.3)); p.headPitch += 0.2 * look; if (full) p.face.lookY = clamp(p.face.lookY + 0.5 * look, -1, 1);
         break;
       }
+      case 'pick': case 'put': { // çizgi karakter ve hayvan: eğilir, eşya ağza ya da ele kısa bir yayla gelir (insan: reachTo)
+        const tc = (act.tc - act.t0) / len, k = smoothstep(0, tc * 0.9, u) * (1 - smoothstep(tc + 0.08, 0.98, u));
+        if (a.spec.kind === 'person') { p.headPitch += 0.24 * k; if (full) p.face.lookY = clamp(p.face.lookY + 0.6 * k, -1, 1); }
+        else if (quadMe) p.graze = k; else { p.lean += 0.5 * k; p.headPitch += 0.2 * k; p.squash *= 1 - 0.12 * k; p.swingL = lerp(p.swingL, -0.85, k); p.swingR = lerp(p.swingR, -0.85, k); }
+        break;
+      }
       case 'sleep': if (a.spec.kind === 'person') { // yere kıvrılır; oturuyorsa başı göğsüne düşer
         const e = rest.lie, sl = e * rest.sit; p.act.env = e; p.face.blink = Math.max(p.face.blink, smoothstep(0.05, 0.4, e)); p.headPitch += 0.42 * sl + 0.10 * (e - sl) + 0.02 * Math.sin(t * 1.6) * e; p.headYaw *= 1 - 0.8 * e; p.headTilt += 0.16 * sl; p.lean += 0.10 * sl; p.breath = (p.breath ?? 0) * (1 - e) + 1.6 * e * Math.sin(t * 1.6);
-        p.emote = { char: 'z', k: smoothstep(0.8, 1, e) * (0.8 + 0.2 * Math.sin(t * 3)) }; break;
+        if (a.spec.kind !== 'person') p.emote = { char: 'z', k: smoothstep(0.8, 1, e) * (0.8 + 0.2 * Math.sin(t * 3)) }; break;
       }
         p.face.blink = Math.max(p.face.blink, env); p.headTilt += 0.22 * env; p.headPitch += 0.12 * env; p.squash *= 1 + 0.03 * Math.sin(t * 2) * env;
-        p.emote = { char: 'z', k: env * (0.8 + 0.2 * Math.sin(t * 3)) }; break;
+        if (a.spec.kind !== 'person') p.emote = { char: 'z', k: env * (0.8 + 0.2 * Math.sin(t * 3)) }; break;
       case 'give': p.swingL = p.swingR = -1.15 - 0.35 * bump(u); p.armL = p.armR = 0.3; p.lean += 0.12 * bump(u); break;
       case 'bow': p.lean += 0.32 * bump(u); p.headPitch += 0.5 * bump(u); p.armL = p.armR = 0.05; break;
       case 'clap': { // üç çırpış: eller önde buluşur (temas anları derleyicideki seslerle aynı)
@@ -1188,7 +1273,7 @@ function poseBase(C, n, t, bpm, cam, lite) {
       }
       case 'laugh': {
         const b = Math.abs(Math.sin(u * Math.PI * 7));
-        p.y += 0.07 * b * env; p.squash *= 1 + 0.07 * b * env; p.headPitch -= 0.24 * env; p.lean -= 0.07 * env; p.armL = p.armR = 0.12 + 0.3 * env;
+        p.y += 0.07 * b * env * up; p.squash *= 1 + 0.07 * b * env * (0.3 + 0.7 * up); p.headPitch -= 0.24 * env; p.lean -= 0.07 * env; p.armL = p.armR = 0.12 + 0.3 * env;
         p.face.blink = Math.max(p.face.blink, env); p.face.mouth = Math.max(p.face.mouth, 0.5 * b * env); p.face.vis = { w: 0.6, t: 0.7, g: 0.2 };
         break;
       }
@@ -1250,38 +1335,87 @@ function approach(C, n, act, p, t) {
   const { who, d, need, k, dx, dz, mine, sum } = S, a = C.actors[n];
   p.x += (dx / d) * need * k * mine; p.z += (dz / d) * need * k * mine;
   if (mine && !p.sit) { // iki küçük adım: basan ayak kaymaz, dönüşte geri geri gider
-    const Q = a.leg?.quad ? QUAD_GAITS.walk : { duty: 0.6 }, w = 4 * k * (1 - k) * clamp(0.45 + need, 0, 1); // kısa adımda ayak az kalkar
-    if (w > p.walk.amount) Object.assign(p.walk, { phase: Math.PI * 2 * k, amount: w, run: false, gait: 'walk', quadGait: 'walk', duty: Q.duty, F: (need * Q.duty) / 2 / (a.spec.scale ?? 1), dir: Math.atan2(dx, dz), bank: 0, ...(a.leg?.quad && { plan: { from: 0, turns: Math.PI * 2 } }) });
+    const Q = a.leg?.quad ? QUAD_GAITS.walk : { duty: 0.6 }, w = 4 * k * (1 - k) * clamp(0.36 + 0.9 * Math.abs(need), 0, 0.9); // kısa adımda ayak az kalkar
+    if (w > p.walk.amount) Object.assign(p.walk, { phase: Math.PI * 2 * k * strides(need), amount: w, soft: 1, run: false, gait: 'walk', quadGait: 'walk', duty: Q.duty, F: (Math.abs(need) * Q.duty) / 2 / strides(need) / (a.spec.scale ?? 1), dir: Math.atan2(dx * Math.sign(need), dz * Math.sign(need)), bank: 0, ...(a.leg?.quad && { plan: { from: 0, turns: Math.PI * 2 } }) });
   }
   return { who, d: d - need * k * sum };
 }
+const strides = (need) => (Math.abs(need) > 0.75 ? 2 : 1); // uzun sokulmada dört adım
+/** Elin rahat durduğu yer: uzaklık ve yerden yükseklik. */
+function comfort(C, n, t) {
+  const a = C.actors[n], s = a.spec.scale ?? 1, H = tall(C, n); if (a.spec.kind === 'person') { const low = spot(C, n, t).low ?? 0, sat = seated(a.spec) || resting(a, t).sit > 0.5; return { r: reachOf(C, n, t), y: 0.56 * H - low * 0.8, top: 0.76 * H - low, floor: sat ? 0.50 * H - low : 0.3 * H }; }
+  return a.shape ? { r: reachOf(C, n, t), y: 0.64 * (C.heights?.[n] ?? 1), top: 9, floor: 0, mouth: true } : { r: reachOf(C, n, t), y: 0.92 * s, top: 9, floor: 0 };
+}
+/** Eşyanın el değiştirdiği, alındığı ya da konduğu nokta (yerel, zemin dahil): veren ile alan aynı noktayı hesaplar. Saf. */
+function contactOf(C, n, act) {
+  const g = (x, z) => C.ground?.(x, z) ?? 0, tc = act.tc;
+  if (act.at) return { x: act.at[0], z: act.at[1], y: g(...act.at) + (C.restAt?.(...act.at) ?? 0) + (C.grips?.[act.prop] ?? 0.1), down: true };
+  const S = closing(C, n, act, tc), o = act.with, L = bodyAt(C.actors[n], tc), q = bodyAt(C.actors[o], tc), go = S?.need ? S.need * S.k / S.d : 0, dx = q.x - L.x, dz = q.z - L.z, m = S?.mine ?? 0, A = { x: L.x + dx * go * m, z: L.z + dz * go * m }, B = { x: q.x - dx * go * ((S?.sum ?? 0) - m), z: q.z - dz * go * ((S?.sum ?? 0) - m) };
+  const a = comfort(C, n, tc), b = comfort(C, o, tc), f = a.r / (a.r + b.r), y = b.mouth ? b.y : a.mouth ? a.y : clamp((a.y + b.y) / 2, Math.max(a.floor, b.floor), Math.max(a.floor, b.floor, Math.min(a.top, b.top)));
+  return { x: lerp(A.x, B.x, f), z: lerp(A.z, B.z, f), y: y + (g(A.x, A.z) + g(B.x, B.z)) / 2 };
+}
+/** İnsan eşyaya uzanır: noktanın gövde uzayındaki yeri (act.reach.p), payı (k); uzak nokta için eğilir, alçak nokta için çömelir. p'yi yazar. */
+function reachTo(C, n, act, p, t) {
+  const a = C.actors[n], s = a.spec.scale ?? 1, H = tall(C, n) / s, W = contactOf(C, n, act), dx = W.x - p.x, dz = W.z - p.z, c = Math.cos(p.rotY), q = Math.sin(p.rotY), sat = p.sit ?? 0;
+  const v = [(dx * c - dz * q) / s, (W.y - (C.ground?.(p.x, p.z) ?? 0) - p.y - 0.3 * sat) / s, (dx * q + dz * c) / s], tau = t - act.t0, tc = act.tc - act.t0, len = act.t1 - act.t0, before = act.type === 'give' || act.type === 'put';
+  const go = smoothstep(0, tc * 0.92, tau), back = 1 - smoothstep(tc + (before ? 0.12 : 0.04), before ? len : tc + (len - tc) * 0.85, tau), e = go * back; // e: gövdenin payı
+  const h = Math.hypot(v[0], v[2]), r = v[1] / H, low = 0.30 * H * sat, shY = 0.80 * H - (sat ? spot(C, n, t).low / s : 0), arm = 0.34 * H, dy = shY - v[1];
+  if (sat < 0.5 && r < 0.42) { const kn = r < 0.21 ? 1 : 0; p.kneel = kn * e; p.stoop = (kn ? 0.35 + 1.15 * smoothstep(0.21, 0.03, r) : smoothstep(0.44, 0.22, r)) * e; }
+  else { const far = h - Math.sqrt(Math.max(0.01 * H * H, arm * arm - dy * dy)); if (far > 0) p.lean += clamp(far / ((sat ? 0.27 : 0.42) * H), 0, sat ? 0.85 : 0.62) * e; if (dy > arm) p.stoop = clamp((dy - arm) / (0.2 * H), 0, 1) * e; } void low;
+  p.act.reach = { p: v, k: before || (tau < tc && p.hold && !p.hold.soon) ? go : 1 - smoothstep(tc + 0.03, tc + 0.5, tau), down: !!W.down, loose: before ? smoothstep(tc, tc + 0.16, tau) : 0 };
+  p.headPitch += 0.5 * smoothstep(0.5, 0.1, r) * e;
+}
 /** Sokulmanın ölçüleri: d: duruştaki uzaklık, need: kişi başına yürünecek yol, k: o andaki payı (0–1), sum: yürüyenlerin sayısı. Gidiş ve dönüş: sarılmada adım boyunca kalınır; elden ele verişte eller eşya geçerken buluşur. */
 function closing(C, n, act, t) {
-  const o = act.with ?? act.arg, b = C.actors[o], a = C.actors[n]; if (!b || b.isProp) return null;
-  const q = locate(b, t), L = locate(a, t), dx = q.x - L.x, dz = q.z - L.z, d = Math.hypot(dx, dz), hug = act.type === 'hug', want = hug ? hugWant(C, n, o) : reachOf(C, n) + reachOf(C, o);
-  const move = (r) => (r.spec.kind !== 'model' && r.spec.kind !== 'cutout' && !r.spec.actor && resting(r, t).sit < 0.01 ? 1 : 0), mine = move(a), sum = mine + move(b), need = clamp((d - want) / Math.max(1, sum), 0, hug ? 0.95 : 0.5);
+  const o = act.with ?? act.arg, b = C.actors[o], a = C.actors[n];
+  if (act.at) { // yerdeki ya da masadaki eşya: yalnız uzanan yürür; çok yakınsa yarım adım geri alır
+    const L = bodyAt(a, t), dx = act.at[0] - L.x, dz = act.at[1] - L.z, d = Math.hypot(dx, dz), sat = resting(a, t).sit > 0.01, sc = a.spec.scale ?? 1, want = act.type === 'eat' ? a.shape.nose * 0.96 + act.r : a.spec.kind === 'person' ? ((C.restAt?.(...act.at) ?? 0) < 0.12 * (C.heights?.[n] ?? 2) ? 0.21 : 0.27) * (C.heights?.[n] ?? 2) : a.shape ? a.shape.nose : 0.7 * sc, need = sat || d < 1e-3 || a.moves.some((m) => t > m.t0 && t < m.t1) ? 0 : clamp(d - want, -0.5, 1.6);
+    const len = act.t1 - act.t0, tc = act.tc - act.t0, tau = t - act.t0; if (Math.abs(need) < 0.015) return { who: null, d, need: 0, k: 0, sum: 0 };
+    return { who: null, d, need, dx, dz, mine: 1, sum: 1, k: smoothstep(0, tc * 0.92, tau) * (1 - smoothstep(tc + (len - tc) * 0.2, len, tau)) };
+  }
+  if (!b || b.isProp) return null;
+  const q = bodyAt(b, t), L = bodyAt(a, t), dx = q.x - L.x, dz = q.z - L.z, d = Math.hypot(dx, dz), hug = act.type === 'hug', want = hug ? hugWant(C, n, o, act) : reachOf(C, n, act.t0) + reachOf(C, o, act.t0);
+  const move = (r) => (r.spec.kind !== 'model' && r.spec.kind !== 'cutout' && !r.spec.actor && resting(r, t).sit < 0.01 ? 1 : 0), mine = move(a), sum = mine + move(b), need = clamp((d - want) / Math.max(1, sum), 0, hug ? 0.95 : 0.5 + 1.5 * (act.lag ?? 0));
   if (!sum || need < 0.015 || d < 1e-3) return { who: o, d, need: 0, k: 0, sum };
-  const len = act.t1 - act.t0, in1 = hug ? clamp(0.3 + 0.3 * need, 0.35, len * 0.3) : 0.46, out = hug ? Math.min(0.45 + 0.4 * need, len * 0.28) : 0.42, tau = t - act.t0;
+  const len = act.t1 - act.t0, in1 = hug ? (a.spec.kind === 'person' || b.spec.kind === 'person' ? clamp(0.55 + 0.35 * need, 0.35, len * 0.36) : clamp(0.3 + 0.3 * need, 0.35, len * 0.3)) : 0.46 + (act.lag ?? 0) * 0.95, out = hug ? Math.min(0.45 + 0.4 * need, len * 0.28) : 0.46 + (act.lag ?? 0) * 0.95, tau = t - act.t0;
   return { who: o, d, need, dx, dz, mine, sum, k: smoothstep(0, in1, tau) * (1 - smoothstep(len - out, len, tau)) };
 }
 /** Sarılırken iki gövde merkezi arasındaki uzaklık: insanlarda person-act.js → hugGap, ötekilerde gövdelerin yarı enleri. */
-function hugWant(C, a, b) {
-  const A = C.actors[a], B = C.actors[b], h = (n) => C.heights?.[n] ?? 2, one = (x, n) => (x.spec.kind === 'person' ? 0.078 * h(n) : x.shape ? x.shape.nose * 0.62 : (x.spec.kind === 'bird' ? 0.56 : 0.5) * (x.spec.scale ?? 1));
+function hugWant(C, a, b, act) {
+  const A = C.actors[a], B = C.actors[b], h = (n) => C.heights?.[n] ?? 2, person = (x) => x.spec.kind === 'person', sits = (x) => seated(x.spec) || x.sits.some(([s, v]) => v && s < act.t0) && resting(x, act.t0).sit > 0.5;
+  if (person(A) && person(B) && (sits(A) || sits(B))) return 0.30 * (sits(A) ? tall(C, a) : tall(C, b)); // oturanın dizleri aradadır: ayaktaki eğilerek uzanır
+  if (person(A) !== person(B)) { const [m, o] = person(A) ? [a, b] : [b, a], O = C.actors[o]; return O.shape ? O.shape.head * 0.62 + 0.10 * h(m) : 0.086 * h(m) + (O.spec.kind === 'bird' ? 0.76 : 0.86) * (O.spec.scale ?? 1); }
+  const one = (x, n) => (x.spec.kind === 'person' ? 0.078 * h(n) : x.shape ? x.shape.nose * 0.62 : (x.spec.kind === 'bird' ? 0.56 : 0.5) * (x.spec.scale ?? 1));
   return A.spec.kind === 'person' && B.spec.kind === 'person' ? hugGap(h(a), h(b)) : one(A, a) + one(B, b);
 }
+/** Gövdenin yeri: oturan kişide oturağın üstü. */
+function bodyAt(a, t) { const L = locate(a, t), R = a.seats?.length ? resting(a, t) : null; return R?.seat && R.sit > 0 ? { ...L, x: lerp(L.x, R.seat.x, R.sit), z: lerp(L.z, R.seat.z, R.sit) } : L; }
+/** Kişinin ayaktaki boyu (tekerlekli sandalyedekinin heights değeri oturan boyudur). */
+const tall = (C, n) => (C.heights?.[n] ?? 2) * (seated(C.actors[n].spec) ? 1.42 : 1);
+/** İnsanın sarılması için karşıdakinin ölçüleri (person-body.js → solve). Hayvanda insan başın yanına kayar ve kollarını boynuna dolar. */
+function hugOf(C, n, near, p, t, env) {
+  const a = C.actors[n], b = C.actors[near.who], h0 = tall(C, n), him = C.heights?.[near.who] ?? 2, R = resting(b, t), bs = b.spec.kind === 'person', sat = seated(b.spec) ? 1 : bs ? R.sit : 0, still = seated(a.spec) || (p.sit ?? 0) > 0.5, H = { d: near.d, h: him, sat };
+  if (bs) { if (sat > 0 && !seated(b.spec)) H.h = lerp(him, him - (b.seatDims ? b.seatDims.low + b.seatDims.h - (R.seat?.h ?? b.seatDims.h) : 0.28 * him), sat); H.kneel = !still && sat < 0.5 && kneelsTo(h0, him); if (!seated(b.spec) && sat < 0.5 && !still && kneelsTo(him, h0)) H.h = him * KNEEL; return H; }
+  if (!b.shape) { H.toon = 0.40 * (b.spec.scale ?? 1); H.kneel = !still && kneelsTo(h0, him); return H; }
+  const q = locate(b, t), S = b.shape, dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d, side = ux >= 0 ? 1 : -1, off = still ? 0 : (S.headR * 0.95 + 0.055 * h0) * env; // insan hayvanın seyirciden uzak yanındadır: ikisinin yüzü de görünür
+  p.x += uz * off * side; p.z -= ux * off * side; const nx = q.x - ux * S.head * 0.55 - p.x, nz = q.z - uz * S.head * 0.55 - p.z, c = Math.cos(p.rotY), s = Math.sin(p.rotY);
+  H.neck = [nx * c - nz * s, him * 0.60, nx * s + nz * c]; H.r = S.headR * 0.62; H.kneel = !still && him < h0 * 0.85; return H;
+}
 /** Uzatılan elin gövdeden uzaklığı (eşya alıp verirken). */
-const reachOf = (C, n) => { const a = C.actors[n], s = a.spec.scale ?? 1; return a.spec.kind === 'person' ? 0.24 * (C.heights?.[n] ?? 2) : a.shape ? a.shape.nose * 1.05 : 0.72 * s; };
+const reachOf = (C, n, t) => { const a = C.actors[n], s = a.spec.scale ?? 1; return a.spec.kind === 'person' ? (seated(a.spec) || a.sits.length && resting(a, t).sit > 0.5 ? 0.30 : 0.24) * tall(C, n) : a.shape ? a.shape.nose * 1.05 : 0.72 * s; };
 const AIRBORNE = new Set(['spin', 'jump', 'hop', 'dance', 'fall', 'sleep']); // bu eylemlerde ayaklar gövdeyle gider
 const HOLD_T = 0.32; // eşya alınca ya da bırakınca kolların yeni duruşa varma süresi (sn)
+/** Çizgi karakterin gündelik eşyayı tutarken kollarının açıklığı: küçük eşyada eller göğsün önünde birleşir. */
+const CUP_ARMS = { phone: -0.62, letter: -0.42, key: -0.66, flower: -0.66, bouquet: -0.60, bag: -0.66, lantern: -0.66, book: -0.36, plate: -0.36, bowl: -0.42, toy: -0.48, tray: -0.08 };
 /** Eşya tutan kolların duruşu: [armL, armR, swingL, swingR, armLock, armLockL, lean]. free: boş kolların o andaki değeri. */
 function holdArms(kind, mode, quad, free) {
   if (kind === 'balloon') return [1.75, free[1], free[2], free[3], 0, 1, 0]; // balon yanda, kol havada
   if (RAISED.has(kind)) return [0.22, free[1], -1.25, free[3], 0, 1, 0]; // şemsiye ve tabela tek elde, yukarıda
   if (!kind || quad) return free; // dört ayaklılar ağzında ya da sırtında taşır
-  return mode === 'carry' ? [-0.2, -0.2, -0.95, -0.95, 1, 0, -0.05] : [0.3, 0.3, -1.15, -1.15, 1, 0, 0]; // carry: kucakta, kollar eşyayı sarar
+  return mode === 'carry' ? [-0.2, -0.2, -0.95, -0.95, 1, 0, -0.05] : CUP_ARMS[kind] != null ? [CUP_ARMS[kind], CUP_ARMS[kind], -1.15, -1.15, 1, 0, 0] : [0.3, 0.3, -1.15, -1.15, 1, 0, 0]; // carry: kucakta, kollar eşyayı sarar
 }
 /** Ayakta dönerken ayakları tek tek basan türler (poz: p.walk.turn). */
-const plants = (spec) => spec.kind !== 'model' && spec.kind !== 'cutout' && spec.kind !== 'person' && !spec.actor;
+const plants = (spec) => spec.kind !== 'model' && spec.kind !== 'cutout' && !spec.actor;
 
 // ── İkincil hareket ──
 // Kulak, kuyruk, anten, şapka, atkı, saç ve tutulan eşya gövdeyi gecikmeyle izler, durunca bir iki kez sallanıp oturur.
@@ -1333,7 +1467,7 @@ export function poseOf(C, n, t, bpm, cam) {
     p.topper = 0.035 * Math.sin(t * 2.1 + a.seed) + (S ? clamp(-S.s[0] * 3.2 - S.yaw[0] * 1.2, -0.7, 0.7) : 0);
   }
   // Eşya: tutulduğu ele ya da bırakıldığı yere 0,35 sn'de süzülür.
-  let carried = null, was = null; // was: önceki olaydaki taşıyan (dünyada: eşyanın eski yeri kimin zeminine göre)
+  let carried = null, was = null, off = 0; // was: önceki olaydaki taşıyan (dünyada: eşyanın eski yeri kimin zeminine göre)
   // carried: önceki olayda eşyayı taşıyan dört ayaklı (varsa)
   for (const e of a.attach) {
     if (t < e.t) break;
@@ -1349,6 +1483,7 @@ export function poseOf(C, n, t, bpm, cam) {
       if (h.act?.type === 'eat' && !QUAD_KINDS.includes(hs.kind)) { const hh = C.heights?.[e.to] ?? 2.2 * sc, r0 = (blob ? 0.6 : 0.68) * sc; ty = lerp(h.y + (blob ? 0.42 : a.spec.kind === 'ball' ? 0.66 : 0.78) * sc, h.y + hh * (FOOD_BITE[a.spec.kind] ? 0.6 : 0.56) - (FOOD_BITE[a.spec.kind] ?? 0) * (a.spec.scale ?? 1), h.act.env); tx = lerp(h.x + Math.sin(h.rotY) * r0, h.x + Math.sin(h.rotY) * r0 * 0.94, h.act.env); tz = lerp(h.z + Math.cos(h.rotY) * r0, h.z + Math.cos(h.rotY) * r0 * 0.94, h.act.env); } // yerken eşya ağza yaklaşır
       // Taşıyanın adım zıplaması: eşya ellerle birlikte inip kalkar, kollardan kopmaz. Gövdenin ezilip uzaması da eşyayı taşır.
       const wk = h.walk ?? {}, bob = (wk.amount ?? 0) * (wk.F != null ? (wk.run ? 0.05 : 0.035) * Math.sin(2 * Math.PI * (wk.phase / Math.PI + (wk.duty ?? 0.5) - 0.37)) - 0.03 : Math.abs(Math.sin(wk.phase ?? 0)) * 0.07);
+      if (hands && !e.carry && CUP_ARMS[a.spec.kind] != null) { const r1 = (a.spec.kind === 'tray' ? 0.62 : 0.54) * sc * Math.sin(sw) / Math.sin(1.15); tx = h.x + Math.sin(h.rotY) * r1; tz = h.z + Math.cos(h.rotY) * r1; ty = h.y + (blob ? 0.74 : 1.16 - 0.45 * Math.cos(sw)) * sc - (C.grips?.[a.name] ?? 0.05) * Math.cos(HELD_TIP[a.spec.kind] ?? 0); } // eller birleşik: eşya kavrama yerinden elde
       if (hands && !e.carry) ty = h.y + (ty - h.y) * (h.squash ?? 1) + bob * sc;
       if (e.carry && !QUAD_KINDS.includes(hs.kind)) { // kucakta: gövdeye yakın, göbek hizasında; adımlarla birlikte sallanır
         const r2 = (blob ? 0.5 : 0.52) * sc;
@@ -1374,18 +1509,23 @@ export function poseOf(C, n, t, bpm, cam) {
       // Tutulan eşya gövdeyi gecikmeyle izler (ağır yay): hızlanınca geride kalır, durunca öne sallanıp oturur. Balon daha çok savrulur.
       if (h.sec && !by) { const g = a.spec.kind === 'balloon' ? 1.5 : e.carry ? 0.25 : 0.5; tx += h.sec.wx * g; tz += h.sec.wz * g; ty += clamp(h.sec.y[1] * g * 0.6, -0.12, 0.12); }
       if (!h.visible) p.visible = false;
-    } else { tx = e.at[0]; ty = 0; tz = e.at[1]; }
-    const k = e.flight ? clamp((t - e.t) / e.flight) : io((t - e.t) / 0.35);
-    p.x = lerp(p.x, tx, k); p.y = lerp(p.y, ty, k) + (e.arc ?? 0) * 4 * k * (1 - k); p.z = lerp(p.z, tz, k);
-    p.carry = by || carried ? { to: by, from: carried, at, end: { x: tx, y: ty, z: tz }, k, lift: (e.arc ?? 0) * 4 * k * (1 - k) } : null;
-    if (C.inWorld) p.rig = { from: was, to: e.to ?? null, at, end: { x: tx, y: ty, z: tz }, k, lift: (e.arc ?? 0) * 4 * k * (1 - k) };
-    carried = by; was = e.to ?? null;
+      if (HELD_TIP[a.spec.kind] && !by) p.tip = { a: HELD_TIP[a.spec.kind] * io((t - e.t) / 0.35), yaw: h.rotY };
+      if (a.spec.kind === 'book') p.open = io((t - e.t - 0.2) / 0.5) * (e.carry ? 0 : 1);
+    } else { if (p.open) p.open *= 1 - io((t - e.t) / 0.2); if (p.tip) p.tip.a *= 1 - io((t - e.t) / 0.3); tx = e.at[0]; ty = 0; tz = e.at[1]; }
+    const k = e.flight ? clamp((t - e.t) / e.flight) : e.fall ? 1 - (1 - clamp((t - e.t) / e.fall)) ** 2 : io((t - e.t) / (e.glide ?? 0.35)), ky = e.fall ? clamp((t - e.t) / e.fall) ** 2 : k; // düşen eşya hızlanır
+    if (e.to && e.turn) off += flip(a.spec.kind) ? 0 : Math.PI; if (!e.to) off = 0;
+    p.x = lerp(p.x, tx, k); p.y = lerp(p.y, ty, ky) + (e.arc ?? 0) * 4 * k * (1 - k); p.z = lerp(p.z, tz, k);
+    p.carry = by || carried ? { to: by && { ...by, off }, from: carried, at, end: { x: tx, y: ty, z: tz }, k, ky, kr: io((t - e.t) / 0.5), lift: (e.arc ?? 0) * 4 * k * (1 - k) } : null;
+    if (C.inWorld) p.rig = { from: was, to: e.to ?? null, at, end: { x: tx, y: ty, z: tz }, k, ky, lift: (e.arc ?? 0) * 4 * k * (1 - k) };
+    carried = by && { ...by, off }; was = e.to ?? null;
     if (e.flight && k < 1) p.walk = { phase: k * 9, amount: 0 };
     else if (e.to) p.walk = { phase: 0, amount: 0 };
   }
   return p;
 }
 
+/** Yüzü olan eşya (kitap, telefon, mektup) el değiştirince yeni sahibine döner; ötekiler (fincan, kemik) olduğu gibi kalır. */
+const flip = (kind) => ['book', 'phone', 'letter', 'toy', 'sign'].includes(kind);
 const RAISED = new Set(['umbrella', 'sign']); // tek elde yukarıda taşınan eşyalar
 
 // ── Kamera ──
@@ -1453,9 +1593,9 @@ function aimCamera(cam, shot, C, heights, t, aspect) {
 const STEADY = Array.from({ length: 17 }, (_, i) => [(i - 8) * 0.065, (1 + Math.cos(((i - 8) / 9) * Math.PI)) / 18]);
 function aimSteady(cam, shot, C, heights, t, aspect) {
   aimShot(cam, shot, C, heights, t, aspect);
-  if ((shot.frame !== 'all' && shot.frame !== 'group') || !shot.on.some((n) => { const a = C.actors[n]; return a && (a.moves.some((m) => t > m.t0 - 0.55 && t < m.t1 + 0.55) || a.sits.some(([s]) => Math.abs(t - s - 0.4) < 1.3) || a.naps?.some((b) => Math.min(Math.abs(t - b.t0), Math.abs(t - b.t1)) < 1.6)); })) return;
-  const x = new THREE.Vector3(), a = new THREE.Vector3(), d = new THREE.Vector3(); let focus = 0;
-  for (const [o, w] of STEADY) { if (o) aimShot(cam, shot, C, heights, Math.max(C.start, t + o), aspect); const f = cam.userData.focus; cam.getWorldDirection(d); x.addScaledVector(cam.position, w); a.addScaledVector(d, w); focus += f * w; }
+  if ((shot.frame !== 'all' && shot.frame !== 'group') || !shot.on.some((n) => { const a = C.actors[n]; return a && (a.moves.some((m) => t > m.t0 - (aspect < 1.05 ? 1.1 : 0.55) && t < m.t1 + (aspect < 1.05 ? 1.1 : 0.55)) || a.sits.some(([s]) => Math.abs(t - s - 0.4) < 1.3 * (aspect < 1.05 ? 1.5 : 1)) || a.naps?.some((b) => Math.min(Math.abs(t - b.t0), Math.abs(t - b.t1)) < 1.6)); })) return;
+  const x = new THREE.Vector3(), a = new THREE.Vector3(), d = new THREE.Vector3(), one = cam.fov; let focus = 0, fov = 0;
+  for (const [o, w] of STEADY) { if (o) aimShot(cam, shot, C, heights, Math.max(C.start, t + o * (aspect < 1.05 ? 2 : 1)), aspect); const f = cam.userData.focus; cam.getWorldDirection(d); x.addScaledVector(cam.position, w); a.addScaledVector(d, w); focus += f * w; fov += cam.fov * w; } if (Math.abs(fov - one) > 1e-6) { cam.fov = fov; cam.updateProjectionMatrix(); } // dar kadrajda kamera yakındır: daha uzun ortalama
   cam.position.copy(x); cam.lookAt(a.add(x)); cam.userData.focus = focus; cam.userData.eye = { x: x.x, y: x.y, z: x.z, shot };
 }
 /** Kameranın izlediği yer: oyuncunun yeri ±0,35 sn'lik bir pencerede ortalanır. Oyuncu birden koşar ya da durur, kamera yumuşakça yetişir. Saf. */
@@ -1466,10 +1606,17 @@ function followed(C, n, t, head) {
   let x = 0, z = 0, low = 0; for (const [d, w] of FOLLOW) { const p = d ? spot(C, n, Math.max(C.start, t + d), head) : q; x += p.x * w; z += p.z * w; low += (p.low ?? 0) * w; }
   return { ...q, x, z, ...(low && { low }) };
 }
+/** Yakın çekilen eşyanın zeminden yüksekliği: eldeyse tutanın elleri, değilse üstünde durduğu masa. */
+function propLift(C, n, t) {
+  const a = C.actors[n]; let to = null; for (const e of a.attach) if (e.t <= t + 1e-6) to = e.to; const h = to && C.actors[to];
+  if (h) { const q = spot(C, to, t), y = poseYaw(C, to, t), f = h.shape ? h.shape.nose : 0.13 * tall(C, to); return { x: q.x + Math.sin(y) * f, z: q.z + Math.cos(y) * f, up: Math.max(0, comfort(C, to, t).y - (C.heights?.[n] ?? 0.4) / 2), held: tall(C, to) }; }
+  const q = locate(a, t); return { x: q.x, z: q.z, up: C.restAt?.(q.x, q.z) ?? 0, held: 0 };
+}
 function aimShot(cam, shot, C, heights, t, aspect) {
   const u = clamp((t - shot.t) / Math.max(0.01, shot.t1 - shot.t)), tan = Math.tan(THREE.MathUtils.degToRad(shot.fov) / 2);
   const P = shot.on.filter((n) => C.actors[n]).map((n) => { const q = shot.frame === 'one' || shot.frame === 'over' ? followed(C, n, t, 1) : spot(C, n, t, 0.5); return { ...q, h: heights[n] - (q.low ?? 0), r: C.radii?.[n] ?? 0.5 }; });
   // Dünyada zemin düz değildir: her oyuncunun ayağı g yüksekliğindedir, kadraj ortalama zemine (gm) göre kurulur.
+  const L1 = shot.frame === 'one' && P.length && C.actors[shot.on.find((n) => C.actors[n])].isProp ? propLift(C, shot.on.find((n) => C.actors[n]), t) : null; if (L1) { P[0].x = L1.x; P[0].z = L1.z; if (L1.held) P[0].h = Math.max(P[0].h, 0.3 * L1.held); }
   let gm = 0;
   if (C.ground) { for (const p of P) { p.g = C.ground(p.x, p.z); gm += p.g / P.length; } for (const p of P) p.h += p.g - gm; }
   let cx = 0, cz = 0, hMax = 0;
@@ -1480,7 +1627,7 @@ function aimShot(cam, shot, C, heights, t, aspect) {
     const [a, b] = P, dx = a.x - b.x, dz = a.z - b.z, len = Math.hypot(dx, dz) || 1, ux = dx / len, uz = dz / len;
     // Kamera iki kişinin çizgisinin hep aynı yanındadır (sahnenin önü): omuzlar değişince sağ ile sol yer değiştirmez.
     const side = (shot.side === 'left' ? -1 : 1) * ((Math.abs(ux) > 0.25 ? ux : uz) >= 0 ? 1 : -1) * (shot.fix?.side ?? 1), back = a.h * 0.8 * (shot.zoom ?? 1) * (shot.fix?.zoom ?? 1) * (1 - (shot.push ?? 0.045) * u);
-    const off = a.h * 1.2 * clamp(aspect / 1.78, 0.35, 1) * (shot.fix?.off ?? 1); // dar kadrajda öndeki oyuncu kadrajdan çıkmasın
+    const off = a.h * 1.2 * clamp(aspect / 1.78, 0.5, 1) * (shot.fix?.off ?? 1); // dar kadrajda öndeki oyuncu kadrajdan çıkmasın
     cam.fov = shot.fov;
     cam.position.set(a.x + ux * back - uz * side * off, gm + a.h * 1.06, a.z + uz * back + ux * side * off);
     if (C.ground) cam.position.y = Math.max(cam.position.y, C.ground(cam.position.x, cam.position.z) + 0.35);
@@ -1499,9 +1646,9 @@ function aimShot(cam, shot, C, heights, t, aspect) {
   if (shot.frame === 'one') {
     // İnsanın başı boyunun altıda biridir: yakın çekim başı ve omuzları, orta çekim belden yukarısını alır.
     const pr = C.portraits?.[shot.on[0]], hp = pr && pr.head / hMax, close = shot.from >= 0.3, from = pr ? (close ? 1 - 1.62 * hp : 1 - 0.50 * heights[shot.on[0]] / hMax) : shot.from, to = pr ? 1 + (close ? 0.24 : 0.4) * hp : shot.to;
-    cy = hMax * (from + to) / 2;
+    cy = hMax * (from + to) / 2 + (L1 ? L1.up : 0); // masadaki ya da eldeki eşyaya bakılır, altındaki zemine değil
     const H = hMax * (to - from) * (pr ? 1.12 : 1.3);
-    dist = Math.max(H / 2 / tan, (hMax * 0.95 * (pr ? to - from : 1)) / 2 / (tan * aspect));
+    dist = Math.max(H / 2 / tan, (hMax * (aspect < 0.9 ? 0.88 : 0.95) * (pr ? to - from : 1)) / 2 / (tan * aspect)); // dikey kadrajda tek kişi daha sıkı çekilir
     if (shot.pair && P.length > 1) { // sarılan ikili: kısanın göğsünden uzunun tepesine, ikisi birden kadrajdadır
       const ends = P.map((p, i) => { const f = C.portraits?.[shot.on[i]], h = heights[shot.on[i]] - (P[i].low ?? 0), g = p.h - h; return [g + h * (f ? (close ? 1 - (2.6 * f.head) / h : 0.45) : close ? 0.3 : 0.1), g + h * (f ? 1 + (0.4 * f.head) / h : 1.14)]; });
       const lo = Math.min(...ends.map((e) => e[0])), hi = Math.max(...ends.map((e) => e[1])), gap = FOLLOW.reduce((v, [o, k]) => { const S = closing(C, shot.on[0], shot.pair.act, Math.max(C.start, t + o)); return v + k * (S.d - S.need * S.k * S.sum); }, 0), w = gap / 2 + Math.max(...P.map((p) => p.r)) * 0.9;
@@ -1519,9 +1666,12 @@ function aimShot(cam, shot, C, heights, t, aspect) {
     dist = fit.dist; sx = fit.shift;
   }
   dist *= (shot.zoom ?? 1) * (shot.fix?.zoom ?? 1) * (1 - (shot.push ?? 0.045) * u); // her çekimde belli belirsiz bir yaklaşma (push ile ayarlanır)
+  let widen = 1; if (C.box && aspect < 1.05) { // dikey ve kare kadraj odanın içinde kalır: duvarın üstündeki boşluk görünmez
+    const B = C.box, dx = Math.sin(az) * Math.cos(el), dz = Math.cos(az) * Math.cos(el), max = Math.min(dx ? (dx > 0 ? B.x1 - cx : B.x0 - cx) / dx : 1e9, dz ? (dz > 0 ? B.z1 - cz : B.z0 - cz) / dz : 1e9); const over = dist / Math.max(1.2, max); if (over > 1) { widen = Math.min(over, 0.545 / tan); dist = Math.max(1.2, max); } cam.userData.tightness = over / widen; // sığmazsa mercek genişler (en çok ~57°)
+  } else cam.userData.tightness = 0;
   cy += (shot.fix?.lift ?? 0) * hMax; // zıplayış, havada uçan eşya: kadraj yukarı kayar
-  cam.fov = shot.fov;
-  if (shot.fix?.pan) sx += shot.fix.pan * dist * tan * aspect; // kenardaki figür yarım kalmasın diye kadraj yana kayar
+  cam.fov = widen === 1 ? shot.fov : THREE.MathUtils.radToDeg(Math.atan(tan * widen)) * 2;
+  if (shot.fix?.pan) sx += shot.fix.pan * dist * tan * widen * aspect; // kenardaki figür yarım kalmasın diye kadraj yana kayar
   if (sx) { cx += Math.cos(az) * sx; cz -= Math.sin(az) * sx; }
   cam.position.set(cx + Math.sin(az) * Math.cos(el) * dist, Math.max(0.15, cy + Math.sin(el) * dist), cz + Math.cos(az) * Math.cos(el) * dist);
   if (C.ground) cam.position.y = Math.max(gm + cy + Math.sin(el) * dist, C.ground(cam.position.x, cam.position.z) + 0.35); // kamera araziye girmez
@@ -1606,6 +1756,36 @@ function shotOf(C, s) {
     } else if (shot.az == null) shot.face = faceOf(C, shot);
   }
   return shot;
+}
+/**
+ * Dar kadraj (dikey, kare) için yeniden kadrajlama: geniş kadraja göre yazılmış grup çekiminde kişiler ufacık kalıyorsa sırasıyla: kamera gruba yandan
+ * bakar (kişiler derinlemesine dizilir); konuşma varsa kadraj konuşana geçer; yoksa o sırada bir şey yapanla en yakınları kalır. Çekim listesini
+ * yerinde değiştirir, bir kez çalışır. Yazarın verdiği `az` değişmez.
+ */
+function recut(C, heights, aspect) {
+  if (aspect >= 1.05 || C.recut) return; C.recut = true;
+  const cam = new THREE.PerspectiveCamera(50, aspect), out = [], seen = new Set(C.talks.map((q) => q.who));
+  const size = (s, spec) => { const shot = shotOf(C, { ...s, spec }); let v = 9; for (const u of [0, 0.5, 1]) { aimShot(cam, shot, C, heights, lerp(s.t, s.t1, u), aspect); const big = Math.max(...shot.on.filter((n) => C.actors[n] && !C.actors[n].isProp).map((n) => heights[n] - (spot(C, n, lerp(s.t, s.t1, u)).low ?? 0)), 0.01), over = cam.userData.tightness; v = Math.min(v, (big / (2 * cam.userData.focus * Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2))) * (over > 1.02 ? 0.2 / over : 1)); } return v; };
+  const back = (s, on, az) => { let k = 0; for (const n of on) for (const u of [0.25, 0.75]) { const p = poseBase(C, n, lerp(s.t, s.t1, u), null, null, true); if (Math.abs(wrap(p.rotY + p.headYaw - deg(az))) > 1.75) k += 0.5 / on.length; } return k; }; // sırtı dönük kalanların payı
+  const behindOf = (s, on, az) => { let k = 0, N = 0; const c = Math.cos(deg(az)), q = Math.sin(deg(az)); for (const u of [0.25, 0.75]) on.forEach((m, i) => on.slice(i + 1).forEach((n) => { const p = locate(C.actors[m], lerp(s.t, s.t1, u)), o = locate(C.actors[n], lerp(s.t, s.t1, u)), dx = o.x - p.x, dz = o.z - p.z; N++; k += clamp(1.3 - Math.abs(dx * c - dz * q) / (((C.radii?.[m] ?? 0.4) + (C.radii?.[n] ?? 0.4)) * 0.6)) * (Math.abs(dx * q + dz * c) > 0.15 ? 1 : 0); })); return N ? k / N : 0; }; // biri ötekinin arkasında kalan çiftlerin payı
+  for (const s of C.shots) {
+    const base = shotOf(C, s), folk = base.on.filter((n) => C.actors[n] && !C.actors[n].isProp);
+    if ((base.frame !== 'all' && base.frame !== 'group') || folk.length < 2) { out.push(s); continue; }
+    const want = base.frame === 'all' ? 0.30 : 0.38, titled = C.titles.some((T) => T.t < s.t1 - 0.2 && T.t + T.dur > s.t + 0.2), props = base.on.filter((n) => !folk.includes(n));
+    const best = (on) => { let b = null; for (const az of base.az != null ? [base.az] : [0, -24, 24, -40, 40, -54, 54]) { const spec = { ...(typeof s.spec === 'object' ? s.spec : {}), type: base.type ?? 'full', on, az }, v = size(s, spec) * (1 - 0.35 * back(s, on, az)) * (1 - 0.75 * behindOf(s, on, az)); if (!b || v > b.v * 1.06) b = { v, spec }; if (v >= want && behindOf(s, on, az) < 0.3) break; } return b; };
+    let b = best(folk); // yerde duran eşya kadrajı genişletmez
+    if (b.v >= want * (titled ? 0.6 : 0.75)) { out.push({ ...s, spec: { ...b.spec, on: props.length && size(s, { ...b.spec, on: [...folk, ...props] }) >= b.v * 0.9 ? [...folk, ...props] : folk } }); continue; }
+    const talks = C.talks.filter((q) => folk.includes(q.who) && q.t0 >= s.t - 0.05 && q.t0 < s.t1 - 0.6).sort((p, q) => p.t0 - q.t0);
+    const act = (n) => { const a = C.actors[n], hit = (x, y) => Math.max(0, Math.min(y, s.t1) - Math.max(x, s.t)); return a.moves.reduce((v, m) => v + hit(m.t0, m.t1) * 1.5, 0) + a.acts.reduce((v, x) => v + hit(x.t0, x.t1), 0) + a.lines.reduce((v, l) => v + hit(l.start, l.end) * 2, 0) + (seen.has(n) ? 0.05 : 0); };
+    const main = [...folk].sort((p, q) => act(q) - act(p))[0], P = locate(C.actors[main], (s.t + s.t1) / 2), far = (n) => { const q = locate(C.actors[n], (s.t + s.t1) / 2); return Math.hypot(q.x - P.x, q.z - P.z); };
+    const mates = new Set(C.names.flatMap((n) => C.actors[n].acts.filter((x) => x.t1 > s.t + 0.2 && x.t0 < s.t1 - 0.2).flatMap((x) => { const o = [x.with, x.to, x.from, x.arg, x.mate].filter((q) => typeof q === 'string' && folk.includes(q)); return n === main ? o : o.includes(main) ? [n] : []; }))); // verilen, sarılınan kişi kadrajdan atılmaz
+    let group = [main]; for (const n of folk.filter((q) => q !== main).sort((p, q) => mates.has(q) - mates.has(p) || far(p) - far(q))) { const c = best([...group, n]); if (c.v < want * (mates.has(n) ? 0.5 : 0.75)) break; group.push(n); b = c; }
+    if (group.length === 1) b = { spec: { type: 'full', on: [main], ...(QUAD_KINDS.includes(C.actors[main].spec.kind) && { zoom: 1.45 }) } }; // dört ayaklının boyu eninden kısadır
+    let last = { ...s, spec: { ...b.spec, on: group } }, rows = [last];
+    for (const q of talks) { const t = Math.max(s.t, q.t0 - 0.12), who = last.spec.on; if (who.includes(q.who) && (who.length === 1 || mates.has(q.who) || (q.who === main && mates.size))) continue; const spec = { type: 'medium', on: [q.who] }; if (t - last.t < 0.9) { if (rows.length === 1) last.spec = spec; continue; } last.t1 = t; last = { ...s, t, via: null, spec }; rows.push(last); }
+    last.t1 = s.t1; out.push(...rows);
+  }
+  C.shots.splice(0, C.shots.length, ...out);
 }
 /** Tek kişilik çekimin açısı: oyuncunun çekim boyunca (en çok konuşurken) baktığı yöne göre seçilir ve çekim boyunca değişmez. Saf. */
 function faceOf(C, shot) {
@@ -1777,6 +1957,12 @@ function composeShot(shot, C, { W, heights, aspect, chars, scene, crew, apply })
     });
   }, titled = (f) => titleFit(C, shot, f, heights, aspect, tops);
   const mixed = (c) => (c ? { ...fit, ...c, zoom: (fit?.zoom ?? 1) * (c.zoom ?? 1) } : fit), view = (c, t) => { aimCamera(cam, { ...shot, fix: mixed(c) }, C, heights, t, aspect); return cam.userData.eye; };
+  // Dar kadrajda tek kişi: baş gövdenin üstünde değilse (oturan, öne eğilen, hayvan) kadraj gerçek başa ortalanır, yoksa yüz kenardan taşar.
+  const centred = (f) => {
+    if (!one || shot.pair || aspect >= 1.05 || !people.length) return f;
+    const at = []; for (const u of [0.15, 0.5, 0.85]) { const t = lerp(shot.t, shot.t1, u), P = tops(t); aimCamera(cam, { ...shot, fix: f }, C, heights, t, aspect); cam.updateMatrixWorld(); for (const p of P) at.push(_v.set(p[0], p[1], p[2]).project(cam).x); }
+    const x = at.reduce((s, v) => s + v, 0) / Math.max(1, at.length); return Math.abs(x) < 0.12 ? f : { ...f, pan: (f?.pan ?? 0) + clamp(x - Math.sign(x) * 0.08, -0.7, 0.7) };
+  };
   // Örnek anlar: çekimin geçtiği her adımdan beşer an (adımın başındaki dönüşler dışında).
   const steps = C.steps.map((s) => [Math.max(s.t, shot.t), Math.min(s.t1, shot.t1)]).filter(([a, b]) => b - a > 0.05), times = steps.flatMap(([a, b], k) => [0.22, 0.4, 0.58, 0.76, 0.94].map((u) => [lerp(a, b, u), k]));
   const base = view(null, lerp(shot.t, shot.t1, 0.5)), start = { ...base }, eye = new THREE.Vector3(), P = new THREE.Vector3(), Q = new THREE.Vector3(), R = new THREE.Vector3();
@@ -1808,16 +1994,16 @@ function composeShot(shot, C, { W, heights, aspect, chars, scene, crew, apply })
   const faces = (H, free) => H.reduce((s, row) => s + row.reduce((q, h) => q + Math.max(0, h - free) * 5, 0) / Math.max(1, people.length), 0) / Math.max(1, steps.length);
   const trunks = (c) => { if (!W) return 0; let s = 0; for (const u of SAMPLES) { const t = lerp(shot.t, shot.t1, u); s += viewCost(W, view(c, t), who.map((n) => { const L = locate(C.actors[n], t); return { x: L.x, z: L.z, y: W.ground(L.x, L.z), h: heights[n], r: C.radii[n] }; })); } return s / SAMPLES.length; };
   // Kadrajda olmayan oyuncu ya tümüyle görünür ya hiç: kenarda yarım kalan gövde, tek başına bir burun ya da kesik bir baş göze batar.
-  const rest = C.names.filter((n) => !C.actors[n].isProp && !shot.on.includes(n)), W2 = rest.length ? [0.04, 0.2, 0.36, 0.52, 0.68, 0.84, 0.98].map((u) => lerp(shot.t, shot.t1, u)) : [];
+  const rest = C.names.filter((n) => !C.actors[n].isProp && !shot.on.includes(n)), own = aspect < 1.05 && !one && !over ? people : [], W2 = rest.length || own.length ? [0.04, 0.2, 0.36, 0.52, 0.68, 0.84, 0.98].map((u) => lerp(shot.t, shot.t1, u)) : [];
   const strays = (c) => {
     let s = 0;
-    for (const t of W2) { view(c, t); cam.updateMatrixWorld(); for (const n of rest) if (visibleAt(C.actors[n], t)) { const L = locate(C.actors[n], t); s += Math.max(...[0.9, 1.25].map((k) => cutBy(cam, L, groundAt(C, L.x, L.z), heights[n], (C.radii?.[n] ?? 0.5) * k, aspect))); } }
+    for (const t of W2) { view(c, t); cam.updateMatrixWorld(); for (const n of [...own, ...rest]) if (visibleAt(C.actors[n], t)) { const L = locate(C.actors[n], t); s += Math.max(...[0.9, 1.25].map((k) => cutBy(cam, L, groundAt(C, L.x, L.z), heights[n], (C.radii?.[n] ?? 0.5) * k, aspect))); } }
     return W2.length ? s / W2.length : 0;
   };
   // Küçük bir örtülme çekimi yerinden oynatmaz; oynatılacaksa yüzün tamamını açan yer aranır.
   const before = hidden()[0], behind = trunks(null);
   const half = strays(null), blocked = faces(before, over || one ? 0.17 : 0.5) + behind >= 0.01;
-  if (!blocked && half < 0.12) return titled(fit);
+  if (!blocked && half < 0.12) return titled(centred(fit));
   const now = faces(before, 0) + behind + half * 0.9;
   // Adaylar: [aday, değişikliğin bedeli]. Elle verilen açı (az) dekor yüzünden değiştirilmez; yalnız dünyada, gövdeden kaçmak için.
   const opts = [];
@@ -1831,7 +2017,7 @@ function composeShot(shot, C, { W, heights, aspect, chars, scene, crew, apply })
   const H = hidden(), turned = one && shot.az == null && !C.actors[who[0]].isProp ? list.map((c) => { let s = 0; for (const [t] of times) { const e = view(c, t), p = poseBase(C, who[0], t, null, null, true); s += Math.max(0, Math.abs(wrap(p.rotY + p.headYaw - Math.atan2(e.x - p.x, e.z - p.z))) - 0.95); } return s / times.length; }) : null;
   let best = now, pick = null;
   list.forEach((c, j) => { const v = faces(H[j], 0) + trunks(c) + strays(c) * 0.9 + ok[j][1] * 0.5 + (turned ? turned[j] : 0); if (v < best - 1e-6) { best = v; pick = c; } });
-  return titled(mixed(pick));
+  return titled(centred(mixed(pick)));
 }
 /** Kadraj kenarının bir oyuncuyu ne kadar kestiği (bkz. staging.js → edgeCut). */
 function cutBy(cam, L, ground, h, r, aspect) {
@@ -2078,7 +2264,7 @@ export function film(spec) {
         C.inWorld = !!W; // düz mekânda da (ev) eşya gerçek ele oturur
         if (W) { W.stage.add(crew); (W.crews ??= []).push(crew); C.ground = W.flat ? null : W.ground; }
         C.looseSeat = W?.raw.looseKind ?? null;
-        if (C.names.some((n) => C.actors[n].moves.length || (W?.raw.seats && C.actors[n].sits.length))) { // yürüyüş yolları, kurulan dekorun (dünyada gövdelerin ve suyun) çevresinden yeniden çıkarılır
+        if (C.names.some((n) => C.actors[n].moves.length || (W?.raw.seats && (C.actors[n].sits.length || C.actors[n].naps?.length)))) { // yürüyüş yolları, kurulan dekorun (dünyada gövdelerin ve suyun) çevresinden yeniden çıkarılır
           planStage(C, W ? { obstacles: W.trunks.map((T) => ({ x: T.x, z: T.z, r: T.r, name: T.name ?? 'a tree', seat: T.seat })), wet: W.wet, seats: W.raw.seats } : { obstacles: decorCircles(set.scene) });
         }
         if (W && typeof C.set === 'object') groundProps(W, crew, C.set.props, aspect, !!W.raw.outline);
@@ -2112,6 +2298,7 @@ export function film(spec) {
           heights[n] *= fits[n]; C.radii[n] *= fits[n];
         }
         const extra = await spec.setup?.({ scene: set.scene, set, chars, renderer, screenplay: C, index });
+        C.restAt = W?.rest ? (x, z) => W.rest(x, z) - W.ground(x, z) : null; C.grips = Object.fromEntries(C.names.filter((n) => C.actors[n].isProp).map((n) => [n, chars[n].grip * fits[n]])); // uzanan elin hedefi: eşyanın durduğu yükseklik
         C.aspect = aspect; C.heights = heights; // bakışın baş eğimi için boylar
         // cam: bu çekimin o karedeki kamerası — kameraya konuşan oyuncu onu izler (geçişte her çekim kendi kamerasıyla çizilir).
         // Dört ayaklının taşıdığı eşya: hayvanın o karedeki gerçek ağız ya da sırt noktasına oturur. Bunun için önce taşıyanlar, sonra taşınan eşyalar uygulanır.
@@ -2119,9 +2306,11 @@ export function film(spec) {
           const A = chars[ref.by].anchor?.(ref.mode, { kind: C.actors[n].spec.kind, size: chars[n].size * fits[n] });
           if (!A) return null;
           if (W) { W.toLocal(_v.set(A.x, A.y, A.z)); A.x = _v.x; A.y = _v.y; A.z = _v.z; }
-          const pr = chars[n], fit = fits[n], f = ref.mode === 'back' || A.exact ? 0 : pr.size * fit * 0.16;
-          return { x: A.x + Math.sin(A.rotY) * f, y: A.y - (ref.mode === 'back' ? 0 : pr.grip * fit), z: A.z + Math.cos(A.rotY) * f, rotY: A.rotY };
+          const pr = chars[n], fit = fits[n], g = ref.mode === 'back' ? 0 : pr.grip * fit, tip = A.tip ?? 0, f = (ref.mode === 'back' || A.exact ? 0 : pr.size * fit * 0.16) + Math.sin(tip) * g;
+          return { x: A.x + Math.sin(A.rotY) * f, y: A.y - Math.cos(tip) * g, z: A.z + Math.cos(A.rotY) * f, rotY: A.rotY + (ref.off ?? 0), tip: A.tip ?? 0, yaw: A.rotY };
         };
+        // Eşya, taşıyanının yönüne ve eğimine yumuşak döner; yere inerken son yönünde kalır.
+        const turnIn = (p, c, b, a) => { if (b) p.rotY = a ? a.rotY + wrap(b.rotY - a.rotY) * c.kr : b.rotY; else if (a) p.rotY = a.rotY; if (a?.tip || b?.tip) p.tip = { a: lerp(a?.tip ?? 0, b?.tip ?? 0, c.k), yaw: b?.yaw ?? a.yaw }; };
         const flats = C.names.filter((n) => C.actors[n].spec.kind === 'cutout'), aimFlat = (n, p, t, cam) => { if (cam && flats.includes(n)) { p.eye = cam; if (cam.shot) p.flip = flipAt(C, n, t, cam.shot); } };
         const applyWorld = (t, cam) => {
           const frames = {}, late = [];
@@ -2143,10 +2332,10 @@ export function film(spec) {
             const g = p.rig, c = p.carry, q = new THREE.Quaternion();
             let P1 = spot(null, p); if (W.rest && !g && !C.actors[n].moves.length) P1.y = p.y + W.rest(p.x, p.z);
             if (g) {
-              const b = c?.to && hand(n, c.to), P0 = (c?.from && hand(n, c.from)) || spot(g.from, g.at);
+              const b = c?.to && hand(n, c.to), from = c?.from && hand(n, c.from), P0 = from || spot(g.from, g.at);
               P1 = b || spot(g.to, g.end); if (W.rest && !b && !g.to) P1.y = g.end.y + W.rest(g.end.x, g.end.z); if (W.rest && !c?.from && !g.from) P0.y = g.at.y + W.rest(g.at.x, g.at.z);
-              p.x = lerp(P0.x, P1.x, g.k); p.z = lerp(P0.z, P1.z, g.k); p.y = lerp(P0.y, P1.y, g.k) + g.lift;
-              if (b) p.rotY = b.rotY;
+              p.x = lerp(P0.x, P1.x, g.k); p.z = lerp(P0.z, P1.z, g.k); p.y = lerp(P0.y, P1.y, g.ky) + g.lift;
+              turnIn(p, c, b, from);
               q.copy(frames[g.from]?.q ?? W.quat(g.at.x, g.at.z)).slerp(frames[g.to]?.q ?? W.quat(g.end.x, g.end.z), g.k);
             } else { p.y = P1.y; q.copy(W.quat(p.x, p.z)); }
             seat(feet.get(chars[n]), p.x, p.y, p.z, q); shade(feet.get(chars[n]), p, p.y - W.ground(p.x, p.z)); p.y = 0;
@@ -2163,8 +2352,8 @@ export function film(spec) {
             const c = p.carry, a = c.from && hand(n, c.from), b = c.to && hand(n, c.to);
             if (a || b) {
               const P0 = a ?? c.at, P1 = b ?? c.end;
-              p.x = lerp(P0.x, P1.x, c.k); p.y = lerp(P0.y, P1.y, c.k) + c.lift; p.z = lerp(P0.z, P1.z, c.k);
-              if (b) p.rotY = b.rotY;
+              p.x = lerp(P0.x, P1.x, c.k); p.y = lerp(P0.y, P1.y, c.ky) + c.lift; p.z = lerp(P0.z, P1.z, c.k);
+              turnIn(p, c, b, a);
             }
             chars[n].apply(p);
           }
@@ -2173,6 +2362,7 @@ export function film(spec) {
         // Hareket ölçümü (motionprobe.js): k. çekimin t anındaki kamerası ve pozları, çizmeden. Kamera yereldir (dünyada da).
         const takes = [], eyeCam = new THREE.PerspectiveCamera(50, aspect);
         Object.defineProperty(C, 'probe', { configurable: true, enumerable: false, value: { chars, W, at(k, t) { aimCamera(eyeCam, takes[k], C, heights, t, aspect); eyeCam.updateMatrixWorld(); apply(t, eyeCam.userData.eye); (crew ?? set.scene).updateMatrixWorld(true); return eyeCam; } } });
+        { const B = W?.raw.size; C.box = B?.hx && W.raw.indoor ? { x0: -B.hx + 0.35, x1: B.hx - 0.35, z0: B.zb + 0.35, z1: B.zf - 0.25 } : null; } recut(C, heights, aspect);
         C.shots.forEach((s, k) => {
           const shot = (takes[k] = shotOf(C, s));
           s.frame = { type: shot.type ?? 'full', on: shot.on }; // vithree lint: çekimin türü ve kadrajdakiler
@@ -2193,7 +2383,7 @@ export function film(spec) {
               W.toWorld(camera.position); camera.updateMatrixWorld();
               apply(t, camera.userData.eye);
               W.setExposure(shot.exposure ?? W.exposure ?? 1, shot.light);
-              const on = shot.on.filter((n) => C.actors[n]).map((n) => locate(C.actors[n], t)), at = { x: 0, z: 0 };
+              const on = shot.on.filter((n) => C.actors[n]).map((n) => locate(C.actors[n], t)), at = { x: 0, z: 0, naps: napsAt(C, t) };
               for (const p of on) { at.x += p.x / on.length; at.z += p.z / on.length; }
               W.update(t, camera, at);
               W.busy = false;
@@ -2299,7 +2489,10 @@ export function film(spec) {
           m.renderOrder = 1600; m.position.set(0, y, -5);
         };
         rows.forEach((row, i) => put(row, TS.font, size, y0 + deep - i * size * 1.08, 0.12));
-        if (K.sub) put(K.sub, SS.font, Math.min(0.085 * narrow, (aspect * 3.2) / Math.max(12, K.sub.length) * 0.5), K.title ? y0 - size * 0.62 : -0.03, 0.3);
+        if (K.sub) { // dikey videoda uzun alt yazı iki satıra bölünür: tek satırda telefonda okunmaz
+          const words = K.sub.split(' '), half = words.map((_, i) => i).slice(1).sort((a, b) => { const d = (i) => Math.abs(words.slice(0, i).join(' ').length - K.sub.length / 2); return d(a) - d(b); })[0], L = aspect < 0.8 && K.sub.length > 24 && half ? [words.slice(0, half).join(' '), words.slice(half).join(' ')] : [K.sub], sz = Math.min(0.085 * narrow, (aspect * 3.2) / Math.max(12, longest(L)) * 0.5), top = K.title ? y0 - (L.length > 1 ? size * 0.3 + sz * 1.2 : size * 0.62) : -0.03;
+          L.forEach((row, i) => put(row, SS.font, sz, top - i * sz * 1.35, 0.3));
+        }
       }
       if (spec.subtitles !== false) {
         const lines = parts.flatMap((C) => C.subtitles).map((s) => ({ from: Math.round(s.t0 * fps), to: Math.round(s.t1 * fps), end: Math.round(s.end * fps), text: s.text, speaker: s.speaker, color: s.color, italic: s.italic, textColor: s.textColor }));

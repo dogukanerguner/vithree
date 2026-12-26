@@ -5,7 +5,8 @@
 ## Cartoon or realistic? Decide first
 
 - Cartoon (cel-shaded characters who talk): a screenplay JSON. Realistic places (forest, mountain lake, ocean, city, planet): code in `src/compositions/`. Photoreal products: a promo with `"stage": true` or the `premium` template.
-- A cartoon cast can stand in a realistic place: `"set": { "preset": "forest" }`, `"lake"`, `"home"` (a furnished room) or `"street"`.
+- A cartoon cast can stand in a realistic place: `"set": { "preset": "forest" }`, `"lake"`, `"home"` (a furnished room; fourteen kinds, from `living` to `hospital`) or `"street"`. The forest and the lake take `trees`, `season`, `weather`; the forest `path`, `flora`, `dapple`; the lake `shore`, `birds`; both `"time": "night"`.
+- Hands: `pick`, `take`, `put`, `give`, `throw`; one prop at a time. A vertical version: `"formats": ["wide", "reel"]` gives `<id>-reel`, recomposed.
 - Not possible: photoreal people or animals from code. Bring a rigged glTF.
 - Check with `info` → `still` → `sheet` → `lint` → `render`; after an edit, `render --changed`.
 
@@ -28,7 +29,7 @@
 
 ## What a screenplay can use
 
-- Cast kinds: `robot`, `critter`, `blob`, `kid`, `bird`, `creature`, four-legged `dog`, `cat` and `animal` (`species`: fox, bunny, pig, sheep, bear, cow, mouse, deer), `model` (rigged glTF: `robot`, `fox`), and props `ball`, `gift`, `balloon`, `umbrella`, `sign`.
+- Cast kinds: `robot`, `critter`, `blob`, `kid`, `bird`, `creature`, four-legged `dog`, `cat` and `animal` (`species`: fox, bunny, pig, sheep, bear, cow, mouse, deer), `model` (rigged glTF: `robot`, `fox`), `person` (a stylised-realistic human), and props `ball`, `gift`, `balloon`, `umbrella`, `sign`, `book`, `phone`, `plate`, `tray`, `letter`, `key`, `flower`, `bouquet`, `bag`, `lantern`, `toy`, `bowl`.
 - Sets: `meadow`, `night`, `studio`, `beach`, `world` (generated from a seed), and the looks `starry-night`, `great-wave`, `composition`, `gold-leaf`, `water-lilies`. Weather on any set: `rain`, `snow`, `leaves`, `petals`.
 - Storytelling: `narrate` (a narrator's line on a step), `card` (a full-screen chapter card), `scenes` with their own `set`, `design` and `music`.
 - Music: `playful`, `gentle`, `upbeat`, `sad`, `tense`, `cinematic`, `lofi`, `corporate`, `electronic`, `false`, or a file in `films/music/`.

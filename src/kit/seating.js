@@ -13,8 +13,16 @@ export function bindSeats(C, seats = [], statics = []) {
     const a = C.actors[n], S = a.unbound; a.bound = null;
     if (S) { a.start = [...S.start]; a.moves.forEach((m, i) => { m.goal = [...S.moves[i][0]]; m.src = [...S.moves[i][1]]; }); a.sits.forEach((s, i) => { s[0] = S.sits[i]; }); }
   }
-  if (!seats.length) return statics;
-  const taken = [], own = new Map();
+  C.beds = seats.filter((s) => s.lie).map((s) => s.lie); if (!seats.length) return statics;
+  const taken = [], own = new Map(), beds = seats.filter((s) => s.lie);
+  if (beds.length) for (const n of C.names) { // yatağın yakınında uyuyan önce kenarına oturur: kendi oturma ve kalkma olayları bir kez eklenir
+    const a = C.actors[n]; if (a.spec.kind !== 'person' || a.bedded) continue; a.bedded = true;
+    for (const x of a.acts) if (x.type === 'sleep' && !x.edge) {
+      const last = a.sits.findLast(([s]) => s <= x.t0 + 0.05); if (last?.[1]) { x.edge = false; continue; }
+      const i = a.moves.findLastIndex((m) => m.t1 <= x.t0 + 0.05), at = i < 0 ? a.start : a.moves[i].goal; if (!beds.some((s) => Math.min(Math.hypot(s.x - at[0], s.z - at[1]), Math.hypot(s.lie.x - at[0], s.lie.z - at[1])) < 2.6)) continue;
+      const up = a.sits.some(([s, v]) => !v && s > x.t0 && s < x.t1 + 0.1), on = [x.t0, 1, 'bed'], off = [x.t1 - 0.6, 0, null]; x.edge = true; a.sits.push(on, ...(x.t1 < C.end - 0.05 && !up ? [off] : [])); a.sits.sort((p, q) => p[0] - q[0]); a.unbound = null;
+    }
+  }
   for (const n of C.names) {
     const a = C.actors[n]; if (a.spec.kind !== 'person' || !a.sits.some(([, v, on]) => v && on !== 'ground' && !C.actors[on])) continue;
     a.unbound ??= { start: [...a.start], moves: a.moves.map((m) => [[...m.goal], [...(m.src ?? m.from)]]), sits: a.sits.map((s) => s[0]) };
@@ -44,3 +52,17 @@ function feet(s, Q) {
   if (!s.table) return [s.x + f[0] * Q.back, s.z + f[1] * Q.back];
   const k = -f[0] >= 0 ? 1 : -1; return [s.x + f[1] * 0.66 * k + f[0] * 0.05, s.z - f[0] * 0.66 * k + f[1] * 0.05]; // kameraya yakın yanından
 }
+
+/** Uyku (`sleep`) yatağın yanındaysa yatağa bağlanır: b.bed = { x, z, h, id, side } ayak tabanının yeri; b.yaw başı yastığa getirir. at(t) → oyuncunun yeri. */
+export function bindBeds(C, a, at) {
+  if (a.spec.kind !== 'person' || !C.beds?.length) return;
+  const Q = (a.seatDims ??= personSeat(a.spec));
+  for (const b of a.naps) {
+    const p = at(b.t0 + 0.01), bed = C.beds.map((q) => [Math.hypot(q.x - p.x, q.z - p.z), q]).filter(([d]) => d < 2.6).sort((u, v) => u[0] - v[0])[0]?.[1]; if (!bed) continue;
+    const s = Math.sin(bed.yaw), c = Math.cos(bed.yaw), half = bed.w < 1.4 ? 0 : 0.24 * bed.w, used = C.names.flatMap((n) => (C.actors[n] === a ? [] : C.actors[n].naps ?? [])).filter((q) => q.bed?.id === bed.id && q.t0 < b.t1 && q.t1 > b.t0).map((q) => q.bed.side);
+    let side = half ? 1 : 0; /* sağ yarı: bükülen dizler yatağın ortasına gelir */ if (used.includes(side)) side = -side; const u = side ? side * half : 0.07, v = -bed.l / 2 + 0.38 + Q.len * 0.48; // yastıktan ayak yönüne
+    b.yaw = bed.yaw - Math.PI / 2; b.bed = { x: bed.x + u * c + v * s, z: bed.z - u * s + v * c, h: bed.h - 0.055 * Q.H, id: bed.id, side };
+  }
+}
+/** O anda yatakta yatanlar: örtüyü mekân bunlardan çizer. [{ id, side, k, len }] */
+export const napsAt = (C, t) => C.names.flatMap((n) => { const a = C.actors[n]; return (a.naps ?? []).filter((b) => b.bed && t > b.t0 && t < b.t1).map((b) => { const r = Math.min(1.1, (b.t1 - b.t0) * 0.35); return { id: b.bed.id, side: b.bed.side, len: a.seatDims.len * 0.58, k: Math.min(b.in ? (t - b.t0) / r : 1, b.out ? (b.t1 - t) / r : 1, 1) }; }); });

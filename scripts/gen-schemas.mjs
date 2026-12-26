@@ -11,9 +11,9 @@ const color = (description) => ({ type: 'string', description: description ?? 'A
 const seed = (description) => ({ type: ['string', 'number'], ...(description && { description }) });
 
 // ── Vocabularies (checked against the source by scripts/check-schemas.mjs) ──
-const ACTIONS = ['say', 'walk', 'run', 'look', 'mood', 'jump', 'hop', 'wave', 'nod', 'shake', 'bow', 'spin', 'cheer', 'surprise', 'sad', 'dance', 'emote', 'show', 'hide', 'hold', 'carry', 'give', 'drop', 'throw', 'sit', 'stand', 'point', 'hug', 'sleep', 'pause', 'clap', 'laugh', 'think', 'shrug', 'fall', 'shiver', 'facepalm', 'eat', 'whisper', 'yawn', 'stretch', 'sound', 'bark', 'meow', 'purr', 'growl', 'moo', 'oink', 'squeak', 'baa', 'chirp'];
+const ACTIONS = ['say', 'walk', 'run', 'look', 'mood', 'jump', 'hop', 'wave', 'nod', 'shake', 'bow', 'spin', 'cheer', 'surprise', 'sad', 'dance', 'emote', 'show', 'hide', 'hold', 'carry', 'give', 'take', 'pick', 'put', 'drop', 'throw', 'sit', 'stand', 'point', 'hug', 'sleep', 'pause', 'clap', 'laugh', 'think', 'shrug', 'fall', 'shiver', 'facepalm', 'eat', 'whisper', 'yawn', 'stretch', 'sound', 'bark', 'meow', 'purr', 'growl', 'moo', 'oink', 'squeak', 'baa', 'chirp'];
 const CRIES = ['bark', 'oink', 'squeak', 'chirp', 'meow', 'moo', 'baa', 'purr', 'growl'];
-const NEEDS_ARG = ['say', 'whisper', 'walk', 'run', 'mood', 'hold', 'carry', 'give', 'drop', 'throw', 'hug'];
+const NEEDS_ARG = ['say', 'whisper', 'walk', 'run', 'mood', 'hold', 'carry', 'give', 'take', 'pick', 'put', 'drop', 'throw', 'hug'];
 const GAITS = ['bouncy', 'skip', 'shuffle', 'tired', 'sneak', 'march', 'stomp'];
 const SHOTS = ['wide', 'high', 'two', 'full', 'medium', 'close', 'low', 'over'];
 const SFX = ['sparkle', 'pop', 'impact', 'whoosh', 'thud', 'boing', 'step', 'clap', 'slide', 'bark', 'meow', 'purr', 'growl', 'moo', 'oink', 'squeak', 'baa', 'chirp', 'munch'];
@@ -23,17 +23,18 @@ const SEATS = ['stool', 'chair', 'log', 'rock'], ROOM_SEATS = ['sofa', 'armchair
 const MUSIC = ['playful', 'gentle', 'upbeat', 'sad', 'tense', 'cinematic', 'lofi', 'corporate', 'electronic'];
 const WAVES = ['sine', 'triangle', 'square', 'sawtooth'];
 const SETS = ['meadow', 'night', 'studio', 'starry-night', 'great-wave', 'composition', 'gold-leaf', 'water-lilies', 'world', 'beach', 'forest', 'lake', 'home', 'street'];
-const ROOMS = ['living', 'kitchen', 'bedroom', 'attic', 'classroom', 'cafe', 'office'];
+const ROOMS = ['living', 'kitchen', 'bedroom', 'attic', 'classroom', 'cafe', 'office', 'bathroom', 'hallway', 'shop', 'library', 'workshop', 'hospital', 'restaurant'];
 const SUBTITLE_POSITIONS = ['bottom', 'top', 'middle'];
 const LOOKS = ['starry-night', 'great-wave', 'composition', 'gold-leaf', 'water-lilies'];
 const CUTOUT_FACES = ['right', 'left', 'front'];
-const KINDS = ['robot', 'critter', 'blob', 'kid', 'bird', 'creature', 'person', 'dog', 'cat', 'animal', 'model', 'cutout', 'ball', 'gift', 'balloon', 'umbrella', 'sign', 'apple', 'carrot', 'bone', 'fish', 'cake', 'cup'];
+const KINDS = ['robot', 'critter', 'blob', 'kid', 'bird', 'creature', 'person', 'dog', 'cat', 'animal', 'model', 'cutout', 'ball', 'gift', 'balloon', 'umbrella', 'sign', 'apple', 'carrot', 'bone', 'fish', 'cake', 'cup', 'book', 'phone', 'plate', 'tray', 'letter', 'key', 'flower', 'bouquet', 'bag', 'lantern', 'toy', 'bowl'];
 // İnsan (kind: person): src/kit/person.js
 const PERSON = {
-  age: ['child', 'teen', 'adult', 'elder'], build: ['slim', 'average', 'sturdy', 'heavy'],
+  age: ['toddler', 'child', 'teen', 'adult', 'elder'], build: ['thin', 'slim', 'average', 'sturdy', 'heavy', 'large'],
+  stance: ['crossed', 'hips', 'clasped', 'behind'], beard: ['stubble', 'moustache', 'goatee', 'short', 'full', 'long'], aid: ['cane', 'wheelchair'], apron: ['bib', 'waist'],
   hair: ['bald', 'buzz', 'short', 'crop', 'spiky', 'bob', 'long', 'wavy', 'ponytail', 'bun', 'braids', 'braid', 'curly', 'afro'],
-  top: ['tshirt', 'shirt', 'sweater', 'turtleneck', 'hoodie'], coat: ['coat', 'parka', 'puffer'], bottom: ['trousers', 'jeans', 'shorts', 'leggings', 'skirt'],
-  dress: ['short', 'knee', 'long'], shoes: ['sneakers', 'boots', 'shoes', 'slippers'], fabric: ['cotton', 'knit', 'denim', 'wool', 'puffer', 'leather', 'fleece'],
+  top: ['tshirt', 'shirt', 'sweater', 'turtleneck', 'hoodie', 'polo', 'uniform'], coat: ['coat', 'parka', 'puffer', 'raincoat'], bottom: ['trousers', 'jeans', 'shorts', 'leggings', 'skirt'],
+  dress: ['short', 'knee', 'midi', 'long'], shoes: ['sneakers', 'boots', 'shoes', 'slippers', 'sandals', 'wellies', 'barefoot'], fabric: ['cotton', 'knit', 'denim', 'wool', 'puffer', 'leather', 'fleece', 'vinyl'],
   nose: ['normal', 'small', 'big', 'long'], lips: ['normal', 'thin', 'full'], brows: ['normal', 'thin', 'thick', 'none'],
 };
 const BREEDS = ['retriever', 'shepherd', 'beagle', 'husky', 'corgi', 'dalmatian', 'tabby', 'ginger', 'tuxedo', 'siamese', 'calico', 'black', 'persian'];
@@ -47,6 +48,8 @@ const COVER = ['flower', 'rock', 'tuft', 'bush', 'mushroom', 'stump', 'shell', '
 const CLIMATES = ['grass', 'teal', 'sand', 'snow', 'autumn', 'candy', 'moss', 'lava', 'lilac'];
 const TIMES = ['day', 'dusk', 'night', 'dawn'];
 const SEASONS = ['spring', 'summer', 'autumn', 'winter'];
+const FOREST_TREES = ['mixed', 'broadleaf', 'conifer'];
+const LAKE_SHORES = ['jetty', 'boat', 'wild'];
 const HORIZONS = ['hills', 'mountains', 'dunes', 'mesas', 'none'];
 const WEATHER = ['rain', 'snow', 'leaves', 'petals'];
 const SET_PROPS = ['tree', 'rock', 'mushroom', 'flower', 'bush'];
@@ -179,10 +182,13 @@ const argOf = {
   drop: str('The prop to put down.'),
   hug: str('The cast member to hug.'),
   sit: { description: 'For a person: what to sit on. "stool", "chair", "log", "rock", "ground", or a "gift" from the cast by name; also { "on": … }. Without it a seat that fits the set: a stool or chair indoors, a log outdoors; in home and street the nearest free seat of the place. "sofa", "armchair", "bench" and "bed" choose one of the furniture there.', anyOf: [{ enum: [...SEATS, 'ground', ...ROOM_SEATS] }, str('A cast member with kind "gift".'), { type: 'object', required: ['on'], properties: { on: str('The seat.') }, additionalProperties: false }] },
+  pick: { description: 'The prop to pick up from the ground or a table: its name, or { "prop": … }.', oneOf: [str(), { type: 'object', required: ['prop'], properties: { prop: str() }, additionalProperties: false }] },
+  take: { description: 'The prop to take: out of the hands of whoever holds it, otherwise from where it lies. Its name, or { "prop": …, "from": holder }.', oneOf: [str(), { type: 'object', required: ['prop'], properties: { prop: str(), from: str('Who holds it (checked).') }, additionalProperties: false }] },
+  put: { description: 'The held prop to put down gently: its name (in front of the character), or { "prop": …, "at": [x, z] }. Over a table it lands on the table.', oneOf: [str(), { type: 'object', required: ['prop'], properties: { prop: str(), at: { type: 'array', items: num(), minItems: 2, maxItems: 2, description: 'Where to put it, [x, z].' } }, additionalProperties: false }] },
   give: { type: 'object', required: ['prop', 'to'], properties: { prop: str('The prop to hand over.'), to: str('The cast member who receives it.') }, additionalProperties: false },
   throw: { type: 'object', required: ['prop', 'to'], properties: { prop: str('The prop to throw.'), to: str('The cast member who catches it.'), arc: num('Height of the arc (default 1.3).') }, additionalProperties: false },
   fall: { description: 'Which way to fall. Without it the character falls away from the others.', anyOf: [{ enum: ['left', 'right', 'back'] }, { $ref: '#/$defs/hold' }] },
-  eat: { type: 'object', properties: { for: num('Length in seconds (default 2.4).'), finish: bool('The held prop disappears at the end (food is eaten up bite by bite). Needs a held prop.') }, additionalProperties: false },
+  eat: { type: 'object', properties: { for: num('Length in seconds (default 2.4).'), finish: bool('The held prop disappears at the end (food is eaten up bite by bite). Needs a held prop, or for an animal food within reach on the ground.') }, additionalProperties: false },
   sound: {
     description: 'Which sound; without it the species\' own (dog bark, cat meow, cow moo…; a bird chirps). A number repeats it.',
     anyOf: [{ enum: CRIES }, { type: 'integer', minimum: 1, maximum: 12 }, { type: 'object', properties: { name: { enum: CRIES }, times: { type: 'integer', minimum: 1, maximum: 12 }, for: num('purr, growl: length in seconds.'), pitch: num() }, additionalProperties: false }],
@@ -340,14 +346,17 @@ const member = {
     sex: { enum: ['female', 'male'], description: 'kind: person — body and face shape (default female).' },
     face: {
       type: 'object', description: 'kind: person — the face. What you leave out comes from the seed.', additionalProperties: false,
-      properties: { eyes: color('Iris colour.'), nose: { enum: PERSON.nose }, lips: { description: 'A shape, or a "#colour" of the lips.', anyOf: [{ enum: PERSON.lips }, { type: 'string', pattern: '^(#|rgb|hsl)' }] }, brows: { enum: PERSON.brows }, browColor: color(), freckles: { type: ['boolean', 'number'], description: 'true, or 0 to 1.' }, beard: { type: ['boolean', 'number'], description: 'Stubble: true, or 0 to 1.' }, wrinkles: num('0 to 1 (an elder has 0.9).'), lashes: num('0 to 1.'), makeup: num('0 to 1: eye shadow.') },
+      properties: { eyes: color('Iris colour.'), nose: { enum: PERSON.nose }, lips: { description: 'A shape, or a "#colour" of the lips.', anyOf: [{ enum: PERSON.lips }, { type: 'string', pattern: '^(#|rgb|hsl)' }] }, brows: { enum: PERSON.brows }, browColor: color(), freckles: { type: ['boolean', 'number'], description: 'true, or 0 to 1.' }, beard: { description: 'A style, or stubble as true or 0 to 1.', anyOf: [{ enum: PERSON.beard }, { type: ['boolean', 'number'] }] }, beardColor: color('Default: the hair colour.'), wrinkles: num('0 to 1 (an elder has 0.9).'), lashes: num('0 to 1.'), makeup: num('0 to 1: eye shadow.') },
     },
-    top: garment(PERSON.top, 'what the upper body wears (default tshirt).'),
+    top: garment(PERSON.top, 'what the upper body wears (default tshirt).', { sleeves: { enum: ['none', 'short', 'long'] }, hood: bool('hoodie: true puts the hood up.'), badge: bool('uniform: false leaves the badge off.') }),
     bottom: garment(PERSON.bottom, 'what the legs wear (default jeans).'),
     dress: garment(PERSON.dress, 'a dress instead of top and bottom; the style is its length (default knee).', { sleeves: { enum: ['none', 'short', 'long'] } }),
-    coat: garment(PERSON.coat, 'worn over the rest.', { buttons: color('Colour of the buttons.'), fur: color('parka: colour of the fur collar.') }),
+    coat: garment(PERSON.coat, 'worn over the rest.', { buttons: color('Colour of the buttons.'), fur: color('parka: colour of the fur collar.'), hood: bool('true puts the hood up (raincoat, parka, puffer).') }),
     shoes: garment(PERSON.shoes, 'default sneakers.', { sole: color('Colour of the sole.') }),
     gloves: { type: ['boolean', 'string'], description: 'kind: person — true, or the colour of knitted gloves.' },
+    apron: garment(PERSON.apron, 'an apron over everything but a coat (default bib).'),
+    stance: { enum: PERSON.stance, description: 'kind: person — where empty hands rest while standing: arms crossed, on the hips, clasped in front, behind the back.' },
+    aid: { description: 'kind: person — a walking stick, or a wheelchair the person sits in for the whole film (moves roll it; do not use sit or stand).', anyOf: [{ enum: PERSON.aid }, { type: 'object', additionalProperties: false, properties: { kind: { enum: PERSON.aid }, color: color('The stick, or the frame of the chair.') } }] },
     tights: { type: ['boolean', 'string'], description: 'kind: person — tights under a dress or a skirt: true or a colour.' },
     scarfColor: color('kind: person — colour of the scarf (default `accent`).'),
     hairColor: color(),
@@ -359,7 +368,7 @@ const member = {
     body: { enum: ['capsule', 'box'], description: 'Two-legged kinds: torso shape.' },
     belly: bool('A light chest and belly patch.'),
     accessories: { type: 'array', items: { enum: ['glasses', 'scarf', 'bowtie', 'backpack', 'bow', 'headphones', 'collar'] }, description: 'Two-legged kinds: glasses, scarf, bowtie, backpack, bow, headphones. dog, cat and animal: collar, scarf, bowtie, glasses, bow.' },
-    build: { anyOf: [{ enum: PERSON.build }, { type: 'object' }], description: 'kind: person: slim, average, sturdy or heavy. Other kinds, advanced: proportions that override the kind\'s (and the seed\'s), e.g. { "legLen": 0.4, "bodyR": 0.3 }. Two-legged: bodyR, bodyH, legLen, armLen, headR, bodyScale, headScale, headBox. Four-legged: bodyR, bodyLen, legLen, legR, headR, earSize, tailLen, headScale.' },
+    build: { anyOf: [{ enum: PERSON.build }, { type: 'object' }], description: 'kind: person: thin, slim, average, sturdy, heavy or large. Other kinds, advanced: proportions that override the kind\'s (and the seed\'s), e.g. { "legLen": 0.4, "bodyR": 0.3 }. Two-legged: bodyR, bodyH, legLen, armLen, headR, bodyScale, headScale, headBox. Four-legged: bodyR, bodyLen, legLen, legR, headR, earSize, tailLen, headScale.' },
     faceStyle: {
       type: 'object', description: 'Advanced: face details that override the seed\'s.',
       properties: { gap: num('Distance between the eyes (1 = default).'), size: num('Eye size (1 = default).'), shape: { enum: ['oval', 'round', 'tall', 'dot'] }, cheeks: bool(), lashes: bool(), freckles: bool(), brows: bool(), square: bool('Robots: square eyes.'), cheekColor: color() },
@@ -401,6 +410,9 @@ const member = {
     shadow: { type: ['boolean', 'number'], description: 'kind: cutout — false removes the shadows, a number scales the soft one under the feet.' },
     text: str('kind: sign — the text on the board; "\\n" starts a new line (three lines at most).'),
     ink: color('kind: sign — text colour (default white).'),
+    hot: bool('kind: cup or bowl — steam rises from it.'),
+    fill: { enum: ['kibble', 'water', 'milk', 'empty'], description: 'kind: bowl — what is in the pet bowl (default kibble).' },
+    lit: bool('kind: lantern — false puts the candle out (default: it burns and gives light).'),
   },
   additionalProperties: false,
 };
@@ -456,27 +468,32 @@ const set = {
         },
         palette: { description: 'world and beach: derive ground and foliage colours from a palette. With furnish: the furniture colours (a palette or a list of colours).', anyOf: [{ type: ['string', 'number'] }, { type: 'array', items: { type: 'string' } }] },
         room: { enum: ROOMS, description: 'home only: which room (default living).' },
-        time: { enum: [...TIMES, 'morning', 'evening'], description: 'world, beach, forest and lake (lake has no night): dawn, day, dusk, night. home and street: morning, day, evening, night (dawn and dusk mean the same as morning and evening there).' },
+        time: { enum: [...TIMES, 'morning', 'evening'], description: 'world, beach, forest and lake: dawn, day, dusk, night. home and street: morning, day, evening, night (dawn and dusk mean the same as morning and evening there).' },
         at: { $ref: '#/$defs/point', description: 'forest and lake: where in the world [0, 0] of the script lies. Found from the seed when absent.' },
         exposure: num('forest, lake, home and street: a fixed exposure. Measured for each shot when absent.'),
         key: num('forest, lake, home and street: how bright the automatic exposure aims, about 0.05 (night) to 0.2 (bright day).'),
         fill: { type: 'array', minItems: 2, maxItems: 2, description: 'forest, lake, home and street: [colour, strength] of the light on the shaded side of the cast.' },
         outline: { type: 'boolean', description: 'forest, lake, home and street: true keeps the cartoon outline and flat shading of the built-in cast (default false: they are lit like the place).' },
-        quality: { enum: ['high', 'draft', 'auto'], description: 'forest: draft plants a thinner forest that renders much faster. home and street: draft computes the light coarsely and leaves out the floor reflections.' },
-        season: { description: 'forest only: spring, summer, autumn or winter; or [from, to, mix].', anyOf: [{ enum: SEASONS }, { type: 'array', minItems: 3, maxItems: 3 }] },
-        snow: num('forest only: snow on the ground and branches, 0…1.'),
-        leaves: num('forest only: how many leaves are on the trees, 0…1.'),
-        undergrowth: num('forest only: ferns and grass, 0…1.'),
-        radius: num('forest only: how far the trees reach from the acting area. Smaller is faster.'),
-        inner: num('forest only: the radius planted with full-detail trees.'),
-        segments: { type: 'integer', minimum: 8, description: 'forest only: ground mesh resolution.' },
-        motes: num('forest only: floating dust in the light, 0 turns it off.'),
-        shadow: { type: 'object', description: 'forest only: shadow map options, e.g. { "size": 1024 }. "thin" (0…1) lets sunlight through the crowns in patches.' },
-        wind: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2, description: 'forest only: [direction in degrees, strength].' },
+        quality: { enum: ['high', 'draft', 'auto'], description: 'forest and lake: draft plants a thinner forest that renders much faster. home and street: draft computes the light coarsely and leaves out the floor reflections.' },
+        season: { description: 'forest and lake: spring, summer, autumn or winter; or [from, to, mix].', anyOf: [{ enum: SEASONS }, { type: 'array', minItems: 3, maxItems: 3 }] },
+        snow: num('forest and lake: snow on the ground and branches, 0…1.'),
+        leaves: num('forest and lake: how many leaves are on the trees, 0…1.'),
+        undergrowth: num('forest and lake: ferns and grass, 0…1.'),
+        radius: num('forest and lake: how far the trees reach from the acting area. Smaller is faster.'),
+        inner: num('forest and lake: the radius planted with full-detail trees.'),
+        segments: { type: 'integer', minimum: 8, description: 'forest and lake: ground mesh resolution.' },
+        motes: num('forest and lake: floating dust in the light, 0 turns it off.'),
+        shadow: { type: 'object', description: 'forest and lake: shadow map options, e.g. { "size": 1024 }. "thin" (0…1) lets sunlight through the crowns in patches.' },
+        wind: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2, description: 'forest and lake: [direction in degrees, strength].' },
         rays: { type: 'object', description: 'forest only: light shafts, e.g. { "gain": 2 }.' },
         clearings: { type: 'array', items: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 5 }, description: 'forest only: extra ellipses without trees, [x, z, rx, rz, degrees] in script coordinates. The acting area is always cleared.' },
         climate: { enum: CLIMATES, description: 'world only: ground and foliage colours.' },
-        trees: { type: 'array', description: 'world and beach: tree kinds. meadow and night: foliage colours.', items: { type: 'string' } },
+        trees: { description: 'forest and lake: the tree mix, one word: mixed, broadleaf or conifer (default: broadleaf in spring and autumn, mixed otherwise; conifer at the lake). world and beach: a list of tree kinds. meadow and night: a list of foliage colours.', anyOf: [{ enum: FOREST_TREES }, { type: 'array', items: { type: 'string' } }] },
+        shore: { enum: LAKE_SHORES, description: 'lake only: what lies on the shore: a jetty, a rowing boat pulled up on the sand, or only driftwood (wild). The seed chooses when absent.' },
+        birds: { type: 'integer', minimum: 0, description: 'lake only: birds that cross the sky far away (default 9, none at night).' },
+        path: { description: 'forest only: a trodden path through the glade, true or false; the seed chooses when absent. An object places it: { x, z, deg }.', anyOf: [{ type: 'boolean' }, { type: 'object' }] },
+        flora: num('forest and lake: flowers, mushrooms, fallen logs and stumps, 0…1 (default 1; 0.7 at the lake).'),
+        dapple: { description: 'forest only: moving patches of sunlight that come through the leaves, on the ground and on the cast: a strength 0…1, or { amount, cover, shade }. 0 turns it off.', anyOf: [{ type: 'number' }, { type: 'object' }] },
         cover: { type: 'array', items: { enum: COVER }, description: 'world and beach: small ground cover.' },
         horizon: { enum: HORIZONS, description: 'world and beach only.' },
         houses: { type: 'integer', minimum: 0, description: 'world and beach only.' },

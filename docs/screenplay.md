@@ -22,7 +22,7 @@ Every top-level field (only `cast` and one of `script` / `scenes` are required):
 | --- | --- |
 | `id` | the composition's name; a JSON film takes it from its file name |
 | `size`, `fps` | `[width, height]` (default `[1920, 1080]`) and frames per second (default 30) |
-| `formats` | several sizes from one file: `["wide", "reel", "square"]` (also `portrait`, `story`) gives the films `<id>`, `<id>-reel` and `<id>-square`. Every shot is framed again for its shape. Use it instead of `size` |
+| `formats` | several sizes from one file: `["wide", "reel", "square"]` (also `portrait`, `story`) gives the films `<id>`, `<id>-reel` and `<id>-square`. Every shot is framed again for its shape (see [Vertical and square](#vertical-and-square)). Use it instead of `size` |
 | `cast` | the characters and props: see [Cast](#cast) |
 | `script` | the steps of a one-location film: see [Script](#script) |
 | `scenes` | instead of `set` and `script`: see [Several locations](#several-locations) |
@@ -39,7 +39,7 @@ Every top-level field (only `cast` and one of `script` / `scenes` are required):
 | `gaze` | `false` turns the automatic gaze off: see [Who looks at whom](#who-looks-at-whom) |
 | `dof` | depth of field: see [Depth of field](#depth-of-field) |
 | `titleScrim` | `false` removes the soft band behind titles |
-| `lead`, `tail` | seconds of stillness before the first step (default 0.3) and after the last (default 1.2) |
+| `lead`, `tail` | seconds of stillness before the first step (default 0.3) and after the last (default 1.2). `"tail": 0` ends the film on the last frame of its last card |
 | `peak`, `sfxLevel` | mix levels: see [Real voices and music](#real-voices-and-music) |
 
 A JSON film has no other top-level keys; a misspelt one is flagged by the [schema](screenplay.schema.json) in your editor.
@@ -133,20 +133,23 @@ strands and woven cloth. Stylised like a modern animated feature, not photoreal.
 }
 ```
 
-<p align="center"><img src="https://raw.githubusercontent.com/dogukanerguner/vithree/main/docs/media/people.jpg" width="100%" alt="Nine people made from code: children, teenagers, adults and elders, two of them sitting" /></p>
+<p align="center"><img src="https://raw.githubusercontent.com/dogukanerguner/vithree/main/docs/media/people.jpg" width="100%" alt="Nine people made from code, from a toddler to an elder with a walking stick; one uses a wheelchair, others wear a raincoat, an apron and a uniform" /></p>
 
 - A `seed` invents a whole person (age, build, face, skin, hair, clothes), the same one every time. Fields you write win. Without a
   seed you get a plain adult; `age` and `sex` still choose the proportions.
-- `age`: `child`, `teen`, `adult`, `elder`. `sex`: `female`, `male`. `build`: `slim`, `average`, `sturdy`, `heavy`.
-  `height` in scene units (an adult is about 2.2, a child 1.5). `skin` is any colour.
+- `age`: `toddler`, `child`, `teen`, `adult`, `elder`. `sex`: `female`, `male`. `build`: `thin`, `slim`, `average`, `sturdy`, `heavy`, `large`.
+  `height` in scene units (an adult is about 2.2, a child 1.5, a toddler 1.1). `skin` is any colour.
 - `hair`: a style, or `{ style, color, length, bangs, side, tips, tie }`. Styles: `bald`, `buzz`, `short`, `crop`, `spiky`, `bob`, `long`,
   `wavy`, `ponytail`, `bun`, `braids`, `braid`, `curly`, `afro`. Long hair, tails and braids swing with the movement. An
   elder man has a receding, thinner hairline; `bald` leaves him short hair at the sides and the back.
 - `face`: `eyes` (colour), `nose` (`normal`, `small`, `big`, `long`), `lips` (`normal`, `thin`, `full` or a colour), `brows` (`normal`, `thin`,
-  `thick`, `none`), `browColor`, `freckles`, `beard` (stubble), `wrinkles`, `lashes`, `makeup`; the last five go from 0 to 1.
-- Clothes: `top` (`tshirt`, `shirt`, `sweater`, `turtleneck`, `hoodie`), `bottom` (`trousers`, `jeans`, `shorts`, `leggings`, `skirt`), or a `dress`
-  (`short`, `knee`, `long`; `sleeves`), `coat` over them (`coat`, `parka`, `puffer`), `shoes` (`sneakers`, `boots`, `shoes`, `slippers`), `gloves`, `tights`.
-  Each is a style, a `"#colour"`, or `{ style, color, fabric, pattern, stripes }`. Fabrics: `cotton`, `knit`, `denim`, `wool`, `puffer`, `leather`, `fleece`.
+  `thick`, `none`), `browColor`, `freckles`, `beard`, `wrinkles`, `lashes`, `makeup`; the last five go from 0 to 1.
+  `beard` is also a style: `stubble`, `moustache`, `goatee`, `short`, `full`, `long`, in the hair colour or in `beardColor`.
+- Clothes: `top` (`tshirt`, `shirt`, `sweater`, `turtleneck`, `hoodie`, `polo`, `uniform`), `bottom` (`trousers`, `jeans`, `shorts`, `leggings`, `skirt`), or a `dress`
+  (`short`, `knee`, `midi`, `long`; `sleeves`), `coat` over them (`coat`, `parka`, `puffer`, `raincoat`), `apron` (`bib`, `waist`; not with a coat),
+  `shoes` (`sneakers`, `boots`, `shoes`, `slippers`, `sandals`, `wellies`, `barefoot`), `gloves`, `tights`.
+  Each is a style, a `"#colour"`, or `{ style, color, fabric, pattern, stripes }`. Fabrics: `cotton`, `knit`, `denim`, `wool`, `puffer`, `leather`, `fleece`, `vinyl`.
+  A top takes `sleeves` (`none`, `short`, `long`). `"hood": true` puts the hood of a `hoodie`, `raincoat`, `parka` or `puffer` up; it replaces a hat. `"badge": false` takes the badge off a `uniform`.
   `color` dresses the upper body, `limbColor` the legs, `accent` the accessories; `scarfColor` and `hatColor` set those alone.
 - `hat` and `accessories` are those of the other two-legged kinds. Every action, gait and mood works, and props sit in the hands.
 - `sit` brings a seat that fits the place: a stool indoors (a chair for an elder), a log outdoors. Choose one with `["sit", "rock"]`, or sit on
@@ -155,8 +158,12 @@ strands and woven cloth. Stylised like a modern animated feature, not photoreal.
   In `home` and `street` the furniture of the place is used: [Rooms and a street](#rooms-and-a-street).
 - `sit` takes as long as sitting down does: 1.5 s for a person (a little more straight after a walk), 0.9 s for the others; `stand` takes
   1 s and 0.7 s. `"for": 3` holds the pose longer; a `for` below about 1.5 s cuts away while the person is still going down.
+- `stance` is where empty hands rest while standing: `crossed`, `hips`, `clasped`, `behind`. A mood that uses the hands, a gesture or a held prop wins.
+- `"aid": "cane"` gives a walking stick: it stays in the right hand and is planted on the walk, one-handed gestures move to the left hand, and it hangs
+  on the arm while both are busy. `"aid": "wheelchair"` seats the person for the whole film: `walk` rolls the chair with the hands on the rims. Do not use `sit`,
+  `stand` or `sleep` for them. `{ "kind": "wheelchair", "color": "#2f5f8a" }` colours it.
 - Next to a person, animals and food get [natural sizes](#sizes-next-to-a-person).
-- `sleep` lies down on the ground; someone who is sitting nods off in the seat.
+- `sleep` lies down on the ground; someone who is sitting nods off in the seat. It lasts until the sleeper's next own action, however many steps that takes.
 - In a winter set or falling snow a person in a `coat` wears gloves. `"gloves": false` keeps the hands bare.
 - A mood changes the whole person: brows, lids, cheeks and mouth, but also how they stand, how often they blink and where their hands rest
   (`proud` puts them on the hips, `scared` in front of the chest). `["mood", { "mood": "angry", "amount": 0.5 }]` plays it at half strength.
@@ -168,6 +175,7 @@ strands and woven cloth. Stylised like a modern animated feature, not photoreal.
 - In the mood `wow` the eyes stay wide and do not blink; `scared` blinks in quick flutters. Actions that close the eyes (`sleep`, `yawn`, `laugh`) still do.
 - A `parka` has a fur collar: `"coat": { "style": "parka", "fur": "#6b4a32" }` sets its colour.
 - For a `hug`, stand the two anywhere up to about 2 units apart: both step in until they touch, hold for the whole step (`"for": 3` for a long one) and step back.
+  Next to somebody much smaller the taller one kneels, a seated partner is hugged by leaning in, and an animal gets the arms round its neck. Give those at least 2 seconds.
 - Faces are drawn for close shots: use `close` for lines, and `"dof": true`. Building a person takes about a second.
 - Not possible: a photoreal person, a likeness of a real one, or clothes that come off during a film.
 
@@ -299,8 +307,8 @@ Any other key in a step is the name of a cast member. A name that is not in the 
 | `sit`, `stand` | — ; a person also takes a seat: `'stool'`, `'chair'`, `'log'`, `'rock'`, `'ground'` or the name of a `gift` | sitting lasts until `stand`. A person gets a real seat, see [People](#people) |
 | `point` | target (optional) | turns toward it and points |
 | `hug` | actor name | both turn, step in until they touch, hold for the whole step and step back; `close` and `medium` frame the two together |
-| `sleep` | `{ for: seconds }` | eyes closed, a "z" bubble |
-| `eat` | `{ for?, finish? }` (optional) | chews with a munch on every bite. A held prop goes to the mouth, and `finish: true` makes it disappear at the end; empty-handed, two-legged characters nibble from their hands and animals eat from the ground. Food props lose a piece with every bite (see [Props](#props)) |
+| `sleep` | `{ for: seconds }` | eyes closed, a "z" bubble (not over a `person`). A `person` sleeps on until their next own action |
+| `eat` | `{ for?, finish? }` (optional) | chews with a munch on every bite. A held prop goes to the mouth, and `finish: true` makes it disappear at the end; empty-handed, two-legged characters nibble from their hands, and animals eat the nearest food on the ground, or drink from a `bowl`, in front of them. Food props lose a piece with every bite (see [Props](#props)) |
 | `sound` | a sound name, or nothing | an animal makes its own sound (see [Animal sounds](#animal-sounds)) |
 | `bark`, `meow`, `purr`, `growl`, `moo`, `oink`, `squeak`, `baa`, `chirp` | times, or `{ for }` | the sound by name, for any character |
 | `emote` | `'!'`, `'?'`, `'♥'`, `'♪'` … | a bubble above the head (`'!'` without an argument) |
@@ -450,6 +458,16 @@ The camera places itself once per shot and stays there:
 - If a face is hidden for most of a step by another character, a prop, the decor or a tree, the camera swings, rises or moves
   by the smallest amount that clears it. An angle you give with `az` is kept (in a realistic world it can still move to clear a trunk).
 
+#### Vertical and square
+
+`"formats": ["wide", "reel"]` makes two films, `<id>` and `<id>-reel`. Every command takes either name, and `still`, `sheet`, `lint`, `info` and `render`
+also take `--format reel`. The script stays the same; in a frame narrower than it is high the shots are composed again:
+
+- `wide`, `two` and `full` shots of people who stand far apart become a tighter picture of the ones who act, seen at an angle so that two people stack in
+  depth. When even that is too small, the shot cuts to a `medium` of whoever speaks. A hand-over, a throw and a hug keep both.
+- In a room the camera stays between the walls and below the ceiling, with a wider lens where the room is short.
+- An `az` you wrote for the wide film is a starting point there. Look at `npm run sheet <id>-reel` as well: a story told in the width of the frame needs its own shots.
+
 For manual control pass an object: `{ type: 'full', on: ['pip'], az: 25, elev: 12, fov: 40, zoom: 0.9 }`.
 `zoom` scales the camera distance: above 1 pulls back, below 1 pushes in. `push` sets how far the camera moves in during the shot (default `0.045`; `0.2` is a noticeable dolly, `0` is locked off), `orbit` swings it around the subject by that many degrees, and `side: 'left'` flips an `over` shot to the other shoulder. `high` looks down, so the sky leaves the frame.
 
@@ -471,9 +489,9 @@ something in the same step) are stacked in two subtitle rows, the earlier one be
 | `world` | an outdoor place generated from `seed`: climate, trees, horizon, houses ([patterns.md → Rooms and worlds](patterns.md#rooms-and-worlds-from-a-seed)) |
 | `starry-night`, `great-wave`, `composition`, `gold-leaf`, `water-lilies` | the set of each [look](#looks) |
 | `forest` | a realistic forest: tall trees, uneven ground, fog, light shafts ([Realistic worlds](#realistic-worlds)) |
-| `lake` | the shore of a mountain lake |
-| `home` | a realistic furnished room: living room, kitchen, bedroom, attic, classroom, café, office ([Rooms and a street](#rooms-and-a-street)) |
-| `street` | a realistic small-town street with shops, trees, lamps and benches |
+| `lake` | the shore of a mountain lake: sand and pebbles, clear water with reflections, forested slopes ([Realistic worlds](#realistic-worlds)) |
+| `home` | a realistic furnished room: living room, kitchen, bedroom, attic, classroom, café, office, bathroom, hallway, shop, library, workshop, hospital room, restaurant ([Rooms and a street](#rooms-and-a-street)) |
+| `street` | a realistic small-town square and street with shops, trees, lamps and benches |
 
 ```js
 set: { preset: 'night', seed: 4, props: [{ type: 'tree', at: [3, -2], scale: 1.4 }] }
@@ -497,9 +515,9 @@ set: { preset: 'night', seed: 4, props: [{ type: 'tree', at: [3, -2], scale: 1.4
 "set": { "preset": "forest", "seed": "moss", "time": "dawn" }
 ```
 
-- `seed` picks the place, `time` the light: `dawn`, `day`, `dusk`, `night` (the lake has no `night`).
+- `seed` picks the place, `time` the light: `dawn`, `day`, `dusk`, `night`.
 - `time` and faces: `dusk` is the most flattering (warm, low sun) and the safest choice for a story with people. `dawn` is soft and misty: good for
-  quiet scenes. `day` is the clearest at the lake; in the forest it is a bright, hazy glade with patches of sun on the ground. `night` is moonlit; keep the shots close. Every shot is exposed for
+  quiet scenes. `day` is the clearest; in the forest, patches of sun move over the ground and the cast. `night` is moonlit, with a path of moonlight on the lake; keep the shots close. Every shot is exposed for
   the faces in it, with a soft light on their shaded side; `fill: ["#ffe8d0", 0.6]` sets that light yourself.
 - The built-in characters, animals and props take the light of the place and lose the cartoon outline. `"outline": true` on the set
   brings the outline and the flat shading back.
@@ -511,10 +529,29 @@ set: { preset: 'night', seed: 4, props: [{ type: 'tree', at: [3, -2], scale: 1.4
 - The camera keeps out of trunks and hills: when a shot would be blocked it swings a little or moves closer, once per shot.
 - Exposure is measured for each shot, so nothing burns to white. `key` makes a place brighter or darker (0.05 is night, 0.2 a bright
   day), `exposure` fixes it by hand.
-- `season` (`spring`, `summer`, `autumn`, `winter`) and `weather` go on the forest: `{ "preset": "forest", "season": "winter", "weather": "snow" }`.
+- `season` (`spring`, `summer`, `autumn`, `winter`) and `weather` go on both: `{ "preset": "forest", "season": "winter", "weather": "snow" }`.
+  In winter the lake freezes from the shore. Falling leaves have the shape of leaves, and nothing falls in front of a face in a close shot.
+- `trees` chooses the mix: `mixed`, `broadleaf` or `conifer`. Without it the forest is broadleaf in spring (blossom) and autumn (orange and red)
+  and mixed in summer and winter; the lake is conifer.
+- `forest`: `path` (`true` or `false`; the seed decides) is a trodden path through the glade, `flora` (0…1) its flowers, mushrooms, logs and stumps,
+  `dapple` (0…1) the moving patches of sun.
+- `lake`: `[0, 0]` is on the beach and the water lies behind the cast, towards `-z`, from about `z = -4`. `shore` puts a `jetty` or a rowing `boat` beside the
+  stage, or only driftwood (`wild`); the seed decides. With `"weather": "rain"` the sun goes behind the clouds and drops ring the water.
+  `birds: 0` removes the birds.
+- Where the sun is, as an angle like `az` in a shot (0 is the camera's side, 90 the right, 180 behind the cast), and its height. It is the same for every seed:
+
+  | | `dawn` | `day` | `dusk` | `night` (moon) |
+  | --- | --- | --- | --- | --- |
+  | `lake` | 95°, 10° high | 76°, 40° | -148°, 8° | -161°, 17° |
+  | `forest` | 126°, 18° | 119°, 49° | -124°, 7° | 143°, 35° |
+
+  Turn a face towards that side to light it, away from it for a rim of light. On the lake at `dusk` the sun sets on the left behind the cast: a shot with `az` about 25 to 35 looks into its glitter on the water.
 - `"quality": "draft"` plants a thinner forest that renders much faster. Use it while writing.
 - Any other option of [`createForest`](api.md#landscape-and-city) passes through: `fog`, `rays`, `sun`, `wind`, `undergrowth`, `clearings`…
 - Scenes that share the same `set` share one world. Two different ones are built one after the other, which takes longer to start.
+
+<p align="center"><img src="https://raw.githubusercontent.com/dogukanerguner/vithree/main/docs/media/lake.jpg" width="100%" alt="The lake set at dawn, day, dusk and night" /></p>
+<p align="center"><img src="https://raw.githubusercontent.com/dogukanerguner/vithree/main/docs/media/forest-seasons.jpg" width="100%" alt="The forest set in spring, summer, autumn and winter" /></p>
 
 A `look` changes the cast, the brushwork and the titles in a world, but not its trees and ground. Not supported in a world: the room of a
 `design` (wall, floor, furniture), and the set options for sky, clouds and hills. Characters do not climb: rocks and bushes that the forest
@@ -533,18 +570,49 @@ every shot is exposed for the faces, and the whole script works in them.
 "set": { "preset": "street", "seed": "plum", "time": "evening", "weather": "rain" }
 ```
 
-- `room`: `living` (the default), `kitchen`, `bedroom`, `attic`, `classroom`, `cafe`, `office`.
-- `seed` chooses colours, wallpaper, furniture and its places, the shops and their signs. The same seed gives the same room at every hour.
+- `room`: `living` (the default), `kitchen`, `bedroom`, `attic`, `classroom`, `cafe`, `office`, `bathroom`, `hallway` (front door and stairs),
+  `shop` (counter, till, shelves), `library`, `workshop`, `hospital` (a bed and a monitor), `restaurant`.
+- `seed` chooses colours, wallpaper, furniture and its places, the shops and their signs. The same seed gives the same room or street at every hour
+  and in every weather. On the street it also picks what stands on the square: a fountain, a market stall or planters.
 - `time`: `morning`, `day`, `evening`, `night` (`dawn` and `dusk` mean the same as `morning` and `evening`). Lamps go on in the evening and at night.
-- `weather`: `rain` or `snow`. In a room it falls outside the window; on the street rain makes the ground wet and reflective, and snow covers it.
+- `weather`: `rain` or `snow`. In a room it falls outside the window and runs down the pane; on the street rain makes the
+  ground wet and reflective and drips from the awnings, and snow lies on sills, awnings and benches. Neither falls under an awning or an umbrella.
 - `sit` uses the furniture: a person takes the nearest free seat within about 1.7 units. `["sit", "sofa"]` names the kind: `sofa`, `armchair`,
   `chair`, `bench`, `bed`. A walk just before the `sit` ends in front of that seat, so its target only has to be close. Somebody who sits in the
   first half second of a scene is already seated when it opens. Without a free seat nearby, `sit` brings its own, as on any set.
+- `sleep` within about 2.6 units of a bed (`bedroom`, `hospital`) sits down on its edge, then lies down in it, under the blanket; getting up goes the
+  same way back. Farther away the person lies on the floor.
+- A chair at a table faces the table, and whoever sits there rests both hands on it. Sofas face the camera; a sofa or bench along a side wall faces the
+  middle of the room. Turn the camera with `az` when a seat faces away.
+- A wall clock shows the `time` of the set.
 - Characters walk around furniture. A prop placed where a table stands rests on the table.
-- Keep the action in `x ∈ [-3, 3]`, `z ∈ [-2, 2]` in a room. A wall between the camera and the room is left out of the picture.
+- Keep the action in `x ∈ [-3, 3]`, `z ∈ [-2, 2]` in a room. The walls stand at about `x = ±4.6` and `z = -3.5`, the ceiling at 3.5. A wall between the camera and the room is left out of the picture.
 - `"quality": "draft"` skips the floor reflections and fine detail while you write. `key`, `exposure`, `fill` and `outline` work as in the forest.
 
-Example: `films/the-guest.json`, a rainy street and the living room behind it.
+Examples: `films/the-guest.json`, a rainy street and the living room behind it, and `films/quality-control.json`, a kitchen in the morning.
+
+Where things stand, `[x, z]` in units, with the height of the top. `±` means that the seed decides the side: look at one `wide` still, then use the sign you see.
+
+| Room | Seats | Tables and counters |
+| --- | --- | --- |
+| `living` | sofa `[-0.8 … 0.8, -2.6]`, armchair `[±2.9, 1.0]` | coffee table `[0, -1.0]`, 0.44 |
+| `kitchen` | chairs `[±1.3, -0.9]` | table `[0, -0.9]`, 1.4 × 0.9, 0.94; counter `z = -3.1`, 1.06 |
+| `bedroom` | bed around `[±1.6, -1.5]`, chair `[±2.3, -2.1]` | desk `[±2.4, -3.0]`, 0.92 |
+| `attic` | armchair `[±1.7, -2.7]` | |
+| `classroom` | | teacher's desk `[±2.8, -2.1]`, 0.92; pupils' desks `x = ±3.5`, 0.88 |
+| `cafe` | chairs `[±1.4, -0.6]` and `[±3.3, -0.6]`, sofa `[±4.1, 0.4]` | tables `[±2.4, -0.6]`, 0.92; counter `[±0.8, -2.1]`, 1.15 |
+| `office` | sofa `[±4.0, 0.4]` | desks `[±1.9, -1.7]` and `[±3.4, -0.3]`, 0.92 |
+| `bathroom`, `hallway` | stool `[±4.0, 1.5]`; bench `[±4.2, -1.8]` | |
+| `shop` | a stool | counter `[±1, -1.9]`, 1.12; display tables, 0.80 |
+| `library` | chairs `[±2.5, -1.5]`, armchair `[±3.3, 0.5]` | reading table `[±2.5, -0.8]`, 0.94 |
+| `workshop` | stool `[±0.2, -2.1]` | bench `[±0.8, -3.0]`, 0.99 |
+| `hospital` | bed `[±0.8, -1.0]`, chair `[±0.6, -1.9]` | |
+| `restaurant` | chairs 0.9 beside each table | tables `x = -2.7, 0, 2.7`, `z = -0.9`, 0.96; a counter, 1.18 |
+| `street` | benches `z = -4.9`, café chairs `z = -5.9` | café table, 1.02 |
+
+The door is usually in a side wall near `z = 2` to `3` (`cafe`: `z = -2.6`; `hallway`: the front door, in the back wall at `x = 0`; `attic`: none).
+
+Doors do not open yet: to go from the street into a house, cut between two scenes.
 
 ## Depth of field
 
@@ -706,17 +774,25 @@ by one: `set: { preset: 'studio', wall: 'hero:topography', floor: 'checker' }`, 
 
 ## Props
 
-Props join the cast with `kind: 'ball' | 'gift' | 'balloon' | 'umbrella' | 'sign'`, or a food kind (below). A sign carries words, three lines at most: `{ kind: 'sign', text: 'SALE\n50%', color: '#ff5d73', ink: '#ffffff' }`. An umbrella or sign is held up in one hand, and stands planted where it is dropped. They can `walk` (a ball rolls), `jump`, `spin`, `show` and `hide` like anyone else, and actors can handle them:
+Props join the cast with `kind: 'ball' | 'gift' | 'balloon' | 'umbrella' | 'sign' | 'book' | 'phone' | 'plate' | 'tray' | 'letter' | 'key' | 'flower' | 'bouquet' | 'bag' | 'lantern' | 'toy' | 'bowl'`, or a food kind (below). Each has a cartoon and a [realistic](#animals-beside-a-person) form and its own grip: a book is read open, a tray rests on both hands, a lantern hangs from the fist. a `lantern` burns and gives light (`"lit": false` puts it out), `"hot": true` makes a `cup` or a `bowl` steam, and `"fill"` says what is in a pet's `bowl`: `kibble` (the default), `water`, `milk` or `empty`. A sign carries words, three lines at most: `{ kind: 'sign', text: 'SALE\n50%', color: '#ff5d73', ink: '#ffffff' }`. An umbrella or sign is held up in one hand, and stands planted where it is dropped. They can `walk` (a ball rolls), `jump`, `spin`, `show` and `hide` like anyone else, and actors can handle them:
 
 | Action | Argument | |
 | --- | --- | --- |
 | `hold` | prop name | the prop glides into the actor's hands and follows them, held out in front (a balloon floats at their side). The holding arms stay on the prop while the actor walks or runs; a balloon, umbrella or sign keeps one arm up and the other swings |
+| `pick` | prop name | walk up to the prop where it lies, on the ground or a table, reach, close the hand and lift it. Somebody sitting only reaches as far as their arm |
+| `take` | prop name, or `{ prop, from }` | take it out of somebody's hands, or pick it up when nobody holds it |
+| `put` | prop name, or `{ prop, at: [x, z] }` | set it down at that place: on the table if one stands there, else on the ground. Without `at`, in front of the actor |
 | `carry` | prop name | the prop is hugged to the body in both arms and the arms stop swinging: the way to walk somewhere with a gift or a cake. `give`, `drop` and `throw` work from it; for animals it is the same as `hold` |
 | `give` | `{ prop, to }` | both turn, step close and reach out; the prop passes where the hands meet |
 | `drop` | prop name | put it on the ground beside them |
 | `throw` | `{ prop, to, arc? }` | wind up, the prop flies in an arc, the other actor catches it |
 
 `heldBy: 'pip'` in the prop's cast entry starts it in someone's hands.
+
+- One prop at a time: `pick` and `take` with full hands are an error that names the prop, and `hold` or `give` print a warning. `put` the first one down before.
+- Give a hand-over its own step. If the two are far apart they walk towards each other first; when one is sitting, the other covers the whole way.
+- `then` on a `walk` says where to look on arrival: a name, or a place as `[x, z]`.
+- Whoever sits rests a held prop in the lap (on the table, at a table). That is below the edge of a `medium` shot: use `full`, or let them `eat` or `give` to bring it up.
 
 ```json
 { "mia": ["carry", "gift"] },
@@ -729,7 +805,10 @@ Props join the cast with `kind: 'ball' | 'gift' | 'balloon' | 'umbrella' | 'sign
 `apple`, `carrot`, `bone`, `fish`, `cake` and `cup` are props that `eat` takes bites of. With every munch a piece goes:
 the apple loses a wedge and ends as a core, the carrot and the fish get shorter from the front, the cake loses a slice,
 the bone is gnawed smaller and the cup's drink goes down. One `eat` takes about a third; `finish: true` eats it up and
-the prop disappears. What is left stays left for the next `eat`. They take `color`, `accent` and `scale` like any prop.
+the prop disappears. What is left stays left for the next `eat`. A person lifts a `cup` to the lips, sips, and lowers it again; bites are chewed.
+
+An animal eats food that lies in front of it: it bends down, bites pieces off and licks its nose. It takes a step for food within about
+a body length; farther away nothing is eaten and `lint` says `uneaten`, so let it `walk` up to it first. A `bowl` on the ground is drunk from. They take `color`, `accent` and `scale` like any prop.
 
 ```json
 "cast": { "bun": { "kind": "animal", "species": "bunny" }, "carrot": { "kind": "carrot", "heldBy": "bun" } },
@@ -756,8 +835,10 @@ film({
 
 `src/compositions/the-gift` is a complete two-location film with props.
 
+A scene's `cast` entry changes any field for that scene only, so it is also the way to change clothes: `"cast": { "ada": { "at": [0, 0], "coat": "raincoat", "hat": "beanie" } }`.
+
 A scene takes `set`, `script`, `cast`, `via` (`'fade'`, `'zoom'`, `'glitch'`), `design`, `music`, and `lead` and `tail`:
-the seconds of stillness before its first step (default 0.25 after the first scene) and after its last (default 0.3).
+the seconds of stillness before its first step (default 0.25 after the first scene) and after its last (default 0.3). On the last scene write `tail` at the top level of the film: a `tail` in that scene is ignored.
 
 **Music per scene.** A scene can change the mood of the built-in score: `"music": "tense"` (any style name, or `false`
 for silence). Scenes without it play the film's style. The tempo stays the same and the chords keep going; the style
@@ -890,7 +971,8 @@ npm run audio my-film -- --report            # measurements, spectrograms, and o
 
 The report gives loudness, true peak, balance, stereo and mono compatibility, silent gaps and a cut-off ending. For each line
 it gives its level, whether another line overlaps it, and how far it sits above the music and effects in the speech band;
-a line less than 6 dB above them is marked `MASKED`. The numbers find faults. They do not say whether the music suits the scene.
+a line less than 6 dB above them is marked `MASKED`. Two things you may do on purpose are marked `✖` as well:
+a silent stretch from `false` in the `music` list (reported as a hole), and two characters who say one line together (reported as an overlap). The numbers find faults. They do not say whether the music suits the scene.
 
 ## Screenplays as JSON
 

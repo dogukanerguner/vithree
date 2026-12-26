@@ -4,21 +4,21 @@ import * as THREE from 'three';
 import { clamp, lerp, ss, smin, smax, ell, cone, rbox, grad, surfaceNets, mirrorMesh, bindMesh, bone, qmul, qx, qy, qz, qinv, qrot, qslerp, qbasis, add, sub, dot, cross, norm, mix3, place, twoBone } from './person-sdf.js';
 import { bipedGait, GAITS } from './motion.js';
 
-const AGE = { child: { H: 1.5, heads: 4.7 }, teen: { H: 1.92, heads: 5.75 }, adult: { H: 2.2, heads: 6.25 }, elder: { H: 2.04, heads: 5.95 } };
+const AGE = { toddler: { H: 1.12, heads: 3.6 }, child: { H: 1.5, heads: 4.7 }, teen: { H: 1.92, heads: 5.75 }, adult: { H: 2.2, heads: 6.25 }, elder: { H: 2.04, heads: 5.95 } };
 export const AGES = Object.keys(AGE);
-export const BUILDS = ['slim', 'average', 'sturdy', 'heavy'];
+export const BUILDS = ['thin', 'slim', 'average', 'sturdy', 'heavy', 'large'];
 export const B = { P: 0, S: 1, C: 2, cL: 3, uL: 4, fL: 5, hL: 6, cR: 7, uR: 8, fR: 9, hR: 10, tL: 11, sL: 12, aL: 13, oL: 14, tR: 15, sR: 16, aR: 17, oR: 18 };
 const NB = 19, ARM_A = 0.80;
 
 /** Oranlar: yaş, cinsiyet, yapı ve boydan bütün ölçüler (sahne birimi). */
 export function bodyDims({ age, sex, build = 'average', height }) {
-  const A = AGE[age], ch = age === 'child', tn = age === 'teen', male = sex === 'male' && !ch, H = height ?? A.H * (age === 'adult' || age === 'elder' ? (male ? 1.03 : 0.965) : 1), k = ch ? 1 : tn ? 0.4 : 0;
-  const w = { slim: 0.92, average: 1, sturdy: 1.1, heavy: 1.16 }[build], bel = (build === 'heavy' ? 1 : build === 'sturdy' ? 0.35 : 0) + (age === 'elder' && build !== 'slim' ? 0.22 : 0), old = age === 'elder' ? 0.90 : 1, hh = H / A.heads, s = (m, f, c) => lerp(male ? m : f, c, k) * H;
-  const neckY = H - hh * lerp(male ? 1.165 : 1.19, 1.11, k), D = {
+  const A = AGE[age], tod = age === 'toddler', ch = age === 'child' || tod, tn = age === 'teen', male = sex === 'male' && !ch, H = height ?? A.H * (age === 'adult' || age === 'elder' ? (male ? 1.03 : 0.965) : 1), k = ch ? 1 : tn ? 0.4 : 0;
+  const w = { thin: 0.85, slim: 0.92, average: 1, sturdy: 1.1, heavy: 1.16, large: 1.27 }[build] * (tod ? 1.09 : 1), bel = ({ heavy: 1, sturdy: 0.35, large: 1.65 }[build] ?? 0) + (age === 'elder' && build !== 'slim' && build !== 'thin' ? 0.22 : 0) + (tod ? 0.45 : 0), old = age === 'elder' ? 0.90 : 1, hh = H / A.heads, s = (m, f, c) => lerp(male ? m : f, c, k) * H;
+  const neckY = H - hh * (tod ? 1.045 : lerp(male ? 1.165 : 1.19, 1.11, k)), D = {
     H, hh, ch, male, k, bel, w, headY: H - 0.493 * hh, neckY,
     shX: s(0.089, 0.0725, 0.073) * lerp(1, w, 0.6), shY: neckY - H * lerp(0.060, 0.050, k), shR: s(0.031, 0.0245, 0.0265) * w,
-    hipX: 0.046 * H * lerp(1, w, 0.5), hipY: H * lerp(0.505, 0.452, k), ankY: 0.052 * H,
-    ua: H * lerp(0.162, 0.148, k), fa: H * lerp(0.138, 0.124, k), hand: H * lerp(male ? 0.104 : 0.097, 0.096, k),
+    hipX: 0.046 * H * lerp(1, w, 0.5), hipY: H * (tod ? 0.392 : lerp(0.505, 0.452, k)), ankY: 0.052 * H,
+    ua: H * (tod ? 0.134 : lerp(0.162, 0.148, k)), fa: H * (tod ? 0.114 : lerp(0.138, 0.124, k)), hand: H * lerp(male ? 0.104 : 0.097, 0.096, k),
     cw: s(0.088, 0.075, 0.080) * w, cd: s(0.063, 0.055, 0.061) * w, ww: s(0.079, 0.064, 0.077) * lerp(w, w * 1.12, bel), wd: s(0.058, 0.049, 0.062) * lerp(w, w * 1.15, bel), pw: s(0.083, 0.089, 0.080) * w, pd: s(0.064, 0.065, 0.063) * w,
     aR: [s(0.030, 0.025, 0.027) * w * old, s(0.023, 0.0195, 0.022) * w * old, s(0.0165, 0.0142, 0.0175) * lerp(1, w, 0.5)], lR: [s(0.043, 0.043, 0.040) * w * old, s(0.0275, 0.0255, 0.0275) * w, s(0.0285, 0.0270, 0.0275) * w * old, s(0.0175, 0.0158, 0.0185) * lerp(1, w, 0.5)],
     foot: H * lerp(male ? 0.146 : 0.136, 0.150, k), footW: H * lerp(male ? 0.0255 : 0.0225, 0.0265, k), stoop: age === 'elder' ? 0.27 : 0, idle: { arm: [0, 0], step: 0.012, turn: 0, ph: 0 },
@@ -36,6 +36,8 @@ const mir = (v) => [-v[0], v[1], v[2]], mirQ = (q) => [q[0], -q[1], -q[2], q[3]]
 const RA = qz(ARM_A), RAi = qinv(RA); // duruştaki kolun dönüşü: −y → kol yönü
 
 // ───────────────────────── İskeleti çözmek ─────────────────────────
+const OWN = new Set(['think', 'facepalm', 'yawn', 'clap', 'laugh', 'shiver', 'hug', 'shrug', 'point']); // kolları baştan sona burada kurulan eylemler: film.js'in çizgi karakter kolları karışmaz
+const NONE = [], TWO = new Set(['clap', 'laugh', 'shiver', 'hug', 'shrug', 'think', 'surprise', 'catch', 'take', 'pick', 'put', 'throw', 'give', 'cheer', 'fall', 'stretch', 'dance', 'spin']); // iki elle oynanan eylemler: baston kola asılır
 const W_ = {}, G_ = { L: {}, R: {} }, REST_BODY = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1], NO_FACE = {};
 /**
  * Yürürken kalçanın yüksekliği: bir adım boyunca bacakların yetiştiği sınır örneklenir, üstüne iki uyumlu (harmonik) yumuşak eğri oturtulur.
@@ -49,7 +51,7 @@ function hipCurve(D, W, foot, limit) {
 }
 const hipAt = (c, ph) => c[0] + c[1] * Math.cos(2 * ph) + c[2] * Math.sin(2 * ph) + c[3] * Math.cos(4 * ph) + c[4] * Math.sin(4 * ph);
 /** Tutulan eşyanın yarı eni. HOLD_UP: tutma noktasının üstünde kalan boy (yarı ene oranla): büyük eşya yüzü örtmez. */
-const HOLD_R = { ball: 0.30, gift: 0.30, cake: 0.34, apple: 0.13, carrot: 0.12, bone: 0.15, fish: 0.15, cup: 0.12 }, HOLD_UP = { cake: 1.2, gift: 1.45 };
+const HOLD_R = { ball: 0.30, gift: 0.30, cake: 0.34, book: 0.34, tray: 0.44, plate: 0.29, bowl: 0.24, toy: 0.16, apple: 0.13, carrot: 0.12, bone: 0.15, fish: 0.15, cup: 0.12 }, HOLD_UP = { cake: 1.2, gift: 1.45, tray: 0.2, plate: 0.2, bowl: 0.4, book: 0.7, toy: 1.6 }, FLAT = new Set(['cake', 'tray', 'plate', 'bowl']);
 /**
  * Tek elle (sağ) kavranan küçük eşya. r: kavranan yerin yarıçapı, at: elin eşyanın ortasından uzaklığı (x), palm ve dir: avucun baktığı yön ve parmak yönü (göğüs uzayı, sağ el),
  * eat: yerken aynı ikili. Çubuk (havuç, kemik, balık) yumruğun içinden geçer, top avuçta durur, bardak yandan sarılır.
@@ -57,17 +59,30 @@ const HOLD_R = { ball: 0.30, gift: 0.30, cake: 0.34, apple: 0.13, carrot: 0.12, 
 const STICK = { palm: [0, -0.70, 0.70], dir: [0.10, 0.70, 0.70], along: 0.58 }, GRIP = {
   apple: { r: 0.205, at: 0, palm: [0.45, 0.55, 0.70], dir: [0.45, 0.75, -0.55], along: 0.62, eat: { palm: [0.50, 0.25, -0.85], dir: [0.45, 0.85, 0.50] } },
   carrot: { r: 0.078, at: -0.16, ...STICK }, bone: { r: 0.052, at: -0.09, ...STICK }, fish: { r: 0.125, at: -0.06, palm: [0.05, 0.92, -0.38], dir: [0.16, 0.28, 0.95], along: 0.56, eat: { palm: [0, 0.60, -0.80], dir: [0.15, 0.80, 0.58] } },
-  cup: { r: 0.120, at: 0, palm: [1, 0, 0.10], dir: [-0.10, 0.12, 1], along: 0.60 },
+  cup: { r: 0.120, at: 0, top: false, palm: [1, 0, 0.10], dir: [-0.10, 0.12, 1], along: 0.60, eat: { palm: [0.98, 0.02, -0.20], dir: [0.20, 0.62, 0.76] } }, // içerken el bardağın yanında kalır: yüz ve bardak görünür, dirsek aşağıdadır
+  // Yüzü tutana dönük duranlar arkadan; saplılar yandan; kulplular üstten kavranır. hold: elin yeri (H oranı: [x, göğse göre yükseklik, öne]).
+  phone: { r: 0.016, at: 0, palm: [0.25, 0.42, -0.87], dir: [0.42, 0.82, 0.38], along: 0.62, hold: [-0.030, 0.000, 0.135] }, letter: { r: 0.010, at: -0.10, palm: [0.30, 0.42, -0.85], dir: [0.55, 0.74, 0.38], along: 0.66, hold: [-0.030, -0.010, 0.135] },
+  key: { r: 0.018, at: 0, palm: [0.80, -0.55, 0.10], dir: [0.10, 0.20, 0.97], along: 0.62, hold: [-0.045, -0.030, 0.130] }, flower: { r: 0.022, at: 0, top: false, palm: [1, 0, 0.10], dir: [-0.10, 0.12, 1], along: 0.58, hold: [-0.030, -0.030, 0.115] }, bouquet: { r: 0.075, at: 0, top: false, palm: [1, 0, 0.10], dir: [-0.10, 0.12, 1], along: 0.58, hold: [-0.015, -0.050, 0.135] },
+  bag: { r: 0.022, at: 0, palm: [1, -0.05, 0.05], dir: [0.05, -1, 0.05], along: 0.72, hold: [-0.10, -0.12, 0.10], hang: true }, lantern: { r: 0.014, at: 0, palm: [0.15, -0.97, 0.10], dir: [0.10, -0.12, 0.98], along: 0.60, hold: [-0.105, -0.075, 0.120] },
 };
 /** Kavranan eşyanın hedef yeri (gövde uzayı). */
-const gripAt = (D, kind, mode, both, r, eat, cv, hv, scale) => { const c = holdAt(D, 'hands', both, r, 0, cv, hv, kind), k = mode === 'carry' ? cv([0, D.wY + 0.10 * D.H, D.cd + 0.13 * D.H]) : c, e = hv([kind === 'carrot' || kind === 'fish' ? -0.20 * scale / D.hh : 0, kind === 'cup' ? -0.42 : -0.36, 0.47]); return eat > 0 ? mix3(k, e, eat) : add(k, cv([-0.045 * D.H, 0, 0]), 1).map((v, i) => v - cv([0, 0, 0])[i]); };
+const gripAt = (D, kind, mode, both, r, eat, cv, hv, scale, tip = 0, sit = 0) => {
+  const G = GRIP[kind], O = G.hold, H = D.H; let k;
+  if (mode === 'carry') k = cv([0, D.wY + 0.10 * H, D.cd + 0.13 * H]);
+  else if (G.hang && sit < 0.5) k = [-(D.pw + 0.050 * H + (D.armOut ? 0.03 * H : 0)), D.hipY - 0.050 * H, 0.030 * H]; // çanta: kol yanda sarkar
+  else if (O) k = cv([O[0] * H, D.cY + O[1] * H, D.cd + O[2] * H]);
+  else { k = holdAt(D, 'hands', both, r, 0, cv, hv, kind); const o = cv([0, 0, 0]), q = cv([-0.045 * H, 0, 0]); k = k.map((v, i) => v + q[i] - o[i]); }
+  if (eat <= 0) return k;
+  const [my, mz] = D.mouth ?? [-0.30, 0.40], s = scale / D.hh, c = Math.cos(tip), n = Math.sin(tip);
+  return mix3(k, kind === 'cup' ? hv([0, my - 0.008 - (0.17 * c - 0.128 * n) * s, mz - 0.012 + (0.17 * n + 0.128 * c) * s]) : hv([kind === 'carrot' || kind === 'fish' ? -0.20 * s : 0, -0.36, 0.47]), eat); // bardağın yakın kenarı dudaktadır; yatarken kenar yerinde kalır
+};
 /**
  * Poz → kemikler (gövde uzayında) ve ek bilgiler. Saf. D: bodyDims, p: film.js'in pozu, st: { headR }.
  * Döner: { B: kemikler, head: { q, p }, fingers: [sol, sağ], y0, tilt, hold: eşya noktaları, legs }.
  */
 export function solve(D, p, bones) {
   const H = D.H, wk = p.walk ?? {}, w = wk.amount ?? 0, sit = clamp(p.sit ?? 0), G = GAITS[wk.gait] ?? (wk.run ? GAITS.run : GAITS.walk), S = p.sec, M = p.mind, bd = M?.body ?? REST_BODY, mk = (1 - 0.55 * w) * (D.stoop ? 0.72 : 1), br = (p.breath ?? 0) + (M?.breath ?? 0), wgt = (p.weight ?? 0) * (1 - sit) * bd[10], act = p.act, env = act?.env ?? 0, aT = act?.type, hs = H / 2.2;
-  const sq = p.squash ?? 1, hugs = aT === 'hug' && act.hug ? env * (1 - sit) : 0, hgS = act?.hug?.side ?? 1, letGo = aT === 'give' ? 1 - ss(0.66, 0.99, act.u) : 1, bow = hugs * ss(0.88, 0.60, act?.hug?.h / H || 1), up2 = hugs * ss(1.15, 1.55, act?.hug?.h / H || 1), cr = 0.24 * bd[5] * mk * (1 - sit) + 0.34 * bow + (p.crouch ?? 0) * 0.42 + clamp(1 - sq, 0, 0.4) * 0.75, tuck = (p.tuck ?? 0) * (1 - sit), toes = (p.toes ?? 0) * (1 - sit);
+  const sq = p.squash ?? 1, hugs = aT === 'hug' && act.hug ? env * (1 - sit) : 0, hgS = act?.hug?.side ?? 1, letGo = aT === 'give' || aT === 'put' ? 1 - ss(0.66, 0.99, act.u) : 1, M1 = act?.reach, hg = aT === 'hug' ? act.hug : null, kn = Math.max((p.kneel ?? 0) * (1 - sit), hg?.kneel ? ss(0.10, 0.42, act.u) * (1 - ss(0.70, 0.96, act.u)) * (1 - sit) : 0), hr = (hg?.h ?? H) / (H * lerp(1, 0.755, kn)), hugK = aT === 'hug' ? env : 0, bow = (p.stoop ?? 0) + (hg?.neck ? 0.55 * hugs * ss(0.75, 0.35, hg.neck[1] / H) : Math.max(hugs * (hg?.kneel ? 0.5 * ss(0.90, 0.62, hr) : ss(0.92, 0.66, hr)), hugs * (hg?.sat ?? 0) * (0.30 + 0.55 * ss(1, 0.72, hr)))), up2 = hugs * ss(1.15, 1.55, hr) * (hg?.toon ? 0.4 : 1), cr = 0.24 * bd[5] * mk * (1 - sit) + 0.34 * bow * (1 - 0.6 * (hg?.sat ?? 0)) + (p.crouch ?? 0) * 0.42 + clamp(1 - sq, 0, 0.4) * 0.75, tuck = (p.tuck ?? 0) * (1 - sit), toes = (p.toes ?? 0) * (1 - sit);
   // Büyük eğilmeler (düşme) bütün gövdeyi devirir; küçükler omurgaya dağılır.
   const wl = wk.lean ?? 0, lean = (p.lean ?? 0) - wl, sl = clamp(lean, -0.32, 0.75) + (aT === 'bow' ? lean * 0.9 : 0), rigX = lean - clamp(lean, -0.32, 0.75), st = clamp(p.tilt ?? 0, -0.26, 0.26), rigZ = (p.tilt ?? 0) - st + 1.40 * ss(0.30, 1, clamp(p.lie ?? 0)), down = Math.max(Math.abs(Math.sin(rigX)), Math.abs(Math.sin(rigZ)));
 
@@ -75,35 +90,39 @@ export function solve(D, p, bones) {
   let L = null, R = null, dl = 0, air = 0, stepYaw = 0, dyR = 0;
   const yaw = p.rotY ?? 0, ph = wk.phase ?? 0;
   if (w > 0 && wk.F != null) {
-    W_.F = wk.F; W_.duty = wk.duty ?? 0.5; W_.lift = G.lift * w * hs * (1 + 0.55 * (wk.run ? 1 : 0)); W_.roll = G.roll * w; W_.hop = G.hop * w * hs * 0.8; W_.bounce = G.bounce; W_.crouch = G.crouch; W_.len = D.leg; W_.hip = 0.036 * H;
+    W_.F = wk.F; W_.duty = wk.duty ?? 0.5; W_.lift = G.lift * w * hs * (1 + 0.55 * (wk.run ? 1 : 0)) * (D.stoop ? 0.75 : 1); W_.roll = G.roll * w; W_.hop = G.hop * w * hs * (D.stoop ? 0.35 : 0.8); W_.bounce = G.bounce; W_.crouch = G.crouch; W_.len = D.leg; W_.hip = 0.036 * H;
     bipedGait(ph, W_, G_); L = G_.L; R = G_.R; air = W_.hop * G_.air;
-    dl = Math.atan2(Math.sin((wk.dir ?? 0) - yaw), Math.cos((wk.dir ?? 0) - yaw)) * Math.min(1, w * 3);
+    dl = Math.atan2(Math.sin((wk.dir ?? 0) - yaw), Math.cos((wk.dir ?? 0) - yaw)) * Math.min(1, w * 5);
     stepYaw = clamp((L.d - R.d) / (2 * Math.max(0.05, wk.F))) * 1; stepYaw = ((L.d - R.d) / (2 * Math.max(0.05, wk.F))) * w; dyR = Math.sin(2 * Math.PI * (G_.sigma - 0.37)) * w;
   } else if (w > 0) { const d = Math.sin(ph) * 0.3 * w * hs; L = { d: -d, h: Math.max(0, Math.cos(ph)) * 0.08 * w * hs, rho: 0 }; R = { d, h: Math.max(0, -Math.cos(ph)) * 0.08 * w * hs, rho: 0 }; }
   const id = D.idle, tm = p.time ?? 0, still = (1 - w) * (1 - sit), sway1 = Math.sin(tm * 0.83 + id.ph) + 0.6 * Math.sin(tm * 1.37 + id.ph * 2.3), hx = 0.026 * H * wgt + 0.0016 * H * (1 + 0.8 * D.k) * sway1 * still, sway = G.sway * 0.7 * hs * Math.cos(ph) * w, footOut = 0.15 * (1 - w) + 0.05, cs = Math.cos(dl), sn = Math.sin(dl);
-  const foot = (g, s, w1 = w) => { // ayak: bilek yeri ve dönüşü. Topuk kalkıkken parmak kökünden, inerken topuktan döner
-    const rho = (g?.rho ?? 0) * (1 - sit) + 0.5 * toes + (s > 0 ? 0.5 : 0.75) * tuck, h = (g?.h ?? 0) + tuck * 0.10 * H * (s > 0 ? 1 : 0.8), d = (g?.d ?? 0) + s * id.step * H * still, pv = rho >= 0 ? [0, 0.012 * H, 0.062 * H] : [0, 0, -0.036 * H], a = qrot(qx(rho), sub([0, D.ankY, D.an[2]], pv));
-    const stance = lerp(D.hipX * (1.06 - (D.stoop ? 0.22 : 0.42) * w1), D.hipX * 1.3, sit), lx = s * stance, z0 = a[2] + pv[2] - tuck * 0.05 * H, y = a[1] + pv[1] + h, q = qmul(qy(dl + s * (footOut + 0.07 * s * id.turn * still)), qx(rho));
-    const px = lx * lerp(1, cs * cs + 0.4 * sn * sn, 1) + sn * (d + z0 * 0) + s * footOut * z0 * 0, pz = cs * d - lx * sn * 0.6 + z0;
-    return { an: [px, y, pz], q, toe: rho > 0 ? -rho * clamp(1 - h / (0.03 * H)) : 0 };
+  const tn = wk.turn, cv0 = clamp(wk.curve ?? 0, -2.5, 2.5) * w, foot = (g, s, w1 = w) => { // ayak: bilek yeri ve dönüşü. Topuk kalkıkken parmak kökünden, inerken topuktan döner
+    const rho = (g?.rho ?? 0) * (1 - sit) + (tn ? 0.32 * tn.k[s > 0 ? 0 : 1] * (1 - sit) * (1 - w) : 0) + 0.5 * toes + (s > 0 ? 0.5 : 0.75) * tuck, h = (g?.h ?? 0) + tuck * 0.10 * H * (s > 0 ? 1 : 0.8), d = (g?.d ?? 0) + s * id.step * H * still, tk = tn ? tn.k[s > 0 ? 0 : 1] * (1 - sit) * (1 - w) : 0, td = tn ? tn.d[s > 0 ? 0 : 1] * (1 - sit) * (1 - w) : 0, pv = rho >= 0 ? [0, 0.012 * H, 0.062 * H] : [0, 0, -0.036 * H], a = qrot(qx(rho), sub([0, D.ankY, D.an[2]], pv));
+    const stance = lerp(D.hipX * (1.06 - (D.stoop ? 0.22 : 0.42) * w1), D.hipX * 1.3, sit), lx = s * stance, z0 = a[2] + pv[2] - tuck * 0.05 * H, y = a[1] + pv[1] + h + 0.028 * H * tk, bend = cv0 * d, q = qmul(qy(dl + bend + td + s * (footOut + 0.07 * s * id.turn * still)), qx(rho));
+    // Yol kıvrılıyorsa basan ayak yayın üstünde kalır (bend): gövde dönerken yerde kaymaz. Ayakta dönüşte (td) ayak bastığı yönde kalır, sırayla kalkar.
+    const sl2 = lx + 0.5 * bend * d, fw = d - lx * Math.sin(bend), x0 = sl2 * (cs * cs + 0.4 * sn * sn) + sn * fw, zz = cs * fw - lx * sn * 0.6 + z0, ct = Math.cos(td), stn = Math.sin(td), px = x0 * ct + zz * stn, pz = zz * ct - x0 * stn;
+    return { an: [px, y, pz], q, yaw: td + bend, toe: rho > 0 ? -rho * clamp(1 - h / (0.03 * H)) : 0 };
   };
-  const lie = clamp(p.lie ?? 0), seatH = p.seat != null ? p.seat : null, FL = foot(L, 1), FR = foot(R, -1), seatZ = seatH == null ? -0.03 * H * sit : 0, hipSit = seatH == null ? 0.088 * H * D.w : seatH + 0.060 * H * D.w; // seat: oturağın yüksekliği (gövde birimi); yoksa yere oturur
+  const lie = clamp(p.lie ?? 0), seatH = p.seat != null ? p.seat : null, FL = foot(L, 1), FR = foot(R, -1), gr = seatH == null ? 1 : clamp(p.bedded ?? 0), seatZ = -0.03 * H * sit * gr, hipSit = lerp((seatH ?? 0) + 0.060 * H * D.w, 0.088 * H * D.w, gr); // gr: yerde oturma payı (yatağın kenarından uzanırken 0 → 1). // seat: oturağın yüksekliği (gövde birimi); yoksa yere oturur
+  if (kn > 0) for (const [f, s, k] of [[FL, 1, ss(0.15, 0.85, kn)], [FR, -1, ss(0, 0.70, kn)]]) { // diz çökme: ayaklar sırayla geriye alınır, dizler yere iner
+    f.an = add(mix3(f.an, [s * D.hipX * 1.25, 0.050 * H, -0.96 * D.leg], k), [0, 0.03 * H * Math.sin(Math.PI * k), 0]); f.q = qslerp(f.q, qx(1.25), k); f.toe = lerp(f.toe, -1.1, k); }
   // Otururken: kalça yere iner, dizler bükülü, ayaklar önde.
-  const seat = (f, s) => { f.an = mix3(f.an, seatH == null ? [s * D.hipX * lerp(1.75, s > 0 ? 0.15 : 1.2, lie), D.ankY, (0.305 - 0.05 * lie + (s > 0 ? 0.02 : -0.015) * (1 + 2 * lie)) * H] : [s * D.hipX * 1.45, Math.max(D.ankY, hipSit - D.leg * 1.06), D.leg * 0.93 + (s > 0 ? 0.022 : -0.030) * H], sit); };
+  const seat = (f, s) => { f.an = mix3(f.an, mix3([s * D.hipX * 1.45, Math.max(D.ankY, hipSit - D.leg * 1.06), D.leg * 0.93 + (s > 0 ? 0.022 : -0.030) * H], [s * D.hipX * lerp(1.75, s > 0 ? 0.15 : 1.2, lie), D.ankY, (0.305 - 0.05 * lie + (s > 0 ? 0.02 : -0.015) * (1 + 2 * lie)) * H * (p.narrow ? 1 - 0.30 * lie : 1)], gr), sit); };
   seat(FL, 1); seat(FR, -1);
   const Lm = D.leg * 2 * 0.9965, px = hx + sway, lim = (f, s) => { const dx = f.an[0] - (px + s * D.hipX), dz = f.an[2]; return f.an[1] + Math.sqrt(Math.max(0.04 * H * H, Lm * Lm - dx * dx - dz * dz)); };
   const walkY = w > 0 && wk.F != null ? hipAt(hipCurve(D, W_, (g, s) => foot(g, s, 1), (f, s) => { const dx = f.an[0] - s * D.hipX, dz = f.an[2]; return f.an[1] + Math.sqrt(Math.max(0.04 * H * H, Lm * Lm - dx * dx - dz * dz)); }), ph) : 0;
   let py = smin(Math.min(D.hipY + 0.04 * H * toes, D.hipY + 0.5 * H) + (walkY ? (Math.min(D.hipY, walkY) - D.hipY) * w : 0), smin(lim(FL, 1), lim(FR, -1), 0.004 * H), 0.003 * H) - (0.001 + 0.020 * (wk.run ? 1 : 0)) * H * w + 0.004 * H * dyR * G.bounce * (1 + 0.5 * D.k) - G.crouch * w * hs - cr * H * 0.42 + air - (0.0055 + (D.stoop ? 0.006 : 0)) * H * still;
-  const lift = tuck * 0.03 * H; py = lerp(py, hipSit, sit) + lift * 0;
+  if (kn > 0) py = lerp(py, D.leg + 0.030 * H * D.w, kn);
+  py = lerp(py, hipSit, sit);
   const bk = clamp(sl, 0, 0.8); // öne eğilirken kalça geriye gider
-  const pel = [px, py, seatZ - (D.stoop ? 0.020 * H * still : 0) - 0.10 * H * bk * (1 - sit) - 0.10 * H * cr * (1 - sit)];
-  const roll = -0.072 * wgt - 1.2 * sway / hs * 0.5, pq = qmul(qy(-0.20 * stepYaw), qmul(qz(roll * -1 + (wk.bank ?? 0) * 0.5 + st * 0.3), qx(wl * 0.4 + sl * 0.42 + cr * 0.30 - (seatH == null ? 0.22 : 0.10) * sit - 0.02 + (D.stoop ? 0.05 : 0))));
+  const pel = [px + 0.012 * H * hugs * hgS * (hg?.neck ? 0 : 1), py, seatZ - (D.stoop ? 0.020 * H * still : 0) - 0.10 * H * bk * (1 - sit) - 0.10 * H * cr * (1 - sit)];
+  const roll = -0.072 * wgt - 1.2 * sway / hs * 0.5, pq = qmul(qy(-0.20 * stepYaw + clamp(0.35 * (FL.yaw + FR.yaw) / 2, -0.35, 0.35)), qmul(qz(roll * -1 + (wk.bank ?? 0) * 0.5 + st * 0.3), qx(wl * 0.4 + sl * 0.42 + cr * 0.30 - (seatH == null ? 0.22 : 0.10) * sit - 0.02 + (D.stoop ? 0.05 : 0))));
   const set = (i, q, pos) => { bones[i].q = q; bones[i].p = pos; };
   set(B.P, pq, pel);
   // ── Omurga ──
-  const chestYaw = 0.26 * stepYaw * Math.min(1, G.arm * 1.3), sq1 = qmul(pq, qmul(qy(chestYaw * 0.5), qmul(qz(0.13 * hugs * hgS + roll * 0.2 + st * 0.35 - 0.066 * wgt + (wk.bank ?? 0) * 0.25), qx(sl * 0.36 + wl * 0.3 + cr * 0.15 + 0.12 * sit + D.stoop * 0.5 + 0.02 + 0.24 * bd[0] * mk + 0.40 * bow))));
+  const chestYaw = 0.26 * stepYaw * Math.min(1, G.arm * 1.3), sq1 = qmul(pq, qmul(qy(chestYaw * 0.5), qmul(qz(-0.10 * hugs * hgS * (hg?.neck ? 0 : 1) + roll * 0.2 + st * 0.35 - 0.066 * wgt + (wk.bank ?? 0) * 0.25), qx(sl * 0.36 + wl * 0.3 + cr * 0.15 + 0.12 * sit + D.stoop * 0.5 + 0.02 + 0.24 * bd[0] * mk + 0.40 * bow))));
   set(B.S, sq1, place(bones[B.P], bones[B.S].r));
-  const laugh = aT === 'laugh' ? env * 0.06 * Math.sin(act.u * Math.PI * 14) : 0, cq = qmul(sq1, qmul(qy(chestYaw * 0.5 + 0.035 * wgt + 0.012 * Math.sin(tm * 0.61 + id.ph) * still), qmul(qz(0.13 * hugs * hgS + roll * 0.4 + st * 0.35 - 0.014 * wgt), qx(sl * 0.22 + wl * 0.2 + D.stoop * 0.5 - 0.016 * br + laugh + (0.52 * bd[0] - bd[1]) * mk + 0.34 * bow))));
+  const laugh = aT === 'laugh' ? env * 0.06 * Math.sin(act.u * Math.PI * 14) : 0, cq = qmul(sq1, qmul(qy(chestYaw * 0.5 + 0.035 * wgt + 0.012 * Math.sin(tm * 0.61 + id.ph) * still), qmul(qz(-0.10 * hugs * hgS * (hg?.neck ? 0 : 1) + roll * 0.4 + st * 0.35 - 0.014 * wgt), qx(sl * 0.22 + wl * 0.2 + D.stoop * 0.5 - 0.016 * br + laugh + (0.52 * bd[0] - bd[1]) * mk + 0.34 * bow))));
   set(B.C, cq, place(bones[B.S], bones[B.C].r));
   const C = bones[B.C], P0 = bones[B.P], cv = (v) => place(C, v), cd = (v) => qrot(cq, v);
 
@@ -114,15 +133,16 @@ export function solve(D, p, bones) {
   const head = { q: hq, p: add(hp, qrot(hq, sub([0, D.headY, 0], a0))) }, hv = (v) => add(head.p, qrot(hq, [v[0] * D.hh, v[1] * D.hh, v[2] * D.hh])); // baş birimindeki nokta
 
   // ── Bacaklar: iki kemik (oturan kollar uyluğa dayanır, o yüzden kollardan önce) ──
-  const LK = [FL, FR].map((f, i) => { const s = i ? -1 : 1, root = place(P0, bones[i ? B.tR : B.tL].r); return { root, ...twoBone(root, f.an, D.leg, D.leg, norm(mix3([Math.sin(dl) + s * (0.10 + 0.14 * cr), 0, Math.cos(dl)], seatH == null ? [s * 0.28 * (1 - lie), lerp(0.75, 0.35, lie), 0.6 + 0.3 * lie] : [s * 0.12, 0.45, 1], sit)), 1) }; });
+  const LK = [FL, FR].map((f, i) => { const s = i ? -1 : 1, root = place(P0, bones[i ? B.tR : B.tL].r); return { root, ...twoBone(root, f.an, D.leg, D.leg, norm(mix3([Math.sin(dl + 0.7 * f.yaw) + s * (0.10 + 0.14 * cr), 0, Math.cos(dl + 0.7 * f.yaw)], mix3([s * 0.12, 0.45, 1], [s * 0.28 * (1 - lie), lerp(0.75, 0.35, lie), 0.6 + 0.3 * lie], gr), sit)), 1) }; });
   // ── Kollar ──
-  const lock = [Math.max(p.armLock ?? 0, p.armLockL ?? 0), Math.max(p.armLock ?? 0, p.armLockR ?? 0)], sA = Math.sin(ph - 0.35), paws = (G.paws ?? 0) * w, hold = p.hold, HR = HOLD_R[hold?.kind], fingers = [], hands = [], one = hold && GRIP[hold.kind], held = one ? { kind: hold.kind, p: null } : null;
-  const af = S ? clamp(-S.f[1] * 1.1, -0.3, 0.3) : 0, as = S ? clamp(S.s[1] * 0.9, -0.2, 0.2) : 0, sleeps = aT === 'sleep' ? env : 0, free = hold || (p.armLock ?? 0) > 0 ? 0 : (1 - env) * (1 - lie), calm = free * (1 - w) * (1 - 0.75 * sit), idl = M?.idle ?? NO_FACE, G2 = M && free > 0 ? M.gest : [], amp = D.stoop ? 0.84 : 1 + 0.08 * D.k, dunno = G2.reduce((v, g) => (g.type === 'shrug' ? Math.max(v, g.e) : v), 0);
+  const lock = [Math.max(p.armLock ?? 0, p.armLockL ?? 0), Math.max(p.armLock ?? 0, p.armLockR ?? 0)], sA = Math.sin(ph - 0.35), paws = (G.paws ?? 0) * w, hold = p.hold, HR = HOLD_R[hold?.kind], fingers = [], hands = [], one = hold && GRIP[hold.kind], held = one ? { kind: hold.kind, p: null } : null, hk = hold ? (aT === 'give' || aT === 'put' ? Math.max(clamp(hold.k ?? 1), ss(0, 0.3, act.u)) : clamp(hold.k ?? 1)) : 0, busyK = Math.max(hk * letGo, clamp(p.armLock ?? 0), clamp(p.armLockL ?? 0)); // hk: tutuşun yerleşmesi; verirken bırakmayı letGo yapar
+  const af = S ? clamp(-S.f[1] * 1.1, -0.3, 0.3) : 0, as = S ? clamp(S.s[1] * 0.9, -0.2, 0.2) : 0, sleeps = aT === 'sleep' ? env : 0, own = OWN.has(aT) ? 1 - busyK : 0, free = (1 - busyK) * (1 - env) * (1 - lie), calm = free * (1 - w) * (1 - 0.75 * sit), idl = M?.idle ?? NO_FACE, G2 = M && free > 0 ? M.gest : [], amp = D.stoop ? 0.84 : 1 + 0.08 * D.k, dunno = G2.reduce((v, g) => (g.type === 'shrug' ? Math.max(v, g.e) : v), 0);
+  const tip = 0.46 * (act?.eat?.tip ?? 0), cane = D.aid === 'cane' ? { k: 0, grip: null, tip: null } : null, solo = !!cane; // bastonlu: sağ el bastonda kalır, hareketleri sol el yapar
   for (const i of [0, 1]) {
-    const gest = +!!i === (act?.arm ? (act.arm === 'R' ? 1 : 0) : aT === 'wave' ? 0 : 1), gm = (v) => (i ? v : mir(v)); // gest: tek kollu hareketi yapan kol (çekime göre kameraya yakın olan); gm: sağ kol için yazılan yerin aynası
-    const a0 = lerp(0.12, (i ? p.armR : p.armL) ?? 0.12, letGo), idle = one && !i ? ss(0.5, 0.35, a0) : 0; // tek elle tutarken öteki kol iner
-    const s = i ? -1 : 1, m = (v) => (i ? mir(v) : v), a = lerp(a0, 0.12, idle), sw0 = ((i ? p.swingR : p.swingL) ?? 0) * (1 - idle) * letGo, lk = lock[i] * (1 - idle), hang = Math.max(0, 1 - Math.abs(a - 0.12) * 1.2 - Math.abs(sw0)) * (1 - lk), raise = ss(0.5, 1.5, a);
-    const gaitS = -s * sA * Math.min(G.arm, 0.95) * 0.78 * (D.stoop ? 0.72 : 1 + 0.12 * D.k) * w * (1 - lk), swg = sw0 + gaitS - 0.75 * paws * (1 - lk) + af * hang;
+    const gest = solo ? !i : +!!i === (act?.arm ? (act.arm === 'R' ? 1 : 0) : aT === 'wave' ? 0 : 1), gm = (v) => (i ? v : mir(v)); // gest: tek kollu hareketi yapan kol (çekime göre kameraya yakın olan); gm: sağ kol için yazılan yerin aynası
+    const a0 = lerp(0.12, (i ? p.armR : p.armL) ?? 0.12, letGo * (1 - own)), idle = one && !i ? (M1 ? 1 : ss(1.3, 0.12, a0)) * hk : 0; // tek elle tutarken öteki kol iner
+    const s = i ? -1 : 1, m = (v) => (i ? mir(v) : v), a = lerp(a0, 0.12, idle), sw0 = ((i ? p.swingR : p.swingL) ?? 0) * (1 - own) * (1 - (one && !i ? hk : 0)) * letGo, lk = lock[i] * (1 - idle), hang = Math.max(0, 1 - Math.abs(a - 0.12) * 1.2 - Math.abs(sw0)) * (1 - lk), raise = ss(0.5, 1.5, a);
+    const gaitS = -s * sA * Math.min(G.arm, 0.95) * 0.78 * (D.stoop ? 0.72 : 1 + 0.12 * D.k) * w * (1 - lk) * (1 - 0.75 * (wk.soft ?? 0)), swg = sw0 + gaitS - 0.75 * paws * (1 - lk) + af * hang;
     const inward = clamp((0.08 - a) / 0.28) * clamp(-sw0 * 1.6), fwd = Math.max(0, -swg);
     let eb = 0.16 + (0.20 + id.arm[i] + 0.05 * s * wgt) * (1 - w) * hang + (0.42 * fwd) * (aT === 'point' && gest ? 0.05 : 1) + inward * 0.95 + (wk.run ? 1.15 : 0.12) * w * (1 - lk) + 0.9 * paws + 0.35 * raise * (1 - ss(2.0, 2.7, a)) - 0.25 * Math.max(0, gaitS) + 0.25 * cr + bd[8] * hang * (1 - 0.5 * w) + 0.05 * hang * Math.sin(tm * 0.47 + id.ph + 2 * i) * (1 - w);
     const sh = swg * (1 - 0.32 * inward) + 0.11 * hang * (1 - w) * (1 - sit) + 0.18 * eb * (wk.run ? w : 0) + (fwd ? 0.16 * fwd : 0), out = a * (hang > 0 ? lerp(1, 0.62, hang) : 1) + G.armOut * w * (1 - lk) * 0.6 + (0.045 - 0.02 * s * wgt + 0.05 * w * 0 + Math.max(0, s * as)) * hang + (D.bel * 0.10 + D.k * 0.03 + (D.armOut ?? 0)) * (1 - raise) + bd[7] * hang;
@@ -134,18 +154,27 @@ export function solve(D, p, bones) {
     // İleri kinematik: dirsek öne (kalkmış kolda yukarı ve içe) bükülür.
     let bend = norm(mix3([-(0.25 + 0.38 * hang * (1 - w)) * (1 - raise) - 0.45 * inward, 0.12, 1], [-0.55, 0.85, 0.35], raise)); bend = norm(add(bend, dir, -dot(bend, dir)));
     const fd = add([dir[0] * Math.cos(eb), dir[1] * Math.cos(eb), dir[2] * Math.cos(eb)], bend, Math.sin(eb));
-    const chestM = (x, y, z) => cv(m([x, y, z])); let hand = add(add(root, cd(m(dir)), D.ua), cd(m(fd)), D.fa), pole = cd(m([-bend[0], -bend[1], -bend[2]])), palm = cd(m(norm(mix3(mix3([-1, 0, -0.15], [-0.35, 0, 1], raise), [-0.9, 0.35, -0.2], clamp(fwd))))), bendF = null;
-    let wrapA = 1.5; const g = { relax: 1, open: 0, grip: 0, point: 0, wrap: 0, pinch: 0, count: 0 }, want = (kind, k) => { k = clamp(k); for (const n in g) g[n] *= 1 - k; g[kind] += k; };
+    const chestM = (x, y, z) => cv(m([x, y, z])); let hand = add(add(root, cd(m(dir)), D.ua), cd(m(fd)), D.fa), pole = cd(m([-bend[0], -bend[1], -bend[2]])), palm = cd(m(norm(mix3(mix3([-1, 0, -0.15], [-0.35, 0, 1], raise), [-0.9, 0.35, -0.2], clamp(fwd))))), st = null;
+    let wrapA = 1.5; const g = { relax: 1, rest: 0, open: 0, grip: 0, point: 0, wrap: 0, pinch: 0, count: 0 }, want = (kind, k) => { k = clamp(k); for (const n in g) g[n] *= 1 - k; g[kind] += k; };
+    // Kolun bir duruşu: üst kol, ön kol ve elin dönüşü. Duruşlar arasında eklemler döner (qslerp), yerler karışmaz: dirsek yarı yolda taraf değiştirmez, el yay çizer.
+    const frame = (dirv, pm) => { const Y = [-dirv[0], -dirv[1], -dirv[2]]; let X = [-s * pm[0], -s * pm[1], -s * pm[2]]; X = norm(add(X, Y, -dot(X, Y))); return qbasis(X, Y, cross(X, Y)); };
+    const fit = (v, fd) => { const c = dot(v, fd); if (c > 0.32) return v; const o = norm(add(v, fd, -c)); return add([fd[0] * 0.32, fd[1] * 0.32, fd[2] * 0.32], o, 0.9474); }; // bilek en çok ~70° bükülür
+    const armTo = (t, pl, pm, ff) => { const q = twoBone(root, t, D.ua, D.fa, pl, -1), fd = norm(sub(q.end, q.mid)); return { up: q.up, lo: q.lo, hq: frame(ff ? fit(norm(ff), fd) : fd, pm) }; };
+    const handAt = () => add(add(root, qrot(st.up, [0, -1, 0]), D.ua), qrot(st.lo, [0, -1, 0]), D.fa);
     // Hedefe uzanan kol: t (gövde uzayı), dirseğin yönü pl, avuç pm, parmak yönü ff (yoksa ön kolu izler), k ağırlık.
-    const reach = (t, k, pl, pm, ff) => { k = clamp(k); if (k <= 0) return; hand = mix3(hand, t, k); if (pl) pole = norm(mix3(pole, cd(m(pl)), k)); if (pm) palm = norm(mix3(palm, pm, k)); if (ff) bendF = { v: ff, k }; };
-    if (sit > 0 && hang > 0) { // oturan el dizin üstünde
-      const K = LK[i], th = add(mix3(K.root, K.mid, seatH == null ? 0.78 : 0.70 - 0.10 * i), [0, D.lR[1] + 0.022 * H, 0]); reach(th, sit * hang * (1 - lie), [0.9, -0.5, -0.5], [0, -1, 0], norm([-0.25 * s, -0.12, 1])); }
-    if (lie > 0) { if (i) reach(hv([-0.30, -0.42, 0.20]), lie, [0.2, -0.9, 0.6], qrot(hq, [0.9, 0.3, -0.1]), qrot(hq, [0.2, 0.8, 0.5])); else reach(chestM(-0.03 * H, D.cY - 0.03 * H, 0.17 * H), lie, [0.7, -0.7, 0.2], cd(m([-0.6, 0, -0.6])), cd(m([-0.6, 0.2, 0.7]))); }
+    const reach = (t, k, pl, pm, ff) => { k = clamp(k); if (k <= 0) return; const q = armTo(t, cd(m(pl)), pm, ff); st.up = qslerp(st.up, q.up, k); st.lo = qslerp(st.lo, q.lo, k); st.hq = qslerp(st.hq, q.hq, k); };
     if (hang > 0 && sit < 1) { // sarkan el uyluğa girmez: yana itilir
-      const K = LK[i], c = add(hand, [0, -0.045 * H, 0.01 * H]), ab = sub(K.mid, K.root), q = clamp(dot(sub(c, K.root), ab) / dot(ab, ab)), R = lerp(D.lR[0], D.lR[1], q) + 0.030 * H, dz = c[2] - K.root[2] - ab[2] * q, dx = s * (c[0] - K.root[0] - ab[0] * q), need = Math.sqrt(Math.max(0, R * R - dz * dz)) - dx;
+      const K = LK[i], c = add(hand, [0, -0.045 * H, 0.01 * H]), ab = sub(K.mid, K.root), q = clamp(dot(sub(c, K.root), ab) / dot(ab, ab)), R = lerp(D.lR[0], D.lR[1], q) + 0.030 * H, dz = c[2] - K.root[2] - ab[2] * q, dx = s * (c[0] - K.root[0] - ab[0] * q), need = R * Math.max(0, 1 - (dz / R) ** 2 / 1.44) - dx; // daireye yakın, kenarında dik değil: diz bükülürken el sıçramaz
       if (need > -0.02 * H) hand = add(hand, [s, 0, 0], (need > 0.02 * H ? need : (need + 0.02 * H) ** 2 / (0.08 * H)) * hang * (1 - sit));
       if (D.hem) { const [y0, x0, y1, x1] = D.hem, y = c[1] - pel[1] + D.hipY, w = lerp(x0, x1, clamp((y0 - y) / (y0 - y1))) * ss(y1 - 0.05 * H, y1, y), out = w + 0.026 * H - s * (hand[0] - pel[0]); if (out > 0) hand = add(hand, [s, 0, 0], out * hang * (1 - sit)); } // palto eteğinin de dışında kalır
     }
+    st = armTo(hand, pole, palm, null);
+    if (sit > 0) { // oturan el dizin üstünde
+      const K = LK[i], floor = seatH == null, q = floor ? 0.62 : 0.40 + 0.05 * i, ax = norm(sub(K.mid, K.root)), nm = norm(add([0, 1, 0], ax, -ax[1])), R = lerp(D.lR[0], D.lR[1], q) + (0.019 + (D.armOut ? 0.012 : 0)) * H, k = sit * (1 - ss(0, 1.5, Math.abs(a - 0.12) + Math.abs(sw0))) * (1 - lk) * (1 - lie), lap = floor ? 0 : Math.max(id.lap ?? 0, idl.shy ?? 0, 0.8 * (idl.scared ?? 0));
+      reach(add(add(mix3(K.root, K.mid, q), nm, R), [s, 0, 0], 0.004 * H), k, [0.8, -0.5, -0.6], [-nm[0], -nm[1], -nm[2]], add(add(ax, nm, -0.05), [-s, 0, 0], floor ? 0.25 : 0.10)); want('rest', k * 0.85);
+      if (p.desk && !floor) { const dk = k * ss(0.75, 1, sit), y = p.desk.y + 0.0125 * H, z = Math.max(p.desk.z + 0.055 * H, D.cd + 0.10 * H); reach([s * (i ? 0.075 : 0.060) * H, y + 0.002 * H, z + (i ? 0.012 : 0) * H], dk, [0.95, -0.35, -0.55], [0, -1, 0], [-s * 0.55, -0.04, 0.83]); want('rest', dk * 0.95); } // masada oturan: eller masanın üstünde
+      if (lap > 0) { const c = mix3(mix3(LK[0].root, LK[0].mid, 0.36), mix3(LK[1].root, LK[1].mid, 0.36), 0.5); reach(add(c, [s * 0.036 * H, D.lR[0] * 0.80 + (0.016 + 0.017 * i) * H, 0.004 * H * i]), k * lap, [0.95, -0.4, -0.4], norm([-s * 0.15, i ? -1 : 1, i ? -0.25 : -0.2]), norm([-s, i ? -0.10 : -0.05, 0.42])); want('rest', k * lap * 0.6); } }
+    if (lie > 0) { if (i) reach(hv([-0.30, -0.42, 0.20]), lie, [0.2, -0.9, 0.6], qrot(hq, [0.9, 0.3, -0.1]), qrot(hq, [0.2, 0.8, 0.5])); else reach(chestM(-0.03 * H, D.cY - 0.03 * H, 0.17 * H), lie, [0.7, -0.7, 0.2], cd(m([-0.6, 0, -0.6])), cd(m([-0.6, 0.2, 0.7]))); }
     g.live = 1 + 0.12 * Math.sin(tm * 0.61 + id.ph + 2.1 * i) + 0.07 * Math.sin(tm * 1.7 + 3 * i); g.N = 0;
     if (bd[9] > 0) want('grip', 0.92 * bd[9] * hang * free);
     if (calm > 0 && M) { // ruh halinin duran elleri
@@ -156,8 +185,18 @@ export function solve(D, p, bones) {
       if ((k = q('disgusted') * 0.85) > 0) { reach(chestM(D.shX * 1.05, D.cY + (0.026 - 0.012 * i) * H, 0.155 * H), k, [0.9, -0.8, -0.3], cd(m([0, 0.1, 1])), cd(m([0.15, 1, 0.1]))); want('open', k * 0.75); }
       if ((k = q('wow') * 0.7) > 0) { reach(chestM(D.shX + 0.060 * H, D.wY + 0.070 * H, 0.130 * H), k, [0.7, -0.9, -0.4], cd(m([-0.4, -0.5, 0.7])), cd(m([0.25, 0.45, 0.85]))); want('open', k); }
     }
-    for (const q of G2) { // konuşan eller (person-act.js → planOf)
-      const e = q.e * free * (1 - 0.6 * w), me = i === q.side, big = 0.92 * e * amp + 0.08 * e, F = (x, y, z) => chestM(x * H, y, z * H * amp), beat = (M.loud ?? 0) * 0.036 * H; if (e <= 0) continue;
+    if (id.stance && M && free > 0) { // seçilmiş duruş (kadroda `stance`): eller boşken ve ruh hali elleri kullanmıyorken
+      const k = free * (1 - w) * hang * (id.stance === 'crossed' ? 1 : 1 - sit) * clamp(1 - (idl.proud ?? 0) - (idl.shy ?? 0) - (idl.scared ?? 0) - (idl.disgusted ?? 0) - (idl.wow ?? 0)), F = D.cd + (D.male || D.k > 0.8 ? 0 : 0.012 * H) + D.bel * 0.012 * H;
+      if (k > 0) switch (id.stance) {
+        case 'crossed': reach(chestM((i ? -0.036 : -0.050) * H, D.wY + (i ? 0.088 : 0.066) * H, F + (i ? 0.058 : 0.028) * H), k, [0.85, -0.8, 0.1], cd(m(i ? [-0.15, -0.25, -1] : [0.1, 0, -1])), cd(m(i ? [-0.80, 0.42, -0.40] : [-0.95, 0.10, -0.30]))); want('rest', k * 0.8); break;
+        case 'hips': reach(place(P0, [s * (D.pw + 0.016 * H + (D.armOut ? 0.02 * H : 0)), D.hipY + 0.052 * H, 0.006 * H]), k, [1, 0.05, -0.45], cd(m([-0.9, -0.3, -0.25])), cd(m([-0.35, -0.55, 0.75]))); want('grip', k * 0.6); break;
+        case 'clasped': reach(place(P0, [s * 0.022 * H, D.hipY + (0.044 + 0.012 * i) * H, D.pd + (0.050 - 0.010 * i + 0.030 * D.bel) * H + (D.armOut ? 0.03 * H : 0)]), k, [0.95, -0.4, -0.3], cd(m([-0.35, 0.25, -0.9])), cd(m([-0.80, -0.55, 0.15]))); want('grip', k * 0.45); break;
+        case 'behind': reach(place(P0, [s * 0.020 * H, D.hipY + (0.030 + 0.014 * i) * H, -D.pd - (0.040 + (D.armOut ? 0.025 : 0)) * H]), k, [0.9, -0.2, -0.7], cd(m([0, 0.2, i ? 1 : -1])), cd(m([-0.75, -0.65, -0.05]))); want('grip', k * 0.4); break;
+        default:
+      }
+    }
+    for (const q of solo && i ? NONE : G2) { // konuşan eller (person-act.js → planOf)
+      const e = q.e * free * (1 - 0.6 * w), me = solo || i === q.side, big = e, F = (x, y, z) => chestM(x * H, y, z * H * amp), beat = (M.loud ?? 0) * 0.036 * H; if (e <= 0) continue;
       switch (q.type) {
         case 'talk': { const k = me ? e : q.both ? 0.72 * e : 0; if (k > 0) { reach(F(D.shX / H * 0.95 + 0.020 * Math.sin(q.d * 1.9 + 1.4 * i), D.wY + (0.066 + 0.018 * Math.sin(q.d * 2.3 + i)) * H - beat, 0.140 + 0.6 * beat / H), k, [0.7, -0.95, -0.4], cd(m([-0.65, 0.65, 0.1])), cd(m([-0.10, 0.12, 1]))); want('open', k * 0.35); } break; }
         case 'ask': { const k = big * (me ? 1 : 0.75); reach(F(D.shX / H + 0.045, D.wY + 0.072 * H, 0.150), k, [0.5, -1, -0.4], cd(m([-0.12, 1, 0.1])), cd(m([0.38, 0.10, 1]))); want('open', k * 0.75); break; }
@@ -177,34 +216,49 @@ export function solve(D, p, bones) {
         default:
       }
     }
-    if (raise > 0.3) want('open', raise);
+    if (p.wheel && p.wheel.w > 0) { // tekerlekli sandalye: el çemberi üstten kavrar, öne iter, bırakıp geri döner
+      const W = D.chair, ph1 = (p.wheel.ph * W.push) % 1, on = ph1 < 0.52, u = on ? ph1 / 0.52 : (ph1 - 0.52) / 0.48, th = on ? lerp(-0.42, 0.92, u) : lerp(0.92, -0.42, ss(0, 1, u)), out = on ? 0 : 0.020 * H * Math.sin(Math.PI * u), k = p.wheel.w * (hold ? 0 : 1) * (1 - lk) * (gest || env <= 0 ? 1 - env : 1), rr = W.r * 0.93 + 0.012 * H + (on ? 0 : 0.012 * H * Math.sin(Math.PI * u)), tan = [0, -Math.sin(th), Math.cos(th)];
+      reach(add([s * (W.x + 0.022 * H + out), W.r + rr * Math.cos(th), W.z + rr * Math.sin(th)], tan, -0.035 * H), k, [0.8, 0.1, -0.9], [-s * 0.55, -Math.cos(th) * 0.85, -Math.sin(th) * 0.85], add([-s * 0.10, 0, 0], tan, 0.9)); want(on ? 'grip' : 'rest', k * (on ? 0.7 : 0.8));
+    }
+    if (cane && i) { // baston: kol yanında, avuç sapın üstünde; öteki ayakla birlikte ileri gider. El başka işteyse baston koldan sarkar
+      const busy = Math.max(hold ? 1 : 0, ss(0, 0.5, Math.abs(a - 0.12) + Math.abs(sw0)), lk, lie, TWO.has(aT) ? env : 0), z = (L?.d ?? 0) * w, k = cane.k = 1 - busy, U = D.hand / 0.1, r = 0.0078 * H;
+      const g0 = mix3([pel[0] * 0.5 - (D.shX + 0.034 * H + D.bel * 0.012 * H), 0.408 * H, 0.060 * H + 0.50 * z], [-D.hipX * 1.55, Math.max(0.40 * H, hipSit + 0.075 * H), D.leg * 1.05], sit), dir1 = norm(mix3([0.12, -1, 0.22], [0.10, -0.55, 0.85], sit)), pm = [0.96, 0.10, -0.20], pn = norm(add(pm, dir1, -dot(pm, dir1)));
+      reach(add(add(g0, dir1, -0.56 * D.hand), pn, -(0.012 * U + r)), k, [0.55, -0.35, -1], pm, dir1); want('grip', k); cane.tip = mix3([g0[0] - 0.012 * H, 0.7 * (L?.h ?? 0) * w, 0.066 * H + 0.92 * z], [g0[0] - 0.03 * H, 0, g0[2] + 0.055 * H], sit); cane.r = r;
+    }
+    if (raise > 0.3 && !(cane && i)) want('open', raise);
     if (inward > 0.3 && fwd > 1.1) want('open', 0.5);
     const both = Math.max(0, Math.min(-(p.swingL ?? 0), -(p.swingR ?? 0)));
+    if (!M1 && (aT === 'catch' || aT === 'take' || (!hold && (aT === 'throw' || aT === 'give')))) { const k = ss(0.2, 0.7, both) * letGo * (one && !i ? 1 - hk : 1), c0 = holdAt(D, 'hands', both, 0.2, 0, cv, hv); reach(add(c0, cd(m([0.2, 0, -0.02]))), k, [0.75, -0.75, -0.35], cd(m([-1, 0.25, 0])), cd(m([-0.1, 0.35, 1]))); want('open', k); }
     if (one) { if (i) {
-      const k = ss(0, 0.6, Math.max(0, -(p.swingR ?? 0)) + lk * 0.5) * letGo, sc = hold.scale ?? 1, eat = aT === 'eat' ? env : 0, r = one.r * sc, U = D.hand / 0.1, c1 = meetAt(D, act, gripAt(D, hold.kind, hold.mode, both, r, eat, cv, hv, sc)), pm = cd(norm(mix3(one.palm, one.eat?.palm ?? one.palm, eat))), fd1 = cd(norm(mix3(one.dir, one.eat?.dir ?? one.dir, eat))), pn = norm(add(pm, fd1, -dot(pm, fd1)));
-      reach(add(add(add(c1, cd([one.at * sc, 0, 0])), fd1, -one.along * D.hand), pn, -(0.013 * U + r)), k, [0.6, -1, -0.35], pm, fd1); want('wrap', k); wrapA = clamp(0.0535 * U / (r + 0.0085 * U), 0.5, 2.6); held.k = k;
+      const k = (M1 ? 1 : ss(0, 0.6, Math.max(0, -(p.swingR ?? 0)) + lk * 0.5)) * letGo * hk, sc = hold.scale ?? 1, dn = M1?.down && one.top !== false ? M1.k : 0, eat = aT === 'eat' ? act.eat?.r ?? env : 0, r = one.r * sc, U = D.hand / 0.1, c1 = meetAt(D, act, gripAt(D, hold.kind, hold.mode, both, r, eat, cv, hv, sc, tip, sit)), pm = cd(norm(mix3(mix3(one.palm, one.eat?.palm ?? one.palm, eat), [0.25, -1, 0.10], dn))), fd1 = cd(norm(mix3(mix3(one.dir, one.eat?.dir ?? one.dir, eat), [0.10, -0.45, 0.9], dn))), pn = norm(add(pm, fd1, -dot(pm, fd1)));
+      reach(add(add(add(c1, cd([one.at * sc, 0, 0])), fd1, -one.along * D.hand), pn, -(0.013 * U + r)), k, [0.6, -1, -0.35], pm, fd1); want('wrap', k); if (M1?.loose) want('open', k * M1.loose); wrapA = clamp(0.0535 * U / (r + 0.0085 * U), 0.5, 2.6); held.k = k;
     } } else if (hold && !['balloon', 'umbrella', 'sign'].includes(hold.kind)) {
-      const k = ss(0, 0.6, both + lk * 0.5) * letGo, r = Math.min((HR ?? 0.2) * (hold.scale ?? 1), 0.19 * H), U = D.hand / 0.1, c0 = meetAt(D, act, holdAt(D, hold.mode === 'carry' ? 'carry' : 'hands', both, r, aT === 'eat' ? env : 0, cv, hv, hold.kind));
-      if (hold.kind === 'cake' && hold.mode !== 'carry') { reach(add(c0, cd(m([r * 0.62, -0.040 * H, -r * 0.42]))), k, [0.75, -0.85, -0.2], cd(m([0.1, 1, 0])), cd(m([-0.35, 0.05, 1]))); want('open', k * 0.75); } // tabak alttan, açık avuçla taşınır
-      else reach(add(c0, cd(m([r * 0.97 + 0.012 * U, -r * 0.22, -0.60 * D.hand]))), k, [0.75, -0.75, -0.35], cd(m([-1, 0.25, 0])), cd(m([-0.15, 0.25, 1]))); if (hold.kind === 'gift') want('open', k * 0.9); else { want('wrap', k); wrapA = clamp(0.0535 * U / (r + 0.0085 * U), 0.4, 2.6); }
+      const k = (M1 ? 1 : ss(0, 0.6, both + lk * 0.5)) * letGo * hk, r = Math.min((HR ?? 0.2) * (hold.scale ?? 1), 0.19 * H), U = D.hand / 0.1, c0 = meetAt(D, act, holdAt(D, hold.mode === 'carry' ? 'carry' : 'hands', both, r, aT === 'eat' ? act.eat?.r ?? env : 0, cv, hv, hold.kind));
+      const plate = FLAT.has(hold.kind) && hold.mode !== 'carry' ? 1 - (M1?.down ? M1.k : 0) : 0;
+      if (plate < 1) { reach(add(c0, cd(m([r * 0.97 + 0.012 * U, -r * 0.22, -0.60 * D.hand]))), k, [0.75, -0.75, -0.35], cd(m([-1, 0.25, 0])), cd(m([-0.15, 0.25, 1]))); if (hold.kind === 'gift') want('open', k * 0.9); else { want('wrap', k); wrapA = clamp(0.0535 * U / (r + 0.0085 * U), 0.4, 2.6); } }
+      if (plate > 0) { reach(add(c0, cd(m([r * 0.62, -0.040 * H, -r * 0.42]))), k * plate, [0.75, -0.85, -0.2], cd(m([0.1, 1, 0])), cd(m([-0.35, 0.05, 1]))); want('open', k * plate * 0.75); } // tabak alttan, açık avuçla taşınır
     } else if (hold && !i) { // balon, şemsiye, tabela: sol elde
-      const t = add(leftAt(D, hold.kind, cv), cd([0.10 * D.hand, 0, -0.45 * D.hand])); reach(t, 1, [0.6, -0.9, -0.3], cd([-1, 0, -0.18]), cd([-0.18, 0.12, 1])); want('grip', 1); // sap yumruğun içinden geçer: başparmak üstte
-    } else if (['throw', 'catch', 'give', 'take'].includes(aT)) { const k = (act.meet ? env : ss(0.2, 0.7, both)) * letGo, c0 = meetAt(D, act, holdAt(D, 'hands', both, 0.2, 0, cv, hv)); reach(add(c0, cd(m([0.2, 0, -0.02]))), k, [0.75, -0.75, -0.35], cd(m([-1, 0.25, 0])), cd(m([-0.1, 0.35, 1]))); want('open', k); }
+      const t = add(meetAt(D, act, leftAt(D, hold.kind, cv)), cd([0.10 * D.hand, 0, -0.45 * D.hand])); reach(t, hk * letGo, [0.6, -0.9, -0.3], cd([-1, 0, -0.18]), cd([-0.18, 0.12, 1])); want('grip', hk * letGo); // sap yumruğun içinden geçer: başparmak üstte
+    }
     if (env > 0) switch (aT) {
       case 'think': if (gest) { reach(hv(gm([-0.12, -0.80, 0.38])), env, [0.35, -1, 0.1], cd(gm([0.45, 0.35, -0.8])), cd(gm([0.25, 0.85, 0.05]))); want('grip', env * 0.8); } else { reach(chestM(-0.045 * H, D.wY + 0.025 * H, D.wd + 0.055 * H), env, [0.9, -0.6, -0.2], cd([0, 0.2, -1]), cd(m([-1, 0.1, 0.1]))); } break;
       case 'facepalm': if (gest) { reach(hv(gm([-0.20, -0.14, 0.56])), env, [0.55, -0.9, 0.35], qrot(hq, gm([0.15, 0, -1])), qrot(hq, gm([0.55, 0.85, -0.1]))); want('open', env * 0.85); } break;
-      case 'yawn': { const k = clamp(-sw0 / 2); if (gest) { reach(hv(gm([-0.13, -0.42, 0.56])), k, [0.55, -0.9, 0.25], qrot(hq, gm([0.2, 0, -1])), qrot(hq, gm([0.5, 0.85, 0]))); want('open', k * 0.8); } break; }
+      case 'yawn': { const k = clamp(-((i ? p.swingR : p.swingL) ?? 0) / 2); if (gest) { reach(hv(gm([-0.13, -0.42, 0.56])), k, [0.55, -0.9, 0.25], qrot(hq, gm([0.2, 0, -1])), qrot(hq, gm([0.5, 0.85, 0]))); want('open', k * 0.8); } break; }
       case 'eat': if (!hold) { reach(hv([s * 0.16, -0.46, 0.56]), env, [0.7, -0.8, 0.1], cd(m([-0.6, 0.2, -0.7])), cd(m([-0.4, 0.8, 0]))); want('grip', env); } break;
       case 'clap': { const o = 0.5 + 0.5 * Math.cos(act.u * Math.PI * 6); reach(chestM(0.012 * H + 0.075 * H * o, D.cY - 0.005 * H, 0.185 * H), env, [0.8, -0.8, -0.2], cd(m([-1, 0, 0.05])), cd(m([-0.1, 0.72, 0.7]))); want('open', env); break; }
       case 'laugh': reach(chestM(0.045 * H, D.wY + (i ? 0.03 : -0.005) * H, D.wd + 0.045 * H), env, [0.9, -0.5, -0.2], cd(m([0, 0, -1])), cd(m([-0.95, -0.1, 0.2]))); want('open', env * 0.5); break;
-      case 'shiver': { const r = 0.006 * H * Math.sin((p.time ?? 0) * 40); reach(chestM(-0.075 * H, D.cY + (i ? 0.005 : -0.028) * H + r, D.cd + (i ? 0.062 : 0.040) * H), env, [0.7, -0.9, 0.1], cd(m([0.15, 0, -1])), cd(m([-0.9, 0.35, -0.15]))); want('open', env * 0.5); break; }
+      case 'shiver': { const r = 0.006 * H * Math.sin((p.time ?? 0) * 40); reach(chestM(-0.050 * H, D.cY + (i ? 0.004 : -0.026) * H + r, D.cd + (i ? 0.066 : 0.034) * H), env, [0.7, -0.9, 0.1], cd(m([-0.25, 0, -1])), cd(m([-0.72, 0.48, -0.50]))); want('rest', env * 0.8); break; }
       case 'hug': { // karşıdakinin sırtına uzanır; boyu kısaysa kollar aşağı iner
         // Bir kol karşıdakinin omzunun üstünden, öteki altından dolanır; eller sırtın ortasında buluşur. act.hug: { d: aradaki uzaklık, h: karşıdakinin boyu, side } (person-act.js → hugGap)
-        const hg = act.hug ?? { d: 0.16 * H, h: H }, over = (i ? 1 : -1) * hgS > 0, up = up2 / Math.max(env, 1e-3), z = clamp(hg.d + lerp(0.098, 0.03, up) * hg.h, 0.13 * H, 0.44 * H), y = clamp(hg.h * (over ? 0.71 : 0.60), D.hipY + 0.02 * H, D.shY + 0.02 * H), t0 = place(P0, m([lerp(over ? 0.004 : 0.036, 0.098, up) * hg.h, y, z]));
-        reach(t0, env, [1, over ? 0.05 : -0.55, 0], cd(m([lerp(-0.25, -0.95, up), 0, lerp(-0.95, -0.2, up)])), cd(m([lerp(-0.95, -0.35, up), over ? -0.25 : 0.20, lerp(0.10, 0.9, up)]))); want('open', env * 0.55); break; }
+        const G = hg ?? { d: 0.16 * H, h: H }, over = (i ? 1 : -1) * hgS > 0;
+        if (G.neck) { // hayvan: iki kol boyna dolanır, biri üstten öteki alttan
+          const N = G.neck, l = Math.hypot(N[0], N[2]) || 1, v = [N[0] / l, 0, N[2] / l], w = [v[2], 0, -v[0]], hi = over ? 1 : -1, t0 = add(add([N[0], N[1] + hi * G.r * 0.35, N[2]], v, G.r * 0.75), w, s * G.r * 0.55); reach(t0, env, [0.9, -0.55, -0.2], add([-v[0] * 0.75, over ? -0.55 : 0.35, -v[2] * 0.75], w, -s * 0.35), add([v[0] * 0.55, over ? -0.10 : 0.10, v[2] * 0.55], w, -s * 0.80)); want('rest', env * 0.7); break; }
+        if (G.toon) { reach([s * G.toon * 0.95, clamp(G.h * 0.36, 0.30 * H, D.shY - 0.05 * H), G.d - 0.02 * H], env, [1, -0.35, -0.1], [-s * 0.95, 0, 0.2], [-s * 0.35, over ? 0.12 : -0.05, 0.93]); want('open', env * 0.55); break; } // yuvarlak gövdeli çizgi karakter: eller yanlarından sarar
+        const up = up2 / Math.max(env, 1e-3), hy = pel[1] - D.hipY, z = clamp(G.d + lerp(0.098, 0.03, up) * G.h, 0.13 * H, 0.52 * H), y = clamp(G.h * (over ? 0.71 : 0.60), 0.24 * H, D.shY + 0.02 * H + hy); // y ve z yerden ölçülür: çöken ya da eğilen de sırtın ortasını bulur
+        reach([s * lerp(over ? 0.004 : 0.036, 0.098, up) * G.h, y, z], env, [1, over ? 0.05 : -0.55, 0], cd(m([lerp(-0.25, -0.95, up), 0, lerp(-0.95, -0.2, up)])), cd(m([lerp(-0.95, -0.35, up), over ? -0.25 : 0.20, lerp(0.10, 0.9, up)]))); want('open', env * 0.55); break; }
       case 'shrug': { const k = Math.sin(Math.PI * act.u); reach(chestM(D.shX + 0.085 * H, D.wY + 0.06 * H, 0.12 * H), k, [0.3, -1, -0.5], cd(m([0, 1, 0.15])), cd(m([0.75, 0.1, 0.65]))); want('open', k); break; }
       case 'wave': if (gest) { const o = Math.sin(act.u * Math.PI * 7); reach(chestM(D.shX + (0.085 + 0.045 * o) * H, D.shY + 0.165 * H, 0.055 * H), env, [0.9, -0.75, -0.1], cd(m([0.05, 0, 1])), cd(m([0.28 * o + 0.05, 1, 0.05]))); want('open', env); } break;
-      case 'point': if (gest) { want('point', env); bendF = { v: add(norm(sub(hand, root)), cd(m([-0.26, 0.52, 0]))), k: 0.95 * env }; } break; // işaret parmağı biraz kalkar: karşıdan bakınca boyu görünür, yumru kalmaz
+      case 'point': if (gest) { reach(chestM(D.shX + 0.075 * H, D.shY - 0.020 * H, 0.245 * H), env, [0.6, -0.9, -0.1], cd(m([-0.35, -0.9, 0.1])), cd(m([lerp(0.15, 0.85, ss(0.5, 1, Math.cos(yaw))), 0.20, 1]))); want('point', env); } break; // işaret eden el yana açılır ve parmağı biraz kalkar: karşıdan bakınca parmak görünür, yumru kalmaz
       case 'surprise': want('open', env); break;
       case 'sad': case 'sleep': break;
       default:
@@ -212,15 +266,14 @@ export function solve(D, p, bones) {
     if (wk.run || G.arm > 1) want('grip', 0.65 * w * (1 - lk));
     if (paws) want('grip', paws * 0.5);
     // Dirsek ve bilek
-    const k = twoBone(root, hand, D.ua, D.fa, pole, -1), fdir = norm(sub(k.end, k.mid));
-    uB.q = qmul(k.up, i ? RA : RAi); uB.p = root; uB.r = i ? mir(D.sh) : D.sh;
-    // El: parmaklar ön kolu izler (ya da istenen yöne), avuç istenen yöne döner; ön kol bu dönüşün yarısını üstlenir.
-    let fv = fdir; if (bendF) { let v = norm(mix3(fdir, norm(bendF.v), bendF.k)); const cc = dot(v, fdir); if (cc < 0.35) v = norm(mix3(fdir, v, 0.65)); fv = v; }
-    const frame = (dirv, pm) => { const Y = [-dirv[0], -dirv[1], -dirv[2]]; let X = [-s * pm[0], -s * pm[1], -s * pm[2]]; X = norm(add(X, Y, -dot(X, Y))); return qbasis(X, Y, cross(X, Y)); };
-    const hQ = frame(fv, palm), fQ = qslerp(k.lo, frame(fdir, palm), 0.55);
-    fB.q = qmul(fQ, i ? RA : RAi); fB.p = k.mid; hB.q = qmul(hQ, i ? RA : RAi); hB.p = k.end;
-    g.A = wrapA; fingers[i] = g; hands[i] = { p: k.end, q: hQ, palm, dir: fv };
-    if (one && i) { const sc = hold.scale ?? 1; held.p = add(add(add(k.end, qrot(hQ, [0, -1, 0]), one.along * D.hand), qrot(hQ, [1, 0, 0]), 0.013 * D.hand / 0.1 + one.r * sc), cd([-one.at * sc, 0, 0])); }
+    const mid = add(root, qrot(st.up, [0, -1, 0]), D.ua), end = handAt(), fdir = qrot(st.lo, [0, -1, 0]), hQ = st.hq; palm = qrot(hQ, [-s, 0, 0]);
+    uB.q = qmul(st.up, i ? RA : RAi); uB.p = root; uB.r = i ? mir(D.sh) : D.sh;
+    // El istenen yöne döner; ön kol bu dönüşün yarısını üstlenir.
+    const fQ = qslerp(st.lo, frame(fdir, palm), 0.55);
+    fB.q = qmul(fQ, i ? RA : RAi); fB.p = mid; hB.q = qmul(hQ, i ? RA : RAi); hB.p = end;
+    g.A = wrapA; fingers[i] = g; hands[i] = { p: end, q: hQ, palm };
+    if (cane && i) { const U = D.hand / 0.1; cane.grip = add(add(end, qrot(hQ, [0, -1, 0]), 0.56 * D.hand), qrot(hQ, [1, 0, 0]), 0.012 * U + cane.r); cane.hook = add(mix3(mid, end, 0.55), [0, -D.aR[2] * 1.6 - 0.004 * H, 0]); cane.fwd = qrot(hQ, [0, 0, 1]); }
+    if (one && i) { const sc = hold.scale ?? 1; held.p = add(add(add(end, qrot(hQ, [0, -1, 0]), one.along * D.hand), qrot(hQ, [1, 0, 0]), 0.013 * D.hand / 0.1 + one.r * sc), cd([-one.at * sc, 0, 0])); }
   }
   // ── Bacak kemikleri ──
   for (const [f, i] of [[FL, 0], [FR, 1]]) {
@@ -228,12 +281,12 @@ export function solve(D, p, bones) {
     T.q = kn.up; T.p = root; K.q = kn.lo; K.p = kn.mid; A.q = f.q; A.p = kn.end; O.q = qmul(f.q, qx(f.toe)); O.p = place(A, O.r);
   }
   const drop = 0.115 * H * Math.abs(Math.sin(rigZ)) + 0.075 * H * Math.abs(Math.sin(rigX));
-  return { head, fingers, hands, held, rigX, rigZ, raise: drop, down, cv, hv, chestQ: cq, wgt, sit, w };
+  return { head, fingers, hands, held, tip, cane, pelvis: P0, rigX, rigZ, raise: drop, down, cv, hv, chestQ: cq, wgt, sit, w };
 }
 /** Tek elle tutulan eşyanın yeri: el onu kavramışsa elin gerçek yerinden, yoksa (bırakılırken) hedefinden. Tek elle tutulmuyorsa null. */
 export function gripPoint(D, last, info, mode, both, eat, scale) {
   const g = GRIP[info.kind]; if (!g) return null;
-  const c = gripAt(D, info.kind, mode, both, g.r * scale, eat, last.cv, last.hv, scale); const c2 = meetAt(D, last.p?.act, c); return last.held?.kind === info.kind && last.held.p ? mix3(c2, last.held.p, last.held.k) : c2;
+  const c = gripAt(D, info.kind, mode, both, g.r * scale, eat, last.cv, last.hv, scale, last.tip, last.sit); const c2 = meetAt(D, last.p?.act, c); return last.held?.kind === info.kind && last.held.p ? mix3(c2, last.held.p, last.held.k) : c2;
 }
 /** Eşyanın iki el arasındaki yeri (gövde uzayı): both, kolların öne kalkışı (radyan). */
 export function holdAt(D, mode, both, r, eat, cv, hv, kind) {
@@ -242,11 +295,8 @@ export function holdAt(D, mode, both, r, eat, cv, hv, kind) {
   const a = clamp(both, 0.5, 2.6), R = D.ua + D.fa * 0.78, up = HOLD_UP[kind] ?? 0.95, small = !!GRIP[kind], top = D.shY + 0.012 * H - r * (small ? 0.6 : up), c = cv([0, a < 1.7 ? Math.min(top, D.shY - R * Math.cos(a) - 0.02 * H) : D.shY - R * Math.cos(a) - 0.02 * H, Math.max(D.cd + r * 0.9, R * Math.sin(a))]);
   return eat > 0 ? mix3(c, hv([0, small ? -0.40 : Math.min(-0.66, -0.36 - up * r / D.hh), 0.46 + r * 0.5 / D.hh]), eat) : c;
 }
-/** Verirken ve alırken iki kişinin arasındaki yer (gövde uzayı): act.meet = { d: aradaki uzaklık, h: karşıdakinin boyu }. Eşya iki çift elin arasında el değiştirir, havada kaymaz. */
-export function meetAt(D, act, c) {
-  const M = act?.meet; if (!M || !['give', 'catch', 'take'].includes(act.type)) return c;
-  const k = act.type === 'give' ? ss(0, 0.40, act.u) * (1 - ss(0.62, 1, act.u)) : 1 - ss(0.45, 0.95, act.u); return mix3(c, [0, clamp(0.54 * Math.min(M.h, D.H), D.hipY * 0.9, D.shY), Math.min(M.d / 2, D.cd + 0.40 * D.H)], k);
-}
+/** Uzanırken elin hedefi: act.reach = { p: nokta (gövde uzayı), k } (film.js → reachTo). Veren ile alan aynı noktada buluşur, eşya havada kaymaz. */
+export const meetAt = (D, act, c) => (act?.reach ? mix3(c, act.reach.p, act.reach.k) : c);
 export const leftAt = (D, kind, cv) => (kind === 'balloon' ? cv([D.shX + 0.075 * D.H, D.shY - 0.035 * D.H, 0.11 * D.H]) : cv([D.shX + 0.075 * D.H, D.cY - 0.03 * D.H, 0.125 * D.H]));
 
 // ───────────────────────── İskelet ve ağırlıklar ─────────────────────────
@@ -397,8 +447,9 @@ export function sculptTop(D, o, neckR, lod = 'high') {
     if (o.quilt) { const q = aa < tt ? along(ax, y) : y; d -= 0.0052 * H * Math.sqrt(Math.sin(Math.PI * q / (0.050 * H)) ** 2 + 0.02) * (1 - 0.8 * gauss(aa - tt, 0.012 * H)); } // dikiş arası dolgunluk; gövde ile kolun buluştuğu yerde söner
     const yy = y + 0.42 * z, rr = Math.sqrt(x * x + ((z + 0.012 * H) * 0.96) ** 2);
     if (col === 'turtle') d = smin(d, rbox(rr - nr - 0.004 * H, yy - nb - 0.020 * H, 0, 0.0085 * H, 0.032 * H, 1, 0.0085 * H), 0.012 * H);
-    else if (col === 'hood') { const bk = ss(-0.02 * H, 0.05 * H, -z), t = Math.hypot(rr - nr - (0.010 + 0.022 * bk) * H, (yy - nb - 0.002 * H + 0.012 * H * bk) * lerp(1, 0.72, bk)) - (0.0095 + 0.0175 * bk) * H; d = smin(d, t, 0.012 * H); if (z > 0) { const px = ax - 0.030 * H, py = y - hem - 0.072 * H; d -= 0.0040 * H * ss(0.004 * H, 0, Math.max(ax - 0.062 * H + 0.55 * Math.max(0, py), Math.abs(py) - 0.036 * H)); } } // başlık sırta yatar; önde kanguru cep
-    else if (col === 'fur') d = smin(d, rbox(rr - nr - 0.006 * H, yy - nb - 0.004 * H, 0, 0.0075 * H, 0.022 * H, 1, 0.0075 * H), 0.012 * H); // kürkün altındaki dik yaka (sculptFur)
+    else if (col === 'hood') { const bk = ss(-0.02 * H, 0.05 * H, -z) * (o.up ? 0.12 : 1), t = Math.hypot(rr - nr - (0.010 + 0.022 * bk) * H, (yy - nb - 0.002 * H + 0.012 * H * bk) * lerp(1, 0.72, bk)) - (0.0095 + 0.0175 * bk) * H; d = smin(d, t, 0.012 * H); if (z > 0 && o.pouch) { const px = ax - 0.030 * H, py = y - hem - 0.072 * H; d -= 0.0040 * H * ss(0.004 * H, 0, Math.max(ax - 0.062 * H + 0.55 * Math.max(0, py), Math.abs(py) - 0.036 * H)); } } // başlık sırta yatar; önde kanguru cep
+    if (o.pocket && z > 0) { const px = Math.abs(ax - 0.041 * H) - 0.0195 * H, py = y - D.cY - 0.004 * H, m = Math.max(px, Math.abs(py) - 0.023 * H); d -= 0.0026 * H * ss(0.003 * H, -0.002 * H, m) + 0.0022 * H * ss(0.003 * H, -0.002 * H, m) * ss(0.007 * H, 0.011 * H, py); } // göğüs cepleri, kapakları daha kalın
+    if (col === 'fur') d = smin(d, rbox(rr - nr - 0.006 * H, yy - nb - 0.004 * H, 0, 0.0075 * H, 0.022 * H, 1, 0.0075 * H), 0.012 * H); // kürkün altındaki dik yaka (sculptFur)
     return d;
   };
   const ext = D.sh[0] + D.adir[0] * (D.ua + D.fa) * o.sleeve + 0.05 * H, M = surfaceNets(f, [-ext, Math.min(hem, D.sh[1] + D.adir[1] * (D.ua + D.fa) * o.sleeve - 0.045 * H) - 0.02 * H, -0.17 * H, ext, D.neckY + 0.09 * H, 0.19 * H], 0.0068 * H * RES[lod], { ao: 0.022 * H });
@@ -459,7 +510,7 @@ export function sculptFur(D, neckR, rnd) {
 /** Pantolon, şort, tayt. */
 export function sculptLegs(D, o, lod = 'high') {
   const H = D.H, off = o.off * H, T = torsoField(D, Math.min(off * 0.9, 0.0052 * H)), Lg = legField(D, off, { to: o.to, flare: o.flare ?? 0, split: 0.035, drape: o.drape ?? 0 }), top = lerp(D.hipY, D.wY, 0.72), to = o.to * H;
-  const f = (x, y, z) => { const ax = Math.abs(x), g = Lg(ax, y, z), hip = smax(T(ax, y, z), D.hipY - 0.035 * H - y, 0.03 * H); let d = smin(g, hip, 0.014 * H); d += (o.fold ?? 0.002) * H * fold(x, y, z, H) * (0.12 + 0.6 * Math.exp(-(((y - D.hipY + D.leg) / (0.05 * H)) ** 2)) + (o.stack ?? 0.9) * 1.3 * Math.exp(-(((y - to - 0.022 * H) / (0.034 * H)) ** 2)) + 0.4 * Math.exp(-(((y - D.hipY + 0.02 * H) / (0.04 * H)) ** 2))); return smax(d, y - top, 0.006 * H); };
+  const f = (x, y, z) => { const ax = Math.abs(x), g = Lg(ax, y, z), hip = smax(T(ax, y, z), D.hipY - 0.035 * H - y, 0.03 * H); let d = smin(g, hip, 0.014 * H); d += (o.fold ?? 0.002) * H * fold(x, y, z, H) * (0.12 + 0.6 * Math.exp(-(((y - D.hipY + D.leg) / (0.05 * H)) ** 2)) + (o.stack ?? 0.9) * 1.3 * Math.exp(-(((y - to - 0.022 * H) / (0.034 * H)) ** 2)) + 0.4 * Math.exp(-(((y - D.hipY + 0.02 * H) / (0.04 * H)) ** 2))); if (o.under) d += 0.011 * H * ss(o.under * H - 0.004 * H, o.under * H + 0.022 * H, y); return smax(d, y - top, 0.006 * H); }; // under: üst giysinin etek ucu; onun altında pantolon incelir, otururken dışarı taşmaz
   const M = surfaceNets(f, [-0.17 * H, to - 0.02 * H, -0.15 * H, 0.17 * H, top + 0.02 * H, 0.15 * H], 0.0072 * H * RES[lod], { ao: 0.022 * H });
   bindMesh(M, weights(D, 'legs'));
   const r1 = D.lR[1] * 1.3, uvL = (x, y, z) => [Math.atan2(Math.abs(x) - D.hipX, z + 0.006 * H) * r1, y];
@@ -511,7 +562,7 @@ export function sculptHand(D, puff = 0) {
   M.aIn = a;
   return { mesh: M, bones: J, len: h };
 }
-const CURL = { relax: [0.30, 0.44, 0.26, 0.35, -0.12], open: [0.06, 0.17, 0.12, 0.08, 0.28], grip: [0.95, 1.15, 0.75, 0.45, -0.55], point: [1.25, 1.45, 0.9, 0.7, -0.75], count: [1.25, 1.45, 0.9, 0.7, -0.75], pinch: [0.72, 0.80, 0.42, 0.50, -0.42] };
+const CURL = { relax: [0.30, 0.44, 0.26, 0.35, -0.12], open: [0.06, 0.17, 0.12, 0.08, 0.28], rest: [0.13, 0.26, 0.17, 0.12, 0.12], grip: [0.95, 1.15, 0.75, 0.45, -0.55], point: [1.25, 1.45, 0.9, 0.7, -0.75], count: [1.25, 1.45, 0.9, 0.7, -0.75], pinch: [0.72, 0.80, 0.42, 0.50, -0.42] };
 /** Parmakları büker: g: { relax, open, grip, point } ağırlıkları. s: 1 sol, −1 sağ (yalnız kapanma yönü). */
 const arc = (a, b) => { const c = cross(a, b), w = 1 + dot(a, b), l = Math.hypot(...c, w); return [c[0] / l, c[1] / l, c[2] / l, w / l]; };
 // Kapalı yumrukta başparmağın eklem yerleri (el birimi): kıvrılan parmakların önünden geçer.
@@ -522,7 +573,7 @@ export function curlHand(hand, g, spread = 0) {
   const A = g.A ?? 1.5, W = g.wrap ?? 0, shut = ss(1.2, 2.4, A); if (W > 0) c = c.map((v, i) => v + [0.36 * A, 0.36 * A, 0.28 * A, 0.15 + 0.30 * shut, -0.60][i] * W); // eşyayı saran parmaklar: bükülme yarıçapa göre
   J[0].q = [0, 0, 0, 1]; J[0].p = [0, 0, 0];
   for (let f = 0; f < 4; f++) {
-    const pt = (f === 0 ? g.point : 0) + (f < g.N ? g.count : 0), k = (1 - pt) * (1 + (0.17 * f - 0.12) * (g.relax + 0.4 * g.grip) + (0.30 * f - 0.35) * g.open - 0.22 * f * g.pinch) * lerp(1, (g.live ?? 1) + 0.05 * Math.sin(5 * f + 9 * (g.live ?? 1)), g.relax), sp = (1.5 - f) * -(0.055 * g.open + 0.03 * g.relax + spread); let q = qx(-sp), pr = J[0];
+    const pt = (f === 0 ? g.point : 0) + (f < g.N ? g.count : 0), k = (1 - pt) * (1 + (0.17 * f - 0.12) * (g.relax + 0.4 * g.rest + 0.4 * g.grip) + (0.30 * f - 0.35) * g.open - 0.22 * f * g.pinch) * lerp(1, (g.live ?? 1) + 0.05 * Math.sin(5 * f + 9 * (g.live ?? 1)), g.relax), sp = (1.5 - f) * -(0.055 * g.open + 0.03 * g.relax + 0.035 * g.rest + spread); let q = qx(-sp), pr = J[0];
     for (let b = 0; b < 3; b++) { const j = J[1 + f * 3 + b]; q = qmul(q, qz(-(c[b] * k + 0.03))); j.p = place(pr, j.r); j.q = q; pr = j; }
   }
   const wr = clamp((g.grip + g.point + (g.N > 4 ? 0 : g.count) + W * shut * 0.8 - 0.4) / 0.6); // kapalı yumrukta başparmak kıvrılan parmakların önüne yatar
@@ -531,18 +582,18 @@ export function curlHand(hand, g, spread = 0) {
 }
 
 // ───────────────────────── Ayakkabılar ─────────────────────────
-export const SHOES = ['sneakers', 'boots', 'shoes', 'slippers'];
+export const SHOES = ['sneakers', 'boots', 'shoes', 'slippers', 'sandals', 'wellies', 'barefoot'];
 export function sculptShoe(D, style = 'sneakers') {
-  const H = D.H, L = D.foot, w = D.footW, boot = style === 'boots', dress = style === 'shoes', slip = style === 'slippers', z0 = -0.335 * L, z1 = 0.665 * L, zc = (z0 + z1) / 2, hl = (z1 - z0) / 2, sole = (boot ? 0.016 : dress ? 0.0075 : slip ? 0.007 : 0.0125) * H, collar = (boot ? 0.135 : slip ? 0.030 : 0.047) * H, r = D.lR[3];
+  const well = style === 'wellies', H = D.H, L = D.foot, w = D.footW, boot = style === 'boots' || well, dress = style === 'shoes', slip = style === 'slippers', z0 = -0.335 * L, z1 = 0.665 * L, zc = (z0 + z1) / 2, hl = (z1 - z0) / 2, sole = (boot ? 0.016 : dress ? 0.0075 : slip ? 0.007 : 0.0125) * H, collar = (well ? Math.min(0.205, (D.hipY - D.leg) / H - 0.045) : boot ? 0.135 : slip ? 0.030 : 0.047) * H, r = D.lR[3];
   const plan = (z) => { const u = (z - z0) / (2 * hl), e = Math.min(1, Math.abs(2 * u - 1)); return w * lerp(0.80, 1.06, ss(0.15, 0.70, u)) * (1 - (dress ? 0.24 : 0.10) * ss(0.70, 1, u)) * Math.pow(Math.max(1e-4, 1 - Math.pow(e, u > 0.5 ? (dress ? 3.2 : 3.8) : 5)), 0.42); }; // taban izi: topuk dar, parmak kökü geniş, uçlar yuvarlak
   const crest = (z) => { const u = (z - z0) / (2 * hl); return sole + H * (lerp(slip ? 0.024 : 0.043, dress ? 0.021 : 0.026, ss(0.30, 0.74, u)) * (1 - 0.34 * ss(0.80, 1, u))); }; // yanal kesitin tepesi: bilekten burna iner
-  const laces = style === 'sneakers' || boot ? [0.40, 0.475, 0.55, 0.625].map((u) => lerp(z0, z1, u)) : [];
+  const laces = style === 'sneakers' || style === 'boots' ? [0.40, 0.475, 0.55, 0.625].map((u) => lerp(z0, z1, u)) : [];
   const f = (x, y, z) => {
     const cx = 0.16 * w * ss(0.35, 1, (z - z0) / (2 * hl)), X = x + cx - 0.10 * w, zz = clamp(z, z0 + 0.004 * H, z1 - 0.004 * H), ww = plan(zz), hh = crest(zz), end = Math.max(0, Math.abs(z - zc) - hl + 0.004 * H);
     const up = Math.pow(Math.pow(Math.abs(X) / ww, 2.5) + Math.pow(Math.max(0, y) / hh, 2.5), 0.4); let d = Math.hypot(Math.max(0, (up - 1) * Math.min(ww, hh)), end) + Math.min(0, (up - 1) * Math.min(ww, hh));
-    if (!slip) d = smin(d, smax(cone(x, y, z, [0, 0.030 * H, D.an[2] - 0.002 * H], [0, collar + 0.02 * H, D.an[2] - 0.001 * H], r + 0.0085 * H, r + (boot ? 0.0145 : 0.0065) * H), y - collar - (boot ? 0 : 0.10 * (D.an[2] - z)), 0.005 * H), 0.018 * H);
-    if (boot) d += 0.0016 * H * Math.sin(y / H * 210 + Math.sin(x / H * 60)) * gauss(y - 0.062 * H, 0.020 * H) * ss(-0.02 * H, 0.03 * H, z);
-    if (!slip && !dress) d = smin(d, cone(x, y, z, [0, crest(0.30 * L) - 0.001 * H, 0.30 * L], [0, 0.050 * H, 0.030 * H], w * 0.42, w * 0.40) + w * 0.40 - 0.0030 * H, 0.004 * H); // dil
+    if (!slip) d = smin(d, smax(cone(x, y, z, [0, 0.030 * H, D.an[2] - 0.002 * H], [0, collar + 0.02 * H, D.an[2] - 0.001 * H], r + 0.0085 * H, r + (well ? 0.0215 : boot ? 0.0145 : 0.0065) * H), y - collar - (boot ? 0 : 0.10 * (D.an[2] - z)), 0.005 * H), 0.018 * H);
+    if (well) d -= 0.0022 * H * gauss(y - collar + 0.006 * H, 0.006 * H); else if (boot) d += 0.0016 * H * Math.sin(y / H * 210 + Math.sin(x / H * 60)) * gauss(y - 0.062 * H, 0.020 * H) * ss(-0.02 * H, 0.03 * H, z);
+    if (!slip && !dress && !well) d = smin(d, cone(x, y, z, [0, crest(0.30 * L) - 0.001 * H, 0.30 * L], [0, 0.050 * H, 0.030 * H], w * 0.42, w * 0.40) + w * 0.40 - 0.0030 * H, 0.004 * H); // dil
     for (const lz of laces) { const ly = Math.max(crest(lz), lerp(0.050 * H, crest(0.30 * L), clamp((lz - 0.030 * H) / (0.30 * L - 0.030 * H)))) + 0.0018 * H; d = Math.min(d, cone(Math.abs(x + cx - 0.10 * w), y, z, [0, ly, lz], [w * 0.46, ly - 0.0065 * H, lz - 0.004 * H], 0.0023 * H, 0.0023 * H)); }
     const pw = plan(clamp(z, z0 + 0.002 * H, z1 - 0.002 * H)) * 1.0 + 0.0022 * H, so = smax(smax(Math.abs(X) - pw, Math.abs(z - zc) - hl - 0.002 * H, 0.003 * H), y - sole, 0.0022 * H), arch = dress || boot ? smax(so, sole * 0.45 - y + 0.02 * H * (1 - ss(0.24, 0.30, Math.abs((z - z0) / (2 * hl) - 0.42) + 0.12)), 0.002 * H) : so;
     return smax(Math.min(smax(d, sole * 0.8 - y, 0.002 * H), dress || boot ? Math.min(arch, so + (((z - z0) / (2 * hl)) > 0.28 && ((z - z0) / (2 * hl)) < 0.44 ? 0.0 : 0)) : so), -y, 0.0015 * H);
@@ -555,28 +606,65 @@ export function sculptShoe(D, style = 'sneakers') {
   const n = M.ao.length; M.aC = new Float32Array(n * 4); for (let v = 0; v < n; v++) M.aC.set([Math.atan2(M.pos[v * 3] - D.hipX, M.pos[v * 3 + 2]) * 0.04 * H, M.pos[v * 3 + 1] + M.pos[v * 3 + 2], 0.05 + 0.35 * Math.exp(-(((M.pos[v * 3 + 2] - 0.055 * H) / (0.018 * H)) ** 2)), flag[v]], v * 4);
   return M;
 }
+const footWeights = (D) => (x, y, z) => { const H = D.H, t = ss(0.045 * H, 0.080 * H, z), s = ss(D.ankY - 0.004 * H, D.ankY + 0.05 * H, y); return [[B.aL, (1 - t) * (1 - s)], [B.oL, t], [B.sL, (1 - t) * s]]; };
+/** Çıplak ayağın alanı (sol ayak, merkezi x = 0): topuk, kemer, tarak ve beş parmak. up: tabanın yerden yüksekliği (sandalet). */
+function footField(D, up = 0) {
+  const H = D.H, L = D.foot, w = D.footW, r = D.lR[3], z0 = -0.335 * L, toes = [[-0.62, 0.625, 0.0088], [-0.17, 0.640, 0.0070], [0.18, 0.605, 0.0064], [0.50, 0.560, 0.0060], [0.78, 0.500, 0.0056]].map(([x, z, q]) => ({ a: [x * w * 0.92, 0.0135 * H + up, 0.40 * L - 0.10 * L * Math.max(0, x)], b: [x * w * 1.02, q * H + up, z * L - q * H], r: q * H }));
+  const f = (x, y, z) => {
+    let d = ell(x, y - 0.019 * H - up, z - z0 - 0.026 * H, 0.0185 * H * (w / (0.0225 * H)) ** 0.5, 0.0195 * H, 0.026 * H);
+    d = smin(d, cone(x, y, z, [0, 0.036 * H + up, 0.004 * H], [0.03 * w, 0.0165 * H + up, 0.34 * L], 0.0205 * H, 0.0130 * H), 0.016 * H);
+    d = smin(d, ell(x - 0.02 * w, y - 0.0125 * H - up, z - 0.36 * L, w * 0.98, 0.0135 * H, 0.030 * H), 0.012 * H);
+    d = smin(d, cone(x, y, z, [0, 0.040 * H, D.an[2] - 0.002 * H], [0, 0.085 * H, D.an[2] - 0.001 * H], r * 1.02, r), 0.016 * H);
+    d = smin(d, ell(Math.abs(x) - r * 0.72, y - D.ankY - 0.002 * H, z - D.an[2], 0.0085 * H, 0.0095 * H, 0.0095 * H), 0.008 * H); // bilek kemikleri
+    let g = 1e9; for (const t of toes) g = smin(g, cone(x, y, z, t.a, t.b, t.r * 0.95, t.r), 0.0008 * H);
+    return smax(smax(smin(d, g, 0.005 * H), up - y, 0.002 * H), y - 0.080 * H, 0.003 * H);
+  };
+  f.toes = toes; return f;
+}
+/** Çıplak ayak (ten). */
+export function sculptFoot(D, up = 0) {
+  const H = D.H, L = D.foot, f = footField(D, up), M = surfaceNets(f, [-0.045 * H, -0.004 * H, -0.36 * L - 0.01 * H, 0.045 * H, 0.09 * H, 0.70 * L], 0.0028 * H, { ao: 0.010 * H }), n = M.ao.length, a = new Float32Array(n * 2);
+  for (let v = 0; v < n; v++) { const x = M.pos[v * 3], y = M.pos[v * 3 + 1], z = M.pos[v * 3 + 2]; let k = 0.25 * ss(0.012 * H + up, up, y), nail = 0; for (const t of f.toes) { k = Math.max(k, 0.55 * Math.exp(-(((z - t.b[2]) ** 2 + (x - t.b[0]) ** 2) / (t.r * 1.3) ** 2))); const nx = (x - t.b[0]) / (t.r * 0.70), nz = (z - t.b[2] - t.r * 0.10) / (t.r * 0.72); if (y > t.b[1] + t.r * 0.35 && nx * nx + nz * nz < 1) nail = 1; } a[v * 2] = nail ? 1.95 : k; a[v * 2 + 1] = M.ao[v]; M.pos[v * 3] += D.hipX; }
+  M.aIn = a; return bindMesh(M, footWeights(D));
+}
+export const SANDAL_UP = 0.0095;
+/** Sandalet: ayak izi biçiminde taban, tarağın üstünden iki, bilekten bir kayış. Kayışlar ayağın kendi yüzeyini izler. */
+export function sculptSandal(D) {
+  const H = D.H, L = D.foot, w = D.footW, up = SANDAL_UP * H, F = footField(D, up), z0 = -0.355 * L, z1 = 0.675 * L, zc = (z0 + z1) / 2, hl = (z1 - z0) / 2;
+  const plan = (z) => { const u = (z - z0) / (2 * hl), e = Math.min(1, Math.abs(2 * u - 1)); return w * lerp(0.92, 1.20, ss(0.15, 0.70, u)) * Math.pow(Math.max(1e-4, 1 - Math.pow(e, 4)), 0.42); };
+  const f = (x, y, z) => {
+    const so = smax(smax(Math.abs(x - 0.03 * w) - plan(clamp(z, z0 + 0.002 * H, z1 - 0.002 * H)), Math.abs(z - zc) - hl, 0.004 * H), Math.abs(y - up * 0.5) - up * 0.5, 0.002 * H), sh = Math.abs(F(x, y, z) - 0.0012 * H) - 0.0016 * H, on = up * 0.6 - y;
+    const strap = Math.min(smax(sh, Math.abs(z - 0.33 * L + 0.3 * (y - up)) - 0.0085 * H, 0.0014 * H), smax(sh, Math.abs(z - 0.13 * L + 0.55 * (y - up)) - 0.0075 * H, 0.0014 * H), smax(sh, Math.abs(y - 0.058 * H + 0.25 * z) - 0.0062 * H, 0.0014 * H), smax(sh, Math.max(Math.abs(z + 0.022 * H) - 0.006 * H, y - 0.060 * H), 0.0014 * H));
+    return Math.min(so, Math.max(strap, on));
+  };
+  const M = surfaceNets(f, [-0.05 * H, -0.004 * H, z0 - 0.01 * H, 0.05 * H, 0.085 * H, z1 + 0.01 * H], 0.0026 * H, { ao: 0.010 * H }), n = M.ao.length; M.aC = new Float32Array(n * 4);
+  for (let v = 0; v < n; v++) { const x = M.pos[v * 3], y = M.pos[v * 3 + 1], z = M.pos[v * 3 + 2]; M.aC.set([x, z, 0.05, y < up * 0.55 ? 1 : 0], v * 4); M.pos[v * 3] += D.hipX; }
+  return bindMesh(M, footWeights(D));
+}
 /** Sol ayakkabı/el ağırlıklarını sağ kemiklere taşır. */
 export const toRight = (M) => { const R = mirrorMesh(M); R.idx = M.idx.map((b) => (b >= 3 && b <= 6 ? b + 4 : b >= 11 && b <= 14 ? b + 4 : b)); return R; };
 
 // ───────────────────────── Etek (elbise, etek, palto eteği) ─────────────────────────
 // Halka ağı: üst sıra bele bağlıdır; alt sıralar yerçekimiyle sarkar, bacaklar içeriden iter, gecikmeyle savrulur. Kapalı biçimli.
-export function createSkirt(D, { y0, y1, flare, pleats = 0, top, thick = 0.004, full = 0.028 }) { // full: belden hemen sonraki dolgunluk (palto düz iner)
+export function createSkirt(D, { y0, y1, flare, pleats = 0, top, thick = 0.004, full = 0.028, sector = 0, over = null, pad = 0 }) { // sector: yalnız önde ±bu açı çizilir (önlük); over: altındaki etek (üstünden geçilir), pad: bacaktan ek açıklık
+  // full: belden hemen sonraki dolgunluk (palto düz iner)
   const H = D.H, NA = 84, NR = 22, n = NA * NR * 2, pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), rest = new Float32Array(n * 3), aC = new Float32Array(n * 4), ao = new Float32Array(n), I = [], R0 = new Float32Array(NA), rr = new Float32Array(NA * NR), tmp = new Float32Array(NA * NR);
   const ys = (j) => lerp(y0, y1, j / (NR - 2)) * H;
   for (let i = 0; i < NA; i++) { const a = (i / NA) * 2 * Math.PI, sx = Math.sin(a), cz = Math.cos(a); let r = 0.3 * H; for (let q = 0; q < 40; q++) { const d = top(sx * r, y0 * H, cz * r); r -= d; if (Math.abs(d) < 1e-5) break; } R0[i] = r + 0.002 * H; }
-  const len = (y0 - y1) * H, prof = (i, t) => { const a = (i / NA) * 2 * Math.PI; return R0[i] + (flare * H) * (0.25 * t + 0.75 * t * t) * (1 - 0.18 * Math.abs(Math.cos(a))) + full * H * ss(0, 0.35, t) + ss(0.12, 1, t) * H * (pleats ? 0.008 * Math.sin(a * pleats) : 0.007 * Math.sin(a * 9 + 1.3 * Math.sin(a * 2)) + 0.004 * Math.sin(a * 17)); };
+  const len = (y0 - y1) * H, under = over && ((i, t) => { const y = lerp(y0, y1, t) * H, q = clamp((over.y0 * H - y) / ((over.y0 - over.y1) * H)) * (NR - 2), j = Math.min(NR - 3, Math.floor(q)), R = (j) => Math.hypot(over.rest[(j * NA + i) * 3], over.rest[(j * NA + i) * 3 + 2]); return lerp(R(j), R(j + 1), q - j) + 0.006 * H; }), prof0 = (i, t) => { const a = (i / NA) * 2 * Math.PI; return R0[i] + (flare * H) * (0.25 * t + 0.75 * t * t) * (1 - 0.18 * Math.abs(Math.cos(a))) + full * H * ss(0, 0.35, t) + ss(0.12, 1, t) * H * (pleats ? 0.008 * Math.sin(a * pleats) : 0.007 * Math.sin(a * 9 + 1.3 * Math.sin(a * 2)) + 0.004 * Math.sin(a * 17)); };
+  const prof = under ? (i, t) => Math.max(prof0(i, t), under(i, t)) : prof0, off = (i) => { const a = (i % NA) / NA * 2 * Math.PI; return sector > 0 && Math.min(a, 2 * Math.PI - a) > sector; }; // sektörün dışı çizilmez
   for (let s = 0; s < 2; s++) for (let j = 0; j < NR; j++) for (let i = 0; i < NA; i++) {
     const v = (s * NR + j) * NA + i, t = Math.min(1, j / (NR - 2)), a = (i / NA) * 2 * Math.PI, r = prof(i, t) - (s ? thick * H : 0);
     rest.set([Math.sin(a) * r, ys(Math.min(j, NR - 2)), Math.cos(a) * r], v * 3); aC.set([(a > Math.PI ? a - 2 * Math.PI : a) * 0.12 * H, ys(Math.min(j, NR - 2)), 0.05, 0], v * 4); ao[v] = s ? lerp(0.15, 0.6, t) : 0.92 + 0.08 * Math.sin(a * 9);
-    if (j < NR - 1) { const k = (i + 1) % NA, p = (s * NR + j) * NA, A = p + i, Bq = p + k, C = A + NA, E = Bq + NA; if (s) I.push(A, Bq, C, Bq, E, C); else I.push(A, C, Bq, Bq, C, E); }
+    if (j < NR - 1 && !off(i) && !off(i + 1)) { const k = (i + 1) % NA, p = (s * NR + j) * NA, A = p + i, Bq = p + k, C = A + NA, E = Bq + NA; if (s) I.push(A, Bq, C, Bq, E, C); else I.push(A, C, Bq, Bq, C, E); }
   }
-  for (let i = 0; i < NA; i++) { const k = (i + 1) % NA, a = (NR - 1) * NA; I.push(a + i, a + NR * NA + i, a + k, a + k, a + NR * NA + i, a + NR * NA + k); }
+  for (let i = 0; i < NA; i++) { if (off(i) || off(i + 1)) continue; const k = (i + 1) % NA, a = (NR - 1) * NA; I.push(a + i, a + NR * NA + i, a + k, a + k, a + NR * NA + i, a + NR * NA + k); }
   const index = new Uint32Array(I), shape = new Float64Array(NR * NA), SN = new Float64Array(NA), CS = new Float64Array(NA), sx = new Float64Array(NR * NA), sz = new Float64Array(NR * NA), cap = new Float64Array(32); // duruştaki kesit ve açılar bir kez hesaplanır
   for (let i = 0; i < NA; i++) { const a = (i / NA) * 2 * Math.PI; SN[i] = Math.sin(a); CS[i] = Math.cos(a); for (let j = 0; j < NR; j++) shape[j * NA + i] = prof(i, Math.min(1, j / (NR - 2))); }
   function update(bones, p, w) {
     const P = bones[B.P], S = p.sec, c0 = place(P, [0, y0 * H, 0]), up = norm(mix3(qrot(P.q, [0, 1, 0]), [0, 1, 0], 0.35)), fwd = qrot(P.q, [0, 0, 1]), yw = Math.atan2(fwd[0], fwd[2]);
     const fx = S ? clamp(-S.f[1] * 0.9, -0.22, 0.22) : 0, fs = S ? clamp(-S.s[1] * 0.9, -0.2, 0.2) : 0, tw = S ? clamp(-S.yaw[1] * 0.35, -0.5, 0.5) : 0, fl = S ? clamp(Math.abs(S.yaw[1]) * 0.09 - S.y[1] * 0.16, -0.02, 0.2) : 0, tm = p.time ?? 0;
-    const caps = []; for (const s of [0, 4]) { const T = bones[B.tL + s], K = bones[B.sL + s], A = bones[B.aL + s]; caps.push([T.p, K.p, D.lR[0] + 0.014 * H, D.lR[1] + 0.031 * H], [K.p, A.p, D.lR[1] + 0.031 * H, D.lR[3] + 0.024 * H]); }
+    const caps = []; for (const s of [0, 4]) { const T = bones[B.tL + s], K = bones[B.sL + s], A = bones[B.aL + s]; const pd = pad * H; caps.push([T.p, K.p, D.lR[0] + 0.014 * H + pd, D.lR[1] + 0.031 * H + pd], [K.p, A.p, D.lR[1] + 0.031 * H + pd, D.lR[3] + 0.024 * H + pd]); }
     caps.forEach(([A, E, ra, rb], c) => { const o = c * 8, bx = E[0] - A[0], by = E[1] - A[1], bz = E[2] - A[2]; cap.set([A[0], A[1], A[2], bx, by, bz, bx * bx + by * by + bz * bz, 0], o); });
     const floor = 0.014 * H, cen = new Array(NR);
     for (let j = 0; j < NR; j++) { // sıraların merkezi: belden aşağı sarkar
@@ -609,7 +697,7 @@ export function createSkirt(D, { y0, y1, flare, pleats = 0, top, thick = 0.004, 
     }
     for (let j = 0; j < NR; j++) for (let i = 0; i < NA; i++) { const jj = Math.min(j, NR - 2), v = j * NA + i, a = ((jj) * NA + ((i + 1) % NA)) * 3, b = (jj * NA + ((i + NA - 1) % NA)) * 3, c = (Math.max(0, jj - 1) * NA + i) * 3, d = (Math.min(NR - 2, jj + 1) * NA + i) * 3, ux = pos[a] - pos[b], uy = pos[a + 1] - pos[b + 1], uz = pos[a + 2] - pos[b + 2], vx = pos[c] - pos[d], vy = pos[c + 1] - pos[d + 1], vz = pos[c + 2] - pos[d + 2]; let x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; const l = -Math.hypot(x, y, z) || 1; x /= l; y /= l; z /= l; nor[v * 3] = -x; nor[v * 3 + 1] = -y; nor[v * 3 + 2] = -z; const o = (NR * NA + v) * 3; nor[o] = x; nor[o + 1] = y; nor[o + 2] = z; }
   }
-  return { pos, nor, rest, aC, ao, index, update, R0 };
+  return { pos, nor, rest, aC, ao, index, update, R0, y0, y1 };
 }
 
 /** Ağ verisinden three.js geometrisi: konum ve normal her karede yazılır. */

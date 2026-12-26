@@ -8,6 +8,7 @@
 
 import { spawn, spawnSync, execFile } from 'node:child_process';
 import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { formatId } from './format.js';
 import { basename, dirname, isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
@@ -239,12 +240,17 @@ function lengthNotes(info) {
 
 async function main() {
   const { pos, opt } = parseArgs(process.argv.slice(2));
-  const [cmd0, compId] = pos;
+  const [cmd0] = pos;
   // --help hiçbir şey render etmez: o komutun kullanımını yazar (vithree new kedi --help, vithree help render). `-h` parseArgs'ta konum sayılır.
   const wantsHelp = 'help' in opt || 'h' in opt || pos.includes('-h'), topic = cmd0 === 'help' ? pos[1] : typeof opt.help === 'string' && !HELP[cmd0] ? opt.help : cmd0;
   if ((wantsHelp || cmd0 === 'help' || !cmd0) && !(cmd0 === 'capture' && wantsHelp)) { console.log(HELP[topic] ? helpFor(topic, root) : helpAll({ root, project })); process.exit(0); }
   const cmd = cmd0;
   if (cmd === 'new') return scaffold(pos[1], opt);
+  // --format reel: "formats" ile gelen öteki boy kendi kimliğiyle bir filmdir (<ad>-reel). Eskiden sessizce yok sayılıyordu.
+  if ('format' in opt && ['still', 'sheet', 'lint', 'render', 'info'].includes(cmd)) {
+    try { for (let i = 1; i < pos.length; i++) pos[i] = formatId(pos[i], opt.format, [project, root]); } catch (e) { console.error(`✖ ${e.message}`); process.exit(1); }
+  }
+  const compId = pos[1];
   if (cmd === 'capture') { // kendi sitenin ekran görüntüleri → films/assets/ (cli/capture.js)
     try { await (await import('./capture.js')).captureCommand(process.argv.slice(3), { project }); process.exit(0); } catch (e) { console.error(`✖ ${e.message}`); process.exit(1); }
   }

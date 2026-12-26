@@ -99,7 +99,7 @@ const MOOD = {
 };
 const NO_REAR = { jump: 0, hop: 0, spin: 0, fall: 0, shiver: 0, give: 0, throw: 0, catch: 0, sleep: 0, eat: 0, yawn: 0, stretch: 0, surprise: 0.4, dance: 0.6 };
 // Konuşurken çenenin en çok ne kadar açıldığı (yontulan açıklığın payı): küçük burunlular ve ot yiyenler az açar.
-const THICK = { carrot: 0.28, bone: 0.17, fish: 0.34 }; // uzun eşyanın kalınlığı / boyu; yazılmayan yuvarlaktır
+const THICK = { carrot: 0.28, bone: 0.17, fish: 0.34, book: 0.26, phone: 0.10, letter: 0.06, key: 0.12, flower: 0.06, bouquet: 0.2, bag: 0.1, lantern: 0.1, plate: 0.12, tray: 0.1, toy: 0.5 }; // uzun eşyanın kalınlığı / boyu; yazılmayan yuvarlaktır
 const TALK = { fox: 0.62, dog: 0.70, cat: 0.56, bunny: 0.46, mouse: 0.46, bear: 0.62, pig: 0.56, sheep: 0.50, cow: 0.50, deer: 0.50 };
 const X = [1, 0, 0], lim = (v, m) => Math.max(-m, Math.min(m, v));
 /** Kemiği duruş yönünden yeni yönüne çeviren dönüş; pole: iki çerçevede ortak yan yön. */
@@ -210,7 +210,7 @@ export function createBeast(spec, { species, natural, bubble, addHat, addBow }) 
       const neck = (np, hq) => { const y1 = clamp(hy, -1.3, 1.3); set(B.N1, qmul(qy(y1 * 0.25), qx(np * 0.75)), place(bones[B.C], D.n0)); set(B.N2, qmul(qy(y1 * 0.60), qx(np)), place(bones[B.N1], mid)); set(B.H, hq, place(bones[B.N2], jh)); };
       let th = torso(dF); const headQ = qmul(qy(hy), qmul(qx(hp), qz(p.headTilt ?? 0))), low = (tgt, pt, max) => { let a = 0, b = max; for (let i = 0; i < 9; i++) { const c = (a + b) / 2; neck(c, headQ); if (place(bones[B.H], pt)[1] > tgt) a = c; else b = c; } return (a + b) / 2; };
       let np = th * 0.22 + 0.30 * clamp(hp, -0.6, 0.9) * (1 - graze) + m[12] * (1 - w * 0.6) + gait + bow * 0.55 + run * 0.35 * w - 0.10 * rear + breath * 0.012 + stretch * 0.1;
-      if (graze > 0) { neck(1.75, headQ); const gap = place(bones[B.H], chin)[1] - 0.03; if (gap > 0) { dF = Math.max(dF, graze * Math.min(gap * 1.1, lieF * 0.62)); th = torso(dF); } np = lerp(np, low(0.03, chin, 1.75), graze); }
+      const gnd = 0.03 + (p.grazeY ?? 0) / (unit * scale); if (graze > 0) { neck(1.75, headQ); const gap = place(bones[B.H], chin)[1] - gnd; if (gap > 0) { dF = Math.max(dF, graze * Math.min(gap * 1.1, lieF * 0.62)); th = torso(dF); } np = lerp(np, low(gnd, chin, 1.75), graze); }
       if (lie > 0) np = lerp(np, low(0.02 + D.fur.muzzle, jawLow, 1.6), lie);
       neck(np, headQ);
 
@@ -243,7 +243,7 @@ export function createBeast(spec, { species, natural, bubble, addHat, addBow }) 
       const wide = f.vis?.w ?? 0, br = f.brow, bi = br ? br.raise * 0.8 + br.slant * 0.9 : m[5], bo = br ? br.raise * 0.8 - br.slant * 0.5 : m[6], up = E.h[0] * m[0], lo = E.h[1] * m[1] * (1 + 0.06 * open);
       U.uMo.value.set(m[3] * (1 - 0.3 * talk) + 0.35 * wide * talk, m[4] * (1 - 0.5 * talk), clamp(bi, -1.2, 1.2), clamp(bo, -1.2, 1.2)); for (const L of U.uLid.value) L.set(lerp(up, -lo * 0.62, blink), lerp(lo, lo * 0.70, blink), E.w, E.cant + m[2]);
       const gx = clamp(f.lookX ?? 0, -1, 1) * 0.30, gy = -clamp(f.lookY ?? 0, -1, 1) * 0.22, toe = 0.10 + 0.16 * E.dir[0]; U.uGaze.value[0].set(gx - toe, gy); U.uGaze.value[1].set(-gx - toe, gy); U.uIris.value.y = E.pupil[0] * clamp(f.pupil ?? 1, 0.7, 1.35);
-      set(B.J, qmul(bones[B.H].q, qx(-GAPE * (1 - open) - 0.05 * (1 - Math.min(1, open * 4)))), place(bones[B.H], rest[B.J])); jaw.rotation.x = GAPE * open; tongue.visible = open > 0.05; teeth[0].visible = show > 0.03; teeth[1].visible = show > 0.03 && species !== 'pig' && species !== 'mouse'; /* kısa çenede alt dişler dudağın arkasında kalır */ const tuck = 0.10 * hs * (1 - show); teeth[0].position.set(0, tuck, 0); teeth[1].position.set(0, -jaw.position.y - tuck, -jaw.position.z);
+      set(B.J, qmul(bones[B.H].q, qx(-GAPE * (1 - open) - 0.05 * (1 - Math.min(1, open * 4)))), place(bones[B.H], rest[B.J])); jaw.rotation.x = GAPE * open; tongue.visible = open > 0.05; tongue.position.set(0, -jaw.position.y - 0.10 * hs * (p.lick ?? 0), -jaw.position.z + 0.42 * hs * (p.lick ?? 0)); teeth[0].visible = show > 0.03; teeth[1].visible = show > 0.03 && species !== 'pig' && species !== 'mouse'; /* kısa çenede alt dişler dudağın arkasında kalır */ const tuck = 0.10 * hs * (1 - show); teeth[0].position.set(0, tuck, 0); teeth[1].position.set(0, -jaw.position.y - tuck, -jaw.position.z);
 
       // Yerleştir
       root.position.set(p.x ?? 0, (p.y ?? 0) * scale, p.z ?? 0); root.rotation.y = p.rotY ?? 0; turn.rotation.y = cheat; const [sx, sy, sz] = squashScale(p.squash ?? 1); rig.scale.set(sx * unit, sy * unit, sz * unit); rig.rotation.set(0, 0, roll + (wk.bank ?? 0)); rig.position.y = Math.abs(Math.sin(roll)) * D.belly[2] * 0.95 * unit;

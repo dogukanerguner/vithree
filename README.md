@@ -324,6 +324,12 @@ Characters walk on the uneven ground, stand in the forest's light and fog, and t
 measured for each shot. In JavaScript, `film({ world: (ctx) => … })` takes a world of your own and `cast: { x: { actor } }` a
 character of your own. → [Realistic worlds](docs/screenplay.md#realistic-worlds), [the world contract](docs/api.md#worlds)
 
+`"preset": "lake"` is the shore of a mountain lake. Both have four times of day and four seasons:
+
+<p align="center"><img src="docs/media/lake.jpg" width="100%" alt="The lake set: a rowing boat in the mist at dawn, an autumn day, a jetty at dusk, moonlight at night" /></p>
+
+<p align="center"><img src="docs/media/forest-seasons.jpg" width="100%" alt="The forest set in spring, summer, autumn and winter" /></p>
+
 ### People made of code
 
 <p align="center"><img src="docs/media/snowflake.jpg" width="100%" alt="Snowflake: a girl in a knitted hat and her grandmother talking in a snowy forest, both made from code" /></p>
@@ -336,7 +342,7 @@ feature, not a photograph. They blink, lip-sync, look at each other and take eve
 "ela":  { "kind": "person", "age": "child", "hair": { "style": "braids", "color": "#6b452a" }, "coat": "#b03a30", "hat": "beanie" }
 ```
 
-<p align="center"><img src="docs/media/people.jpg" width="100%" alt="Nine people made from code: children, teenagers, adults and elders with different hair, skin and clothes, two of them sitting" /></p>
+<p align="center"><img src="docs/media/people.jpg" width="100%" alt="Nine people made from code, from a toddler to an elder with a walking stick, with different builds, hair, skin and clothes; one uses a wheelchair" /></p>
 
 `films/snowflake.json` is a thirty-second scene with two of them (`npm run render snowflake`), and `films/quality-control.json` is a
 grandfather, a cake and a missing slice.
@@ -347,7 +353,7 @@ grandfather, a cake and a missing slice.
 <p align="center"><img src="docs/media/home-street.jpg" width="100%" alt="Rooms and a street made from code, at different times of day and in rain and snow" /></p>
 
 `"set": { "preset": "home", "room": "kitchen", "time": "morning" }` builds a furnished room from a seed, and `"preset": "street"` a
-small-town street. People sit on the real sofa and walk around the table; rain runs down the window and wets the cobbles.
+small-town street. There are fourteen kinds of room, from a kitchen to a hospital ward. People sit on the real sofa, sleep in the bed and walk around the table; rain runs down the window and wets the cobbles.
 `films/the-guest.json` plays in both (`npm run render the-guest`).
 → [Rooms and a street](docs/screenplay.md#rooms-and-a-street)
 

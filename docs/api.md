@@ -153,7 +153,7 @@ time, not by a clock. It returns `{ root, scene, clips, names, size, mixer, pose
 | `compileScript(spec)` | one scene (`cast`, `script`) → timeline `{ actors, names, shots, titles, subtitles, sfx, marks, steps, shakes, narration, cards, cries, start, end, duration }`, times in seconds |
 | `poseOf(timeline, name, t, bpm, camera)` | an actor's pose at time `t`; pure |
 | `createCharacter({ kind, seed, color, accent, … })` | → `{ root, height, kind, apply(pose) }`. Kinds: `robot`, `critter`, `blob`, `kid`, `bird`, `creature`, `person`, `dog`, `cat`, `animal`. The options are the cast fields of the [screenplay reference](screenplay.md#cast) |
-| `createProp({ kind, color, accent, text, … })` | a `ball`, `gift`, `balloon`, `umbrella`, `sign` or food (`apple`, `carrot`, `bone`, `fish`, `cake`, `cup`) with the same interface as a character |
+| `createProp({ kind, color, accent, text, … })` | a `ball`, `gift`, `balloon`, `umbrella`, `sign`, `book`, `phone`, `plate`, `tray`, `letter`, `key`, `flower`, `bouquet`, `bag`, `lantern` (`lit`), `toy`, `bowl` (`fill`, `hot`) or food (`apple`, `carrot`, `bone`, `fish`, `cake`, `cup`) with the same interface as a character |
 | `createModelActor({ model, url, clips, moods, height, scale })` | async; a rigged glTF character with the same interface. Bundled: `robot`, `fox` (`MODEL_PRESETS`) |
 | `createSet(preset or options, { aspect, seed })` | → `{ scene, sun, place(type, x, z, scale), style, update(time) }`; presets `meadow`, `night`, `studio`, `beach`, `world`, `starry-night`, `great-wave`, `composition`, `gold-leaf`, `water-lilies` (`SET_NAMES`). Options: [screenplay reference → Sets](screenplay.md#sets) |
 | `createBand(audioCtx, { seed, reverb })` | instruments (`marimba`, `bell`, `pizz`, `bass`, `pad`, `lead`, `kick`, `hat`, `clap`, `snare`), `sfx.*`, `play(name, time, { gain })`, `buses`, `duckMusic(ranges, to)` (`[start, end, { pitch }]` ducks deeper for a low voice), `duckSfx(ranges, to)` |
@@ -417,6 +417,16 @@ of `deep-forest`, and passing a season to its `update` is an error.
 bright: lower `renderer.toneMappingExposure` to about `0.33` for a winter that is `0.5` in summer. `heightAt` does not change
 with the snow: the ground surface is the snow surface, and the grass sinks into it.
 
+**Trees, ground and sunlight.** Four options of `createForest` that the `forest` set of a screenplay turns on by itself. Without
+them the forest looks as it always did.
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `trees` | `'mixed'` | `mixed` puts conifers on the heights and broadleaf trees in the valleys, in groups; `broadleaf` keeps at most one conifer in six, `conifer` at most one broadleaf in seven. `seed` moves the groups |
+| `flora` | `0` | flowers in drifts, mushrooms, fallen logs and stumps. The season sizes them: flowers in spring, mushrooms in autumn, none under snow |
+| `dapple` | `0` | patches of sunlight that move with the wind, on every surface: a strength, or `{ amount, cover, shade }` (share kept in leaf shade, light left in it) |
+| `path` | `null` | a trodden path through `{ x, z }` in the compass direction `deg`; trees, grass and stones keep off it |
+
 **Clearings.** `clearings` is a list of ellipses without trees. As an array: `[x, z, rx, rz, degrees]`.
 
 | Number | Meaning |
@@ -489,6 +499,28 @@ default is `'high'`.
 What is approximated: snow has no thickness on the ground beyond its shading, so there are no footprints or knee-deep drifts
 in silhouette; snow on boughs is painted on the bough cards; rain leaves no splashes, ripples or wet surfaces; particles are
 drawn far to near by layer, not sorted one by one; from the air, distant trees are crossed cards.
+
+## Lake
+
+```js
+import { createLake } from 'vithree/kit';
+
+const lake = createLake({ renderer, width, height, seed: 12, time: 'dusk', season: 'autumn', shore: 'jetty' });
+lake.update(t, camera, { shadow: { focus: [0, 0, 0] } }); // every frame, after placing the camera
+```
+
+The shore of a mountain lake in metres, built on `createForest`: it returns the same object and takes the same options (seasons, `trees`, `flora`, `fog`,
+`sun`, `quality`…). `[0, 0]` is on the beach, the water lies towards `-z` from about `z = -4` and its surface is `y = 0`.
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `time` | `'day'` | `dawn` (mist on the water), `day`, `dusk` (low sun with a glitter path), `night` (moon, stars) |
+| `shore` | from the seed | `jetty`, `boat` or `wild` (driftwood) |
+| `birds` | `9` | birds that cross the sky far away; none at night |
+| `rain` | `0` | rings of drops on the water, 0…1 |
+
+Also returned: `dist(x, z)` (metres to the waterline, negative on the water), `obstacles`, `shore`, `waterLevel`. The water draws the scene a second
+time at half size for its reflection, so a frame costs about as much as one of the forest.
 
 ## TypeScript and editor support
 
@@ -626,6 +658,8 @@ Every name exported by the two entry points, in source order. "→" says where i
 | `createOcean(options)`, `oceanWaves(options)` | open water; its wave table | [Ocean](#ocean) |
 | `createForest(options)`, `forestLayout(options)`, `forestHeight(x, z, seed)`, `forestCover(x, z, options)`, `createFlock(options)` | a forest at dawn; its tree placement, terrain and density as pure helpers; a flock of birds | [Forest](#forest-seasons-hooks-and-precipitation), [models.md](models.md#a-forest-createforest) |
 | `forestSeason(from, to, mix)`, `FOREST_SEASONS`, `FOREST_FOG` | the numbers behind a season or a blend of two; the season names; the forest's fog as GLSL for your own materials | [Forest](#forest-seasons-hooks-and-precipitation) |
+| `FOREST_TREES` | the names of the tree mixes: `mixed`, `broadleaf`, `conifer` | [Forest](#forest-seasons-hooks-and-precipitation) |
+| `createLake(options)`, `LAKE_TIMES`, `LAKE_SHORES` | the shore of a mountain lake; its times of day; what can lie on the shore | [Lake](#lake) |
 | `createPrecipitation(options)`, `PRECIPITATION_KINDS` | snow, rain, leaves, petals or pollen around the camera; the kinds | [Forest](#forest-seasons-hooks-and-precipitation) |
 | `createCity(options)`, `cityLayout(options)` | a rainy night city; its plan as plain data | [models.md](models.md) |
 | `createRain`, `createLightCones`, `createLightCone`, `createLightning`, `lightningFlash(dt)`, `createStormSky`, `neonColor(t)`, `CITY_FX_LAYER` | the city's weather and lights on their own | [models.md](models.md) |

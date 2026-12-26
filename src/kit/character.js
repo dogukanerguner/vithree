@@ -623,7 +623,7 @@ export function quadShape(spec = {}) {
 }
 
 // Yanında bir insan (person, yetişkini 2,2 birim) varken hayvanların ve eşyaların boyu: gerçeğe yakın, yüzü okunsun diye biraz iri. `scale` yazılırsa o geçer.
-export const NATURAL_SCALE = { mouse: 0.22, bunny: 0.38, cat: 0.42, fox: 0.5, dog: 0.62, pig: 0.72, sheep: 0.8, bear: 1.2, deer: 1.22, cow: 1.3, apple: 0.28, carrot: 0.36, bone: 0.4, fish: 0.5, cake: 0.42, cup: 0.38, ball: 0.44, gift: 0.52, balloon: 0.6 };
+export const NATURAL_SCALE = { mouse: 0.22, bunny: 0.38, cat: 0.42, fox: 0.5, dog: 0.62, pig: 0.72, sheep: 0.8, bear: 1.2, deer: 1.22, cow: 1.3, apple: 0.28, carrot: 0.36, bone: 0.4, fish: 0.5, cake: 0.42, cup: 0.38, ball: 0.44, gift: 0.52, balloon: 0.6, book: 0.62, phone: 0.6, plate: 0.58, tray: 0.66, letter: 0.6, key: 0.36, flower: 0.72, bouquet: 0.78, bag: 0.78, lantern: 0.66, toy: 0.68, bowl: 0.56 };
 /** Bir oyuncunun ya da yiyeceğin insan yanındaki varsayılan ölçeği (listede yoksa 1). */
 export const naturalScale = (spec = {}) => NATURAL_SCALE[animalSpecies(spec) ?? spec.kind] ?? (spec.kind === 'animal' ? 0.5 : 1);
 

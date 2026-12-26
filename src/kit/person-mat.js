@@ -200,7 +200,7 @@ export const teethMaterial = () => hook(new THREE.MeshStandardMaterial({ color: 
   color: 'float gp = abs(fract(vT.x) - 0.5) * 2.0; diffuseColor.rgb = vT.y < 0.0 ? vec3(0.42, 0.11, 0.11) * -vT.y : diffuseColor.rgb * mix(1.0, 0.66, smoothstep(0.78, 1.0, gp)) * vT.y;',
   direct: 'r.directDiffuse += L.color * 0.30 * (0.5 + 0.5 * saturate(ndl)) * BRDF_Lambert(m.diffuseContribution);', // dudağın gölgesi: güneş dişe tam vurmaz
 });
-export const tongueMaterial = () => hook(new THREE.MeshStandardMaterial({ color: '#b8565a', roughness: 0.5, envMapIntensity: 0.3 }), { key: 'tongue', direct: 'r.directDiffuse += L.color * 0.30 * (0.5 + 0.5 * saturate(ndl)) * BRDF_Lambert(m.diffuseContribution);' });
+export const tongueMaterial = () => hook(new THREE.MeshStandardMaterial({ color: '#6a2c31', roughness: 0.6, envMapIntensity: 0.12 }), { key: 'tongue', direct: 'r.directDiffuse += L.color * 0.17 * (0.5 + 0.5 * saturate(ndl)) * BRDF_Lambert(m.diffuseContribution);' });
 export const cavityMaterial = (pose = null) => hook(new THREE.MeshStandardMaterial({ color: '#4a1114', roughness: 0.8, envMapIntensity: 0.05, side: THREE.BackSide }), { key: 'cavity', pose, direct: 'r.directDiffuse += L.color * 0.12 * BRDF_Lambert(m.diffuseContribution);' });
 
 /** Saç ve kirpik: tel boyunca yön (aTan) ile iki kademeli parlama; renk telden tele değişir. */
@@ -221,14 +221,14 @@ export function hairMaterial(color, { tip = null, gloss = 1, key = 'hair', side 
   });
 }
 
-export const FABRICS = ['cotton', 'knit', 'denim', 'wool', 'puffer', 'leather', 'fleece'];
+export const FABRICS = ['cotton', 'knit', 'denim', 'wool', 'puffer', 'leather', 'fleece', 'vinyl'];
 /**
  * Kumaş. fabric: dokusu; color, color2 (ribana, düğme, şerit), pattern: createPattern().use() dokusu.
  * Köşe verisi aC: [çevre, boy, kıvrım payı, ek parça (0 kumaş, 1 ribana/ikinci renk)] (kişi biriminde), aAO.
  */
 export function clothMaterial({ color, color2 = null, fabric = 'cotton', pattern = null, patScale = [1, 1], stripes = 0, unit = 1, side = THREE.FrontSide, pose = null }) {
-  const F = FABRICS.indexOf(fabric), rough = [0.9, 0.95, 0.88, 0.96, 0.6, 0.5, 0.98][F] ?? 0.9;
-  return hook(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: rough, metalness: 0, envMapIntensity: F === 5 || F === 4 ? 0.7 : 0.6, side }), {
+  const F = FABRICS.indexOf(fabric), rough = [0.9, 0.95, 0.88, 0.96, 0.6, 0.5, 0.98, 0.30][F] ?? 0.9;
+  return hook(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: rough, metalness: 0, envMapIntensity: F === 7 ? 1 : F === 5 || F === 4 ? 0.7 : 0.6, side }), {
     key: `cloth-${F}-${pattern ? 1 : 0}`, pose,
     uniforms: { uC: { value: col(color) }, uC2: { value: col(color2 ?? color) }, uU: { value: unit }, uStr: { value: stripes }, ...(pattern && { uPat: { value: pattern }, uPS: { value: new THREE.Vector2(...patScale) } }) },
     vPars: 'attribute vec4 aC; attribute float aAO; attribute vec3 aRest; varying vec4 vC; varying float vAO; varying vec3 vR;', vMain: 'vC = aC; vAO = aAO; vR = aRest;',
@@ -248,6 +248,7 @@ export function clothMaterial({ color, color2 = null, fabric = 'cotton', pattern
     'float row = pow(max(abs(sin(3.14159 * q.y * 9.0909)), min(1.0, px * 12.0)), 0.42); gH = 0.017 * row + 0.0035 * row * pF(vec3(q * vec2(30.0, 60.0), 1.0)); C *= mix(0.7, 1.0, row);',
     'float f = pF(vR / uU * 90.0); gH = 0.0012 * f * clamp(1.0 - px * 60.0, 0.0, 1.0); C *= 0.85 + 0.3 * f;',
     'float f = pF(vR / uU * 62.0); gH = 0.010 * f * clamp(1.2 - px * 40.0, 0.0, 1.0); C *= 0.62 + 0.62 * f;',
+    'C *= 0.97 + 0.06 * pF(vR / uU * 14.0);',
   ][F]}
       // Kıvrımlar: eklemlerde ve belde kumaş katlanır.
       vec3 fq = vR / uU;
@@ -256,7 +257,7 @@ export function clothMaterial({ color, color2 = null, fabric = 'cotton', pattern
       gH += ${F === 4 ? '0.007' : '0.015'} * gFold; C *= 1.0 + 0.12 * gFold; diffuseColor.rgb = C;`,
     normal: 'normal = pBump(-vViewPosition, normal, gH * uU * vWu);',
     direct: /* glsl */ `r.directDiffuse += L.color * clamp((ndl + 0.12) / 1.18, 0.0, 1.0) * BRDF_Lambert(m.diffuseContribution);
-      r.directSpecular += saturate(ndl) * L.color * BRDF_GGX(L.direction, V, N, m) * ${F === 5 || F === 4 ? '1.0' : '0.35'};
+      r.directSpecular += saturate(ndl) * L.color * BRDF_GGX(L.direction, V, N, m) * ${F === 7 ? '1.6' : F === 5 || F === 4 ? '1.0' : '0.35'};
       r.directDiffuse += L.color * m.diffuseContribution * ${F === 6 || F === 3 || F === 1 ? '0.16' : '0.05'} * pow(1.0 - saturate(dot(N, V)), 2.5) * saturate(ndl + 0.5);`,
     ao: 'mix(0.4, 1.0, vAO)',
   });

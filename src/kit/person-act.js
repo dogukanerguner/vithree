@@ -13,6 +13,9 @@ const ss = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 
  */
 /** Sarılırken iki kişi arasındaki uzaklık (sahne birimi): gövdeler değer, kollar sırtta buluşur. h1, h2: boylar. */
 export const hugGap = (h1, h2) => 0.078 * (h1 + h2);
+/** Çok kısa birine sarılan insan iki dizinin üstüne iner: yüzler aynı hizaya gelir. me, him: boylar; oturan ya da oturtulan çökmez. */
+export const kneelsTo = (me, him) => him < me * 0.78;
+export const KNEEL = 0.755; // diz çökenin boyu, ayaktaki boyuna oranla
 export const FACE = ['smile', 'cheek', 'browIn', 'browOut', 'frown', 'lidU', 'lidL', 'jaw', 'wide', 'upper', 'press', 'pout', 'cant', 'nose', 'low', 'askew', 'askewBrow', 'blush'];
 export const MOOD = {
   normal: [0.10, 0.04, 0, 0, 0, 0, 0.02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
@@ -124,7 +127,7 @@ const CALM = { sad: 0.45, sleepy: 0.25, shy: 0.55, scared: 0.6 }, LOUD = { angry
  * Döner: { face: FACE sırasıyla sayılar, body: BODY sırasıyla sayılar, idle: { duruşun adı: pay }, say, gest, breath, head, blink, gaze }.
  */
 export function personMind(a, t, moodAt, p) {
-  const age = a.spec.age ?? 'adult', kid = age === 'child' ? 1 : 0, old = age === 'elder' ? 1 : 0, sd = a.seed, mood = moodAt(a, t);
+  const age = a.spec.age ?? 'adult', kid = age === 'child' || age === 'toddler' ? 1 : 0, old = age === 'elder' ? 1 : 0, sd = a.seed, mood = moodAt(a, t);
   // Kaş gözden, göz ağızdan, ağız gövdeden önce davranır.
   const br = fold(MOOD, a, t, moodAt, 0.09, 0.8, 0.35), ey = fold(MOOD, a, t, moodAt, 0.05, 0.9, 0.2), f = fold(MOOD, a, t, moodAt, 0, 1.1), body = fold(STAND, a, t, moodAt, -0.06, 1.5);
   for (const i of [2, 3, 4, 16]) f[i] = br[i]; for (const i of [5, 6, 12]) f[i] = ey[i];

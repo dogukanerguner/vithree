@@ -17,6 +17,7 @@
 //   face                   oyuncu yüzünün hedef parlaklığı (0–1): verilirse dolgu ışığının gücü her çekimde ölçülerek bulunur (bkz. meter)
 //   outline                true: oyuncular dünyada da çizgi film konturuyla ve basamaklı gölgeyle çizilir
 //   fill: [renk, güç]      oyuncuların gölgede kalan yanına vuran gök ışığı (çizgi film malzemeleri ortam ışığını görmez)
+//   soft: [renk, güç]      alçak güneşin oyuncudaki sertliği: renk 0…1 ışığı beyaza yaklaştırır, güç doğrudan ışığın payıdır (yalnız createForest ile kurulan dünyada)
 //   fog                    createForest'in `uniforms` nesnesi: aynı sis oyunculara da işler (scene.fog kullanan dünyada gerekmez)
 //   near, far              kameranın yakın ve uzak düzlemi
 //   dispose()
@@ -24,7 +25,9 @@ import { createHome } from './interior.js';
 import { createStreet } from './street.js';
 import * as THREE from 'three';
 import { createForest, forestHeight, forestCover, forestLayout } from './forest.js';
-import { createLandscape, terrainHeight } from './landscape.js';
+import { NOISE, DAPPLE } from './forest-parts.js';
+import { createLake } from './lake.js';
+import { createPrecipitation } from './precipitation.js';
 import { createWeather } from './sets.js';
 
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -39,10 +42,10 @@ export const worldSeed = (v) => { if (typeof v === 'number') return v; let h = 2
 
 // Günün saati: güneş [yükseklik°, azimut°] (kamera −z'ye bakar: 180 tam karşıda, 90 sağda), sis, huzme, oyuncu dolgu ışığı, ölçüm hedefi, face: yüzün hedef parlaklığı.
 const FOREST_TIME = {
-  dawn: { sun: [16, 126], sunColor: '#ffca8c', fog: { mist: 0.012, falloff: 0.07, haze: 0.0006, tint: [0.48, 0.61, 0.82], tintSun: [1.05, 0.68, 0.42] }, shadow: { thin: 0.2 }, bounce: { color: '#d8a878', gain: 0.35, sky: 0.85, glow: 1.3 }, rays: { gain: 2.6, far: 170 }, fill: ['#fbe9dc', 0.5], key: 0.19, face: 0.62 },
-  day: { sun: [44, 112], sunColor: '#ffe0a0', fog: { mist: 0.006, falloff: 0.05, haze: 0.0018, tint: [0.9, 1.06, 0.8], tintSun: [1.4, 1.28, 0.84] }, shadow: { thin: 1 }, bounce: { color: '#ecd06c', gain: 1, sky: 0.5, glow: 3 }, rays: { gain: 1.5, far: 140 }, fill: ['#fff4e6', 0.4], key: 0.21, face: 0.64 },
-  dusk: { sun: [9, 236], sunColor: '#ff9a58', fog: { mist: 0.008, falloff: 0.06, haze: 0.0004, tint: [0.7, 0.5, 0.42] }, rays: { gain: 2.2, far: 170 }, fill: ['#f6dcd2', 0.46], key: 0.14, face: 0.54 },
-  night: { sun: [34, 142], sunColor: '#a9c2ff', sky: { rayleigh: 0.25, mie: 0.0006, disc: 0 }, clouds: 0, fog: { mist: 0.006, falloff: 0.06, tint: [0.25, 0.32, 0.5] }, rays: { gain: 0.7, far: 150 }, fill: ['#ece2ea', 0.34], key: 0.05, face: 0.36, motes: 0 },
+  dawn: { sun: [16, 126], sunColor: '#ffca8c', fog: { mist: 0.012, falloff: 0.07, haze: 0.0006, tint: [0.48, 0.61, 0.82], tintSun: [1.05, 0.68, 0.42] }, shadow: { thin: 0.2 }, bounce: { color: '#d8a878', gain: 0.35, sky: 0.85, glow: 1.3 }, rays: { gain: 2.6, far: 170 }, dapple: { amount: 0.55, cover: 0.45, shade: 0.12 }, fill: ['#fbe9dc', 0.5], key: 0.19, face: 0.62, soft: [0.3, 0.8] },
+  day: { sun: [47, 118], sunColor: '#fff0cc', fog: { mist: 0.0024, falloff: 0.05, haze: 0.0009, tint: [0.92, 1.0, 0.9], tintSun: [1.3, 1.2, 0.92] }, shadow: { thin: 1 }, bounce: { color: '#ecd690', gain: 0.95, sky: 0.62, glow: 3 }, rays: { gain: 1.9, far: 140 }, dapple: { amount: 0.8, cover: 0.42, shade: 0.08 }, fill: ['#fff4e6', 0.4], key: 0.225, face: 0.64, soft: [0.15, 0.85] },
+  dusk: { sun: [9, 236], sunColor: '#ffa566', fog: { mist: 0.008, falloff: 0.06, haze: 0.0004, tint: [0.7, 0.5, 0.42] }, rays: { gain: 2.2, far: 170 }, dapple: { amount: 0.4, cover: 0.42, shade: 0.15 }, fill: ['#efdcdc', 0.46], key: 0.14, face: 0.54, soft: [0.45, 0.6] },
+  night: { sun: [34, 142], sunColor: '#a9c2ff', sky: { rayleigh: 0.25, mie: 0.0006, disc: 0 }, clouds: 0, fog: { mist: 0.006, falloff: 0.06, tint: [0.25, 0.32, 0.5] }, rays: { gain: 0.7, far: 150 }, dapple: { amount: 0.5, cover: 0.45, shade: 0.15 }, fill: ['#ece2ea', 0.34], key: 0.05, face: 0.36, motes: 0, soft: [0.2, 0.9] },
 };
 export const WORLD_TIMES = Object.keys(FOREST_TIME);
 
@@ -66,10 +69,15 @@ function findGlade(seed, reach) {
 /** Noktaları içine alan elips [x, z, rx, rz]: kutu + pay. */
 const around = (P, pad) => { const x0 = Math.min(...P.map((p) => p[0])), x1 = Math.max(...P.map((p) => p[0])), z0 = Math.min(...P.map((p) => p[1])), z1 = Math.max(...P.map((p) => p[1])); return [(x0 + x1) / 2, (z0 + z1) / 2, (x1 - x0) / 2 + pad, (z1 - z0) / 2 + pad]; };
 
-function forestWorld({ preset, seed, time = 'dawn', quality = 'high', at, weather, exposure, key, fill, fog = {}, rays = {}, shadow = {}, bounce = {}, sky = {}, clearings = [], sun, props, outline = false, ...rest }, ctx) { // props: film() yerleştirir
+// Gövdeler: açık gri liken yerine sıcak, koyu kabuk; dipteki yosun kalır.
+const WARM_BARK = ({ part }) => (part === 'bark' ? { color: 'float g = dot(color, vec3(0.3, 0.6, 0.1)); color *= mix(vec3(0.70, 0.55, 0.42), vec3(0.9), smoothstep(0.0, 0.25, color.g / max(g, 1e-3) - 1.02));' } : null);
+
+function forestWorld({ preset, seed, time = 'dawn', quality = 'high', at, weather, exposure, key, fill, fog = {}, rays = {}, shadow = {}, bounce = {}, sky = {}, clearings = [], sun, props, outline = false, trees, path, ...rest }, ctx) { // props: film() yerleştirir
   const T = FOREST_TIME[time];
   if (!T) throw new Error(`Set "forest": unknown time "${time}" (known: ${WORLD_TIMES.join(', ')})`);
-  const n = worldSeed(seed), { fill: tFill, key: tKey, face, ...TT } = T, sunAt = sun ?? T.sun;
+  const n = worldSeed(seed), { fill: tFill, key: tKey, face, soft, ...TT } = T, sunAt = sun ?? T.sun;
+  // Sonbahar ve bahar geniş yapraklı ormanın mevsimidir: kızıl, turuncu taçlar; taze yaprak ve çiçek. trees yazılırsa o geçerlidir. Patika tohuma bağlıdır (path: true | false).
+  const mix = trees ?? (['autumn', 'spring'].includes([].concat(rest.season).at(-1)) || ['autumn', 'spring'].includes([].concat(rest.season)[0]) ? 'broadleaf' : 'mixed'), way = path ?? n % 5 < 3;
   // Açıklıklar: oyun alanı, kameraların durduğu yer ve güneşin içeri girdiği uzun koridor. Kalan her yer sık orman kalır.
   const acts = ctx.stage?.actors?.length ? ctx.stage.actors : [[-4, 0], [4, 0]], cams = ctx.stage?.cameras ?? [];
   const local = [around(acts, 4.2), around([...cams, ...acts], 2.6), ...clearings];
@@ -82,7 +90,7 @@ function forestWorld({ preset, seed, time = 'dawn', quality = 'high', at, weathe
     const reach = Math.max(9, local[1][2], local[1][3]), pts = [...acts, ...cams];
     let best = Infinity;
     for (const o of findGlade(n, reach)) {
-      const L = forestLayout({ seed: n, inner: Math.hypot(...o) + 30, radius: 0, spacing: quality === 'draft' ? Math.max(rest.spacing ?? 0, 7.5) : rest.spacing, clearings: shift(o) }), D = L.data;
+      const L = forestLayout({ seed: n, inner: Math.hypot(...o) + 30, radius: 0, spacing: quality === 'draft' ? Math.max(rest.spacing ?? 0, 7.5) : rest.spacing, clearings: shift(o), trees: mix }), D = L.data;
       let c = 0;
       for (let i = 0; i < L.count; i++) { const x = D[i * 8] - o[0], z = D[i * 8 + 2] - o[1]; if (Math.abs(x) < reach + 6 && Math.abs(z) < reach + 6) for (const p of pts) if (Math.hypot(x - p[0], z - p[1]) < 2.2) c++; }
       if (c < best) { best = c; origin = o; }
@@ -90,43 +98,20 @@ function forestWorld({ preset, seed, time = 'dawn', quality = 'high', at, weathe
     }
   }
   const forest = createForest({
-    ...TT, ...rest, quality, renderer: ctx.renderer, width: ctx.width, height: ctx.height, seed: n, sun: sunAt, clearings: shift(origin), sky: { ...T.sky, ...sky },
+    flora: 1, inner: Math.round(230 + Math.hypot(...origin)), onShade: WARM_BARK, ...TT, ...rest, trees: mix, path: way ? { x: origin[0] + 1.5 - (n % 4), z: origin[1] - 2.2, deg: 180 + ((n * 37) % 70) - 35, phase: (n % 63) / 10, ...(typeof way === 'object' && way) } : null, quality, renderer: ctx.renderer, width: ctx.width, height: ctx.height, seed: n, sun: sunAt, clearings: shift(origin), sky: { ...T.sky, ...sky },
     fog: { ...T.fog, base: forestHeight(origin[0], origin[1], n), ...fog }, rays: { ...T.rays, ...rays }, shadow: { ...T.shadow, ...shadow }, bounce: { ...T.bounce, ...bounce },
   });
-  return { ...forest, raw: forest, origin, waterLevel: 0.1, exposure, key: key ?? tKey, fill: fill ?? tFill, face: fill ? null : face, outline, weather, seed: n };
+  return { ...forest, raw: forest, origin, waterLevel: 0.1, exposure, key: key ?? tKey, fill: fill ?? tFill, face: fill ? null : face, soft, outline, weather, seed: n };
 }
 
-const LAKE_FACE = { dawn: 0.56, day: 0.64, dusk: 0.52 };
-const LAKE_DAY = { dawn: 0.34, day: 1, dusk: 0.2 };
-// Gündüz güneş yüksekte ve kameranın sol arkasındadır: karşı kıyı ve su aydınlanır. Pus, birimi küçük bu dünyada uzaklığı okutur.
-const LAKE_LIGHT = { dawn: { haze: 1.8 }, day: { sun: [36, -48], haze: 2.4 }, dusk: { haze: 1.8 } };
-function lakeWorld({ seed, time = 'day', at, weather, exposure, key, fill, outline = false }, ctx) {
-  if (LAKE_DAY[time] == null) throw new Error(`Set "lake": unknown time "${time}" (known: ${Object.keys(LAKE_DAY).join(', ')})`);
-  const land = createLandscape({ renderer: ctx.renderer, aspect: ctx.aspect }), CELL = 760 / 700, unit = 0.24;
-  // Çizilen arazi bir ızgaradır: yükseklik, ızgaranın köşelerinden okunur ki ayaklar görünen yüzeye bassın.
-  const heightAt = (x, z) => { const u = (x + 380) / CELL, v = (z + 380) / CELL, i = Math.floor(u), j = Math.floor(v), fx = u - i, fz = v - j, h = (a, b) => terrainHeight(a * CELL - 380, b * CELL - 380);
-    // PlaneGeometry her kareyi (i, j+1)–(i+1, j) köşegeninden böler.
-    return fx + fz < 1 ? h(i, j) * (1 - fx - fz) + h(i + 1, j) * fx + h(i, j + 1) * fz : h(i + 1, j + 1) * (fx + fz - 1) + h(i + 1, j) * (1 - fz) + h(i, j + 1) * (1 - fx); };
-  // Kıyıda, önü (−z) göle bakan düz bir yer. Tohum, iyi yerler arasından birini seçer.
-  let origin = at;
-  if (!origin) {
-    const list = [];
-    for (let z = -200; z <= 260; z += 5) for (let x = -90; x <= 90; x += 3) {
-      const y = terrainHeight(x, z);
-      if (y < 0.45 || y > 1.5) continue;
-      let rough = 0, lake = 0;
-      for (const [dx, dz] of [[1.6, 0], [-1.6, 0], [0, 1.4], [0, 3], [2.4, 2], [-2.4, 2]]) { const h = terrainHeight(x + dx, z + dz); rough = Math.max(rough, Math.abs(h - y), 0.35 - h); }
-      for (const d of [5, 10, 20, 40, 70]) if (terrainHeight(x, z - d) < 0) lake++;
-      list.push([rough * 2 - lake, x, z]);
-    }
-    list.sort((a, b) => a[0] - b[0]);
-    const [, x, z] = list[worldSeed(seed ?? 1) % Math.min(6, list.length)] ?? [0, 0, 0];
-    origin = [x, z];
-  }
-  Object.assign(land.sun.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7, near: 640, far: 760 });
-  land.sun.shadow.camera.updateProjectionMatrix(); land.sun.shadow.bias = -0.0002; land.sun.shadow.normalBias = 0.008;
-  return { scene: land.scene, sun: land.sun, heightAt, origin, unit, waterLevel: 0.02, exposure, key: key ?? 0.17, fill: fill ?? [time === 'day' ? '#fff6ea' : '#fbe8dc', 0.45], face: fill ? null : LAKE_FACE[time], outline, weather, seed: worldSeed(seed), near: 0.05, far: 30000, update: (t, camera, view) => land.update(t, LAKE_DAY[time], { x: view.focus[0], z: view.focus[2] }, LAKE_LIGHT[time]) };
+/** Göl kıyısı (lake.js): createLake + oyuncu ışığı. [0, 0] hep kıyıdadır, göl −z yönündedir. */
+function lakeWorld({ preset, seed, time = 'day', at, weather, exposure, key, fill, props, outline = false, ...rest }, ctx) {
+  const n = worldSeed(seed), wet = (weather?.type ?? weather) === 'rain' ? Math.min(1, 0.7 * (weather.amount ?? 1)) : 0, lake = createLake({ rain: wet, ...(wet && RAIN(time)), ...rest, renderer: ctx.renderer, width: ctx.width, height: ctx.height, seed: n, time }), T = lake.preset;
+  return { ...lake, raw: lake, origin: at ?? lake.origin, exposure, key: key ?? T.key, fill: fill ?? T.fill, face: fill ? null : T.face, soft: T.soft, outline, weather, seed: n };
 }
+
+// Yağmurda güneş bulutun arkasındadır: ışığı kısılır ve soğur, gök kapanır.
+const RAIN = (time) => ({ clouds: 1, sunColor: { dawn: '#5f5a5c', day: '#59626c', dusk: '#5e4f4a', night: '#39435c' }[time] });
 
 const homeWorld = ({ preset, seed, props, season, ...o }, ctx) => createHome({ ...o, seed: worldSeed(seed) }, ctx);
 const streetWorld = ({ preset, seed, props, season, ...o }, ctx) => createStreet({ ...o, seed: worldSeed(seed) }, ctx);
@@ -156,7 +141,12 @@ const ACTOR_FOG = /* glsl */ `
     float f = 1.0 - exp(-(uFogP.x * d + aSlab(uFogP.y, uFogP.z, uFogP.w, cameraPosition, rd, d) + aSlab(uFogL.x, uFogL.y, uFogL.z, cameraPosition, rd, d)));
     return mix(col, min(textureLod(uSkyCube, normalize(vec3(rd.x, 0.04 + 0.3 * max(rd.y, 0.0), rd.z)), 3.0).rgb, vec3(uFogMax)) * mix(uFogTint, uFogWarm, smoothstep(-0.35, 0.95, dot(rd, uFogDir))), f);
   }`;
+const SUN_ON_ACTOR = `${NOISE}${DAPPLE}`.replace(/\bf(HashP?|NoiseP?|Ign|Dapple)\b/g, 'aSun$1') + /* glsl */ `
+  uniform vec2 uASoft;
+  vec3 aSun(vec3 c, vec3 p) { float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); return mix(c, l * vec3(1.05, 1.0, 0.93), uASoft.x) * uASoft.y * mix(1.0, aSunDapple(p, 1.0), 0.7); }`;
 const FOG_KEYS = ['uSkyCube', 'uFogP', 'uFogL', 'uFogTint', 'uFogWarm', 'uFogDir', 'uFogMax'];
+// Filmde yağış, kompozisyonlardakinden biraz iri ve sıktır: orta çekimde bir bakışta okunsun.
+const FALL = { leaves: { count: 5200, size: [0.034, 0.066] }, petals: { count: 7000, size: [0.013, 0.024] }, snow: { size: [0.009, 0.026], count: 46000 } };
 const DYNAMIC = THREE.DynamicDrawUsage;
 
 /**
@@ -196,7 +186,10 @@ export function prepareWorld(raw, ctx) {
   const stage = new THREE.Group();
   stage.position.set(ox, y0, oz); stage.scale.setScalar(unit); stage.updateMatrixWorld(true);
   scene.add(stage);
-  const weather = raw.weather ? createWeather(raw.weather, { seed: raw.seed ?? 11 }) : null;
+  // Ormanda ve gölde yağış gerçek tanelerdir (precipitation.js: yaprak biçimli yapraklar, mercekte yumuşayan kar); başka dünyada setlerin sade hava katmanı.
+  const wx = raw.weather ? (typeof raw.weather === 'object' ? raw.weather : { type: raw.weather }) : null, forest = raw.raw?.uniforms?.uDapple ? raw.raw : null;
+  const fall = wx && forest && scene === forest.scene ? createPrecipitation({ kind: wx.type, forest, seed: raw.seed ?? 11, color: wx.color, ...FALL[wx.type], ...(wx.size && FALL[wx.type] && { size: FALL[wx.type].size.map((v) => v * wx.size) }) }) : null, weather = wx && !fall ? createWeather(raw.weather, { seed: raw.seed ?? 11 }) : null;
+  if (fall) scene.add(fall);
 
   // Pozlama sahnenin içinde uygulanır: son çizilen tam ekran levha her pikseli E ile çarpar. Böylece başlıklar ve kartlar etkilenmez,
   // pozlaması farklı iki sahne arasındaki geçiş doğru karışır ve bloom eşiği parlayanı değil, gerçekten parlak kalanı yakalar.
@@ -211,7 +204,7 @@ export function prepareWorld(raw, ctx) {
   quad.onBeforeRender = () => { quad.material.uniforms.uE.value = scene.userData.mirror ? 1 : uE.value; quad.material.uniformsNeedUpdate = true; };
   scene.add(quad);
 
-  const done = new Map();
+  const sunU = raw.soft && fogU?.uDapple ? { uDapple: fogU.uDapple, uSunA: fogU.uSunA, uSunB: fogU.uSunB, uASoft: { value: new THREE.Vector2(...raw.soft) } } : null, done = new Map();
   const patch = (m, inst) => {
     if (m.isPointsMaterial || m.isSpriteMaterial) { m.userData.unlitColor = m.color.clone(); done.set(m, m); return m; }
     if (m.isShaderMaterial) { // kontur kabuğu: kurulum boyunca setler arasında paylaşılır, bu yüzden kopyası boyanır
@@ -228,6 +221,12 @@ export function prepareWorld(raw, ctx) {
       Object.assign(sh.uniforms, { uAFill: uFill, uAUnlit: uUnlit, uAE: uE });
       if (fog) for (const u of FOG_KEYS) sh.uniforms[u] = fogU[u];
       if (fog) sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAW;').replace('#include <project_vertex>', '#include <project_vertex>\nvAW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      if (lit && sunU) {
+        Object.assign(sh.uniforms, sunU);
+        sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin)
+          .replaceAll('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color = aSun(directLight.color, vAW);')
+          .replace('#include <common>', `#include <common>\n${SUN_ON_ACTOR}`);
+      }
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec3 uAFill; uniform float uAUnlit, uAE;${fog ? `varying vec3 vAW;${ACTOR_FOG}` : ''}`)
         // Işıklı malzemede ışık önce pozlanır, sonra dolgu eklenir; tenin parlaklık sınırı (person-mat.js) ekranda görünecek değere uygulansın. Pozlama sonda geri alınır (levha çarpar).
         .replace(lit ? /vec3 (totalDiffuse|outgoingLight) = reflectedLight/ : /$^/, `reflectedLight.directDiffuse *= uAE; reflectedLight.indirectDiffuse *= uAE; reflectedLight.directSpecular *= uAE; reflectedLight.indirectSpecular *= uAE; totalEmissiveRadiance *= uAE;
@@ -235,7 +234,7 @@ reflectedLight.indirectDiffuse += diffuseColor.rgb * uAFill * (0.70 + 0.14 * dot
         .replace('#include <opaque_fragment>', `${lit ? 'outgoingLight /= uAE;' : 'outgoingLight *= uAUnlit;'}\n#include <opaque_fragment>`)
         .replace('#include <tonemapping_fragment>', `${fog ? 'gl_FragColor.rgb = aFog(gl_FragColor.rgb, vAW);' : ''}\n#include <tonemapping_fragment>`);
     };
-    m.customProgramCacheKey = () => `${prevKey}|vithree-actor2|${lit}|${!!fog}`;
+    m.customProgramCacheKey = () => `${prevKey}|vithree-actor2|${lit}|${!!fog}${sunU ? '|sun' : ''}`;
     m.needsUpdate = true;
     return m;
   };
@@ -245,6 +244,7 @@ reflectedLight.indirectDiffuse += diffuseColor.rgb * uAFill * (0.70 + 0.14 * dot
     const one = (m) => { if (!done.has(m)) { const k = patch(m, o.isInstancedMesh); done.set(m, k); done.set(k, k); } return done.get(m); };
     o.material = Array.isArray(o.material) ? o.material.map(one) : one(o.material);
   }); return root; };
+  // Oyuncuya düşen güneş: ormanın benekleri (yüzde daha yumuşak ve silik) ve alçak güneşin sertliğini alan pay.
   if (weather) { weather.mesh.position.z = -5; stage.add(dress(weather.mesh)); } // tanelerin kutusu geriye alınır: merceğin dibinde iri taneler uçuşmasın
 
   // Orman altı oyuncuların üstüne çıkmasın: oyun alanında ot kısalır, eğrelti ve taş kalkar; kameranın önündeki şerit de açılır.
@@ -260,8 +260,9 @@ reflectedLight.indirectDiffuse += diffuseColor.rgb * uAFill * (0.70 + 0.14 * dot
       for (let i = 0; i < m.count; i++) {
         const k = i * 16, x = (A[k + 12] - ox) / unit, z = (A[k + 14] - oz) / unit, d = Math.min(Math.hypot((x - ax) / rx, (z - az) / rz), Math.hypot((x - bx) / qx, (z - bz) / qz) + 0.12);
         if (d > 1.5) continue;
-        const h = Math.hypot(A[k + 4], A[k + 5], A[k + 6]) * m.userData.tall, want = lerp(0.16, 1.6, ss(0.85, 1.5, d)), s = Math.min(1, want / Math.max(h, 1e-3)) * ((h > 0.9 && d < 1) || (m.userData.stone && d < 1.2) ? 0 : 1);
-        if (s < 1) for (let j = 0; j < 12; j++) A[k + j] *= s;
+        const h = Math.hypot(A[k + 4], A[k + 5], A[k + 6]) * m.userData.tall, want = lerp(raw.dist ? 0.26 : 0.16, 1.6, ss(0.85, 1.5, d)), s = Math.min(1, want / Math.max(h, 1e-3)) * ((h > 0.9 && d < 1 && !raw.dist) || (m.userData.stone && d < 1.2) ? 0 : 1);
+        // Boy kısalır, en daha az daralır: çiğnenmiş çim seyrelip çıplak toprak bırakmaz.
+        if (s < 1) { const w = raw.dist ? Math.sqrt(s) : s; for (let j = 0; j < 12; j++) A[k + j] *= j >> 2 === 1 ? s : w; }
       }
     }
   };
@@ -284,7 +285,7 @@ reflectedLight.indirectDiffuse += diffuseColor.rgb * uAFill * (0.70 + 0.14 * dot
   if (!sunLight) scene.traverse((o) => { if (o.isDirectionalLight && o.castShadow) sunLight ??= o; });
   // Işık küresi: oyuncunun başının yerine konan beyaz, mat bir top. Ona düşen ışık (güneş, gök, gölge) yüzün ne kadar aydınlık çıkacağını söyler.
   const ball = new THREE.Mesh(new THREE.SphereGeometry(0.16, 24, 16), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, metalness: 0, envMapIntensity: 0.4 })), ballCam = new THREE.PerspectiveCamera(30, 1, 0.01 * unit, 50 * unit);
-  ball.visible = false; ball.castShadow = false; ball.receiveShadow = true; ball.userData.noOutline = true; if (raw.face != null) stage.add(ball);
+  ball.visible = false; ball.castShadow = false; ball.receiveShadow = true; ball.userData.noOutline = true; if (raw.face != null) stage.add(sunU ? dress(ball) : ball);
   const W = {
     raw, rest: raw.surfaces ? (x, z) => raw.surfaces.reduce((y, s) => { const dx = ox + x * unit - s.x, dz = oz + z * unit - s.z, c = Math.cos(s.yaw), q = Math.sin(s.yaw); return Math.abs(dx * c - dz * q) < s.w / 2 && Math.abs(dx * q + dz * c) < s.d / 2 ? Math.max(y, s.y / unit) : y; }, ground(x, z)) : null, scene, stage, unit, origin, flat, ground, normal, wet: raw.waterLevel != null && !flat ? (x, z) => H(ox + x * unit, oz + z * unit) < raw.waterLevel : null, quat, trunks, contact, dress, trample, zone, near: raw.near ?? 0.25 * unit, far: raw.far ?? (trees ? 40000 : 1000 * Math.max(1, unit)),
     exposure: raw.exposure ?? null, key: raw.key ?? 0.15, setExposure: setE,
@@ -297,7 +298,8 @@ reflectedLight.indirectDiffuse += diffuseColor.rgb * uAFill * (0.70 + 0.14 * dot
       stage.updateMatrixWorld(true);
       W.toWorld(focus.set(at.x, ground(at.x, at.z), at.z));
       const f = [focus.x, focus.y, focus.z];
-      raw.update?.(time, camera, { focus: f, shadow: { focus: f }, exposure: uE.value === 1 ? null : uE.value }); // null: pozlama daha ölçülmedi
+      if (fall) { const d = Math.max(1.5, camera.position.distanceTo(focus)); fall.update(time, camera, { amount: Math.min(1, 0.7 * (wx.amount ?? 1)), focus: d, near: d < 4 || !wx.type.match(/leaves|petals/) ? [0.85 * d, 0.4] : [Math.min(3, 0.4 * d), 0.6] }); }
+      raw.update?.(time, camera, { focus: f, shadow: { focus: f }, naps: at.naps, exposure: uE.value === 1 ? null : uE.value }); // null: pozlama daha ölçülmedi
     },
     /**
      * Otomatik pozlama: sahne küçük bir hedefe çizilir, parlaklığın logaritmik ortalaması `key`e taşınır. Parlak bölgeler (en parlak %4) ve
@@ -337,7 +339,7 @@ reflectedLight.indirectDiffuse += diffuseColor.rgb * uAFill * (0.70 + 0.14 * dot
         L.push(l); s += Math.log(Math.max(l, 1e-4)) * k; wt += k;
       }
       L.sort((a, b) => a - b);
-      const mean = Math.exp(s / Math.max(1e-6, wt)), hi = L[Math.floor(L.length * 0.96)] ?? 1, direct = sunLight ? (sunLight.intensity * Math.max(sunLight.color.r, sunLight.color.g, sunLight.color.b)) / Math.PI : 0.5;
+      const mean = Math.exp(s / Math.max(1e-6, wt)), hi = L[Math.floor(L.length * 0.96)] ?? 1, direct = sunLight ? (sunLight.intensity * (raw.soft?.[1] ?? 1) * Math.max(sunLight.color.r, sunLight.color.g, sunLight.color.b)) / Math.PI : 0.5;
       const E = Math.min(W.key / Math.max(mean, 1e-4), 1.15 / Math.max(hi, 1e-4), face ? 1.05 / Math.max(face.peak, direct * 0.62, 1e-3) : (1.12 - fillK * 0.8) / Math.max(direct, 1e-3));
       return clamp(Math.round(E * 128) / 128, 1 / 32, 6); // basamaklı: yuvarlama farkı kareleri oynatmaz
     },

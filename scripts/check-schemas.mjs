@@ -212,6 +212,10 @@ for (const [part, table] of [['top', 'TOPS'], ['coat', 'COATS'], ['bottom', 'BOT
 same('screenplay', `${M}.shoes.anyOf.3.properties.style.enum`, () => stringList('src/kit/person-body.js', 'SHOES'), 'SHOES in src/kit/person-body.js');
 same('screenplay', `${M}.top.anyOf.3.properties.fabric.enum`, () => stringList('src/kit/person-mat.js', 'FABRICS'), 'FABRICS in src/kit/person-mat.js');
 for (const [k, list] of [['nose', 'NOSES'], ['brows', 'BROWS']]) same('screenplay', `${M}.face.properties.${k}.enum`, () => stringList(person, list), `${list} in ${person}`);
+same('screenplay', `${M}.stance.enum`, () => stringList(person, 'PERSON_STANCES'), `PERSON_STANCES in ${person}`);
+same('screenplay', `${M}.aid.anyOf.0.enum`, () => stringList('src/kit/person-aid.js', 'AIDS'), 'AIDS in src/kit/person-aid.js');
+same('screenplay', `${M}.apron.anyOf.3.properties.style.enum`, () => stringList('src/kit/person-wear.js', 'APRONS'), 'APRONS in src/kit/person-wear.js');
+same('screenplay', `${M}.face.properties.beard.anyOf.0.enum`, () => objectKeys('src/kit/person-beard.js', 'STYLES'), 'STYLES in src/kit/person-beard.js');
 same('screenplay', `${M}.face.properties.lips.anyOf.0.enum`, () => stringList(person, 'LIPS'), `LIPS in ${person}`);
 same('screenplay', `${M}.nose.enum`, () => [...literals(character, 'nose'), 'none'], 'the nose checks in src/kit/character.js');
 same('screenplay', `${M}.topper.enum`, () => [...literals(character, 'K.topper'), 'antenna', 'none'], 'the K.topper checks in src/kit/character.js (antenna is the fallback)');
@@ -229,6 +233,8 @@ same('screenplay', `${SETO}.climate.enum`, () => objectKeys(decor, 'CLIMATES'), 
 same('screenplay', `${SETO}.time.enum`, () => [...objectKeys(decor, 'SKY'), 'morning', 'evening'], 'SKY in src/kit/decor.js, plus morning and evening (HOME_TIMES in src/kit/interior.js)');
 same('screenplay', `${SETO}.room.enum`, () => stringList('src/kit/interior.js', 'HOME_ROOMS'), 'HOME_ROOMS in src/kit/interior.js');
 same('screenplay', `${SETO}.season.anyOf.0.enum`, () => objectKeys('src/kit/forest.js', 'SEASONS'), 'SEASONS in src/kit/forest.js');
+same('screenplay', `${SETO}.trees.anyOf.0.enum`, () => objectKeys('src/kit/forest.js', 'TREE_MIX'), 'TREE_MIX in src/kit/forest.js');
+same('screenplay', `${SETO}.shore.enum`, () => stringList('src/kit/lake.js', 'LAKE_SHORES'), 'LAKE_SHORES in src/kit/lake.js');
 same('screenplay', `${SETO}.horizon.enum`, () => stringList(decor, /o\.horizon \?\? T\.pick\(\[/), 'the horizon list in worldPreset, src/kit/decor.js');
 // Reklam
 same('promo', `${SP}.template.anyOf.0.enum`, () => objectKeys(promo, 'TEMPLATES'), 'TEMPLATES in src/kit/promo.js');

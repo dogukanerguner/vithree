@@ -19,11 +19,15 @@ export const MOTION = {
   stray: 0.7, strayFor: 0.7,            // kadraj kenarında yarım kalan, çekimin adlandırmadığı oyuncu: kesilme ölçüsü ve süre
   titled: 0.3, titledFor: 0.4,          // başlığın altında kalan baş: pay ve süre
   flash: 0.035, shimmer: 0.022,         // ardışık karelerde parlaklık sıçraması ve sabit yerlerde kaynaşan ince ayrıntı (0–1)
+  adrift: 0.08,                         // el değiştirirken elsiz alınan yol (tutanın boyuna oranla)
   deep: 0.45, deepFor: 0.3,             // iç içe geçme: yarıçapın payı ve süre
 };
 const wrapDeg = (a) => ((a + 540) % 360) - 180, clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), D2R = Math.PI / 180;
 /** Ağzı kendiliğinden açan eylemler: konuşma sayılmaz. */
 const MOUTHY = new Set(['laugh', 'yawn', 'eat', 'stretch', 'bark', 'meow', 'purr', 'growl', 'moo', 'oink', 'squeak', 'baa', 'chirp', 'surprise', 'cheer', 'sound']);
+
+/** Eşyanın elde olması gereken eylemler. */
+const HANDS = new Set(['give', 'take', 'pick', 'put']);
 
 /** Bir noktanın bir karedeki ekran yeri: [x, y] (kadraj yüksekliği = 1, orta 0) ve uzaklık başına ölçek k (dünya birimi → kadraj payı). Arkadaysa null. */
 export function project(M, f, x, y, z) {
@@ -120,7 +124,7 @@ export function cameraFaults(M, T = {}) {
     }
     if (worst) out.push(worst);
     // Çekim biterken hâlâ hızla giden kamera (itiş gibi yavaş kaymalar sayılmaz).
-    if (S.f1 - S.f0 > 8 && S.f1 < M.frames - 2 && !next?.glide && !S.orbit) { const v = dist(pos(S.f1), pos(S.f1 - 2)) / 2 / far, w = angle(dir(S.f1), dir(S.f1 - 2)) / 2, walking = (S.on ?? []).some((n) => M.actors[n]?.walk?.[S.f1] > 0.5); if ((v > MOTION.camEnd || w > 0.5) && !walking) out.push({ kind: 'cut-moving', frame: S.f1, move: v, turn: w }); }
+    if (S.f1 - S.f0 > 8 && S.f1 < M.frames - 2 && !next?.glide && !S.orbit) { const v = dist(pos(S.f1), pos(S.f1 - 2)) / 2 / far, w = angle(dir(S.f1), dir(S.f1 - 2)) / 2, walking = (S.on ?? []).some((n) => M.actors[n]?.walk?.[S.f1] > 0.5 || M.actors[n]?.walk?.[S.f1 - 12] > 0.5); if ((v > MOTION.camEnd || w > 0.5) && !walking) out.push({ kind: 'cut-moving', frame: S.f1, move: v, turn: w }); }
     const B = M.shots[k + 1];
     if (!B || B.scene !== S.scene || B.via) return;
     if (under(M, T, B.f0)) return; // kesme kartın arkasındadır
@@ -204,11 +208,31 @@ export function penetrations(M) {
   return out;
 }
 
+/**
+ * Elden ele geçerken havada yol alan eşya: verme, alma, koyma sırasında eşya hareket ediyor ama hiçbir el ya da ağız onunla birlikte gitmiyor. Atılan ve
+ * düşen eşya sayılmaz. Döner: [{ who, by, frame, len, far: elsiz alınan yol, tutanın boyuna oranla }].
+ */
+export function adrift(M) {
+  const out = [], tips = Object.values(M.actors).filter((A) => !A.prop && A.names.includes('head')).map((A) => [A, ['head', 'left hand', 'right hand'].map((k) => A.names.indexOf(k)).filter((i) => i >= 0)]);
+  for (const [n, A] of Object.entries(M.actors)) {
+    if (!A.prop || !A.held) continue;
+    const alone = (f) => { // bu karede elsiz alınan yol (boya oranla)
+      const h = A.held[f], B = h && M.actors[h]; if (!B?.act || !f || A.held[f - 1] == null || !A.vis[f] || !A.vis[f - 1] || !HANDS.has(B.act[f])) return 0;
+      const p = P3(A, f - 1, 0), q = P3(A, f, 0), v = dist(p, q); if (v < B.h * 0.006 || (B.kind !== 'person' && (B.act[f] === 'pick' || B.act[f] === 'put'))) return 0; let d = v, near = 9; // çizgi karakter yerdeki eşyayı küçük bir hoplayışla alır ve bırakır
+      for (const [C, I] of tips) if (C.vis[f]) for (const i of I) { const a = P3(C, f - 1, i), b = P3(C, f, i); near = Math.min(near, dist(q, b)); if (dist(q, b) < C.h * 0.45) d = Math.min(d, Math.hypot(q[0] - p[0] - b[0] + a[0], q[1] - p[1] - b[1] + a[1], q[2] - p[2] - b[2] + a[2])); }
+      return d > v * 0.55 && near > B.h * (B.names.includes('left hand') ? (B.kind === 'person' ? 0.1 : 0.3) : 0.65) + A.h * 0.25 ? d / B.h : 0; // avucun içinde dönmek sayılmaz; çizgi karakter eşyayı kollarının önünde, hayvan burnunun ucunda tutar
+    };
+    for (const [a, b] of runs(M.frames, (f) => alone(f) > 0, 1, 1)) { let far = 0; for (let f = a; f <= b; f++) far += alone(f); if (far > MOTION.adrift) out.push({ who: n, by: A.held[a], frame: Math.round((a + b) / 2), len: (b - a + 1) / M.fps, far }); }
+  }
+  return out;
+}
+
 /** Çekimin adlandırmadığı ama kenarında yarım kalan oyuncular ve üst kenarın kestiği başlar. Döner: [{ who, frame, len, shot }]. */
 export function strays(M) {
   const out = [];
   for (const S of M.shots) for (const [n, A] of Object.entries(M.actors)) {
     if (A.prop || S.type === 'wide' || (S.on ?? []).includes(n)) continue;
+    if (S.on?.length && S.on.every((m) => (M.actors[m]?.h ?? 9) < A.h * 0.6)) continue; // yerdeki bir hayvanın çekiminde ayakta duranın yalnız bacakları görünür: olağan
     const i = Math.max(0, A.names.findIndex((k) => k === 'body' || k === 'hips'));
     const cut = (f) => { if (!A.vis[f] || A.walk[f] > 0.3) return 0; const [x, , z] = P3(A, f, i), a = project(M, f, x, A.ground[f], z), b = project(M, f, x, A.ground[f] + A.h, z); return a && b ? edgeCut((a.x * 2) / M.aspect, a.y * 2, b.y * 2, (A.r * 2 * b.k) / M.aspect) : 0; };
     for (const [a, b] of runs(S.f1 + 1, (f) => cut(f) >= MOTION.stray, S.f0, 2)) if ((b - a + 1) / M.fps >= MOTION.strayFor) { out.push({ who: n, frame: Math.round((a + b) / 2), len: (b - a + 1) / M.fps, shot: S }); break; }
@@ -268,6 +292,7 @@ export function judgeMotion(M, T = {}) {
     else add('line-cross', c.frame, `the camera crosses the line between ${c.a} and ${c.b}: they swap sides of the screen`, 'keep the camera on one side: change "az" (or "side" of the "over" shot), or cut to a "wide" shot in between');
   }
   for (const L of group(penetrations(M), (p) => `${p.who}|${p.into}`)) { const p = L.reduce((a, b) => (b.len > a.len ? b : a)); add('penetration', p.frame, `${p.what ? `${p.who}'s ${p.what}` : p.who} goes through ${p.into} for ${sec(p.len)}`, `give them more room: move ${p.into} or ${p.who} with "at" or "to"`); }
+  for (const L of group(adrift(M), (p) => p.who)) { const p = L.reduce((x, y) => (y.far > x.far ? y : x)); add('prop-in-air', p.frame, `${p.who} crosses open air for ${sec(p.len)}: it moves to ${p.by} and no hand moves with it`, `use "give", "take", "pick" or "put" in a step of its own, and stand the two about 0.7 apart`); }
   for (const L of group(lipFaults(M, T), (p) => `${p.who}|${p.kind}`)) { const p = L[0]; add('lip-sync', p.frame, p.kind === 'open' ? `${p.who}'s mouth stays open for ${sec(p.len)} with nothing to say` : `${p.who}'s mouth is closed for ${sec(p.len)} while the line "${String(p.text).slice(0, 30)}" is spoken`, p.kind === 'open' ? 'change the mood, or give the character a line' : 'write the line with the letters that are spoken'); }
   for (const L of group(stares(M), (p) => p.who)) { const p = L[0]; add('stare', p.frame, `${p.who} neither blinks nor looks elsewhere for ${sec(p.len)}`, `add a "look", a "mood" or a "nod" for ${p.who}`); }
   for (const L of group(strays(M), (p) => p.who)) { const p = L[0]; add('bystander-cut', p.frame, `${p.who} is cut by the edge of the frame for ${sec(p.len)} in the ${p.shot.type} shot of ${(p.shot.on ?? []).join(', ')}`, `name ${p.who} in the shot too, turn the camera with "az", or move ${p.who} away with "at"`, { also: L.length > 1 ? L.slice(1).map((x) => sec(x.frame / M.fps)) : undefined }); }

@@ -19,26 +19,28 @@ export function boxTree(boxes) {
   };
   if (n) build(0, n);
   const F = new Float64Array(node.flat()), Q = new Float64Array(order.flatMap((i) => boxes[i].slice(0, 6))), stack = new Int32Array(64);
-  const slab = (A, o, ox, oy, oz, ix, iy, iz, tmax) => {
-    let a = (A[o] - ox) * ix, b = (A[o + 3] - ox) * ix, t0 = Math.min(a, b), t1 = Math.max(a, b);
-    a = (A[o + 1] - oy) * iy; b = (A[o + 4] - oy) * iy; t0 = Math.max(t0, Math.min(a, b)); t1 = Math.min(t1, Math.max(a, b));
-    a = (A[o + 2] - oz) * iz; b = (A[o + 5] - oz) * iz; t0 = Math.max(t0, Math.min(a, b)); t1 = Math.min(t1, Math.max(a, b));
-    return t1 >= Math.max(t0, 0) && t0 < tmax ? t0 : Infinity;
-  };
-  const inv = (v) => 1 / (Math.abs(v) < 1e-9 ? 1e-9 : v);
+  // Tek döngü: düğüm ve kutu sınaması yerinde açılmıştır (en sıcak yol; işlev çağrısı ve ara nesne yok).
+  let hitT = 0;
   const walk = (ox, oy, oz, dx, dy, dz, tmax, first) => {
     if (!n) return first ? 0 : -1;
-    const ix = inv(dx), iy = inv(dy), iz = inv(dz); let sp = 0, best = tmax, who = -1; stack[sp++] = 0;
+    const ix = 1 / (Math.abs(dx) < 1e-9 ? 1e-9 : dx), iy = 1 / (Math.abs(dy) < 1e-9 ? 1e-9 : dy), iz = 1 / (Math.abs(dz) < 1e-9 ? 1e-9 : dz), px = ix > 0 ? 0 : 3, py = iy > 0 ? 1 : 4, pz = iz > 0 ? 2 : 5, qx = 3 - px, qy = 5 - py, qz = 7 - pz;
+    let sp = 0, best = tmax, who = -1; stack[sp++] = 0;
     while (sp) {
       const k = stack[--sp] * 10;
-      if (slab(F, k, ox, oy, oz, ix, iy, iz, best) === Infinity) continue;
+      let t0 = (F[k + px] - ox) * ix, t1 = (F[k + qx] - ox) * ix, a = (F[k + py] - oy) * iy, b = (F[k + qy] - oy) * iy; if (a > t0) t0 = a; if (b < t1) t1 = b;
+      a = (F[k + pz] - oz) * iz; b = (F[k + qz] - oz) * iz; if (a > t0) t0 = a; if (b < t1) t1 = b;
+      if (t1 < t0 || t1 < 0 || t0 >= best) continue;
       if (F[k + 8]) { stack[sp++] = F[k + 8]; stack[sp++] = F[k + 9]; continue; }
-      for (let i = F[k + 6]; i < F[k + 7]; i++) { const t = slab(Q, i * 6, ox, oy, oz, ix, iy, iz, best); if (t > 1e-4 && t < best) { if (first) return 1; best = t; who = i; } } // t ≤ 0: başlangıç bu kutunun içinde
+      for (let i = F[k + 6], e = F[k + 7]; i < e; i++) {
+        const o = i * 6; let u0 = (Q[o + px] - ox) * ix, u1 = (Q[o + qx] - ox) * ix; a = (Q[o + py] - oy) * iy; b = (Q[o + qy] - oy) * iy; if (a > u0) u0 = a; if (b < u1) u1 = b;
+        a = (Q[o + pz] - oz) * iz; b = (Q[o + qz] - oz) * iz; if (a > u0) u0 = a; if (b < u1) u1 = b;
+        if (u1 >= u0 && u0 > 1e-4 && u0 < best) { if (first) return 1; best = u0; who = i; } // t ≤ 0: başlangıç bu kutunun içinde
+      }
     }
     if (first) return 0;
-    walk.t = best; return who < 0 ? -1 : order[who];
+    hitT = best; return who < 0 ? -1 : order[who];
   };
-  return { any: (ox, oy, oz, dx, dy, dz, tmax) => walk(ox, oy, oz, dx, dy, dz, tmax, true) === 1, hit: (ox, oy, oz, dx, dy, dz) => { const i = walk(ox, oy, oz, dx, dy, dz, 1e6, false); return i < 0 ? null : { t: walk.t, i }; } };
+  return { any: (ox, oy, oz, dx, dy, dz, tmax) => walk(ox, oy, oz, dx, dy, dz, tmax, true) === 1, hit: (ox, oy, oz, dx, dy, dz) => { const i = walk(ox, oy, oz, dx, dy, dz, 1e6, false); return i < 0 ? null : { t: hitT, i }; } };
 }
 
 /**
@@ -47,11 +49,11 @@ export function boxTree(boxes) {
  *   sky(dx, dy, dz) → [r, g, b] (açık havada; içeride null) · bounds [x0, y0, z0, x1, y1, z1] · detail 0,3 … 1 (örnek sayısı)
  * Döner: { paint(geometry), at(x, y, z, nx, ny, nz) → E/π }.
  */
-export function bakeLight({ boxes, panels = [], windows = [], lamps = [], sun = null, sky = null, bounds, detail = 1, cell = 0.75, bounces = 3 }) {
+export function bakeLight({ boxes, panels = [], windows = [], lamps = [], sun = null, sky = null, bounds, detail = 1, cell = 0.75, bounces = 3, dim = 0.004 }) {
   const T = boxTree(boxes), PI = Math.PI;
   const holeAt = (P, x, y, z) => { const u = (x - P.o[0]) * P.U[0] + (y - P.o[1]) * P.U[1] + (z - P.o[2]) * P.U[2], v = (x - P.o[0]) * P.V[0] + (y - P.o[1]) * P.V[1] + (z - P.o[2]) * P.V[2]; return u < 0 || v < 0 || u > P.w || v > P.h ? -1 : P.holes.some((h) => u > h.u && u < h.u + h.w && v > h.v && v < h.v + h.h) ? 1 : 0; };
   /** Levhaların en yakını: { t, P, open } */
-  const wall = (ox, oy, oz, dx, dy, dz) => { let t = 1e6, who = null, open = false; for (const P of panels) { const dn = dx * P.n[0] + dy * P.n[1] + dz * P.n[2]; if (dn > -1e-6) continue; const q = ((P.o[0] - ox) * P.n[0] + (P.o[1] - oy) * P.n[1] + (P.o[2] - oz) * P.n[2]) / dn; if (q < 1e-4 || q >= t) continue; const s = holeAt(P, ox + dx * q, oy + dy * q, oz + dz * q); if (s >= 0) { t = q; who = P; open = s === 1; } } return { t, P: who, open }; };
+  const wall = (ox, oy, oz, dx, dy, dz, list = panels) => { let t = 1e6, who = null, open = false; for (const P of list) { const dn = dx * P.n[0] + dy * P.n[1] + dz * P.n[2]; if (dn > -1e-6) continue; const q = ((P.o[0] - ox) * P.n[0] + (P.o[1] - oy) * P.n[1] + (P.o[2] - oz) * P.n[2]) / dn; if (q < 1e-4 || q >= t) continue; const s = holeAt(P, ox + dx * q, oy + dy * q, oz + dz * q); if (s >= 0) { t = q; who = P; open = s === 1; } } return { t, P: who, open }; };
   const sunAt = (x, y, z, nx, ny, nz) => { if (!sun) return 0; const d = sun.dir, c = nx * d[0] + ny * d[1] + nz * d[2]; if (c <= 0) return 0; const w = wall(x, y, z, ...d); if (w.P && !w.open) return 0; return T.any(x, y, z, ...d, 1e5) ? 0 : c; };
   /** Pencere ve lambaların doğrudan verdiği aydınlık (E). k: pencere başına kenar örneği. */
   const direct = (x, y, z, nx, ny, nz, k, out, jit = 0) => {
@@ -66,10 +68,11 @@ export function bakeLight({ boxes, panels = [], windows = [], lamps = [], sun = 
       }
     }
     for (const q of lamps) {
+      { const dx = q.p[0] - x, dy = q.p[1] - y, dz = q.p[2] - z; if (dx * nx + dy * ny + dz * nz < -q.r || q.power * 1.7 < dim * (dx * dx + dy * dy + dz * dz)) continue; } // arkada kalan ya da ışığı seçilmeyen lamba
       const s = Math.max(1, Math.round(k * 0.8)); // küre ışık: yüzeyinden birkaç nokta, gölgesi yumuşak
       for (let i = 0; i < s; i++) { const a = i * GOLD + jit, h = s === 1 ? 0 : 1 - (2 * i + 1) / s, r = Math.sqrt(1 - h * h) * q.r; let dx = q.p[0] + Math.cos(a) * r - x, dy = q.p[1] + h * q.r - y, dz = q.p[2] + Math.sin(a) * r - z; const l2 = dx * dx + dy * dy + dz * dz, l = Math.sqrt(l2); dx /= l; dy /= l; dz /= l;
         const c = dx * nx + dy * ny + dz * nz; if (c <= 0 || T.any(x, y, z, dx, dy, dz, l - q.r * 1.3)) continue;
-        const ap = Math.abs(dy), beam = lerp(q.side, dy > 0 ? q.down : q.up, smooth(0.45, 0.85, ap)), e = (q.power * beam * c) / (s * (l2 + 0.12)); out[0] += q.color[0] * e; out[1] += q.color[1] * e; out[2] += q.color[2] * e; }
+        const ap = Math.abs(dy), beam = lerp(q.side, dy > 0 ? q.down : q.up, smooth(0.45, 0.85, ap)), e = (q.power * beam * c * l2) / (s * (l2 + 0.12) * (l2 + 0.16)); out[0] += q.color[0] * e; out[1] += q.color[1] * e; out[2] += q.color[2] * e; }
     }
     return out;
   };
@@ -113,7 +116,8 @@ export function bakeLight({ boxes, panels = [], windows = [], lamps = [], sun = 
     sample(x + nx * 0.18, y + ny * 0.18, z + nz * 0.18, nx, ny, nz, out);
     let open = 1; if (!fine) { // yakın kapanma: yarım küre, kısa ışınlar
       const s = nz >= 0 ? 1 : -1, a = -1 / (s + nz), b = nx * ny * a, tx = 1 + s * nx * nx * a, ty = s * b, tz = -s * nx, bx = b, by = s + ny * ny * a, bz = -ny; let c = 0;
-      for (const [u, v, w] of HEM) { const dx = tx * u + bx * v + nx * w, dy = ty * u + by * v + ny * w, dz = tz * u + bz * v + nz * w; if (T.any(X, Y, Z, dx, dy, dz, 0.9)) c++; else { const q = wall(X, Y, Z, dx, dy, dz); if (q.t < 0.45 && !q.open) c += 0.55; } }
+      const near = panels.filter((P) => { const d = (X - P.o[0]) * P.n[0] + (Y - P.o[1]) * P.n[1] + (Z - P.o[2]) * P.n[2]; return d > 0 && d < 0.45; });
+      for (const [u, v, w] of HEM) { const dx = tx * u + bx * v + nx * w, dy = ty * u + by * v + ny * w, dz = tz * u + bz * v + nz * w; if (T.any(X, Y, Z, dx, dy, dz, 0.9)) c++; else if (near.length) { const q = wall(X, Y, Z, dx, dy, dz, near); if (q.t < 0.45 && !q.open) c += 0.55; } }
       open = 1 - 0.82 * (c / NA); }
     out[0] *= open; out[1] *= open; out[2] *= open;
     direct(X, Y, Z, nx, ny, nz, fine ? 2 : KD, out, 0.7); out[0] /= PI; out[1] /= PI; out[2] /= PI; return out;

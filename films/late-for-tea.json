@@ -1,0 +1,142 @@
+{
+  "$schema": "../docs/screenplay.schema.json",
+  "typeface": "fraunces",
+  "music": [
+    "gentle",
+    { "style": "tense", "from": "search", "to": "sunday" },
+    { "style": "sad", "from": "sunday", "to": "bark" },
+    { "style": "cinematic", "from": "bark", "to": "lake" },
+    { "style": "sad", "from": "lake", "to": "yours" }
+  ],
+  "formats": ["wide", "reel"],
+  "dof": true,
+  "tail": 0,
+  "cast": {
+    "ada": {
+      "kind": "person", "age": "child", "sex": "female", "skin": "#dba582",
+      "hair": { "style": "curly", "color": "#4a2a1c" }, "face": { "eyes": "#5a3a22", "freckles": 0.5 },
+      "top": { "style": "sweater", "color": "#dcae52", "fabric": "knit" }, "bottom": { "style": "leggings", "color": "#3d4a66" }, "shoes": "slippers",
+      "voice": { "pitch": 335 }
+    },
+    "grandpa": {
+      "kind": "person", "age": "elder", "sex": "male", "build": "sturdy", "skin": "#d09a76",
+      "hair": { "style": "crop", "color": "#dcd8d2" }, "face": { "eyes": "#4c6b80", "nose": "big", "brows": "thick", "browColor": "#cfcac3", "wrinkles": 0.45 },
+      "top": { "style": "sweater", "color": "#66796c", "fabric": "knit" }, "bottom": { "style": "trousers", "color": "#54483d" }, "shoes": "slippers",
+      "accessories": ["glasses"], "voice": { "pitch": 145, "rate": 10 }
+    },
+    "biscuit": { "kind": "dog", "breed": "retriever", "accessories": ["collar"], "accent": "#b8463a" },
+    "baker": {
+      "kind": "person", "age": "adult", "sex": "female", "build": "sturdy", "skin": "#8a5638",
+      "hair": { "style": "bun", "color": "#1d1412" }, "face": { "eyes": "#3a2416", "lips": "full" },
+      "dress": { "style": "knee", "color": "#3f7f80", "sleeves": "long" }, "tights": "#3a2c30", "shoes": "shoes",
+      "accessories": ["scarf"], "scarfColor": "#f0e2c4", "voice": { "pitch": 235 }
+    },
+    "fern": { "kind": "animal", "species": "deer", "antlers": true },
+    "cup": { "kind": "cup", "color": "#c5402f", "scale": 0.34 },
+    "blue": { "kind": "cup", "color": "#4f7fa3", "scale": 0.3 },
+    "cream": { "kind": "cup", "color": "#efe3c8", "scale": 0.3 },
+    "bone": { "kind": "bone" },
+    "umbrella": { "kind": "umbrella", "color": "#d9a441" }
+  },
+  "scenes": [
+    {
+      "set": { "preset": "home", "room": "kitchen", "seed": "plum", "time": "morning", "weather": "rain" },
+      "cast": {
+        "ada": { "at": [3.0, 0.9], "facing": -1.4, "mood": "sleepy" },
+        "grandpa": { "at": [-1.4, -0.9], "facing": 0.6 },
+        "biscuit": { "at": [-2.6, 0.7], "facing": 1.0 },
+        "blue": { "at": [0.1, -1.1] }, "cream": { "at": [-0.25, -1.02] }, "cup": { "at": [-0.6, -0.98] },
+        "baker": false, "fern": false, "bone": false, "umbrella": false
+      },
+      "script": [
+        { "shot": { "type": "wide", "on": ["ada", "grandpa", "biscuit"] }, "title": "LATE FOR TEA", "grandpa": ["sit", "chair"], "biscuit": "sit", "ada": ["walk", { "to": [1.5, 0.2], "for": 3.0, "then": "grandpa" }], "for": 3.0 },
+        { "shot": "medium:ada", "ada": [["mood", "curious"], ["say", "One, two… three cups?"]] },
+        { "ada": ["say", "There are two of us."] },
+        { "shot": { "type": "medium", "on": "grandpa", "az": 25 }, "grandpa": [["mood", { "mood": "sad", "amount": 0.4 }], ["hold", "cup"]], "for": 1.3 },
+        { "shot": "close:grandpa", "grandpa": ["say", "…So there are."] },
+        { "shot": "close:ada", "ada": [["mood", { "mood": "sad", "amount": 0.5 }], ["say", "That one is Grandma's."]] },
+        { "shot": "close:grandpa", "grandpa": [["mood", { "mood": "happy", "amount": 0.5 }], ["say", "She was always late for tea."]] },
+        { "shot": "close:biscuit", "biscuit": "stand", "for": 0.9 },
+        { "shot": { "type": "wide", "on": ["ada", "grandpa", "biscuit"] }, "biscuit": ["walk", { "to": [3.8, 1.6], "for": 2.4 }] },
+        { "shot": "medium:ada", "ada": [["mood", { "mood": "wow", "amount": 0.6 }], ["say", "Biscuit? It is raining!"]], "sfx": "slide" }
+      ]
+    },
+    {
+      "via": "fade",
+      "set": { "preset": "street", "seed": "plum", "time": "day", "weather": "rain" },
+      "cast": {
+        "ada": { "at": [-4.4, 0.2], "facing": 1.4, "mood": "scared", "coat": { "style": "coat", "color": "#b8402f" }, "shoes": "boots" },
+        "grandpa": { "at": [-5.4, -0.5], "facing": 1.4, "coat": { "style": "coat", "color": "#3a4a5c" }, "shoes": "boots", "accessories": ["glasses", "scarf"], "scarfColor": "#a9793f" },
+        "baker": { "at": [2.4, -2.0], "facing": -0.9 },
+        "umbrella": { "heldBy": "grandpa" }, "bone": { "heldBy": "baker" },
+        "biscuit": false, "fern": false, "cup": false, "blue": false, "cream": false
+      },
+      "script": [
+        { "mark": "search", "shot": { "type": "wide", "on": ["ada", "grandpa", "baker"] }, "ada": ["walk", { "to": [1.1, -1.9], "for": 2.6, "then": "baker" }], "grandpa": ["walk", { "to": [-0.3, -0.9], "for": 2.9, "then": "baker" }] },
+        { "shot": "over:baker,ada", "ada": ["say", "Did you see a dog?"] },
+        { "shot": "medium:baker", "baker": [["mood", "curious"], ["say", "Old? Golden? Very polite?"]] },
+        { "shot": "medium:ada", "ada": [["mood", { "mood": "wow", "amount": 0.6 }], ["say", "Yes! That is him!"]] },
+        { "shot": "over:ada,baker", "baker": [["mood", "happy"], ["say", "He took the forest road."]] },
+        { "baker": ["say", { "text": "Like every Sunday.", "to": "grandpa" }] },
+        { "mark": "sunday", "shot": "close:grandpa", "grandpa": [["mood", { "mood": "wow", "amount": 0.6 }], ["say", "Every Sunday…"]], "gap": 0.5 },
+        { "shot": "two:ada,baker", "baker": ["give", { "prop": "bone", "to": "ada" }], "ada": ["mood", "happy"] },
+        { "baker": ["say", { "text": "For the old gentleman.", "to": "ada" }] }
+      ]
+    },
+    {
+      "via": "fade",
+      "set": { "preset": "forest", "seed": "moss", "time": "dawn" },
+      "cast": {
+        "ada": { "at": [-3.0, 0.5], "facing": 1.3, "coat": { "style": "coat", "color": "#b8402f" }, "shoes": "boots" },
+        "grandpa": { "at": [-5.0, 0.0], "facing": 1.3, "mood": "sad", "coat": { "style": "coat", "color": "#3a4a5c" }, "shoes": "boots", "accessories": ["glasses", "scarf"], "scarfColor": "#a9793f" },
+        "bone": { "heldBy": "ada" }, "fern": { "at": [3.9, 1.5], "facing": -1.0 },
+        "baker": false, "biscuit": false, "umbrella": false, "cup": false, "blue": false, "cream": false
+      },
+      "script": [
+        { "shot": { "type": "wide", "on": ["ada", "grandpa"], "zoom": 1.1 }, "ada": ["walk", { "to": [0.4, 0.2], "for": 3.1, "then": "grandpa" }], "grandpa": ["walk", { "to": [-1.4, 0.0], "gait": "tired", "for": 3.1, "then": "ada" }] },
+        { "shot": "medium:grandpa", "grandpa": ["say", "I have not been here since…"] },
+        { "shot": "close:ada", "ada": [["mood", { "mood": "sad", "amount": 0.6 }], ["say", "Since Grandma."]], "gap": 0.3 },
+        { "shot": "close:fern", "fern": ["look", "ada"], "for": 0.9 },
+        { "shot": "over:fern,ada", "ada": [["look", "fern"], ["mood", "wow"], ["whisper", "Grandpa. Look."]], "grandpa": ["look", "fern"] },
+        { "mark": "bark", "shot": { "type": "wide", "on": ["ada", "grandpa", "fern"] }, "sfx": ["bark"], "ada": ["look", [8, -4]], "grandpa": ["look", [8, -4]], "fern": ["run", { "to": [7.5, -3.0], "for": 1.4 }] },
+        { "shot": "close:grandpa", "grandpa": [["mood", "proud"], ["say", "The lake. I know the way."]] },
+        { "shot": { "type": "wide", "on": ["ada", "grandpa"], "zoom": 1.1 }, "grandpa": ["walk", { "to": [2.8, -2.4], "gait": "march", "for": 2.4 }], "ada": ["walk", { "to": [4.8, -1.0], "gait": "skip", "for": 2.4 }] }
+      ]
+    },
+    {
+      "via": "fade",
+      "set": { "preset": "lake", "seed": "moss", "time": "dusk" },
+      "cast": {
+        "ada": { "at": [-5.0, 0.2], "facing": 1.2, "coat": { "style": "coat", "color": "#b8402f" }, "shoes": "boots" },
+        "grandpa": { "at": [-5.9, -0.4], "facing": 1.2, "coat": { "style": "coat", "color": "#3a4a5c" }, "shoes": "boots", "accessories": ["glasses", "scarf"], "scarfColor": "#a9793f" },
+        "biscuit": { "at": [1.9, -0.2], "facing": 2.9 },
+        "bone": { "heldBy": "ada" }, "cup": { "at": [0.4, 0.5], "hidden": true },
+        "baker": false, "fern": false, "umbrella": false, "blue": false, "cream": false
+      },
+      "script": [
+        { "mark": "lake", "shot": { "type": "wide", "on": ["biscuit"], "zoom": 1.4 }, "biscuit": "sit", "for": 1.8 },
+        { "shot": { "type": "wide", "on": ["ada", "grandpa", "biscuit"] }, "ada": ["run", { "to": [-0.8, -0.8], "for": 2.2, "then": "biscuit" }], "grandpa": ["walk", { "to": [-2.2, -1.2], "for": 2.8, "then": "biscuit" }], "for": 2.3 },
+        { "biscuit": ["look", "ada"], "ada": [["mood", "happy"], ["throw", { "prop": "bone", "to": "biscuit", "arc": 0.7 }]] },
+        { "shot": "close:biscuit", "biscuit": [["mood", "happy"], ["eat", { "for": 1.3 }]] },
+        { "shot": "medium:ada", "ada": [["mood", { "mood": "sad", "amount": 0.4 }], ["look", "biscuit"], ["say", "He was waiting for her."]] },
+        { "shot": "close:grandpa", "grandpa": [["mood", { "mood": "sad", "amount": 0.8 }], ["say", "Every Sunday. And I never came."]], "gap": 0.3 },
+        { "shot": "wide", "grandpa": ["walk", { "to": [0.6, -0.9], "for": 1.6, "then": "biscuit" }] },
+        { "grandpa": ["sit", "rock"], "biscuit": ["look", "grandpa"], "for": 1.5 },
+        { "shot": "close:grandpa", "grandpa": ["say", { "text": "I am late, old friend.", "to": "biscuit" }] },
+        { "shot": "close:biscuit", "biscuit": "nod", "sfx": { "type": "bark", "gain": 0.6, "delay": 0.3 }, "for": 1.0 },
+        { "mark": "yours", "cup": "show", "grandpa": [["mood", { "mood": "happy", "amount": 0.6 }], ["look", "cup"], ["hold", "cup"]], "shot": { "type": "medium", "on": "grandpa", "zoom": 1.2 }, "for": 0.9 },
+        { "shot": "full:ada,grandpa,biscuit", "grandpa": [["say", { "text": "This one is yours now.", "to": "ada", "face": false }]] },
+        { "grandpa": ["give", { "prop": "cup", "to": "ada" }] },
+        { "shot": { "type": "medium", "on": "ada", "az": 55 }, "ada": ["eat", { "for": 1.3 }] },
+        { "shot": { "type": "close", "on": "ada", "az": 55 }, "ada": [["mood", "disgusted"], ["say", "Grandpa! It is cold!"]], "gap": 0.3 },
+        { "shot": { "type": "close", "on": "grandpa", "az": -14 }, "grandpa": [["mood", "happy"], ["say", { "text": "She was always late.", "to": "ada", "face": false }]], "ada": ["drop", "cup"] },
+        { "shot": "full:ada,grandpa,biscuit", "grandpa": "laugh", "ada": [["mood", "happy"], "laugh"] },
+        { "shot": "close:biscuit", "grandpa": "stand", "for": 0.9 },
+        { "shot": "full:ada,grandpa,biscuit", "ada": ["hug", "grandpa"], "for": 2.1 },
+        { "shot": { "type": "wide", "on": ["ada", "grandpa", "biscuit"], "zoom": 1.35 }, "ada": ["walk", { "to": [-0.9, -1.6], "for": 1.6, "then": [-0.9, -40] }], "grandpa": ["walk", { "to": [-0.1, -1.6], "for": 1.8, "then": [-0.1, -40] }], "biscuit": ["walk", { "to": [1.5, -1.5], "for": 1.6, "then": [1.5, -40] }] },
+        { "biscuit": "sit", "for": 2.6 },
+        { "card": { "title": "LATE FOR TEA", "sub": "for everyone who still sets one cup too many" }, "for": 2.7 }
+      ]
+    }
+  ]
+}
