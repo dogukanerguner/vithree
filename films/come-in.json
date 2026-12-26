@@ -14,7 +14,7 @@
     { "ada": [["mood", "happy"], ["say", "Ben! Come in."]] },
     { "ben": ["door", "enter"] },
     { "shot": "two", "ben": [["mood", "happy"], ["say", { "text": "You fixed the door!", "to": "ada" }]] },
-    { "shot": "wide", "ben": ["walk", { "to": [-0.6, 0.9], "then": "ada" }] },
+    { "shot": { "type": "wide", "az": -30 }, "ben": ["walk", { "to": [-0.6, 0.9], "then": "ada" }] },
     { "ada": ["door", "close"], "gap": 0.3 },
     { "ada": ["walk", { "to": [1.4, 1.0], "then": "ben" }] },
     { "shot": "close:ada", "ada": [["mood", "proud"], ["say", { "text": "It only took a year.", "to": "ben" }]] },
