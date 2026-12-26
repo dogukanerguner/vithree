@@ -89,7 +89,7 @@ window.__vithree = {
    * CLI'nin verdiği kareleri çizip yollar. İki kare aynı anda yoldadır: biri GPU'da çizilip kopyalanırken sekme ötekini hazırlar.
    * Geri basınç CLI'dedir: ffmpeg yetişemezse yeni kare numarası gecikir.
    */
-  async renderFrames() {
+  async renderFrames(sub = 1, lead = 0) { // sub > 1: hareket bulanıklığı için ara kareler; CLI'nin k numarası k / sub karesidir (render --motion-blur)
     reader ??= createReader(inst.renderer, inst.width, inst.height);
     const todo = [], shots = [], ms = { draw: 0, read: 0, wait: 0, frames: 0 };
     let ended = false, wake = null;
@@ -102,10 +102,10 @@ window.__vithree = {
       if (ended === 'lost') throw lost();
       const more = todo.length > 0;
       if (more) {
-        const f = todo.shift();
-        await inst.prepareFrame(f);
+        const f = todo.shift(), at = Math.max(0, Math.min(comp.durationInFrames - 1, (f + lead) / sub)); // obtüratör kareden sonra açılır: kesmenin öncesi karışmaz
+        await inst.prepareFrame(at);
         const t1 = performance.now();
-        inst.renderFrame(f);
+        inst.renderFrame(at);
         shots.push([f, reader.start()]);
         ms.draw += performance.now() - t1; ms.frames++;
       }

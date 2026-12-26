@@ -534,6 +534,12 @@ const near = nearest(cmd, Object.keys(HELP));
     if (patchFile && kind !== 'mp4') throw new Error(`render: --changed and --splice work on mp4 files only (asked for ${kind})`);
     if (opt.out && !patchFile && extname(String(opt.out)).slice(1).toLowerCase() !== kind) throw new Error(`render: --out ${opt.out} does not end in .${kind} (the --as asked for)`);
     const out = resolve(project, opt.out ?? patchFile ?? `out/${compId}.${kind}`);
+    // Hareket bulanıklığı: her kare için `sub` ara kare çizilir, obtüratörün açık kaldığı kadarı ffmpeg'de ortalanır (tmix). Süre sub katına çıkar.
+    const sub = opt['motion-blur'] ? Math.round(opt['motion-blur'] === true ? 8 : Number(opt['motion-blur'])) : 1, shutter = Number(opt.shutter ?? 180);
+    if (!(sub >= 1 && sub <= 32)) throw new Error(`render: --motion-blur ${opt['motion-blur']} must be a number of samples from 2 to 32 (8 when left out)`);
+    if (!(shutter > 0 && shutter <= 360)) throw new Error(`render: --shutter ${opt.shutter} must be an angle from 1 to 360 (180 when left out)`);
+    if (sub > 1 && patchFile) throw new Error('render: --motion-blur does not work with --changed or --splice; render the whole film');
+    const mix = Math.max(1, Math.round((sub * shutter) / 360)), blur = sub > 1 ? [`tmix=frames=${mix}`, `select='not(mod(n-${mix - 1}\\,${sub}))'`] : [];
     mkdirSync(dirname(out), { recursive: true });
     if (opt.debug) console.log(` one frame: ${cost.cpu.toFixed(1)} ms of JavaScript and draw calls, ${cost.gpu.toFixed(1)} ms of GPU`);
     console.log(` done\n▸ ${info.id}: ${info.width}×${info.height} @ ${info.fps}fps, ${total}${patch ? ` of ${info.durationInFrames}` : ''} frames · GPU: ${info.gpu}`);
@@ -562,10 +568,10 @@ const near = nearest(cmd, Object.keys(HELP));
         'ffmpeg',
         [
           '-y', '-loglevel', 'error',
-          '-f', 'rawvideo', '-pix_fmt', cost.format, ...(ready ? ['-color_range', 'tv', '-colorspace', 'bt709'] : []), '-s', `${info.width}x${info.height}`, '-framerate', String(info.fps), '-i', feed ? `tcp://127.0.0.1:${feed.address().port}` : 'pipe:0',
+          '-f', 'rawvideo', '-pix_fmt', cost.format, ...(ready ? ['-color_range', 'tv', '-colorspace', 'bt709'] : []), '-s', `${info.width}x${info.height}`, '-framerate', String(info.fps * sub), '-i', feed ? `tcp://127.0.0.1:${feed.address().port}` : 'pipe:0',
           ...(sound ? ['-i', audioPath] : []),
-          ...(() => { const vf = [...(ready ? [] : ['vflip', 'scale=out_color_matrix=bt709:out_range=tv', 'format=yuv420p']), ...F.vf(info, opt)]; return vf.length ? ['-vf', vf.join(',')] : []; })(), // yuv420p'yi GPU hazırladı (src/core/readback.js)
-          ...F.video(opt), ...(prints ? ['-g', String(Math.round(info.fps * 2))] : []), // --changed: sık anahtar kare, sonraki eklemeler kısa kalsın
+          ...(() => { const vf = [...(ready ? [] : ['vflip', 'scale=out_color_matrix=bt709:out_range=tv', 'format=yuv420p']), ...blur, ...F.vf(info, opt)]; return vf.length ? ['-vf', vf.join(',')] : []; })(), // yuv420p'yi GPU hazırladı (src/core/readback.js)
+          ...(sub > 1 ? ['-fps_mode', 'cfr', '-r', String(info.fps)] : []), ...F.video(opt), ...(prints ? ['-g', String(Math.round(info.fps * 2))] : []), // --changed: sık anahtar kare, sonraki eklemeler kısa kalsın
           ...(F.gif ? [] : ['-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-color_range', 'tv']),
           ...(sound ? [...audioFilter, ...F.audio, '-shortest'] : []),
           ...F.tail, to,
@@ -583,9 +589,9 @@ const near = nearest(cmd, Object.keys(HELP));
       ffIn.on('error', () => {}); // ffmpeg erken çıkarsa yazma hatası değil, ffmpeg'in çıkış kodu bildirilir
 
       tRender ??= Date.now();
-      sink = new OrderedSink(ffIn, first, concurrency * 3);
+      sink = new OrderedSink(ffIn, first * sub - (sub > 1 ? mix - 1 : 0), concurrency * 3);
       sink.onProgress = (n) => {
-        n += before;
+        n = Math.max(0, Math.floor((n - (sub > 1 ? mix : 1)) / sub) + 1) + before; // ara kareler: biten çıktı karesi sayılır
         if (n % 10 && n !== total) return;
         const el = (Date.now() - t0) / 1000;
         if (!process.stdout.isTTY) { // günlük dosyası, boru, ajan: satır başı yazılmaz; aşama başına tek satır, bittiğinde
@@ -598,8 +604,8 @@ const near = nearest(cmd, Object.keys(HELP));
 
       // Bitiş, evaluate dönüşünden değil WebSocket'ten beklenir (arka plan sekmelerinde dönüş gecikebiliyor).
       const got = await new Promise((res, rej) => {
-        const all = [], told = new Set(), last1 = last + 1;
-        let next = first, busy = 0;
+        const all = [], told = new Set(), last1 = last * sub + 1; // ara karelerde son kare last × sub'dır
+        let next = first * sub - (sub > 1 ? mix - 1 : 0), busy = 0;
         job = {
           grant(ws) { if (next < last1) ws.send(`frame ${next++}`); else if (!told.has(ws)) { told.add(ws); ws.send('end'); } },
           done(s) { all.push(s); if (--busy === 0 && next >= last1) res(all); },
@@ -609,7 +615,7 @@ const near = nearest(cmd, Object.keys(HELP));
           if (next >= last1) return; // kare kalmadı: geç kalan sekmeye iş yok
           busy++;
           page.once('pageerror', (e) => rej(new Error(e.message)));
-          page.evaluate(() => void window.__vithree.renderFrames().catch((e) => setTimeout(() => { throw e; }))).catch((e) => { if (!finished) rej(e); });
+          page.evaluate((n, l) => void window.__vithree.renderFrames(n, l).catch((e) => setTimeout(() => { throw e; })), sub, sub > 1 ? mix - 1 : 0).catch((e) => { if (!finished) rej(e); });
         };
         for (const w of workers) startOn(w);
         ffDone.then(() => rej(new Error('ffmpeg stopped before the last frame')), rej); // kareler biterken ffmpeg hâlâ çalışıyor olmalı

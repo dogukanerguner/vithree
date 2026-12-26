@@ -60,6 +60,7 @@ npm run lint <id>                                # problems in the picture, moti
 npm run lint <id> -- --motion                    # also a strip of 12 consecutive frames per motion problem, in out/<id>-motion/
 npm run render <id>                              # final mp4 in out/<id>.mp4
 npm run render <id> -- --changed                 # after an edit: draw only the frames that differ
+npm run render <id> -- --as webm                 # also mov (ProRes, for editing) and gif; --motion-blur smears fast movement (slower)
 ```
 
 `lint` looks at the middle of every step and once a second, and reports burnt or dark frames, faces that are hidden, cropped or

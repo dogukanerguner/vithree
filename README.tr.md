@@ -436,7 +436,7 @@ vithree tempo  <audio file>                 # BPM ve ilk vuruş; tanıtımları 
 vithree voice  <film> [--provider elevenlabs | say | import --from <dir>] [--script] [--force]
 vithree render <composition> [--out out/x.mp4] [--scale 0.5] [--concurrency 4] [--loudness -14|off]
                              [--frames 600-900] [--crf 19] [--preset medium] [--debug]
-                             [--as mp4|webm|mov|gif]
+                             [--as mp4|webm|mov|gif] [--motion-blur 8] [--shutter 180]
 vithree still  <composition> --frame 120 [--out frame.png]
 vithree still  <composition> --frame 0,60,120 --out "out/frame-%d.png"
 npm test                     # headless Chrome'da arama doğruluğu ve determinizm denetimleri

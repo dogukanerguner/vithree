@@ -228,6 +228,11 @@ Other options of `render`: `--out <file>`, `--concurrency <tabs>` (default: 1 to
 Other kinds of file: `--as webm` (VP9 and Opus, for the web), `--as mov` (ProRes 422 HQ with uncompressed sound, for an editing program; large),
 `--as gif` (no sound, 15 frames a second and 720 wide unless `--fps` or `--scale` says otherwise). The end of `--out` chooses too:
 `--out out/teaser.gif`. `--crf` for `webm` is 30 by default. `--changed` and `--splice` work on mp4 files only.
+
+Motion blur: `--motion-blur` draws 8 moments for every frame and averages the ones inside the shutter angle (`--shutter 180`: half the
+frame time, as a film camera does), so a run, a whip pan or a fast camera move smears instead of stepping. `--motion-blur 16` is smoother,
+`--shutter 360` blurs more. The shutter opens at the frame and closes before the next one, so a cut stays a clean cut. The render takes as
+many times longer as there are moments; use it for the final file, not for drafts. It does not work with `--changed` or `--splice`.
 and `--debug`.
 
 ### Lint
