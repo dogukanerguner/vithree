@@ -124,7 +124,7 @@ export function cameraFaults(M, T = {}) {
     }
     if (worst) out.push(worst);
     // Çekim biterken hâlâ hızla giden kamera (itiş gibi yavaş kaymalar sayılmaz).
-    if (S.f1 - S.f0 > 8 && S.f1 < M.frames - 2 && !next?.glide && !S.orbit) { const v = dist(pos(S.f1), pos(S.f1 - 2)) / 2 / far, w = angle(dir(S.f1), dir(S.f1 - 2)) / 2, walking = (S.on ?? []).some((n) => M.actors[n]?.walk?.[S.f1] > 0.5 || M.actors[n]?.walk?.[S.f1 - 12] > 0.5); if ((v > MOTION.camEnd || w > 0.5) && !walking) out.push({ kind: 'cut-moving', frame: S.f1, move: v, turn: w }); }
+    if (S.f1 - S.f0 > 8 && S.f1 < M.frames - 2 && !next?.glide && next?.via !== 'whip' && !S.orbit) { const v = dist(pos(S.f1), pos(S.f1 - 2)) / 2 / far, w = angle(dir(S.f1), dir(S.f1 - 2)) / 2, walking = (S.on ?? []).some((n) => M.actors[n]?.walk?.[S.f1] > 0.5 || M.actors[n]?.walk?.[S.f1 - 12] > 0.5); if ((v > MOTION.camEnd || w > 0.5) && !walking) out.push({ kind: 'cut-moving', frame: S.f1, move: v, turn: w }); }
     const B = M.shots[k + 1];
     if (!B || B.scene !== S.scene || B.via) return;
     if (under(M, T, B.f0)) return; // kesme kartın arkasındadır
@@ -231,7 +231,7 @@ export function adrift(M) {
 export function strays(M) {
   const out = [];
   for (const S of M.shots) for (const [n, A] of Object.entries(M.actors)) {
-    if (A.prop || S.type === 'wide' || (S.on ?? []).includes(n)) continue;
+    if (A.prop || S.type === 'wide' || S.type === 'track' || (S.on ?? []).includes(n)) continue;
     if (S.on?.length && S.on.every((m) => (M.actors[m]?.h ?? 9) < A.h * 0.6)) continue; // yerdeki bir hayvanın çekiminde ayakta duranın yalnız bacakları görünür: olağan
     const i = Math.max(0, A.names.findIndex((k) => k === 'body' || k === 'hips'));
     const cut = (f) => { if (!A.vis[f] || A.walk[f] > 0.3) return 0; const [x, , z] = P3(A, f, i), a = project(M, f, x, A.ground[f], z), b = project(M, f, x, A.ground[f] + A.h, z); return a && b ? edgeCut((a.x * 2) / M.aspect, a.y * 2, b.y * 2, (A.r * 2 * b.k) / M.aspect) : 0; };

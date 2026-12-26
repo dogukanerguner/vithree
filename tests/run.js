@@ -1308,6 +1308,39 @@ block('hareket: insan sıçramasız oynar', 8, async () => {
   check(`hareket: oturan kişi gülerken oturaktan havalanmaz (${r.bounce.toFixed(3)})`, r.bounce < 0.12, true);
 });
 
+block('kamera dili: izleme, savurma, netlik kaydırma', 3, async () => {
+  check('kamera: savurma ses verir, yürüyen olmayan izleme uyarılır, focus hataları adıyla', (await page.evaluate(async () => (await import('/tests/screenplay.test.js')).run())).camera, {
+    whoosh: [[1.8, 0.4]], via: [null, 'whip'], warn: [0, 1, 'Screenplay, step 1: nobody of a walks during this track shot'],
+    errors: ['unknown name "zed" in "focus" (known: ', '"focus" takes one name, or two differe', '"focusAt" needs "focus": ["mia", "bo"]', '"focusAt" is the second of the shot at'], fine: null,
+  });
+  const p = await browser.newPage(); await p.goto(`http://127.0.0.1:${port}/render.html`);
+  const r = await p.evaluate(async () => {
+    const { film } = await import('/src/kit/index.js'), { mount } = await import('/src/core/index.js'), { sampleMotion } = await import('/src/kit/motionprobe.js'), { cameraFaults, project } = await import('/src/kit/motionlint.js');
+    const spec = (dof) => ({ id: 'kd', music: false, voices: false, size: [320, 180], set: 'studio', ...(dof != null && { dof }), cast: { a: { kind: 'kid', at: [-3, 0.5] }, b: { kind: 'robot', at: [2.6, -2.4] } }, script: [
+      { shot: 'wide', for: 1 }, { shot: 'track:a', a: ['walk', { to: [1, 0.5], for: 3 }] }, { shot: { type: 'two', focus: ['a', 'b'] }, for: 3 }, { shot: 'close:b', via: 'whip', for: 1.2 }] });
+    const comp = film(spec()), canvas = document.createElement('canvas'), inst = await mount(comp, { canvas, scale: 0.5 }), st = inst.renderer.vithreeStage, C = comp.screenplay.scenes[0], M = sampleMotion(comp), out = {};
+    const w = C.actors.a.moves[0], fps = M.fps, A = M.actors.a, n = A.names.length * 3, k = A.names.indexOf('body') < 0 ? 0 : A.names.indexOf('body'), X = [], S = [];
+    for (let f = Math.round((w.t0 + 0.6) * fps); f < (w.t1 - 0.6) * fps; f++) { const i = f * n + k * 3, q = project(M, f, A.P[i], A.P[i + 1], A.P[i + 2]); X.push(q.x ?? q[0]); S.push(Math.hypot(M.cam[f * 8] - A.P[i], M.cam[f * 8 + 2] - A.P[i + 2])); }
+    out.track = [Math.max(...X) - Math.min(...X), (Math.max(...S) - Math.min(...S)) / S[0], Math.abs(M.cam[Math.round((w.t1 - 0.1) * fps) * 8] - M.cam[Math.round(w.t0 * fps) * 8])];
+    out.faults = cameraFaults(M).map((x) => x.kind);
+    const buf = new Uint8Array(inst.width * inst.height * 4), at = async (t) => { const f = Math.round(t * fps); await inst.prepareFrame(f); inst.renderFrame(f); inst.readPixels(buf); return { dof: st.fx.dof && { ...st.fx.dof }, px: buf.slice() }; }, diff = (a, b) => { let d = 0; for (let i = 0; i < a.length; i++) d += Math.abs(a[i] - b[i]); return d / a.length; };
+    const T = C.shots[2], d0 = (await at(T.t + 0.5)).dof, mid = await at(T.t + 1.5), d1 = (await at(T.t1 - 0.4)).dof, wide = (await at(0.8)).dof;
+    out.rack = [d1.focus - d0.focus, mid.dof.focus > d0.focus + 0.3 && mid.dof.focus < d1.focus - 0.3, wide];
+    const cut = C.shots[3].t, whip = await at(cut), before = await at(cut - 0.4), after = await at(cut + 0.4), again = await at(cut), mid2 = await at(T.t + 1.5);
+    // savurma: yatay iz. Ortadaki karede komşu sütunların farkı, iki yandaki karelerinkinden çok küçüktür.
+    const edges = (P) => { let d = 0; const W = inst.width, H = inst.height; for (let y = 0; y < H; y++) for (let x = 1; x < W; x++) d += Math.abs(P[(y * W + x) * 4 + 1] - P[(y * W + x - 1) * 4 + 1]); return d / W / H; };
+    out.whip = edges(whip.px) / Math.min(edges(before.px), edges(after.px)); out.pure = [diff(whip.px, again.px), diff(mid.px, mid2.px)];
+    const R = inst.renderer; inst.dispose(); R.forceContextLoss();
+    const off = await mount(film(spec(false)), { canvas: document.createElement('canvas'), scale: 0.25 }); off.renderFrame(Math.round((T.t + 1) * fps)); out.off = off.renderer.vithreeStage.fx.dof; const Q = off.renderer; off.dispose(); Q.forceContextLoss();
+    return out;
+  });
+  await p.close();
+  check(`kamera: izleme yürüyenle gider, kadraj sabit (ekranda ${r.track[0].toFixed(3)}, uzaklıkta %${(r.track[1] * 100).toFixed(1)}, yol ${r.track[2].toFixed(1)})`, [r.track[0] < 0.08, r.track[1] < 0.06, r.track[2] > 3], [true, true, true]);
+  check('kamera: yeni hareketler kamera denetimine takılmaz', r.faults, []);
+  check(`kamera: netlik öndekinden arkadakine kayar (${r.rack[0].toFixed(2)} birim); geniş çekim net; "dof": false kapatır`, [r.rack[0] > 1.5, r.rack[1], r.rack[2], r.off], [true, true, null, null]);
+  check(`kamera: savurma yatay izdir (${r.whip.toFixed(2)}); kareler saf`, [r.whip < 0.6, r.pure], [true, [0, 0]]);
+});
+
 block('temas: el, eşya, yemek ve dikey kadraj', 12, async () => {
   const { formatId } = await import('../cli/format.js'), { judge } = await import('../cli/lint.js'), said = (fn) => { try { return fn(); } catch (e) { return e.message.slice(0, 34); } };
   check('biçim: --format ikinci boyu bulur, olmayanı söyler', [said(() => formatId('late-for-tea', 'reel', [root])), said(() => formatId('late-for-tea', 'wide', [root])), said(() => formatId('late-for-tea', 'square', [root])), said(() => formatId('nope', 'reel', [root]))], ['late-for-tea-reel', 'late-for-tea', '"late-for-tea" has no "square" for', '--format works with a film from a ']);

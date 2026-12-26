@@ -15,9 +15,9 @@ const ACTIONS = ['say', 'walk', 'run', 'look', 'mood', 'jump', 'hop', 'wave', 'n
 const CRIES = ['bark', 'oink', 'squeak', 'chirp', 'meow', 'moo', 'baa', 'purr', 'growl'];
 const NEEDS_ARG = ['say', 'whisper', 'walk', 'run', 'mood', 'hold', 'carry', 'give', 'take', 'pick', 'put', 'drop', 'throw', 'hug', 'door', 'open', 'close'];
 const GAITS = ['bouncy', 'skip', 'shuffle', 'tired', 'sneak', 'march', 'stomp'];
-const SHOTS = ['wide', 'high', 'two', 'full', 'medium', 'close', 'low', 'over'];
+const SHOTS = ['wide', 'high', 'two', 'full', 'medium', 'close', 'low', 'over', 'track'];
 const SFX = ['sparkle', 'pop', 'impact', 'whoosh', 'thud', 'boing', 'step', 'clap', 'slide', 'bark', 'meow', 'purr', 'growl', 'moo', 'oink', 'squeak', 'baa', 'chirp', 'munch', 'door', 'shut', 'fridge'];
-const VIA = ['fade', 'glitch', 'zoom'];
+const VIA = ['fade', 'glitch', 'zoom', 'whip'];
 const MOODS = ['normal', 'happy', 'sad', 'wow', 'angry', 'scared', 'sleepy', 'shy', 'proud', 'disgusted', 'curious'];
 const SEATS = ['stool', 'chair', 'log', 'rock'], ROOM_SEATS = ['sofa', 'armchair', 'bench', 'bed'];
 const MUSIC = ['playful', 'gentle', 'upbeat', 'sad', 'tense', 'cinematic', 'lofi', 'corporate', 'electronic'];
@@ -224,7 +224,7 @@ const action = {
 };
 
 const shot = {
-  description: 'Camera set-up: "type" or "type:actor,actor". Types: wide, high, two, full, medium, close, low, over (over:a,b looks past a\'s shoulder at b). The object form adds az, elev, fov, zoom, orbit, push, side.',
+  description: 'Camera set-up: "type" or "type:actor,actor". Types: wide, high, two, full, medium, close, low, over (over:a,b looks past a\'s shoulder at b). track travels beside whoever walks. The object form adds az, elev, fov, zoom, orbit, push, side, focus.',
   oneOf: [
     { type: 'string', pattern: `^(${SHOTS.join('|')})(:[^:,]+(,[^:,]+)*)?$` },
     {
@@ -239,6 +239,9 @@ const shot = {
         orbit: num('Degrees the camera travels around the subject during the shot.'),
         push: num('How far the camera moves in during the shot, as a fraction of its distance (default 0.045).'),
         side: { enum: ['left', 'right'], description: 'over shots: which shoulder.' },
+        focus: { description: 'Who is sharp: a name, or two names to move the focus from the first to the second during the shot (a rack focus). They must stand at different distances from the camera. Turns depth of field on for this shot unless the film says "dof": false.', anyOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 2, uniqueItems: true }] },
+        focusAt: { type: 'number', minimum: 0, description: 'Second of the shot at which the focus starts to move. Default: just before the second character\'s first line, otherwise the middle of the shot.' },
+        lead: { type: 'number', minimum: 0, maximum: 0.6, description: 'track shots: room in front of the walker, as a fraction of half the frame (default 0.2).' },
         pad: num('Group shots: margin around the group, in scene units.'),
         fill: num('Group shots: frame height as a multiple of the tallest character.'),
       },
@@ -252,7 +255,7 @@ const step = {
   description: 'One beat of the script. Keys are step options or cast names; a cast name carries that member\'s action.',
   properties: {
     shot: { $ref: '#/$defs/shot' },
-    via: { enum: VIA, description: 'Transition into this shot.' },
+    via: { enum: VIA, description: 'Transition into this shot. whip: the camera is thrown sideways in a blur.' },
     title: str('A title at the top centre. Lasts `for` seconds (default 2.6). \\n starts a new row.'),
     sub: str('A smaller line under the title.'),
     narrate: {
@@ -655,7 +658,7 @@ const screenplay = {
     subtitles: subtitlesLook,
     exposure,
     gaze: bool('Automatic gaze (default true): a speaker turns to whoever they are talking to, listeners turn to the speaker, and a line with nobody to talk to is said to the camera, following it as it moves. false keeps only explicit look, point and hug.'),
-    dof: { description: 'Depth of field: in close, medium and over-the-shoulder shots the background goes soft. true, or a number to scale the blur (1 = default).', type: ['boolean', 'number'] },
+    dof: { description: 'Depth of field: in close, medium, track and over-the-shoulder shots the background goes soft. true, or a number to scale the blur (1 = default).', type: ['boolean', 'number'] },
     titleScrim: bool('false removes the soft band drawn behind titles (default true).'),
     lead: num('Seconds before the first step (default 0.3).'),
     tail: num('Seconds after the last step (default 1.2).'),

@@ -18,7 +18,7 @@ vithree is built in three layers. Each one is usable alone, and each higher laye
 - More actions: carry on the head, push and pull, open a drawer or a cupboard, ride. (`pick`, `put`, `take`, `eat`, `carry`, `door` and `open`/`close` for the fridge exist.)
 - A door that leads somewhere: walk from the street into the house in one scene. (Doors open onto a corridor today.)
 - More set pieces (vehicles, a garden, a school yard); per-scene tempo.
-- Camera language: tracking, whip pan, rack focus. (Over-the-shoulder, orbit, push, shake and depth of field exist.)
+- Camera language: crane moves, a hand-held feel, a dolly zoom. (Over-the-shoulder, tracking, whip pan, rack focus, orbit, push, shake and depth of field exist.)
 - A `vithree write "<idea>"` command that asks a language model for a screenplay and validates it against the schema.
 
 **Promo**

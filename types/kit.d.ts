@@ -929,7 +929,7 @@ export type OneAction<C extends string = string> =
   | readonly [SimpleAction, { for?: number }?];
 
 /** Camera set-ups. */
-export type ShotType = 'wide' | 'high' | 'two' | 'full' | 'medium' | 'close' | 'low' | 'over';
+export type ShotType = 'wide' | 'high' | 'two' | 'full' | 'medium' | 'close' | 'low' | 'over' | 'track';
 
 /** `'type'` or `'type:actor,actor'`: `'wide'`, `'close:pip'`, `'two:bolt,balloon'`, `'over:listener,speaker'`. */
 export type ShotString = ShotType | `${ShotType}:${string}`;
@@ -953,6 +953,12 @@ export interface ShotOptions<C extends string = string> {
   orbit?: number;
   /** `'left'` flips an `over` shot to the other shoulder. */
   side?: 'left' | 'right';
+  /** Who is sharp. Two names move the focus from the first to the second during the shot (a rack focus). Turns depth of field on for this shot unless `dof` is `false`. */
+  focus?: C | readonly [C] | readonly [C, C];
+  /** Second of the shot at which the focus starts to move. Default: just before the second character's first line, otherwise the middle of the shot. */
+  focusAt?: number;
+  /** `track` shots: room in front of the walker, as a fraction of half the frame. Default 0.2. */
+  lead?: number;
   /** Room around a group, in scene units. */
   pad?: number;
   fill?: number;
@@ -960,7 +966,7 @@ export interface ShotOptions<C extends string = string> {
 }
 
 export type Shot<C extends string = string> = ShotString | ShotOptions<C>;
-export type TransitionName = 'fade' | 'zoom' | 'glitch';
+export type TransitionName = 'fade' | 'zoom' | 'glitch' | 'whip';
 /** Sound effects for `"sfx"` on a step. */
 export type SfxName = 'sparkle' | 'pop' | 'impact' | 'whoosh' | 'thud' | 'boing' | 'step' | 'clap' | 'slide' | 'munch' | 'door' | 'shut' | 'fridge' | CryName;
 

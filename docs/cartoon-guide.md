@@ -101,7 +101,7 @@ stage.add(wide.scene, wide);                      // hard cut
 stage.add(closeUp.scene, { ...closeUp, transition: { type: 'fade', frames: 24 } });
 ```
 
-`ctx.frame` is local to the shot, `ctx.globalFrame` is the film's frame. Transitions are `fade`, `glitch` and `zoom`.
+`ctx.frame` is local to the shot, `ctx.globalFrame` is the film's frame. Transitions are `fade`, `glitch`, `zoom` and `whip`.
 
 ## 5. Dialogue, lip sync, subtitles
 

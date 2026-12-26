@@ -302,13 +302,15 @@ export interface StageScene {
   update(ctx: SceneContext): void;
 }
 
-export type TransitionType = 'fade' | 'glitch' | 'zoom';
+export type TransitionType = 'fade' | 'glitch' | 'zoom' | 'whip';
 
 /** A transition into a scene, centred on the scene's `from` frame. */
 export interface Transition {
   type: TransitionType;
   /** Length in frames. */
   frames: number;
+  /** `whip`: which way the camera is thrown, 1 to the right (default) or -1 to the left. */
+  dir?: 1 | -1;
 }
 
 /** Depth of field for perspective cameras. */
@@ -319,6 +321,8 @@ export interface DepthOfField {
   range?: number;
   /** Largest blur in pixels at 1080p. Default 10. */
   max?: number;
+  /** Distance on both sides of `focus` that stays fully sharp. Default 0. */
+  sharp?: number;
 }
 
 /** Post-processing values, set per frame on `stage.fx`. */

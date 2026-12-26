@@ -275,7 +275,7 @@ or exactly `for` seconds if you set it. Everything inside one step starts at the
 | --- | --- |
 | `<actor>: action` | an action, as `'name'` or `['name', argument]` |
 | `shot` | cut to a new camera set-up at the start of the step. If the new view is nearly the old one (the same people, under 22° and 22% in size), the camera glides there instead of cutting, because such a cut looks like a mistake |
-| `via` | transition into that shot: `'fade'`, `'zoom'`, `'glitch'` |
+| `via` | transition into that shot: `'fade'`, `'zoom'`, `'glitch'`, `'whip'` ([whip pan](#moving-the-camera)) |
 | `title`, `sub` | a title over the picture for the length of the step. `\n` in a `title` starts a new row (two or three rows read well). `wide`, `two` and `full` shots keep every head (with hair and hat) below it; a `close` or `medium` shot does not make room |
 | `narrate` | a line from the narrator instead of a character (see [Narration](#narration)) |
 | `card` | a full-screen card that covers the set: `"LATER THAT DAY"` or `{ title, sub, color, ink, for }` (see [Cards](#cards)) |
@@ -446,6 +446,7 @@ the same step as the `say`. `"gaze": false` at the top level turns the automatic
 | `medium`, `close` | one actor, seen from the front or the front three-quarter: the camera goes to where the face is |
 | `low` | hero angle from below |
 | `over:a,b` | over the shoulder: the camera stands behind `a` and looks at the face of `b` — the classic dialogue shot. It slides aside when somebody stands in between |
+| `track`, `track:a,b` | the camera travels beside whoever walks, at their speed and always at the same size ([Moving the camera](#moving-the-camera)) |
 
 Every shot has a slow push-in, follows its subjects, and adapts its distance to the aspect ratio.
 Group shots (`wide`, `high`, `two`, `full`, `low`) fit the whole group: the camera backs away until every subject, measured by
@@ -459,6 +460,30 @@ The camera places itself once per shot and stays there:
 - Group shots leave room for what happens in the shot: the top of a jump, a fall, a prop in the air. A shot that fits already stays as it is.
 - If a face is hidden for most of a step by another character, a prop, the decor or a tree, the camera swings, rises or moves
   by the smallest amount that clears it. An angle you give with `az` is kept (in a realistic world it can still move to clear a trunk).
+
+#### Moving the camera
+
+**Track.** `"shot": "track:mia"` travels along with a walk, a little ahead of the walker and with room in front of them, while the background slides past.
+Several names walk together in one frame (`"track:mia,rex"`); without names it follows everybody who walks during the shot. Put the `walk` or `run` in the
+same step as the shot. It works best with a walk of 2 s or more across the picture. `az` chooses the angle by hand, `zoom` the size and `lead` the room in front
+(default `0.2`). Trees and rocks pass between the camera and the actor: when one covers too much, `lint` reports it and an `az` closer to 0 usually clears it.
+
+**Whip pan.** `"via": "whip"` on a step with a `shot` throws the camera sideways into the new shot: 0.4 s of blur, with a whoosh. It turns towards the side
+where the next actor stands. Use it for a surprise or a quick answer, once or twice in a film. Give both shots at least a second.
+
+**Rack focus.** Two names in `focus` move the sharpness from one character to the other during the shot:
+
+```json
+{ "shot": { "type": "two", "focus": ["mia", "bo"], "zoom": 0.72 }, "mia": ["say", { "text": "Where is Bo?", "to": "camera" }] },
+{ "bo": ["say", "Behind you!"] }
+```
+
+Without `on`, a `two`, `full` or `over` shot frames the names in `focus`. The focus moves in 0.7 s, just before the second character's first line in the shot; when they say nothing, in the middle of it. `focusAt` sets the second
+of the shot at which it starts. The two must stand at different distances from the camera (2 units or more in `z`, or an `az` that puts one behind the other),
+otherwise both stay sharp. `over:a,b` framing works as well. One name (`"focus": "bo"`) keeps that character sharp for the whole shot. `focus` switches
+depth of field on for its shot; with `"dof": false` on the film it does nothing. A number in `dof` scales the blur here too.
+
+Example with all three: `films/keep-up.json`.
 
 #### Vertical and square
 
@@ -680,8 +705,9 @@ Example: `films/come-in.json`.
 
 ## Depth of field
 
-`"dof": true` at the top level keeps the focus on the actor in `close`, `medium` and `over` shots and lets the
+`"dof": true` at the top level keeps the focus on the actor in `close`, `medium`, `over` and `track` shots and lets the
 background go soft; wide and group shots stay sharp. A number scales the blur (`"dof": 1.5`).
+To move the focus from one character to another, see [Moving the camera](#moving-the-camera).
 
 ## Rigged characters
 
@@ -901,7 +927,7 @@ film({
 
 A scene's `cast` entry changes any field for that scene only, so it is also the way to change clothes: `"cast": { "ada": { "at": [0, 0], "coat": "raincoat", "hat": "beanie" } }`.
 
-A scene takes `set`, `script`, `cast`, `via` (`'fade'`, `'zoom'`, `'glitch'`), `design`, `music`, and `lead` and `tail`:
+A scene takes `set`, `script`, `cast`, `via` (`'fade'`, `'zoom'`, `'glitch'`, `'whip'`), `design`, `music`, and `lead` and `tail`:
 the seconds of stillness before its first step (default 0.25 after the first scene) and after its last (default 0.3). On the last scene write `tail` at the top level of the film: a `tail` in that scene is ignored.
 
 **Music per scene.** A scene can change the mood of the built-in score: `"music": "tense"` (any style name, or `false`

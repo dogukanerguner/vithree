@@ -1,0 +1,21 @@
+{
+  "$schema": "../docs/screenplay.schema.json",
+  "set": { "preset": "meadow", "seed": 5 },
+  "music": "upbeat",
+  "dof": true,
+  "cast": {
+    "mia": { "kind": "kid", "color": "#ff6b5e", "hair": "bun", "hairColor": "#4a2c1d", "at": [-5.4, 0.2], "facing": 50 },
+    "rex": { "kind": "dog", "at": [-7.3, 0.5], "facing": 50 },
+    "bo": { "kind": "robot", "color": "#4aa8ff", "at": [0.3, -2.6] }
+  },
+  "script": [
+    { "shot": "wide", "title": "KEEP UP!", "sub": "a walk with a moving camera", "mia": "stretch", "for": 2.2 },
+    { "shot": "track:mia,rex", "mia": ["walk", { "to": [-1.4, 0.5], "for": 3.8, "gait": "bouncy" }], "rex": ["walk", { "to": [-3.4, 0.7], "for": 3.8 }] },
+    { "shot": { "type": "two", "focus": ["mia", "bo"], "zoom": 0.72 }, "mia": ["say", { "text": "Where is Bo?", "to": "camera" }] },
+    { "bo": ["say", "Behind you!"] },
+    { "shot": "close:mia", "via": "whip", "mia": "surprise", "for": 1.2 },
+    { "shot": { "type": "track", "on": ["bo", "mia"], "az": 12 }, "via": "whip", "bo": ["run", { "to": [3.4, -1.7], "for": 2 }], "mia": ["run", { "to": [1.7, -0.6], "for": 2.2 }], "gap": 0.3 },
+    { "shot": { "type": "medium", "on": "mia", "az": 20 }, "mia": ["say", { "text": "He never waits!", "to": "camera" }] },
+    { "shot": "wide", "mia": [["look", "camera"], "laugh"], "bo": "cheer", "rex": "bark", "for": 2.2 }
+  ]
+}

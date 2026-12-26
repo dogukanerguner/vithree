@@ -53,6 +53,11 @@ export function run() {
         errors: [bad([{ a: ['open', 'frige'] }]), bad([{ a: 'open' }]), bad([{ a: ['open', 'door'] }]), bad([{ a: ['open', 'fridge'] }], { set: { preset: 'home', room: 'living' }, cast: { a: cast.a } }), bad([{ a: ['open', 'fridge'] }], { set: 'meadow', cast: { a: cast.a } }), bad([{ rex: ['open', 'fridge'] }]), bad([{ a: ['pick', 'cake'] }]), bad([{ a: 'wave' }], { set: 'meadow' })],
       };
     })(),
+    camera: (() => { // izleme, savurma, netlik kaydırma: derleme kuralları
+      const cast = { a: { kind: 'kid', at: [-3, 0] }, b: { kind: 'kid', at: [2, -2] } }, make = (script) => compileScript({ lead: 0, tail: 0, cast, script }), bad = (shot) => { try { make([{ shot, for: 1 }]); return null; } catch (e) { return e.message; } };
+      const W = make([{ shot: 'track:a', a: ['walk', { to: [1, 0], for: 2 }] }, { shot: 'close:b', via: 'whip', for: 1 }]), idle = make([{ shot: 'track:a', for: 1 }, { shot: 'track', b: ['walk', { to: [1, 0] }] }]);
+      return { whoosh: W.sfx.filter((s) => s.type === 'whoosh').map((s) => [+s.t.toFixed(2), s.len]), via: W.shots.map((s) => s.via), warn: [W.warnings.length, idle.warnings.length, idle.warnings[0]?.slice(0, 60)], errors: [bad({ type: 'two', focus: ['a', 'zed'] }), bad({ type: 'two', focus: ['a', 'a'] }), bad({ type: 'two', focusAt: 1 }), bad({ type: 'two', focus: ['a', 'b'], focusAt: -1 })].map((m) => m?.slice(20, 58)), fine: bad({ type: 'two', focus: 'b' }) };
+    })(),
     door: (() => { // kapı: açılır, kapanır, çıkan görünmez olur, giren dışarıda başlar; kapısız sette açık bir hata
       const home = { preset: 'home', room: 'hallway', seed: 3 }, cast = { a: { kind: 'person', seed: 'a', at: [0, 0.5] }, b: { kind: 'person', seed: 'b' } };
       const D = compileScript({ lead: 0, tail: 0, voices: false, music: false, set: home, cast, script: [{ a: ['door', 'open'] }, { b: ['door', 'enter'] }, { a: ['door', { do: 'exit', which: 'side' }] }, { a: ['say', 'Bye!'] }] });

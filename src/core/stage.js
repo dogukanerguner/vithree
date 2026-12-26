@@ -10,10 +10,10 @@ const QUAD_VERT = /* glsl */ `
   void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
 `;
 
-// İki sahneyi birleştiren geçiş shader'ı. uType: 0 fade · 1 glitch · 2 zoom
+// İki sahneyi birleştiren geçiş shader'ı. uType: 0 fade · 1 glitch · 2 zoom · 3 whip
 const MIX_FRAG = /* glsl */ `
   uniform sampler2D tA, tB;
-  uniform float uMix, uSeed;
+  uniform float uMix, uSeed, uDir;
   uniform int uType;
   varying vec2 vUv;
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -44,6 +44,17 @@ const MIX_FRAG = /* glsl */ `
         B += texture2D(tB, 0.5 + c * (1.0 + (1.0 - e) * (0.9 + 0.6 * k))).rgb;
       }
       col = mix(A, B, smoothstep(0.3, 0.7, m)) / 16.0;
+    } else if (uType == 3) {
+      // Savurma: iki görüntü yan yana bir şerittir (A 0–1, B 2–3; arası aynalı devamları). Kadraj şeridin üstünden hızlanıp yavaşlayarak geçer,
+      // hızı kadar yatay iz bırakır; A'dan B'ye izin en uzun olduğu yerde geçilir.
+      float at = 2.0 * m * m * m * (m * (m * 6.0 - 15.0) + 10.0), smear = 6.0 * m * m * (1.0 - m) * (1.0 - m) * 10.0 * 0.1;
+      vec3 sum = vec3(0.0); float j = hash(gl_FragCoord.xy);
+      for (int i = 0; i < 48; i++) {
+        float x = (uDir > 0.0 ? vUv.x : 1.0 - vUv.x) + at + ((float(i) + j) / 48.0 - 0.5) * smear;
+        float u = x < 1.5 ? x : x - 2.0; vec2 uv = vec2(uDir > 0.0 ? u : 1.0 - u, vUv.y);
+        sum += min(x < 1.5 ? texture2D(tA, uv).rgb : texture2D(tB, uv).rgb, vec3(6.0));
+      }
+      col = sum / 48.0;
     } else {
       col = mix(texture2D(tA, vUv).rgb, texture2D(tB, vUv).rgb, m);
     }
@@ -147,13 +158,13 @@ const PaintShader = {
 // atlamak denendi: GPU'da daha yavaş çıktı.)
 const SPIRAL = Array.from({ length: 63 }, (_, i) => `vec3(${[Math.cos((i + 1) * 2.39996), Math.sin((i + 1) * 2.39996), Math.sqrt((i + 1) / 64)].map((v) => v.toFixed(9)).join(', ')})`).join(', ');
 const DofShader = {
-  uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, uNear: { value: 0.1 }, uFar: { value: 1000 }, uFocus: { value: 10 }, uRange: { value: 10 }, uMax: { value: 12 }, uRes: { value: new THREE.Vector2(1920, 1080) } },
+  uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, uNear: { value: 0.1 }, uFar: { value: 1000 }, uFocus: { value: 10 }, uSharp: { value: 0 }, uRange: { value: 10 }, uMax: { value: 12 }, uRes: { value: new THREE.Vector2(1920, 1080) } },
   vertexShader: QUAD_VERT,
   fragmentShader: /* glsl */ `
-    uniform sampler2D tDiffuse, tDepth; uniform float uNear, uFar, uFocus, uRange, uMax; uniform vec2 uRes; varying vec2 vUv;
+    uniform sampler2D tDiffuse, tDepth; uniform float uNear, uFar, uFocus, uSharp, uRange, uMax; uniform vec2 uRes; varying vec2 vUv;
     const vec3 TAP[63] = vec3[63](${SPIRAL});
     float dist(vec2 uv) { float d = texture2D(tDepth, uv).x; return uNear * uFar / (uFar - d * (uFar - uNear)); }
-    float coc(float z) { return clamp(abs(z - uFocus) / uRange, 0.0, 1.0) * uMax; }
+    float coc(float z) { return clamp(max(abs(z - uFocus) - uSharp, 0.0) / uRange, 0.0, 1.0) * uMax; }
     void main() {
       float z0 = dist(vUv), c0 = coc(z0);
       vec3 sum = texture2D(tDiffuse, vUv).rgb; float w = 1.0;
@@ -194,7 +205,7 @@ class StagePass extends Pass {
   }
 }
 
-const TYPES = { fade: 0, glitch: 1, zoom: 2 };
+const TYPES = { fade: 0, glitch: 1, zoom: 2, whip: 3 };
 
 /** Hedefteki rengi bir katsayıyla çarpan dörtgen (pozlama): yalnızca kazanç 1 değilken çizilir, varsayılan hatta yeri yoktur. */
 const gainQuad = () => new FullScreenQuad(new THREE.ShaderMaterial({
@@ -212,7 +223,7 @@ export class Stage {
   constructor({ renderer, width, height, samples = 4, bloom = {} }) {
     this.renderer = renderer;
     this.entries = [];
-    this.fx = { aberration: 0.002, vignette: 0.9, grain: 0.012, flash: 0, fade: 1, bloom: bloom.strength ?? 0.8, dof: null }; // dof: { focus, range, max }
+    this.fx = { aberration: 0.002, vignette: 0.9, grain: 0.012, flash: 0, fade: 1, bloom: bloom.strength ?? 0.8, dof: null }; // dof: { focus, range, max, sharp }
 
     const rt = () => {
       const t = new THREE.WebGLRenderTarget(width, height, { type: THREE.HalfFloatType, samples, depthBuffer: true });
@@ -224,7 +235,7 @@ export class Stage {
     this.rtB = rt();
     this.mixQuad = new FullScreenQuad(
       new THREE.ShaderMaterial({
-        uniforms: { tA: { value: null }, tB: { value: null }, uMix: { value: 0 }, uSeed: { value: 0 }, uType: { value: 0 } },
+        uniforms: { tA: { value: null }, tB: { value: null }, uMix: { value: 0 }, uSeed: { value: 0 }, uDir: { value: 1 }, uType: { value: 0 } },
         vertexShader: QUAD_VERT,
         fragmentShader: MIX_FRAG,
         depthTest: false,
@@ -314,6 +325,7 @@ export class Stage {
     u.tB.value = (b ? this.rtB : this.rtA).texture;
     u.uMix.value = b ? mix : 0;
     u.uType.value = t ? TYPES[t.type] ?? 0 : 0;
+    u.uDir.value = t?.dir ?? 1;
     u.uSeed.value = b ? b.from * 0.37 : 0;
     renderer.setRenderTarget(target);
     this.mixQuad.render(renderer);
@@ -336,6 +348,7 @@ export class Stage {
   render(ctx) {
     this._active = this._resolve(ctx.frame);
     this._update(this._active.a, ctx);
+    const whip = this._active.b && this._active.t?.type === 'whip', dofA = this.fx.dof;
     if (this._active.b) this._update(this._active.b, ctx);
     this.overlay?.update?.(ctx);
 
@@ -349,13 +362,14 @@ export class Stage {
     this.bloomPass.strength = fx.bloom;
     this.bloomPass.enabled = fx.bloom !== 0; // sıfır parlama kareye sıfır ekler
     // Alan derinliği yalnızca perspektif kamerada; açıkken yazılar bulanmasın diye sonradan çizilir.
-    const cam = this._active.a.scene.camera;
-    this._dof = fx.dof && cam.isPerspectiveCamera ? fx.dof : null;
+    // Savurmada görüntü kayar, derinlik kaymaz: bulanıklık hız arttıkça söner; ilk yarıda A'nın, ikinci yarıda B'nin netliği geçerlidir.
+    const m = this._active.mix, late = whip && m >= 0.5, cam = (late ? this._active.b : this._active.a).scene.camera, seen = whip && !late ? dofA : fx.dof;
+    this._dof = seen && cam.isPerspectiveCamera ? (whip ? { ...seen, max: (seen.max ?? 10) * (1 - 16 * m * m * (1 - m) * (1 - m)) ** 4 } : seen) : null;
     this.dofPass.enabled = !!this._dof && (this._dof.max ?? 10) * (Math.min(this.rtA.width, this.rtA.height) / 1080) > 0.01; // sıfır yarıçap (bkz. lensBlur) düz kopyadır: geçiş atlanır, yazılar yine sonradan çizilir
     if (this._dof) {
       const d = this.dofPass.uniforms, D = this._dof;
-      d.tDepth.value = this.rtA.depthTexture; d.uNear.value = cam.near; d.uFar.value = cam.far;
-      d.uFocus.value = D.focus ?? 10; d.uRange.value = Math.max(1e-3, D.range ?? D.focus ?? 10); d.uMax.value = (D.max ?? 10) * (Math.min(this.rtA.width, this.rtA.height) / 1080);
+      d.tDepth.value = (late ? this.rtB : this.rtA).depthTexture; d.uNear.value = cam.near; d.uFar.value = cam.far;
+      d.uFocus.value = D.focus ?? 10; d.uSharp.value = D.sharp ?? 0; d.uRange.value = Math.max(1e-3, D.range ?? D.focus ?? 10); d.uMax.value = (D.max ?? 10) * (Math.min(this.rtA.width, this.rtA.height) / 1080);
     }
     this.paintPass.enabled = !!this.paint;
     this.overlayPass.enabled = !!this.paint || !!this._dof;
