@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os';
 import { createServer as createTcpServer } from 'node:net';
 import { WebSocketServer } from 'ws';
 import { createServer } from 'vite';
+import { buildCachePlugin } from './cache.js';
 import puppeteer from 'puppeteer-core';
 import { findChrome, softwareGL, SOFTWARE_GL_ARGS } from './chrome.js';
 import { audioCommand, loudnessFilter, voiceNotes, withPage } from './audio.js';
@@ -356,6 +357,7 @@ const near = nearest(cmd, Object.keys(HELP));
     root,
     logLevel: 'silent',
     server: { port: 0, host: '127.0.0.1', hmr: false, watch: null },
+    plugins: [buildCachePlugin({ root, project, off: opt.cache === 'false' || opt['no-cache'] === true || process.env.VITHREE_CACHE === 'off' })], // kurulumun pahalı sonuçları diskte (cli/cache.js)
   });
   await server.listen();
   const { port } = server.httpServer.address();
@@ -403,11 +405,14 @@ const near = nearest(cmd, Object.keys(HELP));
     const page = await browser.newPage();
     page.on('pageerror', (e) => console.error('\n[page error]', e.message));
     page.on('console', (m) => ['error', 'warn'].includes(m.type()) && console.error(`\n[browser ${m.type()}]`, m.text()));
+    const prof = process.env.VITHREE_PROFILE ? await page.createCDPSession() : null; // kurulumun işlemci profili: VITHREE_PROFILE=dosya.cpuprofile (Chrome DevTools açar)
+    if (prof) { await prof.send('Profiler.enable'); await prof.send('Profiler.setSamplingInterval', { interval: 500 }); await prof.send('Profiler.start'); }
     await page.goto(`${urlOf(id, size, shared)}${width ? `&width=${width}` : ''}${brief ? '&audio=brief' : silent ? '&audio=off' : ''}`, { waitUntil: 'load' });
     const info = await page.evaluate(() => window.__vithree.ready).catch(async (e) => {
       const p = await page.evaluate(() => window.__vithree?.problem ?? null).catch(() => null); // film yok ya da hatalı: yalnız kendi iletisi yazılır
       throw p ? new Error(p.code ? await explainModule(server, p.text, { root, project }) : p.text) : e;
     });
+    if (prof) { const { profile } = await prof.send('Profiler.stop'); writeFileSync(resolve(project, process.env.VITHREE_PROFILE), JSON.stringify(profile)); await prof.detach(); }
     return { page, info };
   };
 

@@ -1,0 +1,53 @@
+// Kalıcı kurulum belleğinin sunucu yanı (tarayıcı yanı: src/core/cache.js). Film başına tek dosya:
+//   <proje>/node_modules/.cache/vithree/<sürüm>/<film>.bin   (node_modules yoksa işletim sisteminin geçici klasörü)
+// Sürüm, çatının kaynak dosyalarının (ad, boy, değişme zamanı) özetidir: kaynak değişince eski bellek kullanılmaz ve silinir.
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const MAX = 512 << 20; // tek filmin belleği için üst sınır (bayt)
+
+function versionOf(root) {
+  const h = createHash('sha1');
+  const walk = (dir) => { for (const e of readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) { const p = join(dir, e.name); if (e.isDirectory()) walk(p); else if (/\.(js|json|glsl)$/.test(e.name)) { const s = statSync(p); h.update(`${p.slice(root.length)}:${s.size}:${Math.round(s.mtimeMs)};`); } } };
+  walk(join(root, 'src'));
+  try { h.update(readFileSync(join(root, 'package.json'))); } catch { /* paket dosyası okunamadı: yalnız kaynak sayılır */ }
+  return h.digest('hex').slice(0, 16);
+}
+
+/** Vite eklentisi: /__vithree/cache uç noktası. off: bellek kapalı (yanıt 204 + x-vithree-cache: off). */
+export function buildCachePlugin({ root, project, off = false }) {
+  const base = existsSync(join(project, 'node_modules')) ? join(project, 'node_modules', '.cache', 'vithree') : join(tmpdir(), 'vithree-cache');
+  let dir = null;
+  const ready = () => { // ilk istekte: sürüm klasörü açılır, eski sürümler silinir
+    if (dir) return dir;
+    const v = versionOf(root); dir = join(base, v); mkdirSync(dir, { recursive: true });
+    for (const e of readdirSync(base)) if (e !== v) rmSync(join(base, e), { recursive: true, force: true });
+    return dir;
+  };
+  const handle = (req, res) => {
+    const id = new URL(req.url, 'http://x').searchParams.get('id') ?? '';
+    if (off) { res.statusCode = 204; res.setHeader('x-vithree-cache', 'off'); res.end(); return; } // kapalı: sayfa bunu görür ve hiçbir şey saklamaz
+    if (!/^[\w.-]{1,120}$/.test(id)) { res.statusCode = 404; res.end(); return; }
+    try {
+      const file = join(ready(), `${id}.bin`);
+      if (req.method === 'GET') {
+        if (!existsSync(file)) { res.statusCode = 204; res.end(); return; }
+        res.setHeader('Content-Type', 'application/octet-stream'); res.setHeader('Cache-Control', 'no-store'); res.end(readFileSync(file)); return;
+      }
+      if (req.method === 'POST') {
+        const parts = []; let size = 0;
+        req.on('data', (c) => { size += c.length; if (size <= MAX) parts.push(c); });
+        req.on('end', () => {
+          try { if (size <= MAX) { const tmp = `${file}.${process.pid}.tmp`; writeFileSync(tmp, Buffer.concat(parts)); renameSync(tmp, file); } res.statusCode = size <= MAX ? 204 : 413; } catch { res.statusCode = 500; }
+          res.end();
+        });
+        return;
+      }
+      res.statusCode = 405; res.end();
+    } catch { res.statusCode = 500; res.end(); }
+  };
+  // configureServer: Vite'ın kendi ara katmanlarından (HTML'e düşme dahil) önce kaydolur.
+  return { name: 'vithree-build-cache', configureServer(server) { server.middlewares.use('/__vithree/cache', handle); } };
+}

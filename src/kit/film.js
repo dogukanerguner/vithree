@@ -18,6 +18,7 @@ import interBold from '@fontsource/inter/files/inter-latin-700-normal.woff?url';
 import interBlackExt from '@fontsource/inter/files/inter-latin-ext-900-normal.woff?url';
 import interBoldExt from '@fontsource/inter/files/inter-latin-ext-700-normal.woff?url';
 import * as THREE from 'three';
+import { cachedArrays, buildCacheOpen, digest, digestSpec } from '../core/cache.js';
 import { defineComposition, Stage, restyle, outline, loadFont, createOverlay, Subtitles, textLetters, textPlane, speech, recorded, loadAudio, spring, clamp, lerp, smoothstep, Easing, hash1 } from 'vithree';
 import { createCharacter, CHARACTER_KINDS, QUAD_KINDS, animalSpecies, legOf, quadShape, isBeast, naturalScale, realistic } from './character.js';
 import { GAITS, GAIT_NAMES, QUAD_GAITS, moodGait, quadGaitFor, planStride, travel, travelInv, turnSteps, quadCheat, settle, springKernel, springLag, visemeTrack, mouthShape, lineCues, saccade, glances, planBlinks, blinkAt, hash2 } from './motion.js';
@@ -2480,6 +2481,7 @@ export function film(spec) {
       if (typo) await loadTypeface(typo);
       if (subType) await loadTypeface(subType);
       tick('fonts');
+      const filmSig = buildCacheOpen() ? digestSpec(spec) : null; // filmin tarifinin özeti (içinde işlev varsa null)
       const aspect = width / height;
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -2605,11 +2607,15 @@ export function film(spec) {
         Object.defineProperty(C, 'probe', { configurable: true, enumerable: false, value: { chars, W, at(k, t) { aimCamera(eyeCam, takes[k], C, heights, t, aspect); eyeCam.updateMatrixWorld(); apply(t, eyeCam.userData.eye); (crew ?? set.scene).updateMatrixWorld(true); return eyeCam; } } });
         C.keep = (W?.raw.doors ?? []).filter((d) => d.live && !d.kind);
         { const B = W?.raw.size; C.box = B?.hx && W.raw.indoor ? { x0: -B.hx + 0.35, x1: B.hx - 0.35, z0: B.zb + 0.35, z1: B.zf - 0.25 } : null; } C.sunAt = W?.sunAt?.() ?? null; recut(C, heights, aspect);
+        const sceneSig = filmSig && !C.names.some((n) => ['cutout', 'model'].includes(C.actors[n].spec.kind) || C.actors[n].spec.actor) ? `${filmSig}:${index}:${aspect.toFixed(5)}:${digest(JSON.stringify([C.duration, C.shots.map((s) => [s.t, s.t1]), C.steps.map((s) => [s.t, s.t1])]))}` : null;
         C.shots.forEach((s, k) => {
           const shot = (takes[k] = shotOf(C, s));
           s.frame = { type: shot.type ?? 'full', on: shot.on }; // vithree lint: çekimin türü ve kadrajdakiler
           C.drafting = true; // kamera aranırken insanlar seyrek çizilir: ışın sınamaları ve giydirme ucuzlar
-          shot.fix = composeShot(shot, C, { W, heights, aspect, chars, scene: set.scene, crew, apply });
+          // Kadraj çözümü pahalıdır ve filmin saf işlevidir: kalıcı bellek açıksa (CLI) aynı film için diskten gelir. JSON'dan geçer ki
+          // bellekli ve belleksiz sonuç aynı olsun. Dosyadan gelen figürlerde (kesme, model) ve kod verilen filmlerde saklanmaz.
+          const solve = () => composeShot(shot, C, { W, heights, aspect, chars, scene: set.scene, crew, apply });
+          shot.fix = sceneSig ? JSON.parse(new TextDecoder().decode(cachedArrays(`shot:${sceneSig}:${k}`, () => [new TextEncoder().encode(JSON.stringify(solve() ?? null))])[0])) : solve();
           linkShots(takes[k - 1], shot, s, C, heights, aspect);
           s.frame.glide = !!shot.glide;
           C.drafting = false; shot.far = new Set(C.names.filter((n) => C.portraits[n] && [0, 0.5, 1].every((u) => { const t = lerp(shot.t, shot.t1, u), e = (aimCamera(_far, shot, C, heights, t, aspect), _far.userData.eye), q = spot(C, n, t); return (C.portraits[n].head * 540) / (Math.hypot(e.x - q.x, e.z - q.z, e.y - heights[n] * 0.6) * Math.tan(THREE.MathUtils.degToRad(shot.fov) / 2)) < 64; }))); // başı 1080p'de 64 pikselden küçük kalan insan bu çekimde seyrek saçla çizilir

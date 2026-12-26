@@ -235,7 +235,7 @@ export function emoteBubble(root) {
 }
 
 export function createCharacter(spec = {}) {
-  if (isBeast(spec)) return createBeast(spec, { ...beastOf(spec), bubble: emoteBubble, addHat, addBow }); // "style": "real" (beast.js)
+  if (isBeast(spec)) { const o = beastOf(spec); return meshCache(`beast:${JSON.stringify([spec, o])}`, () => createBeast(spec, { ...o, bubble: emoteBubble, addHat, addBow })); } // "style": "real" (beast.js)
   if (QUADS[spec.kind]) return createQuadruped(spec);
   if (spec.kind === 'person') return meshCache(`person:${JSON.stringify(spec)}`, () => createPerson(spec, { bubble: emoteBubble })); // yarı gerçekçi insan (person.js)
   // "seed": aynı türün başka bir bireyi. Tohumun seçtikleri varsayılandır; elle yazılan her alan onları ezer.

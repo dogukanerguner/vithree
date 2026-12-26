@@ -1,6 +1,7 @@
 // Köşe ışığı: duran geometriye düşen dolaylı ışık bir kez, kurulumda, işlemcide hesaplanır (ışınlar eşyaların kutularına ve duvar levhalarına
 // atılır). Pencereden giren gök ışığının yumuşak gölgesi, lambaların ışığı, güneş lekesinden ve duvarlardan seken ışık ve köşelerin koyuluğu buradan gelir.
 // Güneşin kendisi pişirilmez: gölge haritasıyla canlı çizilir. Saf: rastlantı yok, örnek yönleri sabit bir dizidir; sonuç makineden bağımsızdır.
+import { cachedArrays, buildCacheOpen, digest, digestSpec } from '../core/cache.js';
 const GOLD = 2.399963229728653;
 
 /** Kutular üzerinde sınır hacmi ağacı: { any(o, d, tmax), hit(o, d) }. Işının başladığı kutu sayılmaz. */
@@ -49,7 +50,7 @@ export function boxTree(boxes) {
  *   sky(dx, dy, dz) → [r, g, b] (açık havada; içeride null) · bounds [x0, y0, z0, x1, y1, z1] · detail 0,3 … 1 (örnek sayısı)
  * Döner: { paint(geometry), at(x, y, z, nx, ny, nz) → E/π }.
  */
-export function bakeLight({ boxes, panels = [], windows = [], lamps = [], sun = null, sky = null, bounds, detail = 1, cell = 0.75, bounces = 3, dim = 0.004 }) {
+export function bakeLight({ boxes, panels = [], windows = [], lamps = [], sun = null, sky = null, skyKey = null, bounds, detail = 1, cell = 0.75, bounces = 3, dim = 0.004 }) { // skyKey: sky işlevini belirleyen değerler (kalıcı belleğin anahtarı; verilmezse açık hava pişirmesi saklanmaz)
   const T = boxTree(boxes), PI = Math.PI;
   const holeAt = (P, x, y, z) => { const u = (x - P.o[0]) * P.U[0] + (y - P.o[1]) * P.U[1] + (z - P.o[2]) * P.U[2], v = (x - P.o[0]) * P.V[0] + (y - P.o[1]) * P.V[1] + (z - P.o[2]) * P.V[2]; return u < 0 || v < 0 || u > P.w || v > P.h ? -1 : P.holes.some((h) => u > h.u && u < h.u + h.w && v > h.v && v < h.v + h.h) ? 1 : 0; };
   /** Levhaların en yakını: { t, P, open } */
@@ -122,10 +123,16 @@ export function bakeLight({ boxes, panels = [], windows = [], lamps = [], sun = 
     out[0] *= open; out[1] *= open; out[2] *= open;
     direct(X, Y, Z, nx, ny, nz, fine ? 2 : KD, out, 0.7); out[0] /= PI; out[1] /= PI; out[2] /= PI; return out;
   };
+  let SIG = null; // tarifin özeti (ilk boyamada hesaplanır)
   return {
     /** E/π: beyaz bir yüzeyin o noktada görünen parlaklığı. */
     at: (x, y, z, nx, ny, nz) => { const e = [0, 0, 0]; return point(x, y, z, nx, ny, nz, false, e); },
-    paint(g) { const P = g.attributes.position.array, N = g.attributes.normal.array, E = g.attributes.aIrr.array, F = g.userData.fine, e = [0, 0, 0], memo = new Map(); // aynı yerdeki köşeler bir kez hesaplanır
+    paint(g) { // Kalıcı bellek (CLI): aynı oda ve aynı köşeler için ışık yeniden hesaplanmaz.
+      const sig = buildCacheOpen() ? (SIG ??= sky && skyKey == null ? 0 : digestSpec({ boxes, panels, windows, lamps, sun, skyKey, bounds, detail, cell, bounces, dim }) ?? 0) : 0, A = g.attributes;
+      if (!sig) return this.compute(g);
+      const [e] = cachedArrays(`bake:${sig}:${digest(A.position.array)}:${digest(A.normal.array)}:${digest(g.userData.fine)}`, () => { this.compute(g); return [Float32Array.from(A.aIrr.array)]; });
+      A.aIrr.array.set(e); A.aIrr.needsUpdate = true; },
+    compute(g) { const P = g.attributes.position.array, N = g.attributes.normal.array, E = g.attributes.aIrr.array, F = g.userData.fine, e = [0, 0, 0], memo = new Map(); // aynı yerdeki köşeler bir kez hesaplanır
       for (let i = 0, v = 0; i < P.length; i += 3, v++) { const f = F?.[v], k = f ? null : `${Math.round(P[i] * 200)},${Math.round(P[i + 1] * 200)},${Math.round(P[i + 2] * 200)},${Math.round(N[i] * 6)},${Math.round(N[i + 1] * 6)},${Math.round(N[i + 2] * 6)}`, was = k && memo.get(k); if (was != null) { E[i] = E[was]; E[i + 1] = E[was + 1]; E[i + 2] = E[was + 2]; continue; } point(P[i], P[i + 1], P[i + 2], N[i], N[i + 1], N[i + 2], f, e); E[i] = e[0]; E[i + 1] = e[1]; E[i + 2] = e[2]; if (k) memo.set(k, i); }
       g.attributes.aIrr.needsUpdate = true; },
     stats: { boxes: boxes.length, probes: NP, hits: S.length },

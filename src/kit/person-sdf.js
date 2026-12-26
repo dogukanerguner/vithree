@@ -1,5 +1,6 @@
 // İnsan oyuncunun yontma takımı: uzaklık alanları (SDF), alandan ağ çıkarma (surface nets) ve çift kuaterniyonla kemik giydirme.
 // Hepsi saf hesap: three.js yok, durum yok, Math.random yok. Aynı girdi → aynı köşeler.
+import { cachedArrays, buildCacheOpen } from '../core/cache.js';
 
 export const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
 export const lerp = (a, b, t) => a + (b - a) * t;
@@ -37,12 +38,12 @@ export function grad(f, x, y, z, e, out) {
  */
 const NETS = new Map(); let scope = null;
 export function meshCache(key, build) { const old = scope; scope = { key, n: 0 }; try { return build(); } finally { scope = old; } }
-const copyNet = (m) => ({ pos: m.pos.slice(), nor: m.nor.slice(), index: m.index.slice(), ao: m.ao.slice() });
 export function surfaceNets(f, box, cell, o = {}) {
   if (!scope) return computeNets(f, box, cell, o);
-  const id = `${scope.key}#${scope.n++}|${box.join(',')}|${cell}|${o.ao ?? ''}`; let m = NETS.get(id);
-  if (!m) { m = computeNets(f, box, cell, o); NETS.set(id, m); }
-  return copyNet(m);
+  const id = `${scope.key}#${scope.n++}|${box.join(',')}|${cell}|${o.ao ?? ''}`;
+  // Bellek açıksa (CLI) ağ diskten gelir; kapalıysa aynı kurulumun içindeki tekrarlar için burada tutulur.
+  const [pos, nor, index, ao] = cachedArrays(`nets:${id}`, () => { let m = NETS.get(id); if (!m) { m = computeNets(f, box, cell, o); if (!buildCacheOpen()) NETS.set(id, m); } return [m.pos, m.nor, m.index, m.ao]; });
+  return { pos: pos.slice(), nor: nor.slice(), index: index.slice(), ao: ao.slice() };
 }
 function computeNets(f, box, cell, { ao = cell * 4 } = {}) {
   const nx = Math.ceil((box[3] - box[0]) / cell) + 1, ny = Math.ceil((box[4] - box[1]) / cell) + 1, nz = Math.ceil((box[5] - box[2]) / cell) + 1, B = 4;

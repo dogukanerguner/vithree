@@ -1,5 +1,6 @@
 // Başsız Chrome'da çalışan render ucu. CLI bu sayfadaki window.__vithree ile konuşur.
 import { mount } from './core/runtime.js';
+import { openBuildCache, closeBuildCache } from './core/cache.js';
 import { encodeWav, renderAudio } from './core/audio.js';
 import { createReader } from './core/readback.js';
 import { loadComposition, problemText } from './registry.js';
@@ -53,6 +54,7 @@ window.__vithree = {
     comp = found.comp;
     // Denetim (?audio=brief): uzun bir çizgi filmin sesi dakikalar sürer ve resmi değiştirmez; atlanır, rapor bunu söyler (bkz. cli/lint.js).
     const mute = comp.screenplay && comp.audio && (q.get('audio') === 'off' || (q.get('audio') === 'brief' && comp.durationInFrames / comp.fps > 120)); // off: tek kare ve kontak tabakası sesi hiç kullanmaz
+    if (q.get('cache') !== 'off') await openBuildCache(id); // kurulumun pahalı sonuçları diskten (src/core/cache.js)
     inst = await mount(comp, { canvas, scale: q.has('width') ? Math.min(1, q.get('width') / comp.width) : parseFloat(q.get('scale') ?? '1'), ...(q.get('audio') === 'shared' && { sound: sharedAudio }), ...(mute && { sound: async () => null }) }).catch((e) => {
       if (found.file && e instanceof Error && e.constructor === Error) window.__vithree.problem = { text: `${found.file}: ${e.message}` }; // JSON filmin kurulum hatası (bulunamayan görsel gibi): dosyanın adıyla, kod yığını olmadan
       throw e;
@@ -64,6 +66,7 @@ window.__vithree = {
     const dbg = gl.getExtension('WEBGL_debug_renderer_info');
     await inst.prepareFrame(0);
     inst.renderFrame(0); // shader'ları ısıt
+    await closeBuildCache();
     const stages = (globalThis.__vithreeSetup ?? []).map(([what, t], i, L) => [what, i ? t - L[i - 1][1] : 0]).slice(1); if (stages.length) stages.push(['the rest of the set-up', tMount - globalThis.__vithreeSetup.at(-1)[1]]); stages.push(['first frame (shaders)', performance.now() - tMount]);
     return {
       id: comp.id, width: inst.width, height: inst.height, fps: comp.fps,

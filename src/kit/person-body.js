@@ -41,13 +41,14 @@ const NONE = [], TWO = new Set(['clap', 'laugh', 'shiver', 'hug', 'shrug', 'thin
 const W_ = {}, G_ = { L: {}, R: {} }, REST_BODY = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1], NO_FACE = {};
 /**
  * Yürürken kalçanın yüksekliği: bir adım boyunca bacakların yetiştiği sınır örneklenir, üstüne iki uyumlu (harmonik) yumuşak eğri oturtulur.
- * Sınırın kendisi basışta köşe yapar: diz bir karede açılıp kapanır. Eğri kişiye ve adıma bağlıdır, bir kez hesaplanır (D.rise).
+ * Sınırın kendisi basışta köşe yapar: diz bir karede açılıp kapanır. Eğri kişiye, adıma ve ayağın duruşuna (pose) bağlıdır. Son hesap saklanır
+ * (D.rise): anahtar eğriyi belirleyen her değeri tam taşır, yani sonuç önce hangi pozun uygulandığına bağlı değildir (kare saf kalır).
  */
-function hipCurve(D, W, foot, limit) {
-  const key = `${W.F.toFixed(4)}|${W.duty.toFixed(3)}|${W.roll.toFixed(2)}|${W.hop.toFixed(3)}|${W.lift.toFixed(3)}`, M = (D.rise ??= new Map()); let c = M.get(key); if (c) return c;
+function hipCurve(D, W, foot, limit, pose) {
+  const key = `${W.F}|${W.duty}|${W.roll}|${W.hop}|${W.lift}|${W.bounce}|${W.crouch}|${W.len}|${W.hip}|${pose}`; let c = D.rise?.key === key ? D.rise.c : null; if (c) return c;
   const N = 32, E = new Array(N), g = { L: {}, R: {} }; for (let i = 0; i < N; i++) { bipedGait((i / N) * Math.PI, W, g); E[i] = Math.min(limit(foot(g.L, 1), 1), limit(foot(g.R, -1), -1)); }
   c = [0, 0, 0, 0, 0]; E.forEach((e, i) => { const a = (i / N) * 2 * Math.PI; c[0] += e / N; c[1] += (2 / N) * e * Math.cos(a); c[2] += (2 / N) * e * Math.sin(a); c[3] += (2 / N) * e * Math.cos(2 * a); c[4] += (2 / N) * e * Math.sin(2 * a); });
-  let over = 0; for (let i = 0; i < N; i++) over = Math.max(over, hipAt(c, (i / N) * Math.PI) - E[i]); c[0] -= over + 0.005 * D.H * D.k; M.set(key, c); return c;
+  let over = 0; for (let i = 0; i < N; i++) over = Math.max(over, hipAt(c, (i / N) * Math.PI) - E[i]); c[0] -= over + 0.005 * D.H * D.k; D.rise = { key, c }; return c;
 }
 const hipAt = (c, ph) => c[0] + c[1] * Math.cos(2 * ph) + c[2] * Math.sin(2 * ph) + c[3] * Math.cos(4 * ph) + c[4] * Math.sin(4 * ph);
 /** Tutulan eşyanın yarı eni. HOLD_UP: tutma noktasının üstünde kalan boy (yarı ene oranla): büyük eşya yüzü örtmez. */
@@ -110,7 +111,7 @@ export function solve(D, p, bones) {
   const seat = (f, s) => { f.an = mix3(f.an, mix3([s * D.hipX * 1.45, Math.max(D.ankY, hipSit - D.leg * 1.06), D.leg * 0.93 + (s > 0 ? 0.022 : -0.030) * H], [s * D.hipX * lerp(1.75, s > 0 ? 0.15 : 1.2, lie), D.ankY, (0.305 - 0.05 * lie + (s > 0 ? 0.02 : -0.015) * (1 + 2 * lie)) * H * (p.narrow ? 1 - 0.30 * lie : 1)], gr), sit); };
   seat(FL, 1); seat(FR, -1);
   const Lm = D.leg * 2 * 0.9965, px = hx + sway, lim = (f, s) => { const dx = f.an[0] - (px + s * D.hipX), dz = f.an[2]; return f.an[1] + Math.sqrt(Math.max(0.04 * H * H, Lm * Lm - dx * dx - dz * dz)); };
-  const walkY = w > 0 && wk.F != null ? hipAt(hipCurve(D, W_, (g, s) => foot(g, s, 1), (f, s) => { const dx = f.an[0] - s * D.hipX, dz = f.an[2]; return f.an[1] + Math.sqrt(Math.max(0.04 * H * H, Lm * Lm - dx * dx - dz * dz)); }), ph) : 0;
+  const walkY = w > 0 && wk.F != null ? hipAt(hipCurve(D, W_, (g, s) => foot(g, s, 1), (f, s) => { const dx = f.an[0] - s * D.hipX, dz = f.an[2]; return f.an[1] + Math.sqrt(Math.max(0.04 * H * H, Lm * Lm - dx * dx - dz * dz)); }, `${sit}|${tuck}|${toes}|${still}|${dl}|${cv0}|${footOut}|${tn ? [tn.k, tn.d] : ''}|${seatH}|${lie}|${kn}`), ph) : 0;
   let py = smin(Math.min(D.hipY + 0.04 * H * toes, D.hipY + 0.5 * H) + (walkY ? (Math.min(D.hipY, walkY) - D.hipY) * w : 0), smin(lim(FL, 1), lim(FR, -1), 0.004 * H), 0.003 * H) - (0.001 + 0.020 * (wk.run ? 1 : 0)) * H * w + 0.004 * H * dyR * G.bounce * (1 + 0.5 * D.k) - G.crouch * w * hs - cr * H * 0.42 + air - (0.0055 + (D.stoop ? 0.006 : 0)) * H * still;
   if (kn > 0) py = lerp(py, D.leg + 0.030 * H * D.w, kn);
   py = lerp(py, hipSit, sit);

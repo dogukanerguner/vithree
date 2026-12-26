@@ -508,7 +508,8 @@ and the result is both muxed into the mp4 and analysed per frame (level + 32 FFT
 
 On an Apple M5, a 24-second 1080p30 cartoon (`catch`, 731 frames) renders in about 10 seconds and a 16-second ad
 (`product-launch`, 479 frames) in about 8, warm-up included; a film in the forest takes 30 to 50. `--debug` prints
-where the time went ([render speed](docs/getting-started.md#render-speed)).
+where the time went ([render speed](docs/getting-started.md#render-speed)). Set-up (people, room light, camera
+placements) is cached on disk after the first run of a film, so the second `still` or `render` starts in less than half the time.
 
 ## CLI
 
