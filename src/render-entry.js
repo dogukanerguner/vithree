@@ -52,7 +52,7 @@ window.__vithree = {
     if (!found.comp) { window.__vithree.problem = { text: problemText(id, found), code: found.error?.code ?? null }; throw new Error(window.__vithree.problem.text); }
     comp = found.comp;
     // Denetim (?audio=brief): uzun bir çizgi filmin sesi dakikalar sürer ve resmi değiştirmez; atlanır, rapor bunu söyler (bkz. cli/lint.js).
-    const mute = q.get('audio') === 'brief' && comp.screenplay && comp.audio && comp.durationInFrames / comp.fps > 120;
+    const mute = comp.screenplay && comp.audio && (q.get('audio') === 'off' || (q.get('audio') === 'brief' && comp.durationInFrames / comp.fps > 120)); // off: tek kare ve kontak tabakası sesi hiç kullanmaz
     inst = await mount(comp, { canvas, scale: q.has('width') ? Math.min(1, q.get('width') / comp.width) : parseFloat(q.get('scale') ?? '1'), ...(q.get('audio') === 'shared' && { sound: sharedAudio }), ...(mute && { sound: async () => null }) }).catch((e) => {
       if (found.file && e instanceof Error && e.constructor === Error) window.__vithree.problem = { text: `${found.file}: ${e.message}` }; // JSON filmin kurulum hatası (bulunamayan görsel gibi): dosyanın adıyla, kod yığını olmadan
       throw e;

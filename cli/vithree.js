@@ -399,11 +399,11 @@ const near = nearest(cmd, Object.keys(HELP));
     ],
   });
 
-  const openPage = async ({ id = compId, size = scale, shared = false, width = null, brief = false } = {}) => { // shared: sesi, onu üretmiş olan açık sekmeden al
+  const openPage = async ({ id = compId, size = scale, shared = false, width = null, brief = false, silent = false } = {}) => { // shared: sesi, onu üretmiş olan açık sekmeden al
     const page = await browser.newPage();
     page.on('pageerror', (e) => console.error('\n[page error]', e.message));
     page.on('console', (m) => ['error', 'warn'].includes(m.type()) && console.error(`\n[browser ${m.type()}]`, m.text()));
-    await page.goto(`${urlOf(id, size, shared)}${width ? `&width=${width}` : ''}${brief ? '&audio=brief' : ''}`, { waitUntil: 'load' });
+    await page.goto(`${urlOf(id, size, shared)}${width ? `&width=${width}` : ''}${brief ? '&audio=brief' : silent ? '&audio=off' : ''}`, { waitUntil: 'load' });
     const info = await page.evaluate(() => window.__vithree.ready).catch(async (e) => {
       const p = await page.evaluate(() => window.__vithree?.problem ?? null).catch(() => null); // film yok ya da hatalı: yalnız kendi iletisi yazılır
       throw p ? new Error(p.code ? await explainModule(server, p.text, { root, project }) : p.text) : e;
@@ -415,7 +415,7 @@ const near = nearest(cmd, Object.keys(HELP));
     if (cmd === 'still') {
       // --frame 120  ya da  --frame 0,60,120 (çoklu karede --out içinde %d kullanın)
       const frames = String(opt.frame ?? 0).split(',').map((f) => parseInt(f, 10));
-      const { page } = await openPage();
+      const { page } = await openPage({ silent: true }); // ses üretilmez: senaryolarda resim sesten bağımsızdır
       for (const frame of frames) {
         const out = resolve(project, (opt.out ?? `out/${compId}-%d.png`).replace('%d', frame));
         mkdirSync(dirname(out), { recursive: true });
@@ -435,7 +435,7 @@ const near = nearest(cmd, Object.keys(HELP));
       if (opt.out && ids.length > 1 && !String(opt.out).includes('%s')) { console.error('✖ sheet: for more than one film "--out" needs %s for the name of the film, like --out "out/%s-sheet.png"'); process.exitCode = 1; return; }
       for (const id of ids) {
         try {
-          const out = resolve(project, String(opt.out ?? 'out/%s-sheet.png').replace('%s', id)), { page } = await openPage({ id, width });
+          const out = resolve(project, String(opt.out ?? 'out/%s-sheet.png').replace('%s', id)), { page } = await openPage({ id, width, silent: true });
           const r = await page.evaluate((o) => window.__vithree.sheet(o), { every, cols, labels: !('no-labels' in opt) });
           await page.close();
           mkdirSync(dirname(out), { recursive: true });
