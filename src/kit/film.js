@@ -1772,7 +1772,8 @@ function recut(C, heights, aspect) {
     const base = shotOf(C, s), folk = base.on.filter((n) => C.actors[n] && !C.actors[n].isProp);
     if ((base.frame !== 'all' && base.frame !== 'group') || folk.length < 2) { out.push(s); continue; }
     const want = base.frame === 'all' ? 0.30 : 0.38, titled = C.titles.some((T) => T.t < s.t1 - 0.2 && T.t + T.dur > s.t + 0.2), props = base.on.filter((n) => !folk.includes(n));
-    const best = (on) => { let b = null; for (const az of base.az != null ? [base.az] : [0, -24, 24, -40, 40, -54, 54]) { const spec = { ...(typeof s.spec === 'object' ? s.spec : {}), type: base.type ?? 'full', on, az }, v = size(s, spec) * (1 - 0.35 * back(s, on, az)) * (1 - 0.75 * behindOf(s, on, az)); if (!b || v > b.v * 1.06) b = { v, spec }; if (v >= want && behindOf(s, on, az) < 0.3) break; } return b; };
+    // Alçak güneşe karşı dönen açı seçilmez (bkz. glare): sudaki pırıltı beyaza yanar, oyuncular pusun içinde siluet kalır. Yazarın `az`'ı sınanmaz.
+    const best = (on) => { let b = null; for (const az of base.az != null ? [base.az] : [0, -24, 24, -40, 40, -54, 54]) { const spec = { ...(typeof s.spec === 'object' ? s.spec : {}), type: base.type ?? 'full', on, az }, sun = base.az != null ? 0 : glare(C, deg(az), base.fov, aspect), v = size(s, spec) * (1 - 0.35 * back(s, on, az)) * (1 - 0.75 * behindOf(s, on, az)) * (1 - 0.8 * sun); if (!b || v > b.v * 1.06) b = { v, spec }; if (v >= want && behindOf(s, on, az) < 0.3 && sun < 0.05) break; } return b; };
     let b = best(folk); // yerde duran eşya kadrajı genişletmez
     if (b.v >= want * (titled ? 0.6 : 0.75)) { out.push({ ...s, spec: { ...b.spec, on: props.length && size(s, { ...b.spec, on: [...folk, ...props] }) >= b.v * 0.9 ? [...folk, ...props] : folk } }); continue; }
     const talks = C.talks.filter((q) => folk.includes(q.who) && q.t0 >= s.t - 0.05 && q.t0 < s.t1 - 0.6).sort((p, q) => p.t0 - q.t0);
@@ -1786,6 +1787,15 @@ function recut(C, heights, aspect) {
     last.t1 = s.t1; out.push(...rows);
   }
   C.shots.splice(0, C.shots.length, ...out);
+}
+/**
+ * Güneşe karşı çekim (0–1): `az` açısındaki kamera alçak güneşe ne kadar dönük. Güneş kadrajın yatay açıklığına (ve 11° payına) girince artar;
+ * ufka yakın güneşte tamdır, 28°'nin üstünde sıfır. Yalnız güneşi alçak dünyalarda (C.sunAt: orman, göl) çalışır. Saf.
+ */
+function glare(C, az, fov, aspect) {
+  const S = C.sunAt; if (!S) return 0;
+  const half = Math.atan(Math.tan(deg(fov) / 2) * aspect);
+  return clamp((half + 0.2 - Math.abs(wrap(az - S.az + Math.PI))) / 0.2) * clamp((0.49 - S.el) / 0.245);
 }
 /** Tek kişilik çekimin açısı: oyuncunun çekim boyunca (en çok konuşurken) baktığı yöne göre seçilir ve çekim boyunca değişmez. Saf. */
 function faceOf(C, shot) {
@@ -2012,7 +2022,9 @@ function composeShot(shot, C, { W, heights, aspect, chars, scene, crew, apply })
   if (half >= 0.12) for (const pan of [0.12, -0.12, 0.22, -0.22, 0.32, -0.32]) if (!over) for (const [zoom, d] of one ? [[1, 0], [0.9, 0], [1.12, 0], [1, 12], [1, -12]] : [[1, 0], [1.14, 0]]) if (!d || shot.az == null) opts.push([{ pan, zoom, az: deg(d) }, Math.abs(pan) * 0.9 + Math.abs(1 - zoom) * 1.2 + Math.abs(deg(d)) * 0.6]);
   // Omuz üstünde öndeki oyuncu kadrajda kalmalıdır; zaten sığmıyorduysa (iki kişi çok uzaktaysa) aranmaz, sığıyorken yitirmek pahalıdır.
   const mid = lerp(shot.t, shot.t1, 0.5), shoulder = (c) => { view(c, mid); cam.updateMatrixWorld(); const a = shot.on[0], L = locate(C.actors[a], mid); P.set(L.x, groundAt(C, L.x, L.z) + heights[a] * 0.8, L.z).project(cam); return Math.abs(P.x) < 1.1 && P.z < 1; };
-  const had = over && shoulder(null), ok = opts.map(([c, cost]) => [c, cost + (had && !shoulder(c) ? 1.2 : 0)]);
+  // Aday açı kamerayı alçak güneşe döndürüyorsa pahalıdır (bkz. glare); çekimin kendi açısı (yazarınki de) bundan etkilenmez.
+  const az0 = shot.az != null ? deg(shot.az) : one ? shot.face ?? 0 : 0, sun0 = over ? 0 : glare(C, az0, shot.fov, aspect);
+  const had = over && shoulder(null), ok = opts.map(([c, cost]) => [c, cost + (had && !shoulder(c) ? 1.2 : 0) + (c.az && C.sunAt ? Math.max(0, glare(C, az0 + c.az, shot.fov, aspect) - sun0) * 2 : 0)]);
   list = ok.map(([c]) => c);
   const H = hidden(), turned = one && shot.az == null && !C.actors[who[0]].isProp ? list.map((c) => { let s = 0; for (const [t] of times) { const e = view(c, t), p = poseBase(C, who[0], t, null, null, true); s += Math.max(0, Math.abs(wrap(p.rotY + p.headYaw - Math.atan2(e.x - p.x, e.z - p.z))) - 0.95); } return s / times.length; }) : null;
   let best = now, pick = null;
@@ -2362,7 +2374,7 @@ export function film(spec) {
         // Hareket ölçümü (motionprobe.js): k. çekimin t anındaki kamerası ve pozları, çizmeden. Kamera yereldir (dünyada da).
         const takes = [], eyeCam = new THREE.PerspectiveCamera(50, aspect);
         Object.defineProperty(C, 'probe', { configurable: true, enumerable: false, value: { chars, W, at(k, t) { aimCamera(eyeCam, takes[k], C, heights, t, aspect); eyeCam.updateMatrixWorld(); apply(t, eyeCam.userData.eye); (crew ?? set.scene).updateMatrixWorld(true); return eyeCam; } } });
-        { const B = W?.raw.size; C.box = B?.hx && W.raw.indoor ? { x0: -B.hx + 0.35, x1: B.hx - 0.35, z0: B.zb + 0.35, z1: B.zf - 0.25 } : null; } recut(C, heights, aspect);
+        { const B = W?.raw.size; C.box = B?.hx && W.raw.indoor ? { x0: -B.hx + 0.35, x1: B.hx - 0.35, z0: B.zb + 0.35, z1: B.zf - 0.25 } : null; } C.sunAt = W?.sunAt?.() ?? null; recut(C, heights, aspect);
         C.shots.forEach((s, k) => {
           const shot = (takes[k] = shotOf(C, s));
           s.frame = { type: shot.type ?? 'full', on: shot.on }; // vithree lint: çekimin türü ve kadrajdakiler

@@ -101,13 +101,13 @@ function forestWorld({ preset, seed, time = 'dawn', quality = 'high', at, weathe
     flora: 1, inner: Math.round(230 + Math.hypot(...origin)), onShade: WARM_BARK, ...TT, ...rest, trees: mix, path: way ? { x: origin[0] + 1.5 - (n % 4), z: origin[1] - 2.2, deg: 180 + ((n * 37) % 70) - 35, phase: (n % 63) / 10, ...(typeof way === 'object' && way) } : null, quality, renderer: ctx.renderer, width: ctx.width, height: ctx.height, seed: n, sun: sunAt, clearings: shift(origin), sky: { ...T.sky, ...sky },
     fog: { ...T.fog, base: forestHeight(origin[0], origin[1], n), ...fog }, rays: { ...T.rays, ...rays }, shadow: { ...T.shadow, ...shadow }, bounce: { ...T.bounce, ...bounce },
   });
-  return { ...forest, raw: forest, origin, waterLevel: 0.1, exposure, key: key ?? tKey, fill: fill ?? tFill, face: fill ? null : face, soft, outline, weather, seed: n };
+  return { ...forest, raw: forest, origin, waterLevel: 0.1, exposure, key: key ?? tKey, fill: fill ?? tFill, face: fill ? null : face, soft, outline, weather, seed: n, lowSun: time !== 'night' && (weather?.type ?? weather) !== 'rain' ? sunAt : null };
 }
 
 /** Göl kıyısı (lake.js): createLake + oyuncu ışığı. [0, 0] hep kıyıdadır, göl −z yönündedir. */
 function lakeWorld({ preset, seed, time = 'day', at, weather, exposure, key, fill, props, outline = false, ...rest }, ctx) {
   const n = worldSeed(seed), wet = (weather?.type ?? weather) === 'rain' ? Math.min(1, 0.7 * (weather.amount ?? 1)) : 0, lake = createLake({ rain: wet, ...(wet && RAIN(time)), ...rest, renderer: ctx.renderer, width: ctx.width, height: ctx.height, seed: n, time }), T = lake.preset;
-  return { ...lake, raw: lake, origin: at ?? lake.origin, exposure, key: key ?? T.key, fill: fill ?? T.fill, face: fill ? null : T.face, soft: T.soft, outline, weather, seed: n };
+  return { ...lake, raw: lake, origin: at ?? lake.origin, exposure, key: key ?? T.key, fill: fill ?? T.fill, face: fill ? null : T.face, soft: T.soft, outline, weather, seed: n, lowSun: time !== 'night' && !wet ? rest.sun ?? T.sun : null };
 }
 
 // Yağmurda güneş bulutun arkasındadır: ışığı kısılır ve soğur, gök kapanır.
@@ -289,6 +289,8 @@ reflectedLight.indirectDiffuse += diffuseColor.rgb * uAFill * (0.70 + 0.14 * dot
   const W = {
     raw, rest: raw.surfaces ? (x, z) => raw.surfaces.reduce((y, s) => { const dx = ox + x * unit - s.x, dz = oz + z * unit - s.z, c = Math.cos(s.yaw), q = Math.sin(s.yaw); return Math.abs(dx * c - dz * q) < s.w / 2 && Math.abs(dx * q + dz * c) < s.d / 2 ? Math.max(y, s.y / unit) : y; }, ground(x, z)) : null, scene, stage, unit, origin, flat, ground, normal, wet: raw.waterLevel != null && !flat ? (x, z) => H(ox + x * unit, oz + z * unit) < raw.waterLevel : null, quat, trunks, contact, dress, trample, zone, near: raw.near ?? 0.25 * unit, far: raw.far ?? (trees ? 40000 : 1000 * Math.max(1, unit)),
     exposure: raw.exposure ?? null, key: raw.key ?? 0.15, setExposure: setE,
+    /** Güneşin yeri (yerel): { az: yön açısı (atan2(x, z)), el: yükseklik }, radyan. Güneşi görünmeyen dünyada (gece, yağmur, iç mekân) null. */
+    sunAt: () => (Array.isArray(raw.lowSun) ? { az: raw.lowSun[1] * RAD, el: raw.lowSun[0] * RAD } : null),
     /** Yerel nokta → dünya (yerinde). */
     toWorld: (v) => v.multiplyScalar(unit).add(stage.position),
     toLocal: (v) => v.sub(stage.position).multiplyScalar(1 / unit),

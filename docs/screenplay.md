@@ -466,6 +466,7 @@ also take `--format reel`. The script stays the same; in a frame narrower than i
 - `wide`, `two` and `full` shots of people who stand far apart become a tighter picture of the ones who act, seen at an angle so that two people stack in
   depth. When even that is too small, the shot cuts to a `medium` of whoever speaks. A hand-over, a throw and a hug keep both.
 - In a room the camera stays between the walls and below the ceiling, with a wider lens where the room is short.
+- In `forest` and `lake` the new angle does not look into a low sun (`dawn`, `dusk`): its glitter on the water would burn out and the cast would be silhouettes. An `az` you wrote is kept, so write one when you want that picture.
 - An `az` you wrote for the wide film is a starting point there. Look at `npm run sheet <id>-reel` as well: a story told in the width of the frame needs its own shots.
 
 For manual control pass an object: `{ type: 'full', on: ['pip'], az: 25, elev: 12, fov: 40, zoom: 0.9 }`.

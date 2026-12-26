@@ -192,6 +192,7 @@ A world is an object. Only `scene` (or `group`) is required; everything is in th
 | `obstacles: [[x, z, radius, height], …]` | the camera stays out of these and does not hide behind them. Characters walk around them. Trees of a forest are known already |
 | `seats`, `surfaces` | furniture a person can `sit` on, and table tops that props rest on; `home` and `street` fill them in |
 | `waterLevel` | height of the water surface: characters do not walk on ground below it, they go around |
+| `lowSun: [elevation°, azimuth°]` | where a visible sun stands (azimuth as `atan2(x, z)`). When it is below about 28°, a shot whose angle the film chooses does not turn to look into it; a written `az` is kept. `forest` and `lake` set it, except at night and in rain |
 | `exposure` | fixed exposure. When absent each shot is metered once during setup, aiming at `key` (default 0.15) and capped so that highlights and sunlit characters do not clip |
 | `fill: [colour, strength]` | light on the shaded side of the cast; toon materials ignore ambient light |
 | `face` | how bright the faces in a shot should come out, 0…1 (about 0.55). The fill of each shot is then raised or lowered to reach it. Absent: `fill` stays as given |

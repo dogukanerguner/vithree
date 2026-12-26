@@ -691,11 +691,49 @@ export function createSkirt(D, { y0, y1, flare, pleats = 0, top, thick = 0.004, 
       const at = (v) => mix3(place(P, v), place(bones[B.S], v), w1), T0 = at([0, 0, 0]), X = sub(at([1, 0, 0]), T0), Y = sub(at([0, 1, 0]), T0), Z = sub(at([0, 0, 1]), T0); // iki kemiğin harmanı bu sırada tek bir doğrusal dönüşümdür
       for (let s = 0; s < 2; s++) for (let i = 0, o = (s * NR + j) * NA * 3; i < NA; i++, o += 3) { const x = rest[o], y = rest[o + 1], z = rest[o + 2]; for (let q = 0; q < 3; q++) pos[o + q] = lerp(pos[o + q], X[q] * x + Y[q] * y + Z[q] * z + T0[q], k); }
     }
-    const tk = [0, 1, 2].map((q) => bones[B.sL].p[q] - bones[B.tL].p[q]), seat = 1 - ss(0.6, 0.9, Math.abs(tk[1]) / Math.hypot(...tk)); if (seat > 0) for (let v = NA; v < NR * NA; v++) for (let c = 0; c < 4; c++) { // oturunca uyluk yataydır: yatay ışın üstünü örtmez, kumaş bacaktan dik çıkarılır
-      const o = v * 3, u = c * 8, bx = cap[u + 3], by = cap[u + 4], bz = cap[u + 5], ax = pos[o] - cap[u], ay = pos[o + 1] - cap[u + 1], az = pos[o + 2] - cap[u + 2], k = clamp((ax * bx + ay * by + az * bz) / cap[u + 6]), ex = ax - bx * k, ey = ay - by * k, ez = az - bz * k, l = Math.sqrt(ex * ex + ey * ey + ez * ez) || 1, m = (lerp(caps[c][2], caps[c][3], k) - l) * seat; if (m <= 0) continue;
-      for (let s = 0, q = o; s < 2; s++, q += NR * NA * 3) { pos[q] += (ex / l) * m; pos[q + 1] += (ey / l) * m; pos[q + 2] += (ez / l) * m; }
+    const flat = (s) => { const k = [0, 1, 2].map((q) => bones[B.sL + s].p[q] - bones[B.tL + s].p[q]); return 1 - ss(0.6, 0.9, Math.abs(k[1]) / Math.hypot(...k)); }, seat = Math.max(flat(0), flat(4)), out = Math.min(1, seat * 3), NO = NR * NA * 3; // out: bacaktan çıkarma payı, oturuşun başında tamamlanır (yarım itilen kumaşı diz deler)
+    if (seat > 0) {
+      // Oturunca uyluk yataydır: yatay ışın üstünü örtmez, kumaş bacaktan dik çıkarılır. Uyluğun üst yarısında yön yukarıya döner (kumaş yana kayıp
+      // bacağı açıkta bırakmaz, kucağa serilir); geçiş yumuşaktır, yoksa uyluğun yanında kumaş yırtılır. Bükülen diz kapağı kapsülden taşar: dizin
+      // çevresinde bir küre daha vardır, ayak geri çekildikçe (dar açı) büyür.
+      const knee = [0, 4].map((s) => { const K = bones[B.sL + s].p, a = sub(bones[B.tL + s].p, K), b = sub(bones[B.aL + s].p, K), cs = clamp((a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / (Math.hypot(...a) * Math.hypot(...b) || 1), -1, 1); return clamp(0.7071 / Math.max(0.3, Math.sqrt((1 - cs) / 2)), 1, 1.45); }); // 0.7071 / sin(θ/2): θ dizin iç açısı
+      const E = [0, 0, 0], exit = (x, y, z) => { // noktayı bacakların dışına taşıyan kayma (E)
+        E[0] = E[1] = E[2] = 0;
+        for (let c = 0; c < 4; c++) {
+          const u = c * 8, ax = x + E[0] - cap[u], ay = y + E[1] - cap[u + 1], az = z + E[2] - cap[u + 2];
+          if (c % 2) { const l = Math.sqrt(ax * ax + ay * ay + az * az) || 1, m = caps[c][2] * knee[c >> 1] - l; if (m > 0) { E[0] += (ax / l) * m; E[1] += (ay / l) * m; E[2] += (az / l) * m; continue; } }
+          const bx = cap[u + 3], by = cap[u + 4], bz = cap[u + 5], k = clamp((ax * bx + ay * by + az * bz) / cap[u + 6]), ex = ax - bx * k, ey = ay - by * k, ez = az - bz * k, l = Math.sqrt(ex * ex + ey * ey + ez * ez) || 1, R = lerp(caps[c][2], caps[c][3], k); if (l >= R) continue;
+          let dx = ex / l, dy = ey / l, dz = ez / l;
+          if (c % 2 === 0 && k < 1) { const w = ss(-0.75 * R, 0.1 * R, ey), il = 1 / Math.sqrt(cap[u + 6]), ux = -by * il * bx * il, uy = 1 - by * il * by * il, uz = -by * il * bz * il; dx = lerp(dx, ux, w); dy = lerp(dy, uy, w); dz = lerp(dz, uz, w); const n = Math.hypot(dx, dy, dz) || 1; dx /= n; dy /= n; dz /= n; } // yukarı yönün eksene dik bileşeni
+          const eb = ex * dx + ey * dy + ez * dz, t = -eb + Math.sqrt(Math.max(0, eb * eb - (l * l - R * R)));
+          E[0] += dx * t; E[1] += dy * t; E[2] += dz * t;
+        }
+        return E;
+      };
+      const push = () => { for (let v = NA; v < NR * NA; v++) { const o = v * 3, e = exit(pos[o], pos[o + 1], pos[o + 2]); if (e[0] || e[1] || e[2]) for (let q = 0; q < 3; q++) { pos[o + q] += e[q] * out; pos[o + NO + q] += e[q] * out; } } };
+      // Yalnız köşeler dışarı çıkar: belden dizin önüne atlayan tek bir şerit uyluğun içinden geçer, diz kumaşı deler. Her sütun kendi boyunca eşit
+      // aralıklarla yeniden dizilir ve yine dışarı itilir: sıralar uyluğun üstüne yayılır, kumaş kucağa serilir.
+      const M = NR - 1, col = new Float64Array(M * 3), L = new Float64Array(M);
+      push();
+      for (let it = 0; it < 3; it++) {
+        for (let i = 0; i < NA; i++) {
+          for (let j = 0; j < M; j++) { const o = (j * NA + i) * 3; col[j * 3] = pos[o]; col[j * 3 + 1] = pos[o + 1]; col[j * 3 + 2] = pos[o + 2]; L[j] = j ? L[j - 1] + Math.hypot(col[j * 3] - col[j * 3 - 3], col[j * 3 + 1] - col[j * 3 - 2], col[j * 3 + 2] - col[j * 3 - 1]) : 0; }
+          for (let j = 1, a = 0; j < M - 1; j++) {
+            const at = (L[M - 1] * j) / (M - 1); while (a < M - 2 && L[a + 1] < at) a++;
+            const f = clamp((at - L[a]) / Math.max(1e-9, L[a + 1] - L[a])), o = (j * NA + i) * 3;
+            for (let q = 0; q < 3; q++) { const d = (lerp(col[a * 3 + q], col[a * 3 + 3 + q], f) - col[j * 3 + q]) * seat; pos[o + q] += d; pos[o + NO + q] += d; }
+          }
+        }
+        push();
+      }
+      // Köşeleri dışarıda olan bir yüzün ortası yine de bacağa girebilir (diz küresi): yüzün ortası sınanır, dört köşesi birlikte çıkar.
+      for (let it = 0; it < 2; it++) for (let j = 1; j < M - 1; j++) for (let i = 0; i < NA; i++) {
+        const Q = [j * NA + i, j * NA + ((i + 1) % NA), (j + 1) * NA + i, (j + 1) * NA + ((i + 1) % NA)], e = exit((pos[Q[0] * 3] + pos[Q[1] * 3] + pos[Q[2] * 3] + pos[Q[3] * 3]) / 4, (pos[Q[0] * 3 + 1] + pos[Q[1] * 3 + 1] + pos[Q[2] * 3 + 1] + pos[Q[3] * 3 + 1]) / 4, (pos[Q[0] * 3 + 2] + pos[Q[1] * 3 + 2] + pos[Q[2] * 3 + 2] + pos[Q[3] * 3 + 2]) / 4);
+        if (e[0] || e[1] || e[2]) for (const v of Q) for (let q = 0; q < 3; q++) { pos[v * 3 + q] += e[q] * out; pos[v * 3 + NO + q] += e[q] * out; }
+      }
     }
     for (let j = 0; j < NR; j++) for (let i = 0; i < NA; i++) { const jj = Math.min(j, NR - 2), v = j * NA + i, a = ((jj) * NA + ((i + 1) % NA)) * 3, b = (jj * NA + ((i + NA - 1) % NA)) * 3, c = (Math.max(0, jj - 1) * NA + i) * 3, d = (Math.min(NR - 2, jj + 1) * NA + i) * 3, ux = pos[a] - pos[b], uy = pos[a + 1] - pos[b + 1], uz = pos[a + 2] - pos[b + 2], vx = pos[c] - pos[d], vy = pos[c + 1] - pos[d + 1], vz = pos[c + 2] - pos[d + 2]; let x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; const l = -Math.hypot(x, y, z) || 1; x /= l; y /= l; z /= l; nor[v * 3] = -x; nor[v * 3 + 1] = -y; nor[v * 3 + 2] = -z; const o = (NR * NA + v) * 3; nor[o] = x; nor[o + 1] = y; nor[o + 2] = z; }
+    if (seat > 0) for (let o = 0; o < NO; o++) pos[o + NO] = lerp(pos[o + NO], pos[o] - nor[o] * thick * H, seat); // kucakta kumaş yatar: iç yüz merkeze doğru değil, yüzeyin altına çekilir (yoksa iki yüz çakışır, koyu üçgenler çıkar)
   }
   return { pos, nor, rest, aC, ao, index, update, R0, y0, y1 };
 }

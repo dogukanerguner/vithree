@@ -351,11 +351,11 @@ export class Stage {
     // Alan derinliği yalnızca perspektif kamerada; açıkken yazılar bulanmasın diye sonradan çizilir.
     const cam = this._active.a.scene.camera;
     this._dof = fx.dof && cam.isPerspectiveCamera ? fx.dof : null;
-    this.dofPass.enabled = !!this._dof && (this._dof.max ?? 10) * (this.rtA.height / 1080) > 0.01; // sıfır yarıçap (bkz. lensBlur) düz kopyadır: geçiş atlanır, yazılar yine sonradan çizilir
+    this.dofPass.enabled = !!this._dof && (this._dof.max ?? 10) * (Math.min(this.rtA.width, this.rtA.height) / 1080) > 0.01; // sıfır yarıçap (bkz. lensBlur) düz kopyadır: geçiş atlanır, yazılar yine sonradan çizilir
     if (this._dof) {
       const d = this.dofPass.uniforms, D = this._dof;
       d.tDepth.value = this.rtA.depthTexture; d.uNear.value = cam.near; d.uFar.value = cam.far;
-      d.uFocus.value = D.focus ?? 10; d.uRange.value = Math.max(1e-3, D.range ?? D.focus ?? 10); d.uMax.value = (D.max ?? 10) * (this.rtA.height / 1080);
+      d.uFocus.value = D.focus ?? 10; d.uRange.value = Math.max(1e-3, D.range ?? D.focus ?? 10); d.uMax.value = (D.max ?? 10) * (Math.min(this.rtA.width, this.rtA.height) / 1080);
     }
     this.paintPass.enabled = !!this.paint;
     this.overlayPass.enabled = !!this.paint || !!this._dof;
