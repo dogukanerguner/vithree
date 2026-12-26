@@ -433,6 +433,13 @@ export function createBand(ctx, { seed = 404, reverb: wet = 0.4 } = {}) {
         const n = G(0, out); env(n, t, 0.001, 0.2 * vel, 0.05); noise(t, 0.09).connect(filt('lowpass', 900 * k, 0.7)).connect(n);
         const c = G(0, out); env(c, t + 0.05, 0.001, 0.14 * vel, 0.018); noise(t + 0.05, 0.04).connect(filt('bandpass', 2300 * k, 1.2)).connect(c);
       },
+      /** Buzdolabı açılır: contanın bırakışı, ardından motorun kısa ve alçak uğultusu. */
+      fridge(t, vel = 1) {
+        const out = fx((vr() - 0.5) * 0.2, 0.08), k = vary(0.06);
+        const n = G(0, out); env(n, t, 0.004, 0.16 * vel, 0.07); noise(t, 0.12).connect(filt('lowpass', 1100 * k, 0.8)).connect(n);
+        const o = osc('sine', 130 * k, t, 0.12); o.frequency.setValueAtTime(130 * k, t); o.frequency.exponentialRampToValueAtTime(82 * k, t + 0.08); const b = G(0, out); env(b, t, 0.003, 0.16 * vel, 0.07); o.connect(b);
+        const h = G(0, out); h.gain.setValueAtTime(0.0001, t + 0.1); h.gain.linearRampToValueAtTime(0.022 * vel, t + 0.35); h.gain.linearRampToValueAtTime(0.0001, t + 1.3); osc('triangle', 100, t + 0.1, 1.25).connect(filt('lowpass', 320, 0.7)).connect(h);
+      },
       sparkle(t, n = 10, span = 0.8) { const out = fx(0, 0.6); for (let i = 0; i < n; i++) band.bell(t + (i / n) * span + rng() * 0.03, 84 + [0, 4, 7, 12, 16, 19][Math.floor(rng() * 6)], Math.max(0.12, 0.5 - i * 0.03), out); },
     },
     /**

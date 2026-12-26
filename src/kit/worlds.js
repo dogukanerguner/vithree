@@ -21,7 +21,7 @@
 //   fog                    createForest'in `uniforms` nesnesi: aynı sis oyunculara da işler (scene.fog kullanan dünyada gerekmez)
 //   near, far              kameranın yakın ve uzak düzlemi
 //   dispose()
-import { createHome, homeDoors, HOME_ROOMS } from './interior.js';
+import { createHome, homeDoors, homeFridges, HOME_ROOMS } from './interior.js';
 import { createStreet } from './street.js';
 import * as THREE from 'three';
 import { createForest, forestHeight, forestCover, forestLayout } from './forest.js';
@@ -118,6 +118,10 @@ const streetWorld = ({ preset, seed, props, season, ...o }, ctx) => createStreet
 
 /** Setin açılan kapıları, yaklaşık yerleriyle (yalnız `home`; kesin yerleri kurulan dünyadadır: raw.doors). Saf. */
 export const worldDoors = (set) => { const o = typeof set === 'string' ? { preset: set } : set; return o?.preset === 'home' && HOME_ROOMS.includes(o.room ?? 'living') ? homeDoors(o.room ?? 'living', worldSeed(o.seed)) : []; };
+/** Setin açılan buzdolabı: kapılarla aynı biçimde, kind: 'fridge'. Kurulan dünyada raw.doors'un sonundadır. Saf. */
+export const worldFridges = (set) => { const o = typeof set === 'string' ? { preset: set } : set; return o?.preset === 'home' ? homeFridges(o.room ?? 'living', worldSeed(o.seed)) : []; };
+/** Buzdolabı olan odalar. */
+export const fridgeRooms = () => HOME_ROOMS.filter((r) => homeFridges(r, 1).length);
 /** Kapısı olan odalar. */
 export const doorRooms = () => HOME_ROOMS.filter((r) => homeDoors(r, 1).length);
 const WORLDS = { forest: forestWorld, lake: lakeWorld, home: homeWorld, street: streetWorld };

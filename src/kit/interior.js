@@ -2,7 +2,7 @@
 // oyunculara kalır. Eşyalar: interior-furniture.js · yapı takımı: interior-kit.js · ışık: interior-bake.js · malzeme: interior-mat.js.
 import * as THREE from 'three';
 import { mulberry32 } from 'vithree';
-import { Kit, mat, clamp, lerp } from './interior-kit.js';
+import { Kit, mat, clamp, lerp, ss } from './interior-kit.js';
 import { bakeLight } from './interior-bake.js';
 import { roomMaterial, paneMaterial, beamMaterial, beamDust, floorMirror } from './interior-mat.js';
 import * as F from './interior-furniture.js';
@@ -138,6 +138,27 @@ export function homeDoors(room = 'living', seed = 1) {
   if (!HOME_ROOMS.includes(room)) return [];
   const K = new Kit(seed); K.pick(PALETTES[room]); const S = { k: K.chance(0.72) ? -1 : 1, hx: 4.6, zb: -3.45, zf: 4.3, H: 3.5, view: 'garden' }; (plan[room] ?? plan2[room])(S); return doorPlaces(S);
 }
+/** Açılan buzdolabının yeri: kapılarla aynı biçimde (bkz. doorPlaces), kind: 'fridge'. x, z: alt kapağın ön yüzünün ortası; s: menteşenin yanı (yan duvara bakar, kapak odanın içini kapatmaz). Yalnız mutfakta. Saf. */
+export const fridgePlaces = (room, S) => (room === 'kitchen' ? [{ kind: 'fridge', name: 'fridge', side: 'back', x: -S.k * (S.hx - 0.5), z: S.zb + 0.42 + F.FRIDGE.front, ry: 0, t: [1, 0], n: [0, 1], w: 0.9, h: 1.35, s: -S.k, front: false }] : []);
+/** Odanın en küçük hâlinde buzdolabı (bkz. homeDoors). Saf. */
+export function homeFridges(room = 'living', seed = 1) { const K = new Kit(seed); K.pick(PALETTES[room] ?? ['']); return fridgePlaces(room, { k: K.chance(0.72) ? -1 : 1, hx: 4.6, zb: -3.45 }); }
+/**
+ * Açılan buzdolabı: içi (kendi lambasıyla aydınlık), menteşesinde dönen kapak ve öndekilere düşen ışık. glow: oda pozlamasında beyaz görünen aydınlık.
+ * Kapağın dış yüzü iki uçta (kapalı, açık) odanın pişmiş ışığını alır; iç yüzünü dolabın lambası aydınlatır. Döner: { …yer, set(k), show(açık mı) }.
+ */
+function liveFridge({ d, C, seed, bake, material, scene, glow }) {
+  const Q = new Kit(seed + 83), B = new Kit(seed + 89), k0 = -d.s, [hu, hv] = F.FRIDGE.hinge, hp = [d.x + k0 * hu, d.z + hv], th1 = d.s * DOOR_OPEN, cool = [0.94, 1.0, 1.05];
+  Q.at([hp[0], 0, hp[1]], 0, () => F.fridgeLeaf(Q, C, k0)); B.at([d.x, 0, d.z - F.FRIDGE.front], 0, () => F.fridgeInside(B, C, k0));
+  const meshOf = (K, name) => { const m = new THREE.Mesh(Object.values(K.geometries())[0], material); m.name = name; m.receiveShadow = true; m.frustumCulled = false; m.userData.noOutline = true; scene.add(m); return m; }, leaf = meshOf(Q, 'the fridge door'), inside = meshOf(B, 'the fridge inside');
+  const lampAt = (x, y, z, nx, ny, nz) => { const lx = d.x - x, ly = 1.40 - y, lz = d.z - F.FRIDGE.front + 0.06 - z, l = Math.hypot(lx, ly, lz) || 1, c = Math.max(0, (lx * nx + ly * ny + lz * nz) / l); return glow * (0.50 + 0.42 * c / (0.55 + l)) * lerp(1, 0.72, clamp((1.3 - y) / 1.2)); }; // yakın lamba + beyaz astardan seken ışık
+  { const g = inside.geometry, P = g.attributes.position.array, N = g.attributes.normal.array, E = g.attributes.aIrr.array; for (let v = 0; v < P.length; v += 3) { const e = lampAt(P[v], P[v + 1], P[v + 2], N[v], N[v + 1], N[v + 2]); for (let q = 0; q < 3; q++) E[v + q] = e * cool[q]; } }
+  const g = leaf.geometry, P = g.attributes.position.array, N = g.attributes.normal.array, A = g.attributes.aIrr, E = A.array; bake.paint(g); const E0 = Float32Array.from(E), E1 = new Float32Array(E.length), c = Math.cos(th1), s = Math.sin(th1);
+  for (let v = 0; v < P.length; v += 3) { const x = P[v] - hp[0], z = P[v + 2] - hp[1], X = hp[0] + x * c + z * s, Z = hp[1] - x * s + z * c, nx = N[v] * c + N[v + 2] * s, nz = -N[v] * s + N[v + 2] * c, inner = z < -0.034, e = bake.at(X, P[v + 1], Z, nx, N[v + 1], nz), l = inner ? 0.62 * lampAt(X, P[v + 1], Z, nx, N[v + 1], nz) : 0; for (let q = 0; q < 3; q++) E1[v + q] = e[q] + l * cool[q]; }
+  const I = inside.geometry.attributes.aIrr, I1 = Float32Array.from(I.array), dark = (k) => { const q = lerp(0.03, 1, ss(0, 0.12, k)); for (let i = 0; i < I1.length; i++) I.array[i] = I1[i] * q; I.needsUpdate = true; }; dark(0); // lamba kapak aralanınca yanar
+  const lamp = new THREE.PointLight(new THREE.Color(...cool), 0, 0, 2); lamp.position.set(d.x, 1.25, d.z + 0.05); scene.add(lamp);
+  leaf.matrixAutoUpdate = false; const T0 = new THREE.Matrix4().makeTranslation(hp[0], 0, hp[1]), T1 = new THREE.Matrix4().makeTranslation(-hp[0], 0, -hp[1]), R = new THREE.Matrix4(); let last = 0;
+  return { ...d, show(v) { leaf.visible = inside.visible = v; }, set(k) { k = clamp(k); leaf.matrix.copy(T0).multiply(R.makeRotationY(th1 * k)).multiply(T1); leaf.matrixWorldNeedsUpdate = true; lamp.intensity = glow * 0.6 * ss(0, 0.35, k); if (k === last) return; last = k; for (let i = 0; i < E.length; i++) E[i] = lerp(E0[i], E1[i], k); A.needsUpdate = true; dark(k); } };
+}
 /**
  * Açılan kapıların ağları: menteşesinde dönen kanat ve ardındaki loş koridor (kapı boşluğundan boşluk değil bir yer görünür). Işıkları odadan kapıya
  * düşen ışıktan türetilir; koridor derinleştikçe kararır. Döner: [{ leaf, hall, side, set(k) }]; k: 0 kapalı … 1 açık.
@@ -203,7 +224,7 @@ const furnishRoom = {
   },
   kitchen(K, C, S, L) {
     const { hx, zb, k } = S, zc = zb + 0.37, X = (a) => k * a, sinkX = X(0.55), hEnd = hx - 0.03; // ana pencere yanından: tezgâh … lavabo … ocak, buzdolabı ötede
-    const fx = X(-(hEnd - 0.47)), sx = X(-1.35); K.group('back', () => { K.at([fx, 0, zb + 0.42], 0, () => F.fridge(K, C)); K.at([sx, 0, zc], 0, () => F.stove(K, C));
+    const fx = X(-(hEnd - 0.47)), sx = X(-1.35); K.group('back', () => { K.at([fx, 0, zb + 0.42], 0, () => F.fridge(K, C, S.fridge ? { open: true, side: k } : {})); if (S.fridge) K.surface([fx, F.FRIDGE.shelf, zb + 0.33], [0.74, 0.44], 'the fridge shelf'); K.at([sx, 0, zc], 0, () => F.stove(K, C));
       const runs = [[sx * k + 0.41, hEnd].map((v) => v), [-(hEnd - 0.93), sx * k - 0.41]]; for (const [a, b] of runs) if (b - a > 0.25) K.at([X((a + b) / 2), 0, zc], 0, () => F.counter(K, C, { w: b - a, drawer: true }));
       K.at([sinkX, 0, zc], 0, () => F.sink(K, C, 1.06)); K.at([X(1.75), 1.06, zc], 0.3, () => F.vase(K, C)); K.at([X(2.5), 1.06, zc - 0.05], 0, () => { F.crockery(K, C, 1.1); }); K.at([X(-0.45), 1.06, zc + 0.02], 0.2, () => F.fruitBowl(K, C)); K.at([X(3.3), 1.06, zc], -0.2, () => { for (let i = 0; i < 3; i++) K.at([i * 0.13 - 0.1, 0, 0], 0, () => { K.cyl([0, 0, 0], 0.055, 0.055, 0.2 - i * 0.04, mat('gloss', C.accent), { solid: false }); K.cyl([0, 0.2 - i * 0.04, 0], 0.05, 0.05, 0.025, wood(C.wood), { solid: false }); }); }); });
     wallAt(K, S, 'back', 0, () => { const T = mat('tiles', tint(C.counter === '#8a6244' || C.counter === '#9c6a42' ? '#e6dfd0' : C.counter, 1.04), { p: 2, rough: 0.16 }); for (const [a, b] of [[-hx + 0.96, X(0.55) - 0.95 - 0.10], [X(0.55) + 0.95 + 0.10, hx]]) K.box([(a + b) / 2, 1.06, 0.007], [b - a, 0.62, 0.014], T, { r: 0.002, sub: 0.2, skip: 'z-' });
@@ -286,7 +307,7 @@ export function createHome({ room = 'living', seed = 1, seedText = seed, time = 
   const { renderer, width = 1920, height = 1080 } = ctx, soft = softwareGL(renderer), draft = quality === 'draft' || (quality === 'auto' && soft), wx = weather ? (typeof weather === 'object' ? weather : { type: weather }) : null, wet = wx?.type === 'rain', cold = wx?.type === 'snow';
   const K = new Kit(seed), C = { ...P[K.pick(PALETTES[room])] }, acts = ctx.stage?.actors?.length ? ctx.stage.actors : [[-1.5, 0], [1.5, 0]], free = ctx.stage?.free ?? [], loose = (p) => free.some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.02), reach = acts.map((p) => [Math.abs(p[0]), p[1], loose(p) ? 0.2 : 1.7]); // duvara dayalı tezgâha konan eşya duvarı geri itmez
   // Oda, oyuncuların gezdiği yere göre büyür; duvarlar onların en az bir adım ötesindedir.
-  const S = { k: K.chance(0.72) ? -1 : 1, hx: clamp(Math.max(...reach.map(([x, , m]) => x + m)), 4.6, 9), zb: clamp(Math.min(...reach.map(([, z, m]) => z - m)), -8, -3.45), zf: clamp(Math.max(...reach.map(([, z, m]) => z + m)) + 0.5, 4.3, 9), H: 3.5, view: 'garden', snow: cold, fine: draft ? 0.24 : 0.11, fire: room === 'living' && (time === 'night' || time === 'evening') , dim: wet || cold, live: !!ctx.stage?.doors };
+  const S = { k: K.chance(0.72) ? -1 : 1, hx: clamp(Math.max(...reach.map(([x, , m]) => x + m)), 4.6, 9), zb: clamp(Math.min(...reach.map(([, z, m]) => z - m)), -8, -3.45), zf: clamp(Math.max(...reach.map(([, z, m]) => z + m)) + 0.5, 4.3, 9), H: 3.5, view: 'garden', snow: cold, fine: draft ? 0.24 : 0.11, fire: room === 'living' && (time === 'night' || time === 'evening') , dim: wet || cold, live: !!ctx.stage?.doors, fridge: !!ctx.stage?.fridge };
   (plan[room] ?? plan2[room])(S); const on = T.lamps > 0 || (wet && time !== 'morning'), sunny = T.sun && !wet && !cold; C.lampPower = 5.2 * (T.lamps || 0.5);
   const stand = acts.filter((p) => !loose(p)); // eşya masanın üstüne, oturacak olan sandalyeye gider
   const L = { on, room: (x, z, w, d) => Math.abs(x) + w / 2 < S.hx - 0.3 && !stand.some(([a, b]) => Math.abs(a - x) < w / 2 + 0.28 && Math.abs(b - z) < d / 2 + 0.28) };
@@ -300,11 +321,11 @@ export function createHome({ room = 'living', seed = 1, seedText = seed, time = 
   const scene = new THREE.Scene(); scene.background = new THREE.Color(C.wall[0]).multiplyScalar(0.25 * mean + 0.02);
   const atlas = drawAtlas(ROOM_ATLAS, seed), lights = roomLights({ scene, sun: sunny ? { color: T.sun[2], power: T.sun[3], dir } : null, draft, reach: Math.max(S.hx + (S.live ? 1.2 : 0), S.zf) + 1.5 });
   const { material, uniforms: U } = roomMaterial({ atlas, sun: sunny, box: [[-S.hx, 0, S.zb], [S.hx, top, S.zf], mid], mean: mean * 1.1, wind: 0.35 }); material.userData.room = true;
-  U.uGlow.value = time === 'night' ? 1 : 1.5; const doors = S.live ? liveDoors({ S, C, seed, bake, material, scene, casters: (K.casters ??= []) }) : [], meshes = assemble({ K, scene, material, bake });
+  U.uGlow.value = time === 'night' ? 1 : 1.5; const doors = S.live ? liveDoors({ S, C, seed, bake, material, scene, casters: (K.casters ??= []) }) : [], fridges = S.fridge ? fridgePlaces(room, S).map((d) => liveFridge({ d, C, seed, bake, material, scene, glow: (time === 'night' ? 2.1 : 1.3) * mean })) : [], meshes = assemble({ K, scene, material, bake });
   const real = S.view !== 'city', kind = wet ? 'rain' : cold ? 'snow' : null, pane = paneMaterial({ time, far: real, view: S.view, weather: wx?.type === 'rain' || wx?.type === 'snow' ? wx.type : null, seed, amount: wx?.amount ?? 1 }), panes = {}, glow0 = pane.uniforms.uGlow.value, guess = clamp((T.key * 2.6) / Math.max(mean, 1e-3), 0.05, 6); pane.uniforms.uGlow.value = glow0 / guess; const glow1 = glow0 / guess; for (const g of new Set(K.panes.map((p) => p.group))) { const m = paneMesh(K.panes.filter((p) => p.group === g), pane); m.frustumCulled = false; m.userData.noOutline = true; scene.add(m); m.renderOrder = -1; if (real) m.material.depthWrite = false; panes[g] = m; }
   const big = {}; for (const w of S.windows) if (!big[w.side] || big[w.side].w < w.w) big[w.side] = w; const outer = real ? outsideMesh({ S, view: S.view, time, wx: kind, seed, sides: Object.values(big), panes: K.panes, dir: sunny ? dir : null, draft }) : null, wash = real ? glassMaterial({ wx: kind, amount: wx?.amount ?? 1, low: `#${pane.uniforms.uLow.value.getHexString()}`, seed }) : null, washes = {}; if (outer) { scene.add(outer); outer.material.uniforms.uGlow.value = wash.uniforms.uGlow.value = glow1; if (wet || cold) wash.uniforms.uLow.value.setScalar(pane.uniforms.uLow.value.getHSL({}).l * (time === 'night' ? 1 : 0.8)); if (kind) for (const [g, m] of Object.entries(panes)) { const q = new THREE.Mesh(m.geometry, wash); q.frustumCulled = false; q.renderOrder = 4; q.userData.noOutline = true; scene.add(q); washes[g] = q; } }
   // Lambalar: oyuncular için iki nokta ışık (duran geometriye ışığı pişmiştir).
-  const flick = [], bulbs = [...K.lamps].sort((a, b) => b.power - a.power); for (const l of bulbs.slice(0, 2)) { const q = new THREE.PointLight(new THREE.Color(...l.color), l.power * 0.75, 0, 2); q.position.set(...l.p); scene.add(q); if (l.fire) flick.push([q, q.intensity]); }
+  const flick = [], bulbs = [...K.lamps].sort((a, b) => b.power - a.power); for (const l of bulbs.slice(0, 2)) { const q = new THREE.PointLight(new THREE.Color(...l.color), l.power * 0.75, 0, 2); q.position.set(...l.p); if (S.fridge) { const [d] = fridgePlaces(room, S); q.intensity *= clamp(Math.hypot(l.p[0] - d.x - d.s * -0.42, l.p[2] - d.z - 1.15) / 2.2, 0.15, 1) ** 2; } /* dolabın önünde duranın dibindeki lamba yüzünü yakmasın */ scene.add(q); if (l.fire) flick.push([q, q.intensity]); }
   const main = K.panes.filter((p) => p.group !== 'front' && p.group !== 'back').sort((a, b) => b.w * b.h - a.w * a.h)[0] ?? K.panes[0], src = T.lamps >= 1 && bulbs.length ? [bulbs[0].p[0], Math.max(2.1, bulbs[0].p[1]), bulbs[0].p[2] + 1.6] : main.p.map((v, i) => v + main.U[i] * main.w / 2 + main.V[i] * main.h / 2);
 
   const beams = []; if (sunny) for (const w of K.panes.filter((p) => p.n[0] * -dir[0] + p.n[1] * -dir[1] + p.n[2] * -dir[2] > 0.25)) {
@@ -321,7 +342,7 @@ export function createHome({ room = 'living', seed = 1, seedText = seed, time = 
   return {
     scene, sun: lights.key, room, origin: [0, 0], unit: 1, exposure, key: key ?? T.key * (wet ? 0.8 : 1), fill: fill ?? T.fill, face: fill ? null : T.face, outline, weather: null, seed, near: 0.12, far: 420, indoor: true,
     obstacles: K.obstacles.map((o) => ({ ...o, gone: o.group === 'core' ? null : (e) => outside(e)[o.group] })), seats: K.seats, surfaces: K.surfaces, size: S, crewLayers: [3, 4],
-    looseKind: looseSeat(room), doors: doorPlaces(S).map((d) => ({ ...d, live: S.live })),
+    looseKind: looseSeat(room), doors: [...doorPlaces(S).map((d) => ({ ...d, live: S.live })), ...fridgePlaces(room, S).map((d) => ({ ...d, live: S.fridge }))],
     /** Senaryonun istediği, odada olmayan oturak: aynı malzeme ve aynı ışıkla kurulur (bkz. film.js). */
     placeSeat(s, parent) { const Q = new Kit(seed + 31 + extra.length); Q.at([s.x, 0, s.z], s.yaw, () => buildSeat(Q, C, s.kind, s.h, room)); const g = new THREE.Group(); g.name = `the ${s.kind}`; for (const q of Object.values(Q.geometries())) { bake.paint(q); const m = new THREE.Mesh(q, material); m.castShadow = m.receiveShadow = true; m.layers.enable(3); m.layers.enable(4); m.userData.noOutline = true; g.add(m); } parent.add(g); extra.push(g); return g; },
     update(t, camera, view) {
@@ -333,6 +354,7 @@ export function createHome({ room = 'living', seed = 1, seedText = seed, time = 
       for (const [q, w] of flick) q.intensity = w * (1 + 0.16 * Math.sin(t * 9.1) * Math.sin(t * 5.3 + 1) + 0.09 * Math.sin(t * 17.7));
       for (const [g, v] of Object.entries(out)) { if (meshes[g]) meshes[g].visible = !v; if (panes[g]) panes[g].visible = !v; if (washes[g]) washes[g].visible = !v; } for (const [m, d, g] of beams) { m.visible = !out[g]; if (d) d.visible = !out[g]; }
       doors.forEach((d, i) => { d.leaf.visible = d.hall.visible = d.shell.visible = !out[d.side]; d.set(view.doors?.[i] ?? 0); }); // kanadın açısı zaman çizelgesinden gelir (film.js → doorsAt)
+      fridges.forEach((d, i) => { d.show(!out[d.side]); d.set(view.doors?.[(S.doors?.length ?? 0) + i] ?? 0); }); // buzdolapları kapılardan sonra sıralanır
       kd.set(src[0] - f[0], src[1] - 1.1, src[2] - f[2]); if (kd.y < 0.4) kd.y = 0.4; kd.normalize(); const x = clamp(f[0], -S.hx + 0.6, S.hx - 0.6), z = clamp(f[2], S.zb + 0.6, S.zf - 0.6), e = bake.at(x, 1.5, z, kd.x, kd.y, kd.z), q = Math.max(...e, 1e-4);
       lights.key.color.setRGB(e[0] / q, e[1] / q, e[2] / q); lights.key.intensity = q * Math.PI * (T.lamps >= 1 ? 0.55 : 0.85); lights.key.target.position.set(f[0], 0.9, f[2]); lights.key.position.copy(kd).multiplyScalar(11).add(lights.key.target.position); lights.key.target.updateMatrixWorld(); lights.key.updateMatrixWorld();
     },

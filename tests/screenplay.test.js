@@ -42,6 +42,17 @@ export function run() {
     sits: thrown.actors.b.sits.map((x) => x[1]),
     steps: C.sfx.filter((s) => s.type === 'step').length,
     gaze: gaze(),
+    fridge: (() => { // buzdolabı: yanına gidilir, kanat dönerken el kulptadır; içindeki eşya kapak açıkken alınır; dolapsız yerde açık hata
+      const set = { preset: 'home', room: 'kitchen', seed: 'plum' }, cast = { a: { kind: 'person', at: [0, 1] }, rex: { kind: 'dog', at: [2, 1] }, cake: { kind: 'cake', at: 'fridge' } }, base = { lead: 0, tail: 0, voices: false, music: false, set, cast };
+      const F = compileScript({ ...base, script: [{ a: ['open', 'fridge'] }, { a: ['pick', 'cake'] }, { a: ['close', 'fridge'] }] }), bad = (script, over) => { try { compileScript({ ...base, script, ...over }); return null; } catch (e) { return e.message; } };
+      const [m0, m1] = F.doorMoves, H = [0.02, 0.3, 0.6, 0.88].map((d) => poseOf(F, 'a', m0.t0 + d)), d = F.doors[m0.door], w = H.map((p) => { const [x, , z] = p.act.door.p, c = Math.cos(p.rotY), q = Math.sin(p.rotY); return [p.x + x * c + z * q, p.z - x * q + z * c]; }), path = w.map((v) => Math.hypot(v[0] - w[0][0], v[1] - w[0][1]));
+      return {
+        moves: F.doorMoves.map((m) => m.to), kind: d.kind, sfx: F.sfx.filter((e) => ['fridge', 'shut'].includes(e.type)).map((e) => e.type), order: m1.t0 > m0.t1,
+        grip: H.every((p) => p.act.door.k > 0.99 && p.act.door.bar && Math.hypot(p.act.door.p[0], p.act.door.p[2]) < 0.8), swings: path[1] < path[2] && path[2] < path[3] && path[3] > 0.7,
+        pure: JSON.stringify(poseOf(F, 'a', m0.t0 + 0.3)) === JSON.stringify(H[1]), mirror: [0, 1, 2].map((k) => compileScript({ ...base, set: { ...set, seed: [1, 2, 10][k] }, script: [{ a: ['open', 'fridge'] }] }).doors.at(-1).x > 0),
+        errors: [bad([{ a: ['open', 'frige'] }]), bad([{ a: 'open' }]), bad([{ a: ['open', 'door'] }]), bad([{ a: ['open', 'fridge'] }], { set: { preset: 'home', room: 'living' }, cast: { a: cast.a } }), bad([{ a: ['open', 'fridge'] }], { set: 'meadow', cast: { a: cast.a } }), bad([{ rex: ['open', 'fridge'] }]), bad([{ a: ['pick', 'cake'] }]), bad([{ a: 'wave' }], { set: 'meadow' })],
+      };
+    })(),
     door: (() => { // kapı: açılır, kapanır, çıkan görünmez olur, giren dışarıda başlar; kapısız sette açık bir hata
       const home = { preset: 'home', room: 'hallway', seed: 3 }, cast = { a: { kind: 'person', seed: 'a', at: [0, 0.5] }, b: { kind: 'person', seed: 'b' } };
       const D = compileScript({ lead: 0, tail: 0, voices: false, music: false, set: home, cast, script: [{ a: ['door', 'open'] }, { b: ['door', 'enter'] }, { a: ['door', { do: 'exit', which: 'side' }] }, { a: ['say', 'Bye!'] }] });

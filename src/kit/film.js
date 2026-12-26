@@ -31,8 +31,9 @@ import { bindSeats, bindBeds, napsAt, ROOM_SEATS } from './seating.js';
 import { createCutout, checkCutout } from './cutout.js';
 import { createModelActor, MODEL_PRESETS } from './modelactor.js';
 import { createSet, setStyle } from './sets.js';
-import { createWorld, prepareWorld, viewCost, WORLD_NAMES, worldDoors, doorRooms } from './worlds.js';
+import { createWorld, prepareWorld, viewCost, WORLD_NAMES, worldDoors, doorRooms, worldFridges, fridgeRooms } from './worlds.js';
 import { DOOR_OPEN } from './interior.js';
+import { FRIDGE } from './interior-furniture.js';
 import { LOOKS, LOOK_NAMES } from './looks.js';
 import { createBand, autoScore, MUSIC_STYLES } from './sound.js';
 import { collectLines, resolveVoices, lineKey } from './voicelines.js';
@@ -86,7 +87,7 @@ const tagColor = (c) => {
   return out;
 };
 const STEP_KEYS = new Set(['shot', 'via', 'title', 'sub', 'for', 'gap', 'sfx', 'mark', 'note', 'shake', 'narrate', 'card']);
-const STEP_SFX = ['sparkle', 'pop', 'impact', 'whoosh', 'thud', 'boing', 'step', 'clap', 'slide', 'bark', 'meow', 'purr', 'growl', 'moo', 'oink', 'squeak', 'baa', 'chirp', 'munch', 'door', 'shut'];
+const STEP_SFX = ['sparkle', 'pop', 'impact', 'whoosh', 'thud', 'boing', 'step', 'clap', 'slide', 'bark', 'meow', 'purr', 'growl', 'moo', 'oink', 'squeak', 'baa', 'chirp', 'munch', 'door', 'shut', 'fridge'];
 // Hayvan sesleri: n tekrar, each tekrarlar arası süre, pulse tek sesin süresi (sn). hold: tek ve uzun bir ses (`for` ile uzar).
 const CRIES = {
   bark: { n: 2, each: 0.3, pulse: 0.17 }, oink: { n: 2, each: 0.3, pulse: 0.16 }, squeak: { n: 3, each: 0.17, pulse: 0.08 }, chirp: { n: 3, each: 0.16, pulse: 0.09 },
@@ -113,7 +114,7 @@ const CARD_KEYS = ['title', 'sub', 'color', 'ink', 'for'];
 // Eylemin yüze verdiği ruh hali (eylem sürerken). `fall` kendi içinde değişir: bkz. moodAt.
 const ACT_MOOD = { cheer: 'happy', surprise: 'wow', sad: 'sad', hug: 'happy', clap: 'happy', laugh: 'happy', dance: 'happy', purr: 'happy', growl: 'angry' };
 const MOOD_EASE = 0.25; // ruh hali geçişinin süresi (sn)
-const ACTIONS = new Set(['say', 'walk', 'run', 'look', 'mood', 'jump', 'hop', 'wave', 'nod', 'shake', 'bow', 'spin', 'cheer', 'surprise', 'sad', 'dance', 'emote', 'show', 'hide', 'hold', 'carry', 'give', 'take', 'pick', 'put', 'drop', 'throw', 'sit', 'stand', 'point', 'hug', 'sleep', 'pause', 'clap', 'laugh', 'think', 'shrug', 'fall', 'shiver', 'facepalm', 'eat', 'whisper', 'yawn', 'stretch', 'sound', 'bark', 'meow', 'purr', 'growl', 'moo', 'oink', 'squeak', 'baa', 'chirp', 'door']);
+const ACTIONS = new Set(['say', 'walk', 'run', 'look', 'mood', 'jump', 'hop', 'wave', 'nod', 'shake', 'bow', 'spin', 'cheer', 'surprise', 'sad', 'dance', 'emote', 'show', 'hide', 'hold', 'carry', 'give', 'take', 'pick', 'put', 'drop', 'throw', 'sit', 'stand', 'point', 'hug', 'sleep', 'pause', 'clap', 'laugh', 'think', 'shrug', 'fall', 'shiver', 'facepalm', 'eat', 'whisper', 'yawn', 'stretch', 'sound', 'bark', 'meow', 'purr', 'growl', 'moo', 'oink', 'squeak', 'baa', 'chirp', 'door', 'open', 'close']);
 const DUR = { clap: 1.3, laugh: 1.6, think: 1.8, shrug: 1.1, fall: 2.4, shiver: 1.6, facepalm: 1.5, yawn: 2.0, stretch: 2.2, point: 1.3, hug: 1.9, sleep: 2.6, catch: 0.5, jump: 0.85, hop: 0.45, wave: 1.4, nod: 0.9, shake: 1.0, spin: 0.9, cheer: 1.5, emote: 1.3, surprise: 1.0, dance: 2.4, sad: 1.6, bow: 1.2, look: 0, mood: 0, face: 0, hide: 0, show: 0, pause: 0.5, eat: 2.4 };
 // Dört ayaklılar eşyayı nerede taşır: ağızda ya da sırtta (eşya hayvana sığacak kadar küçülür; elle yazılan `scale` kazanır).
 const CARRY_MODE = { ball: 'mouth', gift: 'back', apple: 'mouth', carrot: 'mouth', bone: 'mouth', fish: 'mouth', cake: 'back', cup: 'back', book: 'mouth', phone: 'mouth', letter: 'mouth', key: 'mouth', flower: 'mouth', bouquet: 'mouth', bag: 'mouth', lantern: 'mouth', toy: 'mouth', plate: 'back', tray: 'back', bowl: 'back' };
@@ -134,9 +135,14 @@ const DOOR_WORDS = ['open', 'close', 'enter', 'exit'], DOOR_STATES = ['open', 'c
  * Kapının çevresindeki yerler: in (odada, kapının önü: geçecek olan buradan uzanır), past (odanın içi: açık kapıdan giren buraya kadar yürür, kapıyı tutanın önünde durmaz), hold (kolun yanı: açıp kenarda duran geçişi kapatmaz), sill (eşik: kanadı iten buraya kadar adım atar, çeken buradan tutar), out (kapının ardı; açık kanadın ucundan uzak, kol yanında),
  * side (koridorda, menteşe yanında, açık kanadın ve duvarın arkası: odadan görünmez), knob. d: kapı (bkz. interior.js → doorPlaces). Saf.
  */
-const doorSpots = (d) => { const k = -d.s, at = (u, v) => [d.x + d.t[0] * u + d.n[0] * v, d.z + d.t[1] * u + d.n[1] * v]; return { in: at(k * 0.15, 0.66), past: at(-k * 0.25, 1.6), hold: at(k * 0.9, 0.6), sill: at(k * 0.05, -0.38), out: at(0, -1.7), side: at(-k * 1.2, -1.75), knob: at(k * d.w * 0.4, 0) }; };
+const doorSpots = (d) => { const k = -d.s, at = (u, v) => [d.x + d.t[0] * u + d.n[0] * v, d.z + d.t[1] * u + d.n[1] * v]; if (d.kind === 'fridge') { const F = at(k * 0.24, 1.12); return { in: F, past: F, hold: F, sill: at(k * 0.6, 0.62), knob: at(k * 0.37, 0.06), shelf: at(0, 0.05 - FRIDGE.front) }; } return { in: at(k * 0.15, 0.66), past: at(-k * 0.25, 1.6), hold: at(k * 0.9, 0.6), sill: at(k * 0.05, -0.38), out: at(0, -1.7), side: at(-k * 1.2, -1.75), knob: at(k * d.w * 0.4, 0) }; };
+// Buzdolabı kapılarla aynı düzeneği kullanır (C.doors içinde, kind: 'fridge'; bkz. interior.js → fridgePlaces). Kapağı odaya açılır: açan çeker, kapatan iter.
+// Yerler: in/hold (kapağın süpürdüğü yayın dışı: çeken buraya geri çekilir, içine buradan bakar), sill (kulpun yanı: çeken önce buraya adım atar, iten kapakla buraya gelir), shelf (boş üst raf).
+const FRIDGE_WORDS = ['fridge'], FRIDGE_VIEW = 1.05, FRIDGE_STEP = 1.2, FRIDGE_FREE = 0.7; // FRIDGE_FREE: kapak açıldıktan sonra gövdenin rafa dönmesi (sn; el kolu DOOR_FREE'de bırakır) · FRIDGE_STEP: çekmeden önce kulba adım (sn) · FRIDGE_VIEW: yakın çekimde kameranın kapağın dikmesinden kulp yanına açısı (radyan): el, kulp ve aydınlık iç birlikte görünür
+/** Eli kolda olan oyuncu kapağı iter mi (gövde kanatla birlikte gider) yoksa çeker mi: oda kapısı açılırken, buzdolabı kapanırken itilir. */
+const pushes = (d, to) => (d.kind === 'fridge' ? !to : !!to);
 /** Odaya bakan topuzun k açıklığındaki yeri [x, z]: kanat menteşesinde koridora doğru döner (interior.js → liveDoors ile aynı ölçüler). Saf. */
-const knobAt = (d, k) => { const th = DOOR_OPEN * clamp(k), c = Math.cos(th), s = Math.sin(th), u = -d.s * (-d.w / 2 + 0.9 * d.w * c + 0.1 * s), v = -0.9 * d.w * s + 0.1 * c; return [d.x + d.t[0] * u + d.n[0] * v, d.z + d.t[1] * u + d.n[1] * v]; };
+const knobAt = (d, k) => { const th = DOOR_OPEN * clamp(k), c = Math.cos(th), s = Math.sin(th); if (d.kind === 'fridge') { const u = -d.s * (FRIDGE.hinge[0] + FRIDGE.reach * c - FRIDGE.out * s), v = FRIDGE.hinge[1] + FRIDGE.reach * s + FRIDGE.out * c; return [d.x + d.t[0] * u + d.n[0] * v, d.z + d.t[1] * u + d.n[1] * v]; } const u = -d.s * (-d.w / 2 + 0.9 * d.w * c + 0.1 * s), v = -0.9 * d.w * s + 0.1 * c; return [d.x + d.t[0] * u + d.n[0] * v, d.z + d.t[1] * u + d.n[1] * v]; };
 /** Kapıların t anındaki açıklığı (0 kapalı … 1 açık), kapı sırasıyla. Zamanın kapalı fonksiyonu: world.update'e gider. */
 const doorsAt = (C, t) => (C.doors ?? []).map((_, i) => { let k = C.doorInit?.[i] ?? 0; for (const m of C.doorMoves) if (m.door === i && t >= m.t0) k = lerp(k, m.to, io((t - m.t0) / (m.t1 - m.t0))); return k; });
 /** Sahnenin başında kapıların hâli (0 kapalı, 1 açık): "set": { …, "door": "open" } ya da kapı adıyla { "front": "open", "side": "closed" }. Yoksa hepsi kapalı. */
@@ -153,7 +159,7 @@ function doorStart(spec, doors) {
 function bindDoors(C, doors) {
   if (!C.doorRefs?.length) return;
   C.doors = doors?.length === C.doorsEst.length ? doors : C.doorsEst; const S = C.doors.map(doorSpots);
-  for (const r of C.doorRefs) r.obj[r.key] = [...S[r.door][r.spot]];
+  for (const r of C.doorRefs) if (r.key == null) [r.obj[0], r.obj[1]] = S[r.door][r.spot]; else r.obj[r.key] = [...S[r.door][r.spot]]; // key yoksa yerin kendisi (paylaşılan dizi) yazılır
   for (const n of C.names) for (const m of C.actors[n].moves) if (m.door != null) { const f = m.src ?? m.from; m.dist = Math.hypot(m.goal[0] - f[0], m.goal[1] - f[1]); }
 }
 const TURN_LEAD = 0.2; // yürüyüşten bu kadar önce (sn) gidilecek yöne dönülür
@@ -218,7 +224,16 @@ export function compileScript(spec) {
   const shots = [], titles = [], subtitles = [], sfx = [], marks = {}, steps = [], shakes = [], narration = [], cards = [], early = [];
   const talks = [], looks = []; // otomatik bakış için: replikler ve açık bakış komutları
   const cries = []; // hayvan seslerinin aralıkları: müzik altlarında kısılır
-  const doorList = worldDoors(spec.set), doorOpen = doorStart(spec, doorList), doorInit = [...doorOpen], doorMoves = [], doorRefs = []; // açılan kapılar (yalnız `home`): yaklaşık yerleri, o anki hâlleri, kanat hareketleri
+  const doorList = worldDoors(spec.set), fridges = worldFridges(spec.set), openable = [...doorList, ...fridges], doorOpen = [...doorStart(spec, doorList), ...fridges.map(() => 0)], doorInit = [...doorOpen], doorMoves = [], doorRefs = []; // açılan kapılar (yalnız `home`): yaklaşık yerleri, o anki hâlleri, kanat hareketleri
+  // Buzdolabının rafında başlayan eşya: cast: { cake: { kind: 'cake', at: 'fridge' } }
+  for (const n of names) if (typeof A[n].spec.at === 'string') {
+    const bad = (msg) => { throw new Error(`Screenplay${spec.sceneLabel ?? ''}: ${msg}`); };
+    if (!FRIDGE_WORDS.includes(A[n].spec.at)) bad(`unknown place "${A[n].spec.at}" for ${n} (known: ${FRIDGE_WORDS.join(', ')}); or write "at": [x, z]`);
+    if (!A[n].isProp) bad(`${n} is not a prop and cannot start in the fridge; write "at": [x, z]`);
+    if (!fridges.length) bad(`${n} starts in the fridge, but this set has none; only these rooms of the "home" set have one: ${fridgeRooms().join(', ')}`);
+    if (names.some((m) => m !== n && A[m].inside != null)) bad(`only one prop fits on the free shelf of the fridge, and ${names.find((m) => m !== n && A[m].inside != null)} is already there`);
+    const at = doorSpots(fridges[0]).shelf; A[n].start = at; A[n].pos = at; A[n].inside = doorList.length; doorRefs.push({ obj: at, door: doorList.length, spot: 'shelf' });
+  }
   const start = spec.start ?? 0;
   let t = start + (spec.lead ?? 0.3);
   // Eşya en baştan bir oyuncunun elinde olabilir: cast: { gift: { kind: 'gift', heldBy: 'pip' } }
@@ -277,7 +292,8 @@ export function compileScript(spec) {
     const full = (m, prop) => { const h = A[m].holds.at(-1)?.[1]; return h && h !== prop && A[h]?.attach.at(-1)?.to === m ? h : null; }, hands = (m, prop) => { const h = full(m, prop); if (h) early.push(`step ${si + 1}: ${m} already holds "${h}" when "${prop}" comes; put one down first (["put", "${h}"]), a character holds one prop at a time`); };
     const farOf = (a, at) => (a.spec.kind === 'person' && !sits(a) ? clamp((Math.hypot(at[0] - a.pos[0], at[1] - a.pos[1]) - 0.75) / 2, 0, 0.6) : 0); // uzaktaki eşyaya yürünür: adımlar koşturmasın
     const pickUp = (n, prop, mode) => {
-      const a = A[n], at = A[prop].pos, [tc, len] = handTime(farOf(a, at)), act = { t0: t, t1: t + len, type: 'pick', at, tc: t + tc, prop };
+      if (A[prop].inside != null && !doorOpen[A[prop].inside]) fail(si, `"${prop}" is in the fridge and the fridge is closed; open it first: "${n}": ["open", "fridge"]`);
+      A[prop].inside = null; const a = A[n], at = A[prop].pos, [tc, len] = handTime(farOf(a, at)), act = { t0: t, t1: t + len, type: 'pick', at, tc: t + tc, prop };
       a.acts.push(act); a.faces.push({ t, ...faceEvent(at) }); looks.push({ who: n, t, step: si, to: at });
       A[prop].attach.push({ t: t + tc, to: n, carry: mode === 'carry', act, ...(a.spec.kind === 'person' ? { glide: 0.1 } : { arc: 0.12 }) }); a.holds.push([t + tc, prop, mode]); sfx.push({ t: t + tc, type: 'pop' }); dur = Math.max(dur, len);
     };
@@ -356,30 +372,38 @@ export function compileScript(spec) {
         dur = Math.max(dur, line.end - t + 0.3);
       } else if (type === 'walk' || type === 'run') {
         dur = Math.max(dur, stroll(arg, type === 'run', t).len);
-      } else if (type === 'door') {
-        const o = typeof arg === 'string' ? { do: arg } : arg && typeof arg === 'object' && !Array.isArray(arg) ? arg : {};
+      } else if (type === 'door' || type === 'open' || type === 'close') {
+        const cold = type !== 'door', what = cold ? 'fridge' : 'door'; // open / close: buzdolabı
+        if (cold) {
+          if (arg === 'door') fail(si, `to ${type} a door write ["door", "${type}"]`);
+          if (arg == null) fail(si, `${type} needs what to ${type}: ["${type}", "fridge"] (known: ${FRIDGE_WORDS.join(', ')})`);
+          if (!FRIDGE_WORDS.includes(arg)) fail(si, `unknown thing to ${type} "${typeof arg === 'string' ? arg : JSON.stringify(arg).replace(/"/g, '')}" for ${n} (known: ${FRIDGE_WORDS.join(', ')})`);
+          if (!fridges.length) fail(si, `${n} finds no fridge to ${type}: only these rooms of the "home" set have one: ${fridgeRooms().join(', ')}, e.g. "set": { "preset": "home", "room": "${fridgeRooms()[0]}" }`);
+        }
+        const o = cold ? { do: type } : typeof arg === 'string' ? { do: arg } : arg && typeof arg === 'object' && !Array.isArray(arg) ? arg : {};
         for (const k of Object.keys(o)) if (k !== 'do' && k !== 'which') fail(si, `door: unknown option "${k}" (known: do, which)`);
         if (!DOOR_WORDS.includes(o.do)) fail(si, `door needs what to do: ["door", "open"] (known: ${DOOR_WORDS.join(', ')})`);
-        if (!doorList.length) fail(si, `${n} finds no door to ${o.do}: only the rooms of the "home" set have doors that open, e.g. "set": { "preset": "home", "room": "living" } (rooms with a door: ${doorRooms().join(', ')})`);
-        const di = o.which == null ? 0 : doorList.findIndex((d) => d.name === o.which);
+        if (!cold && !doorList.length) fail(si, `${n} finds no door to ${o.do}: only the rooms of the "home" set have doors that open, e.g. "set": { "preset": "home", "room": "living" } (rooms with a door: ${doorRooms().join(', ')})`);
+        const di = cold ? doorList.length : o.which == null ? 0 : doorList.findIndex((d) => d.name === o.which);
         if (di < 0) fail(si, `door: this room has no "${o.which}" door (it has: ${doorList.map((d) => d.name).join(', ')})`);
-        if (a.isProp) fail(si, `${n} is a prop and cannot ${o.do} a door`);
-        if (sits(a)) fail(si, `${n} is sitting; add "stand" before the door`);
+        if (a.isProp) fail(si, `${n} is a prop and cannot ${o.do} a ${what}`);
+        if (sits(a)) fail(si, `${n} is sitting; add "stand" before the ${what}`);
         const paws = !!a.shape || (a.spec.kind === 'model' && !!a.spec.quad); // dört ayaklı: kola uzanamaz, yalnız açık kapıdan geçer
+        if (paws && cold) fail(si, `${n} is an animal and cannot ${type} the fridge (no hand for the handle); let a person do it`);
         if (paws && (o.do === 'open' || o.do === 'close')) fail(si, `${n} is an animal and cannot ${o.do} a door (no hand for the handle); let a person do it, or start the scene with it open: "set": { …, "door": "open" }`);
         if (paws && !doorOpen[di]) fail(si, `${n} is an animal and the door is closed: an animal only goes through an open door. Let a person ["door", "open"] it first, or start the scene with it open: "set": { …, "door": "open" }`);
-        const P = doorSpots(doorList[di]), was = doorOpen[di], ref = (obj, key, spot) => { obj[key] = [...P[spot]]; doorRefs.push({ obj, key, door: di, spot }); };
+        const push = (to) => pushes(openable[di], to), P = doorSpots(openable[di]), was = doorOpen[di], ref = (obj, key, spot) => { obj[key] = [...P[spot]]; doorRefs.push({ obj, key, door: di, spot }); };
         let at = t;
         // Kanat: açılırken kolun tıkı başta, kapanırken çarpma sonda duyulur.
-        const swing = (to, t0) => { if (doorOpen[di] === to) return; doorMoves.push({ door: di, t0, t1: t0 + DOOR_SWING, to }); doorOpen[di] = to; sfx.push(to ? { t: t0, type: 'door' } : { t: t0 + DOOR_SWING - 0.1, type: 'shut' }); };
+        const swing = (to, t0) => { if (doorOpen[di] === to) return; doorMoves.push({ door: di, t0, t1: t0 + DOOR_SWING, to }); doorOpen[di] = to; sfx.push(to ? { t: t0, type: what } : { t: t0 + DOOR_SWING - 0.1, type: 'shut', ...(cold && { gain: 0.45 }) }); };
         const go = (from, to, then) => { a.pos = [...P[from]]; const m = stroll({ to: [...P[to]], then: [...P[then]] }, false, at); m.door = di; ref(m, 'goal', to); ref(m, 'src', from); m.to = [...m.goal]; m.from = [...m.src]; ref(m.end, 'value', then); at += m.len; return m; };
         const near = (spot) => { if (Math.hypot(a.pos[0] - P[spot][0], a.pos[1] - P[spot][1]) > 0.3) { const m = stroll({ to: [...P[spot]], then: [...P.knob] }, false, at); m.door = di; ref(m, 'goal', spot); m.to = [...m.goal]; ref(m.end, 'value', 'knob'); at += m.len + 0.25; } }; // varınca kola döner, sonra uzanır
         // ts: kanadın dönmeye başladığı an (el o anda koldadır); back: açtıktan sonra eşikten yerine çekilme süresi (stay: eşikte kalır, oradan yürür)
-        const hand = (to, stay) => { const f = { t: at, ...faceEvent(P.knob), body: 1 }; ref(f, 'value', 'knob'); a.faces.push(f); const ts = at + (to ? DOOR_REACH : DOOR_STEP), back = to && !stay ? DOOR_BACK : 0, t1 = ts + DOOR_SWING + DOOR_FREE + back; a.acts.push({ t0: at, t1, type: 'door', arg: { to, door: di, ts, back } }); swing(to, ts); at = t1 + (stay ? 0 : 0.1); if (!to) a.faces.push({ t: at - 0.1, kind: 'angle', value: 0, body: 1 }); }; // kapattıktan sonra odaya döner
+        const hand = (to, stay) => { const f = { t: at, ...faceEvent(P.knob), body: 1 }; ref(f, 'value', 'knob'); a.faces.push(f); const ts = at + (push(to) ? DOOR_REACH : cold ? FRIDGE_STEP : DOOR_STEP), back = push(to) && !stay ? DOOR_BACK : 0, free = cold && to ? FRIDGE_FREE : DOOR_FREE, t1 = ts + DOOR_SWING + free + back; a.acts.push({ t0: at, t1, type: 'door', arg: { to, door: di, ts, back, push: push(to), free } }); swing(to, ts); at = t1 + (stay ? 0 : 0.1); if (!to) a.faces.push({ t: at - 0.1, kind: 'angle', value: 0, body: 1 }); }; // kapattıktan sonra odaya döner
         if (o.do === 'open' || o.do === 'close') {
           const to = o.do === 'open' ? 1 : 0;
           if (a.out != null) fail(si, `${n} is outside the room and cannot ${o.do} the door from there; use ["door", "enter"]`);
-          if (was === to) early.push(`step ${si + 1}: the door is already ${to ? 'open' : 'closed'}; ${n} does nothing`); else { near(Math.hypot(a.pos[0] - P.in[0], a.pos[1] - P.in[1]) > 0.3 ? 'hold' : 'in'); hand(to); }
+          if (was === to) early.push(`step ${si + 1}: the ${what} is already ${to ? 'open' : 'closed'}; ${n} does nothing`); else { if (cold && to && full(n, null)) early.push(`step ${si + 1}: ${n} holds "${full(n, null)}" and opens the fridge without a hand; put it down first (closing with full hands is fine: a push of the shoulder)`); near(Math.hypot(a.pos[0] - P.in[0], a.pos[1] - P.in[1]) > 0.3 ? 'hold' : 'in'); hand(to); }
         } else if (o.do === 'exit') {
           if (a.out != null) fail(si, `${n} is already outside; use ["door", "enter"] to come back`);
           near('in'); if (!was) hand(1, true);
@@ -530,7 +554,7 @@ export function compileScript(spec) {
     a.cuts = [...new Set(ts)].sort((p, q) => p - q);
   }
   planActing(A, names, talks, start, end);
-  const C = { actors: A, names, shots, titles, subtitles, sfx, marks, steps, shakes, narration, cards, cries, talks, start, end, duration, doorsEst: doorList, doors: doorList, doorInit, doorMoves, doorRefs, warnings: early.map((w) => `Screenplay${spec.sceneLabel ?? ''}, ${w}`), label: spec.sceneLabel ?? '' };
+  const C = { actors: A, names, shots, titles, subtitles, sfx, marks, steps, shakes, narration, cards, cries, talks, start, end, duration, doorsEst: openable, doors: openable, doorInit, doorMoves, doorRefs, warnings: early.map((w) => `Screenplay${spec.sceneLabel ?? ''}, ${w}`), label: spec.sceneLabel ?? '' };
   C.obstacles = (typeof spec.set === 'object' && Array.isArray(spec.set?.props) ? spec.set.props : []).filter((p) => SET_PROP_GIRTH[p.type] && Array.isArray(p.at)).map((p) => ({ x: p.at[0], z: p.at[1], r: SET_PROP_GIRTH[p.type] * (p.scale ?? 1), name: `the ${p.type}` }));
   planStage(C);
   // Adım sesleri ayağın yere değdiği anlara oturur (iki ayaklıda her adım, dört ayaklıda her ayak çifti).
@@ -1449,13 +1473,13 @@ function reachTo(C, n, act, p, t) {
 }
 /**
  * Kapıyı açan ya da kapatanın o andaki payları. e: gövdenin durduğu yerden eşiğe kayması (0–1; iterken kanatla birlikte gider, sonra geri çekilir; çekerken önce gider, kanatla döner),
- * g: elin kolda olması (0–1; kanat dönerken 1). act.arg: { to, door, ts, back } (bkz. compileScript → hand). Saf.
+ * g: elin kolda olması (0–1; kanat dönerken 1). act.arg: { to, door, ts, back, push } (bkz. compileScript → hand). Saf.
  */
 function doorStep(act, t) {
-  const { to, ts, back } = act.arg, te = ts + DOOR_SWING, g = smoothstep(to ? act.t0 : ts - 0.4, ts, t) * (1 - smoothstep(te, te + DOOR_FREE, t));
+  const { push, ts, back } = act.arg, te = ts + DOOR_SWING, g = smoothstep(push ? act.t0 : ts - 0.4, ts, t) * (1 - smoothstep(te, te + DOOR_FREE, t));
   const ez = (u) => 0.5 - 0.5 * Math.cos(Math.PI * clamp(u)); // gövde kosinüsle hızlanır ve yavaşlar: ivmesi küçük kalır, kadraj sarsılmaz
-  const e = to ? ez((t - ts - 0.08) / (DOOR_SWING - 0.08)) * (back ? 1 - ez((t - te - 0.12) / (back + DOOR_FREE - 0.2)) : 1) : ez((t - act.t0) / (ts - act.t0 - 0.12)) * (1 - ez((t - ts) / DOOR_SWING));
-  return { e, g };
+  const e = push ? ez((t - ts - 0.08) / (DOOR_SWING - 0.08)) * (back ? 1 - ez((t - te - 0.12) / (back + DOOR_FREE - 0.2)) : 1) : ez((t - act.t0) / (ts - act.t0 - 0.12)) * (1 - ez((t - ts) / DOOR_SWING));
+  return { e, g, b: act.arg.free > DOOR_FREE && t >= te ? 1 - ez((t - te) / act.arg.free) : g }; // b: gövdenin kulpa dönük kalma payı
 }
 /** Kapı eylemindeki oyuncunun eşiğe doğru kayması: [dx, dz, e] ya da null. Kadraj da bunu izler (spot). Saf. */
 function doorShift(C, a, t, L, soft = 0) {
@@ -1468,18 +1492,19 @@ function doorShift(C, a, t, L, soft = 0) {
  */
 function doorHand(C, n, act, p, t, held) {
   const a = C.actors[n], d = C.doors?.[act.arg.door]; if (!d) return;
-  const s = a.spec.scale ?? 1, H = tall(C, n), S = doorSpots(d).sill, { e, g } = doorStep(act, t), dx = S[0] - p.x, dz = S[1] - p.z, need = Math.hypot(dx, dz);
+  const s = a.spec.scale ?? 1, H = tall(C, n), S = doorSpots(d).sill, { e, g, b } = doorStep(act, t), dx = S[0] - p.x, dz = S[1] - p.z, need = Math.hypot(dx, dz);
   if (need > 0.02 && e > 0) {
     p.x += dx * e; p.z += dz * e;
     if (!p.sit) { const Q = a.leg?.quad ? QUAD_GAITS.walk : { duty: 0.6 }, cyc = need > 0.85 * H ? 2 : 1, w = 4 * e * (1 - e) * clamp(0.36 + 0.9 * need, 0, 0.9); if (w > p.walk.amount) Object.assign(p.walk, { phase: Math.PI * 2 * e * cyc, amount: w, soft: 1, run: false, gait: 'walk', quadGait: 'walk', duty: Q.duty, F: (need * Q.duty) / 2 / cyc / s, dir: Math.atan2(dx, dz), bank: 0 }); }
   }
-  const K = knobAt(d, doorsAt(C, t)[act.arg.door]), kx = K[0] - p.x, kz = K[1] - p.z, far = Math.hypot(kx, kz), turn = Math.max(g, e), yaw = Math.atan2(kx, kz);
+  const K = knobAt(d, doorsAt(C, t)[act.arg.door]); if (d.kind === 'fridge') { const x = K[0] - p.x, z = K[1] - p.z, l = Math.hypot(x, z) || 1, m = clamp(l - 0.27 * H, 0, 0.45) * b; p.x += (x / l) * m; p.z += (z / l) * m; } // kısa kollu (çocuk) kulpa sokulur
+  const kx = K[0] - p.x, kz = K[1] - p.z, far = Math.hypot(kx, kz), turn = Math.max(b, e), yaw = Math.atan2(kx, kz);
   p.rotY += wrap(yaw - p.rotY) * turn; // gövde topuzu izler
-  const push = act.arg.to ? 1 : -0.5, c = Math.cos(p.rotY), q = Math.sin(p.rotY), ground = C.ground?.(p.x, p.z) ?? 0;
+  const push = act.arg.push ? 1 : -0.5, c = Math.cos(p.rotY), q = Math.sin(p.rotY), ground = C.ground?.(p.x, p.z) ?? 0;
   p.lean += (0.04 + 0.03 * push + clamp((far - 0.30 * H) / (0.6 * H), 0, 0.3)) * g; p.headPitch += 0.08 * g;
   if (held && !['balloon', 'umbrella', 'sign'].includes(held)) return; // eli dolu: omzuyla iter (balon, şemsiye ve tabela sol eldedir)
   p.swingR = -(1.02 + 0.16 * push) * g; p.armR = 0.12 + 0.05 * g;
-  if (a.spec.kind === 'person') p.act.door = { p: [(kx * c - kz * q) / s, (KNOB_Y - ground - p.y) / s, (kx * q + kz * c) / s], k: g, r: 0.035 / s };
+  if (a.spec.kind === 'person') p.act.door = { p: [(kx * c - kz * q) / s, ((d.kind === 'fridge' ? FRIDGE.y : KNOB_Y) - ground - p.y) / s, (kx * q + kz * c) / s], k: g, r: (d.kind === 'fridge' ? 0.014 : 0.035) / s, bar: d.kind === 'fridge' };
 }
 /** Sokulmanın ölçüleri: d: duruştaki uzaklık, need: kişi başına yürünecek yol, k: o andaki payı (0–1), sum: yürüyenlerin sayısı. Gidiş ve dönüş: sarılmada adım boyunca kalınır; elden ele verişte eller eşya geçerken buluşur. */
 function closing(C, n, act, t) {
@@ -1921,7 +1946,7 @@ function faceOf(C, shot) {
   if (a.isProp) return base;
   if (a.spec.kind === 'cutout') return 0; // düz çizim zaten kameraya döner
   // Kapıyı açan ya da kapatan yüzünü kapıya döner: kamera odada, kapı boşluğunun önünde (menteşe yanına doğru) durur; el, kol ve eşiğe atılan adım boşluktan görünür.
-  { const x = a.acts.find((x) => x.type === 'door' && x.t0 < shot.t1 && x.t1 > shot.t), d = x && C.doors?.[x.arg.door]; if (d) { const c = Math.cos(DOOR_VIEW), q = Math.sin(DOOR_VIEW) * d.s; return Math.atan2(d.n[0] * c + d.t[0] * q, d.n[1] * c + d.t[1] * q); } }
+  { const x = a.acts.find((x) => x.type === 'door' && x.t0 < shot.t1 && x.t1 > shot.t), d = x && C.doors?.[x.arg.door]; if (d) { const v = d.kind === 'fridge' ? -FRIDGE_VIEW : DOOR_VIEW, c = Math.cos(v), q = Math.sin(v) * d.s; return Math.atan2(d.n[0] * c + d.t[0] * q, d.n[1] * c + d.t[1] * q); } }
   const list = [], len = shot.t1 - shot.t, t0 = shot.t + Math.min(0.5, len * 0.4);
   for (let k = 0; k < 12; k++) {
     const t = lerp(t0, shot.t1 - 0.02, k / 11);
@@ -1940,7 +1965,7 @@ const SAMPLES = [0.02, 0.25, 0.5, 0.75, 0.98];
 /** Sahnenin dünyada kapladığı yer (yerel [x, z] noktaları): oyuncuların ve kameraların geçtiği yerler. Dünya kurulmadan önce hesaplanır. Saf. */
 function footprint(C, aspect) {
   const actors = [], cameras = [], heights = Object.fromEntries(C.names.map((n) => [n, (C.actors[n].isProp ? 0.6 : 1.9) * (C.actors[n].spec.scale ?? 1)])), cam = new THREE.PerspectiveCamera(50, aspect);
-  for (const n of C.names) { const a = C.actors[n]; if (!a.vis.some(([, v]) => v > 0)) continue; actors.push(...(a.doorStart ? [] : [a.start]), ...a.moves.filter((m) => m.door == null).map((m) => m.to), ...a.attach.filter((e) => e.at).map((e) => e.at)); } // kapının önü ve ardı odayı büyütmez
+  for (const n of C.names) { const a = C.actors[n]; if (!a.vis.some(([, v]) => v > 0)) continue; actors.push(...(a.doorStart || typeof a.spec.at === 'string' ? [] : [a.start]), ...a.moves.filter((m) => m.door == null).map((m) => m.to), ...a.attach.filter((e) => e.at).map((e) => e.at)); } // kapının ve buzdolabının önü ve ardı odayı büyütmez
   for (const s of C.shots) { const shot = shotOf(C, s); for (const u of SAMPLES) { aimCamera(cam, shot, C, heights, lerp(s.t, s.t1, u), aspect); cameras.push([cam.position.x, cam.position.z]); } }
   // free: eşyanın durduğu ve birinin oturacağı yerler; mobilya oralara gelebilir (eşya masanın üstüne konur, oturan sandalyeye bağlanır).
   const free = C.names.flatMap((n) => { const a = C.actors[n]; return a.isProp ? [a.start, ...a.attach.filter((e) => e.at).map((e) => e.at)] : a.spec.kind !== 'person' ? [] : a.sits.filter(([, v, on]) => v && on !== 'ground').map(([t]) => a.moves.findLast((m) => m.t1 <= t + 0.05)?.to ?? a.start); });
@@ -2129,10 +2154,13 @@ function composeShot(shot, C, { W, heights, aspect, chars, scene, crew, apply })
   };
   const faces = (H, free) => H.reduce((s, row) => s + row.reduce((q, h) => q + Math.max(0, h - free) * 5, 0) / Math.max(1, people.length), 0) / Math.max(1, steps.length);
   // Açılan kapı: kamera kapının duvarının dışına çıkmaz (duvar gizlenmesin); çekimde kapı oynuyorsa ya da biri geçiyorsa duvara yandan değil karşıdan bakar.
-  const walls = (W?.raw.doors ?? []).map((d, i) => ({ ...d, busy: C.doorMoves.some((m) => m.door === i && m.t0 < shot.t1 + 0.3 && m.t1 > shot.t - 0.3) || C.names.some((n) => C.actors[n].moves.some((m) => m.door === i && m.t0 < shot.t1 && m.t1 > shot.t)) })).filter((d) => d.live);
+  const walls = (W?.raw.doors ?? []).filter((d) => !d.kind).map((d, i) => ({ ...d, busy: C.doorMoves.some((m) => m.door === i && m.t0 < shot.t1 + 0.3 && m.t1 > shot.t - 0.3) || C.names.some((n) => C.actors[n].moves.some((m) => m.door === i && m.t0 < shot.t1 && m.t1 > shot.t)) })).filter((d) => d.live);
   // Kapıyı iten ya da çeken eşiktedir: kamera onu duvarın ardında bırakmaz, kapı boşluğundan görür (bakış çizgisi duvarı boşluğun içinde keser).
-  const sill = (e, t) => { let s = 0; for (const n of who) { const a = C.actors[n], L = locate(a, t), D = doorShift(C, a, t, L), d = D && C.doors[D[3].arg.door]; if (!d) continue; const px = L.x + D[0] - d.x, pz = L.z + D[1] - d.z, pv = px * d.n[0] + pz * d.n[1] - 0.12, ev = (e.x - d.x) * d.n[0] + (e.z - d.z) * d.n[1]; if (pv >= 0) continue; if (ev <= 0.25) { s += 9; continue; } const pu = px * d.t[0] + pz * d.t[1], eu = (e.x - d.x) * d.t[0] + (e.z - d.z) * d.t[1], u = pu + (eu - pu) * (-pv / (ev - pv)); s += 9 * clamp(-pv / 0.2) * clamp((Math.abs(u) - d.w / 2 + 0.34) / 0.2); } return s; };
-  const beyond = (e, t) => { let s = C.doorMoves.length ? sill(e, t) : 0; for (const d of walls) { if ((e.x - d.x) * d.n[0] + (e.z - d.z) * d.n[1] < 0.25) s += 8; else if (d.busy) { const L = who.map((n) => spot(C, n, t)), vx = L.reduce((q, p) => q + p.x, 0) / L.length - e.x, vz = L.reduce((q, p) => q + p.z, 0) / L.length - e.z; s += 2.5 * (1 - clamp(-(vx * d.n[0] + vz * d.n[1]) / (Math.hypot(vx, vz) || 1) / 0.6)); } } return s; };
+  const sill = (e, t) => { let s = 0; for (const n of who) { const a = C.actors[n], L = locate(a, t), D = doorShift(C, a, t, L), d = D && C.doors[D[3].arg.door]; if (!d || d.kind) continue; const px = L.x + D[0] - d.x, pz = L.z + D[1] - d.z, pv = px * d.n[0] + pz * d.n[1] - 0.12, ev = (e.x - d.x) * d.n[0] + (e.z - d.z) * d.n[1]; if (pv >= 0) continue; if (ev <= 0.25) { s += 9; continue; } const pu = px * d.t[0] + pz * d.t[1], eu = (e.x - d.x) * d.t[0] + (e.z - d.z) * d.t[1], u = pu + (eu - pu) * (-pv / (ev - pv)); s += 9 * clamp(-pv / 0.2) * clamp((Math.abs(u) - d.w / 2 + 0.34) / 0.2); } return s; };
+  // Buzdolabı açılır, kapanır ya da açık dururken önündeki çekilir: kamera kulp yanında durur (kapak ve önündeki kişi içini kapatmaz, yan duvar kadrajda kalır).
+  const cold = (W ? C.doors : []).filter((d, i) => d.kind === 'fridge' && [shot.t, shot.t1].some((t) => doorsAt(C, t)[i] > 0) && who.some((n) => { const L = locate(C.actors[n], lerp(shot.t, shot.t1, 0.5)); return Math.hypot(L.x - d.x, L.z - d.z) < 2.2; }) || (d.kind === 'fridge' && C.doorMoves.some((m) => m.door === i && m.t0 < shot.t1 && m.t1 > shot.t)));
+  const chill = (e) => cold.reduce((s, d) => { const x = e.x - d.x, z = e.z - d.z, f = Math.atan2(-d.s * (x * d.t[0] + z * d.t[1]), x * d.n[0] + z * d.n[1]); return s + 4 * clamp((0.62 - f) / 0.6) + 4 * clamp((f - 1.15) / 0.3); }, 0); // f: kapağın dikmesinden kulp yanına açı
+  const beyond = (e, t) => { let s = (C.doorMoves.length ? sill(e, t) : 0) + (cold.length ? chill(e) : 0); for (const d of walls) { if ((e.x - d.x) * d.n[0] + (e.z - d.z) * d.n[1] < 0.25) s += 8; else if (d.busy) { const L = who.map((n) => spot(C, n, t)), vx = L.reduce((q, p) => q + p.x, 0) / L.length - e.x, vz = L.reduce((q, p) => q + p.z, 0) / L.length - e.z; s += 2.5 * (1 - clamp(-(vx * d.n[0] + vz * d.n[1]) / (Math.hypot(vx, vz) || 1) / 0.6)); } } return s; };
   const trunks = (c) => { if (!W) return 0; let s = 0; for (const u of SAMPLES) { const t = lerp(shot.t, shot.t1, u); s += beyond(view(c, t), t) + viewCost(W, view(c, t), who.map((n) => { const L0 = locate(C.actors[n], t), D = C.doorMoves.length ? doorShift(C, C.actors[n], t, L0) : null, L = D ? { x: L0.x + D[0], z: L0.z + D[1] } : L0; return { x: L.x, z: L.z, y: W.ground(L.x, L.z), h: heights[n], r: C.radii[n] }; })); } return s / SAMPLES.length; };
   // Kadrajda olmayan oyuncu ya tümüyle görünür ya hiç: kenarda yarım kalan gövde, tek başına bir burun ya da kesik bir baş göze batar.
   const rest = C.names.filter((n) => !C.actors[n].isProp && !shot.on.includes(n)), own = aspect < 1.05 && !one && !over ? people : [], W2 = rest.length || own.length ? [0.04, 0.2, 0.36, 0.52, 0.68, 0.84, 0.98].map((u) => lerp(shot.t, shot.t1, u)) : [];
@@ -2393,9 +2421,9 @@ export function film(spec) {
       for (const C of parts) planStage(C); // önceki kurulumun dekora göre çıkardığı yollar silinir: her kurulum aynı yerden başlar
       const films = []; // videolu kesme figürler: kare, çizimden önce hazırlanır
       const worlds = new Map(), worldKey = (w) => (typeof w === 'function' ? w : JSON.stringify(w)), feet = new Map();
-      for (const C of parts) if (C.world) { const k = worldKey(C.world), z = footprint(C, aspect), e = worlds.get(k) ?? { spec: C.world, actors: [], cameras: [], free: [], doors: false }; e.doors ||= C.doorMoves.length > 0 || C.doorInit.some((k) => k > 0); e.free.push(...z.free); e.actors.push(...z.actors); e.cameras.push(...z.cameras); worlds.set(k, e); }
+      for (const C of parts) if (C.world) { const k = worldKey(C.world), z = footprint(C, aspect), e = worlds.get(k) ?? { spec: C.world, actors: [], cameras: [], free: [], doors: false, fridge: false }; e.doors ||= C.doorMoves.some((m) => !C.doors[m.door].kind) || C.doorInit.some((k) => k > 0); e.fridge ||= C.doorMoves.some((m) => C.doors[m.door].kind === 'fridge'); e.free.push(...z.free); e.actors.push(...z.actors); e.cameras.push(...z.cameras); worlds.set(k, e); }
       for (const e of worlds.values()) {
-        const ctx = { renderer, width, height, aspect, stage: { actors: e.actors, cameras: e.cameras, free: e.free, doors: e.doors } };
+        const ctx = { renderer, width, height, aspect, stage: { actors: e.actors, cameras: e.cameras, free: e.free, doors: e.doors, fridge: e.fridge } };
         e.W = prepareWorld(typeof e.spec === 'function' ? await e.spec(ctx) : createWorld(e.spec, ctx), ctx);
         Object.assign(e.W.zone, { actors: e.actors, cameras: e.cameras });
       }
@@ -2505,7 +2533,7 @@ export function film(spec) {
         // Hareket ölçümü (motionprobe.js): k. çekimin t anındaki kamerası ve pozları, çizmeden. Kamera yereldir (dünyada da).
         const takes = [], eyeCam = new THREE.PerspectiveCamera(50, aspect);
         Object.defineProperty(C, 'probe', { configurable: true, enumerable: false, value: { chars, W, at(k, t) { aimCamera(eyeCam, takes[k], C, heights, t, aspect); eyeCam.updateMatrixWorld(); apply(t, eyeCam.userData.eye); (crew ?? set.scene).updateMatrixWorld(true); return eyeCam; } } });
-        C.keep = (W?.raw.doors ?? []).filter((d) => d.live);
+        C.keep = (W?.raw.doors ?? []).filter((d) => d.live && !d.kind);
         { const B = W?.raw.size; C.box = B?.hx && W.raw.indoor ? { x0: -B.hx + 0.35, x1: B.hx - 0.35, z0: B.zb + 0.35, z1: B.zf - 0.25 } : null; } C.sunAt = W?.sunAt?.() ?? null; recut(C, heights, aspect);
         C.shots.forEach((s, k) => {
           const shot = (takes[k] = shotOf(C, s));

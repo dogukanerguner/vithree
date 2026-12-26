@@ -298,7 +298,8 @@
               "chirp",
               "munch",
               "door",
-              "shut"
+              "shut",
+              "fridge"
             ],
             "description": "A built-in effect."
           },
@@ -772,7 +773,8 @@
             "chirp",
             "munch",
             "door",
-            "shut"
+            "shut",
+            "fridge"
           ],
           "description": "A built-in effect."
         },
@@ -900,7 +902,9 @@
                 "squeak",
                 "baa",
                 "chirp",
-                "door"
+                "door",
+                "open",
+                "close"
               ]
             },
             {
@@ -927,7 +931,9 @@
                       "drop",
                       "throw",
                       "hug",
-                      "door"
+                      "door",
+                      "open",
+                      "close"
                     ]
                   }
                 ]
@@ -1497,6 +1503,46 @@
               "if": {
                 "prefixItems": [
                   {
+                    "const": "open"
+                  }
+                ]
+              },
+              "then": {
+                "prefixItems": [
+                  true,
+                  {
+                    "enum": [
+                      "fridge"
+                    ],
+                    "description": "What to open. \"fridge\": in the kitchen of the home set, a person walks to the fridge, takes the handle and pulls the door open; it is lit inside and stays open until a \"close\". For the door of a room write [\"door\", \"open\"]."
+                  }
+                ]
+              }
+            },
+            {
+              "if": {
+                "prefixItems": [
+                  {
+                    "const": "close"
+                  }
+                ]
+              },
+              "then": {
+                "prefixItems": [
+                  true,
+                  {
+                    "enum": [
+                      "fridge"
+                    ],
+                    "description": "What to close. \"fridge\": pushes the fridge door shut with the hand on the handle. For the door of a room write [\"door\", \"close\"]."
+                  }
+                ]
+              }
+            },
+            {
+              "if": {
+                "prefixItems": [
+                  {
                     "const": "door"
                   }
                 ]
@@ -1981,7 +2027,8 @@
                 "chirp",
                 "munch",
                 "door",
-                "shut"
+                "shut",
+                "fridge"
               ]
             },
             {
@@ -2013,7 +2060,8 @@
                       "chirp",
                       "munch",
                       "door",
-                      "shut"
+                      "shut",
+                      "fridge"
                     ]
                   },
                   {
@@ -2089,13 +2137,23 @@
           "description": "Characters: robot (default), critter, blob, kid, bird, creature (invented from `seed`), person (a stylised-realistic human: see `age`, `hair`, `face`, `top`, `coat`…), dog, cat, animal (see `species`), model (a rigged glTF), cutout (a flat picture or a transparent video). Props: ball, gift, balloon, umbrella, sign, and food that `eat` takes bites of: apple, carrot, bone, fish, cake, cup."
         },
         "at": {
-          "type": "array",
-          "items": {
-            "type": "number"
-          },
-          "minItems": 2,
-          "maxItems": 2,
-          "description": "[x, z] on the ground. The camera looks from +z; x is screen-right."
+          "description": "[x, z] on the ground. The camera looks from +z; x is screen-right. For one prop in the kitchen of the home set also \"fridge\": it waits on the free shelf until somebody opens the fridge and picks it.",
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2,
+              "description": "[x, z] on the ground."
+            },
+            {
+              "enum": [
+                "fridge"
+              ]
+            }
+          ]
         },
         "facing": {
           "type": "number",

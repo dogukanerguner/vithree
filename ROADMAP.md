@@ -7,7 +7,7 @@ vithree is built in three layers. Each one is usable alone, and each higher laye
 
 | Layer | You write | Status |
 | --- | --- | --- |
-| **Screenplay** — `film()` | a cast and a list of steps | working: 12 character kinds (cartoon characters with seeded builds, people and animals with modelled faces, cloth and fur, glTF models, cut-outs), 23 props, a realistic forest, lake, street and 14 rooms with doors that open, 55 actions, multi-location films, JSON screenplays with a schema, auto score, vertical and square re-framing, a lint that measures picture and motion |
+| **Screenplay** — `film()` | a cast and a list of steps | working: 12 character kinds (cartoon characters with seeded builds, people and animals with modelled faces, cloth and fur, glTF models, cut-outs), 23 props, a realistic forest, lake, street and 14 rooms with doors that open and a kitchen fridge, 57 actions, multi-location films, JSON screenplays with a schema, auto score, vertical and square re-framing, a lint that measures picture and motion |
 | **Promo** — `promo()` | a brand, a product and copy | working: 9 templates, 6 product kinds (incl. your own image or model), logos, 4 formats from one file, scenes cut on the beat of real music |
 | **Toolkit** — `vithree`, `vithree/kit` | characters, keyframes, shots, sound | working: toon shading, outlines, tracks, speech + lip sync, subtitles, glTF actors, instruments |
 | **Engine** — runtime + renderer | any three.js scene as a function of the frame | working: parallel deterministic rendering to mp4, audio synthesis and analysis, studio |
@@ -15,7 +15,7 @@ vithree is built in three layers. Each one is usable alone, and each higher laye
 ## Next
 
 **Screenplay**
-- More actions: carry on the head, push and pull, open a drawer or a fridge, ride. (`pick`, `put`, `take`, `eat`, `carry` and `door` exist.)
+- More actions: carry on the head, push and pull, open a drawer or a cupboard, ride. (`pick`, `put`, `take`, `eat`, `carry`, `door` and `open`/`close` for the fridge exist.)
 - A door that leads somewhere: walk from the street into the house in one scene. (Doors open onto a corridor today.)
 - More set pieces (vehicles, a garden, a school yard); per-scene tempo.
 - Camera language: tracking, whip pan, rack focus. (Over-the-shoulder, orbit, push, shake and depth of field exist.)

@@ -281,7 +281,7 @@ or exactly `for` seconds if you set it. Everything inside one step starts at the
 | `card` | a full-screen card that covers the set: `"LATER THAT DAY"` or `{ title, sub, color, ink, for }` (see [Cards](#cards)) |
 | `for` | force the step's length, in seconds |
 | `gap` | extra pause after the step |
-| `sfx` | a sound at the start of the step (a name, `{ type, gain, delay }`, `{ file: 'bell.wav' }` from `films/sfx/`, or a list): `'sparkle'`, `'pop'`, `'impact'`, `'whoosh'`, `'thud'`, `'boing'`, `'step'`, `'clap'`, `'slide'`, `'munch'`, or an animal off-screen (`'bark'`, `'meow'`, `'purr'`, `'growl'`, `'moo'`, `'oink'`, `'squeak'`, `'baa'`, `'chirp'`), or a door off-screen (`'door'`, `'shut'`) |
+| `sfx` | a sound at the start of the step (a name, `{ type, gain, delay }`, `{ file: 'bell.wav' }` from `films/sfx/`, or a list): `'sparkle'`, `'pop'`, `'impact'`, `'whoosh'`, `'thud'`, `'boing'`, `'step'`, `'clap'`, `'slide'`, `'munch'`, or an animal off-screen (`'bark'`, `'meow'`, `'purr'`, `'growl'`, `'moo'`, `'oink'`, `'squeak'`, `'baa'`, `'chirp'`), or a door off-screen (`'door'`, `'shut'`, `'fridge'`) |
 | `shake` | shake the camera at the start of the step: `true` or a strength (`0.5` gentle, `2` violent) — pair it with `sfx: 'impact'` |
 | `mark` | names this moment for [music and effect cues](#music-and-effects-by-moment). It changes nothing on screen; a JavaScript film reads the time in `audio(band, { marks })` (see [Extending a film](#extending-a-film)) |
 | `note` | a comment for people; ignored |
@@ -302,6 +302,7 @@ Any other key in a step is the name of a cast member. A name that is not in the 
 | `cheer`, `surprise`, `sad` | — | compound reactions with their own sound |
 | `clap`, `laugh`, `think`, `shrug`, `shiver`, `facepalm` | — | `clap` makes a sound on each of its three claps |
 | `door` | `'open'`, `'close'`, `'enter'`, `'exit'`, or `{ do, which: 'front' \| 'side' }` | only in the rooms of the `home` set. The character walks to the door, reaches for the handle and the leaf swings; `exit` walks out and is gone, `enter` comes in from behind the wall. See [Doors](#doors) |
+| `open`, `close` | `'fridge'` | only in a `kitchen` of the `home` set. The character walks to the fridge, takes the handle and the door swings with the hand on it; the inside is lit. See [The fridge](#the-fridge) |
 | `yawn`, `stretch` | `{ for }` (optional) | a big yawn with a hand to the mouth; arms up on tiptoe (animals bow down and stretch their backs) |
 | `fall` | `'left'`, `'right'`, `'back'` (optional) | tips over with a thud, lies there, gets up; picks the side with room by default |
 | `dance` | `{ for: seconds }` | on the beat of the music |
@@ -649,6 +650,31 @@ in any other set it is an error that lists the rooms.
   and the threshold is kept in frame (also in `reel`). `medium:<actor>` and `close:<actor>` on somebody who opens or closes a door look over
   their shoulder from inside the room: you see the hand, the knob and the doorway, and the back of the head, not the face.
 - Films that never use `door` are drawn exactly as before: the wall is cut open only when a script asks for it.
+
+### The fridge
+
+The fridge in the `kitchen` of the `home` set opens and closes with `open` and `close`:
+
+```json
+"cast": { "nora": { "kind": "person" }, "cake": { "kind": "cake", "at": "fridge" } },
+"script": [
+  { "shot": "medium:nora", "nora": ["open", "fridge"] },
+  { "shot": "wide", "nora": ["pick", "cake"] },
+  { "nora": ["close", "fridge"] }
+]
+```
+
+- The character walks to the fridge, takes the handle and pulls the door open (0.9 s) with the hand on the handle, then turns to the shelves.
+  To close it they push the door shut. It is closed at the start of a scene and stays the way it was left until somebody changes it.
+- Inside are shelves, a few groceries and a lamp that comes on as the door opens.
+- `"at": "fridge"` on a prop puts it on the shelf at chest height, for `pick`. One prop per film can start there, and the door has to be open
+  before somebody takes it.
+- With full hands a character closes the door by leaning on it. To open it, `put` the prop down first (`info` warns).
+- In a `medium` shot the camera looks past the shoulder at the handle and the lit shelves; a `wide` shows the whole kitchen. The character
+  has their back to the room while they do this, so put a line for the audience after the `close`.
+- People and the two-legged cartoon characters can do it; animals cannot. The open door is not an obstacle: do not send a walk through it.
+- `["open", "door"]` is an error that points to `["door", "open"]`. Drawers and cupboards do not open.
+- The step sound `"sfx": "fridge"` is the same sound, for a fridge nobody sees. Example: `films/midnight-snack.json`.
 
 Example: `films/come-in.json`.
 

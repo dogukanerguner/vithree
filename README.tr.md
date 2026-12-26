@@ -297,7 +297,7 @@ yaprak ve polen (`npm run render first-snow`). → [docs/api.md](docs/api.md#for
 
 `"set": { "preset": "home", "room": "kitchen", "time": "morning" }` bir tohumdan döşeli bir oda kurar; on dört oda vardır (oturma odası,
 mutfak, yatak odası, çatı katı, sınıf, kafe, ofis, banyo, antre, dükkân, kütüphane, atölye, hastane odası, lokanta). `"preset": "street"`
-küçük bir kasaba meydanıdır. İnsanlar gerçek koltuğa oturur, yatakta yorganın altında uyur, kapıyı açıp içeri girer (`["door", "enter"]`, örnek `films/come-in.json`); yağmur camdan süzülür, kar tentelere yatar.
+küçük bir kasaba meydanıdır. İnsanlar gerçek koltuğa oturur, yatakta yorganın altında uyur, kapıyı açıp içeri girer (`["door", "enter"]`, örnek `films/come-in.json`), buzdolabını açar (`["open", "fridge"]`, örnek `films/midnight-snack.json`); yağmur camdan süzülür, kar tentelere yatar.
 → [docs/screenplay.md](docs/screenplay.md#rooms-and-a-street)
 
 ## Koddan insanlar

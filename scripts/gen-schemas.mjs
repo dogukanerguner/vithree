@@ -11,12 +11,12 @@ const color = (description) => ({ type: 'string', description: description ?? 'A
 const seed = (description) => ({ type: ['string', 'number'], ...(description && { description }) });
 
 // ── Vocabularies (checked against the source by scripts/check-schemas.mjs) ──
-const ACTIONS = ['say', 'walk', 'run', 'look', 'mood', 'jump', 'hop', 'wave', 'nod', 'shake', 'bow', 'spin', 'cheer', 'surprise', 'sad', 'dance', 'emote', 'show', 'hide', 'hold', 'carry', 'give', 'take', 'pick', 'put', 'drop', 'throw', 'sit', 'stand', 'point', 'hug', 'sleep', 'pause', 'clap', 'laugh', 'think', 'shrug', 'fall', 'shiver', 'facepalm', 'eat', 'whisper', 'yawn', 'stretch', 'sound', 'bark', 'meow', 'purr', 'growl', 'moo', 'oink', 'squeak', 'baa', 'chirp', 'door'];
+const ACTIONS = ['say', 'walk', 'run', 'look', 'mood', 'jump', 'hop', 'wave', 'nod', 'shake', 'bow', 'spin', 'cheer', 'surprise', 'sad', 'dance', 'emote', 'show', 'hide', 'hold', 'carry', 'give', 'take', 'pick', 'put', 'drop', 'throw', 'sit', 'stand', 'point', 'hug', 'sleep', 'pause', 'clap', 'laugh', 'think', 'shrug', 'fall', 'shiver', 'facepalm', 'eat', 'whisper', 'yawn', 'stretch', 'sound', 'bark', 'meow', 'purr', 'growl', 'moo', 'oink', 'squeak', 'baa', 'chirp', 'door', 'open', 'close'];
 const CRIES = ['bark', 'oink', 'squeak', 'chirp', 'meow', 'moo', 'baa', 'purr', 'growl'];
-const NEEDS_ARG = ['say', 'whisper', 'walk', 'run', 'mood', 'hold', 'carry', 'give', 'take', 'pick', 'put', 'drop', 'throw', 'hug', 'door'];
+const NEEDS_ARG = ['say', 'whisper', 'walk', 'run', 'mood', 'hold', 'carry', 'give', 'take', 'pick', 'put', 'drop', 'throw', 'hug', 'door', 'open', 'close'];
 const GAITS = ['bouncy', 'skip', 'shuffle', 'tired', 'sneak', 'march', 'stomp'];
 const SHOTS = ['wide', 'high', 'two', 'full', 'medium', 'close', 'low', 'over'];
-const SFX = ['sparkle', 'pop', 'impact', 'whoosh', 'thud', 'boing', 'step', 'clap', 'slide', 'bark', 'meow', 'purr', 'growl', 'moo', 'oink', 'squeak', 'baa', 'chirp', 'munch', 'door', 'shut'];
+const SFX = ['sparkle', 'pop', 'impact', 'whoosh', 'thud', 'boing', 'step', 'clap', 'slide', 'bark', 'meow', 'purr', 'growl', 'moo', 'oink', 'squeak', 'baa', 'chirp', 'munch', 'door', 'shut', 'fridge'];
 const VIA = ['fade', 'glitch', 'zoom'];
 const MOODS = ['normal', 'happy', 'sad', 'wow', 'angry', 'scared', 'sleepy', 'shy', 'proud', 'disgusted', 'curious'];
 const SEATS = ['stool', 'chair', 'log', 'rock'], ROOM_SEATS = ['sofa', 'armchair', 'bench', 'bed'];
@@ -188,6 +188,8 @@ const argOf = {
   give: { type: 'object', required: ['prop', 'to'], properties: { prop: str('The prop to hand over.'), to: str('The cast member who receives it.') }, additionalProperties: false },
   throw: { type: 'object', required: ['prop', 'to'], properties: { prop: str('The prop to throw.'), to: str('The cast member who catches it.'), arc: num('Height of the arc (default 1.3).') }, additionalProperties: false },
   fall: { description: 'Which way to fall. Without it the character falls away from the others.', anyOf: [{ enum: ['left', 'right', 'back'] }, { $ref: '#/$defs/hold' }] },
+  open: { enum: ['fridge'], description: 'What to open. "fridge": in the kitchen of the home set, a person walks to the fridge, takes the handle and pulls the door open; it is lit inside and stays open until a "close". For the door of a room write ["door", "open"].' },
+  close: { enum: ['fridge'], description: 'What to close. "fridge": pushes the fridge door shut with the hand on the handle. For the door of a room write ["door", "close"].' },
   door: { description: 'What to do with the door of a "home" room: "open" and "close" walk to the handle, take it and swing the door with the hand on it (a person; an animal cannot); "exit" walks out through it and "enter" comes in from outside (as a first action the character starts the scene behind the door); both leave the door as they found it. Or { "do": …, "which": "front" | "side" } where a room has two doors (hallway).', anyOf: [{ enum: ['open', 'close', 'enter', 'exit'] }, { type: 'object', required: ['do'], properties: { do: { enum: ['open', 'close', 'enter', 'exit'] }, which: { enum: ['front', 'side'], description: 'Which door. "front" is the front door of the hallway; every other door is "side". Default: the first door of the room.' } }, additionalProperties: false }] },
   eat: { type: 'object', properties: { for: num('Length in seconds (default 2.4).'), finish: bool('The held prop disappears at the end (food is eaten up bite by bite). Needs a held prop, or for an animal food within reach on the ground.') }, additionalProperties: false },
   sound: {
@@ -318,7 +320,7 @@ const member = {
   description: 'A cast member: a character or a prop.',
   properties: {
     kind: { enum: KINDS, description: 'Characters: robot (default), critter, blob, kid, bird, creature (invented from `seed`), person (a stylised-realistic human: see `age`, `hair`, `face`, `top`, `coat`…), dog, cat, animal (see `species`), model (a rigged glTF), cutout (a flat picture or a transparent video). Props: ball, gift, balloon, umbrella, sign, and food that `eat` takes bites of: apple, carrot, bone, fish, cake, cup.' },
-    at: { ...point, description: '[x, z] on the ground. The camera looks from +z; x is screen-right.' },
+    at: { description: '[x, z] on the ground. The camera looks from +z; x is screen-right. For one prop in the kitchen of the home set also "fridge": it waits on the free shelf until somebody opens the fridge and picks it.', anyOf: [point, { enum: ['fridge'] }] },
     facing: num('Starting direction in radians (0 faces the camera).'),
     mood: { enum: MOODS },
     hidden: bool('Starts off stage; bring on with the show action.'),
