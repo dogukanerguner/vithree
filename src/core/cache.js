@@ -34,9 +34,13 @@ export function cachedPut(key, arrays) { if (!store) return; const kind = key.sl
 /** Kurulum bitince: yeni bir şey hesaplandıysa (ya da artık kullanılmayan kayıt varsa) bellek diske yazılır. */
 export async function closeBuildCache() {
   if (!store) return;
-  const S = store, U = used, changed = dirty || U.size !== S.size, id = where; store = null; used = null; where = null;
-  if (!changed) return;
-  try { await fetch(`/__vithree/cache?id=${encodeURIComponent(id)}`, { method: 'POST', body: pack(U) }); } catch { /* bellek yazılamadı: bir dahaki sefer yine hesaplanır */ }
+  const S = store, U = used, id = where; store = null; used = null; where = null;
+  // Saklanacaklar: bu kurulumun kullandıkları. Bu kurulumun hiç dokunmadığı türler (tek karede ses, sesi paylaşan sekmede yine ses) olduğu
+  // gibi kalır: bir `still` filmin sesini bellekten düşürmez. Dokunulan türün kullanılmayan kayıtları eskidir (film değişti), atılır.
+  const kindOf = (k) => k.slice(0, k.indexOf(':')), touched = new Set([...U.keys()].map(kindOf)), keep = new Map(U);
+  for (const [k, v] of S) if (!touched.has(kindOf(k))) keep.set(k, v);
+  if (!dirty && keep.size === S.size) return;
+  try { await fetch(`/__vithree/cache?id=${encodeURIComponent(id)}`, { method: 'POST', body: pack(keep) }); } catch { /* bellek yazılamadı: bir dahaki sefer yine hesaplanır */ }
 }
 
 export const buildCacheOpen = () => !!store;

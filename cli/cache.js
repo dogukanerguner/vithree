@@ -2,11 +2,21 @@
 //   <proje>/node_modules/.cache/vithree/<sürüm>/<film>.bin   (node_modules yoksa işletim sisteminin geçici klasörü)
 // Sürüm, çatının kaynak dosyalarının (ad, boy, değişme zamanı) özetidir: kaynak değişince eski bellek kullanılmaz ve silinir.
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const MAX = 512 << 20; // tek filmin belleği için üst sınır (bayt)
+const TOTAL = 1024 << 20; // bütün filmlerin belleği için üst sınır: aşılınca en uzun süredir kullanılmayan filmlerinki silinir
+
+/** Klasör TOTAL'i aşıyorsa en eski kullanılan dosyalar silinir (keep: az önce yazılan, silinmez). */
+function prune(dir, keep) {
+  try {
+    const files = readdirSync(dir).filter((n) => n.endsWith('.bin')).map((n) => { const p = join(dir, n), st = statSync(p); return { p, size: st.size, at: st.mtimeMs }; }).sort((a, b) => a.at - b.at);
+    let sum = files.reduce((s, f) => s + f.size, 0);
+    for (const f of files) { if (sum <= TOTAL) break; if (f.p === keep) continue; rmSync(f.p, { force: true }); sum -= f.size; }
+  } catch { /* temizlik yapılamadı: bellek yine çalışır */ }
+}
 
 function versionOf(root) {
   const h = createHash('sha1');
@@ -34,13 +44,14 @@ export function buildCachePlugin({ root, project, off = false }) {
       const file = join(ready(), `${id}.bin`);
       if (req.method === 'GET') {
         if (!existsSync(file)) { res.statusCode = 204; res.end(); return; }
+        try { const now = new Date(); utimesSync(file, now, now); } catch { /* salt okunur disk */ } // son kullanım: temizlik en eskiden başlar
         res.setHeader('Content-Type', 'application/octet-stream'); res.setHeader('Cache-Control', 'no-store'); res.end(readFileSync(file)); return;
       }
       if (req.method === 'POST') {
         const parts = []; let size = 0;
         req.on('data', (c) => { size += c.length; if (size <= MAX) parts.push(c); });
         req.on('end', () => {
-          try { if (size <= MAX) { const tmp = `${file}.${process.pid}.tmp`; writeFileSync(tmp, Buffer.concat(parts)); renameSync(tmp, file); } res.statusCode = size <= MAX ? 204 : 413; } catch { res.statusCode = 500; }
+          try { if (size <= MAX) { const tmp = `${file}.${process.pid}.tmp`; writeFileSync(tmp, Buffer.concat(parts)); renameSync(tmp, file); prune(dir, file); } res.statusCode = size <= MAX ? 204 : 413; } catch { res.statusCode = 500; }
           res.end();
         });
         return;
