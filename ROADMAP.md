@@ -19,7 +19,6 @@ vithree is built in three layers. Each one is usable alone, and each higher laye
 - A door that leads somewhere: walk from the street into the house in one scene. (Doors open onto a corridor today.)
 - More set pieces (vehicles, a garden, a school yard); per-scene tempo.
 - Camera language: tracking, whip pan, rack focus. (Over-the-shoulder, orbit, push, shake and depth of field exist.)
-- A lint rule for a speaker seen in profile. (The shot solver pulls back for a bystander whose head would be cut.)
 - A `vithree write "<idea>"` command that asks a language model for a screenplay and validates it against the schema.
 
 **Promo**

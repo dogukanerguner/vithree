@@ -118,8 +118,8 @@ export function judge(S, T, subs = []) {
       const bite = (s) => (T.eats ?? []).find((e) => e.who === n && e.what && time(s) >= e.t0 && time(s) <= e.t1), veil = lasting(list, (s) => bite(s) && F(s).by === bite(s).what && F(s).headSeen < LIMITS.sip, (s) => -F(s).headSeen);
       if (veil) add('warning', 'prop-over-face', g, veil.s.frame, `"${bite(veil.s).what}" covers ${pct(1 - F(veil.s).headSeen)} of ${n}'s face while ${n} eats or drinks`, 'look from the side ("az": 35 or -35), or give the prop a smaller "scale"');
       const talking = (s) => T.lines.some((l) => l.who === n && time(s) >= l.start && time(s) <= l.end);
-      const away = lasting(list, (s) => shot(s).type === 'close' && shot(s).on[0] === n && F(s).turned > (talking(s) ? 80 : 95), (s) => F(s).turned);
-      if (away) add('warning', 'facing-away', g, away.s.frame, `${n} is turned ${Math.round(F(away.s).turned)}° away from the camera in the close shot`, `add "${n}": ["look", "camera"], or turn the camera with "az"`);
+      const away = lasting(list, (s) => shot(s).on[0] === n && (shot(s).type === 'close' ? F(s).turned > (talking(s) ? 80 : 95) : shot(s).type === 'medium' && talking(s) && F(s).turned > 80), (s) => F(s).turned); // konuşan, medium'da da profilden öteye dönmemeli
+      if (away) add('warning', 'facing-away', g, away.s.frame, `${n} is turned ${Math.round(F(away.s).turned)}° away from the camera in the ${shot(away.s).type} shot`, `add "${n}": ["look", "camera"], or turn the camera with "az"`);
       const small = lasting(still, (s) => tight(s) && shot(s).on[0] === n && F(s).headIn > 0.6 && F(s).headSize < (shot(s).type === 'close' ? 0.22 : 0.13) * Math.min(1, Math.max(0.6, T.width / T.height)), (s) => -F(s).headSize);
       if (small) add('warning', 'too-small', g, small.s.frame, `${n}'s head is only ${pct(F(small.s).headSize)} of the frame height in the ${label(small.s)}`, 'use "zoom" below 1, or a "close" shot');
     }
