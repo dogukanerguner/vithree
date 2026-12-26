@@ -436,7 +436,7 @@ vithree info   <composition> [--json]       # uzunluk ve, senaryolarda, her adı
 vithree tempo  <audio file>                 # BPM ve ilk vuruş; tanıtımları vuruşa göre kesmek için
 vithree voice  <film> [--provider elevenlabs | say | import --from <dir>] [--script] [--force]
 vithree render <composition> [--out out/x.mp4] [--scale 0.5] [--concurrency 4] [--loudness -14|off]
-                             [--frames 600-900] [--crf 19] [--preset faster] [--debug]
+                             [--frames 600-900] [--crf 19] [--preset faster] [--encoder hardware] [--debug]
                              [--as mp4|webm|mov|gif] [--motion-blur 8] [--shutter 180]
 vithree still  <composition> --frame 120 [--out frame.png]
 vithree still  <composition> --frame 0,60,120 --out "out/frame-%d.png"

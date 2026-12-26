@@ -308,6 +308,11 @@ encoder kept the frame queue waiting.
   `still <film> --debug` prints where the set-up time went and what came from the cache
   (`shots 24 read, 17 built`).
 - At full size the x264 encoder is usually the limit, so a faster machine or `--preset faster` helps more than tabs do.
+- `--encoder hardware` hands the encoding to the graphics card (VideoToolbox on a Mac, NVENC, Quick Sync or AMF elsewhere).
+  The processor is then free for drawing: `the-guest` at 1080p takes 18 s instead of 29, `catch` 7 s instead of 9. The file
+  is about the same size and a little less faithful (SSIM 0.984 against the x264 file), so use it while you work and for
+  quick turnarounds; leave it out for the master. `--crf` still sets the quality. It makes mp4 only and does not work with
+  `--changed` or `--splice`. If ffmpeg has no working hardware encoder, the render says so and uses x264.
   `--preset` and `--crf` change the file; everything else leaves the pixels alone.
 - `--scale 0.5` is the quick draft: a quarter of the pixels and about twice the frame rate.
 - The number of tabs is chosen for you, 1 to 4: the first tab warms up, times two frames and starts drawing; the others join

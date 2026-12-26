@@ -546,10 +546,18 @@ const near = nearest(cmd, Object.keys(HELP));
     if (!(sub >= 1 && sub <= 32)) throw new Error(`render: --motion-blur ${opt['motion-blur']} must be a number of samples from 2 to 32 (8 when left out)`);
     if (!(shutter > 0 && shutter <= 360)) throw new Error(`render: --shutter ${opt.shutter} must be an angle from 1 to 360 (180 when left out)`);
     if (sub > 1 && patchFile) throw new Error('render: --motion-blur does not work with --changed or --splice; render the whole film');
+    // Donanım kodlayıcısı: 1080p'de x264 çizimden yavaştır ve işlemciyi sekmelerle paylaşır; ekran kartının kodlayıcısı ikisini de çözer.
+    // Aynı boyutta kalite biraz düşer, bu yüzden istenince açılır. Çalışmıyorsa (sürücü yok, uzak makine) x264'e dönülür.
+    if (opt.encoder != null && !['hardware', 'x264'].includes(opt.encoder)) throw new Error(`render: --encoder ${opt.encoder} is not known (use hardware or x264)`);
+    if (opt.encoder === 'hardware' && kind !== 'mp4') throw new Error(`render: --encoder hardware makes mp4 files only, not ${kind}`);
+    if (opt.encoder === 'hardware' && (patchFile || opt.changed)) throw new Error('render: --encoder hardware does not work with --changed or --splice; render the whole film');
+    const hw = opt.encoder === 'hardware' ? hardwareEncoder(opt, info) : null;
+    const hwNote = opt.encoder === 'hardware' ? (hw ? `▸ encoding on the graphics card (${hw[1]})` : '▸ no working hardware encoder found in ffmpeg: encoding with x264') : null;
     const mix = Math.max(1, Math.round((sub * shutter) / 360)), blur = sub > 1 ? [`tmix=frames=${mix}`, `select='not(mod(n-${mix - 1}\\,${sub}))'`] : [];
     mkdirSync(dirname(out), { recursive: true });
     if (opt.debug) console.log(` one frame: ${cost.cpu.toFixed(1)} ms of JavaScript and draw calls, ${cost.gpu.toFixed(1)} ms of GPU`);
     console.log(` done\n▸ ${info.id}: ${info.width}×${info.height} @ ${info.fps}fps, ${total}${patch ? ` of ${info.durationInFrames}` : ''} frames · GPU: ${info.gpu}`);
+    if (hwNote) console.log(hwNote);
     if (patch) console.log(`▸ replacing ${patch.ranges.length ? `frames ${patch.ranges.map((r) => r.join('–')).join(', ')} (widened to the nearest keyframes)` : 'the sound'}; the rest is copied`);
 
     // Video klibi kullanan kompozisyonlar (loadClip) yalnızca öndeki sekmede kare çözebilir: tek sekmeyle render edilir.
@@ -578,7 +586,7 @@ const near = nearest(cmd, Object.keys(HELP));
           '-f', 'rawvideo', '-pix_fmt', cost.format, ...(ready ? ['-color_range', 'tv', '-colorspace', 'bt709'] : []), '-s', `${info.width}x${info.height}`, '-framerate', String(info.fps * sub), '-i', feed ? `tcp://127.0.0.1:${feed.address().port}` : 'pipe:0',
           ...(sound ? ['-i', audioPath] : []),
           ...(() => { const vf = [...(ready ? [] : ['vflip', 'scale=out_color_matrix=bt709:out_range=tv', 'format=yuv420p']), ...blur, ...F.vf(info, opt)]; return vf.length ? ['-vf', vf.join(',')] : []; })(), // yuv420p'yi GPU hazırladı (src/core/readback.js)
-          ...(sub > 1 ? ['-fps_mode', 'cfr', '-r', String(info.fps)] : []), ...F.video(opt), ...(prints ? ['-g', String(Math.round(info.fps * 2))] : []), // --changed: sık anahtar kare, sonraki eklemeler kısa kalsın
+          ...(sub > 1 ? ['-fps_mode', 'cfr', '-r', String(info.fps)] : []), ...(hw ?? F.video(opt)), ...(prints ? ['-g', String(Math.round(info.fps * 2))] : []), // --changed: sık anahtar kare, sonraki eklemeler kısa kalsın
           ...(F.gif ? [] : ['-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-color_range', 'tv']),
           ...(sound ? [...audioFilter, ...F.audio, '-shortest'] : []),
           ...F.tail, to,
@@ -672,6 +680,27 @@ const near = nearest(cmd, Object.keys(HELP));
 }
 
 /** Çıktı biçimleri: ffmpeg'e giden video ve ses seçenekleri. vf: kare süzgeçleri (yuv420p'ye çevrildikten sonra). */
+/**
+ * Bu makinede çalışan donanım H.264 kodlayıcısının ffmpeg argümanları ya da null. Listede görünmek yetmez (ekran kartı olmayan makinede
+ * nvenc de listelenir): her aday küçük bir denemeyle sınanır. --crf yaklaşık aynı kaliteye çevrilir.
+ */
+function hardwareEncoder(opt, info) {
+  const crf = Number(opt.crf ?? 19), list = spawnSync('ffmpeg', ['-hide_banner', '-encoders'], { encoding: 'utf8' }).stdout ?? '';
+  const rate = `${Math.max(1, Math.round((info.width * info.height * info.fps * 0.13 * Math.pow(2, (19 - crf) / 6)) / 1e6))}M`;
+  const tries = [
+    ['h264_videotoolbox', '-q:v', String(Math.round(Math.min(100, Math.max(1, 65 - (crf - 19) * 2.5))))], // Apple Silicon: sabit kalite
+    ['h264_videotoolbox', '-b:v', rate],                                                                 // Intel Mac: bit hızı
+    ['h264_nvenc', '-preset', 'p5', '-rc', 'vbr', '-cq', String(crf + 2), '-b:v', '0'],
+    ['h264_qsv', '-global_quality', String(crf + 2)],
+    ['h264_amf', '-rc', 'cqp', '-qp_i', String(crf), '-qp_p', String(crf + 2)],
+  ];
+  for (const t of tries) {
+    if (!new RegExp(`\\b${t[0]}\\b`).test(list)) continue;
+    const args = ['-c:v', ...t, '-pix_fmt', 'yuv420p'], r = spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=c=gray:s=640x360:r=30:d=0.2', ...args, '-f', 'null', '-'], { encoding: 'utf8' });
+    if (r.status === 0) return args;
+  }
+  return null;
+}
 const FORMATS = {
   mp4: { vf: () => [], video: (o) => ['-c:v', 'libx264', '-preset', o.preset ?? 'faster', '-crf', String(o.crf ?? 19)], audio: ['-c:a', 'aac', '-b:a', '256k'], tail: ['-movflags', '+faststart'] },
   webm: { vf: () => [], video: (o) => ['-c:v', 'libvpx-vp9', '-crf', String(o.crf ?? 30), '-b:v', '0', '-row-mt', '1', '-deadline', 'good', '-cpu-used', '2', '-pix_fmt', 'yuv420p'], audio: ['-c:a', 'libopus', '-b:a', '160k'], tail: [] },
