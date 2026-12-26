@@ -35,8 +35,10 @@ export function bindSeats(C, seats = [], statics = []) {
       let best = null, cost = on ? Infinity : REACH;
       for (const s of seats) {
         if ((on && s.kind !== on && !(on === 'sofa' && s.kind === 'armchair')) || taken.some((q) => q.id === s.id && q.t0 < t1 && q.t1 > t0)) continue;
-        const f = feet(s, Q), d = Math.min(Math.hypot(f[0] - at[0], f[1] - at[1]), Math.hypot(s.x - at[0], s.z - at[1])) + (on && s.kind !== on ? 100 : 0);
-        if (d < cost) { cost = d; const k = Math.max(0, s.front - Q.back * 0.52); best = { ...s, x: s.x + Math.sin(s.yaw) * k, z: s.z + Math.cos(s.yaw) * k, feet: f }; } // kısa bacaklı öne kayar: dizleri minderin önünde bükülür
+        // Kısa bacaklı öne kayar: dizleri minderin önünde bükülür. Ayakta durulan yer kaymış oturma noktasına göredir: derin koltukta (ve çocukta)
+        // kaymamış noktadan ölçülünce minderin içinde kalıyor, oyuncu koltuğun içine yürüyüp orada dönüyordu.
+        const k = Math.max(0, s.front - Q.back * 0.52), to = { ...s, x: s.x + Math.sin(s.yaw) * k, z: s.z + Math.cos(s.yaw) * k }, f = feet(to, Q), d = Math.min(Math.hypot(f[0] - at[0], f[1] - at[1]), Math.hypot(s.x - at[0], s.z - at[1])) + (on && s.kind !== on ? 100 : 0);
+        if (d < cost) { cost = d; best = { ...to, feet: f }; }
       }
       last = { i, seat: best }; if (!best) continue;
       taken.push({ id: best.id, t0, t1 }); a.bound.set(ev, best); own.set(best.id, { own: n, feet: best.feet });

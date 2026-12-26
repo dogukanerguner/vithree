@@ -34,7 +34,8 @@ const PAL = {
 
 /** Rengi elle yazılan alanlar (screenplay) türün düzenindeki yerlerine geçer. Çizgi film boyaları gerçek ışıkta solmasın diye biraz koyulur. */
 export function palette(D, spec = {}) {
-  const P = { ...BASE, ...(PAL[D.breed] ?? PAL[D.species]) }, tone = (c) => `#${(() => { const k = new THREE.Color(c); k.setRGB(k.r ** 1.12 * 0.92, k.g ** 1.12 * 0.92, k.b ** 1.12 * 0.92); return k; })().getHexString()}`, dark = (c) => `#${new THREE.Color(c).multiplyScalar(0.62).getHexString()}`;
+  const own = PAL[D.breed] ?? PAL[D.species] ?? {}, P = { ...BASE, ...own }, tone = (c) => `#${(() => { const k = new THREE.Color(c); k.setRGB(k.r ** 1.12 * 0.92, k.g ** 1.12 * 0.92, k.b ** 1.12 * 0.92); return k; })().getHexString()}`, dark = (c) => `#${new THREE.Color(c).multiplyScalar(0.62).getHexString()}`;
+  if (own.nose && !own.lip) P.lip = `#${new THREE.Color(own.nose).multiplyScalar(0.74).getHexString()}`; // pembe burunlunun dudağı da pembedir (sarman, tekir): beyaz ağız çevresinde kapkara bir şerit durmaz
   if (spec.color) { P.main = tone(spec.color); if (!['cow', 'dalmatian', 'calico', 'pig', 'sheep'].includes(D.breed ?? D.species)) P.back = dark(P.main); else P.back = P.main; if (!spec.earColor && !['fox', 'cow', 'sheep', 'dalmatian'].includes(D.breed ?? D.species)) P.ear = P.back; }
   for (const [k, to] of [['bellyColor', ['belly', 'face', 'tip']], ['markColor', ['mark']], ['limbColor', ['sock']], ['pawColor', ['sock']], ['earColor', ['ear']], ['tailColor', ['tail']], ['snoutColor', ['face']], ['headColor', ['head']]]) if (spec[k]) for (const t of to) P[t] = tone(spec[k]);
   const o = {}; for (const k in P) o[k] = lin(P[k]); o.breed = D.breed ?? D.species; o.seed = 0; for (const ch of String(spec.seed ?? 0)) o.seed = (o.seed * 31 + ch.charCodeAt(0)) % 997; return o;

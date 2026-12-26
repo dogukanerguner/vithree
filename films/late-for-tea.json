@@ -129,7 +129,7 @@
         { "grandpa": ["give", { "prop": "cup", "to": "ada" }] },
         { "shot": { "type": "medium", "on": "ada", "az": 55 }, "ada": ["eat", { "for": 1.3 }] },
         { "shot": { "type": "close", "on": "ada", "az": 55 }, "ada": [["mood", "disgusted"], ["say", "Grandpa! It is cold!"]], "gap": 0.3 },
-        { "shot": { "type": "close", "on": "grandpa", "az": -14 }, "grandpa": [["mood", "happy"], ["say", { "text": "She was always late.", "to": "ada", "face": false }]], "ada": ["drop", "cup"] },
+        { "shot": "close:grandpa", "grandpa": [["mood", "happy"], ["say", { "text": "She was always late.", "to": "ada", "face": false }]], "ada": ["drop", "cup"] },
         { "shot": "full:ada,grandpa,biscuit", "grandpa": "laugh", "ada": [["mood", "happy"], "laugh"] },
         { "shot": "close:biscuit", "grandpa": "stand", "for": 0.9 },
         { "shot": "full:ada,grandpa,biscuit", "ada": ["hug", "grandpa"], "for": 2.1 },

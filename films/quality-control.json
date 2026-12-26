@@ -78,10 +78,7 @@
   },
   "cake": {
    "kind": "cake",
-   "at": [
-    -3.0,
-    0.6
-   ],
+   "heldBy": "zeynep",
    "scale": 0.55
   }
  },

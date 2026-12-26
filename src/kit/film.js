@@ -1171,11 +1171,11 @@ function poseBase(C, n, t, bpm, cam, lite) {
   }
   if (flat > 0) { if (rest.bed) { const b = rest.bed; p.x = lerp(p.x, b.x, flat); p.z = lerp(p.z, b.z, flat); if (!b.side) p.narrow = 1; p.y += b.h * flat + (rest.edge ? 0.10 : 0.25) * Math.sin(flat * Math.PI); if (rest.edge) { p.seat = Math.max(0, chair.h - b.h * flat); p.bedded = flat; } } p.lie = flat; sit = Math.max(sit, flat); p.rotY += wrap(rest.yaw - p.rotY) * flat; }
   if (sit > 0) { p.sit = sit; p.y -= (quadMe || (model && !modelSits(a.spec)) ? 0 : a.spec.kind === 'blob' ? 0.16 : 0.3) * sit; p.walk.amount *= 1 - sit; if (p.weight) p.weight *= 1 - sit; }
-  let holding = null, holdT = 0, holdMode = null, held = null;
-  for (const [ht, h, hm] of a.holds) if (t >= ht) { if (holding && !h) held = { n: holding, mode: holdMode }; holding = h; holdT = ht; holdMode = hm; }
+  let holding = null, holdT = 0, holdMode = null, held = null, gripT = 0; // gripT: eşyanın ele ilk geldiği an. Elindekini başka türlü tutmaya geçen (`hold`, `carry`) parmaklarını yeniden açmaz: tutuş bir karede sıçrıyordu
+  for (const [ht, h, hm] of a.holds) if (t >= ht) { if (holding && !h) held = { n: holding, mode: holdMode }; if (h !== holding) gripT = ht; holding = h; holdT = ht; holdMode = hm; }
   const holdKind = holding ? C.actors[holding].spec.kind : null;
   if (!holding && held && a.spec.kind === 'person' && (t - holdT < HOLD_T || a.acts.some((x) => (x.type === 'give' || x.type === 'put' || x.type === 'throw') && holdT >= x.t0 && holdT < x.t1 && t < x.t1))) p.hold = { kind: C.actors[held.n].spec.kind, mode: held.mode, scale: C.actors[held.n].spec.scale ?? 1, k: 1 - io(clamp((t - holdT) / HOLD_T)) }; // eller, kollar inene kadar açılır
-  if (holding && a.spec.kind === 'person') p.hold = { kind: holdKind, mode: holdMode, scale: C.actors[holding].spec.scale ?? 1, k: a.acts.some((x) => (x.type === 'take' || x.type === 'pick') && x.tc === holdT) ? 1 : io(clamp((t - holdT) / HOLD_T)) }; // k: tutuşun yerleşmesi (0–1); insan: elleri eşyaya göre açar
+  if (holding && a.spec.kind === 'person') p.hold = { kind: holdKind, mode: holdMode, scale: C.actors[holding].spec.scale ?? 1, k: a.acts.some((x) => (x.type === 'take' || x.type === 'pick') && x.tc === holdT) ? 1 : io(clamp((t - gripT) / HOLD_T)) }; // k: tutuşun yerleşmesi (0–1); insan: elleri eşyaya göre açar
   if (a.spec.kind === 'person') for (const x of a.acts) if ((x.type === 'take' || x.type === 'pick') && t >= x.t0 && t < x.tc && !holding) { const q = C.actors[x.prop].spec; p.hold = { kind: q.kind, mode: null, soon: true, scale: q.scale ?? 1, k: smoothstep(x.t0 + 0.06, lerp(x.t0, x.tc, 0.92), t) }; } // el, eşyaya onu kavrayacak biçimde uzanır
   if (a.bites.length) { let e = 0; for (const b of a.bites) { if (t < b.t0) break; e = b.from + ((b.to - b.from) * Math.min(b.n, Math.floor((t - b.t0) / b.each) + 1)) / b.n; } p.eaten = e; }
 
@@ -1410,7 +1410,12 @@ function contactOf(C, n, act) {
   if (act.at) return { x: act.at[0], z: act.at[1], y: g(...act.at) + (C.restAt?.(...act.at) ?? 0) + (C.grips?.[act.prop] ?? 0.1), down: true };
   const S = closing(C, n, act, tc), o = act.with, L = bodyAt(C.actors[n], tc), q = bodyAt(C.actors[o], tc), go = S?.need ? S.need * S.k / S.d : 0, dx = q.x - L.x, dz = q.z - L.z, m = S?.mine ?? 0, A = { x: L.x + dx * go * m, z: L.z + dz * go * m }, B = { x: q.x - dx * go * ((S?.sum ?? 0) - m), z: q.z - dz * go * ((S?.sum ?? 0) - m) };
   const a = comfort(C, n, tc), b = comfort(C, o, tc), f = a.r / (a.r + b.r), y = b.mouth ? b.y : a.mouth ? a.y : clamp((a.y + b.y) / 2, Math.max(a.floor, b.floor), Math.max(a.floor, b.floor, Math.min(a.top, b.top)));
-  return { x: lerp(A.x, B.x, f), z: lerp(A.z, B.z, f), y: y + (g(A.x, A.z) + g(B.x, B.z)) / 2 };
+  // Masada oturan, tablanın altına uzanamaz: eller tablanın üstünde buluşur (veren eşyayı o yüksekliğe kaldırır). Buluşma noktası bir masanın üstüne
+  // denk geliyorsa da öyle: eşya masanın içinden geçmez, alan masanın altına eğilmez.
+  const x = lerp(A.x, B.x, f), z = lerp(A.z, B.z, f), grip = (C.grips?.[act.prop] ?? 0.1) + 0.05; let top = C.restAt?.(x, z) ?? 0; if (top < 0.2) top = 0;
+  for (const m of [n, o]) { const e = C.actors[m]; if (e.spec.kind !== 'person' || !e.seatDims) continue; const R = resting(e, tc), d = R.seat && R.sit > 0.5 ? deskOf(C, R.seat, e.seatDims.H) : null; if (d) top = Math.max(top, d.y); }
+  const yy = y + (g(A.x, A.z) + g(B.x, B.z)) / 2;
+  return { x, z, y: top ? Math.max(yy, g(x, z) + top + grip) : yy };
 }
 /** İnsan eşyaya uzanır: noktanın gövde uzayındaki yeri (act.reach.p), payı (k); uzak nokta için eğilir, alçak nokta için çömelir. p'yi yazar. */
 function reachTo(C, n, act, p, t) {

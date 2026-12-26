@@ -128,7 +128,9 @@ export function solve(D, p, bones) {
 
   // ── Baş: yön pozdan (gövde uzayında) gelir; omurganın eğimi başta yarı yarıya söner ──
   const hf = S ? clamp(S.f[0] * 0.6 - S.y[0] * 0.5, -0.12, 0.12) : 0, headP = ((p.headPitch ?? 0) + bd[6] * (D.stoop ? 0.6 : 0.85) + (M?.head[0] ?? 0)) * 0.92 + hf + G.head * w - wl * 0.3 + sl * 0.45 + (D.stoop ? 0.05 : 0);
-  const hq = qmul(qy((p.headYaw ?? 0) + (M?.head[1] ?? 0) + hgS * (0.30 * hugs + 0.45 * up2)), qmul(qx(headP), qz(((p.headTilt ?? 0) + (M?.head[2] ?? 0)) * 0.9 + st * 0.3 - 0.02 * wgt)));
+  // Başın yana yatışı toplanarak gelir (ruh hâli + soru + jest + düşünme): hepsi üst üste binince boyun kırılmış görünür. 0,16 radyana kadar aynen, ötesi yumuşakça 0,23'de doyar.
+  const tiltSum = (p.headTilt ?? 0) + (M?.head[2] ?? 0), tiltAbs = Math.abs(tiltSum), headT = Math.sign(tiltSum) * (tiltAbs <= 0.16 ? tiltAbs : 0.16 + 0.07 * Math.tanh((tiltAbs - 0.16) / 0.07));
+  const hq = qmul(qy((p.headYaw ?? 0) + (M?.head[1] ?? 0) + hgS * (0.30 * hugs + 0.45 * up2)), qmul(qx(headP), qz(headT * 0.9 + st * 0.3 - 0.02 * wgt)));
   const nk = cv([0, D.neckY - 0.01 * H, -0.012 * H]), a0 = [0, D.headY - 0.30 * D.hh, -0.07 * D.hh], na = sub(a0, [0, D.neckY - 0.01 * H, -0.012 * H]), nq = qslerp(cq, hq, 0.5), hp = add(add(nk, qrot(nq, na)), qrot(cq, [0, -0.10 * Math.abs(bd[4]) * H, 0.32 * bd[4] * H]));
   const head = { q: hq, p: add(hp, qrot(hq, sub([0, D.headY, 0], a0))) }, hv = (v) => add(head.p, qrot(hq, [v[0] * D.hh, v[1] * D.hh, v[2] * D.hh])); // baş birimindeki nokta
 
