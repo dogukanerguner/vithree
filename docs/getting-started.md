@@ -435,7 +435,8 @@ const { file, captions } = await render('welcome', {
 - The video is written under another name and renamed when it is complete: a render that is stopped or crashes leaves the previous
   video as it was.
 - A browser tab that dies while it draws (out of memory, a GPU fault) does not end the render: its frames are drawn again in
-  another tab, and the video is the same, frame for frame. After the fourth time the render stops with an error that says so.
+  another tab, and the video is the same, frame for frame. From the second time on the render goes on with one tab fewer (less
+  memory); after the fourth time it stops with an error that says so.
 - A tab that is stuck (an endless loop in a composition) ends the render after `--stall` seconds with the frame it waited for.
 
 ## Rules for `render`

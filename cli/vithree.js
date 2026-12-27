@@ -491,7 +491,7 @@ const near = nearest(cmd, Object.keys(HELP));
     const page = await tabs.newPage();
     page.on('pageerror', (e) => console.error('\n[page error]', e.message));
     // Sekme çökerse (bellek, GPU) bekleyen çağrılar hiç dönmez: tek sekmeli komutlar (still, lint, sheet) iletisiz dururdu. Render'ın çizen sekmeleri kendini toparlar (vithreeWorker).
-    page.on('error', (e) => { page.vithreeGone = true; if (page.vithreeWorker) return; console.error(`\n✖ ${id}: the browser tab stopped (${e.message}). The film may need more memory than this machine has free: try a smaller --scale`); process.exit(1); });
+    page.on('error', (e) => { page.vithreeGone = true; if (page.vithreeWorker && job) return; /* kareler çizilirken: iş öteki sekmelerde sürer; ısınma ya da ses sırasında çöken sekmenin yerini tutan yoktur */ console.error(`\n✖ ${id}: the browser tab stopped (${e.message}). The film may need more memory than this machine has free: try a smaller --scale`); process.exit(1); });
     page.on('console', (m) => ['error', 'warn'].includes(m.type()) && console.error(`\n[browser ${m.type()}]`, m.text()));
     const prof = process.env.VITHREE_PROFILE ? await page.createCDPSession() : null; // kurulumun işlemci profili: VITHREE_PROFILE=dosya.cpuprofile (Chrome DevTools açar)
     if (prof) { await prof.send('Profiler.enable'); await prof.send('Profiler.setSamplingInterval', { interval: 500 }); await prof.send('Profiler.start'); }
@@ -744,6 +744,7 @@ const near = nearest(cmd, Object.keys(HELP));
             console.error(`\n⚠ a browser tab stopped while drawing${back.length ? `; its ${back.length} frame${back.length === 1 ? ' is' : 's are'} drawn again` : ''}`);
             if (open.length) back.forEach((f, i) => give(open[i % open.length], f)); else redo.push(...back);
             if (next >= last1 && !redo.length) { if (busy === 0) res(all); return; } // kalan iş yok ya da çizenlerin elinde: yeni sekme gerekmez
+            if (crashes > 1 && alive().length) { console.error(`  going on with ${alive().length} tab${alive().length === 1 ? '' : 's'}: fewer tabs need less memory`); return; } // ikinci çöküş rastlantı değildir: bellek yetmiyorsa aynı sayıda sekme yine çöker
             openWorker(info.hasAudio && alive().length > 0).then((w) => { workers.push(w); startOn?.(w); }, (e) => { if (!finished && !alive().length) rej(e); });
           },
         };
