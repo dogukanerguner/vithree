@@ -223,6 +223,10 @@ level of the file, with the place and the nearest name that would work:
 
 Only the film you ask for is read, so a mistake in another file does not get in the way; `vithree list` names the files that have one.
 
+`render <film> --format all` makes every format the film lists in `"formats"` (`out/<film>.mp4`, `out/<film>-reel.mp4`, …), and
+`render a b c` makes several films; each one is rendered by itself, the later formats start from the first one's build cache.
+With `--out`, write `%s` where the name goes (`--out "dist/%s.mp4"`).
+
 Other options of `render`: `--out <file>`, `--concurrency <tabs>` (default: 1 to 4, from the measured cost of a frame), `--crf <n>` (default 19), `--preset <x264 preset>` (default `faster`: measured on a 1080p film it is a third quicker than `medium` at the same file size and 0.2 dB less; `--preset slow` for the last bit of quality)
 
 Other kinds of file: `--as webm` (VP9 and Opus, for the web), `--as mov` (ProRes 422 HQ with uncompressed sound, for an editing program; large),

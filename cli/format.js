@@ -11,3 +11,11 @@ export function formatId(id, format, dirs) {
   if (k < 0) throw new Error(`"${id}" has no "${format}" format${all.length ? ` (it has: ${all.join(', ')})` : ''}. Add it to the film: "formats": ${JSON.stringify([...(all.length ? all : ['wide']), format])}, then use "${id}-${format}"`);
   return k ? `${id}-${format}` : id;
 }
+
+/** `render <film> --format all`: filmin bütün biçimlerinin kimlikleri (ad, ad-reel, ad-square…); "formats" yoksa yalnız kendisi. */
+export function allFormats(id, dirs) {
+  const path = dirs.flatMap((d) => ['films', 'templates'].map((s) => resolve(d, s, `${id}.json`))).find((p) => existsSync(p));
+  if (!path) return [id];
+  const spec = JSON.parse(readFileSync(path, 'utf8')), all = Array.isArray(spec.formats) ? spec.formats : [];
+  return [id, ...all.slice(1).map((f) => `${id}-${f}`)];
+}

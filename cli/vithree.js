@@ -9,7 +9,7 @@
 
 import { spawn, spawnSync, execFile } from 'node:child_process';
 import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
-import { formatId } from './format.js';
+import { formatId, allFormats } from './format.js';
 import { basename, dirname, extname, isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
@@ -249,6 +249,22 @@ async function main() {
   const cmd = cmd0;
   if (cmd === 'new') return scaffold(pos[1], opt);
   // --format reel: "formats" ile gelen öteki boy kendi kimliğiyle bir filmdir (<ad>-reel). Eskiden sessizce yok sayılıyordu.
+  // Birden çok film ya da `--format all`: her biri kendi sürecinde, sırayla (ekran kartını paylaşmazlar). İlki kurulum belleğini doldurur,
+  // aynı filmin öteki biçimleri ortak insanları ve odayı oradan alır (cli/cache.js → tohum).
+  if (cmd === 'render' && (pos.length > 2 || opt.format === 'all')) {
+    const ids = opt.format === 'all' ? pos.slice(1).flatMap((id) => allFormats(id, [project, root])) : pos.slice(1);
+    const rest = process.argv.slice(2).filter((a, i, L) => !pos.includes(a) && !(a === '--format' || (L[i - 1] === '--format' && a === 'all') || a === '--format=all'));
+    if (opt.out != null && ids.length > 1 && !String(opt.out).includes('%s')) { console.error(`✖ render: ${ids.length} films cannot share one --out; write %s where the name goes (--out "out/%s.mp4"), or leave --out out`); process.exit(1); }
+    if (ids.length > 1 && (opt.splice != null || opt.frames != null)) { console.error('✖ render: --frames and --splice work on one film at a time'); process.exit(1); }
+    let bad = 0; const t0 = Date.now();
+    for (const [i, id] of ids.entries()) {
+      console.log(`${i ? '\n' : ''}▸ ${i + 1}/${ids.length}: ${id}`);
+      const args = rest.flatMap((a, k, L) => (L[k - 1] === '--out' ? [a.replace('%s', id)] : a.startsWith('--out=') ? [a.replace('%s', id)] : [a]));
+      if (spawnSync(process.execPath, [fileURLToPath(import.meta.url), 'render', id, ...args], { stdio: 'inherit' }).status) bad++;
+    }
+    if (ids.length > 1) console.log(`\n${bad ? '✖' : '✔'} ${ids.length - bad} of ${ids.length} films rendered (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
+    process.exit(bad ? 1 : 0);
+  }
   if ('format' in opt && ['still', 'sheet', 'lint', 'render', 'info'].includes(cmd)) {
     try { for (let i = 1; i < pos.length; i++) pos[i] = formatId(pos[i], opt.format, [project, root]); } catch (e) { console.error(`✖ ${e.message}`); process.exit(1); }
   }
