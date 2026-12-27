@@ -500,7 +500,7 @@ const near = nearest(cmd, Object.keys(HELP));
     page.on('pageerror', (e) => console.error('\n[page error]', e.message));
     // Sekme çökerse (bellek, GPU) bekleyen çağrılar hiç dönmez: tek sekmeli komutlar (still, lint, sheet) iletisiz dururdu. Çöküş yalnız bekleyen bir
     // çağrıyı düşürür (within): Windows'ta iş bitip sekme kapanırken de "Page crashed!" gelir, o zararsızdır ve komutu düşürmemelidir.
-    page.vithreeCrash = new Promise((_, rej) => page.on('error', (e) => { page.vithreeGone = true; rej(new Error(`${id}: the browser tab stopped (${e.message}). The film may need more memory than this machine has free: try a smaller --scale`)); }));
+    page.vithreeCrash = new Promise((_, rej) => page.on('error', (e) => { page.vithreeGone = true; page.close().catch(() => {}); /* çöken sekmenin kare bağlantısı Linux ve Windows'ta kendiliğinden kapanmıyor: sekme kapatılınca kapanır, iş öteki sekmeye geçer */ rej(new Error(`${id}: the browser tab stopped (${e.message}). The film may need more memory than this machine has free: try a smaller --scale`)); }));
     page.vithreeCrash.catch(() => {});
     page.on('console', (m) => ['error', 'warn'].includes(m.type()) && console.error(`\n[browser ${m.type()}]`, m.text()));
     const prof = process.env.VITHREE_PROFILE ? await page.createCDPSession() : null; // kurulumun işlemci profili: VITHREE_PROFILE=dosya.cpuprofile (Chrome DevTools açar)
