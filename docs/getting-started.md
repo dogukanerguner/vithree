@@ -309,6 +309,9 @@ npx vithree still  welcome --set name=Ada --frame 40              # look at one 
 
 - A place inside a text becomes text (`"Hi {{name}}!"`). A value that is nothing but a place keeps its kind: `"for": "{{hold}}"` is a
   number, `"accessories": "{{extras}}"` can be a list. What comes from the command line or a CSV file is turned into the kind of the default.
+- A long value does not break the picture: a title that would shrink until it cannot be read is split into balanced rows (a long
+  name, a long sentence in a vertical video), and its letters still arrive before it fades. `lint <film> --data people.csv` checks
+  every row before you render them all, and `still <film> --data people.csv --frame 40` draws one frame per row.
 - `--data` takes a CSV file (the first row names the columns; commas, semicolons or tabs) or a JSON list of objects. Columns the film
   does not use are ignored, an empty cell keeps the default. The file name comes from the `id`, `slug` or `name` column, or the first
   one; `--out "dist/%s.mp4"` chooses where they go. `--set` next to `--data` gives every row the same value.

@@ -276,7 +276,7 @@ or exactly `for` seconds if you set it. Everything inside one step starts at the
 | `<actor>: action` | an action, as `'name'` or `['name', argument]` |
 | `shot` | cut to a new camera set-up at the start of the step. If the new view is nearly the old one (the same people, under 22° and 22% in size), the camera glides there instead of cutting, because such a cut looks like a mistake |
 | `via` | transition into that shot: `'fade'`, `'zoom'`, `'glitch'`, `'whip'` ([whip pan](#moving-the-camera)) |
-| `title`, `sub` | a title over the picture for the length of the step. `\n` in a `title` starts a new row (two or three rows read well). `wide`, `two` and `full` shots keep every head (with hair and hat) below it; a `close` or `medium` shot does not make room |
+| `title`, `sub` | a title over the picture for the length of the step. `\n` in a `title` starts a new row (two or three rows read well). A title too long for one readable row is split into balanced rows by itself, sooner in a vertical format. `wide`, `two` and `full` shots keep every head (with hair and hat) below it; a `close` or `medium` shot does not make room |
 | `narrate` | a line from the narrator instead of a character (see [Narration](#narration)) |
 | `card` | a full-screen card that covers the set: `"LATER THAT DAY"` or `{ title, sub, color, ink, for }` (see [Cards](#cards)) |
 | `for` | force the step's length, in seconds |
@@ -366,7 +366,7 @@ voice further; `level` is the volume of a recorded narrator and `eleven` its Ele
 
 ### Cards
 
-A `card` is a full-screen title that hides the set: a chapter break. `\n` in its `title` starts a new row.
+A `card` is a full-screen title that hides the set: a chapter break. `\n` in its `title` starts a new row. A long one is split into rows by itself.
 
 ```json
 { "card": { "title": "MEANWHILE", "sub": "on the other side of the hill" } },

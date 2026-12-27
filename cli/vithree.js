@@ -290,20 +290,21 @@ async function main() {
   // Filmdeki {{ad}} yerlerinin değerleri (--set, --vars; --data'nın alt süreçlerinde VITHREE_VARS): her komutta geçerlidir.
   let given = null;
   try { given = readVars(process.argv.slice(2), (f) => resolve(project, f)); setVarsQuery(given); } catch (e) { console.error(`✖ ${e.message}`); process.exit(1); }
-  if (opt.data != null && cmd !== 'render') { console.error(`✖ --data makes one video per row and works with render; to look at one version use ${cmd} <film> --set name=value`); process.exit(1); }
+  if (opt.data != null && !['render', 'lint', 'still'].includes(cmd)) { console.error(`✖ --data works with render (one video per row), lint (check every row before rendering) and still (one frame per row); to look at one version use ${cmd} <film> --set name=value`); process.exit(1); }
   // Birden çok film, `--format all` ya da `--data liste.csv`: her video kendi sürecinde, sırayla (ekran kartını paylaşmazlar). İlki kurulum belleğini
   // doldurur; aynı filmin öteki biçimleri ve öteki satırları ortak insanları ve odayı oradan alır (cli/cache.js).
-  if (cmd === 'render' && (pos.length > 2 || opt.format === 'all' || opt.data != null)) {
+  if ((cmd === 'render' && (pos.length > 2 || opt.format === 'all' || opt.data != null)) || (['lint', 'still'].includes(cmd) && opt.data != null)) {
+    const quiet = cmd === 'lint' && opt.json; // satır başına bir JSON nesnesi: araya başlık ve özet girmez
     let rows = [null], names = [null];
     try {
       if (opt.data != null) { if (opt.data === true) throw new Error('--data needs a file: --data people.csv (or a .json list of objects)'); rows = readData(resolve(project, String(opt.data)), opt.data); names = rowNames(rows); }
-      if (!pos[1]) throw new Error('render: which film? vithree render <film> --data people.csv');
+      if (!pos[1]) throw new Error(`${cmd}: which film? vithree ${cmd} <film> --data people.csv`);
     } catch (e) { console.error(`✖ ${e.message}`); process.exit(1); }
     const ids = opt.format === 'all' ? pos.slice(1).flatMap((id) => allFormats(id, [project, root])) : pos.slice(1);
     const jobs = ids.flatMap((id) => rows.map((row, k) => ({ id, row, name: names[k], label: names[k] ? `${id}-${names[k]}` : id })));
     const rest = withoutOptions(process.argv.slice(2), ['data', 'set', 'vars', ...(opt.format === 'all' ? ['format'] : [])]).filter((a) => !pos.includes(a));
-    if (opt.out != null && jobs.length > 1 && !String(opt.out).includes('%s')) { console.error(`✖ render: ${jobs.length} videos cannot share one --out; write %s where the name goes (--out "out/%s.mp4"), or leave --out out`); process.exit(1); }
-    if (jobs.length > 1 && (opt.splice != null || opt.frames != null)) { console.error('✖ render: --frames and --splice work on one video at a time'); process.exit(1); }
+    if (opt.out != null && jobs.length > 1 && !String(opt.out).includes('%s')) { console.error(`✖ ${cmd}: ${jobs.length} ${cmd === 'still' ? 'rows' : 'videos'} cannot share one --out; write %s where the name goes (--out "out/%s${cmd === 'still' ? '-%d.png' : '.mp4'}"), or leave --out out`); process.exit(1); }
+    if (cmd === 'render' && jobs.length > 1 && (opt.splice != null || opt.frames != null)) { console.error('✖ render: --frames and --splice work on one video at a time'); process.exit(1); }
     const lanes = Math.max(1, Math.min(jobs.length, Math.floor(Number(opt.jobs ?? 1)) || 1));
     if (opt.jobs != null && !(Number(opt.jobs) >= 1)) { console.error(`✖ render: --jobs ${opt.jobs} must be a number from 1 (how many videos are made at the same time)`); process.exit(1); }
     let bad = 0, next = 0; const t0 = Date.now(), failed = [];
@@ -314,7 +315,7 @@ async function main() {
     if (jobs.length > 1) try { const server = await startServer(opt), chrome = await launchChrome(); hall = { server, chrome, env: { VITHREE_SESSION: JSON.stringify({ port: server.httpServer.address().port, ws: chrome.wsEndpoint() }) } }; } catch { hall = null; }
     // live: çıktı olduğu gibi akar (tek sıra). Değilse bitince tek parça yazılır: satırlar birbirine karışmaz (--jobs N).
     const one = (i, live) => new Promise((done) => {
-      const job = jobs[i], child = spawn(process.execPath, [fileURLToPath(import.meta.url), 'render', job.id, ...argsOf(job)], { env: { ...envOf(job), ...hall?.env }, stdio: live ? 'inherit' : ['ignore', 'pipe', 'pipe'] });
+      const job = jobs[i], child = spawn(process.execPath, [fileURLToPath(import.meta.url), cmd, job.id, ...argsOf(job)], { env: { ...envOf(job), ...hall?.env }, stdio: live ? 'inherit' : ['ignore', 'pipe', 'pipe'] });
       let text = ''; child.stdout?.on('data', (d) => { text += d; }); child.stderr?.on('data', (d) => { text += d; });
       child.on('error', () => { bad++; failed.push(job.label); done(); });
       child.on('close', (code) => {
@@ -324,14 +325,16 @@ async function main() {
       });
     });
     try {
-      if (lanes === 1) for (const [i, job] of jobs.entries()) { console.log(`${i ? '\n' : ''}▸ ${i + 1}/${jobs.length}: ${job.label}`); await one(i, true); }
+      if (lanes === 1) for (const [i, job] of jobs.entries()) { if (!quiet) console.log(`${i ? '\n' : ''}▸ ${i + 1}/${jobs.length}: ${job.label}`); await one(i, true); }
       else {
         await one(next++, false); // ilk video tek başına: kurulum belleğini doldurur
         const lane = async () => { while (next < jobs.length) await one(next++, false); };
         await Promise.all(Array.from({ length: lanes }, lane));
       }
     } finally { if (hall) { await closeBrowser(hall.chrome); await hall.server.close().catch(() => {}); } }
-    if (jobs.length > 1) console.log(`\n${bad ? '✖' : '✔'} ${jobs.length - bad} of ${jobs.length} videos rendered (${((Date.now() - t0) / 1000).toFixed(1)} s)${bad ? `; failed: ${failed.slice(0, 8).join(', ')}${failed.length > 8 ? '…' : ''}` : ''}`);
+    const secs = ((Date.now() - t0) / 1000).toFixed(1), some = `${failed.slice(0, 8).join(', ')}${failed.length > 8 ? '…' : ''}`;
+    if (jobs.length > 1 && !quiet) console.log(cmd === 'lint' ? `\n${bad ? '✖' : '✔'} ${bad ? `${bad} of ${jobs.length} have errors: ${some}` : `all ${jobs.length} are clean of errors`} (${secs} s)`
+      : `\n${bad ? '✖' : '✔'} ${jobs.length - bad} of ${jobs.length} ${cmd === 'still' ? 'drawn' : 'videos rendered'} (${secs} s)${bad ? `; failed: ${some}` : ''}`);
     process.exit(bad ? 1 : 0);
   }
   if ('format' in opt && ['still', 'sheet', 'lint', 'render', 'info'].includes(cmd)) {
@@ -505,7 +508,7 @@ const near = nearest(cmd, Object.keys(HELP));
       const { page, info: I } = await openPage({ silent: true }); // ses üretilmez: senaryolarda resim sesten bağımsızdır
       if (opt.debug) setupReport(I);
       for (const frame of frames) {
-        const out = resolve(project, (opt.out ?? `out/${compId}-%d.png`).replace('%d', frame));
+        const out = resolve(project, (opt.out ?? `out/${compId}${process.env.VITHREE_VARIANT ? `-${process.env.VITHREE_VARIANT}` : ''}-%d.png`).replace('%d', frame));
         mkdirSync(dirname(out), { recursive: true });
         const dataUrl = await page.evaluate((f) => window.__vithree.still(f), frame);
         writeFileSync(out, Buffer.from(dataUrl.split(',')[1], 'base64'));

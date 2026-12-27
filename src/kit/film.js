@@ -2094,6 +2094,41 @@ const longest = (R) => R.reduce((m, r) => Math.max(m, r.length), 0);
 const titleSize = (text, aspect) => { const R = titleRows(text); return Math.min([0.3, 0.23, 0.17][R.length - 1] ?? 0.5 / R.length, (aspect * 1.7) / Math.max(4, longest(R))); };
 /** Başlığın satırlarının taban çizgileri (ekran birimi, yukarıdan aşağı): tek satır 0,6'dadır; fazlası çevresine dağılır, üst kenara değmez. */
 const titleBases = (text, size) => { const n = titleRows(text).length, top = Math.min(0.6 + (n - 1) * size * 0.6, 0.88 - size * 0.75); return Array.from({ length: n }, (_, i) => (n === 1 ? 0.6 : top - i * size * 1.06)); };
+/**
+ * Uzun başlık kendiliğinden satırlara bölünür: tek satırda okunmayacak kadar küçülecekse (veriyle gelen uzun bir ad, dik kadrajda uzun bir cümle)
+ * sözcükler iki ya da üç dengeli satıra dağıtılır ve yazı büyür. Elle bölünmüş ("\n") ve zaten okunaklı başlığa dokunulmaz.
+ */
+/** Bölüm kartının başlık boyutu (ekran birimi). */
+const cardSize = (text, aspect) => { const R = titleRows(text); return Math.min(0.26, 1.1 / R.length, (aspect * 1.6) / Math.max(4, longest(R))); };
+const TITLE_SMALL = 0.085;
+function wrapTitle(text, aspect, sizeOf = titleSize) {
+  const s = String(text);
+  if (s.includes('\n') || sizeOf(s, aspect) >= TITLE_SMALL) return s;
+  const W = s.trim().split(/\s+/);
+  if (W.length < 2) return s;
+  const len = (a, b) => W.slice(a, b).join(' ').length;
+  // n satıra bölünüş: en uzun satırı en kısa olan (sözcükler sırasını korur). cut[k][i]: ilk i sözcüğün k satıra en iyi bölünüşünde son satırın başı.
+  const split = (n) => {
+    const best = [[0]], cut = [[0]];
+    for (let i = 1; i <= W.length; i++) { best[0][i] = Infinity; }
+    for (let k = 1; k <= n; k++) {
+      best[k] = [Infinity]; cut[k] = [0];
+      for (let i = 1; i <= W.length; i++) {
+        best[k][i] = Infinity; cut[k][i] = 0;
+        for (let a = k - 1; a < i; a++) { const m = Math.max(best[k - 1][a], len(a, i)); if (m < best[k][i]) { best[k][i] = m; cut[k][i] = a; } }
+      }
+    }
+    const rows = [];
+    for (let k = n, i = W.length; k >= 1; k--) { const a = cut[k][i]; rows.unshift(W.slice(a, i).join(' ')); i = a; }
+    return rows;
+  };
+  let best = s, size = sizeOf(s, aspect);
+  for (let n = 2; n <= Math.min(4, W.length) && size < 0.15; n++) { // yeterince büyüdüyse daha çok satıra bölünmez
+    const t = split(n).join('\n'), z = sizeOf(t, aspect);
+    if (z > size * 1.15) { best = t; size = z; }
+  }
+  return best;
+}
 /** Çok satırlı başlık: textLetters gibi harf harf bir grup; her harfin satırı userData.y0'dadır (taban, ilk satıra göre). */
 function titleLetters(text, size, o) {
   const R = titleRows(text), base = titleBases(text, size);
@@ -2402,6 +2437,7 @@ export function film(spec) {
   const duration = clock;
   // Son adımın başlığı filmin son karesine kadar durur: kapanışta logo adsız kalmaz.
   { const Z = parts.at(-1), T = Z.titles.at(-1); if (T && T.t >= Z.steps.at(-1).t - 1e-6) T.dur = Z.end - T.t + 1; }
+  for (const C of parts) { for (const T of C.titles) T.text = wrapTitle(T.text, width / height); for (const K of C.cards) if (typeof K.title === 'string') K.title = wrapTitle(K.title, width / height, cardSize); } /* uzun başlık satırlara bölünür */
   // Müzik listesi: tarzlar ve dosyalar adımların `mark` adlarına bağlanır (bkz. soundcues.js).
   const allMarks = Object.assign({}, ...parts.map((C) => C.marks));
   const plan = Array.isArray(spec.music) ? musicCues(spec.music, { marks: allMarks, duration, styles: MUSIC_STYLES }) : null;
@@ -2712,8 +2748,10 @@ export function film(spec) {
         const main = overlay.add(titleLetters(T.text, size, { font: TS.font, letterSpacing: TS.spacing, color: TS.color, intensity: TS.intensity, stroke: { color: edgeT, width: clamp(0.013 / size, 0.045, 0.16) }, ...hud }), ({ frame }) => {
           const out = 1 - smoothstep(f1 - fps * 0.4, f1, frame);
           main.visible = ink.visible = frame >= f0 - 1 && frame <= f1;
+          /* Harfler sırayla girer (20'de bir saniye arayla); uzun başlıkta ara kısalır ki son harf de başlık sönmeden yerine otursun. */
+          const gapF = Math.min(fps / 20, (fps * Math.max(0.2, T.dur - 0.85)) / Math.max(1, main.children.length));
           for (const m of main.children) {
-            const s = spring({ frame: frame - f0 - m.userData.i * (fps / 20), fps, stiffness: 170, damping: 12 });
+            const s = spring({ frame: frame - f0 - m.userData.i * gapF, fps, stiffness: 170, damping: 12 });
             m.position.y = (m.userData.y0 ?? 0) + (1 - s) * -0.2;
             m.scale.setScalar(0.6 + 0.4 * s);
             m.material.opacity = clamp(s * 1.5) * out;
@@ -2742,7 +2780,7 @@ export function film(spec) {
         const sheet = new THREE.Mesh(new THREE.PlaneGeometry(aspect * 2.1, 2.1), new THREE.MeshBasicMaterial({ color: bg, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
         sheet.position.z = -6; sheet.renderOrder = 1500;
         overlay.add(sheet, ({ frame }) => { sheet.visible = frame >= f0 - 1 && frame <= f1 + fi; sheet.material.opacity = alpha(frame); });
-        const rows = K.title ? titleRows(K.title) : [], size = K.title ? Math.min(0.26, 1.1 / rows.length, (aspect * 1.6) / Math.max(4, longest(rows))) : 0, deep = (rows.length - 1) * size * 1.08, y0 = (K.sub && K.title ? size * 0.15 : -size * 0.35) - deep / 2; // y0: son satırın tabanı
+        const rows = K.title ? titleRows(K.title) : [], size = K.title ? cardSize(K.title, aspect) : 0, deep = (rows.length - 1) * size * 1.08, y0 = (K.sub && K.title ? size * 0.15 : -size * 0.35) - deep / 2; // y0: son satırın tabanı
         const put = (text, font, sz, y, delay) => {
           const m = overlay.add(textPlane(text, { font, size: sz, color: fg, ...hud }), ({ frame }) => {
             const a = alpha(frame) * (first ? smoothstep(0, fps * 0.5, frame) : smoothstep(f0 + fps * delay, f0 + fps * (delay + 0.35), frame));

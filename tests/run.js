@@ -1391,6 +1391,18 @@ block('temas: el, eşya, yemek ve dikey kadraj', 12, async () => {
   check('denetim: yenmeyen yemek bildirilir', judge([], T).filter((i) => i.code === 'uneaten').length, 1);
 });
 
+// Uzun başlık (veriyle gelen ad, dik kadrajda uzun cümle) okunmayacak kadar küçülmez: dengeli satırlara bölünür. Kısa ve elle bölünmüş başlığa dokunulmaz.
+block('başlık: uzun başlık satırlara bölünür', 1, async () => {
+  const got = await page.evaluate(async () => {
+    const { film } = await import('/src/kit/index.js');
+    const titles = (size, list) => { const c = film({ id: `wrap-${size[0]}`, size, set: 'studio', cast: { mia: { kind: 'critter', at: [0, 0] } }, script: [...list.map((title) => ({ shot: 'wide', title, for: 1 })), { card: { title: 'Meanwhile, somewhere far away from the meadow' }, for: 1 }] }); const C = c.screenplay.scenes[0]; return [...C.titles.map((T) => T.text), C.cards[0].title]; };
+    const LIST = ['THE END', 'Hi Maximilian Alexander von Hohenzollern-Sigmaringen the Third!', 'One\ntwo three four five six seven eight nine', 'Supercalifragilisticexpialidocious', 'A very long welcome for everybody here'];
+    return { wide: titles([1920, 1080], LIST), reel: titles([1080, 1920], LIST) };
+  });
+  check('başlık: yatay kadrajda kısa başlık tek satır, uzun başlık dengeli satırlar; elle bölünen ve tek sözcük aynen', got.wide, ['THE END', 'Hi Maximilian Alexander von\nHohenzollern-Sigmaringen\nthe Third!', 'One\ntwo three four five six seven eight nine', 'Supercalifragilisticexpialidocious', 'A very long welcome\nfor everybody here', 'Meanwhile,\nsomewhere far away\nfrom the meadow']);
+  check('başlık: dik kadrajda daha erken bölünür; kart da', [got.reel[0], got.reel[4].split('\n').length, got.reel[4].replace(/\n/g, ' '), got.reel[5].split('\n').length > 1], ['THE END', 4, 'A very long welcome for everybody here', true]);
+});
+
 // Sınamanın kendi proje klasörü, deponun out/ klasöründe: Windows'ta geçici klasörün yolu kısaltılmış addır (RUNNER~1) ve başka sürücüdedir;
 // Vite öyle bir yoldaki film dosyasını sunamaz. out/ git'e girmez.
 const scratchProject = (name) => { mkdirSync(resolve(root, 'out'), { recursive: true }); return mkdtempSync(resolve(root, 'out', `test-${name}-`)); };
