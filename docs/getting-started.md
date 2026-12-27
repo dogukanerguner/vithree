@@ -314,8 +314,9 @@ npx vithree still  welcome --set name=Ada --frame 40              # look at one 
   one; `--out "dist/%s.mp4"` chooses where they go. `--set` next to `--data` gives every row the same value.
 - A `{{place}}` without a value, and a `--set` name the film does not have, are errors that name the nearest word.
 - `info <film>` lists the values a film takes and their defaults (`--json` for tools: `vars.defaults`).
-- `--jobs 3` makes three videos at the same time. Short videos gain most: a list of eight five-second greetings took 37 s instead of 72 s
-  on a busy laptop. A long film already uses the whole graphics card by itself; leave it at one.
+- A list is rendered in one sitting: the browser and the server are started once and every video joins them, so a short video costs
+  about half of what it costs alone (eight five-second greetings: 16 s on a laptop). `--jobs 3` makes three at the same time
+  (the same eight: 13 s). A long film already uses the whole graphics card by itself; leave that at one.
 - Works in screenplays and ads alike, with every other option: `--format all`, `--captions`, `--encoder hardware`.
 - Voices are synthesized for every version. A recording (`vithree voice`) was spoken for one text: `info` warns when it no longer matches its line.
 

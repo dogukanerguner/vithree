@@ -95,6 +95,42 @@ function tabsFor({ cpu, gpu }, frames, warmup, ENCODE = 8) {
   return frames * (cpu + gpu + 12) < warmup ? 1 : tabs;
 }
 
+/** Render sunucusu: Vite ve kalıcı kurulum belleği (cli/cache.js). */
+async function startServer(opt) {
+  const server = await createServer({
+    root,
+    logLevel: 'silent',
+    server: { port: 0, host: '127.0.0.1', hmr: false, watch: null },
+    plugins: [buildCachePlugin({ root, project, off: opt.cache === 'false' || opt['no-cache'] === true || process.env.VITHREE_CACHE === 'off' })], // kurulumun pahalı sonuçları diskte (cli/cache.js)
+  });
+  await server.listen();
+  return server;
+}
+/** Render'ın Chrome'u. */
+const launchChrome = () => puppeteer.launch({
+  executablePath: findChrome(),
+  headless: true,
+  protocolTimeout: 0, // uzun render'larda evaluate çağrısı dakikalarca sürer
+  args: [
+    '--enable-gpu', '--ignore-gpu-blocklist', '--enable-webgl',
+    // GPU'suz makinelerde (CI, sunucu) yazılımsal GL: VITHREE_GL=software
+    ...(softwareGL() ? SOFTWARE_GL_ARGS
+      : process.platform === 'darwin' ? ['--use-angle=metal'] : ['--use-angle=default']),
+    '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
+    '--autoplay-policy=no-user-gesture-required', '--hide-scrollbars', '--mute-audio',
+  ],
+});
+/**
+ * Toplu render'da (--data, --format all, birkaç film) sunucu ve Chrome bir kez açılır, her videonun süreci onlara bağlanır
+ * (VITHREE_SESSION = { port, ws }): kısa videoda sürenin yarısı bu ikisini açmaya ve modülleri yeniden yüklemeye gidiyordu.
+ * Bağlanan süreç sunucuyu kapatmaz; bir dosyanın hatasını açıklamak gerekirse kendi sunucusunu o an açar.
+ */
+const sharedServer = (session, opt) => ({
+  httpServer: { address: () => ({ port: session.port }) },
+  close: async () => {},
+  transformRequest: async (url) => { const own = await startServer(opt); try { return await own.transformRequest(url); } finally { await own.close(); } },
+});
+
 /**
  * Tarayıcıyı kapatır. Bu noktada çıktı diske yazılmıştır; Chrome'un sekmeleri kibarca yıkması beklenmez
  * (çizilen kare başına ~40 ms tutuyor: 700 karelik bir filmde yarım dakika). Süreç ağacı doğrudan sonlandırılır,
@@ -273,22 +309,28 @@ async function main() {
     let bad = 0, next = 0; const t0 = Date.now(), failed = [];
     const argsOf = (job) => withoutOptions(rest, ['jobs']).flatMap((a, k, L) => (L[k - 1] === '--out' || a.startsWith('--out=') ? [a.replace('%s', job.label)] : [a]));
     const envOf = (job) => (job.row ? { ...process.env, VITHREE_VARS: JSON.stringify({ values: { ...given?.values, ...Object.fromEntries(Object.entries(job.row).filter(([, v]) => v !== '' && v != null)) }, strict: false }), VITHREE_VARIANT: job.name } : process.env);
-    if (lanes === 1) {
-      for (const [i, job] of jobs.entries()) {
-        console.log(`${i ? '\n' : ''}▸ ${i + 1}/${jobs.length}: ${job.label}`);
-        if (spawnSync(process.execPath, [fileURLToPath(import.meta.url), 'render', job.id, ...argsOf(job)], { stdio: 'inherit', env: envOf(job) }).status) { bad++; failed.push(job.label); }
-      }
-    } else {
-      /* --jobs N: N video aynı anda; her birinin çıktısı bitince tek parça yazılır (satırlar birbirine karışmaz). İlk video tek başına koşar: kurulum belleğini doldurur. */
-      const one = (i) => new Promise((done) => {
-        const job = jobs[i], child = spawn(process.execPath, [fileURLToPath(import.meta.url), 'render', job.id, ...argsOf(job)], { env: envOf(job), stdio: ['ignore', 'pipe', 'pipe'] });
-        let text = ''; child.stdout.on('data', (d) => { text += d; }); child.stderr.on('data', (d) => { text += d; });
-        child.on('close', (code) => { if (code) { bad++; failed.push(job.label); } const lines = text.split(/\r?\n/).map((l) => l.split('\r').at(-1)).filter((l) => /^\s*[✔✖⚠]|error/i.test(l)); console.log(`▸ ${i + 1}/${jobs.length}: ${job.label}\n${(code ? text.trim().split(/\r?\n/).slice(-6) : lines).join('\n')}`); done(); });
+    // Sunucu ve Chrome bir kez açılır; videoların süreçleri onlara bağlanır (bkz. sharedServer). Açılamazsa her süreç kendininkini açar.
+    let hall = null;
+    if (jobs.length > 1) try { const server = await startServer(opt), chrome = await launchChrome(); hall = { server, chrome, env: { VITHREE_SESSION: JSON.stringify({ port: server.httpServer.address().port, ws: chrome.wsEndpoint() }) } }; } catch { hall = null; }
+    // live: çıktı olduğu gibi akar (tek sıra). Değilse bitince tek parça yazılır: satırlar birbirine karışmaz (--jobs N).
+    const one = (i, live) => new Promise((done) => {
+      const job = jobs[i], child = spawn(process.execPath, [fileURLToPath(import.meta.url), 'render', job.id, ...argsOf(job)], { env: { ...envOf(job), ...hall?.env }, stdio: live ? 'inherit' : ['ignore', 'pipe', 'pipe'] });
+      let text = ''; child.stdout?.on('data', (d) => { text += d; }); child.stderr?.on('data', (d) => { text += d; });
+      child.on('error', () => { bad++; failed.push(job.label); done(); });
+      child.on('close', (code) => {
+        if (code) { bad++; failed.push(job.label); }
+        if (!live) { const lines = text.split(/\r?\n/).map((l) => l.split('\r').at(-1)).filter((l) => /^\s*[✔✖⚠]|error/i.test(l)); console.log(`▸ ${i + 1}/${jobs.length}: ${job.label}\n${(code ? text.trim().split(/\r?\n/).slice(-6) : lines).join('\n')}`); }
+        done();
       });
-      await one(next++);
-      const lane = async () => { while (next < jobs.length) await one(next++); };
-      await Promise.all(Array.from({ length: lanes }, lane));
-    }
+    });
+    try {
+      if (lanes === 1) for (const [i, job] of jobs.entries()) { console.log(`${i ? '\n' : ''}▸ ${i + 1}/${jobs.length}: ${job.label}`); await one(i, true); }
+      else {
+        await one(next++, false); // ilk video tek başına: kurulum belleğini doldurur
+        const lane = async () => { while (next < jobs.length) await one(next++, false); };
+        await Promise.all(Array.from({ length: lanes }, lane));
+      }
+    } finally { if (hall) { await closeBrowser(hall.chrome); await hall.server.close().catch(() => {}); } }
     if (jobs.length > 1) console.log(`\n${bad ? '✖' : '✔'} ${jobs.length - bad} of ${jobs.length} videos rendered (${((Date.now() - t0) / 1000).toFixed(1)} s)${bad ? `; failed: ${failed.slice(0, 8).join(', ')}${failed.length > 8 ? '…' : ''}` : ''}`);
     process.exit(bad ? 1 : 0);
   }
@@ -407,13 +449,8 @@ const near = nearest(cmd, Object.keys(HELP));
   const tStart = Date.now();
   const tcpFeed = cmd === 'render' ? ffmpegHasTcp() : null; // sekmeler ısınırken sorulur
 
-  const server = await createServer({
-    root,
-    logLevel: 'silent',
-    server: { port: 0, host: '127.0.0.1', hmr: false, watch: null },
-    plugins: [buildCachePlugin({ root, project, off: opt.cache === 'false' || opt['no-cache'] === true || process.env.VITHREE_CACHE === 'off' })], // kurulumun pahalı sonuçları diskte (cli/cache.js)
-  });
-  await server.listen();
+  const session = process.env.VITHREE_SESSION ? JSON.parse(process.env.VITHREE_SESSION) : null; // toplu render: sunucu ve Chrome ana süreçte açık
+  const server = session ? sharedServer(session, opt) : await startServer(opt);
   const { port } = server.httpServer.address();
 
   // Kareler WebSocket ile gelir: önce metin başlık ("frame 120" / "audio"), ardından ikili gövde. Kare numaralarını CLI dağıtır: hazır
@@ -441,22 +478,13 @@ const near = nearest(cmd, Object.keys(HELP));
   const sinkUrl = `ws://127.0.0.1:${receiver.address().port}`;
   const urlOf = (id, size, shared) => `http://127.0.0.1:${port}/render.html?comp=${id}&scale=${size}&sink=${encodeURIComponent(sinkUrl)}${shared ? '&audio=shared' : ''}${varsQuery()}`;
 
-  const browser = await puppeteer.launch({
-    executablePath: findChrome(),
-    headless: true,
-    protocolTimeout: 0, // uzun render'larda evaluate çağrısı dakikalarca sürer
-    args: [
-      '--enable-gpu', '--ignore-gpu-blocklist', '--enable-webgl',
-      // GPU'suz makinelerde (CI, sunucu) yazılımsal GL: VITHREE_GL=software
-      ...(softwareGL() ? SOFTWARE_GL_ARGS
-        : process.platform === 'darwin' ? ['--use-angle=metal'] : ['--use-angle=default']),
-      '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
-      '--autoplay-policy=no-user-gesture-required', '--hide-scrollbars', '--mute-audio',
-    ],
-  });
+  let browser = null, tabs = null;
+  if (session) try { browser = await puppeteer.connect({ browserWSEndpoint: session.ws, protocolTimeout: 0 }); tabs = await browser.createBrowserContext(); } catch { browser = null; tabs = null; } // ortak Chrome gitmişse kendi Chrome'u
+  const ownChrome = !browser;
+  if (ownChrome) { browser = await launchChrome(); tabs = browser; } // tabs: sekmelerin açıldığı yer. Ortak Chrome'da her video kendi bağlamındadır (sesi paylaşan kanal ötekilere karışmaz)
 
   const openPage = async ({ id = compId, size = scale, shared = false, width = null, brief = false, silent = false } = {}) => { // shared: sesi, onu üretmiş olan açık sekmeden al
-    const page = await browser.newPage();
+    const page = await tabs.newPage();
     page.on('pageerror', (e) => console.error('\n[page error]', e.message));
     page.on('console', (m) => ['error', 'warn'].includes(m.type()) && console.error(`\n[browser ${m.type()}]`, m.text()));
     const prof = process.env.VITHREE_PROFILE ? await page.createCDPSession() : null; // kurulumun işlemci profili: VITHREE_PROFILE=dosya.cpuprofile (Chrome DevTools açar)
@@ -537,7 +565,7 @@ const near = nearest(cmd, Object.keys(HELP));
     }
 
     { // yanlış ad, pahalı hazırlıktan (ve "warming up" yazısından) önce söylenir
-      const blank = await browser.newPage(); await blank.goto(`http://127.0.0.1:${port}/render.html${varsQuery().replace('&', '?')}`, { waitUntil: 'load' });
+      const blank = await tabs.newPage(); await blank.goto(`http://127.0.0.1:${port}/render.html${varsQuery().replace('&', '?')}`, { waitUntil: 'load' });
       await requireComposition(blank, compId, { server, root, project }); await blank.close();
     }
     const t0 = Date.now();
@@ -742,7 +770,7 @@ const near = nearest(cmd, Object.keys(HELP));
     console.log(`\n✔ ${out}  (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
     console.log(`  per frame avg: draw ${per(sum.draw)} ms · GPU wait+readback ${per(sum.read)} ms · waiting for the encoder ${per(sum.wait)} ms · ${stats.length} tab${stats.length > 1 ? 's' : ''}`);
   } finally {
-    await closeBrowser(browser);
+    if (ownChrome) await closeBrowser(browser); else { await tabs.close().catch(() => {}); await browser.disconnect().catch(() => {}); }
     await server.close().catch(() => {});
     for (const c of receiver.clients) c.terminate();
     receiver.close();
