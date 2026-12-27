@@ -488,22 +488,26 @@ const near = nearest(cmd, Object.keys(HELP));
   if (ownChrome) { browser = await launchChrome(); tabs = browser; } // tabs: sekmelerin açıldığı yer. Ortak Chrome'da her video kendi bağlamındadır (sesi paylaşan kanal ötekilere karışmaz)
 
   /** Sayfadan dönmeyen çağrı (kompozisyonda sonsuz döngü, yanıt vermeyen GPU) komutu sonsuza kadar bekletmez: `--stall` saniye (180; 0: sınırsız). */
-  const within = (promise, what) => {
-    const s = Math.max(0, parseFloat(opt.stall ?? process.env.VITHREE_STALL ?? 180)); if (!s) return promise;
-    let timer; const late = new Promise((_, rej) => { timer = setTimeout(() => rej(new Error(`${what} did not come back in ${s} s: the tab is stuck (an endless loop in the composition, or a GPU that stopped answering). --stall <seconds> waits longer; --stall 0 waits for ever`)), s * 1000); });
-    return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+  const within = (promise, what, page = null) => {
+    const s = Math.max(0, parseFloat(opt.stall ?? process.env.VITHREE_STALL ?? 180)), racers = [promise]; let timer = null;
+    if (s) racers.push(new Promise((_, rej) => { timer = setTimeout(() => rej(new Error(`${what} did not come back in ${s} s: the tab is stuck (an endless loop in the composition, or a GPU that stopped answering). --stall <seconds> waits longer; --stall 0 waits for ever`)), s * 1000); }));
+    if (page?.vithreeCrash) racers.push(page.vithreeCrash); // çöken sekmenin çağrısı hiç dönmez
+    return Promise.race(racers).finally(() => clearTimeout(timer));
   };
 
   const openPage = async ({ id = compId, size = scale, shared = false, width = null, brief = false, silent = false } = {}) => { // shared: sesi, onu üretmiş olan açık sekmeden al
     const page = await tabs.newPage();
     page.on('pageerror', (e) => console.error('\n[page error]', e.message));
-    // Sekme çökerse (bellek, GPU) bekleyen çağrılar hiç dönmez: tek sekmeli komutlar (still, lint, sheet) iletisiz dururdu. Render'ın çizen sekmeleri kendini toparlar (vithreeWorker).
-    page.on('error', (e) => { page.vithreeGone = true; if (page.vithreeWorker && job) return; /* kareler çizilirken: iş öteki sekmelerde sürer; ısınma ya da ses sırasında çöken sekmenin yerini tutan yoktur */ console.error(`\n✖ ${id}: the browser tab stopped (${e.message}). The film may need more memory than this machine has free: try a smaller --scale`); process.exit(1); });
+    // Sekme çökerse (bellek, GPU) bekleyen çağrılar hiç dönmez: tek sekmeli komutlar (still, lint, sheet) iletisiz dururdu. Çöküş yalnız bekleyen bir
+    // çağrıyı düşürür (within): Windows'ta iş bitip sekme kapanırken de "Page crashed!" gelir, o zararsızdır ve komutu düşürmemelidir.
+    page.vithreeCrash = new Promise((_, rej) => page.on('error', (e) => { page.vithreeGone = true; rej(new Error(`${id}: the browser tab stopped (${e.message}). The film may need more memory than this machine has free: try a smaller --scale`)); }));
+    page.vithreeCrash.catch(() => {});
     page.on('console', (m) => ['error', 'warn'].includes(m.type()) && console.error(`\n[browser ${m.type()}]`, m.text()));
     const prof = process.env.VITHREE_PROFILE ? await page.createCDPSession() : null; // kurulumun işlemci profili: VITHREE_PROFILE=dosya.cpuprofile (Chrome DevTools açar)
     if (prof) { await prof.send('Profiler.enable'); await prof.send('Profiler.setSamplingInterval', { interval: 500 }); await prof.send('Profiler.start'); }
     await page.goto(`${urlOf(id, size, shared)}${width ? `&width=${width}` : ''}${brief ? '&audio=brief' : silent ? '&audio=off' : ''}`, { waitUntil: 'load' });
-    const info = await page.evaluate(() => window.__vithree.ready).catch(async (e) => {
+    const info = await Promise.race([page.evaluate(() => window.__vithree.ready), page.vithreeCrash]).catch(async (e) => {
+      if (page.vithreeGone) throw e;
       const p = await page.evaluate(() => window.__vithree?.problem ?? null).catch(() => null); // film yok ya da hatalı: yalnız kendi iletisi yazılır
       throw p ? new Error(p.code ? await explainModule(server, p.text, { root, project }) : p.text) : e;
     });
@@ -520,10 +524,10 @@ const near = nearest(cmd, Object.keys(HELP));
       for (const frame of frames) {
         const out = resolve(project, (opt.out ?? `out/${compId}${process.env.VITHREE_VARIANT ? `-${process.env.VITHREE_VARIANT}` : ''}-%d.png`).replace('%d', frame));
         mkdirSync(dirname(out), { recursive: true });
-        const dataUrl = await within(page.evaluate((f) => window.__vithree.still(f), frame), `frame ${frame}`);
+        const dataUrl = await within(page.evaluate((f) => window.__vithree.still(f), frame), `frame ${frame}`, page);
         writeFileSync(out, Buffer.from(dataUrl.split(',')[1], 'base64'));
         console.log(out);
-        const warn = stillWarning(await page.evaluate((f) => window.__vithree.stillExposure(f), frame));
+        const warn = stillWarning(await within(page.evaluate((f) => window.__vithree.stillExposure(f), frame), `frame ${frame}`, page));
         if (warn) console.log(`  ⚠ ${warn}`);
       }
       return;
@@ -537,7 +541,7 @@ const near = nearest(cmd, Object.keys(HELP));
       for (const id of ids) {
         try {
           const out = resolve(project, String(opt.out ?? 'out/%s-sheet.png').replace('%s', id)), { page } = await openPage({ id, width, silent: true });
-          const r = await page.evaluate((o) => window.__vithree.sheet(o), { every, cols, labels: !('no-labels' in opt) });
+          const r = await Promise.race([page.evaluate((o) => window.__vithree.sheet(o), { every, cols, labels: !('no-labels' in opt) }), page.vithreeCrash]);
           await page.close();
           mkdirSync(dirname(out), { recursive: true });
           writeFileSync(out, Buffer.from(r.png.split(',')[1], 'base64'));
@@ -560,7 +564,7 @@ const near = nearest(cmd, Object.keys(HELP));
           if (opt.debug && !opt.json) setupReport(I);
           const prof = process.env.VITHREE_PROFILE_LINT ? await page.createCDPSession() : null; /* denetimin işlemci profili: VITHREE_PROFILE_LINT=dosya.cpuprofile */
           if (prof) { await prof.send('Profiler.enable'); await prof.send('Profiler.setSamplingInterval', { interval: 500 }); await prof.send('Profiler.start'); }
-          const res = await lintPage(page, { guard: within, every: opt.every ? Math.max(0.1, parseFloat(opt.every)) : null, motion: !!opt.motion, onStrip: (i, png) => { // --motion: her bulgunun art arda 12 karesi
+          const res = await lintPage(page, { guard: (p, what) => within(p, what, page), crash: page.vithreeCrash, every: opt.every ? Math.max(0.1, parseFloat(opt.every)) : null, motion: !!opt.motion, onStrip: (i, png) => { // --motion: her bulgunun art arda 12 karesi
             const out = resolve(project, `out/${id}-motion/${String(i.frame).padStart(4, '0')}-${i.code}.png`); mkdirSync(dirname(out), { recursive: true }); writeFileSync(out, Buffer.from(png.split(',')[1], 'base64')); return out;
           }, onProgress: (n, of) => {
             if (tty) process.stdout.write(`\r  ${id}: ${n}/${of} frames `);
@@ -631,7 +635,7 @@ const near = nearest(cmd, Object.keys(HELP));
     const info = workers[0].info;
     // Bir karenin maliyeti filmin iki yerinde ölçülür; sekme sayısı buna göre seçilir (--concurrency verilmişse o kadar).
     const range = opt.frames && !patch ? String(opt.frames).split('-').map(Number) : [0, info.durationInFrames - 1];
-    const cost = await workers[0].page.evaluate((f) => window.__vithree.measure(f), [0.35, 0.7].map((u) => Math.round(range[0] + ((range[1] ?? range[0]) - range[0]) * u)));
+    const cost = await Promise.race([workers[0].page.vithreeCrash, workers[0].page.evaluate((f) => window.__vithree.measure(f), [0.35, 0.7].map((u) => Math.round(range[0] + ((range[1] ?? range[0]) - range[0]) * u)))]);
     if (patch) {
       const N = info.durationInFrames;
       checkSpliceable(patchFile, patch.video, info);
@@ -673,7 +677,7 @@ const near = nearest(cmd, Object.keys(HELP));
     for (let n = 1; n < concurrency; n++) openWorker(info.hasAudio).then((w) => { workers.push(w); startOn?.(w); }, (e) => { if (!finished) late?.(e); });
 
     const withAudio = patch ? patch.audio === 'new' : info.hasAudio && !opt.frames && opt.audio !== 'false' && opt.as !== 'gif' && !/\.gif$/i.test(String(opt.out ?? ''));
-    if (withAudio) await workers[0].page.evaluate(() => window.__vithree.sendAudio());
+    if (withAudio) await Promise.race([workers[0].page.vithreeCrash, workers[0].page.evaluate(() => window.__vithree.sendAudio())]);
     for (const n of voiceNotes(info.voices)) console.log(`  ⚠ ${n}`);
 
     // Ses yüksekliği: film ölçülür (EBU R128) ve yayın düzeyine getirilir; tepeler sınırlayıcıyla -1 dB'de tutulur.
@@ -764,7 +768,7 @@ const near = nearest(cmd, Object.keys(HELP));
         };
         for (const w of workers) if (!w.page.vithreeGone) startOn(w);
         ffDone.then(() => rej(new Error('ffmpeg stopped before the last frame')), rej); // kareler biterken ffmpeg hâlâ çalışıyor olmalı
-      }).finally(() => { clearInterval(watch); job = startOn = null; }).catch((e) => { ff.kill('SIGKILL'); throw e; }); // iş bitti ya da düştü: kapanan sekmeler artık "çöktü" sayılmaz; yarım videoyu ffmpeg tamamlamaya çalışmaz
+      }).finally(() => { clearInterval(watch); job = startOn = null; }).catch(async (e) => { ff.kill('SIGKILL'); await ffDone.catch(() => {}); throw e; }); /* ffmpeg kapanmadan yarım dosya silinemez (Windows) */ // iş bitti ya da düştü: kapanan sekmeler artık "çöktü" sayılmaz; yarım videoyu ffmpeg tamamlamaya çalışmaz
       tWorkers = Date.now();
       await sink.chain;
       tFrames = Date.now();
@@ -788,7 +792,7 @@ const near = nearest(cmd, Object.keys(HELP));
       } finally { for (const f of made) rmSync(f, { force: true }); }
     } else {
       // Önce geçici dosyaya, bitince asıl adına: yarıda kesilen render (Ctrl-C, çökme, iptal) önceki videoyu bozmaz, yarım dosyayı asıl adıyla bırakmaz.
-      const draft = `${out.slice(0, out.length - extname(out).length)}.rendering${extname(out)}`, drop = () => rmSync(draft, { force: true });
+      const draft = `${out.slice(0, out.length - extname(out).length)}.rendering${extname(out)}`, drop = () => { try { rmSync(draft, { force: true, maxRetries: 8, retryDelay: 120 }); } catch { /* kilitli dosya (Windows): çıkışı engellemez */ } };
       process.once('exit', drop);
       try { stats = await encode({ first, last, to: draft, sound: withAudio }); } catch (e) { drop(); throw e; }
       process.removeListener('exit', drop);

@@ -319,18 +319,19 @@ export function impure(first, redo, T) {
 }
 
 /** Açık bir render sayfasında (render.html?comp=…) denetimi çalıştırır. Döner: { id, frames, issues, errors, warnings }. */
-export async function lintPage(page, { every = null, motion: dense = false, onStrip = null, onProgress, guard = (p) => p } = {}) { // guard(söz, ne): dönmeyen kareyi bekletmez (bkz. vithree.js → within)
-  const t0 = Date.now(), { T, subs, motion = [], cuts = [] } = await page.evaluate(() => window.__vithree.lintStart()), t1 = Date.now();
+export async function lintPage(page, { every = null, motion: dense = false, onStrip = null, onProgress, guard = (p) => p, crash = null } = {}) { // guard(söz, ne): dönmeyen kareyi bekletmez (bkz. vithree.js → within)
+  const alive = (p) => (crash ? Promise.race([p, crash]) : p); // çöken sekmenin çağrısı hiç dönmez
+  const t0 = Date.now(), { T, subs, motion = [], cuts = [] } = await alive(page.evaluate(() => window.__vithree.lintStart())), t1 = Date.now();
   const frames = plan(T, every), S = [];
   for (const f of frames) {
     S.push(await guard(page.evaluate((f, subjects) => window.__vithree.lintFrame(f, subjects), f, subjectsAt(T, f / T.fps)), `frame ${f}`));
     onProgress?.(S.length, frames.length);
   }
   const t2 = Date.now();
-  const flick = cuts.length ? await page.evaluate((r, d) => window.__vithree.lintFlicker(r, d), flickerRanges(T, cuts, dense), dense) : [];
+  const flick = cuts.length ? await alive(page.evaluate((r, d) => window.__vithree.lintFlicker(r, d), flickerRanges(T, cuts, dense), dense)) : [];
   const t3 = Date.now();
   // Saflık: en çok on iki örnek kare, başka bir karenin ardından yeniden çizilir; pikseller ilk çizimdekiyle aynı olmalı.
-  const again = pureFrames(S), redo = again.length > 1 ? await page.evaluate((f) => window.__vithree.lintPure(f), again.map((s) => [s.before, s.frame])) : [];
+  const again = pureFrames(S), redo = again.length > 1 ? await alive(page.evaluate((f) => window.__vithree.lintPure(f), again.map((s) => [s.before, s.frame]))) : [];
   const t4 = Date.now();
   const issues = merge([...judge(S, T, subs), ...impure(again, redo, T)], [...motion, ...flickers(flick)], S, T);
   if (dense && onStrip) { // her bulgunun art arda kareleri tek görselde
