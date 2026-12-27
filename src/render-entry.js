@@ -26,21 +26,29 @@ async function sharedAudio() {
   return revive(d);
 }
 /**
- * Yalnız sentezlenen ses (dosya kullanmayan film) filmin saf işlevidir: kalıcı bellek açıksa (CLI) bir kez üretilir, sonra diskten gelir.
- * Kayıt: [başlık (JSON), kare toplamları, bantlar, kanallar…]. Anahtar filmin tarifidir (comp.cacheKey; kod verilen filmde yoktur).
+ * Ses filmin tarifinin ve kullandığı ses dosyalarının saf işlevidir: kalıcı bellek açıksa (CLI) bir kez üretilir, sonra diskten gelir.
+ * Kayıt: [başlık (JSON), kare toplamları, bantlar, kanallar…]. Anahtar filmin tarifidir (comp.cacheKey; kod verilen filmde yoktur);
+ * başlık dosyaların sürüm işaretlerini taşır, biri değiştiyse ses yeniden üretilir.
  */
+let soundNote = null; // ses neden bellekte değil (--debug)
 async function cachedSound(c) {
   const key = c.cacheKey ? `audio:${c.cacheKey}` : null, hit = key && cachedGet(key);
-  if (hit) { const [head, sums, bands, ...channels] = hit; return revive({ ...JSON.parse(new TextDecoder().decode(head)), sums, bands, channels }); }
-  const a = await renderAudio(c);
-  if (key && !a.files.length) {
+  if (hit) {
+    const [head, sums, bands, ...channels] = hit, H = JSON.parse(new TextDecoder().decode(head));
+    if ((await Promise.all((H.files ?? []).map(async ([url, tag]) => (await fileTag(url)) === tag))).every(Boolean)) return revive({ ...H, sums, bands, channels }); // dosyalar da aynıysa
+  }
+  const a = await renderAudio(c), tags = await Promise.all(a.files.map(async (url) => [url, await fileTag(url)])), known = tags.every(([, t]) => t);
+  soundNote = !key ? 'not cached: the film is built in code' : !known ? 'not cached: a sound file has no version mark' : null;
+  if (key && known) {
     const frames = c.durationInFrames, sums = new Float64Array(frames * 4), bands = new Float32Array(frames * a.bandCount), channels = [];
     for (let f = 0; f < frames; f++) { const v = a.at(f); sums.set([v.level, v.low, v.mid, v.high], f * 4); bands.set(v.bands, f * a.bandCount); }
     for (let ch = 0; ch < a.buffer.numberOfChannels; ch++) channels.push(a.buffer.getChannelData(ch).slice());
-    cachedPut(key, [new TextEncoder().encode(JSON.stringify({ frames, sampleRate: a.buffer.sampleRate, mastering: a.mastering, lines: a.lines, bandCount: a.bandCount })), sums, bands, ...channels]);
+    cachedPut(key, [new TextEncoder().encode(JSON.stringify({ frames, sampleRate: a.buffer.sampleRate, mastering: a.mastering, lines: a.lines, bandCount: a.bandCount, files: tags })), sums, bands, ...channels]);
   }
   return a;
 }
+/** Bir ses dosyasının sürüm işareti (sunucunun ETag'i: boy ve değişme zamanı); alınamazsa null. Dosya değişince bellekteki ses kullanılmaz. */
+async function fileTag(url) { try { const r = await fetch(url, { method: 'HEAD', cache: 'no-store' }); return r.ok ? r.headers.get('etag') ?? r.headers.get('last-modified') : null; } catch { return null; } }
 function revive(d) {
   const buffer = new AudioBuffer({ length: d.channels[0].length, numberOfChannels: d.channels.length, sampleRate: d.sampleRate });
   d.channels.forEach((c, i) => buffer.copyToChannel(c, i));
@@ -92,6 +100,7 @@ window.__vithree = {
       durationInFrames: comp.durationInFrames, hasAudio: !!inst.audio, voices: comp.screenplay?.voices ?? null, serial: !!globalThis.__vithreeSerial,
       gpu: dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : 'bilinmiyor',
       stages, // [aşama, ms]: kurulumun nereye gittiği (--debug)
+      soundNote,
       cache: buildCacheStats(), // { tür: [okunan, kurulan] } ya da null: kalıcı bellekten ne geldi (--debug)
     };
   })(),

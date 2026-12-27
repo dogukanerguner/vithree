@@ -296,18 +296,20 @@ export function merge(issues, motion, S, T) {
 
 /** Açık bir render sayfasında (render.html?comp=…) denetimi çalıştırır. Döner: { id, frames, issues, errors, warnings }. */
 export async function lintPage(page, { every = null, motion: dense = false, onStrip = null, onProgress } = {}) {
-  const { T, subs, motion = [], cuts = [] } = await page.evaluate(() => window.__vithree.lintStart());
+  const t0 = Date.now(), { T, subs, motion = [], cuts = [] } = await page.evaluate(() => window.__vithree.lintStart()), t1 = Date.now();
   const frames = plan(T, every), S = [];
   for (const f of frames) {
     S.push(await page.evaluate((f, subjects) => window.__vithree.lintFrame(f, subjects), f, subjectsAt(T, f / T.fps)));
     onProgress?.(S.length, frames.length);
   }
+  const t2 = Date.now();
   const flick = cuts.length ? await page.evaluate((r, d) => window.__vithree.lintFlicker(r, d), flickerRanges(T, cuts, dense), dense) : [];
+  const t3 = Date.now();
   const issues = merge(judge(S, T, subs), [...motion, ...flickers(flick)], S, T);
   if (dense && onStrip) { // her bulgunun art arda kareleri tek görselde
     let n = 0; for (const i of issues) if (MOVING.has(i.code) && n++ < 24) i.strip = await onStrip(i, await page.evaluate((o) => window.__vithree.strip(o), { frame: i.frame, label: `${T.id} · ${i.code} · ${sec(i.time)} · ${i.message}` }));
   }
-  return { id: T.id, kind: T.kind, seconds: Math.round((T.frames / T.fps) * 100) / 100, sampled: frames.length, ...(every == null && frameList(T, 1).length > frames.length && { spaced: Math.round((T.frames / T.fps / frames.length) * 10) / 10 }), errors: issues.filter((i) => i.level === 'error').length, warnings: issues.filter((i) => i.level === 'warning').length, issues, samples: S, ...(flick.length && { flicker: flick }) };
+  return { times: { motion: t1 - t0, frames: t2 - t1, flicker: t3 - t2 }, id: T.id, kind: T.kind, seconds: Math.round((T.frames / T.fps) * 100) / 100, sampled: frames.length, ...(every == null && frameList(T, 1).length > frames.length && { spaced: Math.round((T.frames / T.fps / frames.length) * 10) / 10 }), errors: issues.filter((i) => i.level === 'error').length, warnings: issues.filter((i) => i.level === 'warning').length, issues, samples: S, ...(flick.length && { flicker: flick }) };
 }
 
 /** Bulguların okunur dökümü. */

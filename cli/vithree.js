@@ -421,8 +421,7 @@ const near = nearest(cmd, Object.keys(HELP));
       // --frame 120  ya da  --frame 0,60,120 (çoklu karede --out içinde %d kullanın)
       const frames = String(opt.frame ?? 0).split(',').map((f) => parseInt(f, 10));
       const { page, info: I } = await openPage({ silent: true }); // ses üretilmez: senaryolarda resim sesten bağımsızdır
-      if (opt.debug && I.stages?.length) { const sum = new Map(); for (const [k, ms] of I.stages) sum.set(k, (sum.get(k) ?? 0) + ms); console.log(`  set-up: ${[...sum].filter(([, ms]) => ms >= 50).map(([k, ms]) => `${k} ${(ms / 1000).toFixed(1)} s`).join(' · ')}`); }
-      if (opt.debug && I.cache) { const NAMES = { nets: 'meshes', bake: 'room light', volume: 'light volumes', audio: 'sound', shot: 'shots', expo: 'exposures', face: 'faces', 'face-ao': 'face shading' }, L = Object.entries(I.cache).map(([k, [r, b]]) => `${NAMES[k] ?? k} ${r} read${b ? `, ${b} built` : ''}`); if (L.length) console.log(`  build cache: ${L.join(' · ')}`); }
+      if (opt.debug) setupReport(I);
       for (const frame of frames) {
         const out = resolve(project, (opt.out ?? `out/${compId}-%d.png`).replace('%d', frame));
         mkdirSync(dirname(out), { recursive: true });
@@ -462,7 +461,8 @@ const near = nearest(cmd, Object.keys(HELP));
         const tty = !opt.json && process.stdout.isTTY;
         let began = Date.now(), told = began;
         try {
-          const { page } = await openPage({ id, brief: true }); began = Date.now();
+          const opened = Date.now(), { page, info: I } = await openPage({ id, brief: true }); began = Date.now();
+          if (opt.debug && !opt.json) setupReport(I);
           const res = await lintPage(page, { every: opt.every ? Math.max(0.1, parseFloat(opt.every)) : null, motion: !!opt.motion, onStrip: (i, png) => { // --motion: her bulgunun art arda 12 karesi
             const out = resolve(project, `out/${id}-motion/${String(i.frame).padStart(4, '0')}-${i.code}.png`); mkdirSync(dirname(out), { recursive: true }); writeFileSync(out, Buffer.from(png.split(',')[1], 'base64')); return out;
           }, onProgress: (n, of) => {
@@ -470,9 +470,11 @@ const near = nearest(cmd, Object.keys(HELP));
             else if (Date.now() - told > 10000) { told = Date.now(); console.error(`  ${id}: ${n}/${of} frames, about ${Math.ceil(((told - began) / n) * (of - n) / 1000)} s left`); } // uçbirim değilse: 10 saniyede bir satır
           } });
           await page.close();
+          const times = res.times; delete res.times;
           if (opt.samples) for (const s of res.samples) delete s.sig; else { delete res.samples; delete res.flicker; } // --samples: her karenin bütün ölçümleri de yazılır
           done.push(res);
           if (!opt.json) console.log(`${tty ? '\r\x1b[K' : ''}${report(res)}`);
+          if (opt.debug && !opt.json) console.log(`  lint: set-up and sound ${((began - opened) / 1000).toFixed(1)} s · motion along the whole film ${(times.motion / 1000).toFixed(1)} s · ${res.sampled} frames ${(times.frames / 1000).toFixed(1)} s · flicker at the cuts ${(times.flicker / 1000).toFixed(1)} s`);
         } catch (e) { broken = true; const message = e.message; done.push({ id, error: message }); if (!opt.json) console.error(`✖ ${message.includes(id) ? '' : `${id}: `}${message}`); }
       }
       if (opt.json) console.log(JSON.stringify(pos.length > 2 ? done : done[0], null, 2));
@@ -680,6 +682,11 @@ const near = nearest(cmd, Object.keys(HELP));
 }
 
 /** Çıktı biçimleri: ffmpeg'e giden video ve ses seçenekleri. vf: kare süzgeçleri (yuv420p'ye çevrildikten sonra). */
+/** --debug: kurulumun nereye gittiği ve kalıcı bellekten ne geldiği (still, lint, render). */
+function setupReport(I) {
+  if (I.stages?.length) { const sum = new Map(); for (const [k, ms] of I.stages) sum.set(k, (sum.get(k) ?? 0) + ms); console.log(`  set-up: ${[...sum].filter(([, ms]) => ms >= 50).map(([k, ms]) => `${k} ${(ms / 1000).toFixed(1)} s`).join(' · ')}`); }
+  if (I.cache) { const NAMES = { nets: 'meshes', bake: 'room light', volume: 'light volumes', audio: 'sound', shot: 'shots', expo: 'exposures', face: 'faces', 'face-ao': 'face shading' }, L = Object.entries(I.cache).map(([k, [r, b]]) => `${NAMES[k] ?? k} ${r} read${b ? `, ${b} built` : ''}`); if (I.soundNote) L.push(`sound ${I.soundNote}`); if (L.length) console.log(`  build cache: ${L.join(' · ')}`); }
+}
 /**
  * Bu makinede çalışan donanım H.264 kodlayıcısının ffmpeg argümanları ya da null. Listede görünmek yetmez (ekran kartı olmayan makinede
  * nvenc de listelenir): her aday küçük bir denemeyle sınanır. --crf yaklaşık aynı kaliteye çevrilir.
