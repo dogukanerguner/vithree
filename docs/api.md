@@ -664,3 +664,19 @@ Every name exported by the two entry points, in source order. "→" says where i
 | `createPrecipitation(options)`, `PRECIPITATION_KINDS` | snow, rain, leaves, petals or pollen around the camera; the kinds | [Forest](#forest-seasons-hooks-and-precipitation) |
 | `createCity(options)`, `cityLayout(options)` | a rainy night city; its plan as plain data | [models.md](models.md) |
 | `createRain`, `createLightCones`, `createLightCone`, `createLightning`, `lightningFlash(dt)`, `createStormSky`, `neonColor(t)`, `CITY_FX_LAYER` | the city's weather and lights on their own | [models.md](models.md) |
+
+## `vithree/node`
+
+Rendering from a program. Each function runs the command line in a process of its own and resolves with what it made.
+
+| Function | Resolves with |
+| --- | --- |
+| `render(film, options)` | `{ file, captions, seconds, log }` |
+| `still(film, { frame, out, scale })` | `{ files, log }` |
+| `info(film, options)` | the data of `vithree info --json`: `frames`, `fps`, `steps`, `vars`, … |
+| `lint(film, options)` | the data of `vithree lint --json`: `errors`, `warnings`, `issues` |
+
+Options are those of the command line in camel case (`{ scale: 0.5, noCache: true, captions: 'srt' }`), plus `vars` (values for the
+`{{name}}` places), `project` (the folder with `films/`), `onProgress({ frame, frames, ratio })`, `onLog(line)`, `signal` and `env`.
+A command that fails rejects with an `Error`: `message` is its ✖ line, `code` the exit code, `output` everything it printed.
+Types: `types/node.d.ts`. → [getting-started.md](getting-started.md#from-node)

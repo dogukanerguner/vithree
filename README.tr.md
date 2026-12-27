@@ -479,6 +479,17 @@ Klasörünüzde `films/*.json` (`films/music`, `films/assets`, `films/voices` il
 ekleyin; bilinmeyen bir eylem, çekim ya da şablon siz yazarken altı çizilir. JSON filmler tamamlamayı ve eylemler, çekimler,
 türler, setler ve yanlış yazılmış anahtarlar için aynı denetimi `"$schema"` ile alır.
 
+## Node'dan kullanın
+
+```js
+import { render } from 'vithree/node';
+
+await render('welcome', { vars: { name: 'Ada' }, out: 'out/ada.mp4', captions: 'srt' });
+```
+
+Bir çağrı, bir video: sunucu, kuyruk ya da betik için. Seçenekler komut satırındakilerle aynıdır; `info`, `still` ve `lint`
+de aynı yoldan gelir. → [docs/getting-started.md](docs/getting-started.md#from-node)
+
 ## Bulutta render
 
 Elinizin altında Node, ffmpeg ya da Chrome yok mu? Depoyu fork'layın, tarayıcıda `films/<id>.json` dosyasını düzenleyin ya da ekleyin, sonra

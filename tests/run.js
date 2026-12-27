@@ -1431,6 +1431,10 @@ block('değişkenler: --set ve --data filmi değiştirir', 20, async () => {
     const many = run('render', 'hello', '--data', 'people.csv', '--scale', '0.2', '--loudness', 'off', '--jobs', '2');
     if (many.code) console.log(many.text);
     check('değişkenler: --data satır başına bir video yazar', [many.code, readdirSync(join(dir, 'out')).sort(), /2 of 2 videos rendered/.test(many.text)], [0, ['hello-ada.mp4', 'hello-bo-jr.mp4'], true]);
+    // Node API: aynı render, komut satırı yazmadan (cli/api.js); ilerleme bildirilir, yarım dosya kalmaz.
+    const api = await import('../cli/api.js'); let ticks = 0;
+    const made = await api.render('hello', { project: dir, vars: { name: 'Zed' }, scale: 0.2, loudness: 'off', out: 'out/api.mp4', env: { VITHREE_CACHE_DIR: join(dir, 'cache') }, onProgress: (p) => { ticks += p.frames > 0 && p.frame <= p.frames ? 1 : 0; } }).catch((e) => ({ file: String(e.message) }));
+    check('Node API: render dosyayı yazar, ilerlemeyi bildirir, geçici dosya bırakmaz', [made.file?.replace(/\\/g, '/').endsWith('/out/api.mp4'), ticks > 0, readdirSync(join(dir, 'out')).filter((f) => f.includes('.rendering.'))], [true, true, []]);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }, { heavy: true });
 

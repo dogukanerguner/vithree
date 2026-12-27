@@ -563,6 +563,17 @@ npx vithree render my-film              # → out/my-film.mp4
 Your folder holds `films/*.json` (with `films/music`, `films/assets`, `films/voices`), optional code compositions in
 `compositions/*.js`, and `out/`. The engine, templates, typefaces and bundled music come from the package.
 
+## Use it from Node
+
+```js
+import { render } from 'vithree/node';
+
+await render('welcome', { vars: { name: 'Ada' }, out: 'out/ada.mp4', captions: 'srt' });
+```
+
+One call, one video: for a server, a queue or a script. Options are those of the command line; `info`, `still` and `lint`
+come the same way. → [docs/getting-started.md](docs/getting-started.md#from-node)
+
 ## Typed, without TypeScript
 
 Editor completion and checking for `film()`, `promo()` and the whole API ship in `types/`. Add `// @ts-check` to a

@@ -8,7 +8,7 @@
 //   vithree still  <kompozisyon> --frame 120 [--out out/x.png] [--scale 1]
 
 import { spawn, spawnSync, execFile } from 'node:child_process';
-import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdirSync, writeFileSync, rmSync, renameSync } from 'node:fs';
 import { formatId, allFormats } from './format.js';
 import { basename, dirname, extname, isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -668,6 +668,7 @@ const near = nearest(cmd, Object.keys(HELP));
         n = Math.max(0, Math.floor((n - (sub > 1 ? mix : 1)) / sub) + 1) + before; // ara kareler: biten çıktı karesi sayılır
         if (n % 10 && n !== total) return;
         const el = (Date.now() - t0) / 1000;
+        if (process.env.VITHREE_PROGRESS) console.log(`@progress ${n} ${total}`); /* Node API (cli/api.js) ilerlemeyi bu satırlardan okur */
         if (!process.stdout.isTTY) { // günlük dosyası, boru, ajan: satır başı yazılmaz; aşama başına tek satır, bittiğinde
           if (n === total) console.log(`  ${total}/${total} frames · ${(n / el).toFixed(1)} fps`);
           return;
@@ -716,7 +717,14 @@ const near = nearest(cmd, Object.keys(HELP));
         }
         spliceVideo({ file: patchFile, out, video: patch.video, parts, audio: patch.audio === 'new' ? { file: audioPath, filter: audioFilter } : patch.audio });
       } finally { for (const f of made) rmSync(f, { force: true }); }
-    } else stats = await encode({ first, last, to: out, sound: withAudio });
+    } else {
+      // Önce geçici dosyaya, bitince asıl adına: yarıda kesilen render (Ctrl-C, çökme, iptal) önceki videoyu bozmaz, yarım dosyayı asıl adıyla bırakmaz.
+      const draft = `${out.slice(0, out.length - extname(out).length)}.rendering${extname(out)}`, drop = () => rmSync(draft, { force: true });
+      process.once('exit', drop);
+      try { stats = await encode({ first, last, to: draft, sound: withAudio }); } catch (e) { drop(); throw e; }
+      process.removeListener('exit', drop);
+      try { renameSync(draft, out); } catch (e) { throw new Error(`the video is ready but ${out} could not be replaced (${e.code ?? e.message}; is it open in a player?). The new one is ${draft}`); }
+    }
     } finally { finished = true; }
     if (prints) writeSidecar(out, prints); else rmSync(sidecarOf(out), { force: true }); // eski parmak izi artık bu dosyanın değil
     if (opt.debug && stats?.length) {

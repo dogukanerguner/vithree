@@ -63,6 +63,10 @@
       "types": "./types/kit.d.ts",
       "default": "./src/kit/index.js"
     },
+    "./node": {
+      "types": "./types/node.d.ts",
+      "default": "./cli/api.js"
+    },
     "./package.json": "./package.json",
     "./*": "./*"
   },

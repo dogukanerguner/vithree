@@ -400,6 +400,30 @@ below what can be heard.
 
 See [Real voices and music](screenplay.md#real-voices-and-music).
 
+### From Node
+
+A server, a queue or a script can make videos without typing a command:
+
+```js
+import { render, still, info, lint } from 'vithree/node';
+
+const { file, captions } = await render('welcome', {
+  vars: { name: 'Ada', city: 'New York' },     // the {{name}} places of the film
+  out: 'out/ada.mp4',
+  captions: 'srt',
+  onProgress: ({ frame, frames }) => console.log(`${frame}/${frames}`),
+});
+```
+
+- Options are those of the command line: `{ scale: 0.5, encoder: 'hardware', noCache: true }`. `project` is the folder that holds
+  `films/` (default: the working directory), `signal` an `AbortSignal` that stops the render.
+- Every call runs in a process of its own, with its own Chrome and ffmpeg: several renders can run side by side, and one that
+  fails rejects with an `Error` whose `message` is the line the command prints after ✖.
+- `info(film)` gives the length, the timeline and the values the film takes (`vars.defaults`); `still(film, { frame: [30, 90], out: 'out/f-%d.png' })`
+  draws frames; `lint(film)` returns the findings as data.
+- The video is written under another name and renamed when it is complete: a render that is stopped or crashes leaves the previous
+  video as it was.
+
 ## Rules for `render`
 
 `render(ctx)` must depend only on `ctx`. In practice:

@@ -134,6 +134,12 @@ Every command checks the whole file first. A mistake names its place and the nea
 - Characters speak in a synthesized voice by default, so a film works with no API key and no assets.
 - Sound: you cannot listen, so measure. `npm run audio <id> -- --report` prints every spoken line and marks those `MASKED` by the music; `✖` lines name clicks, holes, ringing, pumping or a cut ending with the second they happen at. Place music and effects by step names: `"mark": "storm"` on a step, then `"music": ["gentle", { "style": "tense", "from": "storm", "to": "calm" }]` and `"sfx": [{ "type": "impact", "at": "storm" }]`. For recordings give lines an `"id"` and use `npm run voice import <folder> -- --film <id>`.
 
+## From a program
+
+`import { render, still, info, lint } from 'vithree/node'`: `await render('<id>', { vars: { name: 'Ada' }, out: 'out/ada.mp4' })` makes one
+video per call, with the options of the command line. Use it when the person wants videos from their own server or script
+(docs/getting-started.md → From Node).
+
 ## Rules for code compositions
 
 - `render(ctx)` must be a pure function of `ctx.frame`: no clocks, no `Math.random()`, no state between frames.
