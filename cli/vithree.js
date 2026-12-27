@@ -522,6 +522,7 @@ const near = nearest(cmd, Object.keys(HELP));
     };
     // İlk sekme sesi üretir ve hemen çizmeye başlar; ötekiler o çizerken ısınır, sesi ondan alır ve hazır oldukça katılır.
     const workers = [await openWorker(!!keep)];
+    if (opt.debug) { console.log(''); setupReport(workers[0].info); }
     await keep?.close();
     const tReady = Date.now();
     const info = workers[0].info;
