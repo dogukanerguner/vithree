@@ -71,6 +71,7 @@ const lost = () => new Error('CLI bağlantısı koptu');
 function send(head, body) { ws.send(head); ws.send(body); }
 
 window.__vithree = {
+  get inst() { return inst; }, // ölçüm ve hata ayıklama betikleri için: kurulu film (renderer, stage)
   problem: null, // film bulunamadıysa ya da hatalıysa { text, code } (CLI bunu yazar; code: tarayıcının ayrıntısını söylemediği JavaScript dosyası)
   /** ?comp= verilmemişse sayfa boş durur: `vithree info`, `list`, `audio` ve `voice` kendi yükleyeceğini kendi yükler. */
   ready: (async () => {
