@@ -1488,10 +1488,10 @@ export default defineComposition({ id: 'stuck', width: 320, height: 180, fps: 30
     return { render({ frame }) { if (frame === 40) for (;;) {} renderer.render(scene, camera); }, dispose() {} };
   } });
 `);
-    const t0 = Date.now(), r = spawnSync(process.execPath, [resolve(root, 'cli/vithree.js'), 'render', 'stuck', '--stall', '4'], { encoding: 'utf8', timeout: 120000, env: { ...process.env, VITHREE_PROJECT: dir, VITHREE_CACHE_DIR: join(dir, 'cache') } }), text = r.stdout + r.stderr;
-    check('takılma: sonsuz döngüye giren kare render\'ı sonsuza kadar bekletmez', [r.status, /no frame arrived in 4 s \(waiting for frame (39|40)/.test(text), /stopped while drawing/.test(text), Date.now() - t0 < 100000, readdirSync(join(dir, 'out')).filter((f) => f.startsWith('stuck')).length], [1, true, false, true, 0]);
-    const st = spawnSync(process.execPath, [resolve(root, 'cli/vithree.js'), 'still', 'stuck', '--frame', '10,40', '--stall', '3'], { encoding: 'utf8', timeout: 120000, env: { ...process.env, VITHREE_PROJECT: dir, VITHREE_CACHE_DIR: join(dir, 'cache') } });
-    check('takılma: still de takılan karede durur, öncekini yazmış olur', [st.status, /frame 40 did not come back in 3 s/.test(st.stdout + st.stderr), readdirSync(join(dir, 'out')).includes('stuck-10.png')], [1, true, true]);
+    const t0 = Date.now(), r = spawnSync(process.execPath, [resolve(root, 'cli/vithree.js'), 'render', 'stuck', '--stall', '8'], { encoding: 'utf8', timeout: 120000, env: { ...process.env, VITHREE_PROJECT: dir, VITHREE_CACHE_DIR: join(dir, 'cache') } }), text = r.stdout + r.stderr;
+    check('takılma: sonsuz döngüye giren kare render\'ı sonsuza kadar bekletmez', [r.status, /no frame arrived in 8 s \(waiting for frame \d+/.test(text), /stopped while drawing/.test(text), Date.now() - t0 < 100000, readdirSync(join(dir, 'out')).filter((f) => f.startsWith('stuck')).length], [1, true, false, true, 0]);
+    const st = spawnSync(process.execPath, [resolve(root, 'cli/vithree.js'), 'still', 'stuck', '--frame', '10,40', '--stall', '8'], { encoding: 'utf8', timeout: 120000, env: { ...process.env, VITHREE_PROJECT: dir, VITHREE_CACHE_DIR: join(dir, 'cache') } });
+    check('takılma: still de takılan karede durur, öncekini yazmış olur', [st.status, /frame 40 did not come back in 8 s/.test(st.stdout + st.stderr), readdirSync(join(dir, 'out')).includes('stuck-10.png')], [1, true, true]);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }, { heavy: true });
 

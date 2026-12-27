@@ -32,6 +32,7 @@ export async function withPage(root, fn) {
   try {
     const page = await browser.newPage();
     page.on('pageerror', (e) => console.error('[page error]', e.message));
+    page.on('error', (e) => { console.error(`✖ the browser tab stopped (${e.message}): the sound of this film may need more memory than this machine has free`); process.exit(1); }); // çöken sekmenin çağrısı hiç dönmez: komut iletisiz beklerdi
     page.on('console', (m) => ['error', 'warn'].includes(m.type()) && !/^Failed to load resource/.test(m.text()) && console.error(`[browser ${m.type()}]`, m.text()));
     await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/render.html${varsQuery().replace('&', '?')}`);
     return await fn(page, server);
