@@ -1425,6 +1425,7 @@ block('değişkenler: --set ve --data filmi değiştirir', 20, async () => {
     check('değişkenler: varsayılanlarla derlenir', [plain[1].includes('Hi friend!'), plain[0] > 0], [true, true]);
     check('değişkenler: --set yazıyı ve süreyi değiştirir', [ada[1].includes('Hi Ada!'), ada[0] - plain[0]], [true, 45]);
     check('değişkenler: yeri olmayan ad açık hata', /no \{\{nmae\}\} \(did you mean name\?\)/.test(String(info('--set', 'nmae=Ada'))), true);
+    check('değişkenler: info filmin aldığı değerleri söyler', (() => { try { return JSON.parse(run('info', 'hello', '--json', '--set', 'name=Ada').text).vars; } catch (e) { return String(e); } })(), { defaults: { name: 'friend', hold: 0.5 }, values: { name: 'Ada', hold: 0.5 } });
     const ad = run('info', 'ad', '--set', 'product=Kettle');
     check('değişkenler: reklamda da geçerli', [ad.code, /Meet Kettle/.test(ad.text)], [0, true]);
     const many = run('render', 'hello', '--data', 'people.csv', '--scale', '0.2', '--loudness', 'off', '--jobs', '2');

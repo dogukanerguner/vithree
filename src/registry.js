@@ -63,7 +63,13 @@ export function setVars(given) { GIVEN = given ?? null; loaded.clear(); }
 
 /** Bir film dosyasını derler. only: yalnız bu kimlik (öteki formatlar atlanır). Döner: [[kimlik, kompozisyon]]. Hatada fırlatır. */
 async function compileText(path, text, only = null) {
-  const spec = applyVars(readJSON(text), GIVEN).spec, ids = idsOf(spec, path);
+  const raw = readJSON(text), filled = applyVars(raw, GIVEN), list = await compileSpec(path, filled.spec, only);
+  // Filmin aldığı değerler (vithree info gösterir): varsayılanlar ve bu yüklemede geçerli olanlar.
+  if (raw?.vars) for (const [, comp] of list) Object.defineProperty(comp, 'vars', { value: { defaults: raw.vars, values: Object.fromEntries(Object.keys(raw.vars).map((k) => [k, filled.values[k]])) }, enumerable: false, configurable: true });
+  return list;
+}
+async function compileSpec(path, spec, only) {
+  const ids = idsOf(spec, path);
   if (!isPromo(spec)) return compileChecked(spec, SCREENPLAY, 'screenplay', () => { // çizgi filmde de: her format kendi kadrajını yeniden kurar, kayıtlar ortaktır
     const { formats, ...rest } = spec;
     if (formats && spec.size) throw new Error('Screenplay: use either "size" or "formats", not both');

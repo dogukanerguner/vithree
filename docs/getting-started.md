@@ -313,6 +313,7 @@ npx vithree still  welcome --set name=Ada --frame 40              # look at one 
   does not use are ignored, an empty cell keeps the default. The file name comes from the `id`, `slug` or `name` column, or the first
   one; `--out "dist/%s.mp4"` chooses where they go. `--set` next to `--data` gives every row the same value.
 - A `{{place}}` without a value, and a `--set` name the film does not have, are errors that name the nearest word.
+- `info <film>` lists the values a film takes and their defaults (`--json` for tools: `vars.defaults`).
 - `--jobs 3` makes three videos at the same time. Short videos gain most: a list of eight five-second greetings took 37 s instead of 72 s
   on a busy laptop. A long film already uses the whole graphics card by itself; leave it at one.
 - Works in screenplays and ads alike, with every other option: `--format all`, `--captions`, `--encoder hardware`.

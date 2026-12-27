@@ -327,7 +327,7 @@ async function main() {
       await requireComposition(page, pos[1], { server, root, project });
       return page.evaluate(async (id) => {
         const c = (await (await import('/src/registry.js')).loadComposition(id)).comp;
-        const out = { id: c.id, width: c.width, height: c.height, fps: c.fps, frames: c.durationInFrames, bpm: c.bpm ?? null, steps: c.screenplay?.steps ?? null, scenes: c.screenplay?.scenes.length ?? 0, voices: c.screenplay?.voices ?? null, captions: c.screenplay?.scenes ? c.screenplay.scenes.flatMap((C) => C.subtitles.map((l) => ({ t0: l.t0, t1: l.t1, end: l.end, text: l.text, speaker: l.speaker, italic: !!l.italic }))) : null };
+        const out = { id: c.id, width: c.width, height: c.height, fps: c.fps, frames: c.durationInFrames, bpm: c.bpm ?? null, steps: c.screenplay?.steps ?? null, scenes: c.screenplay?.scenes.length ?? 0, voices: c.screenplay?.voices ?? null, vars: c.vars ?? null, captions: c.screenplay?.scenes ? c.screenplay.scenes.flatMap((C) => C.subtitles.map((l) => ({ t0: l.t0, t1: l.t1, end: l.end, text: l.text, speaker: l.speaker, italic: !!l.italic }))) : null };
         // Başlık adımı uzatıyor mu (vithree info söyler)? 2.6 sn, "for" yazılmamış başlığın süresidir (film.js).
         for (const C of c.screenplay?.scenes ?? []) for (const T of C.titles ?? []) { const st = out.steps?.find((s) => Math.abs(s.t - T.t) < 1e-3 && s.t1 - s.t > 0); if (st && T.dur === 2.6 && Math.abs(st.t1 - st.t - 2.6) < 0.05 && /", |; |· /.test(st.label)) st.held = 2.6; }
         if (c.promo) {
@@ -364,6 +364,7 @@ async function main() {
       console.log(`\n  A good still per step is the middle of its frame range.${info.steps.some((st) => Math.ceil(st.t1 * info.fps - 1e-6) <= Math.ceil(st.t * info.fps - 1e-6)) ? ' "at" marks a step with no length: its mood or look takes effect at that frame.' : ''}`);
     }
     for (const n of [...lengthNotes(info), ...voiceNotes(info.voices)]) console.log(`\n  ⚠ ${n}`);
+    if (info.vars) console.log(`\n  vars: ${Object.entries(info.vars.values).map(([k, v]) => `${k} = ${JSON.stringify(v)}${JSON.stringify(v) !== JSON.stringify(info.vars.defaults[k]) ? ' (set)' : ''}`).join(' · ')}\n  another version: --set name=value, or one video per row with render --data rows.csv`);
     if (info.promo) {
       console.log(`\n  scene  time      frames       type        what`);
       for (const sc of info.promo.scenes) console.log(`  ${String(sc.index).padEnd(5)}  ${sc.t.toFixed(2).padStart(6)} s  ${sc.frames.join('–').padEnd(11)}  ${sc.type.padEnd(10)}  ${oneLine(sc.label).length > 60 ? oneLine(sc.label).slice(0, 59) + '…' : oneLine(sc.label)}`);
