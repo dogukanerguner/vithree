@@ -533,12 +533,12 @@ export function createProbe(inst) {
       return F;
     },
     /**
-     * Saflık: kareler verilen sırayla yeniden çizilir. Döner: [{ frame, hash, sig }]. Bir kare, kendinden önce hangisi çizilirse çizilsin aynı
+     * Saflık: [önce, kare] çiftleri sırayla çizilir; ölçülen ikincisidir. Döner: [{ frame, hash, sig }]. Bir kare, kendinden önce hangisi çizilirse çizilsin aynı
      * pikselleri vermelidir (çok sekmeli render kareleri sekmelere dağıtır, `--changed` yalnız değişen kareleri çizer).
      */
     async pure(frames) {
       const out = [];
-      for (const f of frames) { await shoot(f); inst.readPixels(px); out.push({ frame: f, hash: pixelHash(px), sig: signature(px, W, H) }); }
+      for (const [before, f] of frames) { if (before != null) await shoot(before); await shoot(f); inst.readPixels(px); out.push({ frame: f, hash: pixelHash(px), sig: signature(px, W, H) }); }
       return out;
     },
     /** Titreme: [ilk, son] aralıklarında ardışık kareler çizilir. Döner: [{ frame, flash, shimmer }] — aralık başına en kötü iki değer (dense: her kare). */

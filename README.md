@@ -422,7 +422,7 @@ tells you the wave height under anything you want to float (`npm run render open
 ## The one rule
 
 **A composition is a pure function from a frame number to pixels.** No clocks, no `Math.random()`, no state carried
-between frames. `vithree lint` checks it: it draws a few frames a second time in another order and reports `impure`
+between frames. `vithree lint` checks it: it draws a few frames a second time, each after another frame than before, and reports `impure`
 when the pixels differ. That single constraint buys you everything else:
 
 - **Seek anywhere** — drag the timeline in the studio, or render just `--frames 600-900`.

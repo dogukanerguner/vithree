@@ -111,7 +111,7 @@ audio: [
 
 The result is mixed, analysed for `ctx.audio`, normalised and measured like any other soundtrack.
 
-`renderAudio(composition, { stem, raw, serial })`, `encodeWav(buffer)`, `loudness(buffer)` and `BAND_COUNT` are exported for tooling; the result of `renderAudio` includes `lines`, every spoken line with its times. When the whole graph is built with `createBand`, music, speech and effects are rendered at the same time in three contexts and summed before the output chain: about twice as fast on a long film, and the same sound (the difference is below -120 dB, and every run gives the same bytes). `serial: true` asks for the single context; sound that connects its own nodes to `ctx.destination` always uses it. A composition may set `peak` (default 0.89) for the normalisation target.
+`renderAudio(composition, { stem, raw, serial })`, `encodeWav(buffer)`, `loudness(buffer)` and `BAND_COUNT` are exported for tooling; the result of `renderAudio` includes `lines`, every spoken line with its times. When the whole graph is built with `createBand`, music, speech and effects are rendered at the same time in three contexts and summed before the output chain: about twice as fast on a long film, and the same sound (the difference is under the noise floor of 16-bit sound, and every run gives the same bytes). `serial: true` asks for the single context; sound that connects its own nodes to `ctx.destination` always uses it. A composition may set `peak` (default 0.89) for the normalisation target.
 
 ## Video clips
 

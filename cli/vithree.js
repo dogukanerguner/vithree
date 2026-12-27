@@ -487,6 +487,13 @@ const near = nearest(cmd, Object.keys(HELP));
   const ownChrome = !browser;
   if (ownChrome) { browser = await launchChrome(); tabs = browser; } // tabs: sekmelerin açıldığı yer. Ortak Chrome'da her video kendi bağlamındadır (sesi paylaşan kanal ötekilere karışmaz)
 
+  /** Sayfadan dönmeyen çağrı (kompozisyonda sonsuz döngü, yanıt vermeyen GPU) komutu sonsuza kadar bekletmez: `--stall` saniye (180; 0: sınırsız). */
+  const within = (promise, what) => {
+    const s = Math.max(0, parseFloat(opt.stall ?? process.env.VITHREE_STALL ?? 180)); if (!s) return promise;
+    let timer; const late = new Promise((_, rej) => { timer = setTimeout(() => rej(new Error(`${what} did not come back in ${s} s: the tab is stuck (an endless loop in the composition, or a GPU that stopped answering). --stall <seconds> waits longer; --stall 0 waits for ever`)), s * 1000); });
+    return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+  };
+
   const openPage = async ({ id = compId, size = scale, shared = false, width = null, brief = false, silent = false } = {}) => { // shared: sesi, onu üretmiş olan açık sekmeden al
     const page = await tabs.newPage();
     page.on('pageerror', (e) => console.error('\n[page error]', e.message));
@@ -513,7 +520,7 @@ const near = nearest(cmd, Object.keys(HELP));
       for (const frame of frames) {
         const out = resolve(project, (opt.out ?? `out/${compId}${process.env.VITHREE_VARIANT ? `-${process.env.VITHREE_VARIANT}` : ''}-%d.png`).replace('%d', frame));
         mkdirSync(dirname(out), { recursive: true });
-        const dataUrl = await page.evaluate((f) => window.__vithree.still(f), frame);
+        const dataUrl = await within(page.evaluate((f) => window.__vithree.still(f), frame), `frame ${frame}`);
         writeFileSync(out, Buffer.from(dataUrl.split(',')[1], 'base64'));
         console.log(out);
         const warn = stillWarning(await page.evaluate((f) => window.__vithree.stillExposure(f), frame));
@@ -553,7 +560,7 @@ const near = nearest(cmd, Object.keys(HELP));
           if (opt.debug && !opt.json) setupReport(I);
           const prof = process.env.VITHREE_PROFILE_LINT ? await page.createCDPSession() : null; /* denetimin işlemci profili: VITHREE_PROFILE_LINT=dosya.cpuprofile */
           if (prof) { await prof.send('Profiler.enable'); await prof.send('Profiler.setSamplingInterval', { interval: 500 }); await prof.send('Profiler.start'); }
-          const res = await lintPage(page, { every: opt.every ? Math.max(0.1, parseFloat(opt.every)) : null, motion: !!opt.motion, onStrip: (i, png) => { // --motion: her bulgunun art arda 12 karesi
+          const res = await lintPage(page, { guard: within, every: opt.every ? Math.max(0.1, parseFloat(opt.every)) : null, motion: !!opt.motion, onStrip: (i, png) => { // --motion: her bulgunun art arda 12 karesi
             const out = resolve(project, `out/${id}-motion/${String(i.frame).padStart(4, '0')}-${i.code}.png`); mkdirSync(dirname(out), { recursive: true }); writeFileSync(out, Buffer.from(png.split(',')[1], 'base64')); return out;
           }, onProgress: (n, of) => {
             if (tty) process.stdout.write(`\r  ${id}: ${n}/${of} frames `);

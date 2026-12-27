@@ -220,4 +220,7 @@ test('saflık: yeniden çizilen kare farklıysa tek hata; aynıysa bulgu yok', (
   assert.match(issue.fix, /pure function of ctx\.frame/);
   assert.match(impure(pick, redo, { ...T, kind: 'screenplay' })[0].fix, /fault in vithree/);
   assert.deepEqual(pureFrames([{ frame: 0 }]), [], 'özeti olmayan örnek (eski sayfa) yeniden çizilmez');
+  for (const x of pick) { const i = S.findIndex((y) => y.frame === x.frame); assert.equal(x.before, Math.round((S[i - 1].frame + x.frame) / 2), 'önce: bir önceki örnekle arasındaki, ölçülmemiş kare'); }
+  const withCut = S.map((x, i) => ({ ...x, transition: i === 3 || i === 4 || i === 30 }));
+  assert.deepEqual(pureFrames(withCut).map((x) => x.frame).filter((f) => [21, 28, 210].includes(f)), [210, 28, 21], 'geçiş kareleri de çizilir');
 });

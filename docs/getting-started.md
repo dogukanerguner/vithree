@@ -282,8 +282,9 @@ and are always on. `flicker` and `shimmer` need pixels, so three frames of up to
 them and writes a strip for each motion problem, twelve consecutive frames with the bad one outlined in red, to
 `out/<film>-motion/`: open it to see what a single still cannot show.
 
-`impure` is the check behind the first rule for code compositions: `render(ctx)` must be a pure function of `ctx.frame`. Six of
-the sampled frames are drawn again in reverse order and compared pixel by pixel with the first time. A render spreads the frames
+`impure` is the check behind the first rule for code compositions: `render(ctx)` must be a pure function of `ctx.frame`. Up to
+twelve of the sampled frames, among them the ones where two scenes cross, are drawn again, each right after a frame it did not
+follow the first time, and compared pixel by pixel with the first time. A render spreads the frames
 over several tabs and `--changed` draws only some of them, so a frame that remembers the one before it gives a video that differs
 from run to run. In your own composition the cause is `Math.random()`, a clock, or a value kept between frames. In a JSON film it
 is a fault in vithree: please report it with the film.
@@ -437,7 +438,8 @@ const { file, captions } = await render('welcome', {
 - A browser tab that dies while it draws (out of memory, a GPU fault) does not end the render: its frames are drawn again in
   another tab, and the video is the same, frame for frame. From the second time on the render goes on with one tab fewer (less
   memory); after the fourth time it stops with an error that says so.
-- A tab that is stuck (an endless loop in a composition) ends the render after `--stall` seconds with the frame it waited for.
+- A tab that is stuck (an endless loop in a composition) ends `render`, `still` and `lint` after `--stall` seconds (180) with the
+  frame they waited for; a tab that dies ends `still`, `lint` and `sheet` with an error at once.
 
 ## Rules for `render`
 

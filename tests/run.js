@@ -352,13 +352,17 @@ block('ses: paralel üretim tek bağlamla aynı', 4, async () => {
 const r = await page.evaluate(async () => {
   const { renderAudio } = await import('/src/core/audio.js'), { loadComposition } = await import('/src/registry.js');
   const comp = (await loadComposition('catch')).comp, a = await renderAudio(comp, { serial: true }), b = await renderAudio(comp);
-  let sq = 0, sig = 0; for (let c = 0; c < 2; c++) { const x = a.buffer.getChannelData(c), y = b.buffer.getChannelData(c); for (let i = 0; i < x.length; i++) { const d = x[i] - y[i]; sq += d * d; sig += x[i] * x[i]; } }
+  const db = (a, b) => { let sq = 0, sig = 0; for (let c = 0; c < 2; c++) { const x = a.buffer.getChannelData(c), y = b.buffer.getChannelData(c); for (let i = 0; i < x.length; i++) { const d = x[i] - y[i]; sq += d * d; sig += x[i] * x[i]; } } return sq ? Math.round(10 * Math.log10(sq / sig)) : -999; };
+  const raw = db(await renderAudio(comp, { serial: true, raw: true }), await renderAudio(comp, { raw: true }));
   const hand = { id: 'x', fps: 30, durationInFrames: 60, audio: (ctx) => { for (const f of [220, 330, 440]) { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = f; g.gain.value = 0.1; o.connect(g).connect(ctx.destination); o.start(0); } } };
   const h1 = (await renderAudio(hand, { serial: true })).buffer.getChannelData(0), h2 = (await renderAudio(hand)).buffer.getChannelData(0);
-  return { db: sq ? Math.round(10 * Math.log10(sq / sig)) : -999, split: [a.split, b.split, (await renderAudio(hand)).split], lines: a.lines.length === b.lines.length && a.files.length === b.files.length, hand: h1.every((v, i) => v === h2[i]) };
+  return { db: db(a, b), raw, split: [a.split, b.split, (await renderAudio(hand)).split], lines: a.lines.length === b.lines.length && a.files.length === b.files.length, hand: h1.every((v, i) => v === h2[i]) };
 });
 check('ses: paralel yol yalnız kitin kurduğu seste kullanılır (tek bağlam, kit, elle)', r.split, [false, true, false]);
-check('ses: paralel yolun tek bağlamdan farkı duyulmaz (dB; -999: bit bit aynı)', r.db < -120 ? 'ok' : r.db, 'ok');
+// Ham ses (sınırlayıcıdan önce): fark yalnız toplama sırasındandır. Bitmiş seste tepe sınırlayıcının eşik kararı son bitteki farkla bir tepede
+// öbür yana düşebilir (x86'da -94 dB ölçüldü): yine 16 bitlik sesin gürültü tabanının altında.
+check('ses: paralel yolun ham sesi tek bağlamla aynı (dB; -999: bit bit aynı)', r.raw < -115 ? 'ok' : r.raw, 'ok');
+check('ses: paralel yolun bitmiş sesi tek bağlamdan duyulur biçimde ayrılmaz (dB)', r.db < -85 ? 'ok' : r.db, 'ok');
 check('ses: paralel yolda replikler ve dosyalar aynı', r.lines, true);
 check('ses: elle kurulan ses eski yoldan, bit bit aynı', r.hand, true);
 }, { heavy: true });
@@ -1486,6 +1490,8 @@ export default defineComposition({ id: 'stuck', width: 320, height: 180, fps: 30
 `);
     const t0 = Date.now(), r = spawnSync(process.execPath, [resolve(root, 'cli/vithree.js'), 'render', 'stuck', '--stall', '4'], { encoding: 'utf8', timeout: 120000, env: { ...process.env, VITHREE_PROJECT: dir, VITHREE_CACHE_DIR: join(dir, 'cache') } }), text = r.stdout + r.stderr;
     check('takılma: sonsuz döngüye giren kare render\'ı sonsuza kadar bekletmez', [r.status, /no frame arrived in 4 s \(waiting for frame (39|40)/.test(text), /stopped while drawing/.test(text), Date.now() - t0 < 100000, readdirSync(join(dir, 'out')).filter((f) => f.startsWith('stuck')).length], [1, true, false, true, 0]);
+    const st = spawnSync(process.execPath, [resolve(root, 'cli/vithree.js'), 'still', 'stuck', '--frame', '10,40', '--stall', '3'], { encoding: 'utf8', timeout: 120000, env: { ...process.env, VITHREE_PROJECT: dir, VITHREE_CACHE_DIR: join(dir, 'cache') } });
+    check('takılma: still de takılan karede durur, öncekini yazmış olur', [st.status, /frame 40 did not come back in 3 s/.test(st.stdout + st.stderr), readdirSync(join(dir, 'out')).includes('stuck-10.png')], [1, true, true]);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }, { heavy: true });
 

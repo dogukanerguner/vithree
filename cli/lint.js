@@ -294,10 +294,18 @@ export function merge(issues, motion, S, T) {
   return out.sort((a, b) => rank[a.level] - rank[b.level] || a.frame - b.frame);
 }
 
-/** Saflık için yeniden çizilecek kareler: örneklerden eşit aralıklı en çok altısı, ters sırayla (her birinin önünde ilk seferkinden başka bir kare olur). */
+/**
+ * Saflık için yeniden çizilecek kareler: örneklerden eşit aralıklı en çok altısı ve iki sahnenin birlikte çizildiği geçiş karelerinden en çok altısı
+ * (bir sahnenin hâli ötekinin çizimine en kolay orada karışır). Her biri ilk seferkinden başka bir karenin hemen ardından çizilir (`before`):
+ * ilk seferde önünde bir önceki örnek vardı, şimdi o ikisinin ortasındaki, hiç ölçülmemiş kare (yakın ama başka bir hâl). Yalnız sırayı ters
+ * çevirmek yetmez: bayat kalan bir hâl ikinci çizimde de aynen yinelenir (ormanın, geçişte öteki sahnenin gölgesini eski karede bırakan hatası
+ * böyle gizleniyordu).
+ */
 export function pureFrames(S, n = 6) {
   const pick = new Set(); for (let i = 0; i < n; i++) pick.add(Math.round(((S.length - 1) * (i + 0.5)) / n));
-  return [...pick].filter((i) => S[i]?.hash != null).sort((a, b) => b - a).map((i) => S[i]);
+  const mixed = S.map((s, i) => (s?.transition ? i : -1)).filter((i) => i >= 0); for (let i = 0, m = Math.min(n, mixed.length); i < m; i++) pick.add(mixed[Math.round(((mixed.length - 1) * i) / Math.max(1, m - 1))]);
+  const mid = (a, b) => (a && b && Math.abs(a.frame - b.frame) > 1 ? Math.round((a.frame + b.frame) / 2) : null);
+  return [...pick].filter((i) => S[i]?.hash != null).sort((a, b) => b - a).map((i) => ({ ...S[i], before: mid(S[i - 1], S[i]) ?? mid(S[i], S[i + 1]) ?? (S[i - 2] ?? S[i + 1])?.frame ?? null }));
 }
 /** İlk çizimle yeniden çizim farklıysa: kare, kendinden önce çizilene bağlı. Birkaç kare de olsa tek bulgu (ilk kare; ötekiler `also`). */
 export function impure(first, redo, T) {
@@ -311,18 +319,18 @@ export function impure(first, redo, T) {
 }
 
 /** Açık bir render sayfasında (render.html?comp=…) denetimi çalıştırır. Döner: { id, frames, issues, errors, warnings }. */
-export async function lintPage(page, { every = null, motion: dense = false, onStrip = null, onProgress } = {}) {
+export async function lintPage(page, { every = null, motion: dense = false, onStrip = null, onProgress, guard = (p) => p } = {}) { // guard(söz, ne): dönmeyen kareyi bekletmez (bkz. vithree.js → within)
   const t0 = Date.now(), { T, subs, motion = [], cuts = [] } = await page.evaluate(() => window.__vithree.lintStart()), t1 = Date.now();
   const frames = plan(T, every), S = [];
   for (const f of frames) {
-    S.push(await page.evaluate((f, subjects) => window.__vithree.lintFrame(f, subjects), f, subjectsAt(T, f / T.fps)));
+    S.push(await guard(page.evaluate((f, subjects) => window.__vithree.lintFrame(f, subjects), f, subjectsAt(T, f / T.fps)), `frame ${f}`));
     onProgress?.(S.length, frames.length);
   }
   const t2 = Date.now();
   const flick = cuts.length ? await page.evaluate((r, d) => window.__vithree.lintFlicker(r, d), flickerRanges(T, cuts, dense), dense) : [];
   const t3 = Date.now();
-  // Saflık: en çok altı örnek kare ters sırayla yeniden çizilir; pikseller ilk çizimdekiyle aynı olmalı.
-  const again = pureFrames(S), redo = again.length > 1 ? await page.evaluate((f) => window.__vithree.lintPure(f), again.map((s) => s.frame)) : [];
+  // Saflık: en çok on iki örnek kare, başka bir karenin ardından yeniden çizilir; pikseller ilk çizimdekiyle aynı olmalı.
+  const again = pureFrames(S), redo = again.length > 1 ? await page.evaluate((f) => window.__vithree.lintPure(f), again.map((s) => [s.before, s.frame])) : [];
   const t4 = Date.now();
   const issues = merge([...judge(S, T, subs), ...impure(again, redo, T)], [...motion, ...flickers(flick)], S, T);
   if (dense && onStrip) { // her bulgunun art arda kareleri tek görselde
