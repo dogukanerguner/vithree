@@ -36,7 +36,7 @@ function seedFor(dir, id) {
 
 /** Vite eklentisi: /__vithree/cache uç noktası. off: bellek kapalı (yanıt 204 + x-vithree-cache: off). */
 export function buildCachePlugin({ root, project, off = false }) {
-  const base = existsSync(join(project, 'node_modules')) ? join(project, 'node_modules', '.cache', 'vithree') : join(tmpdir(), 'vithree-cache');
+  const base = process.env.VITHREE_CACHE_DIR ? process.env.VITHREE_CACHE_DIR : existsSync(join(project, 'node_modules')) ? join(project, 'node_modules', '.cache', 'vithree') : join(tmpdir(), 'vithree-cache'); // VITHREE_CACHE_DIR: belleğin yeri (CI'da saklanan klasör, sınamalar)
   let dir = null;
   const ready = () => { // ilk istekte: sürüm klasörü açılır, eski sürümler silinir
     if (dir) return dir;

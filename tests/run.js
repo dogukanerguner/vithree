@@ -8,8 +8,10 @@
 // Bölüm eklemek: block('ad', maliyet, async () => { … check(…) … }). Maliyet, yazılımsal GL'de (CI) kabaca kaç saniye sürdüğüdür; parçalar buna
 // göre dengelenir. { heavy: true }: sahne kuran, saniyeler süren bölüm; hızlı katmanda atlanır, Linux'ta her zaman çalışır.
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, readFileSync, readdirSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { createHash } from 'node:crypto';
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { createServer } from 'vite';
@@ -1389,6 +1391,22 @@ block('temas: el, eşya, yemek ve dikey kadraj', 12, async () => {
   const T = { fps: 30, frames: 90, width: 1920, height: 1080, segments: [{ scene: 1, step: 1, t0: 0, t1: 3 }], shots: [{ t0: 0, t1: 3, type: 'wide', on: ['d'] }], lines: [], cards: [], moves: [], eats: [{ who: 'd', t0: 0.5, t1: 2, what: null, miss: 'c' }], props: [], clashes: [], kind: 'screenplay' };
   check('denetim: yenmeyen yemek bildirilir', judge([], T).filter((i) => i.code === 'uneaten').length, 1);
 });
+
+// Kalıcı kurulum belleği (cli/cache.js, src/core/cache.js): bellek kapalıyken, ilk kez dolarken ve diskten okunurken aynı baytlar çizilmelidir.
+// Yürüyen bir insan (kalça eğrisi), bir hayvan, pişirilen oda ışığı, çözülen çekimler ve pozlama: saklanan her tür bu filmde vardır.
+block('kalıcı bellek: kapalı, soğuk ve sıcak aynı kare', 60, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'vithree-cache-test-')), film = { set: { preset: 'home', room: 'living', seed: 'plum', time: 'evening' }, cast: { ada: { kind: 'person', age: 'elder', sex: 'male', hair: { style: 'crop', color: '#dcd8d2' }, at: [-1.5, 0.6] }, rex: { kind: 'dog', at: [1.6, 0.9] } }, script: [{ shot: 'wide', ada: ['walk', { to: [0.4, 0.6] }] }, { shot: { type: 'close', on: 'ada', az: 80 }, ada: ['say', 'Hello there.'] }] }; // kısa saç ve yandan yakın çekim: kulak (işlemcide pozlanan parça) görünür
+  try {
+    mkdirSync(join(dir, 'films')); writeFileSync(join(dir, 'films', 'cache-check.json'), JSON.stringify(film));
+    const shot = (name, env) => { const r = spawnSync(process.execPath, [resolve(root, 'cli/vithree.js'), 'still', 'cache-check', '--frame', '25,70', '--scale', '0.5', '--debug', '--out', join(dir, `${name}-%d.png`)], { encoding: 'utf8', env: { ...process.env, VITHREE_PROJECT: dir, VITHREE_CACHE_DIR: join(dir, 'cache'), ...env } }); return { text: r.stdout + r.stderr, code: r.status, bytes: [25, 70].map((f) => { try { return createHash('sha1').update(readFileSync(join(dir, `${name}-${f}.png`))).digest('hex'); } catch { return null; } }) }; };
+    const off = shot('off', { VITHREE_CACHE: 'off' }), cold = shot('cold', {}), warm = shot('warm', {});
+    if (off.code || cold.code || warm.code) console.log(off.text, cold.text, warm.text);
+    check('bellek: üç koşu da kare üretir', [off, cold, warm].map((r) => r.code === 0 && r.bytes.every(Boolean)), [true, true, true]);
+    check('bellek: soğuk koşu kapalı koşuyla aynı baytları çizer', cold.bytes, off.bytes);
+    check('bellek: sıcak koşu kapalı koşuyla aynı baytları çizer', warm.bytes, off.bytes);
+    check('bellek: kapalıyken hiçbir şey saklanmaz, soğukta kurulur, sıcakta okunur', [/build cache/.test(off.text), /meshes 0 read, \d+ built/.test(cold.text) && /shots 0 read, 2 built/.test(cold.text), /meshes \d+ read ·/.test(warm.text) && /shots 2 read/.test(warm.text) && !/built/.test(warm.text.split('build cache')[1] ?? 'built')], [false, true, true]);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+}, { heavy: true });
 
 // ───────────────────────── Tarayıcı istemeyen dosyalar ─────────────────────────
 const files = readdirSync(resolve(root, 'tests')).filter((f) => f.endsWith('.test.js')), nodeFiles = files.filter((f) => /from 'node:test'/.test(readFileSync(resolve(root, 'tests', f), 'utf8')));

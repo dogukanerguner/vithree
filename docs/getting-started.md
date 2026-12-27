@@ -303,7 +303,8 @@ encoder kept the frame queue waiting.
   camera placements, exposure and sound and stores them in `node_modules/.cache/vithree/`; the next run reads them back, so opening a
   realistic film takes about a third of the time (a still of `late-for-tea`: 17 s the first time, 5 s after; `the-guest`: 9 s, then 4). The picture is the
   same, byte for byte. Only the parts you changed are built again, and a new version of vithree starts a fresh cache.
-  `--no-cache` (or `VITHREE_CACHE=off`) builds everything again; deleting the folder is always safe. It stays under 1 GB:
+  `--no-cache` (or `VITHREE_CACHE=off`) builds everything again; deleting the folder is always safe.
+  `VITHREE_CACHE_DIR=<folder>` puts it somewhere else, for example a folder your CI keeps between runs. It stays under 1 GB:
   the films you have not opened for the longest time go first.
   Shots and exposures are kept per scene: after an edit, only the scene you touched is solved again.
   A film without a cache of its own starts from the cache of its other format (`<id>-reel` from `<id>`) or of the film
