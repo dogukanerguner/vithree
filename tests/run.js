@@ -1585,7 +1585,11 @@ const times = [], began = Date.now();
 for (const b of todo) {
   const t = Date.now(), f = failed;
   console.log(`\n▸ ${b.name}`);
+  // Takılan bölüm: 5 dakikada bitmediyse sayfanın nerede beklediği yazılır (yanıt vermiyorsa o da); CI'de iptal edilen işin günlüğünde başka iz kalmıyor.
+  const slowAt = b.node ? null : setTimeout(async () => { const at = page ? await Promise.race([page.evaluate(() => JSON.stringify(globalThis.__vithreeAudio ?? null)).catch((e) => `hata: ${e.message}`), new Promise((r) => setTimeout(r, 8000, 'sayfa yanıt vermiyor'))]) : '-'; console.log(`  (5 dakikadır sürüyor) ses: ${at}`); }, 300000);
+  slowAt?.unref?.();
   try { await b.run(); } catch (e) { failed++; console.log(`✖ ${b.name}: ${e.stack ?? e}`); } // bir bölümün çökmesi ötekileri durdurmaz
+  clearTimeout(slowAt);
   times.push([(Date.now() - t) / 1000, b, failed > f]);
   console.log(`  ${times.at(-1)[0].toFixed(1)} s`);
 }

@@ -110,6 +110,7 @@ export async function renderAudio(comp, { stem = null, raw = false, bare = false
    * Bir bağlamda grafiği kurar. pre: paralel render'ın kanal bağlamı ({}; kit burayı doldurur). Döner: { ctx, clips, render() → AudioBuffer }.
    * Bağlam defterden render() bitince (ya da drop() ile) silinir.
    */
+  const mark = (part, state) => { (globalThis.__vithreeAudio ??= {})[part] = state; }; // takılan ses üretiminde hangi bağlamın beklediği sayfadan okunur (tests/run.js)
   const build = async (role, pre = null) => {
     const ctx = new OfflineAudioContext(2, length, SAMPLE_RATE);
     orderedMixing(ctx);
@@ -136,7 +137,7 @@ export async function renderAudio(comp, { stem = null, raw = false, bare = false
         try {
           let failed = null;
           for (const [q, fns] of stops) ctx.suspend((q * 128) / SAMPLE_RATE).then(() => { try { for (const fn of fns) fn(); } catch (e) { failed ??= e; } ctx.resume(); });
-          const buffer = await ctx.startRendering();
+          mark(role ?? 'all', 'rendering'); const buffer = await ctx.startRendering(); mark(role ?? 'all', 'done');
           if (failed) throw failed;
           return buffer;
         } finally { drop(); }
@@ -161,7 +162,7 @@ export async function renderAudio(comp, { stem = null, raw = false, bare = false
         try {
           const master = parts[0].ctx.vithreePre.finish(ctx);
           for (const b of stems) { const src = ctx.createBufferSource(); src.buffer = b; src.connect(master); src.start(0); }
-          buffer = await ctx.startRendering();
+          mark('sum', 'rendering'); buffer = await ctx.startRendering(); mark('sum', 'done');
         } finally { books.delete(ctx); }
         files = [...new Set(parts.flatMap((g) => g.ctx.vithreeFiles ?? []))]; split = true;
       }
