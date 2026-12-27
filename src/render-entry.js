@@ -102,6 +102,7 @@ window.__vithree = {
       gpu: dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : 'bilinmiyor',
       stages, // [aşama, ms]: kurulumun nereye gittiği (--debug)
       soundNote,
+      captions: comp.screenplay?.scenes ? comp.screenplay.scenes.flatMap((C) => C.subtitles.map((l) => ({ t0: l.t0, t1: l.t1, end: l.end, text: l.text, speaker: l.speaker, italic: !!l.italic }))) : null, /* altyazı dosyası için (render --captions) */
       cache: buildCacheStats(), // { tür: [okunan, kurulan] } ya da null: kalıcı bellekten ne geldi (--debug)
     };
   })(),

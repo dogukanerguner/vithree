@@ -17,6 +17,7 @@ import { createServer as createTcpServer } from 'node:net';
 import { WebSocketServer } from 'ws';
 import { createServer } from 'vite';
 import { buildCachePlugin } from './cache.js';
+import { captionKinds, writeCaptions } from './captions.js';
 import puppeteer from 'puppeteer-core';
 import { findChrome, softwareGL, SOFTWARE_GL_ARGS } from './chrome.js';
 import { audioCommand, loudnessFilter, voiceNotes, withPage } from './audio.js';
@@ -300,7 +301,7 @@ async function main() {
       await requireComposition(page, pos[1], { server, root, project });
       return page.evaluate(async (id) => {
         const c = (await (await import('/src/registry.js')).loadComposition(id)).comp;
-        const out = { id: c.id, width: c.width, height: c.height, fps: c.fps, frames: c.durationInFrames, bpm: c.bpm ?? null, steps: c.screenplay?.steps ?? null, scenes: c.screenplay?.scenes.length ?? 0, voices: c.screenplay?.voices ?? null };
+        const out = { id: c.id, width: c.width, height: c.height, fps: c.fps, frames: c.durationInFrames, bpm: c.bpm ?? null, steps: c.screenplay?.steps ?? null, scenes: c.screenplay?.scenes.length ?? 0, voices: c.screenplay?.voices ?? null, captions: c.screenplay?.scenes ? c.screenplay.scenes.flatMap((C) => C.subtitles.map((l) => ({ t0: l.t0, t1: l.t1, end: l.end, text: l.text, speaker: l.speaker, italic: !!l.italic }))) : null };
         // Başlık adımı uzatıyor mu (vithree info söyler)? 2.6 sn, "for" yazılmamış başlığın süresidir (film.js).
         for (const C of c.screenplay?.scenes ?? []) for (const T of C.titles ?? []) { const st = out.steps?.find((s) => Math.abs(s.t - T.t) < 1e-3 && s.t1 - s.t > 0); if (st && T.dur === 2.6 && Math.abs(st.t1 - st.t - 2.6) < 0.05 && /", |; |· /.test(st.label)) st.held = 2.6; }
         if (c.promo) {
@@ -315,6 +316,16 @@ async function main() {
         return out;
       }, pos[1]);
     });
+    const captions = info.captions; delete info.captions;
+    if ('captions' in opt) { /* altyazı dosyası, render etmeden */
+      try {
+        const kinds = captionKinds(opt.captions), base = resolve(project, opt.out ? String(opt.out).replace(/\.(srt|vtt)$/i, '') : `out/${info.id}`);
+        mkdirSync(dirname(base), { recursive: true });
+        const files = writeCaptions(base, kinds, captions);
+        console.log(files.length ? files.map((f) => `✔ ${f}`).join('\n') : `✖ ${info.id} has no spoken lines: no captions file was written`);
+        process.exit(files.length ? 0 : 1);
+      } catch (e) { console.error(`✖ ${e.message}`); process.exit(1); }
+    }
     if (opt.json) { console.log(JSON.stringify(info, null, 2)); process.exit(0); }
     console.log(`${info.id}: ${info.width}×${info.height} @ ${info.fps} fps · ${info.frames} frames · ${(info.frames / info.fps).toFixed(2)} s${info.bpm ? ` · ${info.bpm} BPM` : ''}`);
     if (info.steps) {
@@ -560,6 +571,7 @@ const near = nearest(cmd, Object.keys(HELP));
     if (patchFile && kind !== 'mp4') throw new Error(`render: --changed and --splice work on mp4 files only (asked for ${kind})`);
     if (opt.out && !patchFile && extname(String(opt.out)).slice(1).toLowerCase() !== kind) throw new Error(`render: --out ${opt.out} does not end in .${kind} (the --as asked for)`);
     const out = resolve(project, opt.out ?? patchFile ?? `out/${compId}.${kind}`);
+    const captionsWanted = 'captions' in opt ? captionKinds(opt.captions) : null;
     // Hareket bulanıklığı: her kare için `sub` ara kare çizilir, obtüratörün açık kaldığı kadarı ffmpeg'de ortalanır (tmix). Süre sub katına çıkar.
     const sub = opt['motion-blur'] ? Math.round(opt['motion-blur'] === true ? 8 : Number(opt['motion-blur'])) : 1, shutter = Number(opt.shutter ?? 180);
     if (!(sub >= 1 && sub <= 32)) throw new Error(`render: --motion-blur ${opt['motion-blur']} must be a number of samples from 2 to 32 (8 when left out)`);
@@ -683,6 +695,10 @@ const near = nearest(cmd, Object.keys(HELP));
       const s = (ms) => (ms / 1000).toFixed(1);
       console.log(`\n  setup: ${s(tReady - t0)} s · tabs: ${s(tWorkers - tReady)} s · frames: ${s(tFrames - t0)} s · ffmpeg close: ${s(Date.now() - tFrames)} s`);
       console.log(`  start-up (dev server + Chrome): ${s(t0 - tStart)} s · audio + loudness: ${s(tRender - tReady)} s · rendering: ${s(tWorkers - tRender)} s at ${(total / ((tWorkers - tRender) / 1000)).toFixed(1)} fps · encoder held the frame queue for ${s(blocked)} s (${feedKind} feed) · DevTools network events ${quiet ? 'off' : 'still on (slow path)'}`);
+    }
+    if (captionsWanted) { /* altyazı dosyaları videonun yanına, aynı adla; --frames kesitinde zamanlar kesitin başından sayılır */
+      const cut = opt.frames && !patch, files = writeCaptions(out.slice(0, out.length - extname(out).length), captionsWanted, info.captions, cut ? { from: first / info.fps, to: (last + 1) / info.fps } : {});
+      console.log(files.length ? files.map((f) => `\n✔ ${f}`).join('') : `\n  no captions file: ${info.captions ? 'no line is spoken' : 'only screenplays have spoken lines'}${cut ? ' in these frames' : ''}`);
     }
     if (!stats?.length) { console.log(`✔ ${out}  (${((Date.now() - t0) / 1000).toFixed(1)} s)`); return; } // yalnız ses değişti
     const sum = stats.reduce((a, s) => ({ draw: a.draw + s.draw, read: a.read + s.read, wait: a.wait + s.wait, frames: a.frames + s.frames }));
