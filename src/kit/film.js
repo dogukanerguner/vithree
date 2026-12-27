@@ -2676,6 +2676,9 @@ export function film(spec) {
         W.live = null;
       }
 
+      // Kurulumdan kalan hâl çizimi etkilemesin: işlemcide pozlanan köşeler (kulak gibi, yalnız kamera aranırken güncellenen parçalar) her
+      // kurulumda aynı ana, sahnenin ilk çekiminin başına getirilir. Böylece çözüm bellekten gelse de hesaplansa da aynı kare çizilir.
+      for (const C of parts) if (C.probe && C.shots.length) { C.drafting = true; C.probe.at(0, C.shots[0].t); C.drafting = false; }
       tick('shots');
       await patternsReady(); // SVG ve ikon desenleri çizilmeden ilk kare alınmaz
       const overlay = createOverlay(aspect);

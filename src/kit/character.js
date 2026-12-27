@@ -234,10 +234,13 @@ export function emoteBubble(root) {
   };
 }
 
+/** Ağ belleğinin anahtarı: tarifin, ağları değiştirmeyen alanları (yer, yön, ruh hâli, ses, kadraj oranı) dışındaki hâli. Aynı kişi başka filmde ve başka biçimde (reel) yeniden kurulmaz. */
+const NOT_BUILT = new Set(['at', 'facing', 'mood', 'voice', 'aspect', 'hidden', 'heldBy']);
+const buildKey = (spec) => JSON.stringify(spec, (k, v) => (NOT_BUILT.has(k) ? undefined : v));
 export function createCharacter(spec = {}) {
-  if (isBeast(spec)) { const o = beastOf(spec); return meshCache(`beast:${JSON.stringify([spec, o])}`, () => createBeast(spec, { ...o, bubble: emoteBubble, addHat, addBow })); } // "style": "real" (beast.js)
+  if (isBeast(spec)) { const o = beastOf(spec); return meshCache(`beast:${buildKey(spec)}${JSON.stringify(o)}`, () => createBeast(spec, { ...o, bubble: emoteBubble, addHat, addBow })); } // "style": "real" (beast.js)
   if (QUADS[spec.kind]) return createQuadruped(spec);
-  if (spec.kind === 'person') return meshCache(`person:${JSON.stringify(spec)}`, () => createPerson(spec, { bubble: emoteBubble })); // yarı gerçekçi insan (person.js)
+  if (spec.kind === 'person') return meshCache(`person:${buildKey(spec)}`, () => createPerson(spec, { bubble: emoteBubble })); // yarı gerçekçi insan (person.js)
   // "seed": aynı türün başka bir bireyi. Tohumun seçtikleri varsayılandır; elle yazılan her alan onları ezer.
   const V = spec.seed != null && spec.seed !== false ? variant(spec.kind ?? 'robot', spec.seed) : null;
   const { kind = 'robot', color = '#2ec4b6', accent = '#ff8a3d', headColor, skin, limbColor = '#3a3470', eye = '#7ff4ff', ears, hair, hairColor = '#5a3825', hat, hatColor, pattern, tail, nose, topper: topperKind, body: bodyKind, accessories = [], faceStyle, build, scale = 1, aspect = 16 / 9 } = { ...V, ...spec, build: { ...V?.build, ...spec.build }, faceStyle: { ...V?.faceStyle, ...spec.faceStyle } };

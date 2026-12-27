@@ -3,7 +3,7 @@
 // Anahtar girdinin tamamını taşımalıdır; kaynak kodu değişince sunucu bütün belleği geçersiz sayar (sürüm = kaynak dosyalarının özeti).
 // Değerler tipli dizi listeleridir: bit bit aynı geri gelir, yani bellekli ve belleksiz kurulum aynı kareyi çizer.
 const TYPES = [Float32Array, Uint32Array, Float64Array, Uint16Array, Uint8Array, Int32Array];
-let store = null, used = null, dirty = false, where = null, counts = {};
+let store = null, used = null, dirty = false, where = null, counts = {}, seeded = false;
 
 /** Filmin belleğini açar (kurulumdan önce, bir kez). Sunucu yoksa ya da hata verirse bellek kapalı kalır. */
 export async function openBuildCache(id) {
@@ -12,7 +12,7 @@ export async function openBuildCache(id) {
     const r = await fetch(`/__vithree/cache?id=${encodeURIComponent(id)}`);
     if ((r.status !== 200 && r.status !== 204) || r.headers.get('x-vithree-cache') === 'off') return;
     const S = new Map(); if (r.status === 200) unpack(new Uint8Array(await r.arrayBuffer()), S);
-    store = S; used = new Map(); where = id;
+    store = S; used = new Map(); where = id; seeded = r.headers.get('x-vithree-cache') === 'seed'; if (seeded) dirty = true; // tohum: başka filmin belleği; kullanılanlar bu filmin dosyasına yazılır
   } catch { store = null; }
 }
 
@@ -38,7 +38,7 @@ export async function closeBuildCache() {
   // Saklanacaklar: bu kurulumun kullandıkları. Bu kurulumun hiç dokunmadığı türler (tek karede ses, sesi paylaşan sekmede yine ses) olduğu
   // gibi kalır: bir `still` filmin sesini bellekten düşürmez. Dokunulan türün kullanılmayan kayıtları eskidir (film değişti), atılır.
   const kindOf = (k) => k.slice(0, k.indexOf(':')), touched = new Set([...U.keys()].map(kindOf)), keep = new Map(U);
-  for (const [k, v] of S) if (!touched.has(kindOf(k))) keep.set(k, v);
+  if (!seeded) for (const [k, v] of S) if (!touched.has(kindOf(k))) keep.set(k, v); // tohumdan yalnız kullanılanlar alınır
   if (!dirty && keep.size === S.size) return;
   try { await fetch(`/__vithree/cache?id=${encodeURIComponent(id)}`, { method: 'POST', body: pack(keep) }); } catch { /* bellek yazılamadı: bir dahaki sefer yine hesaplanır */ }
 }

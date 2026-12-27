@@ -26,6 +26,14 @@ function versionOf(root) {
   return h.digest('hex').slice(0, 16);
 }
 
+/** Belleği olmayan film için tohum dosyası: önce aynı filmin başka biçimi (ad-reel ↔ ad), yoksa en son kullanılan; hiç yoksa null. */
+function seedFor(dir, id) {
+  try {
+    const base = id.replace(/-(reel|square|wide|portrait|story)$/, ''), files = readdirSync(dir).filter((n) => n.endsWith('.bin')).map((n) => ({ n, p: join(dir, n), at: statSync(join(dir, n)).mtimeMs })).sort((a, b) => b.at - a.at);
+    return (files.find((f) => f.n.replace(/\.bin$/, '').replace(/-(reel|square|wide|portrait|story)$/, '') === base) ?? files[0])?.p ?? null;
+  } catch { return null; }
+}
+
 /** Vite eklentisi: /__vithree/cache uç noktası. off: bellek kapalı (yanıt 204 + x-vithree-cache: off). */
 export function buildCachePlugin({ root, project, off = false }) {
   const base = existsSync(join(project, 'node_modules')) ? join(project, 'node_modules', '.cache', 'vithree') : join(tmpdir(), 'vithree-cache');
@@ -43,7 +51,11 @@ export function buildCachePlugin({ root, project, off = false }) {
     try {
       const file = join(ready(), `${id}.bin`);
       if (req.method === 'GET') {
-        if (!existsSync(file)) { res.statusCode = 204; res.end(); return; }
+        if (!existsSync(file)) { // bu filmin belleği yok: başka bir biçimi (reel, square) ya da en son açılan film tohum olur; ortak insanlar, hayvanlar ve oda ışığı oradan gelir
+          const seed = seedFor(dir, id);
+          if (!seed) { res.statusCode = 204; res.end(); return; }
+          res.setHeader('Content-Type', 'application/octet-stream'); res.setHeader('Cache-Control', 'no-store'); res.setHeader('x-vithree-cache', 'seed'); res.end(readFileSync(seed)); return;
+        }
         try { const now = new Date(); utimesSync(file, now, now); } catch { /* salt okunur disk */ } // son kullanım: temizlik en eskiden başlar
         res.setHeader('Content-Type', 'application/octet-stream'); res.setHeader('Cache-Control', 'no-store'); res.end(readFileSync(file)); return;
       }

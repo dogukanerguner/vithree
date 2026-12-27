@@ -306,6 +306,8 @@ encoder kept the frame queue waiting.
   `--no-cache` (or `VITHREE_CACHE=off`) builds everything again; deleting the folder is always safe. It stays under 1 GB:
   the films you have not opened for the longest time go first.
   Shots and exposures are kept per scene: after an edit, only the scene you touched is solved again.
+  A film without a cache of its own starts from the cache of its other format (`<id>-reel` from `<id>`) or of the film
+  you opened last: the same person, animal or room is not built twice.
   The sound is kept with the version of every sound file it uses (recorded lines, music): change a file and it is mixed again.
   `--debug` on `still`, `lint` and `render` prints where the set-up time went and what came from the cache
   (`shots 24 read, 17 built`); `lint --debug` also says how long each part of the check took.
