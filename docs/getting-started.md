@@ -434,6 +434,8 @@ const { file, captions } = await render('welcome', {
   draws frames; `lint(film)` returns the findings as data.
 - The video is written under another name and renamed when it is complete: a render that is stopped or crashes leaves the previous
   video as it was.
+- A browser tab that dies while it draws (out of memory, a GPU fault) does not end the render: its frames are drawn again in
+  another tab, and the video is the same, frame for frame. After the fourth time the render stops with an error that says so.
 
 ## Rules for `render`
 

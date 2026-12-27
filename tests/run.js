@@ -1461,6 +1461,23 @@ block('kalıcı bellek: kapalı, soğuk ve sıcak aynı kare', 60, async () => {
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }, { heavy: true });
 
+// Çöken sekme: render durmaz. Elindeki kareler yeniden çizilir, yerine yeni sekme açılır; video çökmesiz render'la kare kare aynıdır.
+// Art arda çöküşte (bellek yetmiyor) açık bir hatayla durur, yarım dosya bırakmaz.
+block('render: çöken sekmeden sonra sürer', 4, async () => {
+  const dir = scratchProject('crash');
+  try {
+    mkdirSync(join(dir, 'films')); writeFileSync(join(dir, 'films', 'walk.json'), JSON.stringify({ set: 'studio', cast: { mia: { kind: 'critter', at: [-3, 0] } }, script: [{ shot: 'wide', mia: ['walk', { to: [3, 0] }] }, { mia: ['say', 'Made it.'] }] }));
+    const run = (env, ...args) => { const r = spawnSync(process.execPath, [resolve(root, 'cli/vithree.js'), 'render', 'walk', '--scale', '0.25', '--concurrency', '1', ...args], { encoding: 'utf8', env: { ...process.env, VITHREE_PROJECT: dir, VITHREE_CACHE_DIR: join(dir, 'cache'), ...env } }); return { code: r.status, text: r.stdout + r.stderr }; };
+    const frames = (file) => spawnSync('ffmpeg', ['-v', 'error', '-i', file, '-map', '0:v', '-f', 'framemd5', '-'], { encoding: 'utf8' }).stdout.split('\n').filter((l) => l && !l.startsWith('#')).map((l) => l.split(',').at(-1).trim());
+    const clean = run({}, '--out', 'out/clean.mp4'), hit = run({ VITHREE_CRASH_AT: '20' }, '--out', 'out/hit.mp4');
+    const a = frames(join(dir, 'out', 'clean.mp4')), b = frames(join(dir, 'out', 'hit.mp4'));
+    check('çöküş: render biter ve kareleri yeniden çizdiğini söyler', [clean.code, hit.code, /a browser tab stopped while drawing/.test(hit.text), /stopped while drawing/.test(clean.text)], [0, 0, true, false]);
+    check('çöküş: video çökmesiz render ile kare kare aynı', [a.length > 30, a.length === b.length, a.every((h, i) => h === b[i])], [true, true, true]);
+    const many = run({ VITHREE_CRASH_AT: '10,20,30,40' }, '--out', 'out/many.mp4');
+    check('çöküş: art arda dört çöküşte açık hata, yarım dosya yok', [many.code, /stopped 4 times while drawing/.test(many.text), /--concurrency 1, or a smaller --scale/.test(many.text), readdirSync(join(dir, 'out')).filter((f) => f.startsWith('many')).length], [1, true, true, 0]);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+}, { heavy: true });
+
 // Saflık denetimi, uçtan uca: kareler arasında değer tutan bir kod kompozisyonunu `lint` yakalar; saf olanda bulgu yoktur.
 block('lint: saf olmayan kompozisyon yakalanır', 3, async () => {
   const dir = scratchProject('pure');

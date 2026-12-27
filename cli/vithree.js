@@ -468,15 +468,16 @@ const near = nearest(cmd, Object.keys(HELP));
     ws.on('message', async (data, isBinary) => {
       if (!isBinary) {
         head = data.toString().split(' ');
-        if (head[0] === 'done') job?.done(JSON.parse(head.slice(1).join(' ')));
-        else if (head[0] === 'ready') for (let n = 0; n < IN_FLIGHT; n++) job?.grant(ws);
+        if (head[0] === 'done') { ws.drawing = false; job?.done(JSON.parse(head.slice(1).join(' '))); }
+        else if (head[0] === 'ready') { ws.drawing = true; ws.out = new Set(); for (let n = 0; n < IN_FLIGHT; n++) job?.grant(ws); }
         return;
       }
-      if (head[0] === 'frame') { await sink.push(+head[1], data); job?.grant(ws); return; }
+      if (head[0] === 'frame') { ws.out?.delete(+head[1]); await sink.push(+head[1], data); job?.grant(ws); return; }
       audioPath = resolve(tmpdir(), `vithree-${process.pid}.wav`);
       writeFileSync(audioPath, data);
       ws.send('ok');
     });
+    ws.on('close', () => { if (ws.drawing) { ws.drawing = false; job?.lost(ws); } }); // çizerken kapanan bağlantı: sekme çöktü (bellek, GPU)
   });
   const sinkUrl = `ws://127.0.0.1:${receiver.address().port}`;
   const urlOf = (id, size, shared) => `http://127.0.0.1:${port}/render.html?comp=${id}&scale=${size}&sink=${encodeURIComponent(sinkUrl)}${shared ? '&audio=shared' : ''}${varsQuery()}`;
@@ -489,6 +490,8 @@ const near = nearest(cmd, Object.keys(HELP));
   const openPage = async ({ id = compId, size = scale, shared = false, width = null, brief = false, silent = false } = {}) => { // shared: sesi, onu üretmiş olan açık sekmeden al
     const page = await tabs.newPage();
     page.on('pageerror', (e) => console.error('\n[page error]', e.message));
+    // Sekme çökerse (bellek, GPU) bekleyen çağrılar hiç dönmez: tek sekmeli komutlar (still, lint, sheet) iletisiz dururdu. Render'ın çizen sekmeleri kendini toparlar (vithreeWorker).
+    page.on('error', (e) => { page.vithreeGone = true; if (page.vithreeWorker) return; console.error(`\n✖ ${id}: the browser tab stopped (${e.message}). The film may need more memory than this machine has free: try a smaller --scale`); process.exit(1); });
     page.on('console', (m) => ['error', 'warn'].includes(m.type()) && console.error(`\n[browser ${m.type()}]`, m.text()));
     const prof = process.env.VITHREE_PROFILE ? await page.createCDPSession() : null; // kurulumun işlemci profili: VITHREE_PROFILE=dosya.cpuprofile (Chrome DevTools açar)
     if (prof) { await prof.send('Profiler.enable'); await prof.send('Profiler.setSamplingInterval', { interval: 500 }); await prof.send('Profiler.start'); }
@@ -604,8 +607,12 @@ const near = nearest(cmd, Object.keys(HELP));
     // bildirimler gereksizdir; kapatınca tam boyutta render hızı ölçümlerde 1,6 katına çıktı. _client() puppeteer'ın
     // iç arayüzüdür: bulunamazsa render yine çalışır, yalnızca yavaş yoldan (--debug hangisi olduğunu yazar).
     let quiet = true;
+    let crashes = 0;
+    const crashAt = new Set(String(process.env.VITHREE_CRASH_AT ?? '').split(',').filter(Boolean).map(Number)); // sınama: bu kareler verilirken çizen bir sekme bilerek çökertilir (tests/run.js)
+    const gone = (page, e) => page.vithreeGone || /crash|Target closed|Session closed|detached|destroyed/i.test(e?.message ?? ''); // çöken sekmenin bekleyen çağrısı hata verir: iş öteki sekmelerde sürer
     const openWorker = async (shared) => {
       const w = await openPage({ shared });
+      w.page.vithreeWorker = true;
       await Promise.resolve().then(() => w.page._client().send('Network.disable')).catch(() => { quiet = false; });
       return w;
     };
@@ -715,18 +722,29 @@ const near = nearest(cmd, Object.keys(HELP));
       const got = await new Promise((res, rej) => {
         const all = [], told = new Set(), last1 = last * sub + 1; // ara karelerde son kare last × sub'dır
         let next = first * sub - (sub > 1 ? mix - 1 : 0), busy = 0;
+        // Çöken sekme: elindeki (verilmiş ama gelmemiş) kareler çizen başka bir sekmeye hemen verilir, yoksa kuyruğa (redo) döner; yerine yeni
+        // sekme açılır. Sıralı yazıcı eksik kareyi beklediğinden bu yapılmazsa render iletisiz, sonsuza kadar dururdu. Üçten çok çöküşte durulur.
+        const redo = [], give = (ws, f) => { ws.out.add(f); ws.send(`frame ${f}`); if (crashAt.delete(f)) workers.find((w) => !w.page.vithreeGone)?.page.createCDPSession().then((c) => c.send('Page.crash')).catch(() => {}); }, alive = () => [...receiver.clients].filter((c) => c.drawing && c.readyState === 1);
         job = {
-          grant(ws) { if (next < last1) ws.send(`frame ${next++}`); else if (!told.has(ws)) { told.add(ws); ws.send('end'); } },
-          done(s) { all.push(s); if (--busy === 0 && next >= last1) res(all); },
+          grant(ws) { if (redo.length) give(ws, redo.shift()); else if (next < last1) give(ws, next++); else if (!told.has(ws)) { told.add(ws); ws.send('end'); } },
+          done(s) { all.push(s); if (--busy === 0 && next >= last1 && !redo.length) res(all); },
+          lost(ws) {
+            const back = [...ws.out].sort((a, b) => a - b), open = alive().filter((c) => !told.has(c)); ws.out.clear(); busy--;
+            if (++crashes > 3) return rej(new Error(`a browser tab stopped ${crashes} times while drawing (last near frame ${Math.floor((back[0] ?? next) / sub)}): the film may need more memory than this machine has free. Try --concurrency 1, or a smaller --scale`));
+            console.error(`\n⚠ a browser tab stopped while drawing${back.length ? `; its ${back.length} frame${back.length === 1 ? ' is' : 's are'} drawn again` : ''}`);
+            if (open.length) back.forEach((f, i) => give(open[i % open.length], f)); else redo.push(...back);
+            if (next >= last1 && !redo.length) { if (busy === 0) res(all); return; } // kalan iş yok ya da çizenlerin elinde: yeni sekme gerekmez
+            openWorker(info.hasAudio && alive().length > 0).then((w) => { workers.push(w); startOn?.(w); }, (e) => { if (!finished && !alive().length) rej(e); });
+          },
         };
         late = rej;
         startOn = ({ page }) => {
-          if (next >= last1) return; // kare kalmadı: geç kalan sekmeye iş yok
+          if (next >= last1 && !redo.length) return; // kare kalmadı: geç kalan sekmeye iş yok
           busy++;
           page.once('pageerror', (e) => rej(new Error(e.message)));
-          page.evaluate((n, l) => void window.__vithree.renderFrames(n, l).catch((e) => setTimeout(() => { throw e; })), sub, sub > 1 ? mix - 1 : 0).catch((e) => { if (!finished) rej(e); });
+          page.evaluate((n, l) => void window.__vithree.renderFrames(n, l).catch((e) => setTimeout(() => { throw e; })), sub, sub > 1 ? mix - 1 : 0).catch((e) => { if (!finished && !gone(page, e)) rej(e); });
         };
-        for (const w of workers) startOn(w);
+        for (const w of workers) if (!w.page.vithreeGone) startOn(w);
         ffDone.then(() => rej(new Error('ffmpeg stopped before the last frame')), rej); // kareler biterken ffmpeg hâlâ çalışıyor olmalı
       });
       job = startOn = null;
