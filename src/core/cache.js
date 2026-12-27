@@ -29,7 +29,7 @@ export function cachedArrays(key, make) {
 /** Eşzamansız hesaplar için (ses): kayıt varsa döner ve kullanılmış sayılır, yoksa null. */
 export function cachedGet(key) { const v = store?.get(key) ?? null; if (v) { const kind = key.slice(0, key.indexOf(':')), n = (counts[kind] ??= [0, 0]); if (!used.has(key)) n[0]++; used.set(key, v); } return v; }
 /** Hesaplanan kaydı belleğe koyar (bellek kapalıysa hiçbir şey yapmaz). */
-export function cachedPut(key, arrays) { if (!store) return; const kind = key.slice(0, key.indexOf(':')), n = (counts[kind] ??= [0, 0]); if (used.has(key) && n[0]) n[0]--; n[1]++; // okunup geçersiz bulunan kayıt (değişen ses dosyası) okunmuş sayılmaz store.set(key, arrays); used.set(key, arrays); dirty = true; }
+export function cachedPut(key, arrays) { if (!store) return; const kind = key.slice(0, key.indexOf(':')), n = (counts[kind] ??= [0, 0]); if (used.has(key) && n[0]) n[0]--; n[1]++; /* okunup geçersiz bulunan kayıt (değişen ses dosyası) okunmuş sayılmaz */ store.set(key, arrays); used.set(key, arrays); dirty = true; }
 
 /** Kurulum bitince: yeni bir şey hesaplandıysa (ya da artık kullanılmayan kayıt varsa) bellek diske yazılır. */
 export async function closeBuildCache() {
