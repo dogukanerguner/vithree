@@ -704,6 +704,8 @@ const near = nearest(cmd, Object.keys(HELP));
         ],
         { stdio: [feed ? 'ignore' : 'pipe', 'inherit', 'inherit'] },
       );
+      // Windows'ta ffmpeg bir aracı süreçle (chocolatey shim) başlamış olabilir: yalnız o ölürse asıl ffmpeg dosyayı ve boruları açık tutar.
+      const stopFf = () => { try { if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(ff.pid), '/T', '/F'], { stdio: 'ignore' }); else ff.kill('SIGKILL'); } catch { /* zaten kapanmış */ } };
       const ffDone = new Promise((res, rej) => {
         ff.on('error', (e) => rej(new Error(`ffmpeg could not be started (${e.message})`)));
         ff.on('close', (c) => (c === 0 ? res() : rej(new Error(`ffmpeg exited with code ${c}`))));
@@ -768,7 +770,7 @@ const near = nearest(cmd, Object.keys(HELP));
         };
         for (const w of workers) if (!w.page.vithreeGone) startOn(w);
         ffDone.then(() => rej(new Error('ffmpeg stopped before the last frame')), rej); // kareler biterken ffmpeg hâlâ çalışıyor olmalı
-      }).finally(() => { clearInterval(watch); job = startOn = null; }).catch(async (e) => { ff.kill('SIGKILL'); await ffDone.catch(() => {}); throw e; }); /* ffmpeg kapanmadan yarım dosya silinemez (Windows) */ // iş bitti ya da düştü: kapanan sekmeler artık "çöktü" sayılmaz; yarım videoyu ffmpeg tamamlamaya çalışmaz
+      }).finally(() => { clearInterval(watch); job = startOn = null; }).catch(async (e) => { stopFf(); await Promise.race([ffDone.catch(() => {}), new Promise((r) => setTimeout(r, 4000))]); throw e; }); /* ffmpeg kapanmadan yarım dosya silinemez (Windows) */ // iş bitti ya da düştü: kapanan sekmeler artık "çöktü" sayılmaz; yarım videoyu ffmpeg tamamlamaya çalışmaz
       tWorkers = Date.now();
       await sink.chain;
       tFrames = Date.now();
