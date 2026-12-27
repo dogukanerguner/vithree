@@ -104,6 +104,8 @@ npm run sheet <id>                                 # the whole film in one image
 npm run lint <id>                                  # problems with a fix for each; exit code 1 on errors
 npm run render <id>                                # final: out/<id>.mp4
 npm run render <id> -- --changed                   # after an edit: only the frames that differ
+npm run render <id> -- --captions                  # also out/<id>.srt, the captions file platforms ask for
+npm run render <id> -- --data people.csv           # one video per row: {{name}} in the film, its default in "vars"; --set name=Ada for one
 ```
 
 Look for: characters lost against a busy wall, a title covering a face, actors out of frame, a line cut
