@@ -268,12 +268,26 @@ async function main() {
     const rest = withoutOptions(process.argv.slice(2), ['data', 'set', 'vars', ...(opt.format === 'all' ? ['format'] : [])]).filter((a) => !pos.includes(a));
     if (opt.out != null && jobs.length > 1 && !String(opt.out).includes('%s')) { console.error(`✖ render: ${jobs.length} videos cannot share one --out; write %s where the name goes (--out "out/%s.mp4"), or leave --out out`); process.exit(1); }
     if (jobs.length > 1 && (opt.splice != null || opt.frames != null)) { console.error('✖ render: --frames and --splice work on one video at a time'); process.exit(1); }
-    let bad = 0; const t0 = Date.now(), failed = [];
-    for (const [i, job] of jobs.entries()) {
-      console.log(`${i ? '\n' : ''}▸ ${i + 1}/${jobs.length}: ${job.label}`);
-      const args = rest.flatMap((a, k, L) => (L[k - 1] === '--out' || a.startsWith('--out=') ? [a.replace('%s', job.label)] : [a]));
-      const env = job.row ? { ...process.env, VITHREE_VARS: JSON.stringify({ values: { ...given?.values, ...Object.fromEntries(Object.entries(job.row).filter(([, v]) => v !== '' && v != null)) }, strict: false }), VITHREE_VARIANT: job.name } : process.env;
-      if (spawnSync(process.execPath, [fileURLToPath(import.meta.url), 'render', job.id, ...args], { stdio: 'inherit', env }).status) { bad++; failed.push(job.label); }
+    const lanes = Math.max(1, Math.min(jobs.length, Math.floor(Number(opt.jobs ?? 1)) || 1));
+    if (opt.jobs != null && !(Number(opt.jobs) >= 1)) { console.error(`✖ render: --jobs ${opt.jobs} must be a number from 1 (how many videos are made at the same time)`); process.exit(1); }
+    let bad = 0, next = 0; const t0 = Date.now(), failed = [];
+    const argsOf = (job) => withoutOptions(rest, ['jobs']).flatMap((a, k, L) => (L[k - 1] === '--out' || a.startsWith('--out=') ? [a.replace('%s', job.label)] : [a]));
+    const envOf = (job) => (job.row ? { ...process.env, VITHREE_VARS: JSON.stringify({ values: { ...given?.values, ...Object.fromEntries(Object.entries(job.row).filter(([, v]) => v !== '' && v != null)) }, strict: false }), VITHREE_VARIANT: job.name } : process.env);
+    if (lanes === 1) {
+      for (const [i, job] of jobs.entries()) {
+        console.log(`${i ? '\n' : ''}▸ ${i + 1}/${jobs.length}: ${job.label}`);
+        if (spawnSync(process.execPath, [fileURLToPath(import.meta.url), 'render', job.id, ...argsOf(job)], { stdio: 'inherit', env: envOf(job) }).status) { bad++; failed.push(job.label); }
+      }
+    } else {
+      /* --jobs N: N video aynı anda; her birinin çıktısı bitince tek parça yazılır (satırlar birbirine karışmaz). İlk video tek başına koşar: kurulum belleğini doldurur. */
+      const one = (i) => new Promise((done) => {
+        const job = jobs[i], child = spawn(process.execPath, [fileURLToPath(import.meta.url), 'render', job.id, ...argsOf(job)], { env: envOf(job), stdio: ['ignore', 'pipe', 'pipe'] });
+        let text = ''; child.stdout.on('data', (d) => { text += d; }); child.stderr.on('data', (d) => { text += d; });
+        child.on('close', (code) => { if (code) { bad++; failed.push(job.label); } const lines = text.split(/\r?\n/).map((l) => l.split('\r').at(-1)).filter((l) => /^\s*[✔✖⚠]|error/i.test(l)); console.log(`▸ ${i + 1}/${jobs.length}: ${job.label}\n${(code ? text.trim().split(/\r?\n/).slice(-6) : lines).join('\n')}`); done(); });
+      });
+      await one(next++);
+      const lane = async () => { while (next < jobs.length) await one(next++); };
+      await Promise.all(Array.from({ length: lanes }, lane));
     }
     if (jobs.length > 1) console.log(`\n${bad ? '✖' : '✔'} ${jobs.length - bad} of ${jobs.length} videos rendered (${((Date.now() - t0) / 1000).toFixed(1)} s)${bad ? `; failed: ${failed.slice(0, 8).join(', ')}${failed.length > 8 ? '…' : ''}` : ''}`);
     process.exit(bad ? 1 : 0);

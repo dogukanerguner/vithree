@@ -1427,7 +1427,7 @@ block('değişkenler: --set ve --data filmi değiştirir', 20, async () => {
     check('değişkenler: yeri olmayan ad açık hata', /no \{\{nmae\}\} \(did you mean name\?\)/.test(String(info('--set', 'nmae=Ada'))), true);
     const ad = run('info', 'ad', '--set', 'product=Kettle');
     check('değişkenler: reklamda da geçerli', [ad.code, /Meet Kettle/.test(ad.text)], [0, true]);
-    const many = run('render', 'hello', '--data', 'people.csv', '--scale', '0.2', '--loudness', 'off');
+    const many = run('render', 'hello', '--data', 'people.csv', '--scale', '0.2', '--loudness', 'off', '--jobs', '2');
     if (many.code) console.log(many.text);
     check('değişkenler: --data satır başına bir video yazar', [many.code, readdirSync(join(dir, 'out')).sort(), /2 of 2 videos rendered/.test(many.text)], [0, ['hello-ada.mp4', 'hello-bo-jr.mp4'], true]);
   } finally { rmSync(dir, { recursive: true, force: true }); }
