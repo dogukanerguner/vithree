@@ -116,6 +116,7 @@ const launchChrome = () => puppeteer.launch({
     // GPU'suz makinelerde (CI, sunucu) yazılımsal GL: VITHREE_GL=software
     ...(softwareGL() ? SOFTWARE_GL_ARGS
       : process.platform === 'darwin' ? ['--use-angle=metal'] : ['--use-angle=default']),
+    '--disable-breakpad', '--disable-crash-reporter', /* çöken sekmenin dökümü alınmaz: döküm sürerken süreç yaşar görünür, kurtarma o kadar gecikir */
     '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
     '--autoplay-policy=no-user-gesture-required', '--hide-scrollbars', '--mute-audio',
   ],
@@ -500,7 +501,7 @@ const near = nearest(cmd, Object.keys(HELP));
     page.on('pageerror', (e) => console.error('\n[page error]', e.message));
     // Sekme çökerse (bellek, GPU) bekleyen çağrılar hiç dönmez: tek sekmeli komutlar (still, lint, sheet) iletisiz dururdu. Çöküş yalnız bekleyen bir
     // çağrıyı düşürür (within): Windows'ta iş bitip sekme kapanırken de "Page crashed!" gelir, o zararsızdır ve komutu düşürmemelidir.
-    page.vithreeCrash = new Promise((_, rej) => page.on('error', (e) => { page.vithreeGone = true; page.close().catch(() => {}); /* çöken sekmenin kare bağlantısı Linux ve Windows'ta kendiliğinden kapanmıyor: sekme kapatılınca kapanır, iş öteki sekmeye geçer */ rej(new Error(`${id}: the browser tab stopped (${e.message}). The film may need more memory than this machine has free: try a smaller --scale`)); }));
+    page.vithreeCrash = new Promise((_, rej) => page.on('error', (e) => { page.vithreeGone = true; rej(new Error(`${id}: the browser tab stopped (${e.message}). The film may need more memory than this machine has free: try a smaller --scale`)); }));
     page.vithreeCrash.catch(() => {});
     page.on('console', (m) => ['error', 'warn'].includes(m.type()) && console.error(`\n[browser ${m.type()}]`, m.text()));
     const prof = process.env.VITHREE_PROFILE ? await page.createCDPSession() : null; // kurulumun işlemci profili: VITHREE_PROFILE=dosya.cpuprofile (Chrome DevTools açar)
@@ -744,7 +745,7 @@ const near = nearest(cmd, Object.keys(HELP));
         let beat = Date.now();
         const stall = Math.max(0, parseFloat(opt.stall ?? process.env.VITHREE_STALL ?? 180)) * 1000;
         watch = stall ? setInterval(() => {
-          const due = alive().flatMap((c) => [...c.out]);
+          const due = [...alive().flatMap((c) => [...c.out]), ...redo]; // redo: çöken sekmenin kareleri, yerine gelecek sekmeyi bekler (o da gelmeyebilir)
           if (due.length && Date.now() - beat > stall) { const a = Math.floor(Math.min(...due) / sub), b = Math.floor(Math.max(...due) / sub); rej(new Error(`no frame arrived in ${Math.round(stall / 1000)} s (waiting for frame ${a}${b > a ? ` to ${b}` : ''}): the tab that draws ${b > a ? 'them' : 'it'} is stuck (an endless loop in the composition, or a GPU that stopped answering). --stall <seconds> waits longer; --stall 0 waits for ever`)); }
         }, 500) : null;
         job = {
@@ -752,7 +753,7 @@ const near = nearest(cmd, Object.keys(HELP));
           grant(ws) { if (redo.length) give(ws, redo.shift()); else if (next < last1) give(ws, next++); else if (!told.has(ws)) { told.add(ws); ws.send('end'); } },
           done(s) { all.push(s); if (--busy === 0 && next >= last1 && !redo.length) res(all); },
           lost(ws) {
-            const back = [...ws.out].sort((a, b) => a - b), open = alive().filter((c) => !told.has(c)); ws.out.clear(); busy--;
+            const back = [...ws.out].sort((a, b) => a - b), open = alive().filter((c) => !told.has(c)); ws.out.clear(); busy--; beat = Date.now();
             if (++crashes > 3) return rej(new Error(`a browser tab stopped ${crashes} times while drawing (last near frame ${Math.floor((back[0] ?? next) / sub)}): the film may need more memory than this machine has free. Try --concurrency 1, or a smaller --scale`));
             console.error(`\n⚠ a browser tab stopped while drawing${back.length ? `; its ${back.length} frame${back.length === 1 ? ' is' : 's are'} drawn again` : ''}`);
             if (open.length) back.forEach((f, i) => give(open[i % open.length], f)); else redo.push(...back);
