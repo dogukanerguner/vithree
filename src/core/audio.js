@@ -104,41 +104,76 @@ function orderedMixing(ctx) {
  * içindir). raw: tepe normalizasyonu yapılmaz. bare: ölçüm için müziğin yalın hâli; söz altında kısılmaz,
  * lofi'nin plak çıtırtısı yoktur (kısılmanın eğrisi iki hâlin oranıdır; çıtırtı da kesik sanılmaz).
  */
-export async function renderAudio(comp, { stem = null, raw = false, bare = false } = {}) {
-  const duration = comp.durationInFrames / comp.fps;
-  const ctx = new OfflineAudioContext(2, Math.ceil(duration * SAMPLE_RATE), SAMPLE_RATE);
-  orderedMixing(ctx);
-  if (stem) ctx.vithreeStem = stem;
-  if (bare) ctx.vithreeBare = true;
-  // Otomatik müzik (kit: autoScore) audio() bittikten sonra yazılır: replikler ve efektler o zaman bellidir, müzik
-  // onlara göre düzenlenir. vithreeCues: müziğin vurgulayacağı anlar (sn) — kompozisyonun `cues` alanı, yoksa
-  // reklamın sahne başlangıçları ya da senaryonun sahne geçişleri.
-  ctx.vithreeFlush = [];
-  const later = []; ctx.vithreeLate = (t, fn, scoped = false) => later.push([t, scoped ? () => books.get(ctx).within(fn) : fn]); // scoped: kısa ömürlü sesler (bir ölçü); çınlaması bitince sökülür
-  ctx.vithreeCues = comp.cues ?? comp.promo?.blocks?.slice(1).map((b) => b.t0) ?? sceneStarts(comp.screenplay) ?? [];
-  let buffer, clips;
-  try {
-    const info = { duration, bpm: comp.bpm, fps: comp.fps };
-    const spoken = (comp.screenplay?.scenes ?? []).flatMap((C) => [...C.names.flatMap((n) => C.actors[n].lines), ...(C.narration ?? [])]);
-    if (spoken.length) await bakeSpeech(ctx, spoken, { silent: !!stem && stem !== 'voice' });
-    clips = Array.isArray(comp.audio) ? await playClips(ctx, comp.audio, info) : void (await comp.audio(ctx, info));
-    for (const flush of ctx.vithreeFlush) flush();
-    // Geç yazılan sesler: render o anda durur, düğümler kurulur, sürer.
-    const stops = new Map();
-    for (const [t, fn] of later) { const q = Math.max(1, Math.floor((t * SAMPLE_RATE) / 128)); if (!stops.has(q)) stops.set(q, []); stops.get(q).push(fn); }
-    let failed = null;
-    for (const [q, fns] of stops) ctx.suspend((q * 128) / SAMPLE_RATE).then(() => { try { for (const fn of fns) fn(); } catch (e) { failed ??= e; } ctx.resume(); });
-    buffer = await ctx.startRendering();
-    if (failed) throw failed;
-  } finally {
-    books.delete(ctx);
+export async function renderAudio(comp, { stem = null, raw = false, bare = false, serial = false } = {}) {
+  const duration = comp.durationInFrames / comp.fps, length = Math.ceil(duration * SAMPLE_RATE);
+  /**
+   * Bir bağlamda grafiği kurar. pre: paralel render'ın kanal bağlamı ({}; kit burayı doldurur). Döner: { ctx, clips, render() → AudioBuffer }.
+   * Bağlam defterden render() bitince (ya da drop() ile) silinir.
+   */
+  const build = async (role, pre = null) => {
+    const ctx = new OfflineAudioContext(2, length, SAMPLE_RATE);
+    orderedMixing(ctx);
+    if (role) ctx.vithreeStem = role;
+    if (bare) ctx.vithreeBare = true;
+    if (pre) ctx.vithreePre = pre;
+    // Otomatik müzik (kit: autoScore) audio() bittikten sonra yazılır: replikler ve efektler o zaman bellidir, müzik
+    // onlara göre düzenlenir. vithreeCues: müziğin vurgulayacağı anlar (sn) — kompozisyonun `cues` alanı, yoksa
+    // reklamın sahne başlangıçları ya da senaryonun sahne geçişleri.
+    ctx.vithreeFlush = [];
+    const later = []; ctx.vithreeLate = (t, fn, scoped = false) => later.push([t, scoped ? () => books.get(ctx).within(fn) : fn]); // scoped: kısa ömürlü sesler (bir ölçü); çınlaması bitince sökülür
+    ctx.vithreeCues = comp.cues ?? comp.promo?.blocks?.slice(1).map((b) => b.t0) ?? sceneStarts(comp.screenplay) ?? [];
+    const drop = () => books.delete(ctx);
+    try {
+      const info = { duration, bpm: comp.bpm, fps: comp.fps };
+      const spoken = (comp.screenplay?.scenes ?? []).flatMap((C) => [...C.names.flatMap((n) => C.actors[n].lines), ...(C.narration ?? [])]);
+      if (spoken.length) await bakeSpeech(ctx, spoken, { silent: !!role && role !== 'voice' });
+      const clips = Array.isArray(comp.audio) ? await playClips(ctx, comp.audio, info) : void (await comp.audio(ctx, info));
+      for (const flush of ctx.vithreeFlush) flush();
+      // Geç yazılan sesler: render o anda durur, düğümler kurulur, sürer.
+      const stops = new Map();
+      for (const [t, fn] of later) { const q = Math.max(1, Math.floor((t * SAMPLE_RATE) / 128)); if (!stops.has(q)) stops.set(q, []); stops.get(q).push(fn); }
+      const render = async () => {
+        try {
+          let failed = null;
+          for (const [q, fns] of stops) ctx.suspend((q * 128) / SAMPLE_RATE).then(() => { try { for (const fn of fns) fn(); } catch (e) { failed ??= e; } ctx.resume(); });
+          const buffer = await ctx.startRendering();
+          if (failed) throw failed;
+          return buffer;
+        } finally { drop(); }
+      };
+      return { ctx, clips, render, drop };
+    } catch (e) { drop(); throw e; }
+  };
+  // Paralel render. Ses işleyici tek iş parçacığıdır ve süresi "düğüm sayısı × film süresi" ile büyür (100 saniyelik bir çizgi filmde 20 sn).
+  // Kitin kurduğu grafikte (kit/sound.js: createBand) müzik, söz ve efekt çıkış zincirine kadar birbirinden bağımsızdır: üçü ayrı bağlamlarda
+  // aynı anda üretilir (her bağlam yalnız kendi kanalının düğümlerini çalıştırır), toplamları son bir bağlamda çıkış zincirinden geçer.
+  // Koşul: grafiği tümüyle kit kurmuş olmalı (çıkışa kitin tek düğümü bağlı). Elle kurulan ses ve dosya listesi eski yoldan, tek bağlamda render edilir.
+  const viaKit = (g) => { const b = books.get(g.ctx), id = b.id(g.ctx.destination); let n = 0; for (const slot of b.slots.values()) if (slot.dest === g.ctx.destination) n += slot.at.size; return g.ctx.vithreePre.bands === 1 && n === 1 && id != null; };
+  let buffer = null, clips, files = [];
+  if (!stem && !serial && typeof comp.audio === 'function') {
+    const parts = [];
+    try {
+      for (const role of ['music', 'voice', 'sfx']) { const g = await build(role, {}); parts.push(g); if (!viaKit(g)) break; }
+      if (parts.length === 3 && viaKit(parts[2])) {
+        const stems = await Promise.all(parts.map((g) => g.render()));
+        const ctx = new OfflineAudioContext(2, length, SAMPLE_RATE);
+        orderedMixing(ctx);
+        try {
+          const master = parts[0].ctx.vithreePre.finish(ctx);
+          for (const b of stems) { const src = ctx.createBufferSource(); src.buffer = b; src.connect(master); src.start(0); }
+          buffer = await ctx.startRendering();
+        } finally { books.delete(ctx); }
+        files = [...new Set(parts.flatMap((g) => g.ctx.vithreeFiles ?? []))];
+      }
+    } finally { for (const g of parts) g.drop(); }
   }
+  if (!buffer) { const g = await build(stem); buffer = await g.render(); clips = g.clips; files = g.ctx.vithreeFiles ?? []; }
   // Analiz düzeye bağlı değildir (bant başına normalize edilir); sınırlamadan önce yapılır ki görseller ondan etkilenmesin.
   const analysis = analyze(buffer, comp.fps, comp.durationInFrames);
   fadeEnd(buffer, 0.3); // yankı kuyruğu filmin son karesinde birden kesilmesin
   const mastering = raw ? null : master(buffer, comp.crest ?? 12.5);
   if (!raw) normalize(buffer, comp.peak ?? 0.89);
-  return { buffer, mastering, lines: compositionLines(comp, clips), files: ctx.vithreeFiles ?? [], ...analysis };
+  return { buffer, mastering, lines: compositionLines(comp, clips), files, ...analysis };
 }
 
 // ───────────────────────── Yükseklik ve son sınırlama ─────────────────────────

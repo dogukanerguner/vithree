@@ -548,12 +548,15 @@ const near = nearest(cmd, Object.keys(HELP));
         try {
           const opened = Date.now(), { page, info: I } = await openPage({ id, brief: true }); began = Date.now();
           if (opt.debug && !opt.json) setupReport(I);
+          const prof = process.env.VITHREE_PROFILE_LINT ? await page.createCDPSession() : null; /* denetimin işlemci profili: VITHREE_PROFILE_LINT=dosya.cpuprofile */
+          if (prof) { await prof.send('Profiler.enable'); await prof.send('Profiler.setSamplingInterval', { interval: 500 }); await prof.send('Profiler.start'); }
           const res = await lintPage(page, { every: opt.every ? Math.max(0.1, parseFloat(opt.every)) : null, motion: !!opt.motion, onStrip: (i, png) => { // --motion: her bulgunun art arda 12 karesi
             const out = resolve(project, `out/${id}-motion/${String(i.frame).padStart(4, '0')}-${i.code}.png`); mkdirSync(dirname(out), { recursive: true }); writeFileSync(out, Buffer.from(png.split(',')[1], 'base64')); return out;
           }, onProgress: (n, of) => {
             if (tty) process.stdout.write(`\r  ${id}: ${n}/${of} frames `);
             else if (Date.now() - told > 10000) { told = Date.now(); console.error(`  ${id}: ${n}/${of} frames, about ${Math.ceil(((told - began) / n) * (of - n) / 1000)} s left`); } // uçbirim değilse: 10 saniyede bir satır
           } });
+          if (prof) { const { profile } = await prof.send('Profiler.stop'); writeFileSync(resolve(project, process.env.VITHREE_PROFILE_LINT), JSON.stringify(profile)); await prof.detach(); }
           await page.close();
           const times = res.times; delete res.times;
           if (opt.samples) for (const s of res.samples) delete s.sig; else { delete res.samples; delete res.flicker; } // --samples: her karenin bütün ölçümleri de yazılır

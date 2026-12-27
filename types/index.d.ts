@@ -820,7 +820,7 @@ export function skyDome(options?: SkyDomeOptions): THREE.Mesh;
 /** Number of frequency bands in `ctx.audio.bands`. */
 export const BAND_COUNT: 32;
 /** Renders a composition's `audio` offline and analyses it. For tooling. */
-export function renderAudio(composition: Composition, options?: { stem?: 'music' | 'voice' | 'sfx' | null; raw?: boolean }): Promise<RenderedAudio>;
+export function renderAudio(composition: Composition, options?: { stem?: 'music' | 'voice' | 'sfx' | null; raw?: boolean; bare?: boolean; serial?: boolean }): Promise<RenderedAudio>;
 /** AudioBuffer → 16-bit PCM WAV. */
 export function encodeWav(buffer: AudioBuffer): ArrayBuffer;
 /** Decodes an audio file (mp3, wav, m4a…) for use inside `audio(ctx)`. */

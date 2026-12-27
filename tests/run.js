@@ -346,6 +346,22 @@ const same = await page.evaluate(async () => {
 check('ses: ölçü ölçü yazılan uzun müzik bit bit aynı', same, true);
 }, { heavy: true });
 
+// Paralel ses (core/audio.js: renderAudio): müzik, söz ve efekt ayrı bağlamlarda üretilip toplanır. Tek bağlamdaki sesle aynı olmalı
+// (fark yalnız toplama sırasından: -120 dB'nin altı), elle kurulan ses ise eski yoldan bit bit aynı çıkmalı.
+block('ses: paralel üretim tek bağlamla aynı', 3, async () => {
+const r = await page.evaluate(async () => {
+  const { renderAudio } = await import('/src/core/audio.js'), { loadComposition } = await import('/src/registry.js');
+  const comp = (await loadComposition('catch')).comp, a = await renderAudio(comp, { serial: true }), b = await renderAudio(comp);
+  let sq = 0, sig = 0, differs = false; for (let c = 0; c < 2; c++) { const x = a.buffer.getChannelData(c), y = b.buffer.getChannelData(c); for (let i = 0; i < x.length; i++) { const d = x[i] - y[i]; if (d) differs = true; sq += d * d; sig += x[i] * x[i]; } }
+  const hand = { id: 'x', fps: 30, durationInFrames: 60, audio: (ctx) => { for (const f of [220, 330, 440]) { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = f; g.gain.value = 0.1; o.connect(g).connect(ctx.destination); o.start(0); } } };
+  const h1 = (await renderAudio(hand, { serial: true })).buffer.getChannelData(0), h2 = (await renderAudio(hand)).buffer.getChannelData(0);
+  return { db: sq ? 10 * Math.log10(sq / sig) : -999, split: differs, lines: a.lines.length === b.lines.length && a.files.length === b.files.length, hand: h1.every((v, i) => v === h2[i]) };
+});
+check('ses: paralel yol kullanıldı ve fark duyulmaz (dB)', r.split && r.db < -120, true);
+check('ses: paralel yolda replikler ve dosyalar aynı', r.lines, true);
+check('ses: elle kurulan ses eski yoldan, bit bit aynı', r.hand, true);
+}, { heavy: true });
+
 // Kodlayıcıya giden yuv420p (core/readback.js) tuvalin piksellerinden ffmpeg'in formülüyle hesaplananla aynı mı (en çok 1 düzey)?
 block('kare okuma', 1, async () => {
 const r = await page.evaluate(async () => {

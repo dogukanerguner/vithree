@@ -23,18 +23,16 @@ const hashStr = (s) => { let h = 2166136261; for (const c of String(s)) h = Math
 const LONG = 60; // sn: bundan uzun filmin müziği ölçü ölçü yazılır (bkz. compose)
 const SYNTH = 3.2; // sentetik sesin kayıtlı repliklerle aynı yükseklikte duyulması için (ölçülerek)
 
-export function createBand(ctx, { seed = 404, reverb: wet = 0.4 } = {}) {
-  const sr = ctx.sampleRate;
-  const rng = mulberry32(seed);                              // kompozisyonların da kullandığı genel üreteç
-  const vr = mulberry32((seed ^ 0x5f3759df) >>> 0);          // efekt çeşitlemesi: yinelenen efekt her seferinde biraz başka
-  const vary = (amt) => 1 + (vr() * 2 - 1) * amt;
+/**
+ * Çıkış zinciri: eğim, genişletme, sınırlayıcı ve yumuşak kırpıcı. Döner: kanalların bağlandığı giriş düğümü.
+ * Ayrı bir işlevdir çünkü paralel render'da (core/audio.js) kanallar kendi bağlamlarında zincirden önce üretilir, toplamları
+ * son bir bağlamda bu zincirden geçer.
+ */
+function masterChain(ctx) {
   const G = (v, to) => { const g = ctx.createGain(); g.gain.value = v; if (to) g.connect(to); return g; };
   const filt = (type, f, q = 1, gain = 0) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; b.gain.value = gain; return b; };
-  const pan = (p, to) => { const n = ctx.createStereoPanner(); n.pan.value = clamp(p, -1, 1); if (to) n.connect(to); return n; };
   const comp = (threshold, knee, ratio, attack, release) => { const c = ctx.createDynamicsCompressor(); c.threshold.value = threshold; c.knee.value = knee; c.ratio.value = ratio; c.attack.value = attack; c.release.value = release; return c; };
   const shaper = (fn, oversample = '2x') => { const n = 2049, c = new Float32Array(n), w = ctx.createWaveShaper(); for (let i = 0; i < n; i++) c[i] = fn((i / (n - 1)) * 2 - 1); w.curve = c; w.oversample = oversample; return w; };
-  const stem = (name, to) => G(!ctx.vithreeStem || ctx.vithreeStem === name ? 1 : 0, to); // ölçüm: yalnızca bir kanal (bkz. renderAudio)
-
   // ── Çıkış zinciri ──
   // Yumuşak kırpıcı: 0,6'ya kadar doğrusal, üstü tanh ile 1'e yaklaşır. Girişi yarıya indirilir ki eğri ±2'ye kadar tanımlı olsun.
   const clip = shaper((x) => { const u = Math.abs(x) * 2; return Math.sign(x) * (u < 0.6 ? u : 0.6 + 0.4 * Math.tanh((u - 0.6) / 0.4)); }, '4x');
@@ -53,6 +51,28 @@ export function createBand(ctx, { seed = 404, reverb: wet = 0.4 } = {}) {
   rumble.connect(mud).connect(air).connect(split);
   const master = G(0.6, rumble);
   master.channelCount = 2; master.channelCountMode = 'explicit'; // mono kaynaklar da iki kanala açılır: ayırıcı ikisini de bekler
+  return master;
+}
+
+export function createBand(ctx, { seed = 404, reverb: wet = 0.4 } = {}) {
+  const sr = ctx.sampleRate;
+  const rng = mulberry32(seed);                              // kompozisyonların da kullandığı genel üreteç
+  const vr = mulberry32((seed ^ 0x5f3759df) >>> 0);          // efekt çeşitlemesi: yinelenen efekt her seferinde biraz başka
+  const vary = (amt) => 1 + (vr() * 2 - 1) * amt;
+  const G = (v, to) => { const g = ctx.createGain(); g.gain.value = v; if (to) g.connect(to); return g; };
+  const filt = (type, f, q = 1, gain = 0) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; b.gain.value = gain; return b; };
+  const pan = (p, to) => { const n = ctx.createStereoPanner(); n.pan.value = clamp(p, -1, 1); if (to) n.connect(to); return n; };
+  const comp = (threshold, knee, ratio, attack, release) => { const c = ctx.createDynamicsCompressor(); c.threshold.value = threshold; c.knee.value = knee; c.ratio.value = ratio; c.attack.value = attack; c.release.value = release; return c; };
+  const shaper = (fn, oversample = '2x') => { const n = 2049, c = new Float32Array(n), w = ctx.createWaveShaper(); for (let i = 0; i < n; i++) c[i] = fn((i / (n - 1)) * 2 - 1); w.curve = c; w.oversample = oversample; return w; };
+  // Yalnızca bir kanal (ölçüm ve paralel render; bkz. renderAudio): öteki kanalların toplayıcısı hiçbir yere bağlanmaz. Çıkışa ulaşmayan
+  // düğümleri ses işleyici hiç çalıştırmaz: susturulmuş kanal sıfır katkı verir ve sıfır süre tutar.
+  const stem = (name, to) => (!ctx.vithreeStem || ctx.vithreeStem === name ? G(1, to) : G(0));
+
+  // ── Çıkış zinciri ── (bkz. masterChain)
+  // Paralel render (ctx.vithreePre): bu bağlam yalnız bir kanalı, zincirden önceki hâliyle verir; zincir sonra, toplamın üstünde kurulur.
+  let master;
+  if (ctx.vithreePre) { master = G(1, ctx.destination); master.channelCount = 2; master.channelCountMode = 'explicit'; ctx.vithreePre.bands = (ctx.vithreePre.bands ?? 0) + 1; ctx.vithreePre.finish = masterChain; }
+  else master = masterChain(ctx);
 
   // ── Kanallar ──
   // Müzik: replik sırasında hem genel düzey hem de konuşma bandı (1–3 kHz) geri çekilir; müzik "dolu" kalır ama söze yer açar.
