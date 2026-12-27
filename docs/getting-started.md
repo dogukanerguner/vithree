@@ -232,7 +232,7 @@ the captions file that YouTube, Instagram and LinkedIn ask for. `--captions vtt`
 `--captions both` writes the two. Long lines are split into pages of two rows. `info <film> --captions` writes the file without
 rendering. To keep the picture clean when the platform shows the captions, set `"subtitles": false` in the film.
 
-Other options of `render`: `--out <file>`, `--concurrency <tabs>` (default: 1 to 4, from the measured cost of a frame), `--crf <n>` (default 19), `--preset <x264 preset>` (default `faster`: measured on a 1080p film it is a third quicker than `medium` at the same file size and 0.2 dB less; `--preset slow` for the last bit of quality)
+Other options of `render`: `--out <file>`, `--concurrency <tabs>` (default: 1 to 4, from the measured cost of a frame), `--stall <seconds>` (default 180: when no frame arrives for that long the render stops and names the frame it waits for, instead of waiting for ever; `0` turns it off), `--crf <n>` (default 19), `--preset <x264 preset>` (default `faster`: measured on a 1080p film it is a third quicker than `medium` at the same file size and 0.2 dB less; `--preset slow` for the last bit of quality)
 
 Other kinds of file: `--as webm` (VP9 and Opus, for the web), `--as mov` (ProRes 422 HQ with uncompressed sound, for an editing program; large),
 `--as gif` (no sound, 15 frames a second and 720 wide unless `--fps` or `--scale` says otherwise). The end of `--out` chooses too:
@@ -436,6 +436,7 @@ const { file, captions } = await render('welcome', {
   video as it was.
 - A browser tab that dies while it draws (out of memory, a GPU fault) does not end the render: its frames are drawn again in
   another tab, and the video is the same, frame for frame. After the fourth time the render stops with an error that says so.
+- A tab that is stuck (an endless loop in a composition) ends the render after `--stall` seconds with the frame it waited for.
 
 ## Rules for `render`
 

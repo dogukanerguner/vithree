@@ -38,6 +38,8 @@ export interface RenderOptions extends RunOptions {
   encoder?: 'hardware' | 'x264';
   /** Only this range, such as `'90-240'`. */
   frames?: string;
+  /** Seconds to wait for a frame before the render stops with an error (default 180; `0` waits for ever). A tab that dies is replaced by itself; this is for a tab that hangs. */
+  stall?: number;
   /** Draw only the frames that differ from the last `changed` render. */
   changed?: boolean;
   /** Called as frames are encoded. */

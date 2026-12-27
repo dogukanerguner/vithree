@@ -1463,7 +1463,7 @@ block('kalıcı bellek: kapalı, soğuk ve sıcak aynı kare', 60, async () => {
 
 // Çöken sekme: render durmaz. Elindeki kareler yeniden çizilir, yerine yeni sekme açılır; video çökmesiz render'la kare kare aynıdır.
 // Art arda çöküşte (bellek yetmiyor) açık bir hatayla durur, yarım dosya bırakmaz.
-block('render: çöken sekmeden sonra sürer', 4, async () => {
+block('render: çöken sekmeden sonra sürer; takılan sekmede durur', 5, async () => {
   const dir = scratchProject('crash');
   try {
     mkdirSync(join(dir, 'films')); writeFileSync(join(dir, 'films', 'walk.json'), JSON.stringify({ set: 'studio', cast: { mia: { kind: 'critter', at: [-3, 0] } }, script: [{ shot: 'wide', mia: ['walk', { to: [3, 0] }] }, { mia: ['say', 'Made it.'] }] }));
@@ -1475,6 +1475,17 @@ block('render: çöken sekmeden sonra sürer', 4, async () => {
     check('çöküş: video çökmesiz render ile kare kare aynı', [a.length > 30, a.length === b.length, a.every((h, i) => h === b[i])], [true, true, true]);
     const many = run({ VITHREE_CRASH_AT: '10,20,30,40' }, '--out', 'out/many.mp4');
     check('çöküş: art arda dört çöküşte açık hata, yarım dosya yok', [many.code, /stopped 4 times while drawing/.test(many.text), /--concurrency 1, or a smaller --scale/.test(many.text), readdirSync(join(dir, 'out')).filter((f) => f.startsWith('many')).length], [1, true, true, 0]);
+    // Takılan sekme: çökmez, bağlantısı da kapanmaz. Beklenen kare --stall saniyede gelmezse render o kareyi söyleyip durur.
+    mkdirSync(join(dir, 'compositions')); writeFileSync(join(dir, 'compositions', 'stuck.js'), `import * as THREE from 'three';
+import { defineComposition } from 'vithree';
+export default defineComposition({ id: 'stuck', width: 320, height: 180, fps: 30, durationInFrames: 60,
+  setup({ renderer, width, height }) {
+    const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 100);
+    return { render({ frame }) { if (frame === 40) for (;;) {} renderer.render(scene, camera); }, dispose() {} };
+  } });
+`);
+    const t0 = Date.now(), r = spawnSync(process.execPath, [resolve(root, 'cli/vithree.js'), 'render', 'stuck', '--stall', '4'], { encoding: 'utf8', timeout: 120000, env: { ...process.env, VITHREE_PROJECT: dir, VITHREE_CACHE_DIR: join(dir, 'cache') } }), text = r.stdout + r.stderr;
+    check('takılma: sonsuz döngüye giren kare render\'ı sonsuza kadar bekletmez', [r.status, /no frame arrived in 4 s \(waiting for frame (39|40)/.test(text), /stopped while drawing/.test(text), Date.now() - t0 < 100000, readdirSync(join(dir, 'out')).filter((f) => f.startsWith('stuck')).length], [1, true, false, true, 0]);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }, { heavy: true });
 

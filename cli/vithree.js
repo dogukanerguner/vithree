@@ -472,7 +472,7 @@ const near = nearest(cmd, Object.keys(HELP));
         else if (head[0] === 'ready') { ws.drawing = true; ws.out = new Set(); for (let n = 0; n < IN_FLIGHT; n++) job?.grant(ws); }
         return;
       }
-      if (head[0] === 'frame') { ws.out?.delete(+head[1]); await sink.push(+head[1], data); job?.grant(ws); return; }
+      if (head[0] === 'frame') { ws.out?.delete(+head[1]); job?.beat(); await sink.push(+head[1], data); job?.grant(ws); return; }
       audioPath = resolve(tmpdir(), `vithree-${process.pid}.wav`);
       writeFileSync(audioPath, data);
       ws.send('ok');
@@ -719,13 +719,23 @@ const near = nearest(cmd, Object.keys(HELP));
       };
 
       // Bitiş, evaluate dönüşünden değil WebSocket'ten beklenir (arka plan sekmelerinde dönüş gecikebiliyor).
+      let watch = null;
       const got = await new Promise((res, rej) => {
         const all = [], told = new Set(), last1 = last * sub + 1; // ara karelerde son kare last × sub'dır
         let next = first * sub - (sub > 1 ? mix - 1 : 0), busy = 0;
         // Çöken sekme: elindeki (verilmiş ama gelmemiş) kareler çizen başka bir sekmeye hemen verilir, yoksa kuyruğa (redo) döner; yerine yeni
         // sekme açılır. Sıralı yazıcı eksik kareyi beklediğinden bu yapılmazsa render iletisiz, sonsuza kadar dururdu. Üçten çok çöküşte durulur.
-        const redo = [], give = (ws, f) => { ws.out.add(f); ws.send(`frame ${f}`); if (crashAt.delete(f)) workers.find((w) => !w.page.vithreeGone)?.page.createCDPSession().then((c) => c.send('Page.crash')).catch(() => {}); }, alive = () => [...receiver.clients].filter((c) => c.drawing && c.readyState === 1);
+        const redo = [], give = (ws, f) => { ws.out.add(f); ws.send(`frame ${f}`); beat = Date.now(); if (crashAt.delete(f)) workers.find((w) => !w.page.vithreeGone)?.page.createCDPSession().then((c) => c.send('Page.crash')).catch(() => {}); }, alive = () => [...receiver.clients].filter((c) => c.drawing && c.readyState === 1);
+        // Takılan sekme (kompozisyonda sonsuz döngü, yanıt vermeyen GPU) çökmez, bağlantısı da kapanmaz: beklenen kare `--stall` saniye (180) boyunca
+        // gelmezse render o kareyi adıyla söyleyip durur. Süre her gelen karede ve her verilen karede yeniden başlar; --stall 0 hiç durmaz.
+        let beat = Date.now();
+        const stall = Math.max(0, parseFloat(opt.stall ?? process.env.VITHREE_STALL ?? 180)) * 1000;
+        watch = stall ? setInterval(() => {
+          const due = alive().flatMap((c) => [...c.out]);
+          if (due.length && Date.now() - beat > stall) { const a = Math.floor(Math.min(...due) / sub), b = Math.floor(Math.max(...due) / sub); rej(new Error(`no frame arrived in ${Math.round(stall / 1000)} s (waiting for frame ${a}${b > a ? ` to ${b}` : ''}): the tab that draws ${b > a ? 'them' : 'it'} is stuck (an endless loop in the composition, or a GPU that stopped answering). --stall <seconds> waits longer; --stall 0 waits for ever`)); }
+        }, 500) : null;
         job = {
+          beat() { beat = Date.now(); },
           grant(ws) { if (redo.length) give(ws, redo.shift()); else if (next < last1) give(ws, next++); else if (!told.has(ws)) { told.add(ws); ws.send('end'); } },
           done(s) { all.push(s); if (--busy === 0 && next >= last1 && !redo.length) res(all); },
           lost(ws) {
@@ -746,8 +756,7 @@ const near = nearest(cmd, Object.keys(HELP));
         };
         for (const w of workers) if (!w.page.vithreeGone) startOn(w);
         ffDone.then(() => rej(new Error('ffmpeg stopped before the last frame')), rej); // kareler biterken ffmpeg hâlâ çalışıyor olmalı
-      });
-      job = startOn = null;
+      }).finally(() => { clearInterval(watch); job = startOn = null; }).catch((e) => { ff.kill('SIGKILL'); throw e; }); // iş bitti ya da düştü: kapanan sekmeler artık "çöktü" sayılmaz; yarım videoyu ffmpeg tamamlamaya çalışmaz
       tWorkers = Date.now();
       await sink.chain;
       tFrames = Date.now();
