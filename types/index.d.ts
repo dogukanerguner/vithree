@@ -33,6 +33,8 @@ export interface RenderedAudio {
   bandCount: number;
   /** Every spoken line, in order. */
   lines: { id: string; speaker: string; text: string; start: number; end: number; recorded: boolean }[];
+  /** True when music, speech and effects were rendered in three contexts at the same time and summed. */
+  split: boolean;
   /** The analysis of one frame (clamped to the film's length). */
   at(frame: number): AudioFrame;
 }

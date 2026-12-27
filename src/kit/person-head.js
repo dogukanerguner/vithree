@@ -245,7 +245,7 @@ export function createHead(F, { hh, neck, colors, scalp = 1, line = HAIRLINE, cr
       pos[i] = x; pos[i + 1] = y; pos[i + 2] = z;
     }
     for (const [v, e, u, sd] of inner) { const i = v * 3, j = e * 3; pos[i] = pos[j] * (1 - 0.06 * u); pos[i + 1] = pos[j + 1] + (sd ? -1 : 1) * 0.026 * u * u; pos[i + 2] = pos[j + 2] - 0.078 * u; }
-    geo.attributes.position.needsUpdate = true;
+    geo.attributes.position.needsUpdate = true; geo.boundingBox = null;
   }
   /**
    * s: { jaw 0–1, wide −1…1, teeth 0–1, tongue 0–1, smile −1…1, press, pout, upper, cheek, browIn, browOut, frown, lidU [sol, sağ] ek açıklık, lidL, blink [sol, sağ], gaze: [x, y] radyan, conv, pupil,
@@ -276,7 +276,7 @@ export function createHead(F, { hh, neck, colors, scalp = 1, line = HAIRLINE, cr
       for (let k = 0; k < LS; k++) { const t = k / (LS - 1), a = up * (0.12 + 1.05 * t) , px = sd * (F.eyeX + ex + Math.sin(fan) * L * t * 0.75), py = F.eyeY + ey + L * t * Math.sin(a) * 0.95, pz = F.eyeZ + z0 + L * t * Math.cos(a) * 0.72, w = 0.0052 * (1 - t) ** 0.8 * (0.55 + 0.55 * lashes);
         lp[o++] = px - w; lp[o++] = py; lp[o++] = pz; lp[o++] = px + w; lp[o++] = py; lp[o++] = pz; }
     }
-    lgeo.attributes.position.needsUpdate = true;
+    lgeo.attributes.position.needsUpdate = true; lgeo.boundingBox = null;
   }
   /** Kafa derisi: yön (baş merkezinden) → yüzey noktası. Saç kökleri buradan alınır. */
   const scalpAt = (az, el) => { const ce = Math.cos(el), dx = Math.sin(az) * ce, dy = Math.sin(el), dz = Math.cos(az) * ce; let r = 0.8; for (let i = 0; i < 40; i++) { const d = ell(dx * r, dy * r, dz * r, F.skullW, F.skullH, F.skullD); r -= d; if (Math.abs(d) < 1e-5) break; } return [dx * r, 0.118 + dy * r, -0.045 + dz * r]; };

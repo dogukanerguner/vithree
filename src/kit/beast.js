@@ -68,7 +68,7 @@ class Pelt extends THREE.Mesh {
   constructor(M, U, bones) {
     const shells = [1, 1, 1].map((value) => ({ value })), g0 = geometry(M), far = M.lods.at(-1), whole = [far[0][0], far.reduce((a, c) => a + c[1], 0)]; let m = shells.map((uShells) => furMaterial({ ...U, uShells }));
     super(g0, m); this.bones0 = bones; const g = this.geometry; this.frustumCulled = false; this.castShadow = this.receiveShadow = true; this.customDepthMaterial = furDepth({ ...U, uShells: { value: 1 } });
-    this.bake = () => { skin({ pos: M.pos, nor: M.nor, idx: M.idx, wgt: M.wgt }, bones, g.attributes.position.array, g.attributes.normal.array); g.attributes.position.needsUpdate = g.attributes.normal.needsUpdate = true; };
+    this.bake = () => { skin({ pos: M.pos, nor: M.nor, idx: M.idx, wgt: M.wgt }, bones, g.attributes.position.array, g.attributes.normal.array); g.attributes.position.needsUpdate = g.attributes.normal.needsUpdate = true; g.boundingBox = null; /* saklı kutu ilk pozdan kalmasın: okuyan (lint, çekim yerleştirme) o anki pozu görür */ };
     const posed = () => !!(Array.isArray(m) ? m[0] : m)?.userData.posed;
     Object.defineProperty(this, 'material', { configurable: true, enumerable: true, get: () => m, set: (v) => { m = v; if (v && !posed()) { this.bake(); g.instanceCount = 1; g.setDrawRange(...whole); } else g.setDrawRange(0, Infinity); } });
     const sparse = (U.uSparse?.value ?? 0) > 0, wool = (U.uWool?.value ?? 0) > 0; this.lod = { tall: 1, unit: 1, far: false }; const c = new THREE.Vector3();

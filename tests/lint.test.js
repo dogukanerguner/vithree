@@ -7,7 +7,7 @@ import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { exposureStats, lostDetail, signature, signatureDiff, markContrast, textContrast } from '../src/kit/lint.js';
-import { judge, plan, report, stillWarning } from '../cli/lint.js';
+import { impure, judge, plan, pureFrames, report, stillWarning } from '../cli/lint.js';
 import { exposureOptions, gainPlan } from '../src/core/exposure.js';
 import { subtitleOptions, textLook, wrapWords } from '../src/core/textlook.js';
 import { checkSpliceable, probeVideo, readSidecar, spliceVideo, sameSound, toKeyframes, toRanges, writeSidecar } from '../cli/splice.js';
@@ -202,4 +202,22 @@ test('uzun film: bakılan kare sayısı sınırlı; --every verilirse sınır yo
   assert.ok(plan(T, 1).length > 350);
   const many = { ...T, segments: Array.from({ length: 700 }, (_, i) => ({ t0: i * 0.5, t1: i * 0.5 + 0.5 })) };
   assert.ok(plan(many).length <= 182, String(plan(many).length));
+});
+
+test('saflık: yeniden çizilen kare farklıysa tek hata; aynıysa bulgu yok', () => {
+  const T = { id: 't', kind: 'code', fps: 30, frames: 300, segments: [{ name: 'a', t0: 0, t1: 5 }, { name: 'b', t0: 5, t1: 10 }] };
+  const S = Array.from({ length: 40 }, (_, i) => ({ frame: i * 7, hash: 1000 + i }));
+  const pick = pureFrames(S);
+  assert.equal(pick.length, 6);
+  assert.deepEqual(pick.map((s) => s.frame), [...pick.map((s) => s.frame)].sort((a, b) => b - a), 'ters sırayla');
+  assert.deepEqual(impure(pick, pick.map((s) => ({ frame: s.frame, hash: s.hash })), T), []);
+  const redo = pick.map((s, i) => ({ frame: s.frame, hash: i === 1 || i === 4 ? s.hash + 1 : s.hash }));
+  const [issue, ...rest] = impure(pick, redo, T);
+  assert.equal(rest.length, 0);
+  assert.equal(issue.code, 'impure'); assert.equal(issue.level, 'error');
+  assert.equal(issue.frame, pick[4].frame, 'ilk bozuk kare');
+  assert.deepEqual(issue.also, [`frame ${pick[1].frame}`]);
+  assert.match(issue.fix, /pure function of ctx\.frame/);
+  assert.match(impure(pick, redo, { ...T, kind: 'screenplay' })[0].fix, /fault in vithree/);
+  assert.deepEqual(pureFrames([{ frame: 0 }]), [], 'özeti olmayan örnek (eski sayfa) yeniden çizilmez');
 });

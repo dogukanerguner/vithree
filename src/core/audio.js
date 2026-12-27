@@ -149,7 +149,7 @@ export async function renderAudio(comp, { stem = null, raw = false, bare = false
   // aynı anda üretilir (her bağlam yalnız kendi kanalının düğümlerini çalıştırır), toplamları son bir bağlamda çıkış zincirinden geçer.
   // Koşul: grafiği tümüyle kit kurmuş olmalı (çıkışa kitin tek düğümü bağlı). Elle kurulan ses ve dosya listesi eski yoldan, tek bağlamda render edilir.
   const viaKit = (g) => { const b = books.get(g.ctx), id = b.id(g.ctx.destination); let n = 0; for (const slot of b.slots.values()) if (slot.dest === g.ctx.destination) n += slot.at.size; return g.ctx.vithreePre.bands === 1 && n === 1 && id != null; };
-  let buffer = null, clips, files = [];
+  let buffer = null, clips, files = [], split = false;
   if (!stem && !serial && typeof comp.audio === 'function') {
     const parts = [];
     try {
@@ -163,7 +163,7 @@ export async function renderAudio(comp, { stem = null, raw = false, bare = false
           for (const b of stems) { const src = ctx.createBufferSource(); src.buffer = b; src.connect(master); src.start(0); }
           buffer = await ctx.startRendering();
         } finally { books.delete(ctx); }
-        files = [...new Set(parts.flatMap((g) => g.ctx.vithreeFiles ?? []))];
+        files = [...new Set(parts.flatMap((g) => g.ctx.vithreeFiles ?? []))]; split = true;
       }
     } finally { for (const g of parts) g.drop(); }
   }
@@ -173,7 +173,7 @@ export async function renderAudio(comp, { stem = null, raw = false, bare = false
   fadeEnd(buffer, 0.3); // yankı kuyruğu filmin son karesinde birden kesilmesin
   const mastering = raw ? null : master(buffer, comp.crest ?? 12.5);
   if (!raw) normalize(buffer, comp.peak ?? 0.89);
-  return { buffer, mastering, lines: compositionLines(comp, clips), files, ...analysis };
+  return { buffer, mastering, lines: compositionLines(comp, clips), files, split, ...analysis }; // split: müzik, söz ve efekt ayrı bağlamlarda üretildi
 }
 
 // ───────────────────────── Yükseklik ve son sınırlama ─────────────────────────

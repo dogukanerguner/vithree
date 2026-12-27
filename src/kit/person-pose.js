@@ -172,7 +172,7 @@ export function depthOf(kind, uniforms) {
  */
 export class PosedMesh extends THREE.Mesh {
   constructor(geometry, material, bake) {
-    super(geometry, material); this.bake = bake; let m = material;
+    super(geometry, material); this.bake = () => { bake(); this.geometry.boundingBox = null; /* saklı kutu ilk pozdan kalmasın: okuyan o anki pozu görür */ }; let m = material;
     Object.defineProperty(this, 'material', { configurable: true, enumerable: true, get: () => m, set: (v) => { m = v; if (v && !v.userData.posed) this.bake(); } });
   }
 }
@@ -191,4 +191,4 @@ export function joinBound(list) {
   const index = new Uint32Array(list.reduce((a, m) => a + m.index.length, 0)); let i = 0, v = 0; list.forEach((m, q) => { for (const e of m.index) index[i++] = e + v; v += n[q]; });
   return { pos: cat('pos', 3, Float32Array), nor: cat('nor', 3, Float32Array), index, ao: cat('ao', 1, Float32Array), idx: cat('idx', 4, Uint8Array), wgt: cat('wgt', 4, Float32Array), aC: cat('aC', 4, Float32Array), ...(sh && { shoulder: { ...sh, data: cat('', 4, Float32Array, (m) => m.shoulder?.data) }, wrap: cat('wrap', 1, Float32Array) }) };
 }
-export const bakeSkin = (g, M, bones) => { skin(M, bones, g.attributes.position.array, g.attributes.normal.array); g.attributes.position.needsUpdate = g.attributes.normal.needsUpdate = true; };
+export const bakeSkin = (g, M, bones) => { skin(M, bones, g.attributes.position.array, g.attributes.normal.array); g.attributes.position.needsUpdate = g.attributes.normal.needsUpdate = true; g.boundingBox = null; /* saklı kutu ilk pozdan kalmasın (bkz. beast.js → Pelt.bake) */ };

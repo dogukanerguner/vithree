@@ -294,6 +294,22 @@ export function merge(issues, motion, S, T) {
   return out.sort((a, b) => rank[a.level] - rank[b.level] || a.frame - b.frame);
 }
 
+/** Saflık için yeniden çizilecek kareler: örneklerden eşit aralıklı en çok altısı, ters sırayla (her birinin önünde ilk seferkinden başka bir kare olur). */
+export function pureFrames(S, n = 6) {
+  const pick = new Set(); for (let i = 0; i < n; i++) pick.add(Math.round(((S.length - 1) * (i + 0.5)) / n));
+  return [...pick].filter((i) => S[i]?.hash != null).sort((a, b) => b - a).map((i) => S[i]);
+}
+/** İlk çizimle yeniden çizim farklıysa: kare, kendinden önce çizilene bağlı. Birkaç kare de olsa tek bulgu (ilk kare; ötekiler `also`). */
+export function impure(first, redo, T) {
+  const bad = first.map((s, i) => ({ s, r: redo[i] })).filter(({ s, r }) => r && r.hash !== s.hash).sort((a, b) => a.s.frame - b.s.frame);
+  if (!bad.length) return [];
+  const { s, r } = bad[0], time = Math.round((s.frame / T.fps) * 100) / 100, d = s.sig && r.sig ? signatureDiff(s.sig, r.sig) : null;
+  return [{ level: 'error', code: 'impure', frame: s.frame, time, where: T.segments.find((g) => time >= g.t0 - 1e-6 && time < g.t1 - 1e-6)?.name ?? null,
+    message: `frame ${s.frame} is drawn differently the second time${d && d.max >= 0.02 ? '' : ' (a small difference)'}: the picture depends on which frame was drawn before it`,
+    fix: T.kind === 'code' ? 'make render(ctx) a pure function of ctx.frame: no Math.random(), no clock, nothing kept from the frame before' : 'this is a fault in vithree, not in the film: the render can differ from run to run; report it with the film',
+    ...(bad.length > 1 && { also: bad.slice(1).map((b) => `frame ${b.s.frame}`) }) }];
+}
+
 /** Açık bir render sayfasında (render.html?comp=…) denetimi çalıştırır. Döner: { id, frames, issues, errors, warnings }. */
 export async function lintPage(page, { every = null, motion: dense = false, onStrip = null, onProgress } = {}) {
   const t0 = Date.now(), { T, subs, motion = [], cuts = [] } = await page.evaluate(() => window.__vithree.lintStart()), t1 = Date.now();
@@ -305,11 +321,14 @@ export async function lintPage(page, { every = null, motion: dense = false, onSt
   const t2 = Date.now();
   const flick = cuts.length ? await page.evaluate((r, d) => window.__vithree.lintFlicker(r, d), flickerRanges(T, cuts, dense), dense) : [];
   const t3 = Date.now();
-  const issues = merge(judge(S, T, subs), [...motion, ...flickers(flick)], S, T);
+  // Saflık: en çok altı örnek kare ters sırayla yeniden çizilir; pikseller ilk çizimdekiyle aynı olmalı.
+  const again = pureFrames(S), redo = again.length > 1 ? await page.evaluate((f) => window.__vithree.lintPure(f), again.map((s) => s.frame)) : [];
+  const t4 = Date.now();
+  const issues = merge([...judge(S, T, subs), ...impure(again, redo, T)], [...motion, ...flickers(flick)], S, T);
   if (dense && onStrip) { // her bulgunun art arda kareleri tek görselde
     let n = 0; for (const i of issues) if (MOVING.has(i.code) && n++ < 24) i.strip = await onStrip(i, await page.evaluate((o) => window.__vithree.strip(o), { frame: i.frame, label: `${T.id} · ${i.code} · ${sec(i.time)} · ${i.message}` }));
   }
-  return { times: { motion: t1 - t0, frames: t2 - t1, flicker: t3 - t2 }, id: T.id, kind: T.kind, seconds: Math.round((T.frames / T.fps) * 100) / 100, sampled: frames.length, ...(every == null && frameList(T, 1).length > frames.length && { spaced: Math.round((T.frames / T.fps / frames.length) * 10) / 10 }), errors: issues.filter((i) => i.level === 'error').length, warnings: issues.filter((i) => i.level === 'warning').length, issues, samples: S, ...(flick.length && { flicker: flick }) };
+  return { times: { motion: t1 - t0, frames: t2 - t1, flicker: t3 - t2, pure: t4 - t3 }, id: T.id, kind: T.kind, seconds: Math.round((T.frames / T.fps) * 100) / 100, sampled: frames.length, ...(every == null && frameList(T, 1).length > frames.length && { spaced: Math.round((T.frames / T.fps / frames.length) * 10) / 10 }), errors: issues.filter((i) => i.level === 'error').length, warnings: issues.filter((i) => i.level === 'warning').length, issues, samples: S, ...(flick.length && { flicker: flick }) };
 }
 
 /** Bulguların okunur dökümü. */

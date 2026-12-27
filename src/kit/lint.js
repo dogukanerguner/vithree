@@ -46,6 +46,12 @@ export function lostDetail(a, b, w, h, tile = Math.max(4, Math.round(h / 34)), s
 }
 
 /** Karenin küçük özeti (cols × rows hücrenin RGB ortalaması): ölü anları bulmak için. */
+/** Karenin piksel özeti (FNV-1a, dört baytta bir sözcük): iki çizimin aynı olup olmadığı. */
+export function pixelHash(px) {
+  const u = new Uint32Array(px.buffer, px.byteOffset, px.byteLength >> 2); let h = 2166136261;
+  for (let i = 0; i < u.length; i++) h = Math.imul(h ^ u[i], 16777619);
+  return h >>> 0;
+}
 export function signature(px, w, h, cols = 48, rows = 27) {
   const out = new Float32Array(cols * rows * 3), cnt = new Uint32Array(cols * rows);
   for (let y = 0; y < h; y++) { const cy = Math.floor((y * rows) / h) * cols; for (let x = 0; x < w; x++) { const c = cy + Math.floor((x * cols) / w), k = (y * w + x) * 4; out[c * 3] += px[k]; out[c * 3 + 1] += px[k + 1]; out[c * 3 + 2] += px[k + 2]; cnt[c]++; } }
@@ -508,6 +514,7 @@ export function createProbe(inst) {
       let seen = await shoot(f);
       const F = { frame: f, exposure: await exposure(f, seen) };
       F.sig = signature(px, W, H);
+      F.hash = pixelHash(px);
       const worlds = [...new Map(seen.filter((c) => c.camera.isPerspectiveCamera).map((c) => [c.camera.uuid, c])).values()];
       const parts = new Map(), shades = [], found = texts(seen, parts, shades);
       F.texts = found.flatMap((t) => [measureText(t), t.kind === 'subtitle' ? measureTag(t) : null]).filter(Boolean);
@@ -524,6 +531,15 @@ export function createProbe(inst) {
       const main = staged[0] ?? worlds.at(-1);
       F.inside = main && !F.transition ? cameraInside(main.scene, main.camera) : null;
       return F;
+    },
+    /**
+     * Saflık: kareler verilen sırayla yeniden çizilir. Döner: [{ frame, hash, sig }]. Bir kare, kendinden önce hangisi çizilirse çizilsin aynı
+     * pikselleri vermelidir (çok sekmeli render kareleri sekmelere dağıtır, `--changed` yalnız değişen kareleri çizer).
+     */
+    async pure(frames) {
+      const out = [];
+      for (const f of frames) { await shoot(f); inst.readPixels(px); out.push({ frame: f, hash: pixelHash(px), sig: signature(px, W, H) }); }
+      return out;
     },
     /** Titreme: [ilk, son] aralıklarında ardışık kareler çizilir. Döner: [{ frame, flash, shimmer }] — aralık başına en kötü iki değer (dense: her kare). */
     async flicker(ranges, dense = false) {

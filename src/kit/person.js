@@ -250,7 +250,7 @@ export function createPerson(spec = {}, { bubble = null } = {}) {
         R.update(J); m.position.set(...s.hands[i].p); m.quaternion.set(...s.hands[i].q);
       }
       if (p.bake) for (const m of parts) if (!(m.loose && p.bake === 'rough')) m.bake(); // çekim yerleştirme köşeleri okur (film.js → standIn)
-      for (const k of [skirt, skirt2, skirt3]) if (k) { k.update(bones, p, s.w); k.g.attributes.position.array.set(k.pos); k.g.attributes.normal.array.set(k.nor); k.g.attributes.position.needsUpdate = k.g.attributes.normal.needsUpdate = true; }
+      for (const k of [skirt, skirt2, skirt3]) if (k) { k.update(bones, p, s.w); k.g.attributes.position.array.set(k.pos); k.g.attributes.normal.array.set(k.nor); k.g.attributes.position.needsUpdate = k.g.attributes.normal.needsUpdate = true; k.g.boundingBox = null; }
       const dn = Math.max(p.sit ?? 0, p.lie ?? 0); // otururken ve yatarken balon başın üstünde kalır
       if (p.emote && dn > 0) { rig.updateMatrix(); _b.set(s.head.p[0], s.head.p[1], s.head.p[2]).applyMatrix4(rig.matrix); drawBubble?.(p.emote, lerp(0, _b.x, dn) + 0.2 * H, lerp(height, _b.y + 0.55 * hh, dn), _b.z * dn); } else drawBubble?.(p.emote, 0.2 * H, height, 0);
     },

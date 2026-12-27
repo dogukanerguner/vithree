@@ -559,10 +559,10 @@ const near = nearest(cmd, Object.keys(HELP));
           if (prof) { const { profile } = await prof.send('Profiler.stop'); writeFileSync(resolve(project, process.env.VITHREE_PROFILE_LINT), JSON.stringify(profile)); await prof.detach(); }
           await page.close();
           const times = res.times; delete res.times;
-          if (opt.samples) for (const s of res.samples) delete s.sig; else { delete res.samples; delete res.flicker; } // --samples: her karenin bütün ölçümleri de yazılır
+          if (opt.samples) for (const s of res.samples) { delete s.sig; delete s.hash; } else { delete res.samples; delete res.flicker; } // --samples: her karenin bütün ölçümleri de yazılır
           done.push(res);
           if (!opt.json) console.log(`${tty ? '\r\x1b[K' : ''}${report(res)}`);
-          if (opt.debug && !opt.json) console.log(`  lint: set-up and sound ${((began - opened) / 1000).toFixed(1)} s · motion along the whole film ${(times.motion / 1000).toFixed(1)} s · ${res.sampled} frames ${(times.frames / 1000).toFixed(1)} s · flicker at the cuts ${(times.flicker / 1000).toFixed(1)} s`);
+          if (opt.debug && !opt.json) console.log(`  lint: set-up and sound ${((began - opened) / 1000).toFixed(1)} s · motion along the whole film ${(times.motion / 1000).toFixed(1)} s · ${res.sampled} frames ${(times.frames / 1000).toFixed(1)} s · flicker at the cuts ${(times.flicker / 1000).toFixed(1)} s · drawn twice ${(times.pure / 1000).toFixed(1)} s`);
         } catch (e) { broken = true; const message = e.message; done.push({ id, error: message }); if (!opt.json) console.error(`✖ ${message.includes(id) ? '' : `${id}: `}${message}`); }
       }
       if (opt.json) console.log(JSON.stringify(pos.length > 2 ? done : done[0], null, 2));

@@ -348,16 +348,17 @@ check('ses: ölçü ölçü yazılan uzun müzik bit bit aynı', same, true);
 
 // Paralel ses (core/audio.js: renderAudio): müzik, söz ve efekt ayrı bağlamlarda üretilip toplanır. Tek bağlamdaki sesle aynı olmalı
 // (fark yalnız toplama sırasından: -120 dB'nin altı), elle kurulan ses ise eski yoldan bit bit aynı çıkmalı.
-block('ses: paralel üretim tek bağlamla aynı', 3, async () => {
+block('ses: paralel üretim tek bağlamla aynı', 4, async () => {
 const r = await page.evaluate(async () => {
   const { renderAudio } = await import('/src/core/audio.js'), { loadComposition } = await import('/src/registry.js');
   const comp = (await loadComposition('catch')).comp, a = await renderAudio(comp, { serial: true }), b = await renderAudio(comp);
-  let sq = 0, sig = 0, differs = false; for (let c = 0; c < 2; c++) { const x = a.buffer.getChannelData(c), y = b.buffer.getChannelData(c); for (let i = 0; i < x.length; i++) { const d = x[i] - y[i]; if (d) differs = true; sq += d * d; sig += x[i] * x[i]; } }
+  let sq = 0, sig = 0; for (let c = 0; c < 2; c++) { const x = a.buffer.getChannelData(c), y = b.buffer.getChannelData(c); for (let i = 0; i < x.length; i++) { const d = x[i] - y[i]; sq += d * d; sig += x[i] * x[i]; } }
   const hand = { id: 'x', fps: 30, durationInFrames: 60, audio: (ctx) => { for (const f of [220, 330, 440]) { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = f; g.gain.value = 0.1; o.connect(g).connect(ctx.destination); o.start(0); } } };
   const h1 = (await renderAudio(hand, { serial: true })).buffer.getChannelData(0), h2 = (await renderAudio(hand)).buffer.getChannelData(0);
-  return { db: sq ? 10 * Math.log10(sq / sig) : -999, split: differs, lines: a.lines.length === b.lines.length && a.files.length === b.files.length, hand: h1.every((v, i) => v === h2[i]) };
+  return { db: sq ? Math.round(10 * Math.log10(sq / sig)) : -999, split: [a.split, b.split, (await renderAudio(hand)).split], lines: a.lines.length === b.lines.length && a.files.length === b.files.length, hand: h1.every((v, i) => v === h2[i]) };
 });
-check('ses: paralel yol kullanıldı ve fark duyulmaz (dB)', r.split && r.db < -120, true);
+check('ses: paralel yol yalnız kitin kurduğu seste kullanılır (tek bağlam, kit, elle)', r.split, [false, true, false]);
+check('ses: paralel yolun tek bağlamdan farkı duyulmaz (dB; -999: bit bit aynı)', r.db < -120 ? 'ok' : r.db, 'ok');
 check('ses: paralel yolda replikler ve dosyalar aynı', r.lines, true);
 check('ses: elle kurulan ses eski yoldan, bit bit aynı', r.hand, true);
 }, { heavy: true });
@@ -911,6 +912,27 @@ block('forest-friends', 25, async () => {
   check('forest-friends: pozlama ölçülü (beyaza yanmaz, karanlıkta kalmaz)', f1.light, [[true, true], [true, true]]);
 }, { heavy: true });
 
+// Geçiş karesi iki sahneyi birlikte çizer. Orman gölge haritasını kendi ön geçişinde çizer ve çizicinin genel gölge ayarını kapatır; ayar öteki
+// sahnenin çizimini de kapatırsa onun gölgesi bir önce çizilen kareden kalır: kare, kendinden önce hangi karenin çizildiğine bağlı olur
+// (çok sekmeli render'da sekmeden sekmeye, `--changed`de koşudan koşuya değişen pikseller).
+block('geçiş karesi saf: önce hangi karenin çizildiğine bağlı değil', 1, async () => {
+  const p = await browser.newPage();
+  await p.goto(`http://127.0.0.1:${port}/render.html?comp=hello&scale=0.25`);
+  const kinds = await p.evaluate(async () => {
+    const { film } = await import('/src/kit/index.js'), { mount } = await import('/src/core/index.js');
+    const F = film({ id: 'tr', cast: { bo: { kind: 'robot', at: [-3, 0] } }, scenes: [
+      { set: { preset: 'meadow' }, script: [{ shot: 'wide', bo: ['walk', { to: [3, 0] }] }] },
+      { via: 'fade', set: { preset: 'forest', seed: 'moss', time: 'dawn', quality: 'draft', radius: 400, inner: 60, segments: 90, motes: 0, rays: { steps: 4 }, shadow: { size: 256 } }, script: [{ shot: 'wide', bo: ['say', 'Here.'] }] }] });
+    F.audio = null;
+    const canvas = document.createElement('canvas'), inst = await mount(F, { canvas, scale: 0.125 }), cut = Math.round(F.screenplay.scenes[1].start * F.fps), out = [];
+    for (const T of [cut - 12, cut - 5, cut + 3]) { const got = new Set(); for (const b of [T - 25, T - 3, 0]) { await inst.prepareFrame(b); inst.renderFrame(b); await inst.prepareFrame(T); inst.renderFrame(T); got.add(canvas.toDataURL()); } out.push(got.size); }
+    inst.dispose(); inst.renderer.forceContextLoss();
+    return out;
+  });
+  await p.close();
+  check('geçiş: kare üç ayrı kareden gelince de aynı pikseller (geçişten önce, içinde, sonra)', kinds, [1, 1, 1]);
+}, { heavy: true });
+
 // ── Aygıt ekranı ile yanık kare, tek kollu hareketin kolu, eksik görsel, reklamda yazım denetimi, başlık yazısı ──
 block('denetim: ekran, kol, görsel ve alanlar', 25, async () => {
   const p = await browser.newPage();
@@ -1436,6 +1458,31 @@ block('kalıcı bellek: kapalı, soğuk ve sıcak aynı kare', 60, async () => {
     check('bellek: soğuk koşu kapalı koşuyla aynı baytları çizer', cold.bytes, off.bytes);
     check('bellek: sıcak koşu kapalı koşuyla aynı baytları çizer', warm.bytes, off.bytes);
     check('bellek: kapalıyken hiçbir şey saklanmaz, soğukta kurulur, sıcakta okunur', [/build cache/.test(off.text), /meshes 0 read, \d+ built/.test(cold.text) && /shots 0 read, 2 built/.test(cold.text), /meshes \d+ read ·/.test(warm.text) && /shots 2 read/.test(warm.text) && !/built/.test(warm.text.split('build cache')[1] ?? 'built')], [false, true, true]);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+}, { heavy: true });
+
+// Saflık denetimi, uçtan uca: kareler arasında değer tutan bir kod kompozisyonunu `lint` yakalar; saf olanda bulgu yoktur.
+block('lint: saf olmayan kompozisyon yakalanır', 3, async () => {
+  const dir = scratchProject('pure');
+  const body = (step) => `import * as THREE from 'three';
+import { defineComposition } from 'vithree';
+export default defineComposition({ id: 'ID', width: 320, height: 180, fps: 30, durationInFrames: 60,
+  setup({ renderer, width, height }) {
+    const scene = new THREE.Scene(); scene.background = new THREE.Color('#203040');
+    const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 100); camera.position.set(0, 0, 6);
+    const cube = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.MeshBasicMaterial({ color: '#ffd060' })); scene.add(cube);
+    return { render({ frame }) { ${step} renderer.render(scene, camera); }, dispose() {} };
+  } });
+`;
+  try {
+    mkdirSync(join(dir, 'compositions'));
+    writeFileSync(join(dir, 'compositions', 'kept.js'), body('cube.rotation.y += 0.3; /* kareler arasında tutulan değer */').replace('ID', 'kept'));
+    writeFileSync(join(dir, 'compositions', 'clean.js'), body('cube.rotation.y = frame * 0.3;').replace('ID', 'clean'));
+    const run = (...args) => { const r = spawnSync(process.execPath, [resolve(root, 'cli/vithree.js'), ...args], { encoding: 'utf8', env: { ...process.env, VITHREE_PROJECT: dir, VITHREE_CACHE_DIR: join(dir, 'cache') } }); return { code: r.status, text: r.stdout + r.stderr }; };
+    const kept = run('lint', 'kept'), clean = run('lint', 'clean');
+    check('lint: kareler arasında değer tutan kompozisyon [impure] hatası verir', [kept.code, /\[impure\]/.test(kept.text), /pure function of ctx\.frame/.test(kept.text)], [1, true, true]);
+    check('lint: saf kompozisyonda [impure] yok', /\[impure\]/.test(clean.text), false);
+    check('lint: saflık bulgusu tek satırdır (öteki kareler "also")', (kept.text.match(/\[impure\]/g) ?? []).length, 1);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }, { heavy: true });
 

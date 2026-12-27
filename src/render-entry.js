@@ -217,6 +217,7 @@ window.__vithree = {
   },
   lintFrame: (frame, subjects) => probe.frame(frame, { subjects }),
   lintFlicker: (ranges, dense) => probe.flicker(ranges, dense),
+  lintPure: (frames) => probe.pure(frames),
   /** Hareket şeridi: art arda `count` kare tek görselde, her hücrede kare numarası (`vithree lint --motion`). mark: bulgunun karesi. */
   async strip({ frame, count = 12, cols = 4, label = '' }) {
     const last = comp.durationInFrames - 1, f0 = Math.max(0, Math.min(last - count + 1, frame - (count >> 1))), n = Math.min(count, last - f0 + 1), w = inst.width, h = inst.height, page = document.createElement('canvas'), g = page.getContext('2d'), bar = 22;

@@ -275,11 +275,18 @@ an error, 0 when there are only warnings.
 | Ads | `text-over-product` (also on the light stage), `device-back` (a phone or laptop turns its blank back to the camera), `product-out-of-frame`, `screenshot-shape` (a picture that is cropped on its device, with the size to use), `label-cut` (the name on a bottle runs past its edge or the edge of the frame), `part-cut` (a `detail` scene shows less than 80 % of its part), `target-out-of-frame` (the place a cursor clicks, a highlight or a callout target of a `demo` is off the frame), `logo-contrast` (a logo that disappears into the background) |
 | Story | `uneaten` (somebody eats, but the food lies out of reach and stays whole) |
 | Timing and sound | `line-too-long`, `line-cut`, `missing-recording`, `stale-recording`, `dead-air`, `first-frame`, `silent`, `no-audio` (a note) |
+| Render | `impure` (a frame is drawn differently the second time: the picture depends on which frame was drawn before it) |
 
 The motion checks read the pose of every character and the camera in **every** frame, without drawing: they cost well under a second
 and are always on. `flicker` and `shimmer` need pixels, so three frames of up to 14 shots are drawn. `--motion` draws all frames for
 them and writes a strip for each motion problem, twelve consecutive frames with the bad one outlined in red, to
 `out/<film>-motion/`: open it to see what a single still cannot show.
+
+`impure` is the check behind the first rule for code compositions: `render(ctx)` must be a pure function of `ctx.frame`. Six of
+the sampled frames are drawn again in reverse order and compared pixel by pixel with the first time. A render spreads the frames
+over several tabs and `--changed` draws only some of them, so a frame that remembers the one before it gives a video that differs
+from run to run. In your own composition the cause is `Math.random()`, a clock, or a value kept between frames. In a JSON film it
+is a fault in vithree: please report it with the film.
 
 Framing and line checks need to know who is in the shot, so they work on screenplays. Text checks see `textPlane`, `textLetters`
 and `Subtitles`; text you draw on your own canvas or build as 3D letters is not checked. `still` prints one line when the frame is

@@ -335,7 +335,8 @@ Kendi kayıtlarınız için: `npm run voice import <klasör> -- --film <id>`. �
 ## Tek kural
 
 **Kompozisyon, kare numarasından piksellere giden saf bir fonksiyondur.** Saat yok, `Math.random()` yok, kareler arasında
-taşınan durum yok. Bu tek kısıt geri kalan her şeyi kazandırır:
+taşınan durum yok. `vithree lint` bunu denetler: birkaç kareyi başka bir sırayla ikinci kez çizer, pikseller farklıysa
+`impure` hatası verir. Bu tek kısıt geri kalan her şeyi kazandırır:
 
 - **İstediğiniz yere atlayın** — stüdyoda zaman çizelgesini sürükleyin ya da yalnızca `--frames 600-900` aralığını render edin.
 - **Paralel render** — kareler aynı anda birkaç tarayıcı sekmesinde çizilir ve sırasıyla birleştirilir.

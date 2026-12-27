@@ -142,7 +142,7 @@ video per call, with the options of the command line. Use it when the person wan
 
 ## Rules for code compositions
 
-- `render(ctx)` must be a pure function of `ctx.frame`: no clocks, no `Math.random()`, no state between frames.
+- `render(ctx)` must be a pure function of `ctx.frame`: no clocks, no `Math.random()`, no state between frames. `lint` draws six frames a second time in another order and reports `impure` when the pixels differ.
 - Run `npm test` after touching `src/core` or `src/kit`, `npm run check-types` after adding an export or a new word (action, shot, kind, set, template), and `npm run check-schemas` to see that the JSON schemas still match the source.
 - Source comments in this repo are in Turkish; documentation and on-screen text are in English.
 

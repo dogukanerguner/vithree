@@ -209,6 +209,6 @@ export function createHair(o) {
   const at = (x, y, z, h, free, neckXf, sway) => { const c = neckXf(x, y, z), fz = sway[2] * (z * sway[2] < 0 && h > 0 ? 0.35 : 1), sq = (sway[0] * sway[0] + sway[2] * sway[2]) * 0.8; return [lerp(x, c[0], h) + sway[0] * free, lerp(y, c[1], h) + (sway[1] + sq) * free, lerp(z, c[2], h) + fz * free]; };
   return {
     geometry: geo, ties: ties.map(([p, r, n, free]) => ({ p, r, n, h: ss(-0.34, -0.80, p[1]), free })), at, ranges: { full: [0, ni], low: [ni, lowIx.length] },
-    bake: (neckXf, sway) => { for (let i = 0; i < nv; i++) { const j = i * 3, h = hang[i * 2], fr = hang[i * 2 + 1]; if (h <= 0.01 && fr <= 0) continue; const r = at(rest[j], rest[j + 1], rest[j + 2], h, fr, neckXf, sway); pos[j] = r[0]; pos[j + 1] = r[1]; pos[j + 2] = r[2]; } geo.attributes.position.needsUpdate = true; },
+    bake: (neckXf, sway) => { for (let i = 0; i < nv; i++) { const j = i * 3, h = hang[i * 2], fr = hang[i * 2 + 1]; if (h <= 0.01 && fr <= 0) continue; const r = at(rest[j], rest[j + 1], rest[j + 2], h, fr, neckXf, sway); pos[j] = r[0]; pos[j + 1] = r[1]; pos[j + 2] = r[2]; } geo.attributes.position.needsUpdate = true; geo.boundingBox = null; },
   };
 }

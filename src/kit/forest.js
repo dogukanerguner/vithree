@@ -1862,8 +1862,13 @@ ${seasonal ? WATER_SEASON : ''}${H.at(['water'], 'color', 'col', seasonal ? 'fSn
     blockBox.min.set(x0 - 1.7, y0 - 1.3, z0 - 1.7); blockBox.max.set(x0 + S + 1.7, ly.bY[b * 2 + 1] + 2.1, z0 + S + 1.7);
     return frustum.intersectsBox(blockBox) ? 1 : 0;
   };
-  let autoShadow = true;
-  scene.onAfterRender = () => { if (!prepass && !scene.userData.mirror && renderer) renderer.shadowMap.autoUpdate = autoShadow; };
+  // Gölge haritası karede bir kez, ön geçişte çizilir (bkz. update); asıl çizim onu yeniden çizmez. Çizicinin genel ayarı (shadowMap.autoUpdate)
+  // yalnız bu sahnenin asıl çizimi boyunca kapalıdır: update ile çizim arasında başka bir sahne çizilirse (iki çekimin geçişi) onun gölgesi
+  // yenilenmeden kalmaz. Eskiden ayar update'te kapanıp çizimden sonra açılıyordu; geçiş karesinde öteki dünyanın gölgesi bir önce çizilen
+  // karenin gölgesiydi (kare, kendinden önce hangi karenin çizildiğine bağlıydı).
+  let autoShadow = true, shadowDrawn = false;
+  scene.onBeforeRender = () => { if (!prepass && !scene.userData.mirror && renderer && shadowDrawn) { autoShadow = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false; } };
+  scene.onAfterRender = () => { if (!prepass && !scene.userData.mirror && renderer && shadowDrawn) { renderer.shadowMap.autoUpdate = autoShadow; shadowDrawn = false; } };
 
   function update(time, camera, opts = {}) {
     let W = S0, light = null;
@@ -2013,7 +2018,8 @@ ${seasonal ? WATER_SEASON : ''}${H.at(['water'], 'color', 'col', seasonal ? 'fSn
 
     // Derinlik ön geçişi (gölge haritası da burada, karede bir kez çizilir).
     const sm = renderer.shadowMap;
-    autoShadow = sm.autoUpdate || autoShadow; sm.autoUpdate = false; sm.needsUpdate = true; prepass = true;
+    const auto = sm.autoUpdate;
+    sm.autoUpdate = false; sm.needsUpdate = true; prepass = true;
     const shafts = RY.gain > 0;
     if (shafts) {
     for (const [m, , dm] of meshes) m.material = dm;
@@ -2022,7 +2028,7 @@ ${seasonal ? WATER_SEASON : ''}${H.at(['water'], 'color', 'col', seasonal ? 'fSn
     renderer.setRenderTarget(depthRT); renderer.clear(); renderer.render(scene, camera);
     for (const c of hidden) c.visible = true;
     for (const [m, mm] of meshes) m.material = mm;
-    } else if (!wetShot) { sm.autoUpdate = autoShadow; sm.needsUpdate = false; }              // huzme yoksa ön geçiş de yok: gölge haritasını asıl çizim doldurur
+    } else if (!wetShot) sm.needsUpdate = false;                                              // huzme yoksa ön geçiş de yok: gölge haritasını asıl çizim doldurur
     sky.visible = true; motes.visible = moteCount > 0 && moteGain > 0; rays.visible = shafts;
     prepass = false;
     if (wetShot) { reflectScene(camera); Object.assign(waterMat.uniforms.uMirror.value, { x: hw, y: hh, z: camera.projectionMatrix.elements[5], w: 2 / (camera.projectionMatrix.elements[5] * height) }); }
@@ -2040,6 +2046,7 @@ ${seasonal ? WATER_SEASON : ''}${H.at(['water'], 'color', 'col', seasonal ? 'fSn
     } else rays.visible = false;
     moteMat.uniforms.uPx.value = camera.projectionMatrix.elements[5] * height * 0.5; moteMat.uniforms.uGain.value = moteGain * 2.6;
     renderer.setRenderTarget(target);
+    sm.autoUpdate = auto; shadowDrawn = shafts || wetShot; // harita dolu: bu sahnenin sıradaki asıl çizimi onu yeniden çizmez (bkz. scene.onBeforeRender)
   }
 
   for (const c of clear0) clear(...c);
