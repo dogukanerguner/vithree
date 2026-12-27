@@ -3,7 +3,7 @@ import { mount } from './core/runtime.js';
 import { openBuildCache, closeBuildCache, buildCacheStats, cachedGet, cachedPut } from './core/cache.js';
 import { encodeWav, renderAudio } from './core/audio.js';
 import { createReader } from './core/readback.js';
-import { loadComposition, problemText } from './registry.js';
+import { loadComposition, problemText, setVars } from './registry.js';
 
 const q = new URLSearchParams(location.search);
 let comp = null; // yalnız istenen film yüklenir: başka bir dosyadaki yanlış buraya ulaşmaz (bkz. registry.js)
@@ -76,6 +76,7 @@ window.__vithree = {
   /** ?comp= verilmemişse sayfa boş durur: `vithree info`, `list`, `audio` ve `voice` kendi yükleyeceğini kendi yükler. */
   ready: (async () => {
     const id = q.get('comp');
+    if (q.get('vars')) setVars(JSON.parse(q.get('vars'))); /* --set, --vars, --data: filmdeki {{ad}} yerlerinin değerleri; comp verilmeyen sayfada da (info, audio) geçerlidir */
     if (!id) return null;
     const found = await loadComposition(id);
     if (!found.comp) { window.__vithree.problem = { text: problemText(id, found), code: found.error?.code ?? null }; throw new Error(window.__vithree.problem.text); }

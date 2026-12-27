@@ -8,6 +8,7 @@
 import { film, promo, FORMATS } from 'vithree/kit';
 import { parse } from './studio/json-tools.js';
 import { compileChecked, isPromo, nearest } from './kit/validate.js';
+import { applyVars } from './core/vars.js';
 import SCREENPLAY from '../docs/screenplay.schema.json';
 import PROMO from '../docs/promo.schema.json';
 
@@ -56,9 +57,13 @@ async function checkBrand(spec) {
   } catch (e) { throw new Error(`in films/brands/${name}.json: ${e.message}`); }
 }
 
+let GIVEN = null;
+/** Filmlerdeki {{ad}} yerlerine dışarıdan verilen değerler (render --set, --vars, --data): { values, strict } ya da null. Yüklemeden önce çağrılır. */
+export function setVars(given) { GIVEN = given ?? null; loaded.clear(); }
+
 /** Bir film dosyasını derler. only: yalnız bu kimlik (öteki formatlar atlanır). Döner: [[kimlik, kompozisyon]]. Hatada fırlatır. */
 async function compileText(path, text, only = null) {
-  const spec = readJSON(text), ids = idsOf(spec, path);
+  const spec = applyVars(readJSON(text), GIVEN).spec, ids = idsOf(spec, path);
   if (!isPromo(spec)) return compileChecked(spec, SCREENPLAY, 'screenplay', () => { // çizgi filmde de: her format kendi kadrajını yeniden kurar, kayıtlar ortaktır
     const { formats, ...rest } = spec;
     if (formats && spec.size) throw new Error('Screenplay: use either "size" or "formats", not both');

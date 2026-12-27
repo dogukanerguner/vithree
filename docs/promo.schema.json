@@ -23,6 +23,10 @@
       "type": "string",
       "description": "Composition id. Default: the file name."
     },
+    "vars": {
+      "type": "object",
+      "description": "Default values for the {{name}} places in this file. Write {{name}} inside any text, or as a whole value to pass a number, a colour or a list. `render --set name=Ada`, `--vars one.json` or `--data people.csv` (one video per row) replace them."
+    },
     "template": {
       "description": "Which template turns the content fields into scenes. Built in: product-launch, reel, app-promo, testimonial, event, sale, countdown, before-after, logo-sting, carousel, feature-tour, unboxing, comparison, price-drop, premium, website-launch, saas-demo, app-launch, changelog. Other names are accepted here because JavaScript can register more (TEMPLATES in vithree/kit); an unknown name is reported when the film is compiled.",
       "anyOf": [

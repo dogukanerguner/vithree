@@ -1,4 +1,5 @@
 // Sesin CLI tarafı: kompozisyonun sesini tarayıcıda çevrimdışı render eder, wav yazar, istenirse ölçer (audio-report.js).
+import { varsQuery } from './vars.js';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -32,7 +33,7 @@ export async function withPage(root, fn) {
     const page = await browser.newPage();
     page.on('pageerror', (e) => console.error('[page error]', e.message));
     page.on('console', (m) => ['error', 'warn'].includes(m.type()) && !/^Failed to load resource/.test(m.text()) && console.error(`[browser ${m.type()}]`, m.text()));
-    await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/render.html`);
+    await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/render.html${varsQuery().replace('&', '?')}`);
     return await fn(page, server);
   } finally { await browser.close(); await server.close(); }
 }

@@ -10,7 +10,6 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -1392,10 +1391,14 @@ block('temas: el, eşya, yemek ve dikey kadraj', 12, async () => {
   check('denetim: yenmeyen yemek bildirilir', judge([], T).filter((i) => i.code === 'uneaten').length, 1);
 });
 
+// Sınamanın kendi proje klasörü, deponun out/ klasöründe: Windows'ta geçici klasörün yolu kısaltılmış addır (RUNNER~1) ve başka sürücüdedir;
+// Vite öyle bir yoldaki film dosyasını sunamaz. out/ git'e girmez.
+const scratchProject = (name) => { mkdirSync(resolve(root, 'out'), { recursive: true }); return mkdtempSync(resolve(root, 'out', `test-${name}-`)); };
+
 // Kalıcı kurulum belleği (cli/cache.js, src/core/cache.js): bellek kapalıyken, ilk kez dolarken ve diskten okunurken aynı baytlar çizilmelidir.
 // Yürüyen bir insan (kalça eğrisi), bir hayvan, pişirilen oda ışığı, çözülen çekimler ve pozlama: saklanan her tür bu filmde vardır.
 block('kalıcı bellek: kapalı, soğuk ve sıcak aynı kare', 60, async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'vithree-cache-test-')), film = { set: { preset: 'home', room: 'living', seed: 'plum', time: 'evening' }, cast: { ada: { kind: 'person', age: 'elder', sex: 'male', hair: { style: 'crop', color: '#dcd8d2' }, at: [-1.5, 0.6] }, rex: { kind: 'dog', at: [1.6, 0.9] } }, script: [{ shot: 'wide', ada: ['walk', { to: [0.4, 0.6] }] }, { shot: { type: 'close', on: 'ada', az: 80 }, ada: ['say', 'Hello there.'] }] }; // kısa saç ve yandan yakın çekim: kulak (işlemcide pozlanan parça) görünür
+  const dir = scratchProject('cache'), film = { set: { preset: 'home', room: 'living', seed: 'plum', time: 'evening' }, cast: { ada: { kind: 'person', age: 'elder', sex: 'male', hair: { style: 'crop', color: '#dcd8d2' }, at: [-1.5, 0.6] }, rex: { kind: 'dog', at: [1.6, 0.9] } }, script: [{ shot: 'wide', ada: ['walk', { to: [0.4, 0.6] }] }, { shot: { type: 'close', on: 'ada', az: 80 }, ada: ['say', 'Hello there.'] }] }; // kısa saç ve yandan yakın çekim: kulak (işlemcide pozlanan parça) görünür
   try {
     mkdirSync(join(dir, 'films')); writeFileSync(join(dir, 'films', 'cache-check.json'), JSON.stringify(film));
     const shot = (name, env) => { const r = spawnSync(process.execPath, [resolve(root, 'cli/vithree.js'), 'still', 'cache-check', '--frame', '25,70', '--scale', '0.5', '--debug', '--out', join(dir, `${name}-%d.png`)], { encoding: 'utf8', env: { ...process.env, VITHREE_PROJECT: dir, VITHREE_CACHE_DIR: join(dir, 'cache'), ...env } }); return { text: r.stdout + r.stderr, code: r.status, bytes: [25, 70].map((f) => { try { return createHash('sha1').update(readFileSync(join(dir, `${name}-${f}.png`))).digest('hex'); } catch { return null; } }) }; };
@@ -1405,6 +1408,28 @@ block('kalıcı bellek: kapalı, soğuk ve sıcak aynı kare', 60, async () => {
     check('bellek: soğuk koşu kapalı koşuyla aynı baytları çizer', cold.bytes, off.bytes);
     check('bellek: sıcak koşu kapalı koşuyla aynı baytları çizer', warm.bytes, off.bytes);
     check('bellek: kapalıyken hiçbir şey saklanmaz, soğukta kurulur, sıcakta okunur', [/build cache/.test(off.text), /meshes 0 read, \d+ built/.test(cold.text) && /shots 0 read, 2 built/.test(cold.text), /meshes \d+ read ·/.test(warm.text) && /shots 2 read/.test(warm.text) && !/built/.test(warm.text.split('build cache')[1] ?? 'built')], [false, true, true]);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+}, { heavy: true });
+
+// Veriyle sürülen film, uçtan uca: komut satırındaki değerler sayfaya ulaşır, filmi değiştirir; satır başına bir video çıkar.
+block('değişkenler: --set ve --data filmi değiştirir', 20, async () => {
+  const dir = scratchProject('vars');
+  const film = { vars: { name: 'friend', hold: 0.5 }, set: 'studio', cast: { mia: { kind: 'critter', at: [0, 0] } }, script: [{ shot: 'wide', title: 'Hi {{name}}!', for: '{{hold}}' }] };
+  const promo = { template: 'product-launch', vars: { product: 'Thing' }, brand: { name: '{{product}} Co' }, headline: 'Meet {{product}}', product: { kind: 'phone' } };
+  try {
+    mkdirSync(join(dir, 'films')); writeFileSync(join(dir, 'films', 'hello.json'), JSON.stringify(film)); writeFileSync(join(dir, 'films', 'ad.json'), JSON.stringify(promo));
+    writeFileSync(join(dir, 'people.csv'), 'name,hold,note\nAda,1,x\n"Bo, Jr",,y\n');
+    const run = (...args) => { const r = spawnSync(process.execPath, [resolve(root, 'cli/vithree.js'), ...args], { encoding: 'utf8', env: { ...process.env, VITHREE_PROJECT: dir, VITHREE_CACHE_DIR: join(dir, 'cache') } }); return { code: r.status, text: r.stdout + r.stderr }; };
+    const info = (...args) => { const r = run('info', 'hello', '--json', ...args); try { const j = JSON.parse(r.text); return [j.frames, j.steps[0].label]; } catch { return r.text.trim().split('\n').at(-1); } };
+    const plain = info(), ada = info('--set', 'name=Ada', '--set', 'hold=2');
+    check('değişkenler: varsayılanlarla derlenir', [plain[1].includes('Hi friend!'), plain[0] > 0], [true, true]);
+    check('değişkenler: --set yazıyı ve süreyi değiştirir', [ada[1].includes('Hi Ada!'), ada[0] - plain[0]], [true, 45]);
+    check('değişkenler: yeri olmayan ad açık hata', /no \{\{nmae\}\} \(did you mean name\?\)/.test(String(info('--set', 'nmae=Ada'))), true);
+    const ad = run('info', 'ad', '--set', 'product=Kettle');
+    check('değişkenler: reklamda da geçerli', [ad.code, /Meet Kettle/.test(ad.text)], [0, true]);
+    const many = run('render', 'hello', '--data', 'people.csv', '--scale', '0.2', '--loudness', 'off');
+    if (many.code) console.log(many.text);
+    check('değişkenler: --data satır başına bir video yazar', [many.code, readdirSync(join(dir, 'out')).sort(), /2 of 2 videos rendered/.test(many.text)], [0, ['hello-ada.mp4', 'hello-bo-jr.mp4'], true]);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }, { heavy: true });
 

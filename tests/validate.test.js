@@ -1,6 +1,7 @@
 // Film denetimi (src/kit/validate.js), belgelerdeki JSON örnekleri, film kaydının ayrılığı ve npm paketinin içeriği: tarayıcısız bölümler.
 // Kaydın tarayıcı yanı (bozuk dosya ötekini gizlemez): tests/run.js, "film kaydı".
 import { test } from 'node:test';
+import { applyVars } from '../src/core/vars.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -62,8 +63,9 @@ test('belgelerdeki JSON örnekleri şemadan geçer', () => {
       const at = `${doc}:${text.slice(0, m.index).split('\n').length}`, src = m[2].replace(/^\s*\/\/.*$/gm, '');
       const parse = (t) => { for (const s of [t, `{${t}}`, `[${t}]`]) try { return JSON.parse(s); } catch { /* parça olabilir */ } }, whole = parse(src);
       const pieces = whole !== undefined ? [whole] : src.split('\n').filter((l) => l.trim()).map((l) => parse(l.replace(/,\s*$/, ''))); // her satırı ayrı bir seçenek olan örnek
-      for (const v of pieces) {
+      for (let v of pieces) {
         if (v === undefined) { if (!/…|\.\.\./.test(src)) bad.push(`${at}: not valid JSON`); continue; }
+        if (v && !Array.isArray(v) && typeof v === 'object' && v.vars) v = applyVars(v).spec; /* {{ad}} yerleri varsayılanlarla dolar, yükleyicideki gibi */
         // Tam film, filmin bir parçası ({ "music": … }), adımlar ya da sahneler.
         const guess = Array.isArray(v) ? [{ scenes: v }, { cast: actorsIn(v), script: v }] : [v, { template: 'reel', ...v }, { cast: actorsIn(v.script ?? []), script: [], ...v, ...(v.scenes && { script: undefined }) }, { cast: actorsIn([v]), script: [v] }, { scenes: [v] }, { cast: v, script: [] }];
         const best = guess.map((g) => problems(g)).sort((a, b) => a.length - b.length)[0];

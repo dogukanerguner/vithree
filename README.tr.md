@@ -231,6 +231,18 @@ npm run render my-ad
 Şablonlar: `product-launch`, `reel`, `app-promo`, `sale`, `testimonial`, `event`, `countdown`, `before-after`, `logo-sting`, `carousel`, `feature-tour`, `unboxing`, `comparison`, `price-drop`, `premium`, `website-launch`, `saas-demo`, `app-launch`, `changelog`. Kendi siteniz ya da uygulamanız için: `npm run new tanitim -- --template website-launch --from http://localhost:3000` (ekran görüntülerini, renkleri ve metinleri alır; metinler yalnızca bir başlangıçtır). Ürünler: kutu içecek, şişe, kutu, saat, hoparlör, parfüm, flakon, içki bardağı, kavanoz, ruj, serum, şarap, kahve, kulaklık, uygulama ekranları olan telefon (çizilmiş ekranlar, ekran görüntüleri ya da ekran kayıtları), kendi görseliniz (bir afiş ya da saydam arka planlı, dekupe duran bir ürün fotoğrafı), bir video ya da bir glTF modeli. Logoyu `brand.logo` ile ekleyin; tek bir markayı `films/brands/` altındaki bir kitle birkaç reklam arasında paylaşın.
 Örneklerdeki markalar uydurmadır. → **[Reklamlar ve sosyal medya videoları](docs/promo.md)**
 
+### Tek film, çok video
+
+Filme `{{name}}` yazın, varsayılanını `"vars"` bölümüne koyun; tek komut bir tablonun her satırı için bir video üretir:
+müşteri başına bir karşılama, ürün başına bir reklam, aynı film beş dilde.
+
+```bash
+npx vithree render welcome --set name=Ada          # tek sürüm
+npx vithree render welcome --data people.csv       # out/welcome-ada.mp4, out/welcome-bo.mp4, …
+```
+
+→ [docs/getting-started.md](docs/getting-started.md#one-film-many-videos)
+
 ## Her seferinde başka bir görünüm
 
 Filmler birbirine benzememeli. Tek bir alan bütün sanat yönetimini seçer: palet, desenli duvar ve zemin, başlık
@@ -439,6 +451,7 @@ vithree render <composition> [--out out/x.mp4] [--scale 0.5] [--concurrency 4] [
                              [--frames 600-900] [--crf 19] [--preset faster] [--encoder hardware] [--debug]
                              [--as mp4|webm|mov|gif] [--motion-blur 8] [--shutter 180]
 vithree render <composition> --captions [srt|vtt|both]            # konuşmalar ayrıca out/x.srt olarak (vtt, both)
+vithree render <composition> --data people.csv [--set name=value]  # satır başına bir video: filmdeki {{name}} yerleri
 vithree still  <composition> --frame 120 [--out frame.png]
 vithree still  <composition> --frame 0,60,120 --out "out/frame-%d.png"
 npm test                     # headless Chrome'da arama doğruluğu ve determinizm denetimleri

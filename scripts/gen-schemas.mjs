@@ -577,6 +577,7 @@ const screenplay = {
   properties: {
     $schema: { type: 'string' },
     id: str('Composition id. Default: the file name.'),
+    vars: { type: 'object', description: 'Default values for the {{name}} places in this file. Write {{name}} inside any text, or as a whole value to pass a number, a colour or a list. `render --set name=Ada`, `--vars one.json` or `--data people.csv` (one video per row) replace them.' },
     size: { type: 'array', items: { type: 'integer' }, minItems: 2, maxItems: 2, description: '[width, height] in pixels (default [1920, 1080]). [1080, 1920] for vertical. Not together with `formats`.' },
     formats: { type: 'array', items: { enum: FORMATS }, minItems: 1, description: 'Several sizes from one file, each framed for its shape: <id>, <id>-reel, <id>-square… Recordings are shared (JSON files only).' },
     fps: { type: 'integer', description: 'Frames per second (default 30).' },
@@ -843,6 +844,7 @@ const promo = {
   properties: {
     $schema: { type: 'string' },
     id: str('Composition id. Default: the file name.'),
+    vars: { type: 'object', description: 'Default values for the {{name}} places in this file. Write {{name}} inside any text, or as a whole value to pass a number, a colour or a list. `render --set name=Ada`, `--vars one.json` or `--data people.csv` (one video per row) replace them.' },
     template: {
       description: `Which template turns the content fields into scenes. Built in: ${TEMPLATES.join(', ')}. Other names are accepted here because JavaScript can register more (TEMPLATES in vithree/kit); an unknown name is reported when the film is compiled.`,
       anyOf: [{ enum: TEMPLATES }, { type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9_-]*$' }],

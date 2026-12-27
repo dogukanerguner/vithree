@@ -26,6 +26,10 @@
       "type": "string",
       "description": "Composition id. Default: the file name."
     },
+    "vars": {
+      "type": "object",
+      "description": "Default values for the {{name}} places in this file. Write {{name}} inside any text, or as a whole value to pass a number, a colour or a list. `render --set name=Ada`, `--vars one.json` or `--data people.csv` (one video per row) replace them."
+    },
     "size": {
       "type": "array",
       "items": {

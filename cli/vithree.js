@@ -18,6 +18,7 @@ import { WebSocketServer } from 'ws';
 import { createServer } from 'vite';
 import { buildCachePlugin } from './cache.js';
 import { captionKinds, writeCaptions } from './captions.js';
+import { readVars, readData, rowNames, setVarsQuery, varsQuery, withoutOptions } from './vars.js';
 import puppeteer from 'puppeteer-core';
 import { findChrome, softwareGL, SOFTWARE_GL_ARGS } from './chrome.js';
 import { audioCommand, loudnessFilter, voiceNotes, withPage } from './audio.js';
@@ -250,20 +251,31 @@ async function main() {
   const cmd = cmd0;
   if (cmd === 'new') return scaffold(pos[1], opt);
   // --format reel: "formats" ile gelen öteki boy kendi kimliğiyle bir filmdir (<ad>-reel). Eskiden sessizce yok sayılıyordu.
-  // Birden çok film ya da `--format all`: her biri kendi sürecinde, sırayla (ekran kartını paylaşmazlar). İlki kurulum belleğini doldurur,
-  // aynı filmin öteki biçimleri ortak insanları ve odayı oradan alır (cli/cache.js → tohum).
-  if (cmd === 'render' && (pos.length > 2 || opt.format === 'all')) {
+  // Filmdeki {{ad}} yerlerinin değerleri (--set, --vars; --data'nın alt süreçlerinde VITHREE_VARS): her komutta geçerlidir.
+  let given = null;
+  try { given = readVars(process.argv.slice(2), (f) => resolve(project, f)); setVarsQuery(given); } catch (e) { console.error(`✖ ${e.message}`); process.exit(1); }
+  if (opt.data != null && cmd !== 'render') { console.error(`✖ --data makes one video per row and works with render; to look at one version use ${cmd} <film> --set name=value`); process.exit(1); }
+  // Birden çok film, `--format all` ya da `--data liste.csv`: her video kendi sürecinde, sırayla (ekran kartını paylaşmazlar). İlki kurulum belleğini
+  // doldurur; aynı filmin öteki biçimleri ve öteki satırları ortak insanları ve odayı oradan alır (cli/cache.js).
+  if (cmd === 'render' && (pos.length > 2 || opt.format === 'all' || opt.data != null)) {
+    let rows = [null], names = [null];
+    try {
+      if (opt.data != null) { if (opt.data === true) throw new Error('--data needs a file: --data people.csv (or a .json list of objects)'); rows = readData(resolve(project, String(opt.data)), opt.data); names = rowNames(rows); }
+      if (!pos[1]) throw new Error('render: which film? vithree render <film> --data people.csv');
+    } catch (e) { console.error(`✖ ${e.message}`); process.exit(1); }
     const ids = opt.format === 'all' ? pos.slice(1).flatMap((id) => allFormats(id, [project, root])) : pos.slice(1);
-    const rest = process.argv.slice(2).filter((a, i, L) => !pos.includes(a) && !(a === '--format' || (L[i - 1] === '--format' && a === 'all') || a === '--format=all'));
-    if (opt.out != null && ids.length > 1 && !String(opt.out).includes('%s')) { console.error(`✖ render: ${ids.length} films cannot share one --out; write %s where the name goes (--out "out/%s.mp4"), or leave --out out`); process.exit(1); }
-    if (ids.length > 1 && (opt.splice != null || opt.frames != null)) { console.error('✖ render: --frames and --splice work on one film at a time'); process.exit(1); }
-    let bad = 0; const t0 = Date.now();
-    for (const [i, id] of ids.entries()) {
-      console.log(`${i ? '\n' : ''}▸ ${i + 1}/${ids.length}: ${id}`);
-      const args = rest.flatMap((a, k, L) => (L[k - 1] === '--out' ? [a.replace('%s', id)] : a.startsWith('--out=') ? [a.replace('%s', id)] : [a]));
-      if (spawnSync(process.execPath, [fileURLToPath(import.meta.url), 'render', id, ...args], { stdio: 'inherit' }).status) bad++;
+    const jobs = ids.flatMap((id) => rows.map((row, k) => ({ id, row, name: names[k], label: names[k] ? `${id}-${names[k]}` : id })));
+    const rest = withoutOptions(process.argv.slice(2), ['data', 'set', 'vars', ...(opt.format === 'all' ? ['format'] : [])]).filter((a) => !pos.includes(a));
+    if (opt.out != null && jobs.length > 1 && !String(opt.out).includes('%s')) { console.error(`✖ render: ${jobs.length} videos cannot share one --out; write %s where the name goes (--out "out/%s.mp4"), or leave --out out`); process.exit(1); }
+    if (jobs.length > 1 && (opt.splice != null || opt.frames != null)) { console.error('✖ render: --frames and --splice work on one video at a time'); process.exit(1); }
+    let bad = 0; const t0 = Date.now(), failed = [];
+    for (const [i, job] of jobs.entries()) {
+      console.log(`${i ? '\n' : ''}▸ ${i + 1}/${jobs.length}: ${job.label}`);
+      const args = rest.flatMap((a, k, L) => (L[k - 1] === '--out' || a.startsWith('--out=') ? [a.replace('%s', job.label)] : [a]));
+      const env = job.row ? { ...process.env, VITHREE_VARS: JSON.stringify({ values: { ...given?.values, ...Object.fromEntries(Object.entries(job.row).filter(([, v]) => v !== '' && v != null)) }, strict: false }), VITHREE_VARIANT: job.name } : process.env;
+      if (spawnSync(process.execPath, [fileURLToPath(import.meta.url), 'render', job.id, ...args], { stdio: 'inherit', env }).status) { bad++; failed.push(job.label); }
     }
-    if (ids.length > 1) console.log(`\n${bad ? '✖' : '✔'} ${ids.length - bad} of ${ids.length} films rendered (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
+    if (jobs.length > 1) console.log(`\n${bad ? '✖' : '✔'} ${jobs.length - bad} of ${jobs.length} videos rendered (${((Date.now() - t0) / 1000).toFixed(1)} s)${bad ? `; failed: ${failed.slice(0, 8).join(', ')}${failed.length > 8 ? '…' : ''}` : ''}`);
     process.exit(bad ? 1 : 0);
   }
   if ('format' in opt && ['still', 'sheet', 'lint', 'render', 'info'].includes(cmd)) {
@@ -412,7 +424,7 @@ const near = nearest(cmd, Object.keys(HELP));
     });
   });
   const sinkUrl = `ws://127.0.0.1:${receiver.address().port}`;
-  const urlOf = (id, size, shared) => `http://127.0.0.1:${port}/render.html?comp=${id}&scale=${size}&sink=${encodeURIComponent(sinkUrl)}${shared ? '&audio=shared' : ''}`;
+  const urlOf = (id, size, shared) => `http://127.0.0.1:${port}/render.html?comp=${id}&scale=${size}&sink=${encodeURIComponent(sinkUrl)}${shared ? '&audio=shared' : ''}${varsQuery()}`;
 
   const browser = await puppeteer.launch({
     executablePath: findChrome(),
@@ -510,13 +522,14 @@ const near = nearest(cmd, Object.keys(HELP));
     }
 
     { // yanlış ad, pahalı hazırlıktan (ve "warming up" yazısından) önce söylenir
-      const blank = await browser.newPage(); await blank.goto(`http://127.0.0.1:${port}/render.html`, { waitUntil: 'load' });
+      const blank = await browser.newPage(); await blank.goto(`http://127.0.0.1:${port}/render.html${varsQuery().replace('&', '?')}`, { waitUntil: 'load' });
       await requireComposition(blank, compId, { server, root, project }); await blank.close();
     }
     const t0 = Date.now();
     let concurrency = Math.max(1, parseInt(opt.concurrency ?? 4, 10)), keep = null; // keep: sesi üretmiş olan küçük sekme
     // Yalnız değişen kısım: --splice (aralık elle verilir) ya da --changed (aralık parmak izinden bulunur). Bkz. splice.js.
-    const patchFile = opt.splice ? resolve(project, opt.splice === true ? `out/${compId}.mp4` : opt.splice) : opt.changed ? resolve(project, opt.out ?? `out/${compId}.mp4`) : null;
+    const outName = `${compId}${process.env.VITHREE_VARIANT ? `-${process.env.VITHREE_VARIANT}` : ''}`; /* --data satırının videosu: film-ad */
+    const patchFile = opt.splice ? resolve(project, opt.splice === true ? `out/${outName}.mp4` : opt.splice) : opt.changed ? resolve(project, opt.out ?? `out/${outName}.mp4`) : null;
     let patch = null, prints = null; // patch: { ranges, video, audio: 'new' | 'keep' }
     if (patchFile && opt.splice) patch = { ranges: String(opt.frames).split(',').map((r) => { const [a, b = a] = r.split('-').map(Number); return [a, b]; }), video: probeVideo(patchFile), audio: opt.audio === 'keep' ? 'keep' : 'new' };
     if (opt.changed) {
@@ -570,7 +583,7 @@ const near = nearest(cmd, Object.keys(HELP));
     if (!FORMATS[kind]) throw new Error(`render: unknown format "${kind}" (known: ${Object.keys(FORMATS).join(', ')})`);
     if (patchFile && kind !== 'mp4') throw new Error(`render: --changed and --splice work on mp4 files only (asked for ${kind})`);
     if (opt.out && !patchFile && extname(String(opt.out)).slice(1).toLowerCase() !== kind) throw new Error(`render: --out ${opt.out} does not end in .${kind} (the --as asked for)`);
-    const out = resolve(project, opt.out ?? patchFile ?? `out/${compId}.${kind}`);
+    const out = resolve(project, opt.out ?? patchFile ?? `out/${outName}.${kind}`);
     const captionsWanted = 'captions' in opt ? captionKinds(opt.captions) : null;
     // Hareket bulanıklığı: her kare için `sub` ara kare çizilir, obtüratörün açık kaldığı kadarı ffmpeg'de ortalanır (tmix). Süre sub katına çıkar.
     const sub = opt['motion-blur'] ? Math.round(opt['motion-blur'] === true ? 8 : Number(opt['motion-blur'])) : 1, shutter = Number(opt.shutter ?? 180);

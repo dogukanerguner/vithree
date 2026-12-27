@@ -285,6 +285,37 @@ Framing and line checks need to know who is in the shot, so they work on screenp
 and `Subtitles`; text you draw on your own canvas or build as 3D letters is not checked. `still` prints one line when the frame is
 badly burnt or dark.
 
+### One film, many videos
+
+Write `{{name}}` where a value goes, and its default in `"vars"`. The file is still a complete film: it renders with the defaults.
+
+```json
+{
+  "vars": { "name": "friend", "city": "town", "hold": 1.2, "color": "#ff9ec2" },
+  "cast": { "mia": { "kind": "critter", "color": "{{color}}", "at": [0, 0] } },
+  "script": [
+    { "shot": "wide", "title": "Hi {{name}}!", "for": "{{hold}}" },
+    { "shot": "close:mia", "mia": ["say", "Welcome to {{city}}, {{name}}!"] }
+  ]
+}
+```
+
+```bash
+npx vithree render welcome --set name=Ada --set "city=New York"   # one version → out/welcome.mp4
+npx vithree render welcome --vars ada.json                        # the same from a file: { "name": "Ada", "city": "New York" }
+npx vithree render welcome --data people.csv                      # one video per row → out/welcome-ada.mp4, out/welcome-bo.mp4, …
+npx vithree still  welcome --set name=Ada --frame 40              # look at one version first; info, sheet and lint take --set too
+```
+
+- A place inside a text becomes text (`"Hi {{name}}!"`). A value that is nothing but a place keeps its kind: `"for": "{{hold}}"` is a
+  number, `"accessories": "{{extras}}"` can be a list. What comes from the command line or a CSV file is turned into the kind of the default.
+- `--data` takes a CSV file (the first row names the columns; commas, semicolons or tabs) or a JSON list of objects. Columns the film
+  does not use are ignored, an empty cell keeps the default. The file name comes from the `id`, `slug` or `name` column, or the first
+  one; `--out "dist/%s.mp4"` chooses where they go. `--set` next to `--data` gives every row the same value.
+- A `{{place}}` without a value, and a `--set` name the film does not have, are errors that name the nearest word.
+- Works in screenplays and ads alike, with every other option: `--format all`, `--captions`, `--encoder hardware`.
+- Voices are synthesized for every version. A recording (`vithree voice`) was spoken for one text: `info` warns when it no longer matches its line.
+
 ### Render only what changed
 
 ```bash

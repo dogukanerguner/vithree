@@ -269,6 +269,18 @@ stage: real glass with liquid, brushed metal, a mirror floor, macro details with
 Templates: `product-launch`, `reel`, `app-promo`, `sale`, `testimonial`, `event`, `countdown`, `before-after`, `logo-sting`, `carousel`, `feature-tour`, `unboxing`, `comparison`, `price-drop`, `premium`, `website-launch`, `saas-demo`, `app-launch`, `changelog`. Products: browser, laptop, desktop and tablet with your own screens, can, bottle, box, watch, speaker, perfume, flacon, tumbler, jar, lipstick, serum, wine, coffee, earbuds, phone with app screens (drawn, screenshots or screen recordings), your own image (a poster, or a product photo with a transparent background that stands as a cut-out), a video, or a glTF model. Add a logo with `brand.logo`, and share one brand between ads with a kit in `films/brands/`.
 The brands in the examples are made up. → **[Ads and social videos](docs/promo.md)**
 
+### One film, many videos
+
+Write `{{name}}` in the film and its default in `"vars"`; then one command makes a video per row of a spreadsheet:
+a greeting per customer, an ad per product, the same film in five languages.
+
+```bash
+npx vithree render welcome --set name=Ada          # one version
+npx vithree render welcome --data people.csv       # out/welcome-ada.mp4, out/welcome-bo.mp4, …
+```
+
+→ [docs/getting-started.md](docs/getting-started.md#one-film-many-videos)
+
 ## A different look every time
 
 Films should not all look alike. One field picks a whole art direction: palette, patterned wall and floor, title
@@ -526,6 +538,7 @@ vithree render <composition> [--out out/x.mp4] [--scale 0.5] [--concurrency 4] [
                              [--frames 600-900] [--crf 19] [--preset faster] [--encoder hardware] [--debug]
                              [--as mp4|webm|mov|gif] [--motion-blur 8] [--shutter 180]
 vithree render <composition> --captions [srt|vtt|both]            # also the spoken lines as out/x.srt (vtt, both)
+vithree render <composition> --data people.csv [--set name=value]  # one video per row: {{name}} places in the film
 vithree still  <composition> --frame 120 [--out frame.png]
 vithree still  <composition> --frame 0,60,120 --out "out/frame-%d.png"
 vithree lint   <composition…> [--json] [--every 1] [--strict] [--motion]   # problems in picture, motion, text and timing
