@@ -221,6 +221,21 @@ level of the file, with the place and the nearest name that would work:
 ✖ No film or composition is called "helo". Did you mean "hello"? `vithree list` shows all 52.
 ```
 
+The options of `render`, `still`, `sheet`, `lint` and `info` are checked the same way, before Chrome opens: a misspelt option, a value
+that cannot work and a frame outside the film stop the command with one line that says what to write.
+
+```
+✖ render: there is no option --sclae (did you mean --scale?); vithree render --help lists them
+✖ --frames 50-10: the first frame comes after the last; did you mean 10-50?
+✖ still: --frame 900 is outside the film: it has 731 frames, 0 to 730
+```
+
+`--frames` that runs past the end stops at the last frame of the film, and one number (`--frames 90`) draws that frame alone.
+
+A code composition is checked when it opens: a `width`, `height`, `fps` or `durationInFrames` that cannot be drawn (0 frames, a
+frame rate of 0) and a `setup()` that returns no `render` function are errors that name the field. An error thrown while a frame is
+drawn says which frame: `✖ intro: frame 12: Cannot read properties of undefined (reading 'position')`.
+
 Only the film you ask for is read, so a mistake in another file does not get in the way; `vithree list` names the files that have one.
 
 `render <film> --format all` makes every format the film lists in `"formats"` (`out/<film>.mp4`, `out/<film>-reel.mp4`, …), and

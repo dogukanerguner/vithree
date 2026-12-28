@@ -1,0 +1,45 @@
+// Komut satırı seçeneklerinin denetimi (cli/options.js) ve --frames aralıkları (cli/splice.js → frameRanges).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { checkFrames, checkOptions } from '../cli/options.js';
+import { frameRanges } from '../cli/splice.js';
+
+test('seçenekler: yanlış yazılan seçenek doğrusuyla birlikte söylenir; doğru olanlar geçer', () => {
+  assert.throws(() => checkOptions('render', { sclae: '3' }), /render: there is no option --sclae \(did you mean --scale\?\)/);
+  assert.throws(() => checkOptions('still', { zzzzzz: true }), /still: there is no option --zzzzzz; vithree still --help lists them/);
+  assert.doesNotThrow(() => checkOptions('render', { scale: '0.5', crf: '23', preset: 'medium', 'motion-blur': true, 'no-cache': true, out: 'out/a.mp4', set: 'name=Ada', loudness: 'off', stall: '0', concurrency: '2', frames: '0-9', debug: true }));
+  assert.doesNotThrow(() => checkOptions('sheet', { every: '0.5', cols: '4', width: '320' }));
+  assert.doesNotThrow(() => checkOptions('capture', { whatever: true }), 'başka komutların seçenekleri denetlenmez');
+});
+
+test('seçenekler: anlamsız değer ne yazılacağını söyleyen iletiyle durur', () => {
+  for (const [opt, re] of [
+    [{ scale: 'abc' }, /--scale abc must be a number above 0/], [{ scale: '0' }, /--scale 0 must/], [{ scale: true }, /--scale must/], [{ scale: '9' }, /up to 4/],
+    [{ crf: '999' }, /--crf 999 must/], [{ preset: 'zippy' }, /--preset zippy must be an x264 preset: ultrafast/], [{ concurrency: '0' }, /--concurrency 0 must/],
+    [{ stall: 'abc' }, /--stall abc must/], [{ loudness: 'loud' }, /--loudness loud must/], [{ every: '0' }, /--every 0 must/], [{ frame: '-5' }, /--frame -5 must be a frame number/],
+    [{ frame: 'abc' }, /--frame abc must/], [{ fps: '60' }, /--fps sets the frame rate of a gif/],
+  ]) assert.throws(() => checkOptions('render', opt), re);
+  assert.doesNotThrow(() => checkOptions('render', { fps: '12', as: 'gif' }));
+  assert.doesNotThrow(() => checkOptions('render', { fps: '12', out: 'out/a.GIF' }));
+  assert.doesNotThrow(() => checkOptions('still', { frame: '30, 90,180' }));
+  assert.doesNotThrow(() => checkOptions('render', { loudness: '-16' }));
+});
+
+test('seçenekler: still film dışındaki kareyi çizmez', () => {
+  assert.throws(() => checkFrames([10, 900, 731], 731), /--frame 900,731 is outside the film: it has 731 frames, 0 to 730/);
+  assert.doesNotThrow(() => checkFrames([0, 730], 731));
+});
+
+test('--frames: aralık, tek kare, liste; ters ve film dışı aralık hatadır, sondan taşan aralık filmin sonunda biter', () => {
+  assert.deepEqual(frameRanges('90-240'), [[90, 240]]);
+  assert.deepEqual(frameRanges('90'), [[90, 90]]);
+  assert.deepEqual(frameRanges(' 5 - 9 ', 100), [[5, 9]]);
+  assert.deepEqual(frameRanges('700-900', 731), [[700, 730]]);
+  assert.deepEqual(frameRanges('1-2,8-9', null, { many: true }), [[1, 2], [8, 9]]);
+  assert.throws(() => frameRanges('50-10'), /--frames 50-10: the first frame comes after the last; did you mean 10-50\?/);
+  assert.throws(() => frameRanges('900-950', 731), /the film has 731 frames, 0 to 730/);
+  assert.throws(() => frameRanges('700-900', 731, { clamp: false }), /the film has 731 frames/);
+  assert.throws(() => frameRanges('abc'), /write frame numbers/);
+  assert.throws(() => frameRanges(true), /^Error: --frames: write the frames to draw/);
+  assert.throws(() => frameRanges('1-2,8-9'), /one range at a time/);
+});

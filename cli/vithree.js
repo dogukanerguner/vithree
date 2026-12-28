@@ -18,6 +18,7 @@ import { WebSocketServer } from 'ws';
 import { createServer } from 'vite';
 import { buildCachePlugin } from './cache.js';
 import { captionKinds, writeCaptions } from './captions.js';
+import { checkFrames, checkOptions } from './options.js';
 import { readVars, readData, rowNames, setVarsQuery, varsQuery, withoutOptions } from './vars.js';
 import puppeteer from 'puppeteer-core';
 import { findChrome, softwareGL, SOFTWARE_GL_ARGS } from './chrome.js';
@@ -26,7 +27,7 @@ import { lintPage, report, stillWarning } from './lint.js';
 import { HELP, helpAll, helpFor, nextSteps } from './help.js';
 import { explainModule, listCompositions, requireComposition } from './compositions.js';
 import { nearest } from '../src/kit/validate.js';
-import { FINGERPRINT_SCALE, checkSpliceable, probeVideo, readSidecar, sameSound, sidecarOf, spliceVideo, toKeyframes, toRanges, writeSidecar } from './splice.js';
+import { FINGERPRINT_SCALE, checkSpliceable, frameRanges, probeVideo, readSidecar, sameSound, sidecarOf, spliceVideo, toKeyframes, toRanges, writeSidecar } from './splice.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 // Proje klasörü: filmler (films/), kendi kompozisyonların (compositions/) ve çıktı (out/). Depo içinde deponun kendisi;
@@ -286,6 +287,7 @@ async function main() {
   const wantsHelp = 'help' in opt || 'h' in opt || pos.includes('-h'), topic = cmd0 === 'help' ? pos[1] : typeof opt.help === 'string' && !HELP[cmd0] ? opt.help : cmd0;
   if ((wantsHelp || cmd0 === 'help' || !cmd0) && !(cmd0 === 'capture' && wantsHelp)) { console.log(HELP[topic] ? helpFor(topic, root) : helpAll({ root, project })); process.exit(0); }
   const cmd = cmd0;
+  try { checkOptions(cmd, opt); } catch (e) { console.error(`✖ ${e.message}`); process.exit(1); }
   if (cmd === 'new') return scaffold(pos[1], opt);
   // --format reel: "formats" ile gelen öteki boy kendi kimliğiyle bir filmdir (<ad>-reel). Eskiden sessizce yok sayılıyordu.
   // Filmdeki {{ad}} yerlerinin değerleri (--set, --vars; --data'nın alt süreçlerinde VITHREE_VARS): her komutta geçerlidir.
@@ -447,6 +449,7 @@ const near = nearest(cmd, Object.keys(HELP));
     process.exit(1);
   }
   if (!pos[1]) { console.error(`✖ vithree ${cmd} needs the name of a film (vithree list shows them)\n\n${helpFor(cmd, root)}`); process.exit(1); }
+  if (opt.frames != null && cmd === 'render') try { frameRanges(opt.frames, null, { many: !!opt.splice }); } catch (e) { console.error(`✖ ${e.message}`); process.exit(1); } /* biçim hatası Chrome açılmadan söylenir */
   if (opt.splice && !opt.frames) { console.error('Usage: vithree render <composition> --splice [out/f.mp4] --frames a-b   (--changed finds the frames by itself)'); process.exit(1); }
   const scale = parseFloat(opt.scale ?? (cmd === 'lint' ? 0.5 : 1));
   let sink = null, audioPath = null;
@@ -520,7 +523,7 @@ const near = nearest(cmd, Object.keys(HELP));
     if (cmd === 'still') {
       // --frame 120  ya da  --frame 0,60,120 (çoklu karede --out içinde %d kullanın)
       const frames = String(opt.frame ?? 0).split(',').map((f) => parseInt(f, 10));
-      const { page, info: I } = await openPage({ silent: true }); // ses üretilmez: senaryolarda resim sesten bağımsızdır
+      const { page, info: I } = await openPage({ silent: true }); checkFrames(frames, I.durationInFrames); // ses üretilmez: senaryolarda resim sesten bağımsızdır
       if (opt.debug) setupReport(I);
       for (const frame of frames) {
         const out = resolve(project, (opt.out ?? `out/${compId}${process.env.VITHREE_VARIANT ? `-${process.env.VITHREE_VARIANT}` : ''}-%d.png`).replace('%d', frame));
@@ -595,7 +598,7 @@ const near = nearest(cmd, Object.keys(HELP));
     const outName = `${compId}${process.env.VITHREE_VARIANT ? `-${process.env.VITHREE_VARIANT}` : ''}`; /* --data satırının videosu: film-ad */
     const patchFile = opt.splice ? resolve(project, opt.splice === true ? `out/${outName}.mp4` : opt.splice) : opt.changed ? resolve(project, opt.out ?? `out/${outName}.mp4`) : null;
     let patch = null, prints = null; // patch: { ranges, video, audio: 'new' | 'keep' }
-    if (patchFile && opt.splice) patch = { ranges: String(opt.frames).split(',').map((r) => { const [a, b = a] = r.split('-').map(Number); return [a, b]; }), video: probeVideo(patchFile), audio: opt.audio === 'keep' ? 'keep' : 'new' };
+    if (patchFile && opt.splice) patch = { ranges: frameRanges(opt.frames, null, { many: true }), video: probeVideo(patchFile), audio: opt.audio === 'keep' ? 'keep' : 'new' };
     if (opt.changed) {
       process.stdout.write('▸ comparing with the last render…');
       const small = [await openPage({ size: FINGERPRINT_SCALE })], I = small[0].info;
@@ -635,16 +638,17 @@ const near = nearest(cmd, Object.keys(HELP));
     const tReady = Date.now();
     const info = workers[0].info;
     // Bir karenin maliyeti filmin iki yerinde ölçülür; sekme sayısı buna göre seçilir (--concurrency verilmişse o kadar).
-    const range = opt.frames && !patch ? String(opt.frames).split('-').map(Number) : [0, info.durationInFrames - 1];
-    const cost = await Promise.race([workers[0].page.vithreeCrash, workers[0].page.evaluate((f) => window.__vithree.measure(f), [0.35, 0.7].map((u) => Math.round(range[0] + ((range[1] ?? range[0]) - range[0]) * u)))]);
+    const range = opt.frames && !patch ? frameRanges(opt.frames, info.durationInFrames)[0] : [0, info.durationInFrames - 1];
+    const cost = await Promise.race([workers[0].page.vithreeCrash, workers[0].page.evaluate((f) => window.__vithree.measure(f), [0.35, 0.7].map((u) => Math.round(range[0] + (range[1] - range[0]) * u)))]);
     if (patch) {
       const N = info.durationInFrames;
       checkSpliceable(patchFile, patch.video, info);
-      for (const [a, b] of patch.ranges) if (!(a >= 0 && b >= a && b < N)) throw new Error(`--frames ${opt.frames}: frames go from 0 to ${N - 1}`);
+      patch.ranges = frameRanges(opt.frames, N, { many: true, clamp: false });
       patch.ranges = toKeyframes(patch.ranges, patch.video.keys, N);
       if (patch.audio === 'new' && (!info.hasAudio || !patch.video.hasAudio)) patch.audio = patch.video.hasAudio ? 'keep' : null; // sesi olmayan kompozisyona sonradan eklenen ses korunur
     }
-    const [first, last] = opt.frames ? String(opt.frames).split('-').map(Number) : [0, info.durationInFrames - 1];
+    const [first, last] = patch ? patch.ranges[0] : range;
+    if (opt.frames && !patch && last < frameRanges(opt.frames)[0][1]) console.log(`▸ --frames ${opt.frames}: the film ends at frame ${last}, so that is the last one drawn`);
     const total = patch ? patch.ranges.reduce((n, [a, b]) => n + b - a + 1, 0) : last - first + 1;
     // Çıktı biçimi: --format ya da --out'un uzantısı. mp4 (H.264) varsayılandır; webm (VP9 + Opus), mov (ProRes 422 HQ + PCM, kurgu için), gif (sessiz, 15 fps).
     const kind = String(opt.as ?? (opt.out && !patchFile ? extname(String(opt.out)).slice(1) : '') ?? '').toLowerCase() || 'mp4';
@@ -766,7 +770,7 @@ const near = nearest(cmd, Object.keys(HELP));
         startOn = ({ page }) => {
           if (next >= last1 && !redo.length) return; // kare kalmadı: geç kalan sekmeye iş yok
           busy++;
-          page.once('pageerror', (e) => rej(new Error(e.message)));
+          page.once('pageerror', (e) => rej(new Error(`${compId}: ${String(e.message).replace(/^Uncaught (Error: )?/, '')}`)));
           page.evaluate((n, l) => void window.__vithree.renderFrames(n, l).catch((e) => setTimeout(() => { throw e; })), sub, sub > 1 ? mix - 1 : 0).catch((e) => { if (!finished && !gone(page, e)) rej(e); });
         };
         for (const w of workers) if (!w.page.vithreeGone) startOn(w);

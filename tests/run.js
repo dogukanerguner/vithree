@@ -51,6 +51,18 @@ const check = (name, got, want) => {
 
 block('actor', 1, async () => {
 const actor = await page.evaluate(async () => (await import('/tests/actor.test.js')).run());
+// Çizilemeyen ölçüler kurulumdan önce, adıyla durur (0 kare render'ı sonsuza dek bekletiyordu, 0 fps ffmpeg'in ham hatasını basıyordu).
+const shape = await page.evaluate(async () => {
+  const { mount } = await import('/src/core/runtime.js'), ok = { width: 1920, height: 1080, fps: 30, durationInFrames: 10 }, out = [];
+  for (const c of [{ width: 0 }, { height: NaN }, { fps: 0 }, { durationInFrames: 0 }, { durationInFrames: 10.5 }, { fps: '30' }]) out.push(await mount({ id: 'x', ...ok, ...c }, {}).then(() => 'mounted', (e) => e.message.split(';')[0]));
+  const small = { id: 'x', width: 64, height: 36, fps: 30, durationInFrames: 10 }, canvas = () => document.createElement('canvas');
+  out.push(await mount({ ...small, setup: () => undefined }, { canvas: canvas() }).then(() => 'mounted', (e) => e.message.split(';')[0]));
+  const inst = await mount({ ...small, setup: () => ({ render: ({ frame }) => { if (frame === 3) throw new Error('boom'); } }) }, { canvas: canvas() });
+  inst.renderFrame(2); try { inst.renderFrame(3); out.push('drawn'); } catch (e) { out.push(e.message); } inst.dispose();
+  return out;
+});
+check('kompozisyon: bir karede fırlayan hata karesini söyler; render döndürmeyen setup açık hatadır', shape.splice(6), ['"x": setup() must return an object with a render(ctx) function that draws one frame', 'frame 3: boom']);
+check('kompozisyon: çizilemeyen genişlik, kare hızı ve süre açık hatayla durur', shape, ['"x": width is 0', '"x": height is NaN', '"x": fps is 0', '"x": durationInFrames is 0', '"x": durationInFrames is 10.5', '"x": fps is 30']);
 check('actor: klipler okunur', actor.clips, ['Move', 'Rise']);
 check('actor: kare 15 → 0,5 sn', actor.f15, [2.5, 0, 0]);
 check('actor: döngü + geçiş ortası harmanı', actor.f75, [1.25, 1, 0]);

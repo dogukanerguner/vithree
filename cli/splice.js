@@ -45,6 +45,26 @@ export function toKeyframes(ranges, keys, frames) {
   }
   return out;
 }
+/**
+ * `--frames` metni → [[a, b], …]. "90-240", tek kare "90", --splice için virgüllü liste. frames verilmişse (filmin kare sayısı) sınır da
+ * sınanır: sondan taşan aralık filmin sonunda biter (clamp), film dışında başlayan aralık hatadır. Ters aralık ("50-10") eskiden
+ * render'ı sonsuza dek bekletiyordu, sondan taşan aralık filmde olmayan kareleri çiziyordu.
+ */
+export function frameRanges(text, frames = null, { clamp = true, many = false } = {}) {
+  const say = (why) => new Error(`--frames ${text === true ? '' : text}: ${why}`.replace(' :', ':'));
+  if (text === true || String(text).trim() === '') throw say('write the frames to draw, such as --frames 90-240 (one number draws that frame alone)');
+  const parts = String(text).split(',');
+  if (parts.length > 1 && !many) throw say('one range at a time, such as 90-240 (--splice takes several: 90-120,300-330)');
+  return parts.map((part) => {
+    const m = /^\s*(\d+)(?:\s*-\s*(\d+))?\s*$/.exec(part);
+    if (!m) throw say('write frame numbers, such as 90-240 (vithree info shows the frame range of every step)');
+    const a = +m[1], b = m[2] == null ? a : +m[2];
+    if (b < a) throw say(`the first frame comes after the last; did you mean ${b}-${a}?`);
+    if (frames != null && (a >= frames || (b >= frames && !clamp))) throw say(`the film has ${frames} frames, 0 to ${frames - 1}`);
+    return [a, frames != null ? Math.min(b, frames - 1) : b];
+  });
+}
+
 /** Kare numaralarından aralıklar; aralarında `gap` kareden az boşluk olanlar birleşir. Saf. */
 export function toRanges(list, gap = 1) {
   const out = [];
