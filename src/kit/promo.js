@@ -618,6 +618,10 @@ export function promo(spec) {
   const stageOnly = blocks.findIndex((b) => STAGE_ONLY.includes(b.type));
   if (spec.stage === false && stageOnly >= 0) throw new Error(`Promo, scene ${stageOnly + 1}: a "${blocks[stageOnly].type}" scene is shot on the stage, and this ad has "stage": false`);
   const ST = spec.stage != null && spec.stage !== false ? checkStage(spec.stage) : stageOnly >= 0 ? checkStage(true) : null;
+  // Saydam fon: reklam başka bir görüntünün üstüne konur (alt bant, logo, ürün). Fon düzlemi ve içine çizilen süsler yoktur; yüzen şekiller kalır.
+  if (spec.background != null && spec.background !== 'transparent') throw new Error(`Promo: "background" is ${JSON.stringify(spec.background)}; the only value is "transparent" (the ad is rendered with a see-through background, as webm or mov). Colours of the background are "brand": { "colors": { "bg": … } }`);
+  const clear = spec.background === 'transparent';
+  if (clear && ST) throw new Error(`Promo${stageOnly >= 0 ? `, scene ${stageOnly + 1}` : ''}: a light stage has a floor and a backdrop, so it cannot be "background": "transparent"; leave one of the two out`);
   if (ST) {
     if (!prod) throw new Error(`Promo${stageOnly >= 0 ? `, scene ${stageOnly + 1}` : ''}: the stage needs a "product" to light, like "product": { "kind": "perfume" }`);
     const parts = [...(PRODUCT_PARTS[prod.kind] ?? []), ...PRODUCT_ANY_PART];
@@ -653,7 +657,7 @@ export function promo(spec) {
   const kickInk = C.accent && Math.min(...C.bg.map((q) => contrast(C.accent, q))) < 1.8 ? C.text : C.accent;
   const live = { flat: false, spot: null };
   return defineComposition({
-    id: spec.id, width, height, fps, bpm, durationInFrames, cacheKey: digestSpec(spec), peak: spec.peak ?? 0.75, promo: { blocks, duration, live }, // live: denetimin (lint-ads.js) kancası: detay parçasının ekrandaki yeri, merceği kapatma
+    id: spec.id, width, height, fps, bpm, durationInFrames, ...(clear && { alpha: true }), cacheKey: digestSpec(spec), peak: spec.peak ?? 0.75, promo: { blocks, duration, live }, // live: denetimin (lint-ads.js) kancası: detay parçasının ekrandaki yeri, merceği kapatma
 
     async audio(ctx) {
       const band = createBand(ctx);
@@ -768,7 +772,7 @@ export function promo(spec) {
       const bg = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), bgMat);
       bg.frustumCulled = false;
       bg.renderOrder = -1000;
-      if (!ST) scene.add(bg);
+      if (!ST && !clear) scene.add(bg);
 
       // Süzülen şekiller: kenarlarda, ürünün arkasında.
       const shapes = new THREE.Group(); shapes.userData.adFloats = true; // vithree lint

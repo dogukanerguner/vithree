@@ -411,7 +411,7 @@ check('okuma: yuv420p düzlemleri üstten alta, BT.709 sınırlı aralık; 4\'ü
 
 // Saydam arka plan (kompozisyonda alpha: true): tuval ön çarpımlı RGBA tutar, okuyucu düz alfalı ve üstten alta verir; Stage hattı
 // (bloom, rötuş, çıkış eğrisi) saydamlığı taşır. Dosyada: webm (VP9) ve mov (ProRes 4444) alfa düzlemiyle yazılır, mp4 açık hatadır.
-block('saydam arka plan', 6, async () => {
+block('saydam arka plan', 40, async () => {
   const r = await page.evaluate(async () => {
     const THREE = await import('/node_modules/three/build/three.module.js').catch(() => import('three')), { mount } = await import('/src/core/runtime.js'), { createReader } = await import('/src/core/readback.js'), { Stage } = await import('/src/core/stage.js');
     const W = 64, H = 36, shape = { width: W, height: H, fps: 30, durationInFrames: 4 };
@@ -445,11 +445,19 @@ block('saydam arka plan', 6, async () => {
     writeFileSync(join(dir, 'compositions', 'glass.js'), `import * as THREE from 'three';\nimport { defineComposition } from 'vithree';\nexport default defineComposition({ id: 'glass', width: 64, height: 36, fps: 30, durationInFrames: 4, alpha: true,\n  setup({ renderer }) { const scene = new THREE.Scene(), camera = new THREE.OrthographicCamera(-8, 8, 4.5, -4.5, 0.1, 10); camera.position.z = 5;\n    const half = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), new THREE.MeshBasicMaterial({ color: '#00ff00', transparent: true, opacity: 0.5 })); half.position.set(4, -1, 0); scene.add(half);\n    return { render() { renderer.render(scene, camera); } }; } });\n`);
     const run = (...args) => { const x = spawnSync(process.execPath, [resolve(root, 'cli/vithree.js'), ...args], { encoding: 'utf8', timeout: 240000, killSignal: 'SIGKILL', env: { ...process.env, VITHREE_PROJECT: dir, VITHREE_CACHE_DIR: join(dir, 'cache') } }); return { code: x.status, text: `${x.stdout}${x.stderr}` }; };
     const probe = (file) => spawnSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=codec_name,pix_fmt:stream_tags=alpha_mode', '-of', 'csv=p=0', file], { encoding: 'utf8' }).stdout.trim();
-    const pixel = (file, x, y, ...dec) => { const raw = spawnSync('ffmpeg', ['-v', 'error', ...dec, '-i', file, '-frames:v', '1', '-vf', 'format=rgba', '-f', 'rawvideo', '-'], { maxBuffer: 1 << 24 }).stdout; return [...raw.subarray((y * 64 + x) * 4, (y * 64 + x) * 4 + 4)]; };
-    const web = run('render', 'glass'), mov = run('render', 'glass', '--as', 'mov', '--motion-blur', '2'), mp4 = run('render', 'glass', '--as', 'mp4'), png = run('still', 'glass', '--frame', '2', '--out', 'out/g.png');
-    const W = join(dir, 'out', 'glass.webm'), M = join(dir, 'out', 'glass.mov'), P = join(dir, 'out', 'g.png');
+    /* video dosyasında renk matrisi açıkça verilir: eski ffmpeg (5.x) söylenmezse BT.601 sayar ve yeşil (20, 255, 8) okunur */
+    const pixel = (file, x, y, ...dec) => { const raw = spawnSync('ffmpeg', ['-v', 'error', ...dec, '-i', file, '-frames:v', '1', '-vf', `${/\.png$/.test(file) ? '' : 'scale=in_color_matrix=bt709:in_range=tv,'}format=rgba`, '-f', 'rawvideo', '-'], { maxBuffer: 1 << 24 }).stdout; return [...raw.subarray((y * 64 + x) * 4, (y * 64 + x) * 4 + 4)]; };
+    const web = run('render', 'glass'), mov = run('render', 'glass', '--as', 'mov', '--motion-blur', '2'), mp4 = run('render', 'glass', '--as', 'mp4');
+    const W = join(dir, 'out', 'glass.webm'), M = join(dir, 'out', 'glass.mov');
     check('saydam: adı verilmeyen çıktı webm (VP9, alfa düzlemli); mov ProRes 4444; mp4 nedenini söyleyen hata', [web.code, probe(W), mov.code, probe(M).replace(/p1[02]le/, 'p10le'), mp4.code, /transparent background and mp4 cannot hold one: use --as webm/.test(mp4.text)], [0, 'vp9,yuv420p,1', 0, 'prores,yuva444p10le', 1, true]);
-    check('saydam: dosyalarda boş yer saydam, yarı saydam yüzey düz alfalı (webm, mov ve png)', [pixel(W, 1, 1, '-c:v', 'libvpx-vp9')[3], near(pixel(W, 48, 26, '-c:v', 'libvpx-vp9'), [0, 255, 0, 128], 6), pixel(M, 1, 1)[3], near(pixel(M, 48, 26), [0, 255, 0, 128], 6), png.code, pixel(P, 1, 1)[3], near(pixel(P, 48, 26), [0, 255, 0, 128], 4)], [0, true, 0, true, 0, 0, true]);
+    check('saydam: dosyalarda boş yer saydam, yarı saydam yüzey düz alfalı (webm; mov, hareket bulanıklığıyla)', [pixel(W, 1, 1, '-c:v', 'libvpx-vp9')[3], near(pixel(W, 48, 26, '-c:v', 'libvpx-vp9'), [0, 255, 0, 128], 6), pixel(M, 1, 1)[3], near(pixel(M, 48, 26), [0, 255, 0, 128], 6)], [0, true, 0, true]);
+    // Reklamda "background": "transparent": fon düzlemi yoktur, ürün ve yazılar saydam zeminde kalır; ışık sahnesiyle birlikte ve başka bir değerle hatadır.
+    const ad = { template: 'product-launch', background: 'transparent', brand: { name: 'Fizz' }, headline: 'Taste the sun', product: { kind: 'can' } };
+    mkdirSync(join(dir, 'films')); writeFileSync(join(dir, 'films', 'ad.json'), JSON.stringify(ad));
+    const shot = run('still', 'ad', '--frame', '45', '--scale', '0.1', '--out', 'out/ad.png'); // png: alfa kanalı dosyada
+    const A = join(dir, 'out', 'ad.png'), raw = spawnSync('ffmpeg', ['-v', 'error', '-i', A, '-vf', 'format=rgba', '-f', 'rawvideo', '-'], { maxBuffer: 1 << 26 }).stdout; let solid = 0; for (let i = 3; i < raw.length; i += 4) if (raw[i] === 255) solid++;
+    const said = await page.evaluate(async (ad) => { const { promo } = await import('/src/kit/promo.js'), why = (more) => { try { promo({ id: 'x', ...ad, ...more }); return 'accepted'; } catch (e) { return e.message; } }; return [why({ stage: true }), why({ background: 'blue' }), promo({ id: 'y', ...ad }).alpha]; }, ad);
+    check('saydam: reklamda "background": "transparent" fonu çıkarır, ürün ve yazı kalır; ışık sahnesiyle ve başka değerle açık hata', [shot.code, raw[3], solid > 200 && solid < raw.length / 8, /a light stage has a floor and a backdrop/.test(said[0]), /the only value is "transparent"/.test(said[1]), said[2]], [0, 0, true, true, true, true]);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

@@ -8,7 +8,7 @@ npm install
 ```
 
 You also need Node 20 or newer, `ffmpeg` on your PATH and Chrome or Chromium installed. If Chrome is not in a standard location, set `CHROME_PATH`.
-Linux, macOS and Windows are all checked by CI on every change; [Windows](#windows) has its own notes below.
+Linux and Windows are checked by CI on every change, macOS on the development machine before it; [Windows](#windows) has its own notes below.
 
 **Or in a folder of your own.** vithree is not on the npm registry yet, but it installs from GitHub into any project:
 
@@ -279,7 +279,8 @@ npm run still  lower-third -- --frame 40     # a PNG with alpha
 - Light that is added, such as a glow, cannot be exact in an alpha channel: over a dark picture it looks as rendered, over a
   white one it reads as a soft tint. Keep bloom low for graphics that go over bright footage.
 - The studio shows a checkerboard behind a transparent film, and `info` says the film is transparent.
-- Films and ads written in JSON always have a background; transparency is for code compositions.
+- An ad takes it too: `"background": "transparent"` leaves the background out and keeps the product, the text and the logo
+  ([docs/promo.md](promo.md#a-transparent-background)). Screenplays always have a set.
 
 Motion blur: `--motion-blur` draws 8 moments for every frame and averages the ones inside the shutter angle (`--shutter 180`: half the
 frame time, as a film camera does), so a run, a whip pan or a fast camera move smears instead of stepping. `--motion-blur 16` is smoother,

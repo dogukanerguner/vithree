@@ -2,6 +2,7 @@ name: CI
 on:
   push: { branches: [main] }
   pull_request:
+  workflow_dispatch:
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -64,7 +65,10 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: pixels-linux, path: out/px }
 
+  # Yalnız elle başlatılınca (Actions → CI → Run workflow). Ücretsiz hesapta macOS koşucusu kimi zaman hiç gelmiyor: iş 15 dakika bekleyip tek adım
+  # çalıştırmadan iptal ediliyor ve bütün koşu kırmızı görünüyor. macOS'ta `npm test` her gönderimden önce geliştirme makinesinde koşar.
   macos:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     timeout-minutes: 25
     env: { VITHREE_GL: software, HOMEBREW_NO_AUTO_UPDATE: 1, HOMEBREW_NO_INSTALL_CLEANUP: 1, HOMEBREW_NO_ENV_HINTS: 1 }

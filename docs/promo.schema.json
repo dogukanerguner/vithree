@@ -341,6 +341,12 @@
       },
       "additionalProperties": false
     },
+    "background": {
+      "enum": [
+        "transparent"
+      ],
+      "description": "Leaves the background out: the ad is rendered see-through, as webm (VP9 with alpha) or, with --as mov, ProRes 4444, to lay over other footage. Decorations drawn into the background (gradient, glass, lines, paper) go with it; floating solids stay. Not with a stage."
+    },
     "shapes": {
       "oneOf": [
         {

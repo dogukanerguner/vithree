@@ -1877,6 +1877,8 @@ export interface Promo {
   enter?: TextEnter;
   /** Default `'upbeat'`; `false` is silence. */
   music?: MusicStyle | false | PromoMusicOptions;
+  /** Leaves the background out: the ad renders see-through (webm, or ProRes 4444 with `--as mov`). Not with a `stage`. */
+  background?: 'transparent';
   /** Floating decorations: `false` removes them, a number sets how many. */
   shapes?: boolean | number;
   /** `gradient`, `glass`, `lines` and `paper` are drawn into the background; the others are floating solids with a `finish`. Default: by template. */

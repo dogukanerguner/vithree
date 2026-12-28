@@ -663,6 +663,20 @@ file does; your own template may read any top-level field it likes.
 `brand.pattern` prints a seamless pattern over the background gradient: `"pattern": "hero:topography"`,
 `"pattern": { "use": "memphis", "amount": 0.3, "color": "#ffffff", "tiles": 4 }`. Families and names: [Patterns, palettes and designs](patterns.md).
 
+## A transparent background
+
+`"background": "transparent"` leaves the background out. The product, the text, the logo and the floating shapes stay, and
+everything else is see-through: a lower third, a logo sting or a product shot to lay over your own footage.
+
+```json
+{ "template": "logo-sting", "background": "transparent", "brand": { "name": "Fizz" }, "tagline": "Taste the sun" }
+```
+
+`render` writes `out/<id>.webm` (VP9 with alpha, for the web and for streaming tools); `--as mov` writes ProRes 4444 for an
+editing program; `still` writes a PNG with alpha. mp4 cannot hold transparency. Decorations that are drawn into the background
+(`gradient`, `glass`, `lines`, `paper`) go with it. Text colours still come from the brand, so pick `brand.colors` that read
+on the footage underneath; `lint` cannot see that footage. It does not work with a `stage`, which has a floor and a backdrop.
+
 ## Designs and typefaces
 
 `"design": "<any word or number>"` gives an ad its own palette, background pattern, typeface and floating-shape

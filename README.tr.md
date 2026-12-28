@@ -48,7 +48,7 @@ npm run dev                    # stüdyo: zaman çizelgesinde gezin, sesli oynat
 npm run render little-bot      # → out/little-bot.mp4  (1920×1080, 60 fps, sesli)
 ```
 
-Gereksinimler: Node 20+, PATH'te `ffmpeg` ve kurulu bir Chrome ya da Chromium (alışılmadık bir yerdeyse `CHROME_PATH` ile gösterin; Windows'ta Chrome yoksa Edge kullanılır). Linux, macOS ve Windows CI'da sınanır: [Windows kurulumu](docs/getting-started.md#windows).
+Gereksinimler: Node 20+, PATH'te `ffmpeg` ve kurulu bir Chrome ya da Chromium (alışılmadık bir yerdeyse `CHROME_PATH` ile gösterin; Windows'ta Chrome yoksa Edge kullanılır). Linux ve Windows her değişiklikte CI'da, macOS geliştirme makinesinde sınanır: [Windows kurulumu](docs/getting-started.md#windows).
 
 | | vithree | Remotion | Hyperframes |
 | --- | --- | --- | --- |
@@ -520,7 +520,7 @@ vithree genç bir proje (v0.19). Bugün doğru olanlar:
 - Düz JavaScript. Editörler için tip bildirimleri `types/` klasöründe gelir; hiçbir şey derlenmez.
 - Piksel düzeyinde yinelenebilirlik aynı makinede ve aynı GPU sürücüsünde geçerlidir. İşletim sistemleri arasında, aynı yazılımsal çizici kullanılsa da geçerli değildir: CI'da Linux, Windows ve macOS'ten alınan aynı dört karenin piksellerinin %0,07 ile %3,4'ü farklıdır (PSNR 44-85 dB); farkların hepsi yazıların ve karakter yüzleri gibi küçük çizimlerin kenarlarındadır, görüntünün geri kalanı aynıdır.
 - Durum biriktiren efektler (`AfterimagePass`, fizik simülasyonları) kare atlamaya dayanmaz. Onların yerine `frame`'in kapalı formdaki fonksiyonlarını kullanın.
-- Render, GPU ile macOS'te (Apple Silicon), yazılımsal GL ile de her değişiklikte CI'da Linux, Windows ve macOS'te doğrulanır (GPU'suz makineler için `VITHREE_GL=software`; çalışır, ama kare başına birkaç saniye sürer). Windows'ta ekran kartıyla denenmedi: [bildirimlerinizi bekliyoruz](https://github.com/dogukanerguner/vithree/issues/5).
+- Render, GPU ile macOS'te (Apple Silicon), yazılımsal GL ile de her değişiklikte CI'da Linux ve Windows'ta doğrulanır (GPU'suz makineler için `VITHREE_GL=software`; çalışır, ama kare başına birkaç saniye sürer). Windows'ta ekran kartıyla denenmedi: [bildirimlerinizi bekliyoruz](https://github.com/dogukanerguner/vithree/issues/5).
 - Kaynak koddaki yorumlar şimdilik Türkçedir.
 
 Sırada ne olduğu için [yol haritasına](ROADMAP.md) bakın.

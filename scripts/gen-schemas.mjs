@@ -886,6 +886,7 @@ const promo = {
       additionalProperties: false,
     },
     shapeStyle: { type: ['object', 'string'], description: 'What moves behind the product. `gradient` (soft blobs of the brand colours), `glass` (frosted slabs), `lines` (thin rings) and `paper` (cut-paper layers) are drawn into the background; the other families are solid shapes that float, and only they take a `finish`. A name alone is the family. Default: chosen by the template.', properties: { family: { enum: SHAPE_FAMILY }, finish: { enum: SHAPE_FINISH } }, additionalProperties: false },
+    background: { enum: ['transparent'], description: 'Leaves the background out: the ad is rendered see-through, as webm (VP9 with alpha) or, with --as mov, ProRes 4444, to lay over other footage. Decorations drawn into the background (gradient, glass, lines, paper) go with it; floating solids stay. Not with a stage.' },
     shapes: { oneOf: [{ type: 'boolean' }, { type: 'integer', minimum: 0 }], description: 'Decorations behind the product: false removes them, a number asks for that many floating solids.' },
     product: {
       type: 'object',
