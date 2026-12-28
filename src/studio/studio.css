@@ -50,6 +50,7 @@ header > b span { color: var(--accent); }
 /* ── Sahne ── */
 #stage { position: relative; min-height: 0; min-width: 0; display: grid; place-items: center; padding: 18px; overflow: hidden; }
 #stage canvas { border-radius: 6px; box-shadow: 0 20px 80px #000a, 0 0 0 1px var(--line); background: #000; }
+#stage canvas.alpha { background: repeating-conic-gradient(#2b2b33 0% 25%, #1c1c22 0% 50%) 0 0 / 24px 24px; }
 /* Sahnede doğrudan düzenleme: tuvalin üstünde, fareyi geçiren bir katman (zemin halkaları, ad ve [x, z] etiketi). */
 .st-layer { position: absolute; pointer-events: none; overflow: hidden; border-radius: 6px; }
 .st-layer svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }

@@ -14,6 +14,7 @@ The engine is exported from `vithree` (an alias for `src/core/index.js`) and the
 | `audio(offlineCtx, { duration, bpm, fps })` | optional; build a WebAudio graph. Or a [list of sound files](#audio) |
 | `setup({ renderer, width, height, fps, durationInFrames, bpm, audio })` | may be async; returns `{ render(ctx), prepare?(ctx), dispose?() }`. An async `prepare` is awaited before each frame is drawn (see [Video clips](#video-clips)) |
 | `peak` | optional; the level the finished audio is normalised to (default 0.89) |
+| `alpha` | optional; `true` for a transparent background: what the scene does not cover stays see-through (leave `scene.background` unset). `render` writes webm (VP9 with alpha) or, with `--as mov`, ProRes 4444; `still` writes a PNG with alpha. A `Stage` carries the transparency through bloom, depth of field, transitions and the fade. → [A transparent background](getting-started.md#a-transparent-background) |
 | `exposure` | optional; `'auto'`, a fixed gain, or `{ auto, target, min, max, speed }`. Off by default. It works with a `Stage`, or with a renderer whose `toneMapping` is on; the result depends only on the frame number. Fields: [Exposure](screenplay.md#exposure) |
 
 `render(ctx)` receives `{ frame, time, fps, width, height, durationInFrames, bpm, beat, bar, audio }`.

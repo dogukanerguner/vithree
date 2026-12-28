@@ -409,6 +409,50 @@ const r = await page.evaluate(async () => {
 check('okuma: yuv420p düzlemleri üstten alta, BT.709 sınırlı aralık; 4\'ün katı olmayan genişlik RGBA', [r.format, r.bytes, r.close, r.odd], ['yuv420p', true, true, 'rgba']);
 });
 
+// Saydam arka plan (kompozisyonda alpha: true): tuval ön çarpımlı RGBA tutar, okuyucu düz alfalı ve üstten alta verir; Stage hattı
+// (bloom, rötuş, çıkış eğrisi) saydamlığı taşır. Dosyada: webm (VP9) ve mov (ProRes 4444) alfa düzlemiyle yazılır, mp4 açık hatadır.
+block('saydam arka plan', 6, async () => {
+  const r = await page.evaluate(async () => {
+    const THREE = await import('/node_modules/three/build/three.module.js').catch(() => import('three')), { mount } = await import('/src/core/runtime.js'), { createReader } = await import('/src/core/readback.js'), { Stage } = await import('/src/core/stage.js');
+    const W = 64, H = 36, shape = { width: W, height: H, fps: 30, durationInFrames: 4 };
+    const things = () => {
+      const scene = new THREE.Scene(), camera = new THREE.OrthographicCamera(-8, 8, 4.5, -4.5, 0.1, 10); camera.position.z = 5;
+      const solid = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), new THREE.MeshBasicMaterial({ color: '#ff0000' })); solid.position.set(-4, 1, 0); // sol üst: yukarıdan aşağı okunduğunu da sınar
+      const half = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), new THREE.MeshBasicMaterial({ color: '#00ff00', transparent: true, opacity: 0.5 })); half.position.set(4, -1, 0);
+      const full = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ color: '#00ff00' })); // aynı yeşilin mat hali: yarı saydam olanın rengi bununla aynı çıkmalı
+      scene.add(solid, half, full); return { scene, camera };
+    };
+    const shoot = async (comp) => {
+      const inst = await mount(comp, { canvas: document.createElement('canvas') }), reader = createReader(inst.renderer, inst.width, inst.height, { alpha: inst.alpha });
+      inst.renderFrame(2); const px = (await reader.finish(reader.start())).slice(), at = (x, y) => [...px.slice((y * W + x) * 4, (y * W + x) * 4 + 4)];
+      const out = { format: reader.format, bytes: px.length, corner: at(1, 1), solid: at(16, 8), under: at(16, 30), half: at(48, 26), full: at(32, 18), alpha: inst.alpha }; inst.dispose(); return out;
+    };
+    const plain = await shoot({ id: 'a', ...shape, alpha: true, setup({ renderer }) { const { scene, camera } = things(); return { render() { renderer.render(scene, camera); } }; } });
+    const staged = await shoot({ id: 'b', ...shape, alpha: true, setup({ renderer, width, height }) {
+      const stage = new Stage({ renderer, width, height, bloom: { strength: 0 } }), { scene, camera } = things(); stage.add({ scene, camera, update() {} }, { from: 0, duration: 4 });
+      return { render(ctx) { stage.fx.vignette = 0; stage.fx.grain = 0; stage.fx.aberration = 0; stage.render(ctx); } };
+    } });
+    const opaque = await shoot({ id: 'c', ...shape, setup({ renderer }) { const { scene, camera } = things(); return { render() { renderer.render(scene, camera); } }; } });
+    return { plain, staged, opaque: [opaque.format, opaque.alpha] };
+  });
+  const near = (a, b, tol = 3) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) <= tol);
+  check('saydam: okuyucu düz alfalı RGBA verir, üstten alta; boş yer tam saydam, yarı saydam yüzeyin rengi tam', [r.plain.format, r.plain.bytes, r.plain.corner, near(r.plain.solid, [255, 0, 0, 255]), r.plain.under, near(r.plain.half, [0, 255, 0, 128])], ['rgba', 64 * 36 * 4, [0, 0, 0, 0], true, [0, 0, 0, 0], true]);
+  check('saydam: Stage hattı saydamlığı taşır; yarı saydam yüzeyin rengi mat halininkiyle aynıdır (ton eğrisi kenarı açmaz)', [r.staged.corner[3], r.staged.solid[3], r.staged.under[3], Math.abs(r.staged.half[3] - 128) <= 3, near(r.staged.half.slice(0, 3), r.staged.full.slice(0, 3), 4), r.staged.full[3]], [0, 255, 0, true, true, 255]);
+  check('saydam: alpha istemeyen kompozisyon eskisi gibi yuv420p okunur', r.opaque, ['yuv420p', false]);
+  const dir = scratchProject('alpha');
+  try {
+    mkdirSync(join(dir, 'compositions'));
+    writeFileSync(join(dir, 'compositions', 'glass.js'), `import * as THREE from 'three';\nimport { defineComposition } from 'vithree';\nexport default defineComposition({ id: 'glass', width: 64, height: 36, fps: 30, durationInFrames: 4, alpha: true,\n  setup({ renderer }) { const scene = new THREE.Scene(), camera = new THREE.OrthographicCamera(-8, 8, 4.5, -4.5, 0.1, 10); camera.position.z = 5;\n    const half = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), new THREE.MeshBasicMaterial({ color: '#00ff00', transparent: true, opacity: 0.5 })); half.position.set(4, -1, 0); scene.add(half);\n    return { render() { renderer.render(scene, camera); } }; } });\n`);
+    const run = (...args) => { const x = spawnSync(process.execPath, [resolve(root, 'cli/vithree.js'), ...args], { encoding: 'utf8', timeout: 240000, killSignal: 'SIGKILL', env: { ...process.env, VITHREE_PROJECT: dir, VITHREE_CACHE_DIR: join(dir, 'cache') } }); return { code: x.status, text: `${x.stdout}${x.stderr}` }; };
+    const probe = (file) => spawnSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=codec_name,pix_fmt:stream_tags=alpha_mode', '-of', 'csv=p=0', file], { encoding: 'utf8' }).stdout.trim();
+    const pixel = (file, x, y, ...dec) => { const raw = spawnSync('ffmpeg', ['-v', 'error', ...dec, '-i', file, '-frames:v', '1', '-vf', 'format=rgba', '-f', 'rawvideo', '-'], { maxBuffer: 1 << 24 }).stdout; return [...raw.subarray((y * 64 + x) * 4, (y * 64 + x) * 4 + 4)]; };
+    const web = run('render', 'glass'), mov = run('render', 'glass', '--as', 'mov', '--motion-blur', '2'), mp4 = run('render', 'glass', '--as', 'mp4'), png = run('still', 'glass', '--frame', '2', '--out', 'out/g.png');
+    const W = join(dir, 'out', 'glass.webm'), M = join(dir, 'out', 'glass.mov'), P = join(dir, 'out', 'g.png');
+    check('saydam: adı verilmeyen çıktı webm (VP9, alfa düzlemli); mov ProRes 4444; mp4 nedenini söyleyen hata', [web.code, probe(W), mov.code, probe(M).replace(/p1[02]le/, 'p10le'), mp4.code, /transparent background and mp4 cannot hold one: use --as webm/.test(mp4.text)], [0, 'vp9,yuv420p,1', 0, 'prores,yuva444p10le', 1, true]);
+    check('saydam: dosyalarda boş yer saydam, yarı saydam yüzey düz alfalı (webm, mov ve png)', [pixel(W, 1, 1, '-c:v', 'libvpx-vp9')[3], near(pixel(W, 48, 26, '-c:v', 'libvpx-vp9'), [0, 255, 0, 128], 6), pixel(M, 1, 1)[3], near(pixel(M, 48, 26), [0, 255, 0, 128], 6), png.code, pixel(P, 1, 1)[3], near(pixel(P, 48, 26), [0, 255, 0, 128], 4)], [0, true, 0, true, 0, 0, true]);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
 // Belirlenimcilik: aynı kare iki kez (arada başka kare çizilerek) aynı pikselleri vermeli.
 block('aynı kare', 1, async () => {
 const same = await page.evaluate(async () => {

@@ -140,6 +140,12 @@ export interface Composition {
   bpm?: number;
   /** Brightness of the picture. Off by default. Works with a `Stage`, or with any `renderer.toneMapping`. */
   exposure?: Exposure;
+  /**
+   * A transparent background: what the scene does not cover stays see-through (leave `scene.background` unset). `render` then writes
+   * webm (VP9 with alpha) or, with `--as mov`, ProRes 4444; `still` writes a PNG with alpha. A `Stage` carries the transparency through
+   * bloom, depth of field, transitions and the fade.
+   */
+  alpha?: boolean;
   /** Normalisation target of the soundtrack, 0…1. Default 0.89. */
   peak?: number;
   /** A function that builds a WebAudio graph, or a plain list of sound files. Rendered offline, muxed into the mp4 and analysed for `ctx.audio`. */

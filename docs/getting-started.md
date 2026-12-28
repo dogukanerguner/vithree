@@ -253,6 +253,34 @@ Other kinds of file: `--as webm` (VP9 and Opus, for the web), `--as mov` (ProRes
 `--as gif` (no sound, 15 frames a second and 720 wide unless `--fps` or `--scale` says otherwise). The end of `--out` chooses too:
 `--out out/teaser.gif`. `--crf` for `webm` is 30 by default. `--changed` and `--splice` work on mp4 files only.
 
+### A transparent background
+
+A code composition with `alpha: true` keeps what the scene does not cover see-through: a title, a lower third, a logo or a
+product to lay over other footage. Leave `scene.background` unset.
+
+```js
+export default defineComposition({
+  id: 'lower-third', width: 1920, height: 1080, fps: 30, durationInFrames: 120, alpha: true,
+  setup({ renderer, width, height }) { /* … */ },
+});
+```
+
+```bash
+npm run render lower-third                   # out/lower-third.webm: VP9 with alpha, for the web and for streaming tools
+npm run render lower-third -- --as mov       # ProRes 4444, for an editing program
+npm run still  lower-third -- --frame 40     # a PNG with alpha
+```
+
+- mp4 and gif cannot hold transparency, so `--as mp4` is an error that says which kinds can.
+- The files carry straight alpha: a half-transparent surface keeps its full colour and an alpha of one half.
+- A `Stage` carries the transparency through its whole chain. Glow from bloom becomes half-transparent light around the
+  subject, depth of field softens the edge, `fade` fades the picture out to nothing instead of to black, and grain stays
+  off the empty parts. `--motion-blur` works too.
+- Light that is added, such as a glow, cannot be exact in an alpha channel: over a dark picture it looks as rendered, over a
+  white one it reads as a soft tint. Keep bloom low for graphics that go over bright footage.
+- The studio shows a checkerboard behind a transparent film, and `info` says the film is transparent.
+- Films and ads written in JSON always have a background; transparency is for code compositions.
+
 Motion blur: `--motion-blur` draws 8 moments for every frame and averages the ones inside the shutter angle (`--shutter 180`: half the
 frame time, as a film camera does), so a run, a whip pan or a fast camera move smears instead of stepping. `--motion-blur 16` is smoother,
 `--shutter 360` blurs more. The shutter opens at the frame and closes before the next one, so a cut stays a clean cut. The render takes as

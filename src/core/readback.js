@@ -27,8 +27,15 @@ void main() {
   else { int n = (p.y - uSize.y) * uSize.x + x; o = vec4(chroma(n), chroma(n + 1), chroma(n + 2), chroma(n + 3)); }
 }`;
 
-export function createReader(renderer, width, height) {
-  const gl = renderer.getContext(), packed = width % 4 === 0 && height % 2 === 0, w = packed ? width / 4 : width, h = packed ? (height / 2) * 3 : height, size = w * h * 4, out = new Uint8Array(size), free = [], sizes = new Set();
+// Saydam film (alpha): tuval ön çarpımlı RGBA tutar, dosyalar (ProRes 4444, VP9, png) düz alfa ister. Bölme GPU'da yapılır ve kare üstten alta
+// yazılır: ffmpeg'in unpremultiply süzgeci sürümden sürüme farklı davranır (8'den beri karenin "ön çarpımlı" diye işaretli olmasını bekler).
+const FRAG_ALPHA = `#version 300 es
+precision highp float; precision highp sampler2D;
+uniform sampler2D tMap; uniform ivec2 uSize; out vec4 o;
+void main() { ivec2 p = ivec2(gl_FragCoord.xy); vec4 c = texelFetch(tMap, ivec2(p.x, uSize.y - 1 - p.y), 0); o = vec4(c.a > 0.0 ? min(c.rgb / c.a, vec3(1.0)) : vec3(0.0), c.a); }`;
+
+export function createReader(renderer, width, height, { alpha = false } = {}) { // alpha: saydamlık yuv420p'ye sığmaz; kare düz alfalı RGBA okunur (üstten alta)
+  const gl = renderer.getContext(), yuv = !alpha && width % 4 === 0 && height % 2 === 0, packed = yuv || alpha, w = yuv ? width / 4 : width, h = yuv ? (height / 2) * 3 : height, size = w * h * 4, out = new Uint8Array(size), free = [], sizes = new Set();
   let program = null, copy = null, target = null, fbo = null, vao = null;
   // three.js GL durumunu kendi defterinde tutar: dokunulan her şey bulunduğu hâle döner (resetState temizleme rengini de sıfırlardı).
   const CAPS = [gl.BLEND, gl.DEPTH_TEST, gl.SCISSOR_TEST, gl.STENCIL_TEST, gl.CULL_FACE, gl.DITHER, gl.SAMPLE_ALPHA_TO_COVERAGE];
@@ -42,7 +49,7 @@ export function createReader(renderer, width, height) {
   if (packed) untouched(() => {
     renderer.setRenderTarget(null);
     const shader = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
-    program = gl.createProgram(); gl.attachShader(program, shader(gl.VERTEX_SHADER, VERT)); gl.attachShader(program, shader(gl.FRAGMENT_SHADER, FRAG)); gl.linkProgram(program);
+    program = gl.createProgram(); gl.attachShader(program, shader(gl.VERTEX_SHADER, VERT)); gl.attachShader(program, shader(gl.FRAGMENT_SHADER, alpha ? FRAG_ALPHA : FRAG)); gl.linkProgram(program);
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(`vithree readback: ${gl.getProgramInfoLog(program)}`);
     gl.useProgram(program); gl.uniform2i(gl.getUniformLocation(program, 'uSize'), width, height);
     const tex = (tw, th) => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, tw, th); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST); return t; };
@@ -54,7 +61,7 @@ export function createReader(renderer, width, height) {
   channel.port1.onmessage = () => waiting.shift()?.();
   const turn = () => new Promise((r) => { waiting.push(r); channel.port2.postMessage(0); });
   return {
-    format: packed ? 'yuv420p' : 'rgba', size,
+    format: yuv ? 'yuv420p' : 'rgba', size,
     start() {
       renderer.setRenderTarget(null);
       const pbo = free.pop() ?? gl.createBuffer(), fresh = !sizes.has(pbo);

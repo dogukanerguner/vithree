@@ -55,11 +55,12 @@ export async function mount(comp, { canvas, scale = 1, sound = renderAudio } = {
   const renderer = new THREE.WebGLRenderer({
     canvas,
     antialias: false, // kenar yumuşatma MSAA render hedeflerinde yapılır
-    alpha: false,
+    alpha: !!comp.alpha, // saydam arka plan (comp.alpha): tuval ön çarpımlı RGBA tutar; mov (ProRes 4444), webm (VP9) ve png saydamlığı taşır
     powerPreference: 'high-performance',
     preserveDrawingBuffer: true,
   });
   renderer.setPixelRatio(1);
+  if (comp.alpha) renderer.setClearColor(0x000000, 0);
   renderer.setSize(width, height, false);
 
   for (const reset of resets) reset();
@@ -82,7 +83,7 @@ export async function mount(comp, { canvas, scale = 1, sound = renderAudio } = {
   let meter = null; // ölçüm tamponu: yalnızca otomatik pozlamada ayrılır
   const exposure = createExposure(comp.exposure, base, { renderer, prepare, draw: (f) => api.render(makeCtx(f)), read: () => read((meter ??= new Uint8Array(width * height * 4))) });
   return {
-    comp, renderer, audio, width, height, exposure,
+    comp, renderer, audio, width, height, exposure, alpha: !!comp.alpha,
     hasPrepare: !!api.prepare,
     async prepareFrame(frame) { try { if (prepare && exposure) await exposure.prepare(frame); if (prepare) await prepare(frame); } catch (e) { throw tag(frame, e); } },
     renderFrame(frame) {

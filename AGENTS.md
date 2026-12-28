@@ -60,7 +60,7 @@ npm run lint <id>                                # problems in the picture, moti
 npm run lint <id> -- --motion                    # also a strip of 12 consecutive frames per motion problem, in out/<id>-motion/
 npm run render <id>                              # final mp4 in out/<id>.mp4
 npm run render <id> -- --changed                 # after an edit: draw only the frames that differ
-npm run render <id> -- --as webm                 # also mov (ProRes, for editing) and gif; --motion-blur smears fast movement (slower)
+npm run render <id> -- --as webm                 # also mov (ProRes, for editing) and gif; --motion-blur smears fast movement (slower); a code composition with `alpha: true` renders with a transparent background (webm or mov)
 npm run render <id> -- --captions                # also out/<id>.srt, the captions file platforms ask for (vtt, both; `info <id> -- --captions` without rendering)
 npm run render <id> -- --data people.csv         # one video per row: write {{name}} in the film and its default in "vars"; --set name=Ada for one version
 ```

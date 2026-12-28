@@ -375,7 +375,7 @@ async function main() {
       await requireComposition(page, pos[1], { server, root, project });
       return page.evaluate(async (id) => {
         const c = (await (await import('/src/registry.js')).loadComposition(id)).comp;
-        const out = { id: c.id, width: c.width, height: c.height, fps: c.fps, frames: c.durationInFrames, bpm: c.bpm ?? null, steps: c.screenplay?.steps ?? null, scenes: c.screenplay?.scenes.length ?? 0, voices: c.screenplay?.voices ?? null, vars: c.vars ?? null, captions: c.screenplay?.scenes ? c.screenplay.scenes.flatMap((C) => C.subtitles.map((l) => ({ t0: l.t0, t1: l.t1, end: l.end, text: l.text, speaker: l.speaker, italic: !!l.italic }))) : null };
+        const out = { id: c.id, width: c.width, height: c.height, fps: c.fps, frames: c.durationInFrames, alpha: !!c.alpha, bpm: c.bpm ?? null, steps: c.screenplay?.steps ?? null, scenes: c.screenplay?.scenes.length ?? 0, voices: c.screenplay?.voices ?? null, vars: c.vars ?? null, captions: c.screenplay?.scenes ? c.screenplay.scenes.flatMap((C) => C.subtitles.map((l) => ({ t0: l.t0, t1: l.t1, end: l.end, text: l.text, speaker: l.speaker, italic: !!l.italic }))) : null };
         // Başlık adımı uzatıyor mu (vithree info söyler)? 2.6 sn, "for" yazılmamış başlığın süresidir (film.js).
         for (const C of c.screenplay?.scenes ?? []) for (const T of C.titles ?? []) { const st = out.steps?.find((s) => Math.abs(s.t - T.t) < 1e-3 && s.t1 - s.t > 0); if (st && T.dur === 2.6 && Math.abs(st.t1 - st.t - 2.6) < 0.05 && /", |; |· /.test(st.label)) st.held = 2.6; }
         if (c.promo) {
@@ -401,7 +401,7 @@ async function main() {
       } catch (e) { console.error(`✖ ${e.message}`); process.exit(1); }
     }
     if (opt.json) { console.log(JSON.stringify(info, null, 2)); process.exit(0); }
-    console.log(`${info.id}: ${info.width}×${info.height} @ ${info.fps} fps · ${info.frames} frames · ${(info.frames / info.fps).toFixed(2)} s${info.bpm ? ` · ${info.bpm} BPM` : ''}`);
+    console.log(`${info.id}: ${info.width}×${info.height} @ ${info.fps} fps · ${info.frames} frames · ${(info.frames / info.fps).toFixed(2)} s${info.bpm ? ` · ${info.bpm} BPM` : ''}${info.alpha ? ' · transparent background (render writes webm, or mov with --as mov)' : ''}`);
     if (info.steps) {
       console.log(`\n  step   time      frames       shot                what`);
       for (const st of info.steps) {
@@ -651,8 +651,9 @@ const near = nearest(cmd, Object.keys(HELP));
     if (opt.frames && !patch && last < frameRanges(opt.frames)[0][1]) console.log(`▸ --frames ${opt.frames}: the film ends at frame ${last}, so that is the last one drawn`);
     const total = patch ? patch.ranges.reduce((n, [a, b]) => n + b - a + 1, 0) : last - first + 1;
     // Çıktı biçimi: --format ya da --out'un uzantısı. mp4 (H.264) varsayılandır; webm (VP9 + Opus), mov (ProRes 422 HQ + PCM, kurgu için), gif (sessiz, 15 fps).
-    const kind = String(opt.as ?? (opt.out && !patchFile ? extname(String(opt.out)).slice(1) : '') ?? '').toLowerCase() || 'mp4';
+    const kind = String(opt.as ?? (opt.out && !patchFile ? extname(String(opt.out)).slice(1) : '') ?? '').toLowerCase() || (info.alpha ? 'webm' : 'mp4'); // saydam film mp4'e sığmaz: adı verilmemişse webm
     if (!FORMATS[kind]) throw new Error(`render: unknown format "${kind}" (known: ${Object.keys(FORMATS).join(', ')})`);
+    if (info.alpha && !FORMATS[kind].alpha) throw new Error(`render: ${info.id} has a transparent background and ${kind} cannot hold one: use --as webm (VP9, for the web and for streaming tools) or --as mov (ProRes 4444, for editing)${patchFile ? '; --changed and --splice need mp4, so they do not work here' : ''}`);
     if (patchFile && kind !== 'mp4') throw new Error(`render: --changed and --splice work on mp4 files only (asked for ${kind})`);
     if (opt.out && !patchFile && extname(String(opt.out)).slice(1).toLowerCase() !== kind) throw new Error(`render: --out ${opt.out} does not end in .${kind} (the --as asked for)`);
     const out = resolve(project, opt.out ?? patchFile ?? `out/${outName}.${kind}`);
@@ -701,8 +702,8 @@ const near = nearest(cmd, Object.keys(HELP));
           '-y', '-loglevel', 'error',
           '-f', 'rawvideo', '-pix_fmt', cost.format, ...(ready ? ['-color_range', 'tv', '-colorspace', 'bt709'] : []), '-s', `${info.width}x${info.height}`, '-framerate', String(info.fps * sub), '-i', feed ? `tcp://127.0.0.1:${feed.address().port}` : 'pipe:0',
           ...(sound ? ['-i', audioPath] : []),
-          ...(() => { const vf = [...(ready ? [] : ['vflip', 'scale=out_color_matrix=bt709:out_range=tv', 'format=yuv420p']), ...blur, ...F.vf(info, opt)]; return vf.length ? ['-vf', vf.join(',')] : []; })(), // yuv420p'yi GPU hazırladı (src/core/readback.js)
-          ...(sub > 1 ? ['-fps_mode', 'cfr', '-r', String(info.fps)] : []), ...(hw ?? F.video(opt)), ...(prints ? ['-g', String(Math.round(info.fps * 2))] : []), // --changed: sık anahtar kare, sonraki eklemeler kısa kalsın
+          ...(() => { const vf = info.alpha ? [...(blur.length ? ['format=gbrap', 'premultiply=inplace=1', ...blur, 'unpremultiply=inplace=1'] : []), 'scale=out_color_matrix=bt709:out_range=tv', `format=${F.alpha}`] /* kare düz alfalı ve üstten alta gelir (src/core/readback.js); ortalama ön çarpımlı alınır, yoksa saydam kenar kararır */ : [...(ready ? [] : ['vflip', 'scale=out_color_matrix=bt709:out_range=tv', 'format=yuv420p']), ...blur, ...F.vf(info, opt)]; return vf.length ? ['-vf', vf.join(',')] : []; })(), // yuv420p'yi GPU hazırladı (src/core/readback.js)
+          ...(sub > 1 ? ['-fps_mode', 'cfr', '-r', String(info.fps)] : []), ...(hw ?? F.video(opt, info)), ...(prints ? ['-g', String(Math.round(info.fps * 2))] : []), // --changed: sık anahtar kare, sonraki eklemeler kısa kalsın
           ...(F.gif ? [] : ['-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-color_range', 'tv']),
           ...(sound ? [...audioFilter, ...F.audio, '-shortest'] : []),
           ...F.tail, to,
@@ -859,8 +860,8 @@ function hardwareEncoder(opt, info) {
 }
 const FORMATS = {
   mp4: { vf: () => [], video: (o) => ['-c:v', 'libx264', '-preset', o.preset ?? 'faster', '-crf', String(o.crf ?? 19)], audio: ['-c:a', 'aac', '-b:a', '256k'], tail: ['-movflags', '+faststart'] },
-  webm: { vf: () => [], video: (o) => ['-c:v', 'libvpx-vp9', '-crf', String(o.crf ?? 30), '-b:v', '0', '-row-mt', '1', '-deadline', 'good', '-cpu-used', '2', '-pix_fmt', 'yuv420p'], audio: ['-c:a', 'libopus', '-b:a', '160k'], tail: [] },
-  mov: { vf: () => [], video: () => ['-c:v', 'prores_ks', '-profile:v', '3', '-vendor', 'apl0', '-pix_fmt', 'yuv422p10le'], audio: ['-c:a', 'pcm_s16le'], tail: [] },
+  webm: { alpha: 'yuva420p', vf: () => [], video: (o, info) => ['-c:v', 'libvpx-vp9', '-crf', String(o.crf ?? 30), '-b:v', '0', '-row-mt', '1', '-deadline', 'good', '-cpu-used', '2', '-pix_fmt', info?.alpha ? 'yuva420p' : 'yuv420p', ...(info?.alpha ? ['-auto-alt-ref', '0'] : [])], audio: ['-c:a', 'libopus', '-b:a', '160k'], tail: [] },
+  mov: { alpha: 'yuva444p10le', vf: () => [], video: (o, info) => (info?.alpha ? ['-c:v', 'prores_ks', '-profile:v', '4444', '-vendor', 'apl0', '-pix_fmt', 'yuva444p10le'] : ['-c:v', 'prores_ks', '-profile:v', '3', '-vendor', 'apl0', '-pix_fmt', 'yuv422p10le']), audio: ['-c:a', 'pcm_s16le'], tail: [] },
   gif: { gif: true, vf: (info, o) => [`fps=${Math.min(info.fps, Number(o.fps ?? 15))}`, ...(info.width > 720 && !o.scale ? ['scale=720:-2:flags=lanczos'] : []), 'split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4'], video: () => ['-loop', '0'], audio: null, tail: [] },
 };
 

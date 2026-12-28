@@ -23,6 +23,9 @@ const MIX_FRAG = /* glsl */ `
   void main() {
     vec3 col;
     float m = uMix;
+    #ifdef ALPHA
+    float al = mix(texture2D(tA, vUv).a, texture2D(tB, vUv).a, clamp(m, 0.0, 1.0)); // saydamlık geçişlerde düz karışır (renk kendi geçişini yapar)
+    #endif
     if (m <= 0.0) {
       col = texture2D(tA, vUv).rgb;
     } else if (uType == 1) {
@@ -58,7 +61,11 @@ const MIX_FRAG = /* glsl */ `
     } else {
       col = mix(texture2D(tA, vUv).rgb, texture2D(tB, vUv).rgb, m);
     }
+    #ifdef ALPHA
+    gl_FragColor = vec4(min(col, vec3(6.0)), al);
+    #else
     gl_FragColor = vec4(min(col, vec3(6.0)), 1.0); // aşırı HDR tepeleri bloom'u patlatmasın
+    #endif
   }
 `;
 
@@ -90,8 +97,14 @@ const FinishShader = {
       col *= 1.0 - uVignette * smoothstep(0.25, 0.95, length(c * vec2(1.0, 0.85)) * 1.25);
       col = col * (1.0 + uFlash * 3.0) + uFlashColor * uFlash * 0.12; // flaş: gri perde değil, pozlama patlaması
       float n = hash(floor(vUv * uRes) + mod(uFrame, 977.0) * 13.7) - 0.5;
+      #ifdef ALPHA
+      float al = texture2D(tDiffuse, vUv).a; // renk ön çarpımlıdır: gren boş yere düşmez, kararma saydamlığa da uygulanır
+      col += n * uGrain * (0.25 + min(1.0, dot(col, vec3(0.33)))) * min(al, 1.0);
+      gl_FragColor = vec4(max(col * uFade, 0.0), al * uFade);
+      #else
       col += n * uGrain * (0.25 + min(1.0, dot(col, vec3(0.33))));
       gl_FragColor = vec4(max(col * uFade, 0.0), 1.0);
+      #endif
     }
   `,
 };
@@ -147,7 +160,11 @@ const PaintShader = {
         col *= 1.0 + uPaper * ((fib - 0.5) * 0.22 + (grain - 0.5) * 0.16);
       }
       if (uWeave > 0.0) { float w = sin(px.x * 1.9) * sin(px.y * 1.9); col *= 1.0 + uWeave * 0.09 * w * (0.6 + 0.4 * vnoise(px * 0.05)); }
+      #ifdef ALPHA
+      gl_FragColor = vec4(max(col, 0.0), texture2D(tDiffuse, vUv).a);
+      #else
       gl_FragColor = vec4(max(col, 0.0), 1.0);
+      #endif
     }
   `,
 };
@@ -168,6 +185,9 @@ const DofShader = {
     void main() {
       float z0 = dist(vUv), c0 = coc(z0);
       vec3 sum = texture2D(tDiffuse, vUv).rgb; float w = 1.0;
+      #ifdef ALPHA
+      float al = texture2D(tDiffuse, vUv).a;
+      #endif
       if (uMax > 0.01) {
         for (int i = 0; i < 63; i++) {
           float r = TAP[i].z * uMax;
@@ -175,9 +195,16 @@ const DofShader = {
           float zs = dist(uv), lim = zs > z0 ? c0 : coc(zs);        // arkadaki örnek ancak bu piksel bulanıksa, öndeki örnek kendi dairesi kadar yayılır
           float k = smoothstep(r - 1.0, r + 1.0, lim + 0.5);
           sum += texture2D(tDiffuse, uv).rgb * k; w += k;
+          #ifdef ALPHA
+          al += texture2D(tDiffuse, uv).a * k;
+          #endif
         }
       }
+      #ifdef ALPHA
+      gl_FragColor = vec4(sum / w, al / w);
+      #else
       gl_FragColor = vec4(sum / w, 1.0);
+      #endif
     }`,
 };
 
@@ -207,6 +234,19 @@ class StagePass extends Pass {
 
 const TYPES = { fade: 0, glitch: 1, zoom: 2, whip: 3 };
 
+/**
+ * Saydam filmin çıkış geçişi. Ton eşleme ve sRGB eğrisi doğrusal değildir: ön çarpımlı renge uygulanırsa yarı saydam kenarlar açılır (açık hale).
+ * Renk önce saydamlığa bölünür, eşlenir, sonra yeniden çarpılır: tuval, tarayıcının ve okuyucunun beklediği gibi ekran uzayında ön çarpımlıdır.
+ */
+function alphaOutput() {
+  const pass = new OutputPass(), src = pass.material.fragmentShader, head = 'gl_FragColor = texture2D( tDiffuse, vUv );', at = src.lastIndexOf('}');
+  if (!src.includes(head)) throw new Error('vithree: the output shader of this three.js version is not the one the alpha output was written for');
+  pass.material.fragmentShader = `${src.slice(0, at).replace(head, `${head} float vithreeAlpha = clamp( gl_FragColor.a, 0.0, 1.0 ); gl_FragColor.rgb = vithreeAlpha > 0.0 ? gl_FragColor.rgb / vithreeAlpha : vec3( 0.0 );`)}
+			gl_FragColor = vec4( clamp( gl_FragColor.rgb, 0.0, 1.0 ) * vithreeAlpha, vithreeAlpha );
+		}`;
+  return pass;
+}
+
 /** Hedefteki rengi bir katsayıyla çarpan dörtgen (pozlama): yalnızca kazanç 1 değilken çizilir, varsayılan hatta yeri yoktur. */
 const gainQuad = () => new FullScreenQuad(new THREE.ShaderMaterial({
   uniforms: { uGain: { value: 1 } }, vertexShader: QUAD_VERT, fragmentShader: 'uniform float uGain; void main() { gl_FragColor = vec4(vec3(uGain), 1.0); }',
@@ -224,6 +264,8 @@ export class Stage {
     this.renderer = renderer;
     this.entries = [];
     this.fx = { aberration: 0.002, vignette: 0.9, grain: 0.012, flash: 0, fade: 1, bloom: bloom.strength ?? 0.8, dof: null }; // dof: { focus, range, max, sharp }
+    // Saydam arka plan (kompozisyonda alpha: true): hat boyunca ön çarpımlı renk ve saydamlık taşınır. Kapalıyken gölgelendiriciler harfi harfine eskisidir.
+    const alpha = this.alpha = !!renderer.getContextAttributes?.().alpha, def = (shader) => (alpha ? { ...shader, defines: { ...shader.defines, ALPHA: '' } } : shader);
 
     const rt = () => {
       const t = new THREE.WebGLRenderTarget(width, height, { type: THREE.HalfFloatType, samples, depthBuffer: true });
@@ -238,6 +280,7 @@ export class Stage {
         uniforms: { tA: { value: null }, tB: { value: null }, uMix: { value: 0 }, uSeed: { value: 0 }, uDir: { value: 1 }, uType: { value: 0 } },
         vertexShader: QUAD_VERT,
         fragmentShader: MIX_FRAG,
+        ...(alpha && { defines: { ALPHA: '' } }),
         depthTest: false,
         depthWrite: false,
       }),
@@ -248,14 +291,14 @@ export class Stage {
 
     this.composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(width, height, { type: THREE.HalfFloatType }));
     this.composer.addPass(new StagePass(this));
-    this.dofPass = new ShaderPass(DofShader);
+    this.dofPass = new ShaderPass(def(DofShader));
     this.dofPass.uniforms.uRes.value.set(width, height);
     this.dofPass.enabled = false;
     this.composer.addPass(this.dofPass);
     this.bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), this.fx.bloom, bloom.radius ?? 0.6, bloom.threshold ?? 0.9);
     this.composer.addPass(this.bloomPass);
     // Boya katmanı kapalıyken hat eskisiyle aynıdır; açıkken yazılar boyadan sonra, temiz çizilir.
-    this.paintPass = new ShaderPass(PaintShader);
+    this.paintPass = new ShaderPass(def(PaintShader));
     this.paintPass.uniforms.uRes.value.set(width, height);
     this.paintPass.enabled = false;
     this.composer.addPass(this.paintPass);
@@ -263,10 +306,10 @@ export class Stage {
     this.overlayPass.enabled = false;
     this.composer.addPass(this.overlayPass);
     this.paint = null; // { stroke, size, stretch, swirl, angle, edge, vary, detail, boil, paper, weave, posterize }
-    this.finishPass = new ShaderPass(FinishShader);
+    this.finishPass = new ShaderPass(def(FinishShader));
     this.finishPass.uniforms.uRes.value.set(width, height);
     this.composer.addPass(this.finishPass);
-    this.composer.addPass(new OutputPass()); // rötuşla birleştirilmez: kazancı karede 0,05 ms, bedeli piksellerin %5'inde ±1 (aradaki yarım duyarlıklı dokunun yuvarlaması)
+    this.composer.addPass(alpha ? alphaOutput() : new OutputPass()); // rötuşla birleştirilmez: kazancı karede 0,05 ms, bedeli piksellerin %5'inde ±1 (aradaki yarım duyarlıklı dokunun yuvarlaması)
     this._active = null;
     this.overlay = null; // { scene, camera, update?(ctx) }
     this.gain = 1;         // pozlama kazancı (bkz. exposure.js): sahneye uygulanır, başlık ve altyazıya uygulanmaz

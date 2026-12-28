@@ -254,9 +254,10 @@ async function load(next, at = 0, { resume = false, quiet = false } = {}) {
   model = describe(comp); last = model.last;
   $('stage').querySelector('canvas')?.remove();
   $('stage').prepend(canvas);
+  canvas.classList.toggle('alpha', !!inst.alpha); // saydam film: arkasında dama deseni görünür
   document.body.classList.remove('empty');
   veil('');
-  $('meta').textContent = `${comp.width}×${comp.height} · ${comp.fps} fps · ${model.duration.toFixed(1)} s${comp.bpm ? ` · ${Math.round(comp.bpm)} BPM` : ''}`;
+  $('meta').textContent = `${comp.width}×${comp.height} · ${comp.fps} fps · ${model.duration.toFixed(1)} s${comp.bpm ? ` · ${Math.round(comp.bpm)} BPM` : ''}${inst.alpha ? ' · transparent' : ''}`;
   if (!same) zoom = 1;
   timeline = createTimeline($('timeline'), model, {
     zoom,

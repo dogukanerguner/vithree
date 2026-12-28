@@ -99,7 +99,7 @@ window.__vithree = {
     const stages = (globalThis.__vithreeSetup ?? []).map(([what, t], i, L) => [what, i ? t - L[i - 1][1] : 0]).slice(1); if (stages.length) stages.push(['the rest of the set-up', tMount - globalThis.__vithreeSetup.at(-1)[1]]); stages.push(['first frame (shaders)', performance.now() - tMount]);
     return {
       id: comp.id, width: inst.width, height: inst.height, fps: comp.fps,
-      durationInFrames: comp.durationInFrames, hasAudio: !!inst.audio, voices: comp.screenplay?.voices ?? null, serial: !!globalThis.__vithreeSerial,
+      durationInFrames: comp.durationInFrames, alpha: inst.alpha, hasAudio: !!inst.audio, voices: comp.screenplay?.voices ?? null, serial: !!globalThis.__vithreeSerial,
       gpu: dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : 'bilinmiyor',
       stages, // [aşama, ms]: kurulumun nereye gittiği (--debug)
       soundNote,
@@ -110,7 +110,7 @@ window.__vithree = {
 
   /** Karelerin yolda hangi biçimde olacağı (ffmpeg'in adıyla) ve tek sekmede bir karenin kabaca maliyeti (ms): JS + çizim çağrıları, GPU. */
   async measure(frames) {
-    reader ??= createReader(inst.renderer, inst.width, inst.height);
+    reader ??= createReader(inst.renderer, inst.width, inst.height, { alpha: inst.alpha });
     let cpu = 0, gpu = 0;
     for (const f of frames) {
       const g = f + 1 < comp.durationInFrames ? f + 1 : f - 1;
@@ -128,7 +128,7 @@ window.__vithree = {
    * Geri basınç CLI'dedir: ffmpeg yetişemezse yeni kare numarası gecikir.
    */
   async renderFrames(sub = 1, lead = 0) { // sub > 1: hareket bulanıklığı için ara kareler; CLI'nin k numarası k / sub karesidir (render --motion-blur)
-    reader ??= createReader(inst.renderer, inst.width, inst.height);
+    reader ??= createReader(inst.renderer, inst.width, inst.height, { alpha: inst.alpha });
     const todo = [], shots = [], ms = { draw: 0, read: 0, wait: 0, frames: 0 };
     let ended = false, wake = null;
     await connect();
