@@ -39,6 +39,8 @@ const freshLoads = async (n, id, scale, fn, arg) => {
 };
 /** Sayfa içinde: istenen kareler, bir dizi olarak. */
 const stills = async (frames) => { await window.__vithree.ready; const out = []; for (const f of frames) out.push(await window.__vithree.still(f)); return out; };
+// cost: bölümün CI'da (Linux, yazılım GL) ölçülen süresi, saniye. Parçalar (--shard) buna göre dengelenir: yeni ya da uzayan bir bölümün
+// sayısı, koşunun özetindeki süresiyle güncellenir (GPU'lu makinedeki süre yanıltır: komut satırını başlatan bölümler CI'da 5-10 kat uzar).
 const block = (name, cost, run, { heavy = false, node = false } = {}) => blocks.push({ name, cost, run, heavy, node });
 
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -185,7 +187,7 @@ check('stüdyo: geri alma yığını yazıyı birleştirir, hareketleri ayrı tu
 // sayfayı yenilemez). Taze bir sayfada yapılır: ilk tur sayfanın gerçekten ilk kurulumlarıdır; ikinci tur, araya başka
 // filmler girdikten sonra onlarla karşılaştırılır. Kontur malzemesi önbelleği kurulumlar arasında paylaşılırken
 // sayfadaki ilk kurulum sonrakilerden birkaç kenar pikselinde ayrışıyordu (issue #7).
-block('yeniden kurulum', 55, async () => {
+block('yeniden kurulum', 106, async () => {
 const page2 = await browser.newPage();
 await page2.goto(`http://127.0.0.1:${port}/render.html?comp=hello&scale=0.25`);
 const remount = await page2.evaluate(async () => {
@@ -214,12 +216,12 @@ check('film: aynı sayfada yeniden kurulum aynı pikselleri verir', remount, [])
 
 // Reklam yazıları sayfa yüklemeleri arasında da aynı olmalı (issue #10): GPU hızlandırmalı 2B tuvalde yazı kenarları
 // yüklemeden yüklemeye ±1 oynuyordu; promo() yazılarını yazılımsal çizer. Her tur taze bir sayfadır.
-block('reklam yüklemeleri: countdown', 30, async () => {
+block('reklam yüklemeleri: countdown', 39, async () => {
 const loads = await freshLoads(4, 'countdown', 0.5, stills, [45, 140, 250]);
 check('reklam: aynı kare her sayfa yüklemesinde aynı pikselleri verir', [45, 140, 250].filter((_, i) => loads.some((l) => l[i] !== loads[0][i])), []);
 }, { heavy: true });
 // Yeni şablonlar da öyle: kutu (kapak açıldıktan sonra: ışık, konfeti, etiketler), tablo (kazanan öne çıkmış), fiyat (rakam oturmuş, saat işliyor).
-block('reklam yüklemeleri: unboxing, comparison, price-drop', 68, async () => {
+block('reklam yüklemeleri: unboxing, comparison, price-drop', 99, async () => {
 const adLoads = {};
 // Her şablondan iki kare (aynı sayfa yüklemesinde, ucuz) ve kare olmayan bir format (geniş tablo: yerleşimi ayrıdır).
 for (const [id, f] of [['unboxing', [70, 200]], ['comparison', [215, 100]], ['price-drop', [120, 60]], ['comparison-wide', [215]]]) {
@@ -229,7 +231,7 @@ check('reklam: unboxing, comparison ve price-drop her sayfa yüklemesinde aynı 
 }, { heavy: true });
 // Işık sahnesindeki reklam da öyle (cam, sıvı, ayna zemin, alan derinliği, yazı). Ucuz tutulur: çeyrek boy, iki kare (camın
 // ardındaki etikete makro; sıçrama), üç yükleme. Yazılımsal GL'de sahne kendiliğinden taslak kaliteye iner.
-block('reklam yüklemeleri: premium', 48, async () => {
+block('reklam yüklemeleri: premium', 38, async () => {
   const stageLoads = await freshLoads(3, 'premium-square', 0.25, stills, [230, 290]);
   check('reklam: premium (ışık sahnesi) her sayfa yüklemesinde aynı pikselleri verir', [230, 290].filter((_, i) => stageLoads.some((l) => l[i] !== stageLoads[0][i])), []);
   check('reklam: premium kareleri boş değil ve birbirinden farklı', [stageLoads[0].every((u) => u.length > 5000), new Set(stageLoads[0]).size], [true, 2]);
@@ -260,7 +262,7 @@ block('reklam yazıları', 6, async () => {
   check('denetim: değen satırlar, bulanık detay ve logonun üstündeki süs bulunur', [r.found, r.sharp], [['lines-touch', 'detail-out-of-focus', 'shape-over-logo'], [true, true]]);
 });
 // Girişler ve logo zamanın saf işlevidir: kareler hangi sırayla çizilirse çizilsin aynı pikseller çıkar. İçeceğin rengi dosyadaki turuncudur.
-block('reklam saflığı: girişler, logo, dökme', 30, async () => {
+block('reklam saflığı: girişler, logo, dökme', 54, async () => {
   const run = async (id, order) => { const [l] = await freshLoads(1, id, 0.25, stills, order); return l; };
   const a = await run('tiny-engines', [50, 5, 130, 190, 50, 5, 190]); check('reklam: girişler ve toplanan logo geriye sarınca aynı pikselleri verir', [a[0] === a[4], a[1] === a[5], a[3] === a[6]], [true, true, true]);
   const c = await run('cold-pour-square', [60, 160, 60]); check('reklam: dökme sahnesi geriye sarınca aynı pikselleri verir', c[0] === c[2], true);
@@ -268,7 +270,7 @@ block('reklam saflığı: girişler, logo, dökme', 30, async () => {
   check('reklam: ışık sahnesinde #ff6a24 turuncu çıkar (kırmızı değil)', [rgb[0] > 190, rgb[1] > 60 && rgb[1] < 150, rgb[2] < 100] , [true, true, true]);
 }, { heavy: true });
 // Aygıtlar: tarayıcı penceresi ve dizüstü; ekran görüntüsü, imleç, vurgu ve kayan sayfa. Çeyrek boy, iki yükleme.
-block('reklam yüklemeleri: aygıtlar', 20, async () => {
+block('reklam yüklemeleri: aygıtlar', 66, async () => {
   const bad = [];
   for (const [id, f] of [['website-launch', [190, 330]], ['saas-demo-square', [160, 420]]]) {
     const l = await freshLoads(2, id, 0.25, stills, f);
@@ -276,7 +278,7 @@ block('reklam yüklemeleri: aygıtlar', 20, async () => {
   }
   check('reklam: aygıtlar her sayfa yüklemesinde aynı pikselleri verir', bad, []);
 }, { heavy: true });
-block('reklam yüklemeleri: ASLI', 27, async () => {
+block('reklam yüklemeleri: ASLI', 20, async () => {
   // Kesme cam, etiket ve püskürtülen sis: iki yükleme yeter.
   const sprayLoads = await freshLoads(2, 'asli-square', 0.25, stills, [225, 285]);
   check('reklam: ASLI (kesme cam ve sis) her sayfa yüklemesinde aynı pikselleri verir', [225, 285].filter((_, i) => sprayLoads[0][i] !== sprayLoads[1][i]), []);
@@ -320,7 +322,7 @@ check('yazı: tuvaller her sayfa yüklemesinde aynı pikselleri verir (birlikte 
 });
 // 2) Bütün kare: bir gösteri (başlığı textPlane) ve bir senaryo filmi (başlık harfleri, tabela, altyazı). Yazılımsal GL'de
 //    (CI) sahneleri kurmak pahalıdır: orada yalnızca film, iki sekme ve küçük kare; asıl bekçi yukarıdaki tuval sınamasıdır.
-block('film yüklemeleri: open-water, beach-day', 26, async () => {
+block('film yüklemeleri: open-water, beach-day', 27, async () => {
 for (const [id, frames] of [['open-water', [30, 100]], ['beach-day', [45, 490]]].slice(soft ? 1 : 0)) {
   const runs = await tabs(1, soft ? 2 : 4, `http://127.0.0.1:${port}/render.html?comp=${id}&scale=${soft ? 0.25 : 0.5}`, async (fr) => {
     await window.__vithree.ready;
@@ -334,7 +336,7 @@ for (const [id, frames] of [['open-water', [30, 100]], ['beach-day', [45, 490]]]
 
 // Ses de saf olmalı: aynı girdi her render'da bit bit aynı PCM'i verir (kodlamadan önce özetlenir). Yankılı tarzlar üç kez üretilir: yankının
 // eski geri besleme döngüsü render'ların yaklaşık üçte birinde 128 örnek kayıyordu (bkz. kit/sound.js: setTempo).
-block('ses saflığı', 20, async () => {
+block('ses saflığı', 36, async () => {
 const same = await page.evaluate(async () => {
   const { compositions } = await import('/src/compositions/index.js'), { renderAudio, encodeWav } = await import('/src/core/audio.js'), { film, createBand, autoScore, MUSIC_STYLES } = await import('/src/kit/index.js');
   const digest = async (comp) => { const { buffer } = await renderAudio(comp), raw = new Uint8Array(await crypto.subtle.digest('SHA-256', buffer.getChannelData(0))), wav = new Uint8Array(await crypto.subtle.digest('SHA-256', encodeWav(buffer))); return [...raw, ...wav].join(); };
@@ -352,7 +354,7 @@ check('ses: konuşmalı film (sentetik ses, anlatıcı, müzik, efekt) ve kayıt
 });
 
 // Bir dakikadan uzun filmde ölçüler render sırasında yazılır ve çalınınca sökülür (ctx.suspend): örnekler yine bit bit aynı olmalı.
-block('ses saflığı: uzun film', 12, async () => {
+block('ses saflığı: uzun film', 20, async () => {
 const same = await page.evaluate(async () => {
   const { renderAudio } = await import('/src/core/audio.js'), { createBand, autoScore } = await import('/src/kit/index.js'), out = [];
   for (let i = 0; i < 2; i++) { const { buffer } = await renderAudio({ id: 'x', fps: 30, durationInFrames: 62 * 30, bpm: 112, audio: (ctx) => { autoScore(createBand(ctx), { style: 'lofi', bpm: 112, duration: 62 }); } }, { raw: true }); out.push(new Uint8Array(await crypto.subtle.digest('SHA-256', buffer.getChannelData(0))).join()); }
@@ -363,7 +365,7 @@ check('ses: ölçü ölçü yazılan uzun müzik bit bit aynı', same, true);
 
 // Paralel ses (core/audio.js: renderAudio): müzik, söz ve efekt ayrı bağlamlarda üretilip toplanır. Tek bağlamdaki sesle aynı olmalı
 // (fark yalnız toplama sırasından: -120 dB'nin altı), elle kurulan ses ise eski yoldan bit bit aynı çıkmalı.
-block('ses: paralel üretim tek bağlamla aynı', 4, async () => {
+block('ses: paralel üretim tek bağlamla aynı', 20, async () => {
 const r = await page.evaluate(async () => {
   const { renderAudio } = await import('/src/core/audio.js'), { loadComposition } = await import('/src/registry.js');
   const comp = (await loadComposition('catch')).comp, a = await renderAudio(comp, { serial: true }), b = await renderAudio(comp);
@@ -414,7 +416,7 @@ check('okuma: yuv420p düzlemleri üstten alta, BT.709 sınırlı aralık; 4\'ü
 
 // Saydam arka plan (kompozisyonda alpha: true): tuval ön çarpımlı RGBA tutar, okuyucu düz alfalı ve üstten alta verir; Stage hattı
 // (bloom, rötuş, çıkış eğrisi) saydamlığı taşır. Dosyada: webm (VP9) ve mov (ProRes 4444) alfa düzlemiyle yazılır, mp4 açık hatadır.
-block('saydam arka plan', 40, async () => {
+block('saydam arka plan', 26, async () => {
   const r = await page.evaluate(async () => {
     const THREE = await import('/node_modules/three/build/three.module.js').catch(() => import('three')), { mount } = await import('/src/core/runtime.js'), { createReader } = await import('/src/core/readback.js'), { Stage } = await import('/src/core/stage.js');
     const W = 64, H = 36, shape = { width: W, height: H, fps: 30, durationInFrames: 4 };
@@ -518,7 +520,7 @@ block('kadraj ve eşya tutma', 1, async () => {
   check('kadraj: zaten sığan grup aynen kalır', g.roomy, [12, 0]);
 });
 
-block('iskeletli model', 33, async () => {
+block('iskeletli model', 64, async () => {
   // İskeletli model: kemik katmanı kareler arasında birikmez (aynı kare, arada başka kareler çizilse de aynı pikseller) ve
   // sayfa yeniden yüklendiğinde de aynı çıkar. Kareler: yürüme, klipli el sallama, konuşma, klipsiz dans (tilki koşarken).
   const fr = [105, 148, 210, 440], keep = await browser.newPage();
@@ -593,7 +595,7 @@ block('ışık sahnesi', 1, async () => {
   check('ışık sahnesi: cam iletimli, sıvı opak, metal anizotropik, lake vernikli; düzenler ve nitelik düzeyleri', L.materials, [1, 0, true, 1, 'softbox,strips,bright', 'draft,standard,high']);
 });
 
-block('amber-light', 11, async () => {
+block('amber-light', 12, async () => {
   // Film: aynı kare, arada başka kareler çizilse de aynı; aynı sayfada yeniden kurulum ve taze sayfa da aynı pikselleri verir.
   // Yazılımsal GL'de (CI) her kurulum pahalıdır (ortam küpü, onlarca gölgelendirici, işlemcide iletim geçişleri): orada tek sayfa,
   // tek kurulum, küçük kare; yalnız "kare, araya başka kare girse de aynı" sınanır. Yeniden kurulum ve taze sayfa GPU'da sınanır.
@@ -845,7 +847,7 @@ block('orman', 20, async () => {
 });
 
 // ─────────────── Göl kıyısı ve ormanın yeni sözcükleri: ağaç karışımı, kıyı, saat; aynı kare aynı pikseller ───────────────
-block('göl ve orman sözcükleri', 15, async () => {
+block('göl ve orman sözcükleri', 49, async () => {
   const g = await page.evaluate(async () => {
     const { film, forestLayout, createWorld, FOREST_TREES, LAKE_TIMES, LAKE_SHORES } = await import('/src/kit/index.js'), { mount } = await import('/src/core/index.js'), { lakeLand } = await import('/src/kit/lake.js');
     const err = async (f) => { try { await f(); return null; } catch (e) { return e.message; } }, out = { words: [FOREST_TREES.join(), LAKE_TIMES.join(), LAKE_SHORES.join()] };
@@ -868,7 +870,7 @@ block('göl ve orman sözcükleri', 15, async () => {
 });
 
 // ─────────────── Dünyalar: film() gerçekçi bir mekânda, kendi oyuncun ve yüz yüze konuşma ───────────────
-block('dünyalar ve sahneleme', 2, async () => {
+block('dünyalar ve sahneleme', 38, async () => {
   const wo = await page.evaluate(async () => {
     const THREE = await import('/node_modules/three/build/three.module.js').catch(() => import('three'));
     const { film, mount } = { ...(await import('/src/kit/index.js')), ...(await import('/src/core/index.js')) };
@@ -921,7 +923,7 @@ block('dünyalar ve sahneleme', 2, async () => {
   console.log(`    zemine en büyük uzaklık ${wo.gap} · yan kayma payı ${wo.side}`);
 });
 
-block('odalar ve sokak', 12, async () => {
+block('odalar ve sokak', 113, async () => {
   const r = await page.evaluate(async (soft) => { // yazılımsal GL'de iki oda ve üç kare yeter
     const { film } = await import('/src/kit/index.js'), { mount } = await import('/src/core/index.js'), out = { bad: [] };
     const shoot = async (set, script, cast, frames) => {
@@ -971,7 +973,7 @@ block('odalar ve sokak', 12, async () => {
   check('odalar: bilinmeyen oda ve saat bilinenleri sayar', [/garage.*living, kitchen/.test(r.err[0]), /noon.*morning/.test(r.err[1])], [true, true]);
 }, { heavy: true });
 
-block('forest-friends', 25, async () => {
+block('forest-friends', 57, async () => {
   // forest-friends, taslak ormanda ve küçük boyda: yeniden kurulum (kareler ters sırayla) ve ayrı sayfa yüklemeleri aynı pikselleri verir; beyaza yanan yer yok.
   // Yazılımsal GL'de (CI) tam orman dakikalar sürer: küçücük bir orman, tek kurulum, küçük kare, sessiz; aynı kare araya başka kare girdikten sonra bir daha çizilir.
   const runs = [];
@@ -1004,7 +1006,7 @@ block('forest-friends', 25, async () => {
 // Geçiş karesi iki sahneyi birlikte çizer. Orman gölge haritasını kendi ön geçişinde çizer ve çizicinin genel gölge ayarını kapatır; ayar öteki
 // sahnenin çizimini de kapatırsa onun gölgesi bir önce çizilen kareden kalır: kare, kendinden önce hangi karenin çizildiğine bağlı olur
 // (çok sekmeli render'da sekmeden sekmeye, `--changed`de koşudan koşuya değişen pikseller).
-block('geçiş karesi saf: önce hangi karenin çizildiğine bağlı değil', 25, async () => {
+block('geçiş karesi saf: önce hangi karenin çizildiğine bağlı değil', 72, async () => {
   const p = await browser.newPage();
   await p.goto(`http://127.0.0.1:${port}/render.html?comp=hello&scale=0.25`);
   const kinds = await p.evaluate(async () => {
@@ -1023,7 +1025,7 @@ block('geçiş karesi saf: önce hangi karenin çizildiğine bağlı değil', 25
 }, { heavy: true });
 
 // ── Aygıt ekranı ile yanık kare, tek kollu hareketin kolu, eksik görsel, reklamda yazım denetimi, başlık yazısı ──
-block('denetim: ekran, kol, görsel ve alanlar', 25, async () => {
+block('denetim: ekran, kol, görsel ve alanlar', 11, async () => {
   const p = await browser.newPage();
   await p.goto(`http://127.0.0.1:${port}/render.html?comp=hello&scale=0.25`);
   const r = await p.evaluate(async () => {
@@ -1061,7 +1063,7 @@ block('denetim: ekran, kol, görsel ve alanlar', 25, async () => {
 });
 
 // ── Denetim (vithree lint), otomatik pozlama, altyazı ve yazı süsleri ──
-block('denetim ve pozlama', 50, async () => {
+block('denetim ve pozlama', 46, async () => {
   // Bilerek bozulmuş küçük bir film: 2. adımda yüz bir robotun arkasında (açı elle verildi: verilmese kamera yana kaçardı), 3. adımda kamera robotun içinde.
   const { judge, plan, subjectsAt } = await import('../cli/lint.js');
   const p = await browser.newPage();
@@ -1172,7 +1174,7 @@ block('ses akışı', 2, async () => {
 });
 
 // ───────────────────────── Sahneleme: yüzü bulan kamera · kaymayan ve dolaşan yürüyüş · kesme figür ─────────────────────────
-block('sahneleme ve kesme figür', 25, async () => {
+block('sahneleme ve kesme figür', 17, async () => {
   const p = await browser.newPage();
   await p.goto(`http://127.0.0.1:${port}/render.html?comp=hello&scale=0.25`);
   const st = await p.evaluate(async () => {
@@ -1260,7 +1262,7 @@ block('oturak, boylar, başlık satırları ve altyazı sayfaları', 6, async ()
 });
 
 // ───────────────────────── İnsan (kind: person): her eylem · ayrı sayfa yüklemesinde aynı pikseller ─────────────────────────
-block('insan', 25, async () => {
+block('insan', 19, async () => {
   const open = async () => { const p = await browser.newPage(); await p.goto(`http://127.0.0.1:${port}/render.html?comp=hello&scale=0.25`); return p; };
   const p = await open();
   const r = await p.evaluate(async () => {
@@ -1312,7 +1314,7 @@ block('insan', 25, async () => {
 });
 
 // ───────────────────────── Ayrıntılı hayvanlar (style: 'real') ─────────────────────────
-block('hayvan', 20, async () => {
+block('hayvan', 21, async () => {
   const p = await browser.newPage(); await p.goto(`http://127.0.0.1:${port}/render.html?comp=hello&scale=0.25`);
   const r = await p.evaluate(async () => {
     const { createCharacter, compileScript, poseOf, quadShape, isBeast, film, ANIMAL_SPECIES } = await import('/src/kit/index.js'), { mount } = await import('/src/core/index.js'), out = { bad: [] };
@@ -1410,7 +1412,7 @@ block('hareket: sarılma, verme ve zamana bağlı ölçüm', 4, async () => {
   check('kadraj: sarılanlardan birine çekilen yakın plan ikisini de alır; son başlık filmin sonuna kadar kalır', [r.pair, r.end], ['a,b', true]);
 });
 
-block('hareket: insan sıçramasız oynar', 8, async () => {
+block('hareket: insan sıçramasız oynar', 18, async () => {
   const p = await browser.newPage(); await p.goto(`http://127.0.0.1:${port}/render.html`);
   const r = await p.evaluate(async () => {
     const { film } = await import('/src/kit/index.js'), { mount } = await import('/src/core/index.js'), { sampleMotion } = await import('/src/kit/motionprobe.js'), { findPops } = await import('/src/kit/motionlint.js');
@@ -1469,7 +1471,7 @@ block('kamera dili: izleme, savurma, netlik kaydırma', 3, async () => {
   check(`kamera: savurma yatay izdir (${r.whip.toFixed(2)}); kareler saf`, [r.whip < 0.6, r.pure], [true, [0, 0]]);
 });
 
-block('temas: el, eşya, yemek ve dikey kadraj', 12, async () => {
+block('temas: el, eşya, yemek ve dikey kadraj', 64, async () => {
   const { formatId } = await import('../cli/format.js'), { judge } = await import('../cli/lint.js'), said = (fn) => { try { return fn(); } catch (e) { return e.message.slice(0, 34); } };
   check('biçim: --format ikinci boyu bulur, olmayanı söyler', [said(() => formatId('late-for-tea', 'reel', [root])), said(() => formatId('late-for-tea', 'wide', [root])), said(() => formatId('late-for-tea', 'square', [root])), said(() => formatId('nope', 'reel', [root]))], ['late-for-tea-reel', 'late-for-tea', '"late-for-tea" has no "square" for', '--format works with a film from a ']);
   const p = await browser.newPage(); await p.goto(`http://127.0.0.1:${port}/render.html`);
@@ -1536,7 +1538,7 @@ const scratchProject = (name) => { mkdirSync(resolve(root, 'out'), { recursive: 
 
 // Kalıcı kurulum belleği (cli/cache.js, src/core/cache.js): bellek kapalıyken, ilk kez dolarken ve diskten okunurken aynı baytlar çizilmelidir.
 // Yürüyen bir insan (kalça eğrisi), bir hayvan, pişirilen oda ışığı, çözülen çekimler ve pozlama: saklanan her tür bu filmde vardır.
-block('kalıcı bellek: kapalı, soğuk ve sıcak aynı kare', 60, async () => {
+block('kalıcı bellek: kapalı, soğuk ve sıcak aynı kare', 314, async () => {
   const dir = scratchProject('cache'), film = { set: { preset: 'home', room: 'living', seed: 'plum', time: 'evening' }, cast: { ada: { kind: 'person', age: 'elder', sex: 'male', hair: { style: 'crop', color: '#dcd8d2' }, at: [-1.5, 0.6] }, rex: { kind: 'dog', at: [1.6, 0.9] } }, script: [{ shot: 'wide', ada: ['walk', { to: [0.4, 0.6] }] }, { shot: { type: 'close', on: 'ada', az: 80 }, ada: ['say', 'Hello there.'] }] }; // kısa saç ve yandan yakın çekim: kulak (işlemcide pozlanan parça) görünür
   try {
     mkdirSync(join(dir, 'films')); writeFileSync(join(dir, 'films', 'cache-check.json'), JSON.stringify(film));
@@ -1552,7 +1554,7 @@ block('kalıcı bellek: kapalı, soğuk ve sıcak aynı kare', 60, async () => {
 
 // Çöken sekme: render durmaz. Elindeki kareler yeniden çizilir, yerine yeni sekme açılır; video çökmesiz render'la kare kare aynıdır.
 // Art arda çöküşte (bellek yetmiyor) açık bir hatayla durur, yarım dosya bırakmaz.
-block('render: çöken sekmeden sonra sürer; takılan sekmede durur', 60 /* komut satırını çok kez başlatır: yazılım GL'de (CI) 5 dakika */, async () => {
+block('render: çöken sekmeden sonra sürer; takılan sekmede durur', 290, async () => {
   const dir = scratchProject('crash');
   try {
     mkdirSync(join(dir, 'films')); writeFileSync(join(dir, 'films', 'walk.json'), JSON.stringify({ set: 'studio', cast: { mia: { kind: 'critter', at: [-3, 0] } }, script: [{ shot: 'wide', mia: ['walk', { to: [3, 0] }] }, { mia: ['say', 'Made it.'] }] }));
@@ -1608,7 +1610,7 @@ export default defineComposition({ id: 'ID', width: 320, height: 180, fps: 30, d
 }, { heavy: true });
 
 // Veriyle sürülen film, uçtan uca: komut satırındaki değerler sayfaya ulaşır, filmi değiştirir; satır başına bir video çıkar.
-block('değişkenler: --set ve --data filmi değiştirir', 70 /* CI'da en uzun blok */, async () => {
+block('değişkenler: --set ve --data filmi değiştirir', 196, async () => {
   const dir = scratchProject('vars');
   const film = { vars: { name: 'friend', hold: 0.5 }, set: 'studio', cast: { mia: { kind: 'critter', at: [0, 0] } }, script: [{ shot: 'wide', title: 'Hi {{name}}!', for: '{{hold}}' }] };
   const promo = { template: 'product-launch', vars: { product: 'Thing' }, brand: { name: '{{product}} Co' }, headline: 'Meet {{product}}', product: { kind: 'phone' } };
@@ -1626,8 +1628,13 @@ block('değişkenler: --set ve --data filmi değiştirir', 70 /* CI'da en uzun b
     check('değişkenler: reklamda da geçerli', [ad.code, /Meet Kettle/.test(ad.text)], [0, true]);
     const many = run('render', 'hello', '--data', 'people.csv', '--scale', '0.2', '--loudness', 'off', '--jobs', '2');
     if (many.code) console.log(many.text);
-    check('değişkenler: --data satır başına bir video yazar', [many.code, readdirSync(join(dir, 'out')).sort(), /2 of 2 videos rendered/.test(many.text)], [0, ['hello-ada.mp4', 'hello-bo-jr.mp4'], true]);
-    // Node API: aynı render, komut satırı yazmadan (cli/api.js); ilerleme bildirilir, yarım dosya kalmaz.
+    check('değişkenler: --data satır başına bir video yazar', [many.code, readdirSync(join(dir, 'out')).filter((f) => !f.startsWith('.')).sort(), /2 of 2 videos rendered/.test(many.text)], [0, ['hello-ada.mp4', 'hello-bo-jr.mp4'], true]);
+    // --resume: girdisi aynı kalan ve dosyası duran video atlanır (tarayıcı hiç açılmaz); dosyası silinen yeniden yapılır.
+    const again = run('render', 'hello', '--data', 'people.csv', '--scale', '0.2', '--loudness', 'off', '--jobs', '2', '--resume');
+    rmSync(join(dir, 'out', 'hello-ada.mp4'));
+    const one = run('render', 'hello', '--data', 'people.csv', '--scale', '0.2', '--loudness', 'off', '--jobs', '2', '--resume');
+    if (one.code) console.log(one.text);
+    check('değişkenler: --resume yapılmış videoları atlar, eksik olanı yapar', [again.code, /all 2 videos are up to date/.test(again.text), one.code, /1 of 2 video is already made[^\n]*making the other 1/.test(one.text), readdirSync(join(dir, 'out')).filter((f) => f.endsWith('.mp4')).sort()], [0, true, 0, true, ['hello-ada.mp4', 'hello-bo-jr.mp4']]);
     const api = await import('../cli/api.js'); let ticks = 0;
     const made = await api.render('hello', { project: dir, vars: { name: 'Zed' }, scale: 0.2, loudness: 'off', out: 'out/api.mp4', env: { VITHREE_CACHE_DIR: join(dir, 'cache') }, onProgress: (p) => { ticks += p.frames > 0 && p.frame <= p.frames ? 1 : 0; } }).catch((e) => ({ file: String(e.message) }));
     check('Node API: render dosyayı yazar, ilerlemeyi bildirir, geçici dosya bırakmaz', [made.file?.replace(/\\/g, '/').endsWith('/out/api.mp4'), ticks > 0, readdirSync(join(dir, 'out')).filter((f) => f.includes('.rendering.'))], [true, true, []]);

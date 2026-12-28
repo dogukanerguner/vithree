@@ -8,7 +8,7 @@
 //   vithree still  <kompozisyon> --frame 120 [--out out/x.png] [--scale 1]
 
 import { spawn, spawnSync, execFile } from 'node:child_process';
-import { mkdirSync, writeFileSync, rmSync, renameSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync, rmSync, renameSync } from 'node:fs';
 import { formatId, allFormats } from './format.js';
 import { basename, dirname, extname, isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,7 +19,8 @@ import { createServer } from 'vite';
 import { buildCachePlugin } from './cache.js';
 import { captionKinds, writeCaptions } from './captions.js';
 import { checkFrames, checkOptions } from './options.js';
-import { readVars, readData, rowNames, setVarsQuery, varsQuery, withoutOptions } from './vars.js';
+import { openBatch, treeStamp } from './batch.js';
+import { dataNote, filmFile, filmVars, readVars, readData, rowNames, setVarsQuery, varsQuery, withoutOptions } from './vars.js';
 import puppeteer from 'puppeteer-core';
 import { findChrome, softwareGL, SOFTWARE_GL_ARGS } from './chrome.js';
 import { audioCommand, loudnessFilter, voiceNotes, withPage } from './audio.js';
@@ -304,6 +305,8 @@ async function main() {
       if (!pos[1]) throw new Error(`${cmd}: which film? vithree ${cmd} <film> --data people.csv`);
     } catch (e) { console.error(`✖ ${e.message}`); process.exit(1); }
     const ids = opt.format === 'all' ? pos.slice(1).flatMap((id) => allFormats(id, [project, root])) : pos.slice(1);
+    // Sütunlar filmin {{yer}}leriyle örtüşmüyorsa (yanlış yazılmış başlık) bütün videolar aynı çıkar: işe başlamadan söylenir.
+    if (opt.data != null && !quiet) for (const id of pos.slice(1)) { const note = dataNote(rows, filmVars(id, [project, root]), opt.data); if (note) console.error(note); }
     const jobs = ids.flatMap((id) => rows.map((row, k) => ({ id, row, name: names[k], label: names[k] ? `${id}-${names[k]}` : id })));
     const rest = withoutOptions(process.argv.slice(2), ['data', 'set', 'vars', ...(opt.format === 'all' ? ['format'] : [])]).filter((a) => !pos.includes(a));
     if (opt.out != null && jobs.length > 1 && !String(opt.out).includes('%s')) { console.error(`✖ ${cmd}: ${jobs.length} ${cmd === 'still' ? 'rows' : 'videos'} cannot share one --out; write %s where the name goes (--out "out/%s${cmd === 'still' ? '-%d.png' : '.mp4'}"), or leave --out out`); process.exit(1); }
@@ -311,18 +314,33 @@ async function main() {
     const lanes = Math.max(1, Math.min(jobs.length, Math.floor(Number(opt.jobs ?? 1)) || 1));
     if (opt.jobs != null && !(Number(opt.jobs) >= 1)) { console.error(`✖ render: --jobs ${opt.jobs} must be a number from 1 (how many videos are made at the same time)`); process.exit(1); }
     let bad = 0, next = 0; const t0 = Date.now(), failed = [];
-    const argsOf = (job) => withoutOptions(rest, ['jobs']).flatMap((a, k, L) => (L[k - 1] === '--out' || a.startsWith('--out=') ? [a.replace('%s', job.label)] : [a]));
+    const argsOf = (job) => withoutOptions(rest, ['jobs', 'resume']).flatMap((a, k, L) => (L[k - 1] === '--out' || a.startsWith('--out=') ? [a.replace('%s', job.label)] : [a]));
     const envOf = (job) => (job.row ? { ...process.env, VITHREE_VARS: JSON.stringify({ values: { ...given?.values, ...Object.fromEntries(Object.entries(job.row).filter(([, v]) => v !== '' && v != null)) }, strict: false }), VITHREE_VARIANT: job.name } : process.env);
+    // Kayıt (cli/batch.js): biten her videonun girdilerinin özeti yazılır. --resume, özeti aynı kalan ve dosyası duran videoyu atlar.
+    const batch = cmd === 'render' ? openBatch(project) : null, text = new Map(), kept = [];
+    const textOf = (id) => { if (!text.has(id)) { const f = filmFile(id, [project, root]); let t = null; try { t = f ? readFileSync(f, 'utf8') : null; } catch { t = null; } text.set(id, t); } return text.get(id); };
+    // Çatının kaynağı, projenin görsel/ses/marka dosyaları (öteki filmlerin JSON'ları sayılmaz) ve kod kompozisyonları: biri değişirse hepsi yeniden yapılır.
+    const VERSION = batch ? [treeStamp(resolve(root, 'src')), treeStamp(resolve(project, 'films'), (r) => !r.includes('/') && r.endsWith('.json')), project === root ? '' : treeStamp(resolve(project, 'compositions'))] : null;
+    if (batch) for (const job of jobs) { job.digest = batch.digest([VERSION, job.id, textOf(job.id), job.row ? JSON.parse(envOf(job).VITHREE_VARS).values : given?.values ?? null, argsOf(job)]); job.slip = resolve(project, 'out', `.vithree-done-${process.pid}-${jobs.indexOf(job)}`); }
+    if (opt.resume) {
+      if (cmd !== 'render') { console.error(`✖ --resume works with render: it skips the videos that are already made`); process.exit(1); }
+      for (const job of [...jobs]) { const out = batch.done(job.label, job.digest); if (out) { kept.push(job); jobs.splice(jobs.indexOf(job), 1); } }
+      if (kept.length) console.log(`▸ --resume: ${kept.length} of ${kept.length + jobs.length} ${kept.length > 1 ? 'videos are' : 'video is'} already made with the same film, values and options${jobs.length ? `; making the other ${jobs.length}` : ''}`);
+      else console.log('▸ --resume: nothing to skip (no video was made before with the same film, values and options)');
+      if (!jobs.length) { console.log(`\n✔ all ${kept.length} videos are up to date`); process.exit(0); }
+    }
     // Sunucu ve Chrome bir kez açılır; videoların süreçleri onlara bağlanır (bkz. sharedServer). Açılamazsa her süreç kendininkini açar.
     let hall = null;
     if (jobs.length > 1) try { const server = await startServer(opt), chrome = await launchChrome(); hall = { server, chrome, env: { VITHREE_SESSION: JSON.stringify({ port: server.httpServer.address().port, ws: chrome.wsEndpoint() }) } }; } catch { hall = null; }
     // live: çıktı olduğu gibi akar (tek sıra). Değilse bitince tek parça yazılır: satırlar birbirine karışmaz (--jobs N).
     const one = (i, live) => new Promise((done) => {
-      const job = jobs[i], child = spawn(process.execPath, [fileURLToPath(import.meta.url), cmd, job.id, ...argsOf(job)], { env: { ...envOf(job), ...hall?.env }, stdio: live ? 'inherit' : ['ignore', 'pipe', 'pipe'] });
+      const job = jobs[i], child = spawn(process.execPath, [fileURLToPath(import.meta.url), cmd, job.id, ...argsOf(job)], { env: { ...envOf(job), ...hall?.env, ...(job.slip && { VITHREE_DONE: job.slip }) }, stdio: live ? 'inherit' : ['ignore', 'pipe', 'pipe'] });
       let text = ''; child.stdout?.on('data', (d) => { text += d; }); child.stderr?.on('data', (d) => { text += d; });
       child.on('error', () => { bad++; failed.push(job.label); done(); });
       child.on('close', (code) => {
         if (code) { bad++; failed.push(job.label); }
+        else if (job.slip) { try { batch.record(job.label, job.digest, readFileSync(job.slip, 'utf8')); } catch { /* yol bildirilmedi (ör. --frames ile parça): kayda girmez */ } }
+        if (job.slip) rmSync(job.slip, { force: true });
         if (!live) { const lines = text.split(/\r?\n/).map((l) => l.split('\r').at(-1)).filter((l) => /^\s*[✔✖⚠]|error/i.test(l)); console.log(`▸ ${i + 1}/${jobs.length}: ${job.label}\n${(code ? text.trim().split(/\r?\n/).slice(-6) : lines).join('\n')}`); }
         done();
       });
@@ -337,7 +355,7 @@ async function main() {
     } finally { if (hall) { await closeBrowser(hall.chrome); await hall.server.close().catch(() => {}); } }
     const secs = ((Date.now() - t0) / 1000).toFixed(1), some = `${failed.slice(0, 8).join(', ')}${failed.length > 8 ? '…' : ''}`;
     if (jobs.length > 1 && !quiet) console.log(cmd === 'lint' ? `\n${bad ? '✖' : '✔'} ${bad ? `${bad} of ${jobs.length} have errors: ${some}` : `all ${jobs.length} are clean of errors`} (${secs} s)`
-      : `\n${bad ? '✖' : '✔'} ${jobs.length - bad} of ${jobs.length} ${cmd === 'still' ? 'drawn' : 'videos rendered'} (${secs} s)${bad ? `; failed: ${some}` : ''}`);
+      : `\n${bad ? '✖' : '✔'} ${jobs.length - bad} of ${jobs.length} ${cmd === 'still' ? 'drawn' : 'videos rendered'} (${secs} s)${kept.length ? `; ${kept.length} more ${kept.length > 1 ? 'were' : 'was'} already made` : ''}${bad ? `; failed: ${some}${cmd === 'render' ? '. Run it again with --resume to make only those' : ''}` : ''}`);
     process.exit(bad ? 1 : 0);
   }
   if ('format' in opt && ['still', 'sheet', 'lint', 'render', 'info'].includes(cmd)) {
@@ -610,7 +628,7 @@ const near = nearest(cmd, Object.keys(HELP));
       if (alike && old.frames.length === frames.length) {
         const diff = frames.flatMap((h, f) => (h === old.frames[f] ? [] : [f])), sound = sameSound(old.audio, prints.audio) ? 'keep' : 'new';
         console.log(` ${diff.length} of ${frames.length} frames changed${sound === 'new' ? ', and the sound' : ''}  (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
-        if (!diff.length && sound === 'keep') { console.log(`✔ ${patchFile} is up to date`); return; }
+        if (!diff.length && sound === 'keep') { if (process.env.VITHREE_DONE) try { writeFileSync(process.env.VITHREE_DONE, patchFile); } catch { /* bkz. aşağıdaki bildirim */ } console.log(`✔ ${patchFile} is up to date`); return; }
         patch = { ranges: toRanges(diff, Math.round(I.fps / 2)), video: probeVideo(patchFile), audio: sound };
       } else console.log(` ${!old ? 'nothing to compare with' : !alike ? 'made with other settings' : `the length changed (${old.frames.length} → ${frames.length} frames)`}: rendering the whole film`);
       for (const { page } of small.slice(1)) await page.close();
@@ -817,6 +835,8 @@ const near = nearest(cmd, Object.keys(HELP));
       const cut = opt.frames && !patch, files = writeCaptions(out.slice(0, out.length - extname(out).length), captionsWanted, info.captions, cut ? { from: first / info.fps, to: (last + 1) / info.fps } : {});
       console.log(files.length ? files.map((f) => `\n✔ ${f}`).join('') : `\n  no captions file: ${info.captions ? 'no line is spoken' : 'only screenplays have spoken lines'}${cut ? ' in these frames' : ''}`);
     }
+    // Toplu üretimin kaydı için (cli/batch.js): bütün film yazıldıysa yolu ana sürece bildirilir. --frames ile çizilen parça film değildir.
+    if (process.env.VITHREE_DONE && (patch || opt.frames == null)) try { writeFileSync(process.env.VITHREE_DONE, out); } catch { /* bildirilemedi: --resume bu videoyu yeniden çizer */ }
     if (!stats?.length) { console.log(`✔ ${out}  (${((Date.now() - t0) / 1000).toFixed(1)} s)`); return; } // yalnız ses değişti
     const sum = stats.reduce((a, s) => ({ draw: a.draw + s.draw, read: a.read + s.read, wait: a.wait + s.wait, frames: a.frames + s.frames }));
     const per = (v) => (v / sum.frames).toFixed(1);

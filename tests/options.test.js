@@ -1,6 +1,10 @@
 // Komut satırı seçeneklerinin denetimi (cli/options.js) ve --frames aralıkları (cli/splice.js → frameRanges).
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { openBatch, treeStamp } from '../cli/batch.js';
 import { checkFrames, checkOptions } from '../cli/options.js';
 import { frameRanges } from '../cli/splice.js';
 
@@ -42,4 +46,37 @@ test('--frames: aralık, tek kare, liste; ters ve film dışı aralık hatadır,
   assert.throws(() => frameRanges('abc'), /write frame numbers/);
   assert.throws(() => frameRanges(true), /^Error: --frames: write the frames to draw/);
   assert.throws(() => frameRanges('1-2,8-9'), /one range at a time/);
+});
+
+test('seçenekler: değer almayan seçenek filmin adını yutmaz', () => {
+  assert.throws(() => checkOptions('render', { resume: 'hello' }), /render: --resume hello takes no value; write it after the film/);
+  assert.throws(() => checkOptions('render', { changed: 'hello' }), /--changed hello takes no value/);
+  assert.doesNotThrow(() => checkOptions('render', { resume: true, changed: true }));
+});
+
+test('toplu üretim kaydı: aynı girdi ve duran dosya atlanır', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'vithree-batch-'));
+  try {
+    const b = openBatch(dir), d1 = b.digest(['1.0', 'hello', '{}', { name: 'Ada' }, ['--scale', '0.5']]), d2 = b.digest(['1.0', 'hello', '{}', { name: 'Ada' }, ['--scale', '1']]);
+    assert.notEqual(d1, d2);
+    assert.equal(b.done('hello-ada', d1), null); // kayıt yok
+    mkdirSync(join(dir, 'out')); writeFileSync(join(dir, 'out', 'hello-ada.mp4'), 'x'); writeFileSync(join(dir, 'out', 'empty.mp4'), '');
+    b.record('hello-ada', d1, join(dir, 'out', 'hello-ada.mp4')); b.record('empty', d1, join(dir, 'out', 'empty.mp4'));
+    const c = openBatch(dir); // yeni süreç: kayıt diskten okunur
+    assert.equal(c.done('hello-ada', d1), 'out/hello-ada.mp4');
+    assert.equal(c.done('hello-ada', d2), null); // seçenek değişti
+    assert.equal(c.done('empty', d1), null); // yarım kalmış, boş dosya
+    rmSync(join(dir, 'out', 'hello-ada.mp4'));
+    assert.equal(c.done('hello-ada', d1), null); // dosya silinmiş
+    // Klasör özeti: dosya değişince değişir; sayılmayan dosya (öteki filmler) değiştirmez; olmayan klasör boştur.
+    mkdirSync(join(dir, 'films', 'assets'), { recursive: true }); writeFileSync(join(dir, 'films', 'assets', 'a.png'), 'one'); writeFileSync(join(dir, 'films', 'x.json'), '{}');
+    const top = (r) => !r.includes('/') && r.endsWith('.json'), s1 = treeStamp(join(dir, 'films'), top);
+    writeFileSync(join(dir, 'films', 'x.json'), '{ "more": 1 }');
+    assert.equal(treeStamp(join(dir, 'films'), top), s1);
+    writeFileSync(join(dir, 'films', 'assets', 'a.png'), 'other picture');
+    assert.notEqual(treeStamp(join(dir, 'films'), top), s1);
+    assert.equal(treeStamp(join(dir, 'nowhere')), '');
+    writeFileSync(join(dir, 'out', '.vithree-batch.json'), '{ broken');
+    assert.equal(openBatch(dir).done('hello-ada', d1), null); // bozuk kayıt hata değildir
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

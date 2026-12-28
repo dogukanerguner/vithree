@@ -1,7 +1,7 @@
 // Veriyle sürülen filmler, komut satırı yanı: --set ad=değer (yinelenebilir), --vars dosya.json (tek sürüm) ve --data liste.csv|json
 // (her satıra bir video). Değerler sayfaya adresle gider (?vars=…); filmdeki {{ad}} yerlerini src/core/vars.js doldurur.
-import { readFileSync } from 'node:fs';
-import { extname } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { extname, resolve } from 'node:path';
 
 /**
  * Komut satırından tek sürümün değerleri. Döner: { values, strict } ya da null.
@@ -62,7 +62,7 @@ export function parseCSV(text) {
   const names = rows[0].map((n) => n.trim());
   if (names.some((n) => !n)) throw new Error('the first row must name every column (it has an empty name)');
   if (new Set(names).size !== names.length) throw new Error(`the first row names a column twice (${names.filter((n, i) => names.indexOf(n) !== i)[0]})`);
-  return rows.slice(1).map((r) => Object.fromEntries(names.map((n, i) => [n, (r[i] ?? '').trim()])));
+  return rows.slice(1).filter((r) => r.some((c) => c.trim() !== '')) /* yalnız ayırıcılardan oluşan satır (tablo programlarının bıraktığı boş satır) video değildir */.map((r) => Object.fromEntries(names.map((n, i) => [n, (r[i] ?? '').trim()])));
 }
 
 /** --data dosyası: .csv/.tsv ya da nesnelerden oluşan bir JSON listesi. Döner: [{ ad: değer }]. */
@@ -80,7 +80,9 @@ export function readData(file, shown = file) {
   return rows;
 }
 
-const slug = (v) => String(v ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48);
+// Ayrışmayan harfler (ı, ø, ß, ł…) elle çevrilir: yoksa "Çağrı" dosya adında "cagr" olur.
+const PLAIN = { ı: 'i', ø: 'o', ß: 'ss', ł: 'l', đ: 'd', ð: 'd', þ: 'th', æ: 'ae', œ: 'oe' };
+const slug = (v) => String(v ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[ıøßłđðþæœ]/g, (c) => PLAIN[c]).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48);
 
 /** Her satırın dosya adındaki eki: "id", "slug" ya da "name" sütunu, yoksa ilk sütun; boşsa ya da yineleniyorsa sıra numarası eklenir. */
 export function rowNames(rows) {
@@ -92,6 +94,34 @@ export function rowNames(rows) {
     if (n > 1) name = `${name}-${n}`;
     return name;
   });
+}
+
+/** Bir JSON filminin dosyası (ikinci biçim, ad-reel, aynı dosyadandır); film koddan geliyorsa null. */
+/** filmVars: bir JSON filminin {{yer}} adları ("vars" ile metinlerdekiler); film koddan geliyorsa ya da dosyası okunamıyorsa null. İkinci biçim (ad-reel) aynı dosyadandır. */
+export function filmFile(id, dirs) {
+  const at = (name) => dirs.flatMap((d) => ['films', 'templates'].map((s) => resolve(d, s, `${name}.json`))).find((p) => existsSync(p));
+  return at(id) ?? (id.includes('-') ? at(id.slice(0, id.lastIndexOf('-'))) : undefined) ?? null;
+}
+export function filmVars(id, dirs) {
+  const path = filmFile(id, dirs);
+  if (!path) return null;
+  try {
+    const text = readFileSync(path, 'utf8'), spec = JSON.parse(text), own = spec?.vars && typeof spec.vars === 'object' && !Array.isArray(spec.vars) ? Object.keys(spec.vars) : [];
+    return [...new Set([...own, ...[...text.matchAll(/\{\{\s*([A-Za-z_][\w.-]*)\s*\}\}/g)].map((m) => m[1])])];
+  } catch { return null; }
+}
+
+/**
+ * --data'nın sütunları filmin {{yer}}leriyle örtüşüyor mu? Fazladan sütun olağandır (e-posta, not), ama yanlış yazılmış bir sütun adı her videoya
+ * varsayılan değeri bastırır ve kimse fark etmez. vars: filmin "vars" adları (bilinmiyorsa null). Döner: yazılacak satır ya da null.
+ */
+export function dataNote(rows, vars, shown) {
+  if (!vars) return null;
+  const cols = [...new Set(rows.flatMap((r) => Object.keys(r)))], used = cols.filter((c) => vars.includes(c)), extra = cols.filter((c) => !vars.includes(c)), kept = vars.filter((v) => !cols.includes(v));
+  if (!extra.length && !kept.length) return null;
+  const list = (a, f) => a.map(f).join(', ');
+  if (!used.length) return `⚠ --data ${shown}: none of its columns (${list(cols, (c) => c)}) is a {{place}} of the film (${vars.length ? list(vars, (v) => `{{${v}}}`) : 'it has none: write "vars": { "name": "friend" } and {{name}} in a text'}): every video will be the same`;
+  return `▸ --data ${shown}: fills ${list(used, (c) => `{{${c}}}`)}${kept.length ? `; ${list(kept, (v) => `{{${v}}}`)} ${kept.length > 1 ? 'keep their defaults' : 'keeps its default'}` : ''}${extra.length ? `; ${extra.length > 1 ? 'columns' : 'column'} ${list(extra, (c) => `"${c}"`)} ${extra.length > 1 ? 'are' : 'is'} not in the film` : ''}`;
 }
 
 let QUERY = '';

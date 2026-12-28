@@ -5,7 +5,7 @@
 import { nearest } from '../src/kit/validate.js';
 
 const KNOWN = ['as', 'audio', 'bpm', 'cache', 'captions', 'changed', 'cols', 'concurrency', 'crf', 'data', 'debug', 'encoder', 'every', 'format', 'fps', 'frame', 'frames',
-  'h', 'help', 'jobs', 'json', 'loudness', 'motion', 'motion-blur', 'no-cache', 'no-labels', 'only', 'out', 'preset', 'samples', 'scale', 'seconds', 'set', 'shutter',
+  'h', 'help', 'jobs', 'json', 'loudness', 'motion', 'motion-blur', 'no-cache', 'no-labels', 'only', 'out', 'preset', 'resume', 'samples', 'scale', 'seconds', 'set', 'shutter',
   'splice', 'stall', 'strict', 'vars', 'width'];
 export const CHECKED = ['render', 'still', 'sheet', 'lint', 'info'];
 const PRESETS = ['ultrafast', 'superfast', 'veryfast', 'faster', 'fast', 'medium', 'slow', 'slower', 'veryslow', 'placebo'];
@@ -21,6 +21,9 @@ const RULES = {
   every: (v) => (num(v) > 0 ? null : 'must be a number of seconds above 0 (--every 0.5 is two frames per second)'),
   cols: (v) => (Number.isInteger(num(v)) && num(v) >= 1 ? null : 'must be a number of frames per row, from 1'),
   width: (v) => (num(v) >= 64 ? null : 'must be a number of pixels, 64 or more'),
+  // Değer almayan seçenek filmin adından önce yazılırsa adı yutar (render --resume film): açıkça söylenir.
+  resume: (v) => (v === true ? null : 'takes no value; write it after the film: vithree render <film> --data people.csv --resume'),
+  changed: (v) => (v === true ? null : 'takes no value; write it after the film: vithree render <film> --changed'),
   frame: (v) => (v !== true && String(v).split(',').every((f) => /^\s*\d+\s*$/.test(f)) ? null : 'must be a frame number, or several with commas: --frame 30,90,180 (vithree info shows the frame range of every step)'),
 };
 

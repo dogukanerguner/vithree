@@ -366,13 +366,20 @@ npx vithree still  welcome --set name=Ada --frame 40              # look at one 
   name, a long sentence in a vertical video), and its letters still arrive before it fades. `lint <film> --data people.csv` checks
   every row before you render them all, and `still <film> --data people.csv --frame 40` draws one frame per row.
 - `--data` takes a CSV file (the first row names the columns; commas, semicolons or tabs) or a JSON list of objects. Columns the film
-  does not use are ignored, an empty cell keeps the default. The file name comes from the `id`, `slug` or `name` column, or the first
-  one; `--out "dist/%s.mp4"` chooses where they go. `--set` next to `--data` gives every row the same value.
+  does not use are ignored, an empty cell keeps the default and an empty row is skipped. The file name comes from the `id`, `slug` or
+  `name` column, or the first one; `--out "dist/%s.mp4"` chooses where they go. `--set` next to `--data` gives every row the same value.
+- Before the first video, one line says how the columns meet the film when they do not match exactly:
+  `▸ --data people.csv: fills {{name}}; {{city}} keeps its default; column "town" is not in the film`. When no column is a place
+  of the film (a misspelt header), it is a warning: every video would be the same.
 - A `{{place}}` without a value, and a `--set` name the film does not have, are errors that name the nearest word.
 - `info <film>` lists the values a film takes and their defaults (`--json` for tools: `vars.defaults`).
 - A list is rendered in one sitting: the browser and the server are started once and every video joins them, so a short video costs
   about half of what it costs alone (eight five-second greetings: 16 s on a laptop). `--jobs 3` makes three at the same time
   (the same eight: 13 s). A long film already uses the whole graphics card by itself; leave that at one.
+- A list that stopped half-way (a row with a mistake, a closed laptop) goes on where it was: `render <film> --data people.csv --resume`
+  skips every video that was made from the same film file, the same values and the same options and is still on the disk, and makes
+  the rest. Change a row and only that video is made again; change the film, a picture or a sound in `films/`, or a composition
+  written as code, and all of them are. The record is `out/.vithree-batch.json`.
 - Works in screenplays and ads alike, with every other option: `--format all`, `--captions`, `--encoder hardware`.
 - Voices are synthesized for every version. A recording (`vithree voice`) was spoken for one text: `info` warns when it no longer matches its line.
 

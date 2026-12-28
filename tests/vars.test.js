@@ -1,11 +1,11 @@
 // Veriyle sürülen filmler: {{ad}} yerlerinin doldurulması (src/core/vars.js) ve komut satırı yanı (cli/vars.js). Tarayıcı gerekmez.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { applyVars } from '../src/core/vars.js';
-import { parseCSV, readData, readVars, rowNames, withoutOptions } from '../cli/vars.js';
+import { dataNote, filmVars, parseCSV, readData, readVars, rowNames, withoutOptions } from '../cli/vars.js';
 
 const FILM = { $schema: '../docs/screenplay.schema.json', vars: { name: 'friend', hold: 0.6, tags: ['a'], on: true }, cast: { mia: { kind: 'critter', accessories: '{{tags}}' } }, script: [{ title: 'Hi {{name}}!', for: '{{hold}}', dof: '{{ on }}' }, { mia: ['say', '{{name}}, {{ name }}.'] }] };
 
@@ -72,8 +72,19 @@ test('değişkenler: CSV okuma ve dosya adları', () => {
   assert.throws(() => parseCSV('a,b\n"x,1\n'), /never closed/);
   assert.throws(() => parseCSV('a,a\n1,2\n'), /twice/);
   assert.deepEqual(rowNames([{ name: 'Ada Lovelace' }, { name: 'İzmir Çay' }, { name: 'Ada Lovelace' }, { name: '' }, { id: 7, name: 'x' }]), ['ada-lovelace', 'izmir-cay', 'ada-lovelace-2', '4', '7']);
+  // Tablo programlarının bıraktığı, yalnız ayırıcılardan oluşan satır video değildir; ayrışmayan harfler dosya adında kaybolmaz.
+  assert.deepEqual(parseCSV('name,city\r\nAda,Paris\r\n,\r\n , \r\nBo,\r\n'), [{ name: 'Ada', city: 'Paris' }, { name: 'Bo', city: '' }]);
+  assert.deepEqual(rowNames([{ name: 'Çağrı Öz' }, { name: 'Łukasz Straße' }, { name: 'Søren' }]), ['cagri-oz', 'lukasz-strasse', 'soren']);
+  // Sütunlar ile filmin {{yer}}leri: tam örtüşme sessizdir, hiç örtüşmeme uyarıdır, kısmi örtüşme ne dolduğunu söyler.
+  assert.equal(dataNote([{ name: 'Ada', city: 'Paris' }], ['name', 'city'], 'p.csv'), null);
+  assert.equal(dataNote([{ name: 'Ada' }], null, 'p.csv'), null);
+  assert.match(dataNote([{ nmae: 'Ada' }], ['name'], 'p.csv'), /^⚠ --data p\.csv: none of its columns \(nmae\) is a \{\{place\}\} of the film \(\{\{name\}\}\): every video will be the same$/);
+  assert.match(dataNote([{ nmae: 'Ada' }], [], 'p.csv'), /it has none: write "vars"/);
+  assert.equal(dataNote([{ name: 'Ada', town: 'x', mail: 'y' }], ['name', 'city'], 'p.csv'), '▸ --data p.csv: fills {{name}}; {{city}} keeps its default; columns "town", "mail" are not in the film');
   const dir = mkdtempSync(join(tmpdir(), 'vithree-data-'));
   try {
+    mkdirSync(join(dir, 'films')); writeFileSync(join(dir, 'films', 'hi.json'), '{ "vars": { "name": "friend" }, "formats": ["wide", "reel"], "script": [{ "title": "Hi {{name}} from {{ city }}" }] }');
+    assert.deepEqual([filmVars('hi', [dir]), filmVars('hi-reel', [dir]), filmVars('code-film', [dir])], [['name', 'city'], ['name', 'city'], null]);
     writeFileSync(join(dir, 'a.json'), '[{"name":"Ada"}]'); writeFileSync(join(dir, 'b.json'), '{"name":"Ada"}'); writeFileSync(join(dir, 'c.csv'), 'name\n');
     assert.deepEqual(readData(join(dir, 'a.json')), [{ name: 'Ada' }]);
     assert.throws(() => readData(join(dir, 'b.json'), 'b.json'), /--data b.json: must be a list of objects/);
