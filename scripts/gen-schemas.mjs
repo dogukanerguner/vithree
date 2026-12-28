@@ -657,6 +657,7 @@ const screenplay = {
     },
     voices: { description: 'Recorded voices from films/voices/<id>/ are used when present. false forces the synthesized voice; another film\'s id reuses its recordings (e.g. for a vertical cut).', type: ['boolean', 'string'] },
     subtitles: subtitlesLook,
+    background: { enum: ['transparent'], description: 'Leaves the set out: the cast is lit as in the studio, keeps its shadows on the ground, and everything else is see-through. The film is rendered as webm (VP9 with alpha) or, with --as mov, ProRes 4444, to lay over other footage. Not with a set other than studio.' },
     exposure,
     gaze: bool('Automatic gaze (default true): a speaker turns to whoever they are talking to, listeners turn to the speaker, and a line with nobody to talk to is said to the camera, following it as it moves. false keeps only explicit look, point and hug.'),
     dof: { description: 'Depth of field: in close, medium, track and over-the-shoulder shots the background goes soft. true, or a number to scale the blur (1 = default).', type: ['boolean', 'number'] },

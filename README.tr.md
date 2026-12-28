@@ -458,6 +458,8 @@ vithree still  <composition> --frame 0,60,120 --out "out/frame-%d.png"
 npm test                     # headless Chrome'da arama doğruluğu ve determinizm denetimleri
 ```
 
+`"background": "transparent"` yazılan bir film (setsiz bir senaryo ya da bir reklam) ve `alpha: true` olan bir kompozisyon saydam arka planla çizilir; kendi görüntünüzün üstüne koyabilirsiniz: `render` webm (alfa kanallı VP9), `--as mov` ProRes 4444, `still` alfa kanallı PNG yazar ([kılavuz](docs/getting-started.md#a-transparent-background)).
+
 Bu deponun içinde aynı komutlar `npm run dev`, `npm run new <name> -- --json`, `npm run render <composition> -- --scale 0.5` biçimindedir.
 
 ## Kendi klasörünüzde kullanın

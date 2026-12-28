@@ -545,6 +545,12 @@
         }
       ]
     },
+    "background": {
+      "enum": [
+        "transparent"
+      ],
+      "description": "Leaves the set out: the cast is lit as in the studio, keeps its shadows on the ground, and everything else is see-through. The film is rendered as webm (VP9 with alpha) or, with --as mov, ProRes 4444, to lay over other footage. Not with a set other than studio."
+    },
     "exposure": {
       "description": "Brightness of the picture. \"auto\" measures the film and keeps it neither burnt nor murky; a number is a fixed gain (0.5 is half as bright, 1 changes nothing); an object tunes auto. Titles and subtitles keep their colours.",
       "oneOf": [

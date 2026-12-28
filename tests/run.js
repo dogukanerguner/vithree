@@ -457,6 +457,15 @@ block('saydam arka plan', 40, async () => {
     const shot = run('still', 'ad', '--frame', '45', '--scale', '0.1', '--out', 'out/ad.png'); // png: alfa kanalı dosyada
     const A = join(dir, 'out', 'ad.png'), raw = spawnSync('ffmpeg', ['-v', 'error', '-i', A, '-vf', 'format=rgba', '-f', 'rawvideo', '-'], { maxBuffer: 1 << 26 }).stdout; let solid = 0; for (let i = 3; i < raw.length; i += 4) if (raw[i] === 255) solid++;
     const said = await page.evaluate(async (ad) => { const { promo } = await import('/src/kit/promo.js'), why = (more) => { try { promo({ id: 'x', ...ad, ...more }); return 'accepted'; } catch (e) { return e.message; } }; return [why({ stage: true }), why({ background: 'blue' }), promo({ id: 'y', ...ad }).alpha]; }, ad);
+    // Senaryoda: set yoktur (stüdyo ışığı, gölgeyi tutan zemin); stüdyodan başka bir setle birlikte hatadır.
+    const play = await page.evaluate(async () => {
+      const { film } = await import('/src/kit/film.js'), { mount } = await import('/src/core/runtime.js'), { createReader } = await import('/src/core/readback.js');
+      const spec = { id: 'clear', background: 'transparent', size: [320, 180], cast: { mia: { kind: 'critter', at: [0, 0] } }, script: [{ shot: 'wide', mia: 'wave', for: 1 }] }, why = (more) => { try { film({ ...spec, ...more }); return 'accepted'; } catch (e) { return e.message; } };
+      const inst = await mount(film(spec), { canvas: document.createElement('canvas'), sound: async () => null }), reader = createReader(inst.renderer, inst.width, inst.height, { alpha: inst.alpha });
+      await inst.prepareFrame(20); inst.renderFrame(20); const px = (await reader.finish(reader.start())).slice(); let solid = 0, soft = 0; for (let i = 3; i < px.length; i += 4) { if (px[i] === 255) solid++; else if (px[i] > 40 && px[i] < 140) soft++; }
+      inst.dispose(); return [inst.alpha, px[3], solid > 300, soft > 20, why({ set: 'meadow' }), why({ set: 'studio' }), why({ background: 'green' })];
+    });
+    check('saydam: senaryoda "background": "transparent" seti çıkarır; oyuncu mat, gölgesi yarı saydam, boş yer saydam; başka setle açık hata', [...play.slice(0, 4), /leaves the set out, and this film has "set": "meadow"/.test(play[4]), play[5], /the only value is "transparent"/.test(play[6])], [true, 0, true, true, true, 'accepted', true]);
     check('saydam: reklamda "background": "transparent" fonu çıkarır, ürün ve yazı kalır; ışık sahnesiyle ve başka değerle açık hata', [shot.code, raw[3], solid > 200 && solid < raw.length / 8, /a light stage has a floor and a backdrop/.test(said[0]), /the only value is "transparent"/.test(said[1]), said[2]], [0, 0, true, true, true, true]);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

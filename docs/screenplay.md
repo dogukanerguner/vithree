@@ -535,6 +535,21 @@ set: { preset: 'night', seed: 4, props: [{ type: 'tree', at: [3, -2], scale: 1.4
 - `light` (`morning`, `noon`, `sunset`) is for `water-lilies`.
 - The schema lists a few more for fine tuning (sky colours, fog, lights, number of clouds and fireflies).
 
+### No set: a transparent background
+
+`"background": "transparent"` leaves the set out. The cast is lit as in the studio and keeps its shadows on the ground;
+everything else is see-through, so a mascot or a presenter can be laid over your own footage.
+
+```json
+{ "background": "transparent",
+  "cast": { "mia": { "kind": "critter", "at": [0, 0] } },
+  "script": [{ "shot": "medium:mia", "mia": ["say", "Welcome back!"] }, { "mia": "wave" }] }
+```
+
+`render` writes `out/<id>.webm` (VP9 with alpha); `--as mov` writes ProRes 4444 for an editing program, `still` a PNG with
+alpha. mp4 cannot hold transparency. The fade at the start and the end fades the cast in and out instead of going to black;
+titles keep their band and subtitles their box. Write no `set`, or `studio`: any other set is an error.
+
 ### Realistic worlds
 
 `forest` and `lake` are full 3D places. The same cast, script, shots, titles, weather and sound work in them:

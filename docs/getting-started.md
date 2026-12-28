@@ -280,7 +280,8 @@ npm run still  lower-third -- --frame 40     # a PNG with alpha
   white one it reads as a soft tint. Keep bloom low for graphics that go over bright footage.
 - The studio shows a checkerboard behind a transparent film, and `info` says the film is transparent.
 - An ad takes it too: `"background": "transparent"` leaves the background out and keeps the product, the text and the logo
-  ([docs/promo.md](promo.md#a-transparent-background)). Screenplays always have a set.
+  ([docs/promo.md](promo.md#a-transparent-background)). A screenplay with `"background": "transparent"` has no set: the cast
+  keeps its light and its shadows ([docs/screenplay.md](screenplay.md#no-set-a-transparent-background)).
 
 Motion blur: `--motion-blur` draws 8 moments for every frame and averages the ones inside the shutter angle (`--shutter 180`: half the
 frame time, as a film camera does), so a run, a whip pan or a fast camera move smears instead of stepping. `--motion-blur 16` is smoother,

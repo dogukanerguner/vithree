@@ -548,6 +548,8 @@ vithree render <composition> --splice out/x.mp4 --frames 600-660   # replace a r
 npm test                     # seek-accuracy and determinism checks in headless Chrome
 ```
 
+A film with `"background": "transparent"` (a screenplay without a set, or an ad) and a composition with `alpha: true` render see-through, to lay over your own footage: `render` writes webm (VP9 with alpha), `--as mov` ProRes 4444, and `still` a PNG with alpha ([guide](docs/getting-started.md#a-transparent-background)).
+
 Inside this repository the same commands are `npm run dev`, `npm run new <name> -- --json`, `npm run render <composition> -- --scale 0.5` and so on.
 
 ## Use it in your own folder

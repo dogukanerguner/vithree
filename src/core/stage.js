@@ -242,6 +242,10 @@ function alphaOutput() {
   const pass = new OutputPass(), src = pass.material.fragmentShader, head = 'gl_FragColor = texture2D( tDiffuse, vUv );', at = src.lastIndexOf('}');
   if (!src.includes(head)) throw new Error('vithree: the output shader of this three.js version is not the one the alpha output was written for');
   pass.material.fragmentShader = `${src.slice(0, at).replace(head, `${head} float vithreeAlpha = clamp( gl_FragColor.a, 0.0, 1.0 ); gl_FragColor.rgb = vithreeAlpha > 0.0 ? gl_FragColor.rgb / vithreeAlpha : vec3( 0.0 );`)}
+			// Zayıf bir ışık halesi 8 bitlik alfada birkaç basamağa sığar ve halka halka görünür: yarı saydam piksellere yarım basamaklık gürültü eklenir.
+			// Tam saydam ve tam mat pikseller olduğu gibi kalır.
+			float vithreeNoise = fract( sin( dot( gl_FragCoord.xy, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ) - 0.5;
+			if ( vithreeAlpha > 0.0 && vithreeAlpha < 1.0 ) vithreeAlpha = clamp( vithreeAlpha + vithreeNoise / 255.0, 0.0, 1.0 );
 			gl_FragColor = vec4( clamp( gl_FragColor.rgb, 0.0, 1.0 ) * vithreeAlpha, vithreeAlpha );
 		}`;
   return pass;

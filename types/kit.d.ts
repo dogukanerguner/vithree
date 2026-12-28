@@ -1258,6 +1258,8 @@ export interface Screenplay<C extends string = string> {
   sfx?: readonly SfxCue[];
   /** Default true. An object restyles them. */
   subtitles?: boolean | SubtitleLook;
+  /** Leaves the set out: the cast keeps its light and its shadows, the rest is see-through (webm, or ProRes 4444 with `--as mov`). */
+  background?: 'transparent';
   /** Brightness: `'auto'`, a fixed gain, or a tuned auto exposure. Titles and subtitles keep their colours. */
   exposure?: Exposure;
   cast: { [K in C]: CastMember<Fixed<C>> };

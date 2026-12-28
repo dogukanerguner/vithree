@@ -113,12 +113,14 @@ export function createSet(spec = 'meadow', { aspect = 16 / 9, seed = 11 } = {}) 
   if (base.lights && !base.lights[light]) throw new Error(`Set "${o.preset}": unknown light "${light}" (known: ${Object.keys(base.lights).join(', ')})`);
   const P = { ...base, ...base.lights?.[light], ...o };
   if (o.preset === 'world' || o.preset === 'beach') P.trees = []; // burada "trees" tür adlarıdır (decor.js), yaprak rengi değil
+  // Saydam fon (film: "background": "transparent"): gök, sis, duvar, döşeme ve süs yoktur; zemin yalnız gölgeyi tutar (ShadowMaterial), oyuncular başka bir görüntünün üstüne oturur.
+  if (P.transparent) Object.assign(P, { sky: null, fog: null, backdrop: null, floor: null, wall: null, furnish: null, props: 0, hills: null, clouds: 0, moon: false, fireflies: 0, build: null });
   // Sözcük tohumlar özetlenir (yoksa her sözcük 0'a düşer ve dekor hep aynı döner).
   const seedN = (v) => { if (typeof v !== 'string') return v; let h = 2166136261; for (const ch of v) h = Math.imul(h ^ ch.codePointAt(0), 16777619); return h >>> 0; };
   const rand = mulberry32(seedN(P.seed ?? seed));
   const scene = new THREE.Scene();
   const sky = P.sky ? paintedSky(P.sky) : skyDome({ top: P.skyTop, bottom: P.skyBottom, glow: P.glow, glowPow: 5, stars: P.stars });
-  scene.add(sky);
+  if (!P.transparent) scene.add(sky);
   if (P.fog) scene.fog = new THREE.Fog(P.fog[0], P.fog[1], P.fog[2]);
   if (P.backdrop) {
     const c = new THREE.Color(P.backdrop);
@@ -159,7 +161,7 @@ export function createSet(spec = 'meadow', { aspect = 16 / 9, seed = 11 } = {}) 
   const far = new THREE.Mesh(geo, toon(P.ground[0]));
   far.position.y = -0.02;
   far.userData.noOutline = true;
-  scene.add(ground, far);
+  if (P.transparent) { ground.material = new THREE.ShadowMaterial({ opacity: 0.3 }); scene.add(ground); } else scene.add(ground, far);
 
   // Desenli zemin ve arka duvar: "floor" ve "wall" herhangi bir desen belirtimidir (bkz. patterns.js).
   if (P.floor) {

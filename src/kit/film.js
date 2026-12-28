@@ -2381,6 +2381,8 @@ export function film(spec) {
   spec = realAnimals(spec);
   const [width, height] = spec.size ?? [1920, 1080], fps = spec.fps ?? 30;
   const defs = spec.scenes ?? [{ set: spec.set, script: spec.script }];
+  if (spec.background != null && spec.background !== 'transparent') throw new Error(`Screenplay: "background" is ${JSON.stringify(spec.background)}; the only value is "transparent" (the film is rendered with a see-through background, as webm or mov). A place is a "set"`);
+  const clear = spec.background === 'transparent';
   // Görsel dil: açıkça verilir ya da ilk setin adından anlaşılır ("set": "great-wave" tek başına yeter).
   const firstSet = defs[0].set ?? spec.set, firstName = typeof firstSet === 'string' ? firstSet : firstSet?.preset;
   const lookName = spec.look ?? (LOOKS[firstName] ? firstName : null);
@@ -2424,7 +2426,12 @@ export function film(spec) {
       cast[n] = o === false ? { ...dressed(n, Ds), hidden: true, heldBy: null } : { ...dressed(n, Ds), ...o };
     }
     const C = compileScript({ cast, set: sc.set ?? spec.set, voiceBank: V.bank, lineIds: V.ids, gaze: spec.gaze, narrator: spec.narrator, script: sc.script, sceneLabel: defs.length > 1 ? ` (scene ${i + 1})` : '', start: clock, lead: sc.lead ?? (i ? 0.25 : spec.lead), tail: i === defs.length - 1 ? spec.tail ?? 1.2 : sc.tail ?? 0.3 });
-    C.set = dressSet(sc.set ?? spec.set ?? look?.set ?? (Ds ? 'studio' : 'meadow'), Ds, !!(sc.set ?? spec.set ?? look?.set));
+    C.set = dressSet(sc.set ?? spec.set ?? look?.set ?? (Ds || clear ? 'studio' : 'meadow'), Ds, !!(sc.set ?? spec.set ?? look?.set));
+    if (clear) { /* saydam fon: yalnız stüdyo ışığı ve gölgeyi tutan zemin (sets.js) */
+      const name = typeof C.set === 'string' ? C.set : C.set?.preset ?? 'studio';
+      if (name !== 'studio') throw new Error(`Screenplay${defs.length > 1 ? ` (scene ${i + 1})` : ''}: "background": "transparent" leaves the set out, and this ${defs.length > 1 ? 'scene' : 'film'} has "set": "${name}". Remove the set (the cast is lit as in the studio and keeps its shadows), or remove "background"`);
+      C.set = { ...(typeof C.set === 'string' ? {} : C.set), preset: 'studio', transparent: true };
+    }
     Object.defineProperty(C, 'src', { value: sc, enumerable: false }); // sahnenin kendi tarifi (kalıcı belleğin anahtarı için)
     // Dünya: JavaScript'ten bir işlev (sahnenin ya da filmin `world`ü) ya da adıyla hazır bir dünya ("set": "forest").
     const wfn = sc.world ?? (sc.set == null ? spec.world : null);
@@ -2462,7 +2469,7 @@ export function film(spec) {
   const marks = Object.assign({}, ...parts.map((C) => C.marks));
 
   return defineComposition({
-    id: spec.id, width, height, fps, bpm, durationInFrames, cacheKey: digestSpec([spec, V.bank]), // kalıcı bellekte sesin anahtarı (işlev içeren tarifte null)
+    id: spec.id, width, height, fps, bpm, durationInFrames, ...(clear && { alpha: true }), cacheKey: digestSpec([spec, V.bank]), // kalıcı bellekte sesin anahtarı (işlev içeren tarifte null)
     ...(spec.exposure != null && { exposure: spec.exposure }),
     peak: spec.peak ?? 0.7, // -3 dB: konuşma ağırlıklı içerik için baş payı
     screenplay: { clashes: () => parts.flatMap(findClashes), scenes: parts, marks, duration, voices: V.report, narrator: spec.narrator ?? null, steps: parts.flatMap((C, i) => C.steps.map((st) => ({ ...st, scene: i + 1 }))) },
