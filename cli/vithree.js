@@ -692,7 +692,7 @@ const near = nearest(cmd, Object.keys(HELP));
     const kind = String(opt.as ?? (opt.out && !patchFile ? extname(String(opt.out)).slice(1) : '') ?? '').toLowerCase() || (info.alpha ? 'webm' : 'mp4'); // saydam film mp4'e sığmaz: adı verilmemişse webm
     if (!FORMATS[kind]) throw new Error(`render: unknown format "${kind}" (known: ${Object.keys(FORMATS).join(', ')})`);
     if (info.alpha && !FORMATS[kind].alpha) throw new Error(`render: ${info.id} has a transparent background and ${kind} cannot hold one: use --as webm (VP9, for the web and for streaming tools) or --as mov (ProRes 4444, for editing)${patchFile ? '; --changed and --splice need mp4, so they do not work here' : ''}`);
-    if (patchFile && kind !== 'mp4') throw new Error(`render: --changed and --splice work on mp4 files only (asked for ${kind})`);
+    if (patchFile && kind !== 'mp4') throw new Error(info.alpha && !opt.as ? `render: --changed and --splice work on mp4 files only, and ${compId} has a transparent background (it is written as webm or mov): render it whole, without ${opt.changed ? '--changed' : '--splice'}` : `render: --changed and --splice work on mp4 files only (asked for ${kind})`);
     if (opt.out && !patchFile && extname(String(opt.out)).slice(1).toLowerCase() !== kind) throw new Error(`render: --out ${opt.out} does not end in .${kind} (the --as asked for)`);
     const out = resolve(project, opt.out ?? patchFile ?? `out/${outName}.${kind}`);
     outSoFar = out;

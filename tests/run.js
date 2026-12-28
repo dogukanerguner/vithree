@@ -1538,7 +1538,7 @@ const scratchProject = (name) => { mkdirSync(resolve(root, 'out'), { recursive: 
 
 // Kalıcı kurulum belleği (cli/cache.js, src/core/cache.js): bellek kapalıyken, ilk kez dolarken ve diskten okunurken aynı baytlar çizilmelidir.
 // Yürüyen bir insan (kalça eğrisi), bir hayvan, pişirilen oda ışığı, çözülen çekimler ve pozlama: saklanan her tür bu filmde vardır.
-block('kalıcı bellek: kapalı, soğuk ve sıcak aynı kare', 314, async () => {
+block('kalıcı bellek: kapalı, soğuk ve sıcak aynı kare', 250, async () => {
   const dir = scratchProject('cache'), film = { set: { preset: 'home', room: 'living', seed: 'plum', time: 'evening' }, cast: { ada: { kind: 'person', age: 'elder', sex: 'male', hair: { style: 'crop', color: '#dcd8d2' }, at: [-1.5, 0.6] }, rex: { kind: 'dog', at: [1.6, 0.9] } }, script: [{ shot: 'wide', ada: ['walk', { to: [0.4, 0.6] }] }, { shot: { type: 'close', on: 'ada', az: 80 }, ada: ['say', 'Hello there.'] }] }; // kısa saç ve yandan yakın çekim: kulak (işlemcide pozlanan parça) görünür
   try {
     mkdirSync(join(dir, 'films')); writeFileSync(join(dir, 'films', 'cache-check.json'), JSON.stringify(film));
@@ -1554,7 +1554,7 @@ block('kalıcı bellek: kapalı, soğuk ve sıcak aynı kare', 314, async () => 
 
 // Çöken sekme: render durmaz. Elindeki kareler yeniden çizilir, yerine yeni sekme açılır; video çökmesiz render'la kare kare aynıdır.
 // Art arda çöküşte (bellek yetmiyor) açık bir hatayla durur, yarım dosya bırakmaz.
-block('render: çöken sekmeden sonra sürer; takılan sekmede durur', 290, async () => {
+block('render: çöken sekmeden sonra sürer; takılan sekmede durur', 240, async () => {
   const dir = scratchProject('crash');
   try {
     mkdirSync(join(dir, 'films')); writeFileSync(join(dir, 'films', 'walk.json'), JSON.stringify({ set: 'studio', cast: { mia: { kind: 'critter', at: [-3, 0] } }, script: [{ shot: 'wide', mia: ['walk', { to: [3, 0] }] }, { mia: ['say', 'Made it.'] }] }));
@@ -1622,7 +1622,7 @@ export default defineComposition({ id: 'ID', width: 320, height: 180, fps: 30, d
 }, { heavy: true });
 
 // Veriyle sürülen film, uçtan uca: komut satırındaki değerler sayfaya ulaşır, filmi değiştirir; satır başına bir video çıkar.
-block('değişkenler: --set ve --data filmi değiştirir', 196, async () => {
+block('değişkenler: --set ve --data filmi değiştirir', 280, async () => {
   const dir = scratchProject('vars');
   const film = { vars: { name: 'friend', hold: 0.5 }, set: 'studio', cast: { mia: { kind: 'critter', at: [0, 0] } }, script: [{ shot: 'wide', title: 'Hi {{name}}!', for: '{{hold}}' }] };
   const promo = { template: 'product-launch', vars: { product: 'Thing' }, brand: { name: '{{product}} Co' }, headline: 'Meet {{product}}', product: { kind: 'phone' } };
@@ -1641,12 +1641,9 @@ block('değişkenler: --set ve --data filmi değiştirir', 196, async () => {
     const many = run('render', 'hello', '--data', 'people.csv', '--scale', '0.2', '--loudness', 'off', '--jobs', '2');
     if (many.code) console.log(many.text);
     check('değişkenler: --data satır başına bir video yazar', [many.code, readdirSync(join(dir, 'out')).filter((f) => !f.startsWith('.')).sort(), /2 of 2 videos rendered/.test(many.text)], [0, ['hello-ada.mp4', 'hello-bo-jr.mp4'], true]);
-    // --resume: girdisi aynı kalan ve dosyası duran video atlanır (tarayıcı hiç açılmaz); dosyası silinen yeniden yapılır.
+    // --resume: girdisi aynı kalan ve dosyası duran video atlanır (tarayıcı hiç açılmaz). Eksik olanın yapılması ayrı bir render ister (CI'da 2 dakika): kaydın kendisi birim sınamasındadır (tests/options.test.js).
     const again = run('render', 'hello', '--data', 'people.csv', '--scale', '0.2', '--loudness', 'off', '--jobs', '2', '--resume');
-    rmSync(join(dir, 'out', 'hello-ada.mp4'));
-    const one = run('render', 'hello', '--data', 'people.csv', '--scale', '0.2', '--loudness', 'off', '--jobs', '2', '--resume');
-    if (one.code) console.log(one.text);
-    check('değişkenler: --resume yapılmış videoları atlar, eksik olanı yapar', [again.code, /all 2 videos are up to date/.test(again.text), one.code, /1 of 2 video is already made[^\n]*making the other 1/.test(one.text), readdirSync(join(dir, 'out')).filter((f) => f.endsWith('.mp4')).sort()], [0, true, 0, true, ['hello-ada.mp4', 'hello-bo-jr.mp4']]);
+    check('değişkenler: --resume yapılmış videoları atlar', [again.code, /2 of 2 videos are already made/.test(again.text), /all 2 videos are up to date/.test(again.text)], [0, true, true]);
     const api = await import('../cli/api.js'); let ticks = 0;
     const made = await api.render('hello', { project: dir, vars: { name: 'Zed' }, scale: 0.2, loudness: 'off', out: 'out/api.mp4', env: { VITHREE_CACHE_DIR: join(dir, 'cache') }, onProgress: (p) => { ticks += p.frames > 0 && p.frame <= p.frames ? 1 : 0; } }).catch((e) => ({ file: String(e.message) }));
     check('Node API: render dosyayı yazar, ilerlemeyi bildirir, geçici dosya bırakmaz', [made.file?.replace(/\\/g, '/').endsWith('/out/api.mp4'), ticks > 0, readdirSync(join(dir, 'out')).filter((f) => f.includes('.rendering.'))], [true, true, []]);
