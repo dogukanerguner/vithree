@@ -380,6 +380,8 @@ npx vithree still  welcome --set name=Ada --frame 40              # look at one 
   skips every video that was made from the same film file, the same values and the same options and is still on the disk, and makes
   the rest. Change a row and only that video is made again; change the film, a picture or a sound in `films/`, or a composition
   written as code, and all of them are. The record is `out/.vithree-batch.json`.
+- Ctrl+C stops a render cleanly: the browser and the encoder are closed, no half-written file is left (an earlier video with the same
+  name stays as it was), and the last line says what was made: `■ stopped: 3 of 8 videos made; the same command with --resume makes the other 5`.
 - Works in screenplays and ads alike, with every other option: `--format all`, `--captions`, `--encoder hardware`.
 - Voices are synthesized for every version. A recording (`vithree voice`) was spoken for one text: `info` warns when it no longer matches its line.
 

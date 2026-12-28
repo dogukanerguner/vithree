@@ -8,7 +8,7 @@
 //   vithree still  <kompozisyon> --frame 120 [--out out/x.png] [--scale 1]
 
 import { spawn, spawnSync, execFile } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync, rmSync, renameSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync, renameSync } from 'node:fs';
 import { formatId, allFormats } from './format.js';
 import { basename, dirname, extname, isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -39,6 +39,18 @@ const fromRoot = relative(root, cwd);
 const project = process.env.VITHREE_PROJECT ? resolve(process.env.VITHREE_PROJECT) : fromRoot === '' || (!fromRoot.startsWith('..') && !isAbsolute(fromRoot)) ? root : cwd;
 process.env.VITHREE_PROJECT = project;
 const RUN = project === root ? 'npm run' : 'npx vithree'; // önerilen komutların öneki
+
+// Durdurma (Ctrl+C, kill): süreç sessizce ölmez, ne olduğunu ve nasıl sürdürüleceğini söyler. Yarım dosya ve Chrome 'exit' dinleyicilerinde
+// temizlenir (puppeteer'ınki ve render'ın `drop`u); burada yalnız kodlayıcı ve alt süreçler durdurulur, sonra tek satır yazılır.
+const STOP = { say: null, kill: new Set(), done: false };
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => {
+  if (STOP.done) return;
+  STOP.done = true;
+  for (const k of STOP.kill) { try { k(); } catch { /* zaten durmuş */ } }
+  const line = STOP.say?.();
+  if (line) console.error(`\n■ ${line}`);
+  process.exit(sig === 'SIGINT' ? 130 : 143);
+});
 
 function parseArgs(argv) {
   const pos = [], opt = {};
@@ -329,6 +341,10 @@ async function main() {
       else console.log('▸ --resume: nothing to skip (no video was made before with the same film, values and options)');
       if (!jobs.length) { console.log(`\n✔ all ${kept.length} videos are up to date`); process.exit(0); }
     }
+    // Durdurulunca: süren videoların süreçleri de durur, kaç videonun bittiği ve nasıl sürdürüleceği söylenir.
+    const running = new Set(); let ok = 0;
+    STOP.kill.add(() => { for (const c of running) c.kill('SIGTERM'); for (const j of jobs) if (j.slip) rmSync(j.slip, { force: true }); });
+    if (jobs.length > 1 && !quiet) STOP.say = () => `stopped: ${ok + kept.length} of ${jobs.length + kept.length} ${cmd === 'render' ? 'videos made' : 'done'}${cmd === 'render' ? `; the same command with --resume makes the other ${jobs.length - ok}` : ''}`;
     // Sunucu ve Chrome bir kez açılır; videoların süreçleri onlara bağlanır (bkz. sharedServer). Açılamazsa her süreç kendininkini açar.
     let hall = null;
     if (jobs.length > 1) try { const server = await startServer(opt), chrome = await launchChrome(); hall = { server, chrome, env: { VITHREE_SESSION: JSON.stringify({ port: server.httpServer.address().port, ws: chrome.wsEndpoint() }) } }; } catch { hall = null; }
@@ -336,8 +352,10 @@ async function main() {
     const one = (i, live) => new Promise((done) => {
       const job = jobs[i], child = spawn(process.execPath, [fileURLToPath(import.meta.url), cmd, job.id, ...argsOf(job)], { env: { ...envOf(job), ...hall?.env, ...(job.slip && { VITHREE_DONE: job.slip }) }, stdio: live ? 'inherit' : ['ignore', 'pipe', 'pipe'] });
       let text = ''; child.stdout?.on('data', (d) => { text += d; }); child.stderr?.on('data', (d) => { text += d; });
-      child.on('error', () => { bad++; failed.push(job.label); done(); });
+      running.add(child);
+      child.on('error', () => { running.delete(child); bad++; failed.push(job.label); done(); });
       child.on('close', (code) => {
+        running.delete(child); if (STOP.done) return; if (!code) ok++;
         if (code) { bad++; failed.push(job.label); }
         else if (job.slip) { try { batch.record(job.label, job.digest, readFileSync(job.slip, 'utf8')); } catch { /* yol bildirilmedi (ör. --frames ile parça): kayda girmez */ } }
         if (job.slip) rmSync(job.slip, { force: true });
@@ -612,6 +630,8 @@ const near = nearest(cmd, Object.keys(HELP));
     }
     const t0 = Date.now();
     let concurrency = Math.max(1, parseInt(opt.concurrency ?? 4, 10)), keep = null; // keep: sesi üretmiş olan küçük sekme
+    let outSoFar = null; /* durdurma iletisi için: çıktının yolu belli olunca dolar */
+    if (!process.env.VITHREE_DONE) STOP.say = () => `stopped: the film was not finished, ${outSoFar && existsSync(outSoFar) ? `${outSoFar} is still the earlier render` : 'no file was written'}`; /* toplu üretimde bunu ana süreç söyler */
     // Yalnız değişen kısım: --splice (aralık elle verilir) ya da --changed (aralık parmak izinden bulunur). Bkz. splice.js.
     const outName = `${compId}${process.env.VITHREE_VARIANT ? `-${process.env.VITHREE_VARIANT}` : ''}`; /* --data satırının videosu: film-ad */
     const patchFile = opt.splice ? resolve(project, opt.splice === true ? `out/${outName}.mp4` : opt.splice) : opt.changed ? resolve(project, opt.out ?? `out/${outName}.mp4`) : null;
@@ -675,6 +695,7 @@ const near = nearest(cmd, Object.keys(HELP));
     if (patchFile && kind !== 'mp4') throw new Error(`render: --changed and --splice work on mp4 files only (asked for ${kind})`);
     if (opt.out && !patchFile && extname(String(opt.out)).slice(1).toLowerCase() !== kind) throw new Error(`render: --out ${opt.out} does not end in .${kind} (the --as asked for)`);
     const out = resolve(project, opt.out ?? patchFile ?? `out/${outName}.${kind}`);
+    outSoFar = out;
     const captionsWanted = 'captions' in opt ? captionKinds(opt.captions) : null;
     // Hareket bulanıklığı: her kare için `sub` ara kare çizilir, obtüratörün açık kaldığı kadarı ffmpeg'de ortalanır (tmix). Süre sub katına çıkar.
     const sub = opt['motion-blur'] ? Math.round(opt['motion-blur'] === true ? 8 : Number(opt['motion-blur'])) : 1, shutter = Number(opt.shutter ?? 180);
@@ -730,6 +751,7 @@ const near = nearest(cmd, Object.keys(HELP));
       );
       // Windows'ta ffmpeg bir aracı süreçle (chocolatey shim) başlamış olabilir: yalnız o ölürse asıl ffmpeg dosyayı ve boruları açık tutar.
       const stopFf = () => { try { if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(ff.pid), '/T', '/F'], { stdio: 'ignore' }); else ff.kill('SIGKILL'); } catch { /* zaten kapanmış */ } };
+      STOP.kill.add(stopFf); ff.on('close', () => STOP.kill.delete(stopFf));
       const ffDone = new Promise((res, rej) => {
         ff.on('error', (e) => rej(new Error(`ffmpeg could not be started (${e.message})`)));
         ff.on('close', (c) => (c === 0 ? res() : rej(new Error(`ffmpeg exited with code ${c}`))));
@@ -836,6 +858,7 @@ const near = nearest(cmd, Object.keys(HELP));
       console.log(files.length ? files.map((f) => `\n✔ ${f}`).join('') : `\n  no captions file: ${info.captions ? 'no line is spoken' : 'only screenplays have spoken lines'}${cut ? ' in these frames' : ''}`);
     }
     // Toplu üretimin kaydı için (cli/batch.js): bütün film yazıldıysa yolu ana sürece bildirilir. --frames ile çizilen parça film değildir.
+    STOP.say = null;
     if (process.env.VITHREE_DONE && (patch || opt.frames == null)) try { writeFileSync(process.env.VITHREE_DONE, out); } catch { /* bildirilemedi: --resume bu videoyu yeniden çizer */ }
     if (!stats?.length) { console.log(`✔ ${out}  (${((Date.now() - t0) / 1000).toFixed(1)} s)`); return; } // yalnız ses değişti
     const sum = stats.reduce((a, s) => ({ draw: a.draw + s.draw, read: a.read + s.read, wait: a.wait + s.wait, frames: a.frames + s.frames }));

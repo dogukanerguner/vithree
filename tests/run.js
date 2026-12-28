@@ -7,9 +7,9 @@
 //   npm test -- --list                bölümler, maliyetleri ve hangi parçada oldukları
 // Bölüm eklemek: block('ad', maliyet, async () => { … check(…) … }). Maliyet, yazılımsal GL'de (CI) kabaca kaç saniye sürdüğüdür; parçalar buna
 // göre dengelenir. { heavy: true }: sahne kuran, saniyeler süren bölüm; hızlı katmanda atlanır, Linux'ta her zaman çalışır.
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -1579,6 +1579,18 @@ export default defineComposition({ id: 'stuck', width: 320, height: 180, fps: 30
     const t0 = Date.now(), r = spawnSync(process.execPath, [resolve(root, 'cli/vithree.js'), 'render', 'stuck', '--stall', '8'], { encoding: 'utf8', timeout: 120000, env: { ...process.env, VITHREE_PROJECT: dir, VITHREE_CACHE_DIR: join(dir, 'cache') } }), text = r.stdout + r.stderr;
     if (!/no frame arrived/.test(text)) console.log(text.slice(-1500));
     check('takılma: sonsuz döngüye giren kare render\'ı sonsuza kadar bekletmez', [r.status, /no frame arrived in 8 s \(waiting for frame \d+/.test(text), /stopped while drawing/.test(text), Date.now() - t0 < 100000, readdirSync(join(dir, 'out')).filter((f) => f.startsWith('stuck')).length], [1, true, false, true, 0]);
+    // Durdurma (Ctrl+C): kodlama sürerken gelen SIGINT'te süreç ne olduğunu söyler, yarım dosya ve kodlayıcı kalmaz. Takılan kare beklenirken
+    // gönderilir (zamanlamaya bağlı değil). Windows'ta alt sürece SIGINT gönderilemez (kill süreci doğrudan sonlandırır): orada atlanır.
+    if (process.platform !== 'win32') {
+      const halt = await new Promise((done) => {
+        const child = spawn(process.execPath, [resolve(root, 'cli/vithree.js'), 'render', 'stuck', '--stall', '90'], { env: { ...process.env, VITHREE_PROJECT: dir, VITHREE_CACHE_DIR: join(dir, 'cache') } });
+        let text = '', sent = false; child.stdout.on('data', (d) => { text += d; }); child.stderr.on('data', (d) => { text += d; });
+        const poll = setInterval(() => { if (!sent && existsSync(join(dir, 'out', 'stuck.rendering.mp4'))) { sent = true; setTimeout(() => child.kill('SIGINT'), 1500); } }, 200), cap = setTimeout(() => child.kill('SIGKILL'), 80000);
+        child.on('close', (code) => { clearInterval(poll); clearTimeout(cap); done({ code, text, sent }); });
+      });
+      if (halt.code !== 130) console.log(halt.text.slice(-1500));
+      check('durdurma: SIGINT ne olduğunu söyler, yarım dosya bırakmaz', [halt.sent, halt.code, /■ stopped: the film was not finished, no file was written/.test(halt.text), /ffmpeg|Error/.test(halt.text), readdirSync(join(dir, 'out')).filter((f) => f.startsWith('stuck.'))], [true, 130, true, false, []]);
+    }
     const st = spawnSync(process.execPath, [resolve(root, 'cli/vithree.js'), 'still', 'stuck', '--frame', '10,40', '--stall', '8'], { encoding: 'utf8', timeout: 120000, env: { ...process.env, VITHREE_PROJECT: dir, VITHREE_CACHE_DIR: join(dir, 'cache') } });
     check('takılma: still de takılan karede durur, öncekini yazmış olur', [st.status, /frame 40 did not come back in 8 s/.test(st.stdout + st.stderr), readdirSync(join(dir, 'out')).includes('stuck-10.png')], [1, true, true]);
   } finally { rmSync(dir, { recursive: true, force: true }); }
