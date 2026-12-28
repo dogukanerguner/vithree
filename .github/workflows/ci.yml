@@ -12,7 +12,7 @@ jobs:
   test:
     name: linux tests ${{ matrix.part }}/3
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20 # bir parça 11 dakika sürüyor
     strategy:
       fail-fast: false
       matrix: { part: [1, 2, 3] }
@@ -121,12 +121,12 @@ jobs:
         with: { name: pixels-macos, path: out/px }
 
   test-windows:
-    name: windows tests ${{ matrix.part }}/2
+    name: windows tests ${{ matrix.part }}/3
     runs-on: windows-latest
-    timeout-minutes: 30 # yazılım GL ile bir yarı 16 dakika sürüyor, yavaş makinede 20'yi aşıyor
+    timeout-minutes: 30 # yazılım GL ile iki parçadan biri 26 dakikaya çıkmıştı (sınır 30): üç parçada her biri 15 dakikanın altında kalır
     strategy:
       fail-fast: false
-      matrix: { part: [1, 2] }
+      matrix: { part: [1, 2, 3] }
     env: { VITHREE_GL: software }
     steps:
       - uses: actions/checkout@v4
@@ -140,7 +140,7 @@ jobs:
           Get-ChildItem 'C:\Program Files\Google\Chrome\Application\chrome.exe', 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe' -ErrorAction SilentlyContinue | ForEach-Object { "$($_.FullName) $($_.VersionInfo.ProductVersion)" }
           git config core.autocrlf
       - run: npm ci
-      - run: npm test -- --shard ${{ matrix.part }}/2
+      - run: npm test -- --shard ${{ matrix.part }}/3
 
   # Windows: adımlar PowerShell'de (varsayılan kabuk) çalışır; belgelerdeki komut biçimleri burada doğrulanır.
   windows:

@@ -87,16 +87,20 @@ function slab(w, h, d, r, mat, bevel = Math.min(d * 0.32, 0.0016)) {
   g.translate(0, 0, -(d - 2 * bevel) / 2);
   return new THREE.Mesh(g, mat);
 }
+/** Bozuk ya da görsel olmayan dosya: tarayıcı yalnız bir "Event" fırlatır; dosyanın adı ve ne yapılacağı söylenir. */
+const nameOf = (src) => (src.startsWith('data:') ? 'the picture' : `"${decodeURIComponent(src.split('?')[0].split('/').pop())}"`);
+export const loadImage = (src, label = src) => new THREE.ImageLoader().loadAsync(src).catch(() => { throw new Error(`could not read the image ${nameOf(label)}: the file is damaged or is not a picture (PNG, JPEG, WebP and SVG work)`); });
+
 /**
  * Görsel yükler. Ölçüsü yazılmamış SVG'nin (yalnız viewBox) doğal boyu tarayıcıda belirsizdir: viewBox okunur ve görsel `px` genişliğinde bir tuvale basılır.
  */
-export async function loadPicture(src, { stable = true, px = 1024 } = {}) {
-  if (!/\.svg(\?|$)|^data:image\/svg/.test(src)) return new THREE.ImageLoader().loadAsync(src);
+export async function loadPicture(src, { stable = true, px = 1024, name = src } = {}) { // name: hata iletisinde görünecek dosya adı (küçük dosyalar data: adresiyle gelir)
+  if (!/\.svg(\?|$)|^data:image\/svg/.test(src)) return loadImage(src, name);
   const doc = new DOMParser().parseFromString(await (await fetch(src)).text(), 'image/svg+xml').documentElement, vb = (doc.getAttribute('viewBox') ?? '').split(/[\s,]+/).map(Number), num = (k) => { const v = doc.getAttribute(k); return v && !v.includes('%') ? parseFloat(v) : 0; };
   const w0 = num('width') || vb[2] || 300, h0 = num('height') || vb[3] || 150, w = Math.round(px), h = Math.max(1, Math.round((px * h0) / w0));
   if (!vb[2]) doc.setAttribute('viewBox', `0 0 ${w0} ${h0}`);
   doc.setAttribute('width', w); doc.setAttribute('height', h);
-  const img = await new THREE.ImageLoader().loadAsync(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(doc))}`), c = document.createElement('canvas');
+  const img = await loadImage(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(doc))}`, name), c = document.createElement('canvas');
   c.width = w; c.height = h; context2d(c, stable).drawImage(img, 0, 0, w, h);
   return c;
 }

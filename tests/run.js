@@ -100,6 +100,9 @@ check('gaze: "gaze": false kapatır; poz saf', [G.off, G.pure], [true, true]);
 });
 
 block('reklam', 1, async () => {
+// Bozuk ya da görsel olmayan dosya: tarayıcının "Event" nesnesi değil, dosyanın adını söyleyen ileti (küçük dosyalar data: adresiyle gelir, ad ayrıca verilir).
+const badPic = await page.evaluate(async () => { const { loadImage, loadPicture } = await import('/src/kit/devices.js'), why = (p) => p.then(() => 'loaded', (e) => e.message.split(':')[0]); return [await why(loadImage('data:image/png;base64,AAAA', '/films/assets/bad%20one.png?import')), await why(loadPicture('data:image/svg+xml;charset=utf-8,<svg', { name: 'logo.svg' }))]; });
+check('reklam: okunamayan görsel dosyası adıyla söylenir', badPic, ['could not read the image "bad one.png"', 'could not read the image "logo.svg"']);
 const pr = await page.evaluate(async () => (await import('/tests/promo.test.js')).run());
 check('promo: şablon blokları üretir', pr.types, ['hero', 'feature', 'feature', 'cta']);
 check('promo: bloklar vuruşa oturur ve art arda dizilir', [pr.onBeat, pr.contiguous], [true, true]);
@@ -1001,7 +1004,7 @@ block('forest-friends', 25, async () => {
 // Geçiş karesi iki sahneyi birlikte çizer. Orman gölge haritasını kendi ön geçişinde çizer ve çizicinin genel gölge ayarını kapatır; ayar öteki
 // sahnenin çizimini de kapatırsa onun gölgesi bir önce çizilen kareden kalır: kare, kendinden önce hangi karenin çizildiğine bağlı olur
 // (çok sekmeli render'da sekmeden sekmeye, `--changed`de koşudan koşuya değişen pikseller).
-block('geçiş karesi saf: önce hangi karenin çizildiğine bağlı değil', 1, async () => {
+block('geçiş karesi saf: önce hangi karenin çizildiğine bağlı değil', 25, async () => {
   const p = await browser.newPage();
   await p.goto(`http://127.0.0.1:${port}/render.html?comp=hello&scale=0.25`);
   const kinds = await p.evaluate(async () => {
@@ -1549,7 +1552,7 @@ block('kalıcı bellek: kapalı, soğuk ve sıcak aynı kare', 60, async () => {
 
 // Çöken sekme: render durmaz. Elindeki kareler yeniden çizilir, yerine yeni sekme açılır; video çökmesiz render'la kare kare aynıdır.
 // Art arda çöküşte (bellek yetmiyor) açık bir hatayla durur, yarım dosya bırakmaz.
-block('render: çöken sekmeden sonra sürer; takılan sekmede durur', 5, async () => {
+block('render: çöken sekmeden sonra sürer; takılan sekmede durur', 60 /* komut satırını çok kez başlatır: yazılım GL'de (CI) 5 dakika */, async () => {
   const dir = scratchProject('crash');
   try {
     mkdirSync(join(dir, 'films')); writeFileSync(join(dir, 'films', 'walk.json'), JSON.stringify({ set: 'studio', cast: { mia: { kind: 'critter', at: [-3, 0] } }, script: [{ shot: 'wide', mia: ['walk', { to: [3, 0] }] }, { mia: ['say', 'Made it.'] }] }));
@@ -1605,7 +1608,7 @@ export default defineComposition({ id: 'ID', width: 320, height: 180, fps: 30, d
 }, { heavy: true });
 
 // Veriyle sürülen film, uçtan uca: komut satırındaki değerler sayfaya ulaşır, filmi değiştirir; satır başına bir video çıkar.
-block('değişkenler: --set ve --data filmi değiştirir', 20, async () => {
+block('değişkenler: --set ve --data filmi değiştirir', 70 /* CI'da en uzun blok */, async () => {
   const dir = scratchProject('vars');
   const film = { vars: { name: 'friend', hold: 0.5 }, set: 'studio', cast: { mia: { kind: 'critter', at: [0, 0] } }, script: [{ shot: 'wide', title: 'Hi {{name}}!', for: '{{hold}}' }] };
   const promo = { template: 'product-launch', vars: { product: 'Thing' }, brand: { name: '{{product}} Co' }, headline: 'Meet {{product}}', product: { kind: 'phone' } };

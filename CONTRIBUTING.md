@@ -37,7 +37,7 @@ npx vithree new hello --json && npx vithree info hello
 | Job | Runs |
 | --- | --- |
 | linux tests 1/3, 2/3, 3/3 | every block of `npm test`, split into three parts of about equal cost (`--shard 1/3`) |
-| windows tests 1/2, 2/2 | every block of `npm test`, in two parts |
+| windows tests 1/3, 2/3, 3/3 | every block of `npm test`, in three parts |
 | linux, windows (macos when started by hand) | types, schemas, the studio's save endpoints, a draft render, the package installed in an empty folder, stills for the pixel comparison |
 | macos, also | `npm run test:fast` (everything except the blocks marked `heavy`), a render on Metal with frames through stdin. It runs only when the workflow is started by hand (Actions → CI → Run workflow): hosted macOS runners sometimes never arrive, and the job then ends without running a step |
 | windows, also | `cmd.exe`, PowerShell 5.1, Git Bash, Edge instead of Chrome, no processes or temp files left behind |

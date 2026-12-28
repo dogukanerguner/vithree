@@ -839,10 +839,10 @@ export function promo(spec) {
       };
       const flat = (w, h, color, order) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color, transparent: true, depthTest: false, depthWrite: false, toneMapped: false })); m.renderOrder = order; return m; };
       // Görseller (logo, önce/sonra fotoğrafları) önceden yüklenir: bloklar eşzamanlı kurulur.
-      const picture = async (src) => { const t = new THREE.Texture(await loadPicture(src)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.needsUpdate = true; return t; }, textures = new Map();
+      const picture = async (src, name = src) => { const t = new THREE.Texture(await loadPicture(src, { name })); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.needsUpdate = true; return t; }, textures = new Map();
       for (const name of blocks.flatMap((b) => (b.type === 'logo' ? [b.logo ?? spec.brand?.logo] : b.type === 'compare' ? [b.before.image, b.after.image] : [])).filter(Boolean)) {
         if (textures.has(name)) continue;
-        const tex = await picture(asset(name));
+        const tex = await picture(asset(name), name);
         textures.set(name, tex);
       }
       // Bir ekran noktasının (yarıçapı r) bloğun yazılarından uzaklığı → 0 (üstünde) … 1 (uzakta).
@@ -1425,7 +1425,7 @@ export function promo(spec) {
       const project = ST ? (p, q) => { orbit(probe, p); pv.copy(q).project(probe); return [pv.x * aspect, pv.y]; }
         : (p, q) => { pv.copy(q).sub(p.f).multiplyScalar(p.S * HALF).applyEuler(eul.set(p.rx, p.ry, 0)); const w = DIST / (DIST - pv.z); return [((pv.x / HALF) + p.x) * w, ((pv.y / HALF) + p.y) * w]; };
       const director = DV ? createDirector({ blocks, devices: gadgets, aspect, fps, project, stage: !!ST, wipe: (b, time) => -aspect + 2 * aspect * io((time - b.tw) / WIPE) }) : null;
-      const logoTex = (DV || blocks.some((b) => b.type === 'release')) && spec.brand?.logo ? await picture(asset(spec.brand.logo)) : null;
+      const logoTex = (DV || blocks.some((b) => b.type === 'release')) && spec.brand?.logo ? await picture(asset(spec.brand.logo), spec.brand.logo) : null;
       /** Sözcük sözcük beliren satır: her sözcük kendi düzlemidir; i0 satırın ilk sözcüğünün sırasıdır. */
       const words = (line, { font, size, color, align, i0 = 0, n = 1 }) => {
         const g = new THREE.Group(), total = widthOf(line, font, size), x0 = align === 'left' ? 0 : -total / 2, W = line.split(' ');
@@ -1653,7 +1653,7 @@ export function promo(spec) {
       // Logo: ilk sahneden sonra köşede küçük, son sahnede büyük.
       let logo = null;
       if (spec.brand?.logo && !DV) {
-        const tex = await picture(asset(spec.brand.logo));
+        const tex = await picture(asset(spec.brand.logo), spec.brand.logo);
         const ar = tex.image.width / tex.image.height;
         logo = new THREE.Mesh(new THREE.PlaneGeometry(ar, 1), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
         logo.renderOrder = 1001; logo.userData.lint = { kind: 'logo' }; // vithree lint

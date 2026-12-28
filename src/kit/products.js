@@ -11,7 +11,7 @@
 // (alfa kanalından türetilen zemin gölgesi) ürünle birlikte dönmesin diye ayrı verilir.
 import * as THREE from 'three';
 import { loadClip, context2d, textPlane, mulberry32 } from 'vithree';
-import { createDevice, loadPicture, DEVICE_KINDS } from './devices.js';
+import { createDevice, loadPicture, loadImage, DEVICE_KINDS } from './devices.js';
 import { glassMaterial, waterMaterial, liquidMaterial, metalMaterial, lacquerMaterial, foilLabel, createVessel, createDroplets, createBubbles } from './lightstage.js';
 import { createIce, createGarnish, createPour, printOnGlass, inFrontOfDrink } from './drink.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -296,7 +296,7 @@ export async function createProduct({ kind = 'can', color: color0, accent = '#ff
   } else if (kind === 'image') {
     // Bir görsel (afiş, ürün fotoğrafı, kapak): köşeleri yuvarlatılmış, hafif kalınlığı olan bir kart.
     sway = true;
-    const img = await new THREE.ImageLoader().loadAsync(url);
+    const img = await loadImage(url);
     const ar = img.width / img.height, h = ar > 1 ? 1 / ar : 1, w = h * ar, info = alphaInfo(img);
     if (cutout ?? info.clear > 0.06) {
       // Dekupe görsel (saydam arka planlı ürün fotoğrafı): kart yok; nesne zeminden biraz yukarıda süzülür,
