@@ -440,6 +440,8 @@ const { file, captions } = await render('welcome', {
   memory); after the fourth time it stops with an error that says so.
 - A tab that is stuck (an endless loop in a composition) ends `render`, `still` and `lint` after `--stall` seconds (180) with the
   frame they waited for; a tab that dies ends `still`, `lint` and `sheet` with an error at once.
+- Sound that does not finish (the browser's audio renderer is stuck) is tried once more and then ends the command with an error
+  instead of waiting for ever.
 
 ## Rules for `render`
 

@@ -110,6 +110,11 @@ export async function renderAudio(comp, { stem = null, raw = false, bare = false
    * Bir bağlamda grafiği kurar. pre: paralel render'ın kanal bağlamı ({}; kit burayı doldurur). Döner: { ctx, clips, render() → AudioBuffer }.
    * Bağlam defterden render() bitince (ya da drop() ile) silinir.
    */
+  // Süre sınırı: ses işleyici takılırsa (Linux'ta, yük altında, üç bağlam birlikte çalışırken iki kez görüldü; nedeni bulunamadı) komut sonsuza
+  // kadar beklemez. Sınır cömerttir (en yavaş makinede üretim gerçek zamanın bir iki katıdır): 120 sn + sürenin 8 katı. Paralel yol bir kez
+  // yeniden denenir (aynı grafik, aynı baytlar), yine bitmezse hata verilir. vithreeAudioLimit: sınama için saniye.
+  const limit = (globalThis.vithreeAudioLimit ?? 120 + duration * 8) * 1000;
+  const timed = (promise, part) => { let timer; return Promise.race([promise, new Promise((_, rej) => { timer = setTimeout(() => rej(Object.assign(new Error(`the sound did not finish in ${Math.round(limit / 1000)} s (waiting for ${part}): the browser's audio renderer is stuck. Run the command again; if it happens again, close other programs that use the processor`), { audioStuck: true })), limit); })]).finally(() => clearTimeout(timer)); };
   const mark = (part, state) => { (globalThis.__vithreeAudio ??= {})[part] = state; }; // takılan ses üretiminde hangi bağlamın beklediği sayfadan okunur (tests/run.js)
   const build = async (role, pre = null) => {
     const ctx = new OfflineAudioContext(2, length, SAMPLE_RATE);
@@ -137,7 +142,7 @@ export async function renderAudio(comp, { stem = null, raw = false, bare = false
         try {
           let failed = null;
           for (const [q, fns] of stops) ctx.suspend((q * 128) / SAMPLE_RATE).then(() => { try { for (const fn of fns) fn(); } catch (e) { failed ??= e; } ctx.resume(); });
-          mark(role ?? 'all', 'rendering'); const buffer = await ctx.startRendering(); mark(role ?? 'all', 'done');
+          mark(role ?? 'all', 'rendering'); const buffer = await timed(ctx.startRendering(), role ?? 'the mix'); mark(role ?? 'all', 'done');
           if (failed) throw failed;
           return buffer;
         } finally { drop(); }
@@ -151,7 +156,7 @@ export async function renderAudio(comp, { stem = null, raw = false, bare = false
   // Koşul: grafiği tümüyle kit kurmuş olmalı (çıkışa kitin tek düğümü bağlı). Elle kurulan ses ve dosya listesi eski yoldan, tek bağlamda render edilir.
   const viaKit = (g) => { const b = books.get(g.ctx), id = b.id(g.ctx.destination); let n = 0; for (const slot of b.slots.values()) if (slot.dest === g.ctx.destination) n += slot.at.size; return g.ctx.vithreePre.bands === 1 && n === 1 && id != null; };
   let buffer = null, clips, files = [], split = false;
-  if (!stem && !serial && typeof comp.audio === 'function') {
+  if (!stem && !serial && typeof comp.audio === 'function') for (let attempt = 0; attempt < 2 && !buffer; attempt++) {
     const parts = [];
     try {
       for (const role of ['music', 'voice', 'sfx']) { const g = await build(role, {}); parts.push(g); if (!viaKit(g)) break; }
@@ -162,11 +167,12 @@ export async function renderAudio(comp, { stem = null, raw = false, bare = false
         try {
           const master = parts[0].ctx.vithreePre.finish(ctx);
           for (const b of stems) { const src = ctx.createBufferSource(); src.buffer = b; src.connect(master); src.start(0); }
-          mark('sum', 'rendering'); buffer = await ctx.startRendering(); mark('sum', 'done');
+          mark('sum', 'rendering'); buffer = await timed(ctx.startRendering(), 'the sum'); mark('sum', 'done');
         } finally { books.delete(ctx); }
         files = [...new Set(parts.flatMap((g) => g.ctx.vithreeFiles ?? []))]; split = true;
       }
-    } finally { for (const g of parts) g.drop(); }
+      else break; // grafik kitin değil: tek bağlam
+    } catch (e) { if (!e.audioStuck || attempt) throw e; console.warn('the sound renderer did not answer; trying once more'); } finally { for (const g of parts) g.drop(); }
   }
   if (!buffer) { const g = await build(stem); buffer = await g.render(); clips = g.clips; files = g.ctx.vithreeFiles ?? []; }
   // Analiz düzeye bağlı değildir (bant başına normalize edilir); sınırlamadan önce yapılır ki görseller ondan etkilenmesin.

@@ -365,6 +365,15 @@ check('ses: paralel yolun ham sesi tek bağlamla aynı (dB; -999: bit bit aynı)
 check('ses: paralel yolun bitmiş sesi tek bağlamdan duyulur biçimde ayrılmaz (dB)', r.db < -85 ? 'ok' : r.db, 'ok');
 check('ses: paralel yolda replikler ve dosyalar aynı', r.lines, true);
 check('ses: elle kurulan ses eski yoldan, bit bit aynı', r.hand, true);
+const stuck = await page.evaluate(async () => {
+  const { loadComposition } = await import('/src/registry.js'), { renderAudio } = await import('/src/core/audio.js');
+  const comp = (await loadComposition('catch')).comp, out = [];
+  globalThis.vithreeAudioLimit = 0.001; // hiçbir üretim bu sürede bitmez: takılan ses işleyicinin yerine geçer
+  try { for (const o of [{}, { serial: true }]) out.push(await renderAudio(comp, o).then(() => 'bitti', (e) => /did not finish in 0 s \(waiting for /.test(e.message))); } finally { delete globalThis.vithreeAudioLimit; }
+  out.push((await renderAudio(comp)).split);
+  return out;
+});
+check('ses: bitmeyen üretim beklemez, açık hata verir; sonraki üretim sağlam', stuck, [true, true, true]);
 }, { heavy: true });
 
 // Kodlayıcıya giden yuv420p (core/readback.js) tuvalin piksellerinden ffmpeg'in formülüyle hesaplananla aynı mı (en çok 1 düzey)?
