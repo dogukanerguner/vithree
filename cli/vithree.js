@@ -121,6 +121,7 @@ async function startServer(opt) {
   return server;
 }
 /** Render'ın Chrome'u. */
+const PAGE_LOAD_MS = 180000; // bir sekmenin sayfayı yüklemesi için en uzun bekleme
 const launchChrome = () => puppeteer.launch({
   executablePath: findChrome(),
   headless: true,
@@ -545,7 +546,10 @@ const near = nearest(cmd, Object.keys(HELP));
     page.on('console', (m) => ['error', 'warn'].includes(m.type()) && console.error(`\n[browser ${m.type()}]`, m.text()));
     const prof = process.env.VITHREE_PROFILE ? await page.createCDPSession() : null; // kurulumun işlemci profili: VITHREE_PROFILE=dosya.cpuprofile (Chrome DevTools açar)
     if (prof) { await prof.send('Profiler.enable'); await prof.send('Profiler.setSamplingInterval', { interval: 500 }); await prof.send('Profiler.start'); }
-    await page.goto(`${urlOf(id, size, shared)}${width ? `&width=${width}` : ''}${brief ? '&audio=brief' : silent ? '&audio=off' : ''}`, { waitUntil: 'load' });
+    // Sayfanın yüklenmesi: puppeteer'ın 30 s'lik sınırı yavaş makinede (yazılım GL, çöken sekmenin yerine açılan yenisi) yetmiyor ve render'ı
+    // "Navigation timeout" diye düşürüyordu. Sınır 3 dakikadır; aşılırsa ne olduğu söylenir.
+    await page.goto(`${urlOf(id, size, shared)}${width ? `&width=${width}` : ''}${brief ? '&audio=brief' : silent ? '&audio=off' : ''}`, { waitUntil: 'load', timeout: PAGE_LOAD_MS })
+      .catch((e) => { throw /timeout/i.test(e.message) ? new Error(`${id}: the page did not load in ${PAGE_LOAD_MS / 1000} s (the machine may be out of memory or very busy)`) : e; });
     const info = await Promise.race([page.evaluate(() => window.__vithree.ready), page.vithreeCrash]).catch(async (e) => {
       if (page.vithreeGone) throw e;
       const p = await page.evaluate(() => window.__vithree?.problem ?? null).catch(() => null); // film yok ya da hatalı: yalnız kendi iletisi yazılır
@@ -625,7 +629,7 @@ const near = nearest(cmd, Object.keys(HELP));
     }
 
     { // yanlış ad, pahalı hazırlıktan (ve "warming up" yazısından) önce söylenir
-      const blank = await tabs.newPage(); await blank.goto(`http://127.0.0.1:${port}/render.html${varsQuery().replace('&', '?')}`, { waitUntil: 'load' });
+      const blank = await tabs.newPage(); await blank.goto(`http://127.0.0.1:${port}/render.html${varsQuery().replace('&', '?')}`, { waitUntil: 'load', timeout: PAGE_LOAD_MS });
       await requireComposition(blank, compId, { server, root, project }); await blank.close();
     }
     const t0 = Date.now();
