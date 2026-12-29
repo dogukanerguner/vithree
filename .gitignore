@@ -8,6 +8,3 @@ dist
 .env.*
 marketing/
 public/promo/
-films/voices/promo/narration-tight.mp3
-films/voices/promo/narration.mp3
-films/voices/promo/timing.json
