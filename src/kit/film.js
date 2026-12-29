@@ -457,7 +457,7 @@ export function compileScript(spec) {
           if (far > max) early.push(`step ${si + 1}: ${n} is sitting and cannot reach [${o.at.join(', ')}]; "${prop}" is put down ${(far - max).toFixed(1)} units nearer. Let them stand first, or choose a nearer place`);
           const [tc, len] = handTime(farOf(a, at)), act = { t0: t, t1: t + len, type: 'put', at, tc: t + tc, prop, auto: !o.at };
           a.acts.push(act); if (o.at) { a.faces.push({ t, ...faceEvent(at) }); looks.push({ who: n, t, step: si, to: at }); }
-          A[prop].attach.push({ t: t + tc, to: null, at, act, ...(sits(a) ? { fall: 0.3 } : { glide: 0.1 }) }); A[prop].pos = at; a.holds.push([t + tc, null]); sfx.push({ t: t + tc, type: 'step' }); dur = Math.max(dur, len);
+          A[prop].attach.push({ t: t + tc, to: null, at, act, ...(sits(a) ? { fall: 0.3 } : { glide: a.shape ? 0.24 : 0.1 }) }); A[prop].pos = at; a.holds.push([t + tc, null]); sfx.push({ t: t + tc, type: 'step' }); dur = Math.max(dur, len);
         } else {
           if (o.from != null && who !== o.from) fail(si, `${o.from} does not hold "${prop}", so ${n} cannot take it from them`);
           if (who === n) fail(si, `${n} already holds "${prop}"`);
@@ -718,7 +718,7 @@ export function findClashes(C) {
         for (const m of crew.slice(a + 1)) { const q = C.actors[n].shape || C.actors[m].shape ? 0.72 : 0.6; if (!hugs.has([n, m].sort().join('|')) && hit(P, B[m], q)) on(n, m); }
         for (const { E, O } of seats) if (E.who !== n || !C.actors[n].sits.some(([s, v]) => v && t > s - 0.5)) { if (O.some((o) => P.some((p) => Math.hypot(p.x - o.x, p.z - o.z) < o.r + p.r * 0.35))) on(n, O[0].name); }
         for (const o of still) if (P.some((p) => Math.hypot(p.x - o.x, p.z - o.z) < o.r * 0.7 + p.r * 0.2)) on(n, o.name);
-        for (const g of solid) { const q = standsAt(C, g, t); if (q && !C.actors[n].seats?.length && P.some((p) => Math.hypot(p.x - q.x, p.z - q.z) < (p.r + girth(C.actors[g])) * 0.48)) on(n, g); }
+        for (const g of solid) { const q = standsAt(C, g, t); if (q && !C.actors[n].seats?.length && !C.actors[n].acts.some((x) => x.prop === g && t > x.t0 - 0.3 && t < x.t1 + 0.3) /* eşyayı alan ya da koyan ona değer: kusur değil */ && P.some((p) => Math.hypot(p.x - q.x, p.z - q.z) < (p.r + girth(C.actors[g])) * 0.48)) on(n, g); }
       });
     }
     for (const [k, e] of open) if (!now.has(k)) { open.delete(k); if (t - e.t0 >= 0.29) { const mid = (e.t0 + t) / 2; out.push({ ...e, t1: t, walking: [e.who, e.by].filter((n) => C.actors[n]?.moves.some((m) => mid > m.t0 && mid < m.t1)) }); } }
@@ -1633,6 +1633,8 @@ export function poseOf(C, n, t, bpm, cam) {
   for (const e of a.attach) {
     if (t < e.t) break;
     let tx, ty, tz, by = null;
+    // Çizgi karakterin yere koyduğu eşya değme anında zaten yerindedir (döngüden sonraki iniş): bırakış oradan başlar, elden değil.
+    if (!e.to && e.glide && e.act?.type === 'put' && was && !carried && C.actors[was]?.spec.kind !== 'person') { p.x = e.at[0]; p.y = 0; p.z = e.at[1]; was = null; }
     const at = { x: p.x, y: p.y, z: p.z };
     if (e.to) {
       const h = poseOf(C, e.to, t, bpm, cam), hs = C.actors[e.to].spec, sc = hs.scale ?? 1, blob = hs.kind === 'blob';
@@ -1681,6 +1683,12 @@ export function poseOf(C, n, t, bpm, cam) {
     carried = by && { ...by, off }; was = e.to ?? null;
     if (e.flight && k < 1) p.walk = { phase: k * 9, amount: 0 };
     else if (e.to) p.walk = { phase: 0, amount: 0 };
+  }
+  // Çizgi karakter eşyayı bırakırken eğilir ama eli yere inmez: eşya, değme anına kadar tutulduğu yerden konacağı yere kendisi iner.
+  // Değme anında tam yerindedir: bırakılırken tek karede sıçramaz (insan elini oraya uzatır: reachTo; ağızda taşıyan burnunu indirir).
+  if (was && !carried && !p.carry) {
+    const put = a.attach.find((e) => e.t > t && !e.to && e.glide && e.act?.type === 'put' && t > e.act.t0);
+    if (put && C.actors[was]?.spec.kind !== 'person') { const k = smoothstep(lerp(put.act.t0, put.t, 0.2), put.t, t); p.x = lerp(p.x, put.at[0], k); p.y = lerp(p.y, 0, k); p.z = lerp(p.z, put.at[1], k); if (p.tip) p.tip.a *= 1 - k; if (p.rig) p.rig.put = { x: put.at[0], z: put.at[1], k }; }
   }
   return p;
 }
@@ -2628,6 +2636,7 @@ export function film(spec) {
               const b = c?.to && hand(n, c.to), from = c?.from && hand(n, c.from), P0 = from || spot(g.from, g.at);
               P1 = b || spot(g.to, g.end); if (W.rest && !b && !g.to) P1.y = g.end.y + W.rest(g.end.x, g.end.z); if (W.rest && !c?.from && !g.from) P0.y = g.at.y + W.rest(g.at.x, g.at.z);
               p.x = lerp(P0.x, P1.x, g.k); p.z = lerp(P0.z, P1.z, g.k); p.y = lerp(P0.y, P1.y, g.ky) + g.lift;
+              if (g.put) { const Q = spot(null, { x: g.put.x, y: 0, z: g.put.z }); if (W.rest) Q.y = W.rest(g.put.x, g.put.z); p.x = lerp(p.x, Q.x, g.put.k); p.y = lerp(p.y, Q.y, g.put.k); p.z = lerp(p.z, Q.z, g.put.k); } // çizgi karakter koyarken: eşya elden konacağı yere iner
               turnIn(p, c, b, from);
               q.copy(frames[g.from]?.q ?? W.quat(g.at.x, g.at.z)).slerp(frames[g.to]?.q ?? W.quat(g.end.x, g.end.z), g.k);
             } else { p.y = P1.y; q.copy(W.quat(p.x, p.z)); }

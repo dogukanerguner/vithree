@@ -818,6 +818,18 @@ block('canlandırma', 1, async () => {
   check('canlandırma: pozlar sonlu sayılar; kırpma planı sıralı', [an.finite, an.blinks], [true, [true, true]]);
   check('canlandırma: replikten jest ve dinleyici tepkisi', [an.cues, an.acting], [[true, true, 2], [true, true]]);
   check('canlandırma: bilinmeyen yürüyüş tarzı bilinenleri sayarak hata verir', an.badGait, 'Screenplay, step 1: unknown gait "moonwalk" for a (known: bouncy, skip, shuffle, tired, sneak, march, stomp)');
+  // Yere koyma: çizgi karakterin eli yere inmez, eşya değme anına kadar kendisi iner; bırakılırken tek karede sıçramaz (lint "pop" derdi).
+  const laid = await page.evaluate(async () => {
+    const { compileScript, poseOf, findClashes } = await import('/src/kit/film.js');
+    const C = compileScript({ voices: false, cast: { mia: { kind: 'kid', at: [-0.7, 0.5] }, dog: { kind: 'dog', at: [-2.6, 0.6] }, cup: { kind: 'toy', at: [0, 0.6] }, ball: { kind: 'ball', at: [-2.0, 0.9] } }, script: [{ mia: ['pick', 'cup'], dog: ['pick', 'ball'] }, { mia: ['put', { prop: 'cup', at: [0.4, 0.8] }], dog: ['put', 'ball'] }, { for: 0.6 }] });
+    const st = C.steps[1], put = C.actors.mia.acts.find((x) => x.type === 'put'), at = (n, t) => { const p = poseOf(C, n, t); return [p.x, p.y, p.z]; }, d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    // En büyük kare-arası yol, komşu karelerinkine oranla: sıçrama tek karede olur, akıcı iniş komşularıyla aynı hızdadır.
+    const spike = (n) => { const v = []; for (let t = st.t; t < st.t1 + 0.4; t += 1 / 30) v.push(d(at(n, t), at(n, t + 1 / 30))); let worst = 0; for (let i = 1; i < v.length - 1; i++) if (v[i] > 0.05) worst = Math.max(worst, v[i] / Math.max(v[i - 1], v[i + 1], 1e-6)); return worst; };
+    const justBefore = at('cup', put.tc - 1 / 60), after = at('cup', put.tc + 0.5);
+    return { spike: [spike('cup') < 2.4, spike('ball') < 2.4], landed: [d(justBefore, [0.4, 0, 0.8]) < 0.05, d(after, [0.4, 0, 0.8]) < 1e-6], held: at('cup', put.t0)[1] > 0.5, clash: findClashes(C).length };
+  });
+  check('canlandırma: yere konan eşya ele bağlıyken iner, değme anında yerindedir; tek karede sıçramaz', [laid.spike, laid.landed, laid.held], [[true, true], [true, true], true]);
+  check('canlandırma: eşyayı ağzıyla alan köpek onun "içinde duruyor" sayılmaz', laid.clash, 0);
 });
 
 // ─────────────── Orman: mevsimler, açıklıklar, gölgelendirme kancası ve yağış ───────────────
