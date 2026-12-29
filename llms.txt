@@ -29,7 +29,7 @@
 
 ## What a screenplay can use
 
-- Cast kinds: `robot`, `critter`, `blob`, `kid`, `bird`, `creature`, four-legged `dog`, `cat` and `animal` (`species`: fox, bunny, pig, sheep, bear, cow, mouse, deer), `model` (rigged glTF: `robot`, `fox`), `person` (a stylised-realistic human), and props `ball`, `gift`, `balloon`, `umbrella`, `sign`, `book`, `phone`, `plate`, `tray`, `letter`, `key`, `flower`, `bouquet`, `bag`, `lantern`, `toy`, `bowl`.
+- Cast kinds: `robot`, `critter`, `blob`, `kid`, `bird`, `creature`, four-legged `dog`, `cat` and `animal` (`species`: fox, bunny, pig, sheep, bear, cow, mouse, deer), `model` (rigged glTF: `robot`, `fox`), `person` (a stylised-realistic human), and props `ball`, `gift`, `balloon`, `umbrella`, `sign`, `book`, `phone`, `plate`, `tray`, `letter`, `key`, `flower`, `bouquet`, `bag`, `lantern`, `toy`, `bowl`, and `shape` (a prop built from a Sculta script in `"shape"`; needs `npm install sculta-3d`).
 - Sets: `meadow`, `night`, `studio`, `beach`, `world` (generated from a seed), and the looks `starry-night`, `great-wave`, `composition`, `gold-leaf`, `water-lilies`. Weather on any set: `rain`, `snow`, `leaves`, `petals`.
 - Storytelling: `narrate` (a narrator's line on a step), `card` (a full-screen chapter card), `scenes` with their own `set`, `design` and `music`.
 - Music: `playful`, `gentle`, `upbeat`, `sad`, `tense`, `cinematic`, `lofi`, `corporate`, `electronic`, `false`, or a file in `films/music/`.

@@ -27,7 +27,7 @@ const ROOMS = ['living', 'kitchen', 'bedroom', 'attic', 'classroom', 'cafe', 'of
 const SUBTITLE_POSITIONS = ['bottom', 'top', 'middle'];
 const LOOKS = ['starry-night', 'great-wave', 'composition', 'gold-leaf', 'water-lilies'];
 const CUTOUT_FACES = ['right', 'left', 'front'];
-const KINDS = ['robot', 'critter', 'blob', 'kid', 'bird', 'creature', 'person', 'dog', 'cat', 'animal', 'model', 'cutout', 'ball', 'gift', 'balloon', 'umbrella', 'sign', 'apple', 'carrot', 'bone', 'fish', 'cake', 'cup', 'book', 'phone', 'plate', 'tray', 'letter', 'key', 'flower', 'bouquet', 'bag', 'lantern', 'toy', 'bowl'];
+const KINDS = ['robot', 'critter', 'blob', 'kid', 'bird', 'creature', 'person', 'dog', 'cat', 'animal', 'model', 'cutout', 'ball', 'gift', 'balloon', 'umbrella', 'sign', 'apple', 'carrot', 'bone', 'fish', 'cake', 'cup', 'book', 'phone', 'plate', 'tray', 'letter', 'key', 'flower', 'bouquet', 'bag', 'lantern', 'toy', 'bowl', 'shape'];
 // İnsan (kind: person): src/kit/person.js
 const PERSON = {
   age: ['toddler', 'child', 'teen', 'adult', 'elder'], build: ['thin', 'slim', 'average', 'sturdy', 'heavy', 'large'],
@@ -399,7 +399,8 @@ const member = {
     url: str('kind: model — your own glTF/GLB in public/, e.g. "/models/hero.glb". Clips named like idle, walk and run are found by themselves.'),
     clips: { type: 'object', description: 'kind: model — which animation clip plays for idle, walk, run and each action, e.g. { "idle": "Idle", "walk": "Walking", "wave": "Wave" }.', additionalProperties: { type: 'string' } },
     moods: { type: 'object', description: 'kind: model — which morph target shows each mood, e.g. { "sad": "Sad", "wow": "Surprised" }.', additionalProperties: { type: 'string' } },
-    height: num('kind: model, cutout, person — height in scene units (a cutout is 2 by default, an adult about 2.2, a child about 1.5).'),
+    shape: str('kind: shape — a prop built from a Sculta script, such as "body = cyl(0.04, 0.12) | mat(\\"steel\\", metallic=1)", or a .sculta file in films/assets/. Sizes are metres (1 m is 1.3 scene units); `height` sets the height instead. Needs `npm install sculta-3d`.'),
+    height: num('kind: model, cutout, person, shape — height in scene units (a cutout is 2 by default, an adult about 2.2, a child about 1.5).'),
     image: str('kind: cutout — a PNG, WebP or SVG with a transparent background in films/assets/. With `grid` it is a sprite sheet.'),
     video: str('kind: cutout — a WebM (VP9) with an alpha channel in films/assets/, instead of `image`. Every film frame shows its exact video frame; the clip loops.'),
     grid: { type: 'array', items: { type: 'integer', minimum: 1 }, minItems: 2, maxItems: 2, description: 'kind: cutout — the sprite sheet in `image` as [columns, rows]. Empty cells at the end of a row are skipped.' },

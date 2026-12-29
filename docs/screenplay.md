@@ -879,7 +879,7 @@ by one: `set: { preset: 'studio', wall: 'hero:topography', floor: 'checker' }`, 
 
 ## Props
 
-Props join the cast with `kind: 'ball' | 'gift' | 'balloon' | 'umbrella' | 'sign' | 'book' | 'phone' | 'plate' | 'tray' | 'letter' | 'key' | 'flower' | 'bouquet' | 'bag' | 'lantern' | 'toy' | 'bowl'`, or a food kind (below). Each has a cartoon and a [realistic](#animals-beside-a-person) form and its own grip: a book is read open, a tray rests on both hands, a lantern hangs from the fist. a `lantern` burns and gives light (`"lit": false` puts it out), `"hot": true` makes a `cup` or a `bowl` steam, and `"fill"` says what is in a pet's `bowl`: `kibble` (the default), `water`, `milk` or `empty`. A sign carries words, three lines at most: `{ kind: 'sign', text: 'SALE\n50%', color: '#ff5d73', ink: '#ffffff' }`. An umbrella or sign is held up in one hand, and stands planted where it is dropped. They can `walk` (a ball rolls), `jump`, `spin`, `show` and `hide` like anyone else, and actors can handle them:
+Props join the cast with `kind: 'ball' | 'gift' | 'balloon' | 'umbrella' | 'sign' | 'book' | 'phone' | 'plate' | 'tray' | 'letter' | 'key' | 'flower' | 'bouquet' | 'bag' | 'lantern' | 'toy' | 'bowl'`, a food kind (below), or `'shape'`: [a prop you describe](#a-prop-from-a-few-lines-of-text). Each has a cartoon and a [realistic](#animals-beside-a-person) form and its own grip: a book is read open, a tray rests on both hands, a lantern hangs from the fist. a `lantern` burns and gives light (`"lit": false` puts it out), `"hot": true` makes a `cup` or a `bowl` steam, and `"fill"` says what is in a pet's `bowl`: `kibble` (the default), `water`, `milk` or `empty`. A sign carries words, three lines at most: `{ kind: 'sign', text: 'SALE\n50%', color: '#ff5d73', ink: '#ffffff' }`. An umbrella or sign is held up in one hand, and stands planted where it is dropped. They can `walk` (a ball rolls), `jump`, `spin`, `show` and `hide` like anyone else, and actors can handle them:
 
 | Action | Argument | |
 | --- | --- | --- |
@@ -904,6 +904,28 @@ Props join the cast with `kind: 'ball' | 'gift' | 'balloon' | 'umbrella' | 'sign
 { "mia": ["walk", { "to": [1.5, 0], "then": "pip" }] },
 { "mia": ["give", { "prop": "gift", "to": "pip" }] }
 ```
+
+### A prop from a few lines of text
+
+When the story needs an object no kind covers (a trophy, a telescope, a machine part), describe it. `"kind": "shape"` builds the
+prop from a [Sculta](https://github.com/wrong-nebula/sculta) script: solids (`box`, `cyl`, `revolve`, `text3d`), operations
+(`cut`, `add`, `bevel`) and a material per part. Sizes are metres and `z` is up.
+
+```json
+"cup": { "kind": "shape", "at": [0, 0.6],
+  "shape": "base = cyl(0.09, 0.03, z0=0) | mat(\"wood\", color=(0.35,0.2,0.1))\nstem = cyl(0.02, 0.12, z0=0.03) | mat(\"gold\", color=(0.95,0.75,0.2), metallic=1)\nbowl = revolve([(0.02,0.15),(0.10,0.30),(0.11,0.30),(0.03,0.15),(0.02,0.15)], segs=48) | mat(\"gold\", color=(0.95,0.75,0.2), metallic=1)" }
+```
+
+- It is a prop like the others: `pick`, `hold`, `carry`, `give`, `put`, `drop` and `throw` work, and it rests on tables.
+- One metre is 1.3 scene units (an adult of 1.7 m is 2.2 units), so the 30 cm cup above is 0.39 units tall. `"height": 0.9`
+  sets the height in scene units instead; `scale` multiplies.
+- In a cartoon set the materials become flat paint in the script's colours, with the outline; beside a `person` in a realistic
+  set they stay as written (metal, roughness, glass).
+- A longer script goes in `films/assets/cup.sculta`, used as `"shape": "cup.sculta"`.
+- It needs Sculta once: `npm install sculta-3d`. A script that does not build stops the command with the line and its fix:
+  `✖ films/my-film.json: Screenplay: cup: the shape did not build: line 1: … (did you mean 'bevel'?); fix: …`. `info` does not build
+  the shape; `still` and `render` do.
+- It cannot be eaten, opened or worn, and nothing is printed on it. `npx sculta-3d spec` prints the whole language.
 
 ### Food
 

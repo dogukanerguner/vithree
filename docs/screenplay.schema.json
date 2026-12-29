@@ -2172,7 +2172,8 @@
             "bag",
             "lantern",
             "toy",
-            "bowl"
+            "bowl",
+            "shape"
           ],
           "description": "Characters: robot (default), critter, blob, kid, bird, creature (invented from `seed`), person (a stylised-realistic human: see `age`, `hair`, `face`, `top`, `coat`…), dog, cat, animal (see `species`), model (a rigged glTF), cutout (a flat picture or a transparent video). Props: ball, gift, balloon, umbrella, sign, and food that `eat` takes bites of: apple, carrot, bone, fish, cake, cup."
         },
@@ -3308,9 +3309,13 @@
             "type": "string"
           }
         },
+        "shape": {
+          "type": "string",
+          "description": "kind: shape — a prop built from a Sculta script, such as \"body = cyl(0.04, 0.12) | mat(\\\"steel\\\", metallic=1)\", or a .sculta file in films/assets/. Sizes are metres (1 m is 1.3 scene units); `height` sets the height instead. Needs `npm install sculta-3d`."
+        },
         "height": {
           "type": "number",
-          "description": "kind: model, cutout, person — height in scene units (a cutout is 2 by default, an adult about 2.2, a child about 1.5)."
+          "description": "kind: model, cutout, person, shape — height in scene units (a cutout is 2 by default, an adult about 2.2, a child about 1.5)."
         },
         "image": {
           "type": "string",

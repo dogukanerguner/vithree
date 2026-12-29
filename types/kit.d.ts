@@ -228,7 +228,7 @@ export function loadTypeface(typeface: Typeface): Promise<unknown[]>;
 export type CharacterKind = 'robot' | 'critter' | 'blob' | 'kid' | 'bird' | 'creature' | 'person' | 'dog' | 'cat' | 'animal';
 export type QuadKind = 'dog' | 'cat' | 'animal';
 /** Props that join the cast. */
-export type PropKind = 'ball' | 'gift' | 'balloon' | 'umbrella' | 'sign' | 'book' | 'phone' | 'plate' | 'tray' | 'letter' | 'key' | 'flower' | 'bouquet' | 'bag' | 'lantern' | 'toy' | FoodKind;
+export type PropKind = 'ball' | 'gift' | 'balloon' | 'umbrella' | 'sign' | 'book' | 'phone' | 'plate' | 'tray' | 'letter' | 'key' | 'flower' | 'bouquet' | 'bag' | 'lantern' | 'toy' | 'shape' | FoodKind;
 /** Props that `eat` takes bites of. */
 export type FoodKind = 'apple' | 'carrot' | 'bone' | 'fish' | 'cake' | 'cup' | 'bowl';
 /** Everything a cast member can be. `model` is a rigged glTF character, `cutout` a flat picture or a transparent video. */
@@ -486,6 +486,8 @@ export interface PropOptions {
 }
 
 export const PROP_KINDS: PropKind[];
+/** Scene units per metre for a `shape` prop: an adult of 1.7 m is 2.2 units. */
+export const SHAPE_METRE: number;
 export const FOOD_KINDS: FoodKind[];
 /** A stage prop with the same interface as a character. `size` is its width and `grip` the height of its middle, both used to fit it to a carrier. */
 export function createProp(options?: PropOptions): Performer & { kind: PropKind; isProp: true; size: number; grip: number };
@@ -1148,6 +1150,8 @@ export interface CastMember<C extends string = string> extends Omit<CharacterOpt
   actor?(ctx: ActorContext): Actor | Promise<Actor>;
   /** `kind: 'model'` or `'cutout'`: height in scene units. */
   height?: number;
+  /** `kind: 'shape'`: a Sculta script that builds the prop (metres; 1 m is 1.3 scene units), or a `.sculta` file in `films/assets/`. Needs `sculta-3d` installed. */
+  shape?: string;
   /** `kind: 'cutout'`: a picture with a transparent background in `films/assets/`; with `grid` a sprite sheet. */
   image?: string;
   /** `kind: 'cutout'`: a WebM (VP9) with alpha in `films/assets/`, instead of `image`. */

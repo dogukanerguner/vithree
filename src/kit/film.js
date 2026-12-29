@@ -30,6 +30,10 @@ import { personMind, hugGap, kneelsTo, KNEEL } from './person-act.js';
 import { createSeat, SEATS } from './person-seat.js';
 import { bindSeats, bindBeds, napsAt, ROOM_SEATS } from './seating.js';
 import { createCutout, checkCutout } from './cutout.js';
+import { loadShape, isShapeFile } from './shape.js';
+// Betik dosyaları (kind: shape): films/assets/ altında, adıyla anılır.
+const SHAPE_FILES = { ...import.meta.glob('@project/films/assets/**/*.sculta', { eager: true, query: '?url', import: 'default' }), ...import.meta.glob('../../films/assets/**/*.sculta', { eager: true, query: '?url', import: 'default' }) };
+const shapeFile = (name, who) => { for (const k in SHAPE_FILES) if (k.endsWith(`/films/assets/${name}`)) return SHAPE_FILES[k]; throw new Error(`Screenplay: ${who}: films/assets/${name} not found`); };
 import { createModelActor, MODEL_PRESETS } from './modelactor.js';
 import { createSet, setStyle } from './sets.js';
 import { createWorld, prepareWorld, viewCost, WORLD_NAMES, worldDoors, doorRooms, worldFridges, fridgeRooms } from './worlds.js';
@@ -118,7 +122,7 @@ const MOOD_EASE = 0.25; // ruh hali geçişinin süresi (sn)
 const ACTIONS = new Set(['say', 'walk', 'run', 'look', 'mood', 'jump', 'hop', 'wave', 'nod', 'shake', 'bow', 'spin', 'cheer', 'surprise', 'sad', 'dance', 'emote', 'show', 'hide', 'hold', 'carry', 'give', 'take', 'pick', 'put', 'drop', 'throw', 'sit', 'stand', 'point', 'hug', 'sleep', 'pause', 'clap', 'laugh', 'think', 'shrug', 'fall', 'shiver', 'facepalm', 'eat', 'whisper', 'yawn', 'stretch', 'sound', 'bark', 'meow', 'purr', 'growl', 'moo', 'oink', 'squeak', 'baa', 'chirp', 'door', 'open', 'close']);
 const DUR = { clap: 1.3, laugh: 1.6, think: 1.8, shrug: 1.1, fall: 2.4, shiver: 1.6, facepalm: 1.5, yawn: 2.0, stretch: 2.2, point: 1.3, hug: 1.9, sleep: 2.6, catch: 0.5, jump: 0.85, hop: 0.45, wave: 1.4, nod: 0.9, shake: 1.0, spin: 0.9, cheer: 1.5, emote: 1.3, surprise: 1.0, dance: 2.4, sad: 1.6, bow: 1.2, look: 0, mood: 0, face: 0, hide: 0, show: 0, pause: 0.5, eat: 2.4 };
 // Dört ayaklılar eşyayı nerede taşır: ağızda ya da sırtta (eşya hayvana sığacak kadar küçülür; elle yazılan `scale` kazanır).
-const CARRY_MODE = { ball: 'mouth', gift: 'back', apple: 'mouth', carrot: 'mouth', bone: 'mouth', fish: 'mouth', cake: 'back', cup: 'back', book: 'mouth', phone: 'mouth', letter: 'mouth', key: 'mouth', flower: 'mouth', bouquet: 'mouth', bag: 'mouth', lantern: 'mouth', toy: 'mouth', plate: 'back', tray: 'back', bowl: 'back' };
+const CARRY_MODE = { ball: 'mouth', gift: 'back', apple: 'mouth', carrot: 'mouth', bone: 'mouth', fish: 'mouth', cake: 'back', cup: 'back', book: 'mouth', phone: 'mouth', letter: 'mouth', key: 'mouth', shape: 'mouth', flower: 'mouth', bouquet: 'mouth', bag: 'mouth', lantern: 'mouth', toy: 'mouth', plate: 'back', tray: 'back', bowl: 'back' };
 const FOOD_LIE = { apple: [0.20, 0.12], carrot: [0.10, 0.05], bone: [0.10, 0.05], fish: [0.14, 0.07], cake: [0.30, 0.13], cup: [0.10, 0.30], bowl: [0.22, 0.10] }; // yerdeki yiyecek: ağzın değdiği yerin ortadan uzaklığı ve yüksekliği
 const FOOD_BITE = { apple: 0.19, carrot: 0.1, bone: 0.1, fish: 0.13, cake: 0.36, cup: 0.4, bowl: 0.12 }; // yiyeceğin ağza gelen noktasının yüksekliği: yerken yüzü kapatmaz
 const modelPreset = (c) => MODEL_PRESETS[c.model ?? (c.url || c.actor ? '' : 'robot')]; // kendi modelin (url) ya da kendi oyuncun (actor) hazır robotun ayarlarını almaz
@@ -220,6 +224,8 @@ export function compileScript(spec) {
     if (c.actor != null && typeof c.actor !== 'function') throw new Error(`Screenplay: "actor" for ${n} must be a function (ctx) => actor; see "Your own character" in docs/screenplay.md`);
     if (c.kind != null && c.kind !== 'model' && c.kind !== 'cutout' && !PROP_KINDS.includes(c.kind) && !CHARACTER_KINDS.includes(c.kind)) throw new Error(`Screenplay: unknown kind "${c.kind}" for ${n} (known: ${[...CHARACTER_KINDS, 'model', 'cutout', ...PROP_KINDS].join(', ')})`);
     if (c.kind === 'cutout') checkCutout(c, n);
+    if (c.kind === 'shape') { if (typeof c.shape !== 'string' || !c.shape.trim()) throw new Error(`Screenplay: ${n} is a "shape" and needs "shape": a Sculta script like "body = cyl(0.03, 0.1)", or a .sculta file in films/assets/, got ${JSON.stringify(c.shape)}`); if (isShapeFile(c.shape)) shapeFile(c.shape.trim(), n); }
+    else if (c.shape != null) throw new Error(`Screenplay: ${n}: "shape" belongs to "kind": "shape", and ${n} is a ${c.kind ?? 'kid'}`);
     A[n] = { name: n, spec: c, seed: i * 1.7 + 0.3, shape: quadShape(c), leg: PROP_KINDS.includes(c.kind) || c.kind === 'model' || c.kind === 'cutout' ? null : legOf(c), gest: [], react: [], cues: [], start: c.at ?? [i * 1.5 - (names.length - 1) * 0.75, 0], moves: [], faces: [], moods: [[0, c.mood ?? 'normal']], acts: [], lines: [], vis: [[0, c.hidden ? 0 : 1]], pos: null, isProp: PROP_KINDS.includes(c.kind), attach: [], holds: [], sits: [], bites: [], eaten: 0 };
     A[n].pos = [...A[n].start];
     if (c.facing != null) A[n].faces.push({ t: 0, kind: 'angle', value: c.facing, body: 1 });
@@ -2566,7 +2572,7 @@ export function film(spec) {
         C.portraits = {}; C.radii = {}; // kadraj: grubun gerçek yatay kaplamı
         for (const n of C.names) {
           const c = C.actors[n];
-          chars[n] = c.isProp ? createProp({ ...c.spec, aspect }) : c.spec.actor ? customActor(n, await c.spec.actor({ renderer, width, height, aspect, name: n, spec: c.spec })) : c.spec.kind === 'model' ? await createModelActor(c.spec) : c.spec.kind === 'cutout' ? await createCutout(c.spec, { name: n, sun, contact: !W }) : createCharacter({ ...(cold && c.spec.kind === 'person' && c.spec.coat && c.spec.gloves === undefined && { gloves: true }), ...c.spec, aspect });
+          chars[n] = c.isProp ? createProp({ ...c.spec, aspect, ...(c.spec.kind === 'shape' && { model: await loadShape(isShapeFile(c.spec.shape) ? { file: shapeFile(c.spec.shape.trim(), n), name: `films/assets/${c.spec.shape.trim()}` } : c.spec.shape).catch((e) => { throw new Error(`Screenplay: ${n}: ${e.message}`); }) }) }) : c.spec.actor ? customActor(n, await c.spec.actor({ renderer, width, height, aspect, name: n, spec: c.spec })) : c.spec.kind === 'model' ? await createModelActor(c.spec) : c.spec.kind === 'cutout' ? await createCutout(c.spec, { name: n, sun, contact: !W }) : createCharacter({ ...(cold && c.spec.kind === 'person' && c.spec.coat && c.spec.gloves === undefined && { gloves: true }), ...c.spec, aspect });
           if (chars[n].prepare) films.push(chars[n]);
           if (set.style && c.spec.kind !== 'cutout') restyle(chars[n].root, set.style, aspect); // oyuncular setin çizim diline bürünür
           else if (W && !W.raw.outline && !c.spec.actor && !isBeast(c.spec) && !['cutout', 'model'].includes(c.spec.kind)) realistic(chars[n].root, { fur: QUAD_KINDS.includes(c.spec.kind) || c.spec.kind === 'critter' }); // dünyada çizgi film konturu ve basamaklı gölge kalkar
@@ -2651,7 +2657,7 @@ export function film(spec) {
         Object.defineProperty(C, 'probe', { configurable: true, enumerable: false, value: { chars, W, at(k, t) { aimCamera(eyeCam, takes[k], C, heights, t, aspect); eyeCam.updateMatrixWorld(); apply(t, eyeCam.userData.eye); (crew ?? set.scene).updateMatrixWorld(true); return eyeCam; } } });
         C.keep = (W?.raw.doors ?? []).filter((d) => d.live && !d.kind);
         { const B = W?.raw.size; C.box = B?.hx && W.raw.indoor ? { x0: -B.hx + 0.35, x1: B.hx - 0.35, z0: B.zb + 0.35, z1: B.zf - 0.25 } : null; } C.sunAt = W?.sunAt?.() ?? null; recut(C, heights, aspect);
-        const sceneSig = filmSig && !C.names.some((n) => ['cutout', 'model'].includes(C.actors[n].spec.kind) || C.actors[n].spec.actor) && digestSpec(C.src) ? `${filmSig}:${digestSpec(C.src)}:${index}:${aspect.toFixed(5)}:${digest(JSON.stringify([C.duration, C.shots.map((s) => [s.t, s.t1]), C.steps.map((s) => [s.t, s.t1])]))}` : null;
+        const sceneSig = filmSig && !C.names.some((n) => ['cutout', 'model', 'shape'].includes(C.actors[n].spec.kind) || C.actors[n].spec.actor) && digestSpec(C.src) ? `${filmSig}:${digestSpec(C.src)}:${index}:${aspect.toFixed(5)}:${digest(JSON.stringify([C.duration, C.shots.map((s) => [s.t, s.t1]), C.steps.map((s) => [s.t, s.t1])]))}` : null;
         C.sig = sceneSig;
         C.shots.forEach((s, k) => {
           const shot = (takes[k] = shotOf(C, s));

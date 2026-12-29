@@ -8,12 +8,14 @@ import { createPattern } from './patterns.js';
 import { buildRealProp } from './props-real.js';
 import { MORE_KINDS, buildMore, createSteam } from './props-more.js';
 
-export const PROP_KINDS = ['ball', 'gift', 'balloon', 'umbrella', 'sign', 'apple', 'carrot', 'bone', 'fish', 'cake', 'cup', 'book', 'phone', 'plate', 'tray', 'letter', 'key', 'flower', 'bouquet', 'bag', 'lantern', 'toy', 'bowl'];
+export const PROP_KINDS = ['ball', 'gift', 'balloon', 'umbrella', 'sign', 'apple', 'carrot', 'bone', 'fish', 'cake', 'cup', 'book', 'phone', 'plate', 'tray', 'letter', 'key', 'flower', 'bouquet', 'bag', 'lantern', 'toy', 'bowl', 'shape'];
 /** Yenebilen eşyalar: `eat` bunlardan ısırık alır. */
 export const FOOD_KINDS = ['apple', 'carrot', 'bone', 'fish', 'cake', 'cup', 'bowl'];
 const FOOD_COLORS = { apple: ['#e5383b', '#6ddc7a'], carrot: ['#ff8a3d', '#58b368'], bone: ['#f6f2ea', '#e3dccd'], fish: ['#5fb7e5', '#ffd23f'], cake: ['#ff9ec2', '#d8d2e6'], cup: ['#6f8cff', '#ff5d73'] };
 
-export function createProp({ kind = 'ball', color, accent, pattern, scale = 1, aspect = 16 / 9, text = '', ink, style, fill, lit, hot = false } = {}) {
+/** Betikle tarif edilen eşyada (kind: shape) bir metre bu kadar sahne birimidir: 1,7 m'lik yetişkin 2,2 birimdir. */
+export const SHAPE_METRE = 1.3;
+export function createProp({ kind = 'ball', color, accent, pattern, scale = 1, aspect = 16 / 9, text = '', ink, style, fill, lit, hot = false, model = null, height: tall = null } = {}) {
   if (style != null && style !== 'toon' && style !== 'real') throw new Error(`Unknown prop style "${style}" (known: toon, real)`);
   if (!PROP_KINDS.includes(kind)) throw new Error(`Unknown prop kind "${kind}" (known: ${PROP_KINDS.join(', ')})`);
   if (fill != null && !['kibble', 'water', 'milk', 'empty'].includes(fill)) throw new Error(`Unknown fill "${fill}" (known: kibble, water, milk, empty)`);
@@ -34,7 +36,22 @@ export function createProp({ kind = 'ball', color, accent, pattern, scale = 1, a
   // size: taşıyana sığdırmak için genişlik; grip: ağızda taşınırken tutulan noktanın (ortanın) yüksekliği.
   let height = 0.6, spinner = null, size = 0.6, grip = 0.3, bite = null, open = null, steam = null;
   const cream = '#fff3d6';
-  if (MORE_KINDS.includes(kind)) { const R = buildMore(kind, given, body, style === 'real'); height = R.height; size = R.size; grip = R.grip; bite = R.bite ?? null; open = R.open ?? null; }
+  if (kind === 'shape') {
+    // Betikten kurulmuş katı (shape.js → loadShape): film.js yükleyip `model` olarak verir. Tabanı yere, ekseni ortaya oturtulur.
+    if (!model?.scene) throw new Error('A "shape" prop needs its solid: pass model: await loadShape(script)');
+    const [sx, sy, sz] = model.size, k = tall != null ? tall / Math.max(sy, 1e-6) : SHAPE_METRE, c = new THREE.Box3().setFromObject(model.scene).getCenter(new THREE.Vector3());
+    model.scene.scale.setScalar(k); model.scene.position.set(-c.x * k, (sy / 2 - c.y) * k, -c.z * k);
+    body.add(model.scene);
+    // Çizgi film setinde betiğin malzemeleri düz boyaya döner (renk kalır, cam yarı saydam olur); gerçekçi sette olduğu gibi kalır.
+    model.scene.traverse((o) => {
+      if (!o.isMesh) return;
+      o.castShadow = true;
+      if (style === 'real') { o.userData.noOutline = true; return; }
+      const m = o.material, glass = m.transmission > 0.3;
+      o.material = toon(`#${m.color.getHexString()}`, glass ? { transparent: true, opacity: 0.45 } : {}); m.dispose();
+    });
+    height = sy * k; size = Math.max(sx, sz) * k; grip = height / 2;
+  } else if (MORE_KINDS.includes(kind)) { const R = buildMore(kind, given, body, style === 'real'); height = R.height; size = R.size; grip = R.grip; bite = R.bite ?? null; open = R.open ?? null; }
   else if (style === 'real') { // insanın yanında: gerçek malzemeler (props-real.js); film.js bunu hayvanlarla aynı kurala göre seçer
     const R = buildRealProp(kind, given, body, skin && ((rx, ry) => skin(rx, ry).map));
     height = R.height; size = R.size; grip = R.grip; spinner = R.spinner ?? null; bite = R.bite ?? null;
