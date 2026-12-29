@@ -1594,6 +1594,8 @@ export interface Product extends MediaOptions {
   ink?: string;
   /** `model`: your own glTF/GLB in `public/`. `browser`: the address in the bar (default `brand.url` or `brand.handle`). */
   url?: string;
+  /** `model`, instead of `url`: a Sculta script that builds the product (sizes in metres), or a `.sculta` file in `films/assets/`. Needs `sculta-3d` installed. */
+  shape?: string;
   /** `browser`: the name on the tab, its icon (a file in `films/assets/`) and the frame. */
   tab?: string;
   icon?: string;
@@ -1993,6 +1995,8 @@ export function createDevice(options?: { kind?: DeviceKind; screens?: readonly P
  * A 3D product, 1 unit tall. For `image` and `model`, `url` is the address of the file.
  * `stable: true` draws labels and screens with the software rasteriser: the same pixels on every page load (the default).
  */
+/** Builds a solid from a Sculta script on the vithree server and returns it as a scene (metres, +y up). Needs `sculta-3d` installed. */
+export function loadShape(source: string | { file: string; name?: string }): Promise<{ scene: THREE.Group; size: [number, number, number]; parts: string[] }>;
 export function createProduct(options?: Omit<Product, 'image'> & { stable?: boolean; stage?: boolean; detail?: number }): Promise<{
   root: THREE.Group; kind: ProductKind; sway: boolean; setScreen: ((index: number) => void) | null;
   /** Animated parts (bubbles, running drops). */

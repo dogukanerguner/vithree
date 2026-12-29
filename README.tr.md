@@ -282,6 +282,9 @@ Reklamlar da tasarım alır (palet, arka plan deseni, süzülen şekillerin stil
 `open-water`, hazır dosya kullanmadan denizde on beş saniyelik bir şafaktır: kapalı formda 44 Gerstner dalgası, gökyüzü yansıması,
 güneş ışıltısı, köpük, dalgalarla birlikte inip kalkan bir şamandıra ve bir yelkenli. `createOcean()` size aynı suyu verir ve
 yüzdürmek istediğiniz her şeyin altındaki dalga yüksekliğini söyler (`npm run render open-water`).
+Ürününüzün model dosyası yok mu? Tarif edin: `"product": { "kind": "model", "shape": "body = cyl(0.03, 0.1) | mat(…)" }` birkaç satırlık
+[Sculta](https://github.com/wrong-nebula/sculta) betiğinden katı bir model kurar (isteğe bağlı, `npm install sculta-3d`) ve onu öteki ürünler gibi aydınlatır. → [docs/promo.md](docs/promo.md#a-product-from-a-few-lines-of-text)
+
 → [docs/models.md](docs/models.md)
 
 ## Gerçekçi ormanda çizgi film

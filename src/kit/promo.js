@@ -28,6 +28,7 @@ import { ENTERS, enterOf, layoutLines, bigLines, prepareEnter, animateEnter, set
 import { LOGO_MOVES, createLogoMotion } from './logomotion.js';
 import { createLightStage, lightStageQuality, LIGHT_RIGS, LIGHTSTAGE_QUALITY, lensBlur, filmGrade, createSplash, createMist, createMotes } from './lightstage.js';
 import { createDevice, loadPicture, DEVICE_KINDS } from './devices.js';
+import { isShapeFile } from './shape.js';
 import { createDirector, timeDemo, checkScroll, DEVICE_SCENES } from './devicefilm.js';
 import { createBand, autoScore, MUSIC_STYLES } from './sound.js';
 import { createPattern, patternsReady, PATTERN_FAMILIES } from './patterns.js';
@@ -443,7 +444,8 @@ export function promo(spec) {
     const kind = p.kind ?? (p.video ? 'video' : p.image ? 'image' : 'can');
     if (!PRODUCT_KINDS.includes(kind)) throw new Error(`${at}: unknown product kind "${kind}" (known: ${PRODUCT_KINDS.join(', ')})`);
     if (kind === 'video' && p.video == null) throw new Error(`${at}: a "video" product needs "video": a file in films/assets/`);
-    if (kind === 'model' && (typeof p.url !== 'string' || !p.url.trim())) throw new Error(`${at}: a "model" product needs "url": the address of a .glb or .gltf file, like "/models/shoe.glb" (a file in public/models/), got ${JSON.stringify(p.url)}`);
+    if (kind === 'model' && p.shape != null) { if (typeof p.shape !== 'string' || !p.shape.trim()) throw new Error(`${at}: "shape" must be a Sculta script like "body = cyl(0.03, 0.1)", or a .sculta file in films/assets/, got ${JSON.stringify(p.shape)}`); if (p.url != null) throw new Error(`${at}: a "model" product takes "url" (a .glb file) or "shape" (a script), not both`); if (isShapeFile(p.shape)) fileOf(p.shape.trim(), at, 'shape'); }
+    else if (kind === 'model' && (typeof p.url !== 'string' || !p.url.trim())) throw new Error(`${at}: a "model" product needs "url": the address of a .glb or .gltf file, like "/models/shoe.glb" (a file in public/models/), or "shape": a script that builds it, got ${JSON.stringify(p.url)}`);
     for (const k of ['color', 'accent', 'ink', 'liquid', 'shade']) checkColor(p[k], at, k, true);
     if (typeof p.glow !== 'boolean') checkColor(p.glow, at, 'glow', true);
     // Gerçek malzemeli ürünlerin seçenekleri: cam rengi, kapak metali, buğu, kabarcık, buz, doluluk.
@@ -795,7 +797,7 @@ export function promo(spec) {
       // Işık sahnesinin fonu: marka renginin koyusu (aydınlık düzende rengin kendisi) → [tepe, ufuk].
       const one = ST?.backdrop?.length === 1 ? ST.backdrop[0] : null, back = !ST ? null : one ? [ST.rig !== 'bright' ? mix(one, '#000000', 0.7) : one, one] : ST.backdrop ?? (ST.rig !== 'bright' ? [mix(C.bg[0], '#000000', 0.94), mix(C.bg[1], '#000000', 0.84)] : [C.bg[0], C.bg[1]]);
       const Q = ST ? lightStageQuality(renderer, ST.quality) : null, real = { stage: !!ST, bright: ST?.rig === 'bright', seen: ST ? { softbox: 1, strips: 0.74, bright: 0.8 }[ST.rig] : 0, detail: Q?.detail ?? 1, font: face ? face.title : (px) => `900 ${px}px Inter`, font2: face ? face.text : (px) => `700 ${px}px Inter` };
-      const build = (p) => createProduct({ ...p, ...real, stable: true, fps, url: p.kind === 'video' ? asset(p.video) : p.image ? asset(p.image) : p.url, screens: (p.screens ?? []).map((s) => ({ ...s, image: s.image ? asset(s.image) : undefined, video: s.video ? asset(s.video) : undefined })), label: p.label ?? spec.brand?.name, name: p.kind === 'tumbler' ? p.label ?? (p.print != null ? spec.brand?.name : null) : undefined, logo: spec.brand?.logo ? asset(spec.brand.logo) : null, accent: p.accent ?? C.accent, glow: p.glow === true ? C.accent : p.glow });
+      const build = (p) => createProduct({ ...p, ...real, stable: true, fps, ...(p.shape != null && { shape: isShapeFile(p.shape) ? { file: asset(p.shape.trim()), name: `films/assets/${p.shape.trim()}` } : p.shape }), url: p.kind === 'video' ? asset(p.video) : p.image ? asset(p.image) : p.url, screens: (p.screens ?? []).map((s) => ({ ...s, image: s.image ? asset(s.image) : undefined, video: s.video ? asset(s.video) : undefined })), label: p.label ?? spec.brand?.name, name: p.kind === 'tumbler' ? p.label ?? (p.print != null ? spec.brand?.name : null) : undefined, logo: spec.brand?.logo ? asset(spec.brand.logo) : null, accent: p.accent ?? C.accent, glow: p.glow === true ? C.accent : p.glow });
       // Sahne ışığı mat bir etiketi kendi renginden bir basamak koyu gösterir: basılı yüzeyin yansıtması o kadar yükseltilir ki ışık alan yeri dosyadaki renk olsun.
       const PRINTED = ['can', 'bottle', 'box', 'jar', 'serum', 'wine', 'coffee'];
       const trueLabels = (product) => { if (ST && PRINTED.includes(product.kind)) product.root.traverse((m) => { for (const q of [m.material ?? []].flat()) if (q.map && !q.transmission && !q.userData.printed && q.isMeshStandardMaterial) { q.userData.printed = true; q.color.multiplyScalar(1.42); } }); };

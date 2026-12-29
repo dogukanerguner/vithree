@@ -16,6 +16,7 @@ import { glassMaterial, waterMaterial, liquidMaterial, metalMaterial, lacquerMat
 import { createIce, createGarnish, createPour, printOnGlass, inFrontOfDrink } from './drink.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadShape } from './shape.js';
 
 export const PRODUCT_KINDS = ['can', 'bottle', 'box', 'phone', 'watch', 'speaker', 'image', 'video', 'model', 'perfume', 'tumbler', 'jar', 'flacon', 'lipstick', 'serum', 'wine', 'coffee', 'earbuds', 'laptop', 'browser', 'desktop', 'tablet'];
 /** Kapak ve metal parçaların hazır renkleri ("cap": "gold"); bir renk de yazılabilir. */
@@ -152,7 +153,7 @@ export async function createProduct({ kind = 'can', color: color0, accent = '#ff
   const root = new THREE.Group();
   const mesh = (geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); root.add(m); return m; };
   const metal = new THREE.MeshPhysicalMaterial({ color: '#d9dde6', metalness: 1, roughness: 0.22 });
-  let front = 0, setScreen = null, sway = false, flat = false, ground = null, setLift = null;
+  let front = 0, setScreen = null, sway = false, flat = false, ground = null, setLift = null, shaped = null;
   const clips = []; // { clip, screen? }: screen verilmişse yalnızca o telefon ekranı görünürken aranır
 
   // Arka yüz: geçişte ürün dönerken markanın rengi ve logosu (yoksa adı) görünür, boş bir levha değil.
@@ -358,7 +359,17 @@ export async function createProduct({ kind = 'can', color: color0, accent = '#ff
     root.scale.setScalar(1 / Math.max(h, w * 0.8));
   } else if (kind === 'model') {
     // Kendi ürününüz: bir glTF/GLB dosyası. Kutusu ölçülüp 1 birim yüksekliğe getirilir.
-    const gltf = await new GLTFLoader().loadAsync(url);
+    // `shape`: dosya yerine birkaç satırlık betik (shape.js); ölçüsü metre olduğundan ışık sahnesinde gerçek boyuyla durur.
+    const gltf = real.shape != null ? await loadShape(real.shape) : await new GLTFLoader().loadAsync(url);
+    if (real.shape != null) { const [sx, sy, sz] = gltf.size, hy = Math.max(sy, 1e-6); shaped = [sy >= 0.02 && sy <= 0.45 ? sy : REAL.model[0], sx / hy, sz / hy]; }
+    // Işık sahnesinde betiğin geçirgen malzemesi sahnenin kendi camıyla değişir (kırılma, kalınlık, renk camın içinden): glTF'in düz
+    // geçirgenliği orada süt gibi durur. Rengi camın tonu olur, kalınlık parçanın eninden gelir.
+    if (real.shape != null && stage) gltf.scene.traverse((o) => {
+      if (!o.isMesh || !(o.material?.transmission > 0.3)) return;
+      const m = o.material, b = new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3()), w = Math.max(1e-4, Math.min(b.x, b.z));
+      o.material = glassMaterial({ ior: m.ior ?? 1.5, roughness: m.roughness, thickness: w * 0.5, tint: `#${m.color.getHexString()}`, tintDistance: w * 1.5, foot: true });
+      m.dispose();
+    });
     const box = new THREE.Box3().setFromObject(gltf.scene), size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
     const k = 1 / Math.max(size.y, size.x * 0.8, 1e-6);
     gltf.scene.position.set(-c.x * k, -c.y * k, -c.z * k);
@@ -369,7 +380,7 @@ export async function createProduct({ kind = 'can', color: color0, accent = '#ff
   const out = { root, kind, sway, setScreen, clips, flat, ground, setLift, front: kind === 'watch' ? 0.34 : front };
   if (!stage) return out;
   // Işık sahnesi: birim boydaki ürün gerçek boyuna getirilir ve zemine oturtulur (taban y = 0).
-  const [h, uw, ud] = REAL[kind] ?? REAL.model, wrap = new THREE.Group(), box = new THREE.Box3().setFromObject(root), y0 = Number.isFinite(box.min.y) ? box.min.y : -0.5;
+  const [h, uw, ud] = shaped ?? REAL[kind] ?? REAL.model, wrap = new THREE.Group(), box = new THREE.Box3().setFromObject(root), y0 = Number.isFinite(box.min.y) ? box.min.y : -0.5;
   root.scale.multiplyScalar(h); root.position.y = -y0 * h;
   wrap.add(root);
   const at = (x, y, z) => [x * h, (y - y0) * h, z * h], U = { watch: { face: { at: at(0, 0, 0.36), r: 0.3 * h, az: -14, el: 4 }, crown: { at: at(0.22, 0.09, 0.29), r: 0.13 * h, az: 40, el: 9, exp: 0.95, strip: 0.3 }, strap: { at: at(0, -0.4, 0.12), r: 0.22 * h, az: 20, el: 4 } },

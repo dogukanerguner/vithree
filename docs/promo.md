@@ -551,7 +551,7 @@ in the ad win, colour by colour. A kit that does not exist is an error that list
 | `phone` | `screens`: a list of drawn screens `{ title, value, note, heading, chart: [0..1], items: [[name, amount]], bg, accent, accent2 }`, screenshots `{ image }` and screen recordings `{ video, loop, start }` |
 | `image` | `image`: a file in `films/assets/` (PNG, JPG, SVG, WebP): a poster, a product photo, a cover |
 | `video` | `video`: a video file in `films/assets/`, shown as a framed card; `loop: false` holds the last frame |
-| `model` | `url` of your own glTF/GLB (put it in `public/`); it is scaled to fit |
+| `model` | `url` of your own glTF/GLB (put it in `public/`); it is scaled to fit. Or `shape`: a few lines of text that build it ([below](#a-product-from-a-few-lines-of-text)) |
 | `perfume` | a bevelled glass flacon with liquid inside, a brushed metal cap and a foil name: `label`, `sub`, `liquid` (colour), `glass` (tint), `cap` (`gold`, `silver`, `rose`, `copper`, `steel`, `black` or a colour), `fill` (0…1), `condensation` |
 | `tumbler` | a heavy glass with a drink: `liquid`, `ice` (`true`, or 0 to 5 cubes), `bubbles`, `glass`, `fill`, `condensation` |
 | `jar` | a lacquered cosmetic jar with a turned metal lid and a foil name: `label`, `sub`, `color` (lacquer), `cap`, `condensation` |
@@ -572,7 +572,30 @@ Leave `product` out for a text-only video. Without `kind`, a product with `video
 
 Colours are checked when the file is read. `brand.colors` and the `box` of an unboxing take `"#rgb"` or `"#rrggbb"`
 (they are mixed and measured, so a name will not do); a product's `color`, `accent`, `ink`, `glow` and a screen's
-`bg`, `accent`, `accent2` also take `rgb(…)`, `hsl(…)` and CSS colour names. A `model` without a `url`, and a
+### A product from a few lines of text
+
+When no built-in kind has the form of your product and you have no 3D file, describe it. `"shape"` on a `model` product is a
+[Sculta](https://github.com/wrong-nebula/sculta) script: solids (`box`, `cyl`, `revolve`, `extrude2d`, `text3d`), operations
+(`cut`, `add`, `bevel`, `shell`) and a material per part. Sizes are metres and `z` is up.
+
+```json
+"product": { "kind": "model", "shape": "body = revolve([(0,0),(0.032,0),(0.036,0.004),(0.036,0.10),(0.030,0.125),(0.014,0.14),(0.014,0.165),(0,0.165)], segs=64) | mat(\"glass\", color=(0.75,0.9,0.85), transmission=0.9)\ncap = cyl(0.017, 0.022, segs=48, z0=0.165) | bevel(top_rim, 0.003, segs=3) | mat(\"gold\", color=(0.9,0.7,0.3), metallic=1, roughness=0.25)" }
+```
+
+A longer script reads better in its own file: save it as `films/assets/flask.sculta` and write `"shape": "flask.sculta"`.
+
+- It needs Sculta beside vithree, once: `npm install sculta-3d` (MIT, 3 MB, no dependencies). Without it only films that use
+  `shape` stop, and the message says what to install.
+- On the light stage (`"stage": true`, the `premium` template) the product stands at its real height when that is between 2 and
+  45 cm, and a part whose material has `transmission` is drawn as the stage's own glass: refraction, thickness, the colour inside
+  the glass.
+- Every named part keeps its name and its material: colour, `metallic`, `roughness`, `transmission`.
+- A script that does not build stops the command with the line and the corrected line:
+  `✖ films/ad.json: the shape did not build: line 1: | bevell(): unknown pipeline op 'bevell' (did you mean 'bevel'?); fix: …`.
+- Shapes have no texture coordinates: a `label` or `logo` is not printed on them. Model lettering with `text3d("NORD", …)`.
+- The whole language: `npx sculta-3d spec`. From code: `const { scene, size } = await loadShape(script)` (`vithree/kit`).
+
+`bg`, `accent`, `accent2` also take `rgb(…)`, `hsl(…)` and CSS colour names. A `model` without a `url` or a `shape`, and a
 `"screen"` number that the phone does not have, are errors too:
 
 ```

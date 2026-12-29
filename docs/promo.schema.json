@@ -440,6 +440,10 @@
           ],
           "description": "Cut-out images: a soft rim of light behind the object. true uses the accent colour, a string is a colour."
         },
+        "shape": {
+          "type": "string",
+          "description": "kind model, instead of url: a Sculta script that builds the product, such as \"body = cyl(0.03, 0.1) | mat(\\\"steel\\\", metallic=1)\", or a .sculta file in films/assets/. Sizes are metres. Needs `npm install sculta-3d`."
+        },
         "url": {
           "type": "string",
           "description": "kind model: a glTF/GLB in public/, e.g. \"/models/shoe.glb\". kind browser: the address typed into the bar (default: brand.url or brand.handle)."

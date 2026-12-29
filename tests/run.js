@@ -105,6 +105,14 @@ block('reklam', 1, async () => {
 // Bozuk ya da görsel olmayan dosya: tarayıcının "Event" nesnesi değil, dosyanın adını söyleyen ileti (küçük dosyalar data: adresiyle gelir, ad ayrıca verilir).
 const badPic = await page.evaluate(async () => { const { loadImage, loadPicture } = await import('/src/kit/devices.js'), why = (p) => p.then(() => 'loaded', (e) => e.message.split(':')[0]); return [await why(loadImage('data:image/png;base64,AAAA', '/films/assets/bad%20one.png?import')), await why(loadPicture('data:image/svg+xml;charset=utf-8,<svg', { name: 'logo.svg' }))]; });
 check('reklam: okunamayan görsel dosyası adıyla söylenir', badPic, ['could not read the image "bad one.png"', 'could not read the image "logo.svg"']);
+// Metinle tarif edilen biçim (shape.js → cli/shape.js): sunucu betiği katı modele çevirir; parçalar adlarıyla, ölçü metreyle gelir.
+const shaped = await page.evaluate(async () => { const { loadShape } = await import('/src/kit/shape.js'), r3 = (v) => v.map((x) => +x.toFixed(3));
+  const s = await loadShape('body = cyl(0.03, 0.1, z0=0) | mat("glass", transmission=0.9)\ncap = cyl(0.02, 0.02, z0=0.1) | mat("gold", metallic=1)');
+  const mats = []; s.scene.traverse((o) => { if (o.isMesh) mats.push([o.material.name, +(o.material.transmission ?? 0).toFixed(1), o.material.metalness, !!o.geometry.attributes.normal]); });
+  const bad = await loadShape('a = box(1,1,1) | bevell(top_rim, 0.1)').then(() => 'built', (e) => e.message);
+  return { size: r3(s.size), parts: s.parts, mats, bad }; });
+check('reklam: betikle tarif edilen biçim metre ölçüsünde, parça adları ve malzemeleriyle gelir', [shaped.size, shaped.parts, shaped.mats], [[0.06, 0.12, 0.06], ['body', 'cap'], [['glass', 0.9, 0, true], ['gold', 0, 1, true]]]);
+check('reklam: kurulamayan betik satırını ve düzeltilmiş hâlini söyler', /^the shape did not build: line 1: .*bevell.*fix: a = box\(1,1,1\) \| bevel\(top_rim, 0\.1\)$/.test(shaped.bad), true);
 const pr = await page.evaluate(async () => (await import('/tests/promo.test.js')).run());
 check('promo: şablon blokları üretir', pr.types, ['hero', 'feature', 'feature', 'cta']);
 check('promo: bloklar vuruşa oturur ve art arda dizilir', [pr.onBeat, pr.contiguous], [true, true]);

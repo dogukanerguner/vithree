@@ -369,6 +369,7 @@ dithered.
 | `promo(spec)` | brand + product + template → composition. See [ads and social videos](promo.md) |
 | `TEMPLATES` | `{ name: (spec) => blocks }`; add your own |
 | `FORMATS` | `wide`, `square`, `portrait`, `reel`, `story` → `[width, height]` |
+| `loadShape(script)` | async → `{ scene, size, parts }`: a solid built from a Sculta script by the vithree server (metres, +y up; `{ file }` reads a script from an address). Needs `sculta-3d` installed |
 | `createProduct({ kind, color, accent, ink, label, sub, screens, url, fps, loop, cutout, shadow, glow, stable })` | async → `{ root, kind, sway, setScreen, clips, flat, ground, setLift }`, 1 unit tall; kinds `can`, `bottle`, `box`, `phone`, `image`, `video`, `model` (`PRODUCT_KINDS`). `url` is the address of the image, video or model. `clips` are the video clips to seek before each frame; `ground` is the shadow group of a cut-out image, to add to the scene yourself |
 | `promoDesign(seed)` | the look `"design"` gives an ad: `{ seed, palette, colors, pattern, shapes }` |
 

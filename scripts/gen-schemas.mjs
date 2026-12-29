@@ -899,6 +899,7 @@ const promo = {
         image: str('kind image: a file in films/assets/. A picture with a transparent background stands as a cut-out with a ground shadow; any other is a rounded card. On a phone with no `screens`: the screen.'),
         video: str('kind video: a video file in films/assets/, shown as a framed card. On a phone with no `screens`: the screen.'),
         loop: mediaFields.loop, cutout: mediaFields.cutout, shadow: mediaFields.shadow, glow: mediaFields.glow,
+        shape: str('kind model, instead of url: a Sculta script that builds the product, such as "body = cyl(0.03, 0.1) | mat(\\"steel\\", metallic=1)", or a .sculta file in films/assets/. Sizes are metres. Needs `npm install sculta-3d`.'),
         url: str('kind model: a glTF/GLB in public/, e.g. "/models/shoe.glb". kind browser: the address typed into the bar (default: brand.url or brand.handle).'),
         tab: str('browser: the name on the tab (default: the label).'), theme: { enum: ['light', 'dark'], description: 'browser: the window frame. Default: chosen from the page.' }, icon: str('browser: the icon on the tab, a file in films/assets/ (default: brand.logo).'),
         beside: { type: 'object', required: ['kind'], description: 'A second, different device next to this one (app-launch: a tablet beside the phone).', properties: { kind: { enum: DEVICES }, screens: { type: 'array', items: { $ref: '#/$defs/screen' } }, color: color(), url: str(), tab: str(), theme: { enum: ['light', 'dark'] }, label: str() }, additionalProperties: false },

@@ -417,6 +417,9 @@ and the frame number. `createPlanet()` makes other worlds the same way: desert, 
 `open-water` is fifteen seconds of dawn at sea with no assets: 44 Gerstner waves in closed form, sky reflection,
 sun glitter, foam, and a buoy and a sailing boat that ride the swell. `createOcean()` gives you the same water and
 tells you the wave height under anything you want to float (`npm run render open-water`).
+No model file for your product? Describe it: `"product": { "kind": "model", "shape": "body = cyl(0.03, 0.1) | mat(…)" }` builds a solid from a few
+lines of [Sculta](https://github.com/wrong-nebula/sculta) script (optional, `npm install sculta-3d`) and lights it like any other product. → [docs/promo.md](docs/promo.md#a-product-from-a-few-lines-of-text)
+
 → [docs/models.md](docs/models.md)
 
 ## The one rule

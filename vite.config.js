@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import studioPlugin from './src/studio/server-plugin.js';
+import { shapePlugin } from './cli/shape.js';
 
 // Proje klasörü: filmlerin (films/), kendi kompozisyonlarının (compositions/) ve çıktının (out/) durduğu yer.
 // Depo içinde çalışırken deponun kendisidir; `npx vithree` ile başka bir klasörden çağrılınca o klasördür (CLI ayarlar).
@@ -14,7 +15,7 @@ const deps = threePath.slice(0, threePath.lastIndexOf('node_modules') + 'node_mo
 
 export default defineConfig({
   // Stüdyo düzenleyicisinin oku/yaz uç noktaları: yalnızca `vite dev` sunucusunda (derlemede ve render sunucularında yok).
-  plugins: [studioPlugin({ project, root: here })],
+  plugins: [studioPlugin({ project, root: here }), shapePlugin({ dirs: [project, here] })], // biçim betikleri sunucuda kurulur (cli/shape.js)
   // Kompozisyonlar çatıyı paket adıyla içe aktarır: import { ... } from 'vithree'
   resolve: {
     alias: [
