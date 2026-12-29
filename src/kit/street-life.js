@@ -23,6 +23,9 @@ export function crewMap(renderer, scene, layer = 3, size = 9, px = 160) {
     update(x, z) {
       const q = size / px, x0 = Math.round((x - size / 2) / q) * q, z0 = Math.round((z - size / 2) / q) * q, cam = above(x0, z0, size, size, 12), was = renderer.getRenderTarget(), al = renderer.getClearAlpha(), over = scene.overrideMaterial, bg = scene.background, auto = renderer.shadowMap.autoUpdate, before = scene.onBeforeRender, mir = scene.userData.mirror;
       cam.layers.set(layer); renderer.getClearColor(col); hid.length = 0; scene.traverseVisible((o) => { if (o.isMesh && o.layers.isEnabled(layer) && (!o.castShadow || o.isInstancedMesh || o.geometry.isInstancedBufferGeometry || !o.geometry.attributes.position)) hid.push([o, o.layers.mask]); }); for (const [o] of hid) o.layers.disable(layer);
+      // İnsanların köşeleri gölgelendiricide yerleşir (person-pose.js → PosedMesh); overrideMaterial bunu atlar ve `position`ın en son işlemcide
+      // giydirildiği hâlini çizer: harita, o karenin değil en son ölçülen karenin duruşunu gösteriyordu (aynı kare iki türlü çıkıyordu: lint → impure).
+      scene.traverseVisible((o) => { if (o.isMesh && o.bake && o.layers.isEnabled(layer)) o.bake(); });
       scene.overrideMaterial = m; scene.background = null; scene.onBeforeRender = () => {}; scene.userData.mirror = true; renderer.shadowMap.autoUpdate = false; renderer.setClearColor(0x000000, 1); renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, cam);
       renderer.setRenderTarget(was); renderer.setClearColor(col, al); scene.overrideMaterial = over; scene.background = bg; scene.onBeforeRender = before; scene.userData.mirror = mir; renderer.shadowMap.autoUpdate = auto; for (const [o, k] of hid) o.layers.mask = k; box.set(x0, z0, 1 / size, 1 / size);
     } };

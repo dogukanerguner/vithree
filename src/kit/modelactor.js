@@ -258,7 +258,9 @@ export async function createModelActor({ model: modelName, url, clips, moods, he
       const k = act ? Math.min(1, p.act.env * 1.4) : 0, sit = Math.min(1, p.sit ?? 0);
       const base = (1 - k) * (1 - sit);
       if (map.idle) list.push([map.idle, p.time ?? 0, base * (gait ? 1 - w : 1)]);
-      if (gait && w > 0) list.push([gait, (ph / (Math.PI * 2)) * dur(gait), base * w]);            // adımlar kat edilen yola bağlı: ayak kaymaz
+      const rk = gait === map.run && map.walk && map.walk !== map.run ? p.walk.runK ?? 1 : 1; // yerinde dönerken başlayan koşu: yürüyüş klibinden koşuya pay pay geçilir
+      if (gait && w > 0 && rk < 1) list.push([map.walk, (ph / (Math.PI * 2)) * dur(map.walk), base * w * (1 - rk)]);
+      if (gait && w > 0) list.push([gait, (ph / (Math.PI * 2)) * dur(gait), base * w * rk]);            // adımlar kat edilen yola bağlı: ayak kaymaz
       if (sit > 0 && map.sit) list.push([map.sit, Math.min(dur(map.sit) - 0.02, sit * dur(map.sit)), (1 - k) * sit]);
       if (act) {
         const c = map[type], d = dur(c);

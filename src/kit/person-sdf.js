@@ -132,9 +132,12 @@ export const place = (b, v) => add(qrot(b.q, sub(v, b.r)), b.p);
  * İki kemikli uzuv: kökten hedefe uzanır, eklem `pole` yönüne bükülür. Hedef uzaksa uzuv düzleşir (hedefe yetişmez).
  * Döner: { mid, end, up, lo }: eklemin ve ucun yeri, iki kemiğin dönüşü (duruşta −y boyunca iner, +z ön yüzüdür; bend: +1 öne (diz), −1 geriye (dirsek)).
  */
-export function twoBone(root, target, l1, l2, pole, bend = 1) {
+export function twoBone(root, target, l1, l2, pole, bend = 1, soft = 0) {
   let d = sub(target, root), L = Math.hypot(d[0], d[1], d[2]);
   const dir = L > 1e-6 ? norm(d) : [0, -1, 0];
+  // soft: tam açılmaya yaklaşırken uzunluk yumuşakça doyar. Sert sınırda dirseğin yeri uzunluğun karekökü gibi değişir: hedef bir karede
+  // yüzde bir uzaklaşınca diz gözle görülür sıçrar (dik bacakla basan yürüyüş: march).
+  if (soft > 0) { const M = l1 + l2, w = soft * M, d0 = M - w; if (L > d0) L = d0 + w * (1 - Math.exp(-(L - d0) / w)); }
   L = clamp(L, Math.abs(l1 - l2) + 1e-4, (l1 + l2) * 0.9995);
   const a = (l1 * l1 - l2 * l2 + L * L) / (2 * L), h = Math.sqrt(Math.max(0, l1 * l1 - a * a)), pl = norm(add(pole, dir, -dot(pole, dir)));
   const mid = add(add(root, dir, a), pl, h), end = add(root, dir, L);

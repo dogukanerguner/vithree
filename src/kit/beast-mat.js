@@ -132,11 +132,11 @@ export function lidMaterial(U) {
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', /* glsl */ `#include <common>
-      attribute vec4 aK; uniform float uRing; uniform vec4 uLid[2]; uniform vec3 uLidC; uniform mat3 uLidB; uniform sampler2D uSkinZ; varying float vRow; vec3 lN;
+      attribute vec4 aK; attribute vec3 aS; uniform float uRing; uniform vec4 uLid[2]; uniform vec3 uLidC; uniform mat3 uLidB; uniform sampler2D uSkinZ; varying float vRow; vec3 lN;
       float skinZ(vec2 q) { return texture2D(uSkinZ, q / 2.6 + 0.5).r * 2.0; }
       vec3 lidP() { vec4 L = aK.z > 0.0 ? uLid[0] : uLid[1]; bool car = aK.w > 1.5; float x = (car ? -0.915 : aK.x * 0.992) * L.z, q = min(1.0, abs(x) / L.z), a = pow(max(0.0, 1.0 - pow(q, 2.3)), 0.66), tr = 1.6 * max(0.0, abs(x) - L.z * 0.94);
         float yu = L.w * x + L.x * a - tr, yl = L.w * x - L.y * a + tr, ym = 0.5 * (yu + yl); yu = max(yu, ym); yl = min(yl, ym);
-        if (car) { vec2 c = vec2(x, ym); float z = skinZ(c) - 0.085; lN = normalize(position + vec3(0.0, 0.0, 0.6)); return vec3(c, z) + position * vec3(0.10, min(0.07, 0.5 * (yu - yl) + 0.01), 0.05); } /* gözyaşı köşesi: iç köşede, kapağın hemen altında küçük ıslak et */
+        if (car) { vec2 c = vec2(x, ym); float z = skinZ(c) - 0.085; lN = normalize(aS + vec3(0.0, 0.0, 0.6)); return vec3(c, z) + aS * vec3(0.10, min(0.07, 0.5 * (yu - yl) + 0.01), 0.05); } /* gözyaşı köşesi: iç köşede, kapağın hemen altında küçük ıslak et */
         vec2 e = vec2(x, aK.w < 0.5 ? yu : yl), d = e - vec2(0.0, 0.5 * (L.x - L.y)); d = normalize(d + vec2(0.0, aK.w < 0.5 ? 0.001 : -0.001)); float open = smoothstep(0.0, 0.10, yu - yl), row = aK.y;
         float off = row < 0.5 ? 0.09 * uRing : row < 1.5 ? 0.022 : row < 2.5 ? 0.0 : row < 3.5 ? -0.022 : -0.034; vec2 p = e + d * off * mix(0.3, 1.0, open); float sk = skinZ(p), z;
         if (row < 0.5) z = sk - 0.035; else if (row < 1.5) z = sk + 0.018; else if (row < 2.5) z = sk + 0.004; else if (row < 3.5) z = sk - 0.07; else { float m2 = dot(p, p), R2 = ${(EYEBALL * EYEBALL * 0.94).toFixed(4)}; if (m2 > R2) p *= sqrt(R2 / m2); z = min(sk - 0.08, sqrt(max(0.02, ${(EYEBALL * EYEBALL).toFixed(4)} - dot(p, p))) - 0.03); }

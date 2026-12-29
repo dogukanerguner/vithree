@@ -162,6 +162,7 @@ export function createPrecipitation({ kind = 'snow', forest = null, seed = 1, co
   });
   const mesh = new THREE.Mesh(geo, mat), v2 = new THREE.Vector2();
   mesh.frustumCulled = false; mesh.renderOrder = P.flat ? 0 : 12; Object.assign(mesh.userData, { noOutline: true, forestSkipDepth: true });
+  const lens0 = [1000, 1080]; // update'in verdiği piksel ölçeği ve onun yüksekliği
   mesh.update = (time, camera, { amount = 1, focus: fd = focus, wind: w = wind, travel = null, height = null, near = null } = {}) => {
     uniforms.uNearP.value.set(...(near ?? [0, 1]));
     uniforms.uT.value = time; uniforms.uAmount.value = amount; mesh.visible = amount > 0;
@@ -169,9 +170,10 @@ export function createPrecipitation({ kind = 'snow', forest = null, seed = 1, co
     if (travel) { uniforms.uTravel.value.set(...travel); uniforms.uWindP.value.y = 0; }
     const h = height ?? forest?.height ?? 1080;
     uniforms.uLens.value.set(fd, P.aperture, camera.projectionMatrix.elements[5] * h * 0.5, h * 0.045);
+    lens0[0] = uniforms.uLens.value.z; lens0[1] = h;
     if (forest) { uniforms.tShadowP.value = forest.sun.shadow.map?.depthTexture ?? null; uniforms.uSunC.value.copy(forest.sun.color).multiplyScalar(forest.sun.intensity); }
   };
-  mesh.onBeforeRender = (renderer) => { if (!forest) { const h = renderer.getRenderTarget()?.height ?? renderer.getDrawingBufferSize(v2).y, l = uniforms.uLens.value; l.z *= h / (l.w / 0.045); l.w = h * 0.045; } };
+  mesh.onBeforeRender = (renderer) => { if (!forest) { const h = renderer.getRenderTarget()?.height ?? renderer.getDrawingBufferSize(v2).y, l = uniforms.uLens.value; l.z = lens0[0] * (h / lens0[1]); l.w = h * 0.045; } }; // update'in değerinden hesaplanır, üstüne çarpılmaz: başka boyda bir hedefe (denetimin ölçüm geçişi) çizilip dönünce kayan nokta artığı kalıyor, aynı kare ikinci çizimde bir damla farkla çıkıyordu
   mesh.dispose = () => { geo.dispose(); mat.dispose(); };
   return mesh;
 }
