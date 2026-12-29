@@ -920,7 +920,7 @@ function createQuadruped(spec) {
       // Devrilme: yana düşer; geriye düşerse sırtüstü yuvarlanır.
       const roll = (p.tilt ?? 0) + Math.sin(ph) * 0.03 * w + Math.max(0, -lean - 0.3) * 1.75, down = clamp(Math.abs(roll) / 1.4);
       // Kalçalar: oturma ve doğrulma arkayı, öne eğilme (selam, üzüntü) önü indirir.
-      const bow = clamp(Math.max(0, lean - 0.08 * w) * 2) * (act === 'sad' ? 0.2 : 1) * (1 - rear);
+      const bowX = Math.max(0, lean - 0.08 * w), bowK = clamp((bowX - 0.06) / 0.10), bow = clamp(bowX * 2 * bowK * bowK * (3 - 2 * bowK)) /* durunca gelen küçük öne yatış (fren) ön bacakları kırmaz: bacağın açısı çöküşün karekökü kadardır, yüzde birlik yatış patiyi bir karede öne atıyordu */ * (act === 'sad' ? 0.2 : 1) * (1 - rear);
       const dH = clamp(Math.max(sit, rear * 0.75, one * 0.55, lie)) * dropMax, dF = clamp(Math.max(bow * 0.8, lie, graze * 0.42)) * dropMax;
       const th0 = Math.asin(clamp((dF - dH) / D, -0.9, 0.9)) - rear * 0.75 - one * 0.1 + clamp(lean, -0.3, 0) * 0.8;
       // Yürüyüş: hıza göre yanal sıralı yürüyüş, tırıs ya da dörtnal (bkz. motion.js → QUAD_GAITS). Yerdeki pati dünyada kıpırdamaz.

@@ -18,16 +18,22 @@ export function roofMap(renderer, meshes, [x0, z0, w, d], px = 640) {
 }
 /** Oyuncuların ve taşıdıkları şemsiyenin en üst yüzeyi: her karede, yalnız yağarken (katman: oyuncular). */
 export function crewMap(renderer, scene, layer = 3, size = 9, px = 160) {
-  const rt = target(px, px), m = HEIGHT_MAT(), box = new THREE.Vector4(), col = new THREE.Color(), hid = [];
-  return { texture: rt.texture, box, dispose: () => { rt.dispose(); m.dispose(); },
+  // Derinlik olarak çizilir (yukarıdan bakan dik kamerada derinlik = yükseklik) ve yağış gölgelendiricisinde çözülür (decode: [çarpan, taban]).
+  // Köşeleri gölgelendiricide yerleşen ağlar (insan: person-pose.js → PosedMesh) kendi gölge malzemeleriyle, ikinci bir sahnedeki vekilleriyle çizilir:
+  // overrideMaterial duruşu atlar, işlemcide giydirmek (bake) ise her karede üç kişi için çizimin kendisinden pahalıdır. Gölge malzemesi olmayan
+  // giydirilen ağlar (post: beast.js → Pelt) o kare için işlemcide giydirilir. Sonuç yalnız o karenin duruşuna bağlıdır.
+  const TOP = 12, NEAR = 0.1, FAR = TOP + 6, rt = target(px, px), m = new THREE.MeshDepthMaterial({ depthPacking: THREE.BasicDepthPacking, side: THREE.DoubleSide }), box = new THREE.Vector4(), col = new THREE.Color(), hid = [];
+  const twins = new WeakMap(), sc = new THREE.Scene(); sc.matrixWorldAutoUpdate = false;
+  const twin = (o) => { let k = twins.get(o); if (!k) { k = new THREE.Mesh(o.geometry, o.customDepthMaterial); k.matrixAutoUpdate = false; k.matrixWorld = o.matrixWorld; k.frustumCulled = false; k.parent = sc; twins.set(o, k); } if (k.geometry !== o.geometry) k.geometry = o.geometry; return k; };
+  return { texture: rt.texture, box, decode: [FAR - NEAR, TOP - FAR], dispose: () => { rt.dispose(); m.dispose(); },
     update(x, z) {
-      const q = size / px, x0 = Math.round((x - size / 2) / q) * q, z0 = Math.round((z - size / 2) / q) * q, cam = above(x0, z0, size, size, 12), was = renderer.getRenderTarget(), al = renderer.getClearAlpha(), over = scene.overrideMaterial, bg = scene.background, auto = renderer.shadowMap.autoUpdate, before = scene.onBeforeRender, mir = scene.userData.mirror;
-      cam.layers.set(layer); renderer.getClearColor(col); hid.length = 0; scene.traverseVisible((o) => { if (o.isMesh && o.layers.isEnabled(layer) && (!o.castShadow || o.isInstancedMesh || o.geometry.isInstancedBufferGeometry || !o.geometry.attributes.position)) hid.push([o, o.layers.mask]); }); for (const [o] of hid) o.layers.disable(layer);
-      // İnsanların köşeleri gölgelendiricide yerleşir (person-pose.js → PosedMesh); overrideMaterial bunu atlar ve `position`ın en son işlemcide
-      // giydirildiği hâlini çizer: harita, o karenin değil en son ölçülen karenin duruşunu gösteriyordu (aynı kare iki türlü çıkıyordu: lint → impure).
-      scene.traverseVisible((o) => { if (o.isMesh && o.bake && o.layers.isEnabled(layer)) o.bake(); });
-      scene.overrideMaterial = m; scene.background = null; scene.onBeforeRender = () => {}; scene.userData.mirror = true; renderer.shadowMap.autoUpdate = false; renderer.setClearColor(0x000000, 1); renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, cam);
-      renderer.setRenderTarget(was); renderer.setClearColor(col, al); scene.overrideMaterial = over; scene.background = bg; scene.onBeforeRender = before; scene.userData.mirror = mir; renderer.shadowMap.autoUpdate = auto; for (const [o, k] of hid) o.layers.mask = k; box.set(x0, z0, 1 / size, 1 / size);
+      const q = size / px, x0 = Math.round((x - size / 2) / q) * q, z0 = Math.round((z - size / 2) / q) * q, cam = above(x0, z0, size, size, TOP), was = renderer.getRenderTarget(), al = renderer.getClearAlpha(), over = scene.overrideMaterial, bg = scene.background, auto = renderer.shadowMap.autoUpdate, clr = renderer.autoClear, before = scene.onBeforeRender, mir = scene.userData.mirror, sides = [];
+      cam.layers.set(layer); renderer.getClearColor(col); hid.length = 0; sc.children.length = 0;
+      scene.traverseVisible((o) => { if (!o.isMesh || !o.layers.isEnabled(layer)) return; if (!o.castShadow || o.isInstancedMesh || o.geometry.isInstancedBufferGeometry || !o.geometry.attributes.position) hid.push([o, o.layers.mask]); else if (o.bake && o.customDepthMaterial && !o.geometry.isInstancedBufferGeometry && !Array.isArray(o.material) && o.material?.userData.posed) { hid.push([o, o.layers.mask]); sc.children.push(twin(o)); } else if (o.bake) o.bake(); });
+      for (const [o] of hid) o.layers.disable(layer);
+      scene.overrideMaterial = m; scene.background = null; scene.onBeforeRender = () => {}; scene.userData.mirror = true; renderer.shadowMap.autoUpdate = false; renderer.setClearColor(0x000000, 1); renderer.setRenderTarget(rt); renderer.autoClear = true; renderer.clear(); renderer.render(scene, cam);
+      if (sc.children.length) { for (const k of sc.children) { k.layers.mask = cam.layers.mask; const d = k.material; if (d.side !== THREE.DoubleSide) { sides.push([d, d.side]); d.side = THREE.DoubleSide; } } renderer.autoClear = false; renderer.render(sc, cam); for (const [d, v] of sides) d.side = v; } // kamera aynalıdır (above): yüzlerin yönü ters döner, iki yüz de çizilir
+      renderer.autoClear = clr; renderer.setRenderTarget(was); renderer.setClearColor(col, al); scene.overrideMaterial = over; scene.background = bg; scene.onBeforeRender = before; scene.userData.mirror = mir; renderer.shadowMap.autoUpdate = auto; for (const [o, k] of hid) o.layers.mask = k; box.set(x0, z0, 1 / size, 1 / size);
     } };
 }
 

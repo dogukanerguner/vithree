@@ -51,7 +51,7 @@ export function createPrecipitation({ kind = 'snow', forest = null, seed = 1, co
     uT: { value: 0 }, uWindP: { value: dir(wind ?? [70, 1]) }, uTravel: { value: new THREE.Vector2() }, uSize: { value: new THREE.Vector2(...P.size) }, uMove: { value: new THREE.Vector4(P.speed, P.drift, P.sway, P.shutter) },
     uLens: { value: new THREE.Vector4(focus, P.aperture, 1000, 60) }, uAmount: { value: 1 }, uOpacity: { value: P.opacity },
     uLight: { value: new THREE.Color(light) }, uSunC: { value: new THREE.Color(0, 0, 0) }, uSunD: { value: forest?.sunDir ?? new THREE.Vector3(0, 1, 0) }, tShadowP: { value: null }, uShadowP: { value: forest?.sun.shadow.matrix ?? new THREE.Matrix4() }, uHazeP: { value: new THREE.Vector4(1, 1, 1, 0) },
-    ...(roofs && { tRoofA: { value: roofs[0].texture }, uRoofA: { value: roofs[0].box }, tRoofB: { value: (roofs[1] ?? roofs[0]).texture }, uRoofB: { value: (roofs[1] ?? roofs[0]).box } }), uNearP: { value: new THREE.Vector2(0, 1) },
+    ...(roofs && { tRoofA: { value: roofs[0].texture }, uRoofA: { value: roofs[0].box }, tRoofB: { value: (roofs[1] ?? roofs[0]).texture }, uRoofB: { value: (roofs[1] ?? roofs[0]).box }, uRoofK: { value: new THREE.Vector4(...(roofs[0].decode ?? [1, 0]), ...((roofs[1] ?? roofs[0]).decode ?? [1, 0])) } }), /* decode: dokudaki değerden yüksekliğe [çarpan, taban] (derinlik olarak çizilen harita: street-life.js → crewMap) */ uNearP: { value: new THREE.Vector2(0, 1) },
   };
   if (fog) { const c = new THREE.Color(fog.color ?? '#c8d2e0'); uniforms.uHazeP.value.set(c.r, c.g, c.b, fog.density ?? 0.01); }
   const mat = new THREE.ShaderMaterial({
@@ -65,8 +65,8 @@ export function createPrecipitation({ kind = 'snow', forest = null, seed = 1, co
         uniform mat4 uShadowP; uniform sampler2DShadow tShadowP;
       #endif
       #ifdef P_ROOF
-        uniform sampler2D tRoofA, tRoofB; uniform vec4 uRoofA, uRoofB;
-        float under(sampler2D m, vec4 b, vec3 p) { vec2 u = (p.xz - b.xy) * b.zw; if (any(lessThan(u, vec2(0.0))) || any(greaterThan(u, vec2(1.0)))) return 0.0; return step(p.y + 0.02, textureLod(m, u, 0.0).r); }
+        uniform sampler2D tRoofA, tRoofB; uniform vec4 uRoofA, uRoofB, uRoofK;
+        float under(sampler2D m, vec4 b, vec2 k, vec3 p) { vec2 u = (p.xz - b.xy) * b.zw; if (any(lessThan(u, vec2(0.0))) || any(greaterThan(u, vec2(1.0)))) return 0.0; return step(p.y + 0.02, textureLod(m, u, 0.0).r * k.x + k.y); }
       #endif
       vec3 pRot(vec3 v, vec3 k, float a) { float c = cos(a), s = sin(a); return v * c + cross(k, v) * s + k * dot(k, v) * (1.0 - c); }
       void main() {
@@ -86,7 +86,7 @@ export function createPrecipitation({ kind = 'snow', forest = null, seed = 1, co
           if (all(greaterThan(sc.xyz, vec3(0.0))) && all(lessThan(sc.xyz, vec3(1.0)))) vVis = texture(tShadowP, vec3(sc.xy, sc.z - 0.0015));
         #endif
         #ifdef P_ROOF
-          on *= (1.0 - under(tRoofA, uRoofA, p)) * (1.0 - under(tRoofB, uRoofB, p));
+          on *= (1.0 - under(tRoofA, uRoofA, uRoofK.xy, p)) * (1.0 - under(tRoofB, uRoofB, uRoofK.zw, p));
         #endif
           if (uNearP.x > 0.0) { vec4 cq = projectionMatrix * viewMatrix * vec4(p, 1.0); on *= 1.0 - (1.0 - smoothstep(uNearP.x - uNearP.y, uNearP.x + uNearP.y, cq.w)) * (1.0 - smoothstep(0.42, 0.72, abs(cq.x / cq.w))); }
         vec4 mv = viewMatrix * vec4(p, 1.0); float dist = max(-mv.z, 0.02), size = mix(uSize.x, uSize.y, aB.z * aB.z) * (box < 20.0 ? 1.0 : 1.15);
