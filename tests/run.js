@@ -1683,6 +1683,13 @@ block('değişkenler: --set ve --data filmi değiştirir', 280, async () => {
     // --resume: girdisi aynı kalan ve dosyası duran video atlanır (tarayıcı hiç açılmaz). Eksik olanın yapılması ayrı bir render ister (CI'da 2 dakika): kaydın kendisi birim sınamasındadır (tests/options.test.js).
     const again = run('render', 'hello', '--data', 'people.csv', '--scale', '0.2', '--loudness', 'off', '--jobs', '2', '--resume');
     check('değişkenler: --resume yapılmış videoları atlar', [again.code, /2 of 2 videos are already made/.test(again.text), /all 2 videos are up to date/.test(again.text)], [0, true, true]);
+    // --changed, uçtan uca: ilk koşu filmi ve parmak izini yazar, film değişince ikinci koşu yalnız değişen kareleri çizip dosyaya ekler.
+    // (Aralıkları kendi bulur; bir ara `--frames` bekleyip "✖ --frames undefined" ile duruyordu ve hiçbir sınama görmüyordu.)
+    const ch = () => run('render', 'hello', '--scale', '0.2', '--loudness', 'off', '--changed', '--out', 'out/ch.mp4');
+    const first = ch(); writeFileSync(join(dir, 'films', 'hello.json'), JSON.stringify({ ...film, script: [{ ...film.script[0], title: 'Hey {{name}}!' }] }));
+    const second = ch(); writeFileSync(join(dir, 'films', 'hello.json'), JSON.stringify(film));
+    if (first.code || second.code) console.log(first.text, second.text);
+    check('render --changed: değişen kareleri bulur ve dosyaya ekler', [first.code, second.code, /\d+ of \d+ frames changed/.test(second.text), /✖/.test(second.text)], [0, 0, true, false]);
     const api = await import('../cli/api.js'); let ticks = 0;
     const made = await api.render('hello', { project: dir, vars: { name: 'Zed' }, scale: 0.2, loudness: 'off', out: 'out/api.mp4', env: { VITHREE_CACHE_DIR: join(dir, 'cache') }, onProgress: (p) => { ticks += p.frames > 0 && p.frame <= p.frames ? 1 : 0; } }).catch((e) => ({ file: String(e.message) }));
     check('Node API: render dosyayı yazar, ilerlemeyi bildirir, geçici dosya bırakmaz', [made.file?.replace(/\\/g, '/').endsWith('/out/api.mp4'), ticks > 0, readdirSync(join(dir, 'out')).filter((f) => f.includes('.rendering.'))], [true, true, []]);

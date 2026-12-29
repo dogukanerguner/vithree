@@ -685,7 +685,7 @@ const near = nearest(cmd, Object.keys(HELP));
     if (patch) {
       const N = info.durationInFrames;
       checkSpliceable(patchFile, patch.video, info);
-      patch.ranges = frameRanges(opt.frames, N, { many: true, clamp: false });
+      if (opt.splice) patch.ranges = frameRanges(opt.frames, N, { many: true, clamp: false });   /* --changed aralıklarını kendi buldu; --frames yalnız --splice ile gelir */
       patch.ranges = toKeyframes(patch.ranges, patch.video.keys, N);
       if (patch.audio === 'new' && (!info.hasAudio || !patch.video.hasAudio)) patch.audio = patch.video.hasAudio ? 'keep' : null; // sesi olmayan kompozisyona sonradan eklenen ses korunur
     }
