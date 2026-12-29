@@ -1234,11 +1234,11 @@ block('sahneleme ve kesme figür', 17, async () => {
     const S = [{ lead: 0, cast: kid, script: [{ a: ['walk', { to: [2, 0] }] }] }, { cast: kid, script: [{ a: 'nod' }, { a: ['walk', { to: [-2, -3] }] }, { a: ['walk', { to: [2, -3] }] }] }, { lead: 0, cast: { a: { kind: 'dog', at: [0, 0] } }, script: [{ a: ['run', { to: [-4, -1] }] }] }].map((s) => slide(compileScript(s), 'a'));
     out.slide = S.map((v) => v < 0.35); out.slides = S.map((v) => +v.toFixed(2));
 
-    // Engel: yoldaki oyuncunun ve dekorun çevresinden dolaşır; dolu hedef en yakın boş yere alınır ve bildirilir; süre değişmez.
+    // Engel: yoldaki oyuncunun ve dekorun çevresinden dolaşır; dolu hedef en yakın boş yere alınır ve bildirilir; süre yolun gerçek boyunu izler.
     const O = (extra, to = [3, 0]) => compileScript({ lead: 0, set: { preset: 'studio', props: extra }, cast: { a: { kind: 'kid', at: [-3, 0] }, c: { kind: 'kid', at: extra.length ? [0, 5] : [0, 0] } }, script: [{ a: ['walk', { to }] }] });
     const gap = (C, x, z) => { const m = C.actors.a.moves[0]; let g = 9; for (let t = m.t0; t <= m.t1; t += 1 / 60) { const p = poseOf(C, 'a', t); g = Math.min(g, Math.hypot(p.x - x, p.z - z)); } return g; };
     const person = O([]), rock = O([{ type: 'rock', at: [0, 0], scale: 1.5 }]), full = O([{ type: 'rock', at: [3, 0] }]), open = O([{ type: 'rock', at: [0, 6] }]), end = poseOf(rock, 'a', 99);
-    out.avoid = [gap(person, 0, 0) > 0.6, gap(rock, 0, 0) > 0.8, Math.hypot(end.x - 3, end.z) < 1e-6, person.warnings.length, full.warnings.length, Math.hypot(full.actors.a.moves[0].to[0] - 3, full.actors.a.moves[0].to[1]) > 0.4, person.duration === open.duration];
+    out.avoid = [gap(person, 0, 0) > 0.6, gap(rock, 0, 0) > 0.8, Math.hypot(end.x - 3, end.z) < 1e-6, person.warnings.length, full.warnings.length, Math.hypot(full.actors.a.moves[0].to[0] - 3, full.actors.a.moves[0].to[1]) > 0.4, person.duration >= open.duration && person.duration < open.duration + 1.5]; /* dolanan yol biraz uzundur: süre yolun gerçek boyundan gelir, kimse hızlanmaz */
     out.warn = full.warnings[0]?.replace(/Moved to .*/, '');
 
     const bad = (c) => { try { compileScript({ cast: { a: { kind: 'cutout', ...c } }, script: [{ a: 'nod' }] }); return null; } catch (e) { return e.message; } };
@@ -1260,7 +1260,7 @@ block('sahneleme ve kesme figür', 17, async () => {
   await other.close(); await p.close();
   check('sahneleme: yakın çekim yüzü bulur, omuz üstü yüzü açar, zıplayış kadrajda kalır', [st.close[0][0] < 60, st.over[0][1] > 0.75, st.jump[0][2] > 0.95], [true, true, true]);
   check('sahneleme: lead 0 ve eylemden hemen sonra yürüyüşte ayak yana kaymaz', st.slide, [true, true, true]);
-  check('sahneleme: yürüyen engelin çevresinden dolaşır, dolu hedef yakına alınır, süre değişmez', [st.avoid, st.warn], [[true, true, true, 0, 1, true, true], 'Screenplay, step 1: a cannot stand at [3, 0]: the rock is there. ']);
+  check('sahneleme: yürüyen engelin çevresinden dolaşır, dolu hedef yakına alınır, süre yolun boyunu izler', [st.avoid, st.warn], [[true, true, true, 0, 1, true, true], 'Screenplay, step 1: a cannot stand at [3, 0]: the rock is there. ']);
   check('kesme figür: yeniden kurulum, kare sırası ve ayrı sayfa yüklemesi aynı pikselleri verir; yanlış alanlar bildirilir', [cut, st.bad], [[true, true, 4], ['Screenplay: cutout "a": needs an "image" (or "frames", or a "video"): a file in films/assets/', 'Screenplay: cutout "a": frames.talk must be a file name or a list of file names (a row number needs "grid")', 'Screenplay: cutout "a": unknown "faces" "up" (known: right, left, front)']]);
   console.log(`    yüz açısı ${st.close[0][0]}° · omuz üstünde görünen yüz ${st.over[0][1]} · yan kayma ${st.slides.join(', ')}`);
 });
