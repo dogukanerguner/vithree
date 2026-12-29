@@ -338,7 +338,7 @@ const weights = (D, part, off = 0, fields = null) => (x, y, z) => {
   const dx = ax - D.sh[0], dy = y - D.sh[1], t = dx * D.adir[0] + dy * D.adir[1], n = dx * D.adir[1] - dy * D.adir[0], far = 0.05 * H * ss(0.15 * H, 0.19 * H, t), arm = ss(-0.004 * H, 0.062 * H, t) * (fields ? ss(-0.010 * H, 0.014 * H, fields[0](ax, y, z) - fields[1](ax, y, z)) : ss(D.aR[0] + off + 0.020 * H + far, D.aR[0] + off + 0.003 * H + far, n)) * ss(D.sh[0] - 0.03 * H, D.sh[0] + 0.012 * H, ax + Math.max(0, -dy) * 0.0);
   const fo = ss(D.ua - 0.03 * H, D.ua + 0.03 * H, t), ha = ss(D.ua + D.fa - 0.014 * H, D.ua + D.fa + 0.014 * H, t), cl = (1 - arm) * ss(0.02 * H, D.sh[0], ax) * ss(D.cY - 0.02 * H, D.shY, y) * 0.85, b = 1 - arm - cl;
   const s1 = ss(D.hipY + 0.01 * H, D.wY, y), s2 = ss(lerp(D.hipY, D.wY, 0.8), lerp(D.wY, D.cY, 0.75), y);
-  const leg = (1 - ss(D.hipY - 0.045 * H, D.hipY + 0.022 * H, y)) * (1 - 0.55 * D.tod), side = ss(-(0.012 + 0.020 * D.tod) * H, (0.012 + 0.020 * D.tod) * H, x) /* yeni yürüyende gövde dar, adım geniştir: iki uyluk arasındaki geçiş yumuşak olmazsa etek ortadan basamak yapar */, pv = b * (1 - s1); // üst giysinin kalçadan aşağı inen eteği, altındaki pantolonla aynı ağırlıkla uyluğa bağlanır: adımda ve otururken pantolon etekten dışarı taşmaz
+  const leg = (1 - ss(D.hipY - 0.045 * H, D.hipY + 0.022 * H, y)) * (1 - 0.15 * D.tod), side = ss(-(0.012 + 0.020 * D.tod) * H, (0.012 + 0.020 * D.tod) * H, x) /* yeni yürüyende gövde dar, adım geniştir: iki uyluk arasındaki geçiş yumuşak olmazsa etek ortadan basamak yapar */, pv = b * (1 - s1); // üst giysinin kalçadan aşağı inen eteği, altındaki pantolonla aynı ağırlıkla uyluğa bağlanır: adımda ve otururken pantolon etekten dışarı taşmaz
   out.push([B.P, pv * (1 - leg)], [B.tL, pv * leg * side], [B.tR, pv * leg * (1 - side)], [B.S, b * s1 * (1 - s2)], [B.C, b * s1 * s2], [B.cL + s, cl], [B.uL + s, arm * (1 - fo)], [B.fL + s, arm * fo * (1 - ha)], [B.hL + s, arm * fo * ha]);
   return out;
 };
@@ -529,7 +529,7 @@ export function sculptFur(D, neckR, rnd) {
 /** Pantolon, şort, tayt. */
 export function sculptLegs(D, o, lod = 'high') {
   const H = D.H, off = o.off * H, T = torsoField(D, Math.min(off * 0.9, 0.0052 * H)), Lg = legField(D, off, { to: o.to, flare: o.flare ?? 0, split: 0.035, drape: o.drape ?? 0 }), top = lerp(D.hipY, D.wY, 0.72), to = o.to * H;
-  const f = (x, y, z) => { const ax = Math.abs(x), g = Lg(ax, y, z), hip = smax(T(ax, y, z), D.hipY - (0.035 + 0.016 * gauss(ax, 0.022 * H)) * H - y, 0.03 * H) /* ağ: iki bacağın arasında biraz aşağı iner, yoksa üst giysinin arka eteği bacak arasından görünür */; let d = smin(g, hip, 0.014 * H); d += (o.fold ?? 0.002) * H * fold(x, y, z, H) * (0.12 + 0.6 * Math.exp(-(((y - D.hipY + D.leg) / (0.05 * H)) ** 2)) + (o.stack ?? 0.9) * 1.3 * Math.exp(-(((y - to - 0.022 * H) / (0.034 * H)) ** 2)) + 0.4 * Math.exp(-(((y - D.hipY + 0.02 * H) / (0.04 * H)) ** 2))); if (o.under) d += 0.011 * H * ss(o.under * H - 0.004 * H, o.under * H + 0.022 * H, y); return smax(d, y - top, 0.006 * H); }; // under: üst giysinin etek ucu; onun altında pantolon incelir, otururken dışarı taşmaz
+  const f = (x, y, z) => { const ax = Math.abs(x), g = Lg(ax, y, z), hip = smax(T(ax, y, z), D.hipY - (0.035 + 0.016 * gauss(ax, 0.022 * H)) * H - y, 0.03 * H) /* ağ: iki bacağın arasında biraz aşağı iner, yoksa üst giysinin arka eteği bacak arasından görünür */; let d = smin(g, hip, 0.014 * H); d += (o.fold ?? 0.002) * H * fold(x, y, z, H) * (0.12 + 0.6 * Math.exp(-(((y - D.hipY + D.leg) / (0.05 * H)) ** 2)) + (o.stack ?? 0.9) * 1.3 * Math.exp(-(((y - to - 0.022 * H) / (0.034 * H)) ** 2)) + 0.4 * Math.exp(-(((y - D.hipY + 0.02 * H) / (0.04 * H)) ** 2))); if (o.under) d += (0.011 + 0.008 * D.tod) * H * ss(o.under * H - 0.004 * H, o.under * H + 0.022 * H, y); return smax(d, y - top, 0.006 * H); }; // under: üst giysinin etek ucu; onun altında pantolon incelir, otururken dışarı taşmaz
   const M = surfaceNets(f, [-0.17 * H, to - 0.02 * H, -0.15 * H, 0.17 * H, top + 0.02 * H, 0.15 * H], 0.0072 * H * RES[lod], { ao: 0.022 * H });
   bindMesh(M, weights(D, 'legs'));
   const r1 = D.lR[1] * 1.3, uvL = (x, y, z) => [Math.atan2(Math.abs(x) - D.hipX, z + 0.006 * H) * r1, y];
@@ -596,7 +596,7 @@ export function curlHand(hand, g, spread = 0) {
     for (let b = 0; b < 3; b++) { const j = J[1 + f * 3 + b]; q = qmul(q, qz(-(c[b] * k + 0.03))); j.p = place(pr, j.r); j.q = q; pr = j; }
   }
   const wr = clamp((g.grip + g.point + (g.N > 4 ? 0 : g.count) + W * (0.8 * shut + 0.62 * (1 - shut)) - 0.4) / 0.6); /* geniş eşyayı saran elde başparmak yukarı dikilmez: parmakların karşısına, eşyanın yanına yatar */ // kapalı yumrukta başparmak kıvrılan parmakların önüne yatar
-  let q = qmul(qx(0.10 - 0.35 * c[4]), qmul(qy(0.75 * Math.max(0, -c[4])), qz(-0.10 - 0.5 * Math.max(0, -c[4]))));
+  let q = qmul(qx(0.10 - 0.35 * c[4] + 0.40 * clamp((g.relax ?? 0) + 0.6 * (g.rest ?? 0))) /* gevşek elde başparmak işaret parmağının yanına yatar: öne doğru açılıp dikilmez */, qmul(qy(0.75 * Math.max(0, -c[4])), qz(-0.10 - 0.5 * Math.max(0, -c[4]))));
   for (let b = 0; b < 3; b++) { const j = J[13 + b], pr = b ? J[12 + b] : J[0]; j.p = place(pr, j.r); if (b) q = qmul(q, qmul(qx(-0.28 * c[3]), qz(-0.55 * c[3]))); j.q = wr > 0 ? qslerp(q, FIST[b], wr) : q; }
 }
 

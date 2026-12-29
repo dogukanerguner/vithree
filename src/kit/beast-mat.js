@@ -25,6 +25,7 @@ const VERT = /* glsl */ `
   void bSkin(float t) {
     vec3 P = aRest; float s = P.x < 0.0 ? -1.0 : 1.0, k = uHs.x; bT = t;                                       // yüz: köşe, dudak, kaşlar (baş birimiyle)
     P += k * (aFace.x * uMo.x * vec3(0.09 * s, 0.15, -0.12) + aFace.y * uMo.y * vec3(0.0, 0.17, -0.03) + (aFace.z * uMo.z + aFace.w * uMo.w) * vec3(0.0, 0.15, 0.03));
+    { vec4 w = aWgt * (step(0.5, aIdx) * step(aIdx, vec4(1.5)) + 0.55 * step(1.5, aIdx) * step(aIdx, vec4(2.5))); P += aRestN * uHs.y * (w.x + w.y + w.z + w.w) * (0.35 + 0.65 * abs(aRestN.x)); } // soluk: bel ve göğüs kafesi yanlara açılır (uHs.y, gövde birimiyle)
     ivec4 I = ivec4(aIdx) * 2; vec4 q0 = uB[I.x], r = q0 * aWgt.x, d = uB[I.x + 1] * aWgt.x;
     for (int i = 1; i < 4; i++) { vec4 q = uB[I[i]]; float w = aWgt[i] * (dot(q, q0) < 0.0 ? -1.0 : 1.0); r += q * w; d += uB[I[i] + 1] * w; }
     float L = 1.0 / length(r); r *= L; d *= L; vec3 T = 2.0 * (r.w * d.xyz - d.w * r.xyz + cross(r.xyz, d.xyz));

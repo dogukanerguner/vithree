@@ -165,6 +165,9 @@ function bindDoors(C, doors) {
   if (!C.doorRefs?.length) return;
   C.doors = doors?.length === C.doorsEst.length ? doors : C.doorsEst; const S = C.doors.map(doorSpots);
   for (const r of C.doorRefs) if (r.key == null) [r.obj[0], r.obj[1]] = S[r.door][r.spot]; else r.obj[r.key] = [...S[r.door][r.spot]]; // key yoksa yerin kendisi (paylaşılan dizi) yazılır
+  // Kapıya ya da buzdolabına yürüyüşün ardından gelen yürüyüş, onun vardığı yerden başlar. Varış yeri dekora göre taşınınca başlangıç eski yerde
+  // kalıyordu: oyuncu yürüyüşün ilk karesinde eski yere ışınlanıyor, kadraj da onunla sıçrıyordu (midnight-snack: buzdolabını açıp pastaya uzanan).
+  for (const n of C.names) for (const m of C.actors[n].moves) if (m.after && !C.doorRefs.some((r) => r.obj === m && r.key === 'src')) { const g = m.after.goal, f = m.src ?? m.from; if (Math.hypot(g[0] - f[0], g[1] - f[1]) > 1e-6) { m.src = [...g]; m.from = [...g]; m.dist = Math.hypot(m.goal[0] - g[0], m.goal[1] - g[1]); } }
   for (const n of C.names) for (const m of C.actors[n].moves) if (m.door != null) { const f = m.src ?? m.from; m.dist = Math.hypot(m.goal[0] - f[0], m.goal[1] - f[1]); }
 }
 const WHIP = 0.4; // savurma geçişinin süresi (sn)
@@ -214,6 +217,8 @@ function describeStep(step, A) {
 }
 
 /** Senaryoyu zaman çizelgesine çevirir. Saf veri işler; three.js gerektirmez. */
+/** Dört ayaklının adım planı. Yazılan sürede bacağın atabileceğinden çok döngü gerekiyorsa (fare 0,5 sn'de 5 m) döngü sayısı saniyede 8 ile sınırlanır: az sayıda uzun sıçrayış, ayak yerde kısa kalır ama kaymaz. */
+function quadStride(dist, len, qg, leg) { const Q = QUAD_GAITS[qg]; let pl = planStride(dist, Q, leg, leg.scale); if (pl.steps / 2 / len > 8) pl = planStride(dist, Q, leg, leg.scale, Math.max(1, Math.floor(8 * len)) * 2); return pl; }
 export function compileScript(spec) {
   // Engelin çevresinden dolanan yürüyüş: yol ancak bütün senaryo derlenince bilinir. Süre düz mesafeden kalırsa kişi hızlanır;
   // bu yüzden senaryo, dolanan yürüyüşlerin gerçek yol uzunluğuyla bir kez daha derlenir (süre, adımlar ve sonraki her şey ona göre kayar).
@@ -317,7 +322,7 @@ function compileOnce(spec) {
     // ── Elden ele, masadan ve yerden: eşya hep bir elin içinde ya da bir yerin üstündedir (değme anı act.tc; yer ve uzanış contactOf) ──
     const lies = (k) => !A[k].attach.at(-1)?.to && A[k].vis.at(-1)[1] === 1, near = (a, k) => Math.hypot(A[k].pos[0] - a.pos[0], A[k].pos[1] - a.pos[1]), sits = (a) => a.sits.at(-1)?.[1] === 1;
     const armOf = (a) => (a.spec.kind === 'person' ? (sits(a) ? 0.30 : 0.25) * (a.seatDims ??= personSeat(a.spec)).H : a.shape ? a.shape.nose * 1.05 : 0.72 * (a.spec.scale ?? 1)), low = !['home'].includes(typeof spec.set === 'string' ? spec.set : spec.set?.preset), handTime = (far = 0) => (low ? [0.75 + far, 1.65 + far * 1.7] : [0.6 + far, 1.35 + far * 1.7]); // odada masa vardır: yere çökmeye göre kısadır
-    const full = (m, prop) => { const h = A[m].holds.at(-1)?.[1]; return h && h !== prop && A[h]?.attach.at(-1)?.to === m ? h : null; }, hands = (m, prop) => { const h = full(m, prop); if (h) early.push(`step ${si + 1}: ${m} already holds "${h}" when "${prop}" comes; put one down first (["put", "${h}"]), a character holds one prop at a time`); };
+    const full = (m, prop) => { const h = A[m].holds.at(-1)?.[1]; return h && h !== prop && A[h]?.attach.at(-1)?.to === m ? h : null; }, hands = (m, prop) => { const h = full(m, prop); if (h) fail(si, `${m} already holds "${h}" when "${prop}" comes: a character holds one prop at a time. Let them put it down first: "${m}": ["put", "${h}"]`); }; // uyarıyla geçilince alan kişi elindeki eşyayı uzatıyor, sonra iki eşyayı birden tutuyordu
     const farOf = (a, at) => (a.spec.kind === 'person' && !sits(a) ? clamp((Math.hypot(at[0] - a.pos[0], at[1] - a.pos[1]) - 0.75) / 2, 0, 0.6) : 0); // uzaktaki eşyaya yürünür: adımlar koşturmasın
     const pickUp = (n, prop, mode, t0 = t, lead = t0 - t) => { const t = t0; // t0: uzaktaki eşyaya yüründüyse varış anı (walkUp); lead: yürüyüşün süresi
       if (A[prop].inside != null && !doorOpen[A[prop].inside]) fail(si, `"${prop}" is in the fridge and the fridge is closed; open it first: "${n}": ["open", "fridge"]`);
@@ -342,7 +347,9 @@ function compileOnce(spec) {
         const to = arg.to, d = Math.hypot(to[0] - a.pos[0], to[1] - a.pos[1]);
         // İnsanın hızı bacak boyuna ve yaşına göredir (bkz. personLeg) ve en hızlı anındaki hızdır: hızlanma, yavaşlama ve koşu hazırlığı süreye eklenir, yoksa kısa yolda acele eder.
         const far = Math.max(d, spec.detour?.[`${n}:${a.moves.length}`] ?? 0) /* dolanan yolun gerçek uzunluğu (bkz. compileScript) */, cruise = far / ((a.leg?.speed ?? WALK_SPEED) * (run ? 2 : 1)), own = a.spec.kind === 'person' && a.leg ? (cruise + 0.3 >= 0.79 ? cruise + 0.3 : cruise / 0.62) * (run ? 1.07 : 1) : cruise;
-        const len = arg.for ?? Math.max(0.4, own);
+        let len = arg.for ?? Math.max(0.4, own);
+        // Küçük hayvan (fare) insan hızında koşamaz: adımı bacağı kadardır, saniyede atabileceği adım sınırlıdır. Süre adım sıklığına göre uzar: çok sayıda kısa, hızlı adım; ayak kaymaz.
+        if (a.leg?.quad && arg.for == null) for (let k = 0; k < 2; k++) { const qg = quadGaitFor(d / len, a.leg.len * a.leg.scale, run), Q = QUAD_GAITS[qg], cyc = planStride(d, Q, { ...a.leg, duty: Q.duty }, a.leg.scale).turns / (2 * Math.PI), cap = qg === 'gallop' ? 5.5 : qg === 'trot' ? 4.5 : 3.2; if (cyc / len > cap) len = cyc / cap; }
         // Yol alma: yavaş başlar, yavaş durur (hızlanma ve yavaşlama en çok 0,3 sn). Koşudan önce kısa bir hazırlık vardır (geri çekilir, sonra fırlar).
         // Yolun kendisi (dönüş, yay, engel çevresi) bütün senaryo derlenince planWalks içinde çıkar; süre düz mesafeden gelir ve değişmez.
         const wind = run && a.leg ? Math.min(0.16, len * 0.2) / len : 0;
@@ -350,11 +357,12 @@ function compileOnce(spec) {
         // Adım: mesafe tam sayıda adıma bölünür, faz mesafeyle orantılıdır; yerdeki ayak kaymaz. Tarz `gait` ile seçilir ya da ruh halinden çıkar.
         if (a.leg?.quad) {
           const qg = quadGaitFor(d / len, a.leg.len * a.leg.scale, run), Q = QUAD_GAITS[qg];
-          Object.assign(m, planStride(d, Q, { ...a.leg, duty: Q.duty }, a.leg.scale), { quadGait: qg, gait: arg.gait ?? moodGait(a.moods.at(-1)[1], run) });
+          Object.assign(m, quadStride(d, len, qg, a.leg), { quadGait: qg, gait: arg.gait ?? moodGait(a.moods.at(-1)[1], run) });
         } else if (a.leg) {
           m.gait = arg.gait ?? moodGait(a.moods.at(-1)[1], run);
           Object.assign(m, planStride(d, GAITS[m.gait], a.leg, a.leg.scale));
         } else { m.turns = d * STRIDE; m.steps = Math.max(1, Math.round((d * STRIDE) / Math.PI)); m.ramp = 0; m.hold = m.wind = 0; m.legacy = true; }
+        { const pm = a.moves.at(-1); if (pm && Math.hypot(pm.goal[0] - a.pos[0], pm.goal[1] - a.pos[1]) < 1e-6) m.after = pm; } // önceki yürüyüşün bittiği yerden başlar: o yer sonradan taşınırsa (kapı, buzdolabı: bindDoors) başlangıç da taşınır
         a.moves.push(m);
         // Yön: oyuncu yola çıkmadan hemen önce dönmeye başlar ve gittiği yere tam döner; yan yan yürümez. Art arda yürüyüşlerde arada kameraya dönmez.
         if (lead > TURN_LEAD) m.lead = lead; a.faces.push({ t: Math.max(start, t - Math.max(TURN_LEAD, lead), a.faces.at(-1)?.t ?? start), kind: 'angle', value: m.dir, body: 1, walk: true });
@@ -716,7 +724,7 @@ function planWalks(C, { obstacles = [], wet = null } = {}) {
     m.hold = Math.max(m.pivot / len, m.wind); m.te = m.t0 + Math.max(m.pivot, 0.02);
     m.swing = a.isProp ? 0 : clamp((Math.abs(turn) - 0.5) / 0.9);
     // Adım sayısı gerçek yolun uzunluğundan çıkar: engelin çevresinden dolanan, adımını uzatmaz, daha çok adım atar. Adım sesleri aşağıda bu sayıyla yeniden kurulur.
-    if (a.leg?.quad) Object.assign(m, planStride(m.path.len, { ...QUAD_GAITS[m.quadGait], duty: QUAD_GAITS[m.quadGait].duty }, a.leg, a.leg.scale)); else if (a.leg) Object.assign(m, planStride(m.path.len, GAITS[m.gait], a.leg, a.leg.scale));
+    if (a.leg?.quad) Object.assign(m, quadStride(m.path.len, m.t1 - m.t0, m.quadGait, a.leg)); else if (a.leg) Object.assign(m, planStride(m.path.len, GAITS[m.gait], a.leg, a.leg.scale));
     const E = facing(C, a, n, locate(a, m.t1 + TURN_BACK), m.t1 + TURN_BACK + 0.05, null), back = wrap(E.yaw - pathHeading(m.path, 1));
     m.endSign = -Math.sign(back) || 1; m.relEnd = -back; m.endSwing = a.isProp ? 0 : clamp((Math.abs(back) - 0.6) / 0.9);
   }

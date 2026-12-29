@@ -1311,7 +1311,7 @@ block('insan', 19, async () => {
     let ACTIONS = []; try { compileScript({ cast: { a: {} }, script: [{ a: 'zzz' }] }); } catch (e) { ACTIONS = /known: ([^)]*)/.exec(e.message)[1].split(', '); }
     out.bad = ACTIONS.length > 45 ? [] : ['action list'];
     for (const act of ACTIONS) try {
-      const before = ['give', 'drop', 'throw', 'put'].includes(act) ? [{ a: ['hold', 'o'] }] : act === 'eat' ? [{ a: ['hold', 'f'] }] : [];
+      const before = ['give', 'drop', 'throw', 'put'].includes(act) ? [{ a: ['hold', 'o'], ...(act === 'give' && { b: ['put', { prop: 'h', at: [2, 0.8] }] }) }] : act === 'eat' ? [{ a: ['hold', 'f'] }] : []; // eli dolu kişiye verilmez (derleme hatası): b önce kitabı bırakır
       const C = compileScript({ ...(['door', 'open', 'close'].includes(act) ? { set: { preset: 'home', room: 'kitchen' } } : {}), cast: { a: { kind: 'person', age: 'child' }, b: { kind: 'person', at: [2, 0] }, h: { kind: 'book', heldBy: 'b' }, o: { kind: 'ball', at: [0, 1] }, f: { kind: 'apple', at: [0, 1] } }, script: [...before, { a: need[act] === undefined ? act : [act, need[act]] }, { a: 'nod' }] });
       a.apply({ ...poseOf(C, 'a', C.duration * 0.6), bake: true }); // bake: köşeler işlemcide de hesaplanır (çizimde gölgelendirici yapar)
       let ok = true; a.root.traverse((m) => { if (m.isMesh) { const q = m.geometry.attributes.position.array; for (let i = 0; i < q.length; i += 97) if (!Number.isFinite(q[i])) ok = false; } });
@@ -1363,7 +1363,7 @@ block('hayvan', 21, async () => {
     // Her eylem, tavşan (zıplayan) ve tilki (yürüyen) üzerinde derlenir ve sonlu kemikler verir.
     for (const species of ['fox', 'bunny']) { const spec = { kind: 'animal', species, style: 'real' }, a = createCharacter(spec);
       for (const act of ACTIONS) if (act !== 'open' && act !== 'close') try { // hayvan buzdolabını açamaz
-        const before = ['give', 'drop', 'throw', 'put'].includes(act) ? [{ a: ['hold', 'o'] }] : [], C = compileScript({ ...(act === 'door' ? { set: { preset: 'home', door: 'open' } } : {}), cast: { a: spec, b: { kind: 'kid', at: [2, 0] }, h: { kind: 'book', heldBy: 'b' }, o: { kind: 'ball', at: [0, 1] }, f: { kind: 'apple', at: [0, 1] } }, script: [...before, { a: need[act] === undefined ? act : [act, need[act]] }, { a: 'nod' }] });
+        const before = ['give', 'drop', 'throw', 'put'].includes(act) ? [{ a: ['hold', 'o'], ...(act === 'give' && { b: ['put', { prop: 'h', at: [2, 0.8] }] }) }] : [], C = compileScript({ ...(act === 'door' ? { set: { preset: 'home', door: 'open' } } : {}), cast: { a: spec, b: { kind: 'kid', at: [2, 0] }, h: { kind: 'book', heldBy: 'b' }, o: { kind: 'ball', at: [0, 1] }, f: { kind: 'apple', at: [0, 1] } }, script: [...before, { a: need[act] === undefined ? act : [act, need[act]] }, { a: 'nod' }] });
         a.apply(poseOf(C, 'a', C.duration * 0.6)); const b = bones(a), h = a.anchor('hands', { kind: 'ball', size: 0.5 }); if (b.length < 60 || !b.every(Number.isFinite) || !Number.isFinite(h.x + h.y + h.z)) out.bad.push(`${species} ${act}`);
       } catch (e) { out.bad.push(`${species} ${act}: ${e.message}`); }
     }
@@ -1532,7 +1532,7 @@ block('temas: el, eşya, yemek ve dikey kadraj', 64, async () => {
     // Yerdeki yemek ısırılır; ulaşılamayan bildirilir.
     out.eats = await run('eat', { d: { kind: 'dog', at: [0, 0] }, c: { kind: 'cake', at: [0.9, 0.3] }, e: { kind: 'cat', at: [-3, 0] }, z: { kind: 'fish', at: [-1.4, 1.6] } }, [{ d: ['eat', { for: 2 }] }, { e: ['eat', { for: 1.5 }] }], {}, ({ comp, inst }) => timelineOf(comp, inst).eats.map((x) => [x.who, x.what, x.miss]));
     // Elleri dolu olan alamaz.
-    const full = (act) => { try { film({ id: 'x', set: 'studio', cast: { a: P('adult', 0), u: { kind: 'cup' }, v: { kind: 'book' } }, script: [{ a: ['pick', 'u'] }, { a: act }] }); return ''; } catch (e) { return e.message; } }; out.full = /already holds "u"/.test(full(['pick', 'v']));
+    const full = (act) => { try { film({ id: 'x', set: 'studio', cast: { a: P('adult', 0), u: { kind: 'cup' }, v: { kind: 'book' } }, script: [{ a: ['pick', 'u'] }, { a: act }] }); return ''; } catch (e) { return e.message; } }; out.full = /already holds "u"/.test(full(['pick', 'v'])); { let m = ''; try { film({ id: 'x', set: 'studio', cast: { a: P('adult', -0.6), b: P('adult', 0.6), u: { kind: 'cup' }, v: { kind: 'book', heldBy: 'b' } }, script: [{ a: ['pick', 'u'] }, { a: ['give', { prop: 'u', to: 'b' }] }] }); } catch (e) { m = e.message; } out.full &&= /step 2: b already holds "v".*put it down first/.test(m); } // eli dolu kişiye verme: adı ve çaresi yazan derleme hatası
     // Bukleler tepede halka gibi kalkmaz: en yüksek tel başın üst sınırını aşmaz (baş birimi).
     const { createPerson } = await import('/src/kit/person.js'); out.crown = 0; for (const age of ['child', 'adult']) for (const seed of [1, 2, 3]) createPerson({ kind: 'person', age, seed, hair: { style: 'curly' } }).root.traverse((m) => { const g = m.geometry?.attributes; if (g?.aHang) for (let i = 0; i < g.aRest.count; i++) out.crown = Math.max(out.crown, g.aRest.getY(i)); });
     // Uyku, sonraki kendi eylemine kadar sürer; `for` verilen en az o kadar.

@@ -144,7 +144,7 @@ export function planStride(dist, { A, duty, hop }, leg, scale = 1, steps = null)
   const n = steps ? Math.max(1, steps / per) : Math.max(1, Math.round(dist / step0)), step = dist / n / per;
   let F = (step * duty) / scale;
   const Fmax = leg.len * A_MAX * fly + (leg.hip ?? 0);
-  if (F > Fmax) { duty = Math.max(0.22, (Fmax * scale) / step); F = Math.min(Fmax, (step * duty) / scale); } // adım bacağa sığmıyorsa havada kalma uzar
+  if (F > Fmax) { duty = Math.max(leg.quad ? 0.06 : 0.22 /* dört ayaklı çok hızlıysa uzun sıçrar: ayak yerde bir an kalır */, (Fmax * scale) / step); F = Math.min(Fmax, (step * duty) / scale); } // adım bacağa sığmıyorsa havada kalma uzar
   return { turns: n * per * Math.PI, F, duty, steps: n * per };
 }
 
