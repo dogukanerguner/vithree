@@ -12,7 +12,7 @@ export const aidOf = (spec) => { const a = spec?.aid; return a == null || a === 
 export const seated = (spec) => spec?.kind === 'person' && aidOf(spec) === 'wheelchair';
 
 /** Sandalyenin ölçüleri (gövde birimi). r: tekerlek yarıçapı, x: tekerleğin yanı, z: dingil, seat: oturak yüksekliği, push: yarım turdaki itiş sayısı, roll: adım evresinden dönüş açısına. */
-export function chairDims(D, stride) { const H = D.H, seat = D.leg * 1.30, r = Math.min(0.172 * H, seat * 0.64), x = Math.max(D.pw * (1 + 0.16 * D.bel), D.lR[0] + D.hipX * 1.45) + 0.020 * H; return { r, x, z: -0.020 * H, seat, roll: stride / (2 * Math.PI * r), push: (stride / (2 * Math.PI * r)) / 2.55 }; }
+export function chairDims(D, stride) { const H = D.H, seat = D.leg * 1.30, r = Math.min(0.172 * H, seat * 0.64), x = Math.max(D.pw * (1 + 0.16 * D.bel), D.lR[0] + D.thX * 1.32) + 0.020 * H; return { r, x, z: -0.020 * H, seat, roll: stride / (2 * Math.PI * r), push: (stride / (2 * Math.PI * r)) / 2.55 }; }
 
 const tube = (pts, r, n = 24) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)), false, 'catmullrom', 0.15), n, r, 10);
 const bar = (a, b, r0, r1 = r0) => { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), g = new THREE.CylinderGeometry(r1, r0, A.distanceTo(B), 12); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize())); const m = A.lerp(B, 0.5); return g.translate(m.x, m.y, m.z); };

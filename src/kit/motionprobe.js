@@ -28,7 +28,7 @@ function boned(Q, b, r, out) {
 function personJoints(ch, spec) {
   const head = ch.root.userData.head, rig = head.parent, meshes = rig.children.filter((m) => m.isMesh && m.bake), datas = meshes.map(boneData), Q = datas.find(Boolean);
   if (!Q) return null;
-  const H = personStride({ ...spec, scale: 1 }).hip / 0.036, x = 0.046 * H, hands = meshes.filter((m, i) => datas[i] && datas[i] !== Q), at = (b, r) => (v) => boned(Q, b, r.map((k, i) => (i || Math.abs(k) > 1e-9 ? k : 0)), v);
+  const H = personStride({ ...spec, scale: 1 }).hip / 0.036, x = 0.054 * H, hands = meshes.filter((m, i) => datas[i] && datas[i] !== Q), at = (b, r) => (v) => boned(Q, b, r.map((k, i) => (i || Math.abs(k) > 1e-9 ? k : 0)), v);
   const L = [['head', head, [0, 0, 0]], ['hips', rig, at(0, [0, 0.50 * H, 0])], ['chest', rig, at(2, [0, 0.72 * H, 0])]];
   hands.slice(0, 2).forEach((m, i) => L.push([i ? 'right hand' : 'left hand', m, [0, -0.045 * H, 0]]));
   for (const [s, name, o] of [[1, 'left', 0], [-1, 'right', 4]]) {

@@ -73,7 +73,7 @@ export function furMaterial(U) {
           if (a < 0.12) discard; }
         float tone = mix(1.0, (0.80 + 0.40 * id.x) * mix(mix(0.74, 0.42, smoothstep(0.008, 0.030, len)), 1.16, mix(smoothstep(0.0, 0.85, tj), 0.66, min(1.0, fade * 1.5))) * (0.84 + 0.32 * clump) * mix(1.0, 0.70 + 0.60 * hair, near), bFur * (1.0 - 0.35 * fade) * (1.0 - 0.8 * step(0.01, uSparse)));
         if (uSparse > 0.0) tone *= 0.90 + 0.20 * bN(vRoot * 21.0); diffuseColor.rgb = mix(vCol.rgb * tone, uRim, rim); diffuseColor.a = a; bBare = max(bBare, rim); bFur *= (1.0 - rim) * (1.0 - 0.75 * step(0.01, uSparse));`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.92, 0.36, bBare);')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.92, mix(0.66, 0.36, smoothstep(-0.6, -0.9, vCol.a)), bBare); /* ıslak parlaklık burundadır; dudağın iç yüzü mattır: ağ köşelerinde soluk parıltı çentikleri çıkmaz */')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal + bFur * (1.0 - fade) * 0.42 * (id.xyz - 0.5) );')
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n{ float hem = mix(0.60, 1.12, 0.5 + 0.5 * dot(normal, normalize(viewMatrix[1].xyz))), ao = mix(0.35, 1.0, vTA.y) * hem; reflectedLight.indirectDiffuse *= ao; reflectedLight.indirectSpecular *= ao * ao * mix(0.25, 1.0, bBare); reflectedLight.directDiffuse *= mix(0.62, 1.0, vTA.y); }`)
       .replace('#include <lights_physical_pars_fragment>', /* glsl */ `#include <lights_physical_pars_fragment>
@@ -94,25 +94,58 @@ export function furDepth(U) {
   m.customProgramCacheKey = () => 'beast-depth'; return m;
 }
 /** Göz küreleri (iki göz tek ağ). aE: göz birimindeki yer [dışa, yukarı, öne], aSide: ±1. */
+/** Göz küresinin yarıçapı, kapak küresinin (E.r) katı olarak: göz yuvanın içinde durur. */
+export const EYEBALL = 0.90;
 export function eyeMaterial(U) {
   const m = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.22, metalness: 0, envMapIntensity: 0.25 });
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aE; attribute float aSide; varying vec3 vE, vVN; varying float vS;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvE = aE; vS = aSide; vVN = normalize(normalMatrix * objectNormal);');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vE, vVN; varying float vS; uniform vec2 uGaze[2]; uniform vec4 uIris; uniform vec3 uIrisC; ${EYE}
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aE; attribute float aSide; varying vec3 vE, vVN, vVD; varying float vS; uniform vec2 uGaze[2]; uniform vec4 uIris; uniform float uBulge; uniform vec3 uEyeX, uEyeY, uEyeZ;')
+      .replace('#include <begin_vertex>', /* glsl */ `#include <begin_vertex>
+        vE = aE; vS = aSide; vVN = normalize(normalMatrix * objectNormal);
+        { vec3 nE = normalize(aE); vec2 g = aSide > 0.0 ? uGaze[0] : uGaze[1]; float r = length(nE.xy - g * smoothstep(0.0, 0.5, nE.z)) + step(nE.z, 0.0); transformed += objectNormal * uBulge * (1.0 - smoothstep(uIris.x * 0.45, uIris.x * 1.08, r)); /* kornea: irisin üstünde saydam bir kubbe */
+          vec3 d = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz - transformed; d.x *= aSide; vVD = normalize(vec3(dot(d, uEyeX), dot(d, uEyeY), dot(d, uEyeZ))); }`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vE, vVN, vVD; varying float vS; uniform vec2 uGaze[2]; uniform vec4 uIris; uniform vec3 uIrisC; ${EYE}
         float eH(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); } float eN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(eH(i), eH(i + vec2(1, 0)), f.x), mix(eH(i + vec2(0, 1)), eH(i + vec2(1, 1)), f.x), f.y); }
         float eAO; vec3 eGl;`)
       .replace('#include <map_fragment>', /* glsl */ `
-        vec3 n = normalize(vE); vec2 g = vS > 0.0 ? uGaze[0] : uGaze[1], p = n.xy - g * smoothstep(0.0, 0.5, n.z); float r = length(p) + step(n.z, 0.0), a = atan(p.y, p.x), ri = uIris.x, aa = fwidth(r) + 0.012;
-        float pu = length(p / vec2(uIris.z, 1.0)) / (ri * uIris.y), t = clamp(r / ri, 0.0, 1.0), fib = 0.6 * eN(vec2(a * 9.0, r * 5.0)) + 0.4 * eN(vec2(a * 23.0, r * 9.0 + 4.0));
-        vec3 iris = uIrisC * (0.55 + 0.75 * fib) * mix(1.35, 0.75, smoothstep(0.45, 0.95, t)); iris *= 0.75 + 1.25 * smoothstep(0.35, -0.85, p.y / ri); iris *= mix(1.0, 0.20, smoothstep(0.87, 1.0, t)); iris *= mix(0.72, 1.0, smoothstep(1.0, 1.9, pu)); /* göz bebeğinin çevresi gölgeli: irisin derinliği */
-        vec3 C = mix(iris, vec3(0.46, 0.38, 0.33) * (1.0 - 0.4 * smoothstep(ri, 1.0, r)), smoothstep(ri - aa, ri + aa * 2.0, r)); float pa = fwidth(pu) + 0.03; C = mix(vec3(0.006, 0.005, 0.005), C, smoothstep(1.0 - pa, 1.0 + pa, pu));
-        vec2 l = bLid(vE.xy, vS > 0.0 ? uLid[0] : uLid[1]); if (vE.z > 0.0 && min(l.x, l.y) - 1.6 * max(0.0, abs(vE.x) - uLid[0].z * 0.94) < -0.05) discard; eAO = mix(0.22, 1.0, smoothstep(-0.02, 0.40, l.x)) * mix(0.55, 1.0, smoothstep(-0.02, 0.16, l.y)) * mix(0.60, 1.0, smoothstep(1.0, 0.62, length(vE.xy) / max(0.3, uLid[0].z))); diffuseColor.rgb = C * eAO; /* üst kapağın gölgesi ve yuvanın kenarı: göz içeride durur */
+        vec3 n = normalize(vE); vec2 g = vS > 0.0 ? uGaze[0] : uGaze[1], p0 = n.xy - g * smoothstep(0.0, 0.5, n.z); float ri = uIris.x, r0 = length(p0) + step(n.z, 0.0);
+        vec3 vd = normalize(vVD); vec2 p = p0 - vd.xy / max(0.45, vd.z) * 0.09 * (1.0 - smoothstep(ri * 0.9, ri * 1.15, r0)); /* iris korneanın gerisindedir: bakış açısıyla kayar (kırılma) */
+        float r = length(p) + step(n.z, 0.0), a = atan(p.y, p.x), aa = fwidth(r) + 0.012;
+        vec2 pq = p / vec2(uIris.z, 1.0) / (ri * uIris.y); float pu = uIris.z > 1.2 ? pow(pow(abs(pq.x), 4.0) + pow(abs(pq.y), 4.0), 0.25) : length(pq); /* yatay çubuk (koyun, keçi) köşeli, ötekiler elips */
+        float t = clamp(r / ri, 0.0, 1.0), fib = 0.45 * eN(vec2(a * 9.0, r * 5.0)) + 0.35 * eN(vec2(a * 23.0, r * 9.0 + 4.0)) + 0.20 * eN(vec2(a * 57.0, r * 3.0 + 9.0));
+        vec3 iris = uIrisC * (0.50 + 0.85 * fib) * mix(1.40, 0.72, smoothstep(0.40, 0.95, t)); iris *= 0.75 + 1.25 * smoothstep(0.35, -0.85, p.y / ri); iris = mix(iris, uIrisC * 1.9 + 0.03, 0.35 * smoothstep(1.9, 1.15, pu) * smoothstep(1.0, 1.25, pu)); /* göz bebeğinin çevresinde açık halka */
+        iris *= mix(1.0, 0.16, smoothstep(0.84, 1.0, t)); iris *= mix(0.62, 1.0, smoothstep(1.0, 1.7, pu)); /* koyu limbus; göz bebeğinin çevresi gölgeli: irisin derinliği */
+        vec3 C = mix(iris, vec3(0.42, 0.34, 0.30) * (1.0 - 0.5 * smoothstep(ri, 1.0, r)), smoothstep(ri - aa, ri + aa * 2.0, r)); float pa = fwidth(pu) + 0.03; C = mix(vec3(0.004, 0.004, 0.004), C, smoothstep(1.0 - pa, 1.0 + pa, pu));
+        vec2 le = n.xy * ${EYEBALL.toFixed(2)}; vec2 l = bLid(le + vec2(0.0, 0.07), vS > 0.0 ? uLid[0] : uLid[1]); /* kapak gözün önündedir: gölgesi biraz aşağı düşer */
+        eAO = mix(0.10, 1.0, smoothstep(-0.06, 0.42, l.x)) * mix(0.45, 1.0, smoothstep(-0.06, 0.18, l.y)) * mix(0.50, 1.0, smoothstep(1.02, 0.60, length(le) / max(0.3, uLid[0].z))); diffuseColor.rgb = C * eAO; /* üst kapağın gölgesi ve yuvanın kenarı */
         vec3 v = normalize(vVN); vec2 k = v.xy; float far = smoothstep(0.05, 0.25, length(fwidth(vVN)));
-        eGl = vec3(1.0, 0.97, 0.92) * ((0.95 * smoothstep(0.17, 0.12, length((k - vec2(-0.26, 0.36)) * vec2(1.0, 0.85))) + 0.28 * smoothstep(0.10, 0.05, length(k - vec2(0.24, -0.26)))) * mix(1.0, 0.6, far) + 0.11 * smoothstep(0.1, 0.9, k.y)) * smoothstep(0.0, 0.05, l.x);`)
+        eGl = vec3(1.0, 0.97, 0.92) * ((1.15 * smoothstep(0.125, 0.095, length((k - vec2(-0.24, 0.34)) * vec2(1.0, 0.85))) + 0.16 * smoothstep(0.22, 0.02, length(k - vec2(0.26, -0.28)))) * mix(1.0, 0.6, far) + 0.09 * smoothstep(0.1, 0.9, k.y)) * smoothstep(0.0, 0.10, l.x) * smoothstep(-0.02, 0.05, l.y); /* tek keskin ışık, karşısında yumuşak bir yansıma */`)
       .replace('#include <opaque_fragment>', 'outgoingLight -= totalSpecular * 0.6; outgoingLight += eGl * uIris.w;\n#include <opaque_fragment>');
   };
-  m.customProgramCacheKey = () => 'beast-eye'; return m;
+  m.customProgramCacheKey = () => 'beast-eye2'; return m;
+}
+/** Göz kapağının kenarı ve gözyaşı köşesi: aK = (eğri boyunca −1…1, sıra, yan, tür: 0 üst, 1 alt, 2 gözyaşı köşesi). */
+export function lidMaterial(U) {
+  const m = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.72, metalness: 0, envMapIntensity: 0.05, side: THREE.DoubleSide });
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, U);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', /* glsl */ `#include <common>
+      attribute vec4 aK; uniform vec4 uLid[2]; uniform vec3 uLidC; uniform mat3 uLidB; uniform sampler2D uSkinZ; varying float vRow; vec3 lN;
+      float skinZ(vec2 q) { return texture2D(uSkinZ, q / 2.6 + 0.5).r * 2.0; }
+      vec3 lidP() { vec4 L = aK.z > 0.0 ? uLid[0] : uLid[1]; bool car = aK.w > 1.5; float x = (car ? -0.915 : aK.x * 0.992) * L.z, q = min(1.0, abs(x) / L.z), a = pow(max(0.0, 1.0 - pow(q, 2.3)), 0.66), tr = 1.6 * max(0.0, abs(x) - L.z * 0.94);
+        float yu = L.w * x + L.x * a - tr, yl = L.w * x - L.y * a + tr, ym = 0.5 * (yu + yl); yu = max(yu, ym); yl = min(yl, ym);
+        if (car) { vec2 c = vec2(x, ym); float z = skinZ(c) - 0.085; lN = normalize(position + vec3(0.0, 0.0, 0.6)); return vec3(c, z) + position * vec3(0.10, min(0.07, 0.5 * (yu - yl) + 0.01), 0.05); } /* gözyaşı köşesi: iç köşede, kapağın hemen altında küçük ıslak et */
+        vec2 e = vec2(x, aK.w < 0.5 ? yu : yl), d = e - vec2(0.0, 0.5 * (L.x - L.y)); d = normalize(d + vec2(0.0, aK.w < 0.5 ? 0.001 : -0.001)); float open = smoothstep(0.0, 0.10, yu - yl), row = aK.y;
+        float off = row < 0.5 ? 0.09 : row < 1.5 ? 0.022 : row < 2.5 ? 0.0 : row < 3.5 ? -0.022 : -0.034; vec2 p = e + d * off * mix(0.3, 1.0, open); float sk = skinZ(p), z;
+        if (row < 0.5) z = sk - 0.035; else if (row < 1.5) z = sk + 0.018; else if (row < 2.5) z = sk + 0.004; else if (row < 3.5) z = sk - 0.07; else { float m2 = dot(p, p), R2 = ${(EYEBALL * EYEBALL * 0.94).toFixed(4)}; if (m2 > R2) p *= sqrt(R2 / m2); z = min(sk - 0.08, sqrt(max(0.02, ${(EYEBALL * EYEBALL).toFixed(4)} - dot(p, p))) - 0.03); }
+        lN = row < 2.5 ? normalize(vec3(p, max(0.2, z))) : normalize(vec3(-d * 0.85, 0.5)); return vec3(p, z); }`)
+      .replace('#include <beginnormal_vertex>', 'vec3 lP = lidP(); vec3 objectNormal = normalize(uLidB * lN); objectNormal.x *= aK.z;')
+      .replace('#include <begin_vertex>', 'vec3 transformed = uLidC + uLidB * lP; transformed.x *= aK.z; vRow = aK.w > 1.5 ? 9.0 : aK.y;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRow; uniform vec3 uRim;')
+      .replace('#include <map_fragment>', 'diffuseColor.rgb = vRow > 8.0 ? mix(uRim, vec3(0.06, 0.028, 0.028), 0.5) : uRim * mix(0.75, 0.2, smoothstep(1.5, 3.0, vRow)); /* kenar ıslak ve koyu; içeri doğru gölgede */');
+  };
+  m.customProgramCacheKey = () => 'beast-lid'; return m;
 }
 /** Boyalı küçük parçalar: diş, dil, bıyık, boynuz (köşe renkli). */
 export const partMaterial = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0, envMapIntensity: 0.4, side: THREE.DoubleSide });

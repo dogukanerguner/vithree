@@ -135,12 +135,12 @@ const A_MAX = 0.84; // sin(en büyük salınım açısı)
  * Faz mesafeyle orantılıdır: yerdeki ayak gövdeyle aynı hızda geriye gider, yani dünyada yerinde durur.
  */
 export function planStride(dist, { A, duty, hop }, leg, scale = 1, steps = null) {
-  const reach = leg.len * Math.min(A_MAX, Math.sin(A)) + (leg.hip ?? 0), per = leg.quad ? 2 : 1; // dört ayaklılar tam döngüyle (2π) başlar ve biter
+  const fly = leg.fly && duty < 0.4 ? leg.fly : 1, /* insan koşarken bacağını yürüyüşteki kadar açmaz: adım kısalır, sıklaşır */ reach = leg.len * Math.min(A_MAX, Math.sin(A)) * fly + (leg.hip ?? 0), per = leg.quad ? 2 : 1; // dört ayaklılar tam döngüyle (2π) başlar ve biter
   // leg.ground (insan): yürürken iki ayağın birlikte yerde kaldığı pay eklenir (her yanda ~%10); sıçrayan tarzlarda (hop) eklenmez.
   if (!leg.quad) duty = leg.ground && !hop ? clamp(duty + leg.ground * clamp((duty - 0.4) / 0.08), 0.3, 0.7) : clamp(duty - Math.max(0, 0.47 - leg.len) * 0.42, 0.3, 0.7); // kısa bacak: adımlar arasında biraz havada kalır
   const step0 = (reach / duty) * scale * per, n = steps ? Math.max(1, steps / per) : Math.max(1, Math.round(dist / step0)), step = dist / n / per;
   let F = (step * duty) / scale;
-  const Fmax = leg.len * A_MAX + (leg.hip ?? 0);
+  const Fmax = leg.len * A_MAX * fly + (leg.hip ?? 0);
   if (F > Fmax) { duty = Math.max(0.22, (Fmax * scale) / step); F = Math.min(Fmax, (step * duty) / scale); } // adım bacağa sığmıyorsa havada kalma uzar
   return { turns: n * per * Math.PI, F, duty, steps: n * per };
 }
