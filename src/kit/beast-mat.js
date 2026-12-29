@@ -33,7 +33,7 @@ const VERT = /* glsl */ `
   }`;
 
 const EYE = /* glsl */ `
-  uniform vec4 uLid[2]; uniform vec3 uRim;
+  uniform vec4 uLid[2]; uniform vec3 uRim; uniform float uRing;
   vec2 bLid(vec2 e, vec4 L) { float q = min(1.0, abs(e.x) / L.z), a = pow(max(0.0, 1.0 - pow(q, 2.3)), 0.66); return vec2(L.w * e.x + L.x * a - e.y, e.y - L.w * e.x + L.y * a); } // üst ve alt kapağa uzaklık (+: açıklığın içinde)`;
 
 const FRAG = /* glsl */ `
@@ -56,7 +56,7 @@ export function furMaterial(U) {
       .replace('#include <map_fragment>', /* glsl */ `#include <map_fragment>
         float t = vTA.x, len = vCol.a; bBare = smoothstep(-0.02, -0.12, len); bFur = smoothstep(0.003, 0.016, len);
         if (t > 0.0 && len < 0.0012) discard;
-        float rim = 0.0; if (vEye.z > 0.0 && vEye.z < 1.7 && dot(vEye.xy, vEye.xy) < 1.7) { vec2 l = bLid(vEye.xy, vSide > 0.0 ? uLid[0] : uLid[1]); float e = min(l.x, l.y) - 1.6 * max(0.0, abs(vEye.x) - uLid[0].z * 0.94); if (e > 0.0) discard; if (t > 0.0 && e > -0.09) discard; rim = smoothstep(-0.105, -0.045, e); } /* ince koyu kenar: kalın halka gözü yapıştırılmış gösterir */
+        float rim = 0.0; if (vEye.z > 0.0 && vEye.z < 1.7 && dot(vEye.xy, vEye.xy) < 1.7) { vec2 l = bLid(vEye.xy, vSide > 0.0 ? uLid[0] : uLid[1]); float e = min(l.x, l.y) - 1.6 * max(0.0, abs(vEye.x) - uLid[0].z * 0.94); if (e > 0.0) discard; if (t > 0.0 && e > -0.09 * uRing) discard; rim = smoothstep(-0.105 * uRing, -0.045 * uRing, e); } /* ince koyu kenar: kalın halka gözü yapıştırılmış gösterir */
         vec3 q = vRoot * uDens; q += 0.45 * sin(q.yzx * 0.83 + 1.7 * sin(q.zxy * 0.31)); float clump = vClump, fade = smoothstep(0.55, 1.5, length(fwidth(q))); bFade = fade;
         // Yakında tel incelir: doku bir ya da iki kat sıklaşır (yumuşak geçişle) ve telin yatış yönünde uzayan ince çizgiler tutamı kıllara böler.
         vec4 S = vec4(1.0, 0.5, 0.5, 0.5); float hair = 0.5, near = 0.0;
@@ -131,13 +131,13 @@ export function lidMaterial(U) {
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', /* glsl */ `#include <common>
-      attribute vec4 aK; uniform vec4 uLid[2]; uniform vec3 uLidC; uniform mat3 uLidB; uniform sampler2D uSkinZ; varying float vRow; vec3 lN;
+      attribute vec4 aK; uniform float uRing; uniform vec4 uLid[2]; uniform vec3 uLidC; uniform mat3 uLidB; uniform sampler2D uSkinZ; varying float vRow; vec3 lN;
       float skinZ(vec2 q) { return texture2D(uSkinZ, q / 2.6 + 0.5).r * 2.0; }
       vec3 lidP() { vec4 L = aK.z > 0.0 ? uLid[0] : uLid[1]; bool car = aK.w > 1.5; float x = (car ? -0.915 : aK.x * 0.992) * L.z, q = min(1.0, abs(x) / L.z), a = pow(max(0.0, 1.0 - pow(q, 2.3)), 0.66), tr = 1.6 * max(0.0, abs(x) - L.z * 0.94);
         float yu = L.w * x + L.x * a - tr, yl = L.w * x - L.y * a + tr, ym = 0.5 * (yu + yl); yu = max(yu, ym); yl = min(yl, ym);
         if (car) { vec2 c = vec2(x, ym); float z = skinZ(c) - 0.085; lN = normalize(position + vec3(0.0, 0.0, 0.6)); return vec3(c, z) + position * vec3(0.10, min(0.07, 0.5 * (yu - yl) + 0.01), 0.05); } /* gözyaşı köşesi: iç köşede, kapağın hemen altında küçük ıslak et */
         vec2 e = vec2(x, aK.w < 0.5 ? yu : yl), d = e - vec2(0.0, 0.5 * (L.x - L.y)); d = normalize(d + vec2(0.0, aK.w < 0.5 ? 0.001 : -0.001)); float open = smoothstep(0.0, 0.10, yu - yl), row = aK.y;
-        float off = row < 0.5 ? 0.09 : row < 1.5 ? 0.022 : row < 2.5 ? 0.0 : row < 3.5 ? -0.022 : -0.034; vec2 p = e + d * off * mix(0.3, 1.0, open); float sk = skinZ(p), z;
+        float off = row < 0.5 ? 0.09 * uRing : row < 1.5 ? 0.022 : row < 2.5 ? 0.0 : row < 3.5 ? -0.022 : -0.034; vec2 p = e + d * off * mix(0.3, 1.0, open); float sk = skinZ(p), z;
         if (row < 0.5) z = sk - 0.035; else if (row < 1.5) z = sk + 0.018; else if (row < 2.5) z = sk + 0.004; else if (row < 3.5) z = sk - 0.07; else { float m2 = dot(p, p), R2 = ${(EYEBALL * EYEBALL * 0.94).toFixed(4)}; if (m2 > R2) p *= sqrt(R2 / m2); z = min(sk - 0.08, sqrt(max(0.02, ${(EYEBALL * EYEBALL).toFixed(4)} - dot(p, p))) - 0.03); }
         lN = row < 2.5 ? normalize(vec3(p, max(0.2, z))) : normalize(vec3(-d * 0.85, 0.5)); return vec3(p, z); }`)
       .replace('#include <beginnormal_vertex>', 'vec3 lP = lidP(); vec3 objectNormal = normalize(uLidB * lN); objectNormal.x *= aK.z;')

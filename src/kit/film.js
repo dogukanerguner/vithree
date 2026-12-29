@@ -328,7 +328,7 @@ export function compileScript(spec) {
       /** Yürüyüş: a.pos'tan arg.to'ya, t anında başlar. Döner: yürüyüşün kaydı (len: süresi). */
       const stroll = (arg, run, t) => {
         const to = arg.to, d = Math.hypot(to[0] - a.pos[0], to[1] - a.pos[1]);
-        const len = arg.for ?? Math.max(0.4, d / (WALK_SPEED * (run ? 2 : 1)));
+        const len = arg.for ?? Math.max(0.4, d / ((a.leg?.speed ?? WALK_SPEED) * (run ? 2 : 1))); // insanın hızı bacak boyuna ve yaşına göredir (bkz. personLeg)
         // Yol alma: yavaş başlar, yavaş durur (hızlanma ve yavaşlama en çok 0,3 sn). Koşudan önce kısa bir hazırlık vardır (geri çekilir, sonra fırlar).
         // Yolun kendisi (dönüş, yay, engel çevresi) bütün senaryo derlenince planWalks içinde çıkar; süre düz mesafeden gelir ve değişmez.
         const wind = run && a.leg ? Math.min(0.16, len * 0.2) / len : 0;
@@ -1547,9 +1547,9 @@ function doorHand(C, n, act, p, t, held) {
 function closing(C, n, act, t) {
   const o = act.with ?? act.arg, b = C.actors[o], a = C.actors[n];
   if (act.at) { // yerdeki ya da masadaki eşya: yalnız uzanan yürür; çok yakınsa yarım adım geri alır
-    const L = bodyAt(a, t), dx = act.at[0] - L.x, dz = act.at[1] - L.z, d = Math.hypot(dx, dz), sat = resting(a, t).sit > 0.01, sc = a.spec.scale ?? 1, want = act.type === 'eat' ? a.shape.nose * 0.96 + act.r : a.spec.kind === 'person' ? ((C.restAt?.(...act.at) ?? 0) < 0.12 * (C.heights?.[n] ?? 2) ? 0.21 : 0.27) * (C.heights?.[n] ?? 2) : a.shape ? a.shape.nose : 0.7 * sc, need = sat || d < 1e-3 || a.moves.some((m) => t > m.t0 && t < m.t1) ? 0 : clamp(d - want, -0.5, 1.6);
+    const L = bodyAt(a, t), dx = act.at[0] - L.x, dz = act.at[1] - L.z, d = Math.hypot(dx, dz), sat = resting(a, t).sit > 0.01, sc = a.spec.scale ?? 1, want = act.type === 'eat' ? a.shape.nose * 0.96 + act.r : a.spec.kind === 'person' ? ((C.restAt?.(...act.at) ?? 0) < 0.12 * (C.heights?.[n] ?? 2) ? 0.21 : 0.27) * (C.heights?.[n] ?? 2) : a.shape ? a.shape.nose : 0.7 * sc, need = sat || d < 1e-3 || a.moves.some((m) => t > m.t0 && t < m.t1) ? 0 : clamp(d - want + (act.adj ?? 0), act.adj != null ? -0.9 : -0.5, 1.6); /* adj: gerçekçi hayvanın eğilmiş başının gerçek uzanışı (kurulumda ölçülür): burun yiyeceğin yüzeyinde durur */
     const len = act.t1 - act.t0, tc = act.tc - act.t0, tau = t - act.t0; if (Math.abs(need) < 0.015) return { who: null, d, need: 0, k: 0, sum: 0 };
-    return { who: null, d, need, dx, dz, mine: 1, sum: 1, k: smoothstep(0, tc * 0.92, tau) * (1 - smoothstep(tc + (len - tc) * 0.2, len, tau)) };
+    return { who: null, d, need, dx, dz, mine: 1, sum: 1, k: smoothstep(0, tc * 0.92, tau) * (1 - smoothstep(act.type === 'eat' ? Math.max(tc, len - 0.45) : tc + (len - tc) * 0.2, len, tau)) }; /* yiyen, başı yemekteyken yerinde kalır: çiğnerken geri çekilmez */
   }
   if (!b || b.isProp) return null;
   const q = bodyAt(b, t), L = bodyAt(a, t), dx = q.x - L.x, dz = q.z - L.z, d = Math.hypot(dx, dz), hug = act.type === 'hug', want = hug ? hugWant(C, n, o, act) : reachOf(C, n, act.t0) + reachOf(C, o, act.t0);
@@ -1831,7 +1831,7 @@ function headRange(C, shot, sn) {
   if (shot.hb !== undefined) return shot.hb;
   const n = shot.on[0], eat = (C.actors[n]?.acts ?? []).find((x) => x.type === 'eat' && x.t0 < shot.t1 - 0.05 && x.t1 > shot.t + 0.05), end = Math.min(shot.t1, shot.t + 30);
   const span = (a, b, skip) => { const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; let m = 0; for (let i = 0; i < 9; i++) { const ts = lerp(a, b, (i + 0.5) / 9); if (skip && ts > skip.t0 && ts < skip.t1) continue; m++; for (const q of sn.at(poseOf(C, n, ts))) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], q[k]); hi[k] = Math.max(hi[k], q[k]); } } return m ? { lo, hi } : null; }, box = (S) => ({ c: S.lo.map((v, k) => (v + S.hi[k]) / 2), e: S.lo.map((v, k) => S.hi[k] - v) });
-  try { const E = eat && span(lerp(eat.t0, eat.t1, 0.4), lerp(eat.t0, eat.t1, 0.85)); if (E) E.lo[1] = Math.min(E.lo[1], 0); /* yiyecek yerdedir */ const R = span(shot.t, end, eat) ?? E; const U = E && box({ lo: R.lo.map((v, k) => Math.min(v, E.lo[k])), hi: R.hi.map((v, k) => Math.max(v, E.hi[k])) }); return (shot.hb = { ...box(R), eat: E && { ...box(E), uc: U.c, ue: U.e, t0: eat.t0, t1: eat.t1 } }); } catch { return (shot.hb = null); }
+  try { const E = eat && span(lerp(eat.t0, eat.t1, 0.4), lerp(eat.t0, eat.t1, 0.85)); if (E) E.lo[1] = Math.min(E.lo[1], 0); /* yiyecek yerdedir */ const R = span(shot.t, end, eat) ?? E; const U = E && box({ lo: R.lo.map((v, k) => Math.min(v, E.lo[k])), hi: R.hi.map((v, k) => Math.max(v, E.hi[k])) }); return (shot.hb = { ...box(R), eat: E && { ...box(E), uc: U.c, ue: U.e, t0: eat.t0, t1: eat.t1, yaw: eat.at ? (() => { const b = bodyAt(C.actors[n], eat.t0); return Math.atan2(eat.at[0] - b.x, eat.at[1] - b.z); })() : null } }); } catch { return (shot.hb = null); }
 }
 function aimShot(cam, shot, C, heights, t, aspect) {
   const u = clamp((t - shot.t) / Math.max(0.01, shot.t1 - shot.t)), tan = Math.tan(THREE.MathUtils.degToRad(shot.fov) / 2);
@@ -1866,6 +1866,7 @@ function aimShot(cam, shot, C, heights, t, aspect) {
   if (shot.az == null && track) az = shot.track.az;
   az += shot.fix?.az ?? 0; // dünyada: gövdelerin ve sırtların arkasında kalmamak için çekim boyunca sabit bir kayma
   az += (u - 0.5) * (shot.orbit != null ? THREE.MathUtils.degToRad(shot.orbit) : 0.05);
+  if (ek > 0 && shot.az == null) { const fy = E.yaw ?? az, dd = Math.atan2(Math.sin(az - fy), Math.cos(az - fy)); az += ((dd < 0 ? -1.0 : 1.0) - dd) * ek; } /* hayvanın baktığı yöne göre bir radyan yandan */ // yemek: kamera biraz yandan bakar, çene ve yiyecek okunur
   const el = lerp(THREE.MathUtils.degToRad(shot.elev) + (shot.fix?.el ?? 0), 0.05, ek); // yemek yiyen hayvanın yakın çekimi alçaktan: ağız ve yiyecek görünür, başın tepesi değil
   let cy, dist, sx = 0;
   if (shot.frame === 'one') {
@@ -1906,7 +1907,7 @@ function aimShot(cam, shot, C, heights, t, aspect) {
   if (shot.fix?.pan) sx += shot.fix.pan * dist * tan * widen * aspect; // kenardaki figür yarım kalmasın diye kadraj yana kayar
   if (sx) { cx += Math.cos(az) * sx; cz -= Math.sin(az) * sx; }
   cam.position.set(cx + Math.sin(az) * Math.cos(el) * dist, Math.max(hb ? Math.min(0.15, sn.head * lerp(1.2, 0.5, ek)) : 0.15, cy + Math.sin(el) * dist) /* küçük hayvanın (fare) yakın çekimi tepeden değil göz hizasından */, cz + Math.cos(az) * Math.cos(el) * dist);
-  if (C.ground) cam.position.y = Math.max(gm + cy + Math.sin(el) * dist, C.ground(cam.position.x, cam.position.z) + 0.35); // kamera araziye girmez
+  if (C.ground) cam.position.y = Math.max(gm + cy + Math.sin(el) * dist, C.ground(cam.position.x, cam.position.z) + (hb ? Math.min(0.35, Math.max(0.04, sn.head * lerp(1.2, 0.4, ek))) : 0.35)); /* gerçekçi hayvanın yakın çekiminde kamera başın hizasına iner (kedi, fare): 0.35'lik pay onlara tepeden baktırır */ // kamera araziye girmez
   cam.lookAt(cx, gm + cy, cz);
   cam.userData.focus = dist; cam.userData.tight = shot.frame === 'one' || track;
   cam.userData.eye = { x: cam.position.x, y: cam.position.y, z: cam.position.z, shot };
@@ -2620,6 +2621,7 @@ export function film(spec) {
         for (const n of C.names) {
           const c = C.actors[n];
           chars[n] = c.isProp ? createProp({ ...c.spec, aspect, ...(c.spec.kind === 'shape' && { model: await loadShape(isShapeFile(c.spec.shape) ? { file: shapeFile(c.spec.shape.trim(), n), name: `films/assets/${c.spec.shape.trim()}` } : c.spec.shape).catch((e) => { throw new Error(`Screenplay: ${n}: ${e.message}`); }) }) }) : c.spec.actor ? customActor(n, await c.spec.actor({ renderer, width, height, aspect, name: n, spec: c.spec })) : c.spec.kind === 'model' ? await createModelActor(c.spec) : c.spec.kind === 'cutout' ? await createCutout(c.spec, { name: n, sun, contact: !W }) : createCharacter({ ...(cold && c.spec.kind === 'person' && c.spec.coat && c.spec.gloves === undefined && { gloves: true }), ...c.spec, aspect });
+          chars[n].setLight?.({ night: 0.05, evening: 0.45, dusk: 0.45, dawn: 0.7 }[C.set?.time ?? C.set?.preset] ?? 1); // gerçekçi hayvanın göz bebeği setin ışığına uyar: kedinin yarığı gündüz dar, gece yuvarlak (beast.js)
           if (chars[n].prepare) films.push(chars[n]);
           if (set.style && c.spec.kind !== 'cutout') restyle(chars[n].root, set.style, aspect); // oyuncular setin çizim diline bürünür
           else if (W && !W.raw.outline && !c.spec.actor && !isBeast(c.spec) && !['cutout', 'model'].includes(c.spec.kind)) realistic(chars[n].root, { fur: QUAD_KINDS.includes(c.spec.kind) || c.spec.kind === 'critter' }); // dünyada çizgi film konturu ve basamaklı gölge kalkar
@@ -2636,6 +2638,7 @@ export function film(spec) {
           fits[n] = sized || !mode ? 1 : Math.min(1, ...parts.flatMap((Q) => Q.actors[n].attach).filter((e) => e.to && (QUAD_KINDS.includes(C.actors[e.to].spec.kind) || (C.actors[e.to].spec.kind === 'model' && modelQuad(C.actors[e.to].spec)))).map((e) => (chars[e.to].anchor?.(mode, { kind: own.kind })?.size ?? Infinity) / chars[n].size));
           heights[n] *= fits[n]; C.radii[n] *= fits[n];
         }
+        for (const Q of parts.includes(C) ? parts : [C, ...parts]) for (const n of Q.names ?? []) { const sn = chars[n]?.lod; if (!sn?.at) continue; for (const x of Q.actors[n].acts) if (x.type === 'eat' && x.at && x.adj == null) { try { const b = bodyAt(Q.actors[n], x.t0), dx = x.at[0] - b.x, dz = x.at[1] - b.z, d = Math.hypot(dx, dz) || 1, q = sn.at(poseOf(Q, n, x.tc + 0.02))[1]; x.adj = clamp(((x.at[0] - q[0]) * dx + (x.at[1] - q[2]) * dz) / d - x.r * 0.4, -0.6, 0.6); } catch { x.adj = 0; } } } // gerçekçi hayvan yerden yerken burnu yiyeceğin yüzeyine gelir: eğilen başın uzanışı türe göre değişir, burada bir kez ölçülür
         tick('cast');
         const extra = await spec.setup?.({ scene: set.scene, set, chars, renderer, screenplay: C, index });
         C.restAt = W?.rest ? (x, z) => W.rest(x, z) - W.ground(x, z) : null; C.grips = Object.fromEntries(C.names.filter((n) => C.actors[n].isProp).map((n) => [n, chars[n].grip * fits[n]])); // uzanan elin hedefi: eşyanın durduğu yükseklik

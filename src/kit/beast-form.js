@@ -28,7 +28,7 @@ const CANID = {
     c: [1.140, 0.650], hs: 0.180,
     skull: [0.10, -0.12, 0.94, 0.86, 1.02], cheek: [0.50, -0.26, 0.20, 0.50], muzzle: [-0.18, 0.62, 0.46, -0.27, 1.46, 0.270], wide: 1.02, bridge: [0.36, 0.52, 0.30, -0.06, 1.42, 0.15], brow: [0.40, 0.40, 0.62, 0.17],
     nose: [-0.065, 1.700, 0.170, 0.125, 0.115], jaw: [-0.54, 0.10, 0.32, -0.52, 1.28, 0.155], hinge: [-0.30, 0.02], lip: [-0.43, 1.61], corner: 0.78, chin: 0,
-    eye: { p: [0.45, 0.17, 0.71], r: 0.195, dir: [0.46, 0.10, 0.88], w: 0.88, h: [0.72, 0.58], cant: 0.02, iris: 0.78, pupil: [0.40, 1], color: '#7a4a1c', rim: '#17100c' },
+    eye: { p: [0.45, 0.17, 0.71], r: 0.195, dir: [0.46, 0.10, 0.88], w: 0.88, h: [0.72, 0.58], cant: 0.02, iris: 0.78, pupil: [0.40, 1], color: '#7a4a1c', rim: '#2a1a10', ring: 0.55 /* köpekte ve ayıda kapak kenarı ince ve kahverengidir: kalın siyah halka gözlük gibi okunur */ },
     ear: { type: 'prick', at: [0.52, 0.72, -0.18], len: 1.10, w: 0.40, out: 0.34, back: 0.10, turn: 0.40 }, teeth: 'fang',
   },
   fur: { trunk: 0.050, belly: 0.05, neck: 0.072, chest: 0.085, tail: 0.10, leg: 0.022, face: 0.020, cheek: 0.075, crown: 0.034, ear: 0.016, muzzle: 0.007 }, gait: {}, sit: 'dog', dens: 62,
@@ -44,7 +44,7 @@ export const FORMS = {
   fox: merge(CANID, {
     tall: 0.60, tail: { len: 1.04, r: [0.034, 0.062, 0.080, 0.078, 0.052, 0.014], hang: [-0.95, -0.55, -0.05, 0.22, 0.30] },
     head: { hs: 0.200, c: [1.135, 0.675], skull: [0.08, -0.12, 0.96, 0.82, 1.0], cheek: [0.56, -0.30, 0.16, 0.50], muzzle: [-0.20, 0.60, 0.42, -0.30, 1.56, 0.195], bridge: [0.36, 0.55, 0.30, -0.13, 1.58, 0.100], nose: [-0.150, 1.735, 0.155, 0.118, 0.110], jaw: [-0.54, 0.12, 0.29, -0.51, 1.38, 0.125], lip: [-0.42, 1.66], corner: 0.82,
-      eye: { p: [0.450, 0.13, 0.70], r: 0.225, cant: 0.08, h: [0.72, 0.60], iris: 0.74, color: '#9a5a1a', pupil: [0.42, 0.72] }, ear: { len: 1.32, w: 0.47, out: 0.33, at: [0.52, 0.66, -0.16] } },
+      eye: { p: [0.450, 0.13, 0.70], r: 0.225, cant: 0.08, h: [0.72, 0.60], iris: 0.74, color: '#9a5a1a', pupil: [0.42, 0.72], rim: '#17100c', ring: 1 }, ear: { len: 1.32, w: 0.47, out: 0.33, at: [0.52, 0.66, -0.16] } },
     fur: { cheek: 0.095, chest: 0.10, tail: 0.125 },
   }),
   dog: merge(CANID, { tall: 0.74 }),
@@ -53,7 +53,7 @@ export const FORMS = {
     front: { x: 0.10, r: [0.092, 0.060, 0.046, 0.046] }, hind: { p: [[0.755, -0.62], [0.480, -0.480], [0.225, -0.730], [0.045, -0.650]], r: [0.125, 0.070, 0.046, 0.044], mass: [0.640, -0.560, 0.09, 0.200, 0.165] }, paw: { r: 0.064, len: 1.12 },
     tail: { base: [0.83, -0.79], len: 1.12, r: [0.044, 0.040, 0.038, 0.036, 0.034, 0.018], hang: [0.55, 0.65, 0.40, -0.35, -0.75] },
     head: { hs: 0.236, c: [1.09, 0.655], skull: [0.06, -0.08, 0.98, 0.90, 0.95], cheek: [0.52, -0.28, 0.22, 0.48], muzzle: [-0.24, 0.50, 0.38, -0.30, 0.86, 0.215], wide: 1.25, bridge: [0.30, 0.50, 0.28, -0.10, 0.92, 0.115], brow: [0.40, 0.36, 0.56, 0.16], nose: [-0.145, 1.045, 0.098, 0.068, 0.062], jaw: [-0.52, 0.10, 0.28, -0.52, 0.80, 0.14], hinge: [-0.32, 0.02], lip: [-0.415, 1.02], corner: 0.62, mw: 0.30,
-      eye: { p: [0.40, 0.11, 0.69], r: 0.232, dir: [0.36, 0.06, 0.93], w: 0.88, h: [0.76, 0.62], cant: 0.05, iris: 0.80, pupil: [0.52, 0.42], color: '#93a63a' }, ear: { len: 0.80, w: 0.46, out: 0.40, at: [0.56, 0.62, -0.10], turn: 0.30 }, pads: 1 },
+      eye: { p: [0.40, 0.11, 0.69], r: 0.232, dir: [0.36, 0.06, 0.93], w: 0.88, h: [0.76, 0.62], cant: 0.05, iris: 0.80, pupil: [0.52, 0.42], color: '#93a63a', rim: '#17100c', ring: 1 }, ear: { len: 0.80, w: 0.46, out: 0.40, at: [0.56, 0.62, -0.10], turn: 0.30 }, pads: 1 },
     fur: { trunk: 0.036, belly: 0.05, neck: 0.045, chest: 0.055, tail: 0.040, leg: 0.022, cheek: 0.060, face: 0.022, crown: 0.026 }, dens: 56,
   }),
   bunny: merge(CANID, {
@@ -62,7 +62,7 @@ export const FORMS = {
     hind: { x: 0.175, p: [[0.42, -0.47], [0.34, -0.17], [0.13, -0.55], [0.045, -0.235]], r: [0.165, 0.100, 0.050, 0.056], mass: [0.40, -0.36, 0.105, 0.225, 0.225] }, paw: { r: 0.062, len: 1.25 },
     tail: { base: [0.60, -0.77], len: 0.17, r: [0.05, 0.075, 0.085, 0.075, 0.05, 0.02], hang: [0.6, 0.5, 0.4, 0.2, 0] },
     head: { hs: 0.235, c: [1.02, 0.50], skull: [0.04, -0.10, 0.90, 0.88, 1.02], cheek: [0.42, -0.30, 0.34, 0.46], muzzle: [-0.16, 0.52, 0.44, -0.28, 0.98, 0.270], wide: 1.12, bridge: [0.34, 0.46, 0.36, -0.06, 1.02, 0.16], brow: [0.46, 0.34, 0.42, 0.16], nose: [-0.135, 1.225, 0.090, 0.055, 0.050], jaw: [-0.54, 0.14, 0.27, -0.56, 0.86, 0.140], hinge: [-0.34, 0.06], lip: [-0.475, 1.16], corner: 0.74, mw: 0.22,
-      eye: { p: [0.60, 0.13, 0.46], r: 0.245, dir: [0.80, 0.08, 0.60], w: 0.86, h: [0.74, 0.62], cant: 0.06, iris: 0.93, pupil: [0.44, 1], color: '#6b3f20' }, ear: { type: 'long', at: [0.34, 0.74, -0.30], len: 2.25, w: 0.33, out: 0.16, back: 0.28, turn: 0.35 }, teeth: 'buck', pads: 0.8 },
+      eye: { p: [0.60, 0.13, 0.46], r: 0.245, dir: [0.80, 0.08, 0.60], w: 0.86, h: [0.74, 0.62], cant: 0.06, iris: 0.93, pupil: [0.44, 1], color: '#6b3f20', rim: '#17100c', ring: 1 }, ear: { type: 'long', at: [0.34, 0.74, -0.30], len: 2.25, w: 0.33, out: 0.16, back: 0.28, turn: 0.35 }, teeth: 'buck', pads: 0.8 },
     fur: { trunk: 0.075, belly: 0.09, neck: 0.085, chest: 0.10, tail: 0.13, leg: 0.034, face: 0.030, cheek: 0.055, crown: 0.045, muzzle: 0.016, ear: 0.018 }, gait: { hop: true }, sit: 'bunny', dens: 46,
   }),
   mouse: merge(CANID, {
@@ -71,7 +71,7 @@ export const FORMS = {
     hind: { x: 0.185, p: [[0.38, -0.52], [0.29, -0.25], [0.105, -0.56], [0.036, -0.31]], r: [0.140, 0.075, 0.034, 0.040], mass: [0.36, -0.43, 0.10, 0.19, 0.19] }, paw: { r: 0.046, len: 1.5 },
     tail: { base: [0.44, -0.80], len: 1.55, r: [0.036, 0.030, 0.025, 0.020, 0.015, 0.009], hang: [-0.55, -0.12, 0.25, 0.42, 0.35], bare: 1 },
     head: { hs: 0.262, c: [0.905, 0.60], skull: [0.02, -0.10, 0.88, 0.80, 1.04], cheek: [0.42, -0.26, 0.26, 0.44], muzzle: [-0.16, 0.50, 0.42, -0.28, 1.30, 0.160], wide: 1.0, bridge: [0.28, 0.46, 0.34, -0.12, 1.32, 0.105], brow: [0.42, 0.32, 0.46, 0.14], nose: [-0.20, 1.47, 0.092, 0.080, 0.075], jaw: [-0.50, 0.14, 0.24, -0.52, 1.02, 0.100], hinge: [-0.32, 0.06], lip: [-0.435, 1.36], corner: 0.80, mw: 0.20,
-      eye: { p: [0.53, 0.14, 0.58], r: 0.240, dir: [0.72, 0.16, 0.68], w: 0.88, h: [0.80, 0.70], cant: 0.05, iris: 0.96, pupil: [0.70, 1], color: '#22130c' }, ear: { type: 'round', at: [0.62, 0.62, -0.34], len: 1.12, w: 0.62, out: 0.62, back: 0.10, turn: 0.45 }, teeth: 'buck', pads: 0.5 },
+      eye: { p: [0.53, 0.14, 0.58], r: 0.240, dir: [0.72, 0.16, 0.68], w: 0.88, h: [0.80, 0.70], cant: 0.05, iris: 0.96, pupil: [0.70, 1], color: '#22130c', rim: '#17100c', ring: 1 }, ear: { type: 'round', at: [0.62, 0.62, -0.34], len: 1.12, w: 0.62, out: 0.62, back: 0.10, turn: 0.45 }, teeth: 'buck', pads: 0.5 },
     fur: { trunk: 0.060, belly: 0.06, neck: 0.06, chest: 0.065, tail: 0, leg: 0.022, face: 0.028, cheek: 0.045, crown: 0.036, ear: 0.006, muzzle: 0.014 }, gait: { scurry: true }, sit: 'bunny', dens: 44,
   }),
   bear: merge(CANID, {
@@ -105,7 +105,7 @@ export const FORMS = {
     tail: { base: [0.885, -0.795], len: 0.66, r: [0.026, 0.020, 0.016, 0.015, 0.020, 0.012], hang: [-0.9, -1.5, -1.55, -1.55, -1.55], tuft: 1 },
     head: { hs: 0.138, c: [0.995, 0.810], skull: [0.14, -0.12, 0.96, 0.88, 0.98], cheek: [0.48, -0.24, 0.32, 0.50], muzzle: [-0.06, 0.68, 0.56, -0.34, 1.86, 0.375], wide: 1.05, bridge: [0.44, 0.56, 0.40, -0.02, 1.84, 0.27], brow: [0.50, 0.38, 0.50, 0.18], nose: [-0.24, 2.185, 0.300, 0.190, 0.095], jaw: [-0.54, 0.18, 0.32, -0.70, 1.72, 0.215], hinge: [-0.30, 0.06], lip: [-0.58, 2.10], corner: 1.24,
       eye: { p: [0.72, 0.20, 0.60], r: 0.235, dir: [0.80, 0.08, 0.60], w: 0.90, h: [0.70, 0.56], cant: 0.08, iris: 0.90, pupil: [0.22, 1.6], color: '#6a3c1a' }, ear: { type: 'leaf', at: [0.86, 0.42, -0.26], len: 1.18, w: 0.36, out: 1.50, back: 0.16, turn: 0.2 }, pads: 0.5, horns: 1 },
-    fur: { trunk: 0.010, belly: 0.012, neck: 0.012, chest: 0.014, tail: 0.012, leg: 0.007, face: 0.006, cheek: 0.008, crown: 0.034, ear: 0.016, muzzle: 0.003 }, dens: 78,
+    fur: { trunk: 0.010, belly: 0.012, neck: 0.012, chest: 0.014, tail: 0.012, leg: 0.007, face: 0.010, cheek: 0.011, crown: 0.034, ear: 0.016, muzzle: 0.007 }, dens: 78,
   }),
   deer: merge(UNGULATE, {
     tall: 1.18, chest: [0.725, 0.20, 0.145, 0.205, 0.32], belly: [0.740, -0.18, 0.146, 0.178, 0.37], rump: [0.785, -0.50, 0.150, 0.178, 0.23], back: [0.885, 0.22, 0.895, -0.50, 0.045], neck: [[0.87, 0.36], [1.24, 0.58], 0.120, 0.080],
@@ -201,7 +201,7 @@ function headClosed(H, x, y, z) {
   const er = Math.sqrt(ex * ex + ey * ey + ez * ez); if (u > -e.r) d = smin(d, er - e.r * 1.05, 0.07); // göz küresini saran kapak
   // Burun ucu: deri, delikler
   const [ny, nz, nx, nh, nd] = H.nose; let n;
-  if (H.disc) { n = smax(ell(x, y - ny, z - nz + 0.02, nx, nh, 0.34), z - nz - 0.05, 0.05); n = smin(n, Math.max(Math.abs(Math.hypot(x / nx, (y - ny) / nh) - 0.93) * nh - 0.03, Math.abs(z - nz + 0.01) - 0.055), 0.03); n = smax(n, -ell(x - 0.125, y - ny, z - nz - 0.05, 0.055, 0.085, 0.08), 0.03); }
+  if (H.disc) { n = smax(ell(x, y - ny, z - nz + 0.02, nx, nh, 0.34), z - nz - 0.05, 0.10); /* diskin kenarı yuvarlaktır: keskin kenar ağda basamaklanır */ n = smin(n, Math.hypot(Math.abs(Math.hypot(x / nx, (y - ny) / nh) - 0.93) * nh, z - nz + 0.01) - 0.05, 0.04); /* diskin kenar halkası yuvarlak kesitlidir: köşeli kesit ağda basamaklanır */ n = smax(n, -ell(x - 0.125, y - ny, z - nz - 0.05, 0.055, 0.085, 0.08), 0.03); }
   else { n = ell(x, y - ny, z - nz, nx, nh, nd); n = smin(n, ell(x - nx * 0.62, y - ny + nh * 0.12, z - nz + nd * 0.25, nx * 0.50, nh * 0.80, nd * 0.85), 0.03); n = smax(n, -ell(x - nx * 0.52, y - ny + nh * 0.05, z - nz - nd * 0.72, nx * 0.20, nh * 0.26, nd * 0.5), 0.03); n = smax(n, -ell(x - nx * 0.98, y - ny + nh * 0.35, z - nz - nd * 0.1, nx * 0.34, nh * 0.16, nd * 0.5), 0.03); }
   d = smin(d, n, 0.035);
   if (!H.disc) d = smax(d, -cone(x, y, z, [0, ny - nh * 0.9, nz + nd * 0.45], [0, H.lip[0], H.lip[1] + 0.05], 0.014, 0.018), 0.04); // burun altı yarığı
@@ -308,10 +308,10 @@ export function sculpt(D) {
     const hy = (y - D.hc[1]) / hs, hz = (z - D.hc[2]) / hs, j = jawAt(H, x / hs, hy, hz, J); Q.h = [x / hs, hy, hz]; Q.jaw = j.w; toClosed(H, hy, hz, j, _a); Q.hc = [x / hs, _a[1], _a[2]];
     // Ağzın içi: kamanın iki yüzü. in: 0 dış, 1 iç; lip: kenara uzaklık.
     Q.in = 0; if (j.q > H.corner - 0.05 && j.f < 0.07 && j.f > -GAPE - 0.07 && Q.w[2] > 0.2) { const f = Math.min(Math.abs(j.f), Math.abs(j.f + GAPE)) * j.r, mid = j.f < 0 && j.f > -GAPE; Q.in = (mid || f < 0.06) && gapAt(H, j) > -0.045 ? 1 : mid ? (Math.abs(x / hs) < (H.mw ?? 0.42) * 0.8 ? 1 : -1) : 0; /* ortada kalan köşe derisi boğazdır: koyu */ if (Q.in < 1 && j.u > 0.5 && f < 0.16 && j.r < H.reach * 0.90 && Math.abs(x / hs) < H.muzzle[5] * H.wide * 0.62 + 0.05) Q.in = 1; } /* damak ve dil yatağı oyukları da ağzın içidir: kürk rengi almaz */ // −1: köşedeki deri, ağız kapanınca içeri katlanır
-    Q.rim = rimAt(x, y, z); if (Q.rim < 8 && Q.in >= 0) Q.in = Q.rim < 0 ? 1 : 0; // dudak kenarı tek bir düzgün eğridir (rim = 0): içi ve dışı ona göre ayrılır, köşe köşe değil
+    Q.rim = rimAt(x, y, z); if (Q.rim < 8 && (Q.in >= 0 || j.u > 0.5)) Q.in = Q.rim < 0.007 ? 1 : 0; /* eşik, köşelerin oturduğu çizginin (0.015) içindedir: kenardaki köşelerin hepsi dış sayılır, sınır bir içeri bir dışarı oynamaz */ /* dudakların değen düz yüzünde rim ≈ 0'dır: işareti köşe köşe oynar, o yüz içeri sayılır */ /* köşe derisi (−1) yalnız köşededir: geniş ağızlı domuzda alt dudak boyunca serpilip kenarı testere dişi yapmaz */ // dudak kenarı tek bir düzgün eğridir (rim = 0): içi ve dışı ona göre ayrılır, köşe köşe değil
     return Q;
   };
-  return { field, torso, legF, legH, bind, where, nd, NM, rim: (x, y, z) => { const r = rimAt(x, y, z); return r < 8 && JR.u > 0.15 ? r * hs : 9; } }; // köşede iki dudak kenarı birleşir: orada köşeler kenara çekilmez (çekilirse üçgenler büzülür, ışınsı çizgiler çıkar)
+  return { field, torso, legF, legH, bind, where, nd, NM, rim: (x, y, z) => { const r = rimAt(x, y, z); return r < 8 && JR.u > 0.15 ? (r - 0.015) * hs : 9; } }; /* köşeler iç-dış sınırının (where: rim = 0.015) üstüne oturur */ // köşede iki dudak kenarı birleşir: orada köşeler kenara çekilmez (çekilirse üçgenler büzülür, ışınsı çizgiler çıkar)
 }
 
 /** Gövde ve baş ağları. cell: [gövde, baş] hücre boyu (omuz birimi). Boyunda iki ağ aynı yüzeyde biraz üst üste biner. */
@@ -341,9 +341,9 @@ export function meshes(D, S, [cb, ch]) {
 /** Ağ köşelerini alanın sıfır yüzeyine çeker (yüzey ağı köşeyi hücre içinde ortalar: keskin kenarda zikzak yapar). */
 function snap(M, f, e, max, test) { const g = [0, 0, 0]; for (let v = 0; v < M.ao.length; v++) { let x = M.pos[v * 3], y = M.pos[v * 3 + 1], z = M.pos[v * 3 + 2]; if (test && !test(x, y, z)) continue; let moved = 0; for (let it = 0; it < 3; it++) { const d = f(x, y, z); grad(f, x, y, z, e, g); const k = clamp(d, -max * 0.5, max * 0.5); x -= g[0] * k; y -= g[1] * k; z -= g[2] * k; moved += Math.abs(k); if (moved > max) break; } M.pos[v * 3] = x; M.pos[v * 3 + 1] = y; M.pos[v * 3 + 2] = z; grad(f, x, y, z, e, g); M.nor[v * 3] = g[0]; M.nor[v * 3 + 1] = g[1]; M.nor[v * 3 + 2] = g[2]; } return M; }
 /** Dudak kenarına (S.rim = 0) yakın köşeleri yüzey boyunca kenarın üstüne kaydırır. */
-function rimSnap(M, S, cell) { const n = [0, 0, 0], e = cell * 0.1, f = S.rim; for (let v = 0; v < M.ao.length; v++) { let x = M.pos[v * 3], y = M.pos[v * 3 + 1], z = M.pos[v * 3 + 2], s = f(x, y, z); if (Math.abs(s) > cell * 0.30) continue; const x0 = x, y0 = y, z0 = z; let ok = true;
-    for (let it = 0; it < 4 && ok; it++) { const a = f(x + e, y, z), b = f(x - e, y, z), c = f(x, y + e, z), d = f(x, y - e, z), g = f(x, y, z + e), h = f(x, y, z - e); if (Math.max(a, b, c, d, g, h) > 8) { ok = false; break; } let gx = (a - b) / (2 * e), gy = (c - d) / (2 * e), gz = (g - h) / (2 * e); grad(S.torso, x, y, z, e, n); const k = gx * n[0] + gy * n[1] + gz * n[2]; gx -= n[0] * k; gy -= n[1] * k; gz -= n[2] * k; const m = gx * gx + gy * gy + gz * gz; if (m < 0.05) break; const st = clamp(s / m, -cell * 0.3, cell * 0.3); x -= gx * st; y -= gy * st; z -= gz * st; const dd = S.torso(x, y, z); grad(S.torso, x, y, z, e, n); x -= n[0] * dd; y -= n[1] * dd; z -= n[2] * dd; s = f(x, y, z); if (s > 8) ok = false; }
-    if (!ok || Math.hypot(x - x0, y - y0, z - z0) > cell * 0.6) continue; M.pos[v * 3] = x; M.pos[v * 3 + 1] = y; M.pos[v * 3 + 2] = z; grad(S.torso, x, y, z, e, n); M.nor[v * 3] = n[0]; M.nor[v * 3 + 1] = n[1]; M.nor[v * 3 + 2] = n[2]; } return M; }
+function rimSnap(M, S, cell) { const n = [0, 0, 0], e = cell * 0.1, f = S.rim; for (let v = 0; v < M.ao.length; v++) { let x = M.pos[v * 3], y = M.pos[v * 3 + 1], z = M.pos[v * 3 + 2], s = f(x, y, z); if (s < 8) { const u = s / cell; if (u > -0.4 && u < 2.5) M.ao[v] = lerp(0.62, M.ao[v], ss(0.4, 2.5, u)); else if (u > -2 && u <= -0.4) M.ao[v] = Math.min(M.ao[v], 0.62); if (Math.abs(u) < 1.2) { grad(S.torso, x, y, z, cell * 0.7, n); const k = ss(1.2, 0.6, Math.abs(u)); for (let i = 0; i < 3; i++) n[i] = lerp(M.nor[v * 3 + i], n[i], k); const m = Math.hypot(n[0], n[1], n[2]) || 1; M.nor[v * 3] = n[0] / m; M.nor[v * 3 + 1] = n[1] / m; M.nor[v * 3 + 2] = n[2] / m; } /* kenarın iki yanında normal geniş adımla ölçülür: keskin kıvrımda bir köşe yukarı bir köşe içeri bakmaz */ } /* dudak kenarında köşe başına ölçülen oyuk gölgesi bir açık bir koyu çıkar (tüysüz domuzda testere dişi): kenar boyunca tek değer */ if (Math.abs(s) > cell * 0.48) continue; const x0 = x, y0 = y, z0 = z; let ok = true;
+    for (let it = 0; it < 4 && ok; it++) { const a = f(x + e, y, z), b = f(x - e, y, z), c = f(x, y + e, z), d = f(x, y - e, z), g = f(x, y, z + e), h = f(x, y, z - e); if (Math.max(a, b, c, d, g, h) > 8) { ok = false; break; } let gx = (a - b) / (2 * e), gy = (c - d) / (2 * e), gz = (g - h) / (2 * e); grad(S.torso, x, y, z, e, n); const k = gx * n[0] + gy * n[1] + gz * n[2]; gx -= n[0] * k; gy -= n[1] * k; gz -= n[2] * k; const m = gx * gx + gy * gy + gz * gz; if (m < 0.05) break; const st = clamp(s / m, -cell * 0.4, cell * 0.4); x -= gx * st; y -= gy * st; z -= gz * st; const dd = S.torso(x, y, z); grad(S.torso, x, y, z, e, n); x -= n[0] * dd; y -= n[1] * dd; z -= n[2] * dd; s = f(x, y, z); if (s > 8) ok = false; }
+    if (!ok || Math.hypot(x - x0, y - y0, z - z0) > cell * 0.8) continue; M.pos[v * 3] = x; M.pos[v * 3 + 1] = y; M.pos[v * 3 + 2] = z; grad(S.torso, x, y, z, cell * 0.7, n); M.nor[v * 3] = n[0]; M.nor[v * 3 + 1] = n[1]; M.nor[v * 3 + 2] = n[2]; } return M; }
 /** Kulak ağı (sol), duruş uzayında. */
 export function earMesh(D, cell) {
   const E = D.head.ear, f = earFrame(E), hs = D.head.hs, w = E.w * 1.5 + 0.1, M = surfaceNets((u, v, n) => earField(E, u, v, n, cell), [-w, -0.36, -0.75, w, E.len + 0.12, 0.8], cell, { ao: 0.14 }); snap(M, (u, v, n) => earField(E, u, v, n, cell), cell * 0.25, cell * 0.9);
