@@ -601,6 +601,38 @@
         "number"
       ]
     },
+    "grade": {
+      "description": "The colour of the finished picture. \"rich\" (the default: deeper shadows, fuller colour), \"vivid\" (stronger still), \"natural\" (as rendered) or \"soft\" (pastel); false is \"natural\"; or { saturation, contrast }, each 0.2 to 2.5 where 1 changes nothing. A film with a \"look\" keeps its own colour unless you write one.",
+      "anyOf": [
+        {
+          "enum": [
+            "natural",
+            "soft",
+            "rich",
+            "vivid"
+          ]
+        },
+        {
+          "const": false
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "saturation": {
+              "type": "number",
+              "minimum": 0.2,
+              "maximum": 2.5
+            },
+            "contrast": {
+              "type": "number",
+              "minimum": 0.2,
+              "maximum": 2.5
+            }
+          }
+        }
+      ]
+    },
     "titleScrim": {
       "type": "boolean",
       "description": "false removes the soft band drawn behind titles (default true)."

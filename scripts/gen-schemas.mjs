@@ -662,6 +662,7 @@ const screenplay = {
     exposure,
     gaze: bool('Automatic gaze (default true): a speaker turns to whoever they are talking to, listeners turn to the speaker, and a line with nobody to talk to is said to the camera, following it as it moves. false keeps only explicit look, point and hug.'),
     dof: { description: 'Depth of field: in close, medium, track and over-the-shoulder shots the background goes soft. true, or a number to scale the blur (1 = default).', type: ['boolean', 'number'] },
+    grade: { description: 'The colour of the finished picture. "rich" (the default: deeper shadows, fuller colour), "vivid" (stronger still), "natural" (as rendered) or "soft" (pastel); false is "natural"; or { saturation, contrast }, each 0.2 to 2.5 where 1 changes nothing. A film with a "look" keeps its own colour unless you write one.', anyOf: [{ enum: ['natural', 'soft', 'rich', 'vivid'] }, { const: false }, { type: 'object', additionalProperties: false, properties: { saturation: { type: 'number', minimum: 0.2, maximum: 2.5 }, contrast: { type: 'number', minimum: 0.2, maximum: 2.5 } } }] },
     titleScrim: bool('false removes the soft band drawn behind titles (default true).'),
     lead: num('Seconds before the first step (default 0.3).'),
     tail: num('Seconds after the last step (default 1.2).'),

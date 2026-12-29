@@ -96,7 +96,7 @@ export const FORMS = {
     front: { x: 0.115, r: [0.095, 0.056, 0.036, 0.030] }, hind: { x: 0.120, r: [0.120, 0.070, 0.034, 0.030] },
     tail: { base: [0.76, -0.70], len: 0.20, r: [0.045, 0.055, 0.055, 0.05, 0.04, 0.02], hang: [-1.0, -1.2, -1.3, -1.3, -1.3] },
     head: { hs: 0.150, c: [1.045, 0.64], skull: [0.12, -0.12, 0.90, 0.88, 1.0], cheek: [0.44, -0.24, 0.30, 0.46], muzzle: [-0.10, 0.62, 0.48, -0.34, 1.52, 0.280], wide: 0.92, bridge: [0.42, 0.52, 0.34, -0.08, 1.52, 0.19], nose: [-0.20, 1.735, 0.150, 0.085, 0.060], jaw: [-0.52, 0.16, 0.28, -0.60, 1.38, 0.155], hinge: [-0.30, 0.06], lip: [-0.50, 1.66], corner: 0.98,
-      eye: { p: [0.62, 0.16, 0.56], r: 0.215, dir: [0.80, 0.08, 0.60], w: 0.88, h: [0.66, 0.54], cant: 0.10, iris: 0.86, pupil: [0.60, 0.8], color: '#8a6428' }, ear: { type: 'leaf', at: [0.80, 0.36, -0.22], len: 1.05, w: 0.30, out: 1.62, back: 0.18, turn: 0.2 }, pads: 0.4 },
+      eye: { p: [0.62, 0.16, 0.56], r: 0.245, dir: [0.80, 0.08, 0.60], w: 0.88, h: [0.66, 0.54], cant: 0.10, iris: 0.86, pupil: [0.60, 0.8], color: '#8a6428' }, ear: { type: 'leaf', at: [0.80, 0.36, -0.22], len: 1.05, w: 0.30, out: 1.62, back: 0.18, turn: 0.2 }, pads: 0.4 },
     fur: { trunk: 0.105, belly: 0.09, neck: 0.10, chest: 0.10, tail: 0.08, leg: 0.012, face: 0.012, cheek: 0.016, crown: 0.085, ear: 0.012, muzzle: 0.005 }, dens: 34, wool: 1,
   }),
   cow: merge(UNGULATE, {
@@ -104,7 +104,7 @@ export const FORMS = {
     front: { x: 0.115, p: [[0.585, 0.42], [0.47, 0.30], [0.255, 0.33], [0.075, 0.34]], r: [0.100, 0.066, 0.040, 0.034], mass: [0.66, 0.30, 0.08, 0.20, 0.14] }, hind: { x: 0.125, p: [[0.75, -0.58], [0.535, -0.475], [0.325, -0.665], [0.075, -0.630]], r: [0.130, 0.082, 0.038, 0.034], mass: [0.66, -0.53, 0.08, 0.19, 0.16] }, paw: { r: 0.046, h: 0.075 },
     tail: { base: [0.885, -0.795], len: 0.66, r: [0.026, 0.020, 0.016, 0.015, 0.020, 0.012], hang: [-0.9, -1.5, -1.55, -1.55, -1.55], tuft: 1 },
     head: { hs: 0.138, c: [0.995, 0.810], skull: [0.14, -0.12, 0.96, 0.88, 0.98], cheek: [0.48, -0.24, 0.32, 0.50], muzzle: [-0.06, 0.68, 0.56, -0.34, 1.86, 0.375], wide: 1.05, bridge: [0.44, 0.56, 0.40, -0.02, 1.84, 0.27], brow: [0.50, 0.38, 0.50, 0.18], nose: [-0.24, 2.185, 0.300, 0.190, 0.095], jaw: [-0.54, 0.18, 0.32, -0.70, 1.72, 0.215], hinge: [-0.30, 0.06], lip: [-0.58, 2.10], corner: 1.24,
-      eye: { p: [0.72, 0.20, 0.60], r: 0.235, dir: [0.80, 0.08, 0.60], w: 0.90, h: [0.70, 0.56], cant: 0.08, iris: 0.90, pupil: [0.62, 0.8], color: '#3a2012' }, ear: { type: 'leaf', at: [0.86, 0.42, -0.26], len: 1.18, w: 0.36, out: 1.50, back: 0.16, turn: 0.2 }, pads: 0.5, horns: 1 },
+      eye: { p: [0.72, 0.20, 0.60], r: 0.235, dir: [0.80, 0.08, 0.60], w: 0.90, h: [0.70, 0.56], cant: 0.08, iris: 0.90, pupil: [0.62, 0.8], color: '#6a3c1a' }, ear: { type: 'leaf', at: [0.86, 0.42, -0.26], len: 1.18, w: 0.36, out: 1.50, back: 0.16, turn: 0.2 }, pads: 0.5, horns: 1 },
     fur: { trunk: 0.010, belly: 0.012, neck: 0.012, chest: 0.014, tail: 0.012, leg: 0.007, face: 0.006, cheek: 0.008, crown: 0.034, ear: 0.016, muzzle: 0.003 }, dens: 78,
   }),
   deer: merge(UNGULATE, {
@@ -112,7 +112,7 @@ export const FORMS = {
     front: { x: 0.080, p: [[0.665, 0.37], [0.545, 0.26], [0.300, 0.285], [0.070, 0.295]], r: [0.076, 0.044, 0.024, 0.020], mass: [0.72, 0.27, 0.055, 0.15, 0.115] }, hind: { x: 0.085, p: [[0.815, -0.50], [0.595, -0.390], [0.380, -0.590], [0.070, -0.550]], r: [0.112, 0.062, 0.025, 0.021], mass: [0.715, -0.46, 0.075, 0.185, 0.16] }, paw: { r: 0.029, h: 0.070 },
     tail: { base: [0.880, -0.70], len: 0.17, r: [0.020, 0.030, 0.034, 0.030, 0.020, 0.008], hang: [-0.8, -0.9, -1.0, -1.0, -1.0] },
     head: { hs: 0.130, c: [1.300, 0.635], skull: [0.10, -0.12, 0.90, 0.86, 1.02], cheek: [0.42, -0.24, 0.24, 0.44], muzzle: [-0.10, 0.62, 0.44, -0.28, 1.66, 0.215], wide: 0.95, bridge: [0.38, 0.52, 0.32, -0.06, 1.66, 0.14], brow: [0.46, 0.36, 0.50, 0.15], nose: [-0.150, 1.865, 0.165, 0.120, 0.085], jaw: [-0.48, 0.14, 0.24, -0.50, 1.46, 0.115], hinge: [-0.28, 0.04], lip: [-0.41, 1.78], corner: 1.00,
-      eye: { p: [0.60, 0.16, 0.58], r: 0.285, dir: [0.76, 0.10, 0.64], w: 0.88, h: [0.72, 0.60], cant: 0.13, iris: 0.94, pupil: [0.62, 0.85], color: '#2e180c' }, ear: { type: 'leaf', at: [0.66, 0.56, -0.26], len: 1.62, w: 0.42, out: 0.98, back: 0.16, turn: 0.45 }, pads: 0.3 },
+      eye: { p: [0.57, 0.16, 0.58], r: 0.250, dir: [0.76, 0.10, 0.64], w: 0.88, h: [0.72, 0.60], cant: 0.13, iris: 0.94, pupil: [0.62, 0.85], color: '#5a3216' }, ear: { type: 'leaf', at: [0.66, 0.56, -0.26], len: 1.62, w: 0.42, out: 0.98, back: 0.16, turn: 0.45 }, pads: 0.3 },
     fur: { trunk: 0.018, belly: 0.024, neck: 0.024, chest: 0.030, tail: 0.05, leg: 0.010, face: 0.010, cheek: 0.014, crown: 0.022, ear: 0.014, muzzle: 0.004 }, dens: 74,
   }),
 };
@@ -208,8 +208,11 @@ function headClosed(H, x, y, z) {
   return d;
 }
 /** Ağzın açısı: baş noktası → { φ: dudak çizgisinin üstü (+), r, w: çene payı, u: ağız köşesinin önünde mi }. */
+/** Dudak çizgisinin eğrisi (açı): burnun altında yukarı çıkar, bıyık yastığının altında iner; kedide 'w' çizgisi. */
+export const LOWBOW = 0.25;
+export const bowAt = (H, x, r) => { if (H.disc) return 0; const b = H.bow ?? (0.35 + 0.65 * (H.pads ?? 0)), t = Math.abs(x) / ((H.mw ?? 0.42) * 0.9 + 0.10), g = t - 0.62; return b * (0.085 * Math.exp(-t * t * 7) - 0.035 * Math.exp(-g * g * 7)) * ss(H.corner + 0.05, H.reach * 0.86, r) / Math.max(0.3, r); };
 function jawAt(H, x, y, z, out) {
-  const dy = y - H.hinge[0], dz = z - H.hinge[1], r = Math.hypot(dy, dz); let f = Math.atan2(dy, dz) - H.alpha; if (f < -Math.PI) f += 2 * Math.PI;
+  const dy = y - H.hinge[0], dz = z - H.hinge[1], r = Math.hypot(dy, dz); let f = Math.atan2(dy, dz) - H.alpha; if (f < -Math.PI) f += 2 * Math.PI; f -= bowAt(H, x, r) * lerp(LOWBOW, 1, ss(-GAPE * 0.75, -GAPE * 0.25, f)); /* alt dudak neredeyse düzdür (yuvarlak bir U); üst dudak eğriyi taşır. */ /* dudak çizgisi düz değildir: burnun altında kalkar, yanlarda iner */
   const q = r - Math.max(0, x - (H.mw ?? 0.42)) * 1.5, near = Math.abs(f) < 1.7 ? 1 : 0, c = ss(H.corner - 0.35, H.corner, q) * near, span = Math.min(0.42, (H.reach - H.corner) * 0.62), u = ss(H.corner, H.corner + span, q) * near; // c: köşeye varış, u: köşenin önü (dudaklar ayrı)
   const hi = lerp(lerp(0.62, 0, c), -GAPE * 0.5 + 0.02, u), lo = lerp(lerp(-GAPE - 0.75, -GAPE, c), -GAPE * 0.5 - 0.02, u), k = clamp((f - lo) / (hi - lo));
   out.f = f; out.r = r; out.q = q; out.u = u; out.w = f < -2.2 || f > 2.2 ? 0 : (1 - lerp(k * k * (3 - 2 * k), k, c)) * ss(0.0, 0.3, r) * ss(-2.2, -1.7, f); return out;
@@ -219,12 +222,17 @@ const toClosed = (H, y, z, j, o) => { const a = GAPE * j.w, c = Math.cos(a), s =
 /** Dudakların arasındaki boşluk (+: ağzın içi). Ağız köşesinde dudaklar bir noktada birleşir. */
 const gapAt = (H, j) => Math.min(j.r * Math.sin(-j.f), j.r * Math.sin(j.f + GAPE), (j.q - H.corner) * 0.9) - 0.5 * H.corner * GAPE * (1 - ss(-0.05, Math.min(0.42, (H.reach - H.corner) * 0.62), j.q - H.corner));
 /** Açık ağızlı baş (baş birimi, x ≥ 0). */
+/** Alt çeneyi daraltan kesim (baş birimi, kapalı ağız uzayında z): dışı +. */
+const chinCut = (H, x, cz, r, u) => { const m = H.muzzle, wj = lerp(m[2], m[5], clamp((cz - m[1]) / (m[4] - m[1]))) * H.wide * (H.under ?? 0.80), rc = H.corner + 0.02, L1 = Math.max(0.1, H.reach * 0.965 - rc), e = Math.hypot(x / wj, Math.max(0, r - rc) / L1) - 1; return lerp(-1, e * wj, u); };
+/** Ağzın iç yüzleri (aralık, damak ve dil yatağı oyukları) tek alan olarak: içi +. headField ile aynı ölçüler. */
+const innerAt = (H, x, j, a) => { let g = gapAt(H, j); if (j.u > 0.5) { const cz = H.hinge[1] + (H.corner + H.reach) * 0.5 * Math.cos(H.alpha), cy = H.hinge[0] + (H.corner + H.reach) * 0.5 * Math.sin(H.alpha), L = (H.reach - H.corner) * 0.5, low = j.f < -GAPE * 0.5; g = Math.max(g, -ell(x, a[1] - cy, a[2] - cz + (low ? 0.16 : 0.10), H.muzzle[5] * H.wide * (low ? 0.40 : 0.62) + (low ? 0 : 0.04), low ? 0.075 : 0.085, L * (low ? 0.74 : 0.86))); } return g; };
 function headField(H, x, y, z) {
   const j = jawAt(H, x, y, z, J), f = j.f, r = j.r, u = j.u; toClosed(H, y, z, j, _a); let d = headClosed(H, x, _a[1], _a[2]);
   if (f < 0.25 && f > -GAPE - 0.25 && r > H.corner - 0.3) {
-    d = smax(d, gapAt(H, j), 0.05);
+    d = smax(d, gapAt(H, j), 0.075); // yuvarlak dudak kenarı: keskin kenar ağda tırtıklanır
     const cz = H.hinge[1] + (H.corner + H.reach) * 0.5 * Math.cos(H.alpha), cy = H.hinge[0] + (H.corner + H.reach) * 0.5 * Math.sin(H.alpha), L = (H.reach - H.corner) * 0.5; // damak ve dil yatağı
-    if (u > 0.5) d = smax(d, -ell(x, _a[1] - cy, _a[2] - cz + 0.10, H.muzzle[5] * H.wide * 0.62 + 0.04, 0.085, L * 0.86), 0.03);
+    { const low = f < -GAPE * 0.5; if (u > 0.5) d = smax(d, -ell(x, _a[1] - cy, _a[2] - cz + (low ? 0.16 : 0.10), H.muzzle[5] * H.wide * (low ? 0.40 : 0.62) + (low ? 0 : 0.04), low ? 0.075 : 0.085, L * (low ? 0.74 : 0.86)), 0.03); } // alt çenede dil yatağı dardır: kenarında kalın bir dudak kalır, ince duvar ağda parçalanmaz
+    if (f < -GAPE * 0.5 && u > 0) d = smax(d, chinCut(H, x, _a[2], r, u), 0.09); // alt çene üst dudaktan dar ve kısadır: önden bakınca yuvarlak bir çene, düz bir tahta değil
   }
   return d;
 }
@@ -290,16 +298,19 @@ export function sculpt(D) {
     const acc = new Map(); for (const [b, w] of out) acc.set(b, (acc.get(b) ?? 0) + w); return [...acc];
   };
   // Bölge: boya, tüy boyu ve yönü bununla seçilir. Ağırlıklar [gövde, boyun, baş, ön bacak, arka bacak, kuyruk].
+  /** Dudak kenarına işaretli uzaklık (baş birimi): + dış yüz, − dudakların değen yüzü; ağzın dışında 9. */
+  const _r = [0, 0, 0], JR = { f: 0, r: 0, q: 0, u: 0, w: 0 }, rimAt = (x, y, z) => { const hx = Math.abs(x) / hs, hy = (y - D.hc[1]) / hs, hz = (z - D.hc[2]) / hs, j = jawAt(H, hx, hy, hz, JR); if (!(j.f < 0.25 && j.f > -GAPE - 0.25 && j.r > H.corner - 0.3)) return 9; toClosed(H, hy, hz, j, _r); let o = headClosed(H, hx, _r[1], _r[2]); if (j.f < -GAPE * 0.5 && j.u > 0) o = Math.max(o, chinCut(H, hx, _r[2], j.r, j.u)); /* alt çenenin daraltılmış yanı da dış yüzdür */ return o - innerAt(H, hx, j, _r); };
   const where = (x0, y, z) => {
     const x = Math.abs(x0); legs(x, y, z); const hd = Math.abs(z - D.hc[2]) < 3 * hs && y > D.hc[1] - 2.2 * hs ? headAt(x, y, z) : 9, a = [trunk(x, y, z), neck(x, y, z), hd, limb(df), limb(dh), tail(x, y, z)], m = Math.min(...a), e = a.map((d) => Math.exp(-(d - m) / 0.030)), s = e.reduce((p, q) => p + q);
     const Q = { x, sx: x0, y, z, w: e.map((q) => q / s), toe: [df[3], dh[3]], legD: [df[2], dh[2]], t: 0, nk: dot(sub([x, y, z], D.n0), nd) / nl };
     if (Q.w[5] > 0.01) { let b = 9; for (let i = 0; i < NT; i++) { const A = D.tj[i], C = D.tj[i + 1], v = sub(C, A), u = clamp(dot(sub([x0, y, z], A), v) / dot(v, v)), q = Math.hypot(...sub(add(A, v, u), [x0, y, z])); if (q < b) { b = q; Q.t = (i + u) / NT; } } }
     const hy = (y - D.hc[1]) / hs, hz = (z - D.hc[2]) / hs, j = jawAt(H, x / hs, hy, hz, J); Q.h = [x / hs, hy, hz]; Q.jaw = j.w; toClosed(H, hy, hz, j, _a); Q.hc = [x / hs, _a[1], _a[2]];
     // Ağzın içi: kamanın iki yüzü. in: 0 dış, 1 iç; lip: kenara uzaklık.
-    Q.in = 0; if (j.q > H.corner - 0.05 && j.f < 0.07 && j.f > -GAPE - 0.07 && Q.w[2] > 0.2) { const f = Math.min(Math.abs(j.f), Math.abs(j.f + GAPE)) * j.r, mid = j.f < 0 && j.f > -GAPE; Q.in = (mid || f < 0.035) && gapAt(H, j) > -0.035 ? 1 : mid ? -1 : 0; } // −1: köşedeki deri, ağız kapanınca içeri katlanır
+    Q.in = 0; if (j.q > H.corner - 0.05 && j.f < 0.07 && j.f > -GAPE - 0.07 && Q.w[2] > 0.2) { const f = Math.min(Math.abs(j.f), Math.abs(j.f + GAPE)) * j.r, mid = j.f < 0 && j.f > -GAPE; Q.in = (mid || f < 0.06) && gapAt(H, j) > -0.045 ? 1 : mid ? (Math.abs(x / hs) < (H.mw ?? 0.42) * 0.8 ? 1 : -1) : 0; /* ortada kalan köşe derisi boğazdır: koyu */ if (Q.in < 1 && j.u > 0.5 && f < 0.16 && j.r < H.reach * 0.90 && Math.abs(x / hs) < H.muzzle[5] * H.wide * 0.62 + 0.05) Q.in = 1; } /* damak ve dil yatağı oyukları da ağzın içidir: kürk rengi almaz */ // −1: köşedeki deri, ağız kapanınca içeri katlanır
+    Q.rim = rimAt(x, y, z); if (Q.rim < 8 && Q.in >= 0) Q.in = Q.rim < 0 ? 1 : 0; // dudak kenarı tek bir düzgün eğridir (rim = 0): içi ve dışı ona göre ayrılır, köşe köşe değil
     return Q;
   };
-  return { field, torso, legF, legH, bind, where, nd, NM };
+  return { field, torso, legF, legH, bind, where, nd, NM, rim: (x, y, z) => { const r = rimAt(x, y, z); return r < 8 ? r * hs : 9; } };
 }
 
 /** Gövde ve baş ağları. cell: [gövde, baş] hücre boyu (omuz birimi). Boyunda iki ağ aynı yüzeyde biraz üst üste biner. */
@@ -310,18 +321,31 @@ export function meshes(D, S, [cb, ch]) {
   const zE = H.nose[1] * hs + D.hc[2], top = Math.max(D.back[0], D.back[2], ty + tm, D.hc[1]) + 0.08;
   const body = keep(surfaceNets(S.torso, [-rx, -0.03, Math.min(tz - tm, D.H[2][2] - 0.1), rx, top, Math.max(D.chest[1] + D.chest[4], D.F[3][2] + 0.14, D.hc[2]) + 0.05], cb, { ao: 0.05 }), (x, y, z) => sideP(x, y, z) < band && !(y > D.hc[1] - 1.1 * hs && z > D.hc[2] + 0.4 * hs));
   const hb = [-(H.skull[2] + 0.35) * hs, D.hc[1] - 1.75 * hs, D.hc[2] - 1.6 * hs, (H.skull[2] + 0.35) * hs, D.hc[1] + 1.25 * hs, zE + 0.32 * hs];
-  const head = keep(surfaceNets(S.torso, hb, ch, { ao: 0.13 * hs }), (x, y, z) => sideP(x, y, z) > -band * 0.4 && !(y < D.F[0][1] && z < D.chest[1] + D.chest[4] && y < D.hc[1] - 1.5 * hs));
+  // Ağız çevresinde ağ sıklaşır: örnekleme ızgarası üç eksende ağza doğru büzülür (göz ağzın ortasında yarıdan küçük). Dudak kenarı ve rengi kaba gözle testere dişi yapar.
+  const WA = 0.56, rm = (H.corner + H.reach) * 0.5 + 0.08, wc = [0, D.hc[1] + (H.hinge[0] + rm * Math.sin(H.alpha - GAPE * 0.5)) * hs, D.hc[2] + (H.hinge[1] + rm * Math.cos(H.alpha - GAPE * 0.5)) * hs], ww = [0.42 * hs, 0.40 * hs, 0.46 * hs];
+  const wG = (t, w) => t - WA * w * Math.tanh(t / w), wInv = (t, w) => { let u = t + WA * w * Math.tanh(t / w); for (let i = 0; i < 12; i++) { const th = Math.tanh(u / w); u -= (u - WA * w * th - t) / (1 - WA * (1 - th * th)); } return u; }, W = (i, u) => wc[i] + wG(u - wc[i], ww[i]);
+  const rawH = surfaceNets((u, v, w) => S.torso(W(0, u), W(1, v), W(2, w)), hb.map((v, i) => wc[i % 3] + wInv(v - wc[i % 3], ww[i % 3])), ch, { ao: 0.13 * hs });
+  { const g3 = [0, 0, 0]; for (let v = 0; v < rawH.ao.length; v++) { const x = W(0, rawH.pos[v * 3]), y = W(1, rawH.pos[v * 3 + 1]), z = W(2, rawH.pos[v * 3 + 2]); rawH.pos[v * 3] = x; rawH.pos[v * 3 + 1] = y; rawH.pos[v * 3 + 2] = z; grad(S.torso, x, y, z, ch * 0.2, g3); rawH.nor[v * 3] = g3[0]; rawH.nor[v * 3 + 1] = g3[1]; rawH.nor[v * 3 + 2] = g3[2]; } }
+  const head = keep(rawH, (x, y, z) => sideP(x, y, z) > -band * 0.4 && !(y < D.F[0][1] && z < D.chest[1] + D.chest[4] && y < D.hc[1] - 1.5 * hs));
   const limbs = [[S.legF, D.F, D.front, 1], [S.legH, D.H, D.hind, 2]].flatMap(([f, J, L, part]) => {
     const m = L.mass, zs = J.map((p) => p[2]), w = Math.max(m[2], D.paw.r * 1.3, L.r[0]) + 0.02, M = surfaceNets(f, [L.x - w, -0.03, Math.min(...zs, m[1] - m[4]) - L.r[0] * 0.9 - 0.02, L.x * 1.04 + w, Math.max(J[0][1] + L.r[0], m[0] + m[3]) + 0.03, Math.max(...zs, m[1] + m[4]) + Math.max(L.r[0] * 0.8, D.paw.r * D.paw.len * 2.4 || D.paw.r * 2.4) + 0.02], cb * 0.86, { ao: 0.05 }); M.part = part; return [M, { ...mirrorMesh(M), part }];
   });
   const g = [0, 0, 0]; for (const M of [body, ...limbs]) for (let v = 0; v < M.ao.length; v++) { // birleşme yerinde normal ve oyuk ortak alandan: dikiş görünmez
     const x = M.pos[v * 3], y = M.pos[v * 3 + 1], z = M.pos[v * 3 + 2], d = S.field(x, y, z), k = ss(M.part ? -0.05 : -0.10, -0.022, d) * ss(0.03, 0.0, d); if (k > 0.01) { grad(S.field, x, y, z, 0.012, g); const lift = d < -0.001 ? -d * ss(-0.036, -0.024, d) : 0; for (let i = 0; i < 3; i++) M.pos[v * 3 + i] += g[i] * lift; const n = norm([0, 1, 2].map((i) => lerp(M.nor[v * 3 + i], g[i], k))); M.nor.set(n, v * 3); M.ao[v] = lerp(M.ao[v], Math.max(0.8, occlusion(S.field, x, y, z, n, 0.05)), 0.7); }
   }
+  snap(head, S.torso, ch * 0.12, ch * 0.5, (x, y, z) => z > D.hc[2] + 0.15 * hs && y < D.hc[1] + 0.1 * hs); // ağız kenarı: ağ köşeleri alanın sıfırına oturur, dudak çizgisi zikzak yapmaz
+  rimSnap(head, S, ch); // dudak kenarına yakın köşeler kenarın üstüne oturur: kenar bir köşe dizisidir
   return { body, limbs, head };
 }
+/** Ağ köşelerini alanın sıfır yüzeyine çeker (yüzey ağı köşeyi hücre içinde ortalar: keskin kenarda zikzak yapar). */
+function snap(M, f, e, max, test) { const g = [0, 0, 0]; for (let v = 0; v < M.ao.length; v++) { let x = M.pos[v * 3], y = M.pos[v * 3 + 1], z = M.pos[v * 3 + 2]; if (test && !test(x, y, z)) continue; let moved = 0; for (let it = 0; it < 3; it++) { const d = f(x, y, z); grad(f, x, y, z, e, g); const k = clamp(d, -max * 0.5, max * 0.5); x -= g[0] * k; y -= g[1] * k; z -= g[2] * k; moved += Math.abs(k); if (moved > max) break; } M.pos[v * 3] = x; M.pos[v * 3 + 1] = y; M.pos[v * 3 + 2] = z; grad(f, x, y, z, e, g); M.nor[v * 3] = g[0]; M.nor[v * 3 + 1] = g[1]; M.nor[v * 3 + 2] = g[2]; } return M; }
+/** Dudak kenarına (S.rim = 0) yakın köşeleri yüzey boyunca kenarın üstüne kaydırır. */
+function rimSnap(M, S, cell) { const n = [0, 0, 0], e = cell * 0.1, f = S.rim; for (let v = 0; v < M.ao.length; v++) { let x = M.pos[v * 3], y = M.pos[v * 3 + 1], z = M.pos[v * 3 + 2], s = f(x, y, z); if (Math.abs(s) > cell * 0.30) continue; const x0 = x, y0 = y, z0 = z; let ok = true;
+    for (let it = 0; it < 4 && ok; it++) { const a = f(x + e, y, z), b = f(x - e, y, z), c = f(x, y + e, z), d = f(x, y - e, z), g = f(x, y, z + e), h = f(x, y, z - e); if (Math.max(a, b, c, d, g, h) > 8) { ok = false; break; } let gx = (a - b) / (2 * e), gy = (c - d) / (2 * e), gz = (g - h) / (2 * e); grad(S.torso, x, y, z, e, n); const k = gx * n[0] + gy * n[1] + gz * n[2]; gx -= n[0] * k; gy -= n[1] * k; gz -= n[2] * k; const m = gx * gx + gy * gy + gz * gz; if (m < 0.05) break; const st = clamp(s / m, -cell * 0.3, cell * 0.3); x -= gx * st; y -= gy * st; z -= gz * st; const dd = S.torso(x, y, z); grad(S.torso, x, y, z, e, n); x -= n[0] * dd; y -= n[1] * dd; z -= n[2] * dd; s = f(x, y, z); if (s > 8) ok = false; }
+    if (!ok || Math.hypot(x - x0, y - y0, z - z0) > cell * 0.6) continue; M.pos[v * 3] = x; M.pos[v * 3 + 1] = y; M.pos[v * 3 + 2] = z; grad(S.torso, x, y, z, e, n); M.nor[v * 3] = n[0]; M.nor[v * 3 + 1] = n[1]; M.nor[v * 3 + 2] = n[2]; } return M; }
 /** Kulak ağı (sol), duruş uzayında. */
 export function earMesh(D, cell) {
-  const E = D.head.ear, f = earFrame(E), hs = D.head.hs, w = E.w * 1.5 + 0.1, M = surfaceNets((u, v, n) => earField(E, u, v, n, cell), [-w, -0.36, -0.75, w, E.len + 0.12, 0.8], cell, { ao: 0.14 });
+  const E = D.head.ear, f = earFrame(E), hs = D.head.hs, w = E.w * 1.5 + 0.1, M = surfaceNets((u, v, n) => earField(E, u, v, n, cell), [-w, -0.36, -0.75, w, E.len + 0.12, 0.8], cell, { ao: 0.14 }); snap(M, (u, v, n) => earField(E, u, v, n, cell), cell * 0.25, cell * 0.9);
   const n = M.ao.length, loc = new Float32Array(n * 3); loc.set(M.pos);
   for (let i = 0; i < n * 3; i += 3) { const [u, v, q] = [M.pos[i], M.pos[i + 1], M.pos[i + 2]], [a, b, c] = [M.nor[i], M.nor[i + 1], M.nor[i + 2]]; for (let k = 0; k < 3; k++) { M.pos[i + k] = (f.o[k] + f.X[k] * u + f.Y[k] * v + f.Z[k] * q) * hs + D.hc[k]; M.nor[i + k] = f.X[k] * a + f.Y[k] * b + f.Z[k] * c; } }
   return { ...M, loc };

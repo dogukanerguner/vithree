@@ -80,3 +80,15 @@ test('toplu üretim kaydı: aynı girdi ve duran dosya atlanır', () => {
     assert.equal(openBatch(dir).done('hello-ada', d1), null); // bozuk kayıt hata değildir
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('renk ayarı: ad, false ve sayılar okunur; yanlış değer yerini ve geçerli sözcükleri söyler', async () => {
+  const { gradeOptions, GRADES } = await import('../src/core/stage.js');
+  assert.deepEqual(gradeOptions(undefined, 'rich'), GRADES.rich);
+  assert.equal(gradeOptions(undefined), null);
+  assert.equal(gradeOptions(false, 'rich'), null);
+  assert.equal(gradeOptions('natural', 'rich'), null);
+  assert.deepEqual(gradeOptions({ saturation: 1.1 }), { saturation: 1.1, contrast: 1 });
+  assert.throws(() => gradeOptions('vivd', 'rich', 'Screenplay: grade'), /Screenplay: grade: unknown grade "vivd" \(allowed: natural, soft, rich, vivid/);
+  assert.throws(() => gradeOptions({ contrast: 9 }, 'rich', 'Screenplay: grade'), /grade\.contrast must be a number from 0\.2 to 2\.5/);
+  assert.throws(() => gradeOptions({ gamma: 1 }), /unknown field "gamma"/);
+});

@@ -56,7 +56,7 @@ export function furMaterial(U) {
       .replace('#include <map_fragment>', /* glsl */ `#include <map_fragment>
         float t = vTA.x, len = vCol.a; bBare = smoothstep(-0.02, -0.12, len); bFur = smoothstep(0.003, 0.016, len);
         if (t > 0.0 && len < 0.0012) discard;
-        float rim = 0.0; if (vEye.z > 0.0 && vEye.z < 1.7 && dot(vEye.xy, vEye.xy) < 1.7) { vec2 l = bLid(vEye.xy, vSide > 0.0 ? uLid[0] : uLid[1]); float e = min(l.x, l.y) - 1.6 * max(0.0, abs(vEye.x) - uLid[0].z * 0.94); if (e > 0.0) discard; if (t > 0.0 && e > -0.09) discard; rim = smoothstep(-0.17, -0.07, e); }
+        float rim = 0.0; if (vEye.z > 0.0 && vEye.z < 1.7 && dot(vEye.xy, vEye.xy) < 1.7) { vec2 l = bLid(vEye.xy, vSide > 0.0 ? uLid[0] : uLid[1]); float e = min(l.x, l.y) - 1.6 * max(0.0, abs(vEye.x) - uLid[0].z * 0.94); if (e > 0.0) discard; if (t > 0.0 && e > -0.09) discard; rim = smoothstep(-0.105, -0.045, e); } /* ince koyu kenar: kalın halka gözü yapıştırılmış gösterir */
         vec3 q = vRoot * uDens; q += 0.45 * sin(q.yzx * 0.83 + 1.7 * sin(q.zxy * 0.31)); float clump = vClump, fade = smoothstep(0.55, 1.5, length(fwidth(q))); bFade = fade;
         // Yakında tel incelir: doku bir ya da iki kat sıklaşır (yumuşak geçişle) ve telin yatış yönünde uzayan ince çizgiler tutamı kıllara böler.
         vec4 S = vec4(1.0, 0.5, 0.5, 0.5); float hair = 0.5, near = 0.0;
@@ -105,11 +105,11 @@ export function eyeMaterial(U) {
       .replace('#include <map_fragment>', /* glsl */ `
         vec3 n = normalize(vE); vec2 g = vS > 0.0 ? uGaze[0] : uGaze[1], p = n.xy - g * smoothstep(0.0, 0.5, n.z); float r = length(p) + step(n.z, 0.0), a = atan(p.y, p.x), ri = uIris.x, aa = fwidth(r) + 0.012;
         float pu = length(p / vec2(uIris.z, 1.0)) / (ri * uIris.y), t = clamp(r / ri, 0.0, 1.0), fib = 0.6 * eN(vec2(a * 9.0, r * 5.0)) + 0.4 * eN(vec2(a * 23.0, r * 9.0 + 4.0));
-        vec3 iris = uIrisC * (0.55 + 0.75 * fib) * mix(1.35, 0.75, smoothstep(0.45, 0.95, t)); iris *= 0.75 + 1.25 * smoothstep(0.35, -0.85, p.y / ri); iris *= mix(1.0, 0.16, smoothstep(0.78, 1.0, t));
+        vec3 iris = uIrisC * (0.55 + 0.75 * fib) * mix(1.35, 0.75, smoothstep(0.45, 0.95, t)); iris *= 0.75 + 1.25 * smoothstep(0.35, -0.85, p.y / ri); iris *= mix(1.0, 0.20, smoothstep(0.87, 1.0, t)); iris *= mix(0.72, 1.0, smoothstep(1.0, 1.9, pu)); /* göz bebeğinin çevresi gölgeli: irisin derinliği */
         vec3 C = mix(iris, vec3(0.46, 0.38, 0.33) * (1.0 - 0.4 * smoothstep(ri, 1.0, r)), smoothstep(ri - aa, ri + aa * 2.0, r)); float pa = fwidth(pu) + 0.03; C = mix(vec3(0.006, 0.005, 0.005), C, smoothstep(1.0 - pa, 1.0 + pa, pu));
-        vec2 l = bLid(vE.xy, vS > 0.0 ? uLid[0] : uLid[1]); if (vE.z > 0.0 && min(l.x, l.y) - 1.6 * max(0.0, abs(vE.x) - uLid[0].z * 0.94) < -0.05) discard; eAO = mix(0.30, 1.0, smoothstep(-0.02, 0.34, l.x)) * mix(0.62, 1.0, smoothstep(-0.02, 0.14, l.y)); diffuseColor.rgb = C * eAO;
+        vec2 l = bLid(vE.xy, vS > 0.0 ? uLid[0] : uLid[1]); if (vE.z > 0.0 && min(l.x, l.y) - 1.6 * max(0.0, abs(vE.x) - uLid[0].z * 0.94) < -0.05) discard; eAO = mix(0.22, 1.0, smoothstep(-0.02, 0.40, l.x)) * mix(0.55, 1.0, smoothstep(-0.02, 0.16, l.y)) * mix(0.60, 1.0, smoothstep(1.0, 0.62, length(vE.xy) / max(0.3, uLid[0].z))); diffuseColor.rgb = C * eAO; /* üst kapağın gölgesi ve yuvanın kenarı: göz içeride durur */
         vec3 v = normalize(vVN); vec2 k = v.xy; float far = smoothstep(0.05, 0.25, length(fwidth(vVN)));
-        eGl = vec3(1.0, 0.97, 0.92) * ((0.95 * smoothstep(0.17, 0.12, length((k - vec2(-0.26, 0.36)) * vec2(1.0, 0.85))) + 0.28 * smoothstep(0.10, 0.05, length(k - vec2(0.24, -0.26)))) * mix(1.0, 0.6, far) + 0.05 * smoothstep(0.2, 0.9, k.y)) * smoothstep(0.0, 0.05, l.x);`)
+        eGl = vec3(1.0, 0.97, 0.92) * ((0.95 * smoothstep(0.17, 0.12, length((k - vec2(-0.26, 0.36)) * vec2(1.0, 0.85))) + 0.28 * smoothstep(0.10, 0.05, length(k - vec2(0.24, -0.26)))) * mix(1.0, 0.6, far) + 0.11 * smoothstep(0.1, 0.9, k.y)) * smoothstep(0.0, 0.05, l.x);`)
       .replace('#include <opaque_fragment>', 'outgoingLight -= totalSpecular * 0.6; outgoingLight += eGl * uIris.w;\n#include <opaque_fragment>');
   };
   m.customProgramCacheKey = () => 'beast-eye'; return m;

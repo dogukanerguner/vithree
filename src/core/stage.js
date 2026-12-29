@@ -69,6 +69,23 @@ const MIX_FRAG = /* glsl */ `
   }
 `;
 
+/** Hazır renk ayarları: `natural` hiçbir şey yapmaz, `rich` renkleri doyurup gölgeleri koyulaştırır (filmlerin varsayılanı), `vivid` daha da ileri gider, `soft` pastel bırakır. */
+export const GRADES = { natural: { saturation: 1, contrast: 1 }, soft: { saturation: 0.9, contrast: 0.94 }, rich: { saturation: 1.3, contrast: 1.25 }, vivid: { saturation: 1.5, contrast: 1.45 } };
+
+/**
+ * Filmin "grade" alanını okur: bir ad (GRADES), `false` (= natural) ya da { saturation, contrast } (0,2–2,5). Verilmemişse `fallback`.
+ * Döner: { saturation, contrast } ya da ikisi de 1 ise null. Yanlış değer, yerini ve geçerli sözcükleri söyleyen bir hatadır.
+ */
+export function gradeOptions(grade, fallback = 'natural', where = 'grade') {
+  const g = grade ?? fallback, num = (v, k) => { if (v == null) return 1; if (typeof v !== 'number' || !(v >= 0.2 && v <= 2.5)) throw new Error(`${where}.${k} must be a number from 0.2 to 2.5 (1 leaves the picture as it is), not ${JSON.stringify(v)}`); return v; };
+  let out;
+  if (g === false) out = GRADES.natural;
+  else if (typeof g === 'string') { if (!GRADES[g]) throw new Error(`${where}: unknown grade "${g}" (allowed: ${Object.keys(GRADES).join(', ')}, or { saturation, contrast })`); out = GRADES[g]; }
+  else if (g && typeof g === 'object' && !Array.isArray(g)) { const bad = Object.keys(g).find((k) => k !== 'saturation' && k !== 'contrast'); if (bad) throw new Error(`${where}: unknown field "${bad}" (allowed: saturation, contrast)`); out = { saturation: num(g.saturation, 'saturation'), contrast: num(g.contrast, 'contrast') }; }
+  else throw new Error(`${where} must be a word (${Object.keys(GRADES).join(', ')}), false, or { saturation, contrast }, not ${JSON.stringify(g)}`);
+  return out.saturation === 1 && out.contrast === 1 ? null : { ...out };
+}
+
 // Son rötuş: renk sapması, vinyet, flaş, gren, kararma. Bloom'dan sonra, ton eşlemeden önce.
 const FinishShader = {
   uniforms: {
@@ -76,6 +93,8 @@ const FinishShader = {
     uAberration: { value: 0.002 },
     uVignette: { value: 0.9 },
     uGrain: { value: 0.035 },
+    uSat: { value: 1 },
+    uCon: { value: 1 },
     uFlash: { value: 0 },
     uFlashColor: { value: new THREE.Color(1, 1, 1) },
     uFade: { value: 1 },
@@ -85,7 +104,7 @@ const FinishShader = {
   vertexShader: QUAD_VERT,
   fragmentShader: /* glsl */ `
     uniform sampler2D tDiffuse;
-    uniform float uAberration, uVignette, uGrain, uFlash, uFade, uFrame;
+    uniform float uAberration, uVignette, uGrain, uFlash, uFade, uFrame, uSat, uCon;
     uniform vec3 uFlashColor;
     uniform vec2 uRes;
     varying vec2 vUv;
@@ -95,6 +114,10 @@ const FinishShader = {
       vec2 off = c * (0.35 + dot(c, c) * 3.0) * uAberration * 4.0;
       vec3 col = vec3(texture2D(tDiffuse, vUv + off).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - off).b);
       col *= 1.0 - uVignette * smoothstep(0.25, 0.95, length(c * vec2(1.0, 0.85)) * 1.25);
+      #ifndef ALPHA
+      // Renk ayarı (fx.grade): doygunluk parlaklığı koruyarak, kontrast orta gri (0,18) çevresinde; ikisi de 1 iken hiçbir şey yapılmaz.
+      if (uSat != 1.0 || uCon != 1.0) { float l = dot(col, vec3(0.2126, 0.7152, 0.0722)); col = max(mix(vec3(l), col, uSat), 0.0); col = 0.18 * pow(col / 0.18, vec3(uCon)); }
+      #endif
       col = col * (1.0 + uFlash * 3.0) + uFlashColor * uFlash * 0.12; // flaş: gri perde değil, pozlama patlaması
       float n = hash(floor(vUv * uRes) + mod(uFrame, 977.0) * 13.7) - 0.5;
       #ifdef ALPHA
@@ -267,7 +290,7 @@ export class Stage {
   constructor({ renderer, width, height, samples = 4, bloom = {} }) {
     this.renderer = renderer;
     this.entries = [];
-    this.fx = { aberration: 0.002, vignette: 0.9, grain: 0.012, flash: 0, fade: 1, bloom: bloom.strength ?? 0.8, dof: null }; // dof: { focus, range, max, sharp }
+    this.fx = { aberration: 0.002, vignette: 0.9, grain: 0.012, flash: 0, fade: 1, bloom: bloom.strength ?? 0.8, dof: null, grade: null }; // dof: { focus, range, max, sharp }
     // Saydam arka plan (kompozisyonda alpha: true): hat boyunca ön çarpımlı renk ve saydamlık taşınır. Kapalıyken gölgelendiriciler harfi harfine eskisidir.
     const alpha = this.alpha = !!renderer.getContextAttributes?.().alpha, def = (shader) => (alpha ? { ...shader, defines: { ...shader.defines, ALPHA: '' } } : shader);
 
@@ -403,6 +426,8 @@ export class Stage {
     f.uAberration.value = fx.aberration;
     f.uVignette.value = fx.vignette;
     f.uGrain.value = fx.grain;
+    f.uSat.value = fx.grade?.saturation ?? 1;
+    f.uCon.value = fx.grade?.contrast ?? 1;
     f.uFlash.value = this.metering ? 0 : fx.flash;
     f.uFade.value = this.metering ? 1 : fx.fade;
     f.uFrame.value = ctx.frame;

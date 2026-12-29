@@ -1,6 +1,6 @@
 // Gerçekçi hayvanın postu: tür ve cinse göre renk düzeni, tüy boyu ve çıplak deri (burun, dudak, tırnak, kulak içi). Köşe köşe boyanır; saf hesap.
 import * as THREE from 'three';
-import { clamp, lerp, ss, noise, GAPE } from './beast-form.js';
+import { clamp, lerp, ss, noise, GAPE, bowAt, LOWBOW } from './beast-form.js';
 
 const lin = (c) => { const k = new THREE.Color(c); return [k.r, k.g, k.b]; };
 const mix = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
@@ -98,18 +98,19 @@ function head(D, P, Q, n, N, wob) {
     if (b === 'corgi' || b === 'beagle' || b === 'calico') w = Math.max(w, ss(0.17, 0.10, x + wob * 0.05 + 0.10 * ss(0.4, 0.8, y))); c = mix(c, P.face, w);
     if (b === 'fox') { const a = clamp((z - 0.95) / 0.62), d = Math.hypot(x - lerp(0.40, 0.17, a), y - lerp(0.02, -0.20, a)); c = mix(c, P.mark, 0.75 * ss(0.10, 0.03, d + wob * 0.03) * ss(0.86, 1.0, z) * ss(1.62, 1.4, z)); }
   }
-  if (kind === 'muzzle') { const w = b === 'shepherd' ? ss(0.45, 0.80, z + 0.5 * -Math.max(0, y)) : ss(0.62, 0.95, z - 0.6 * Math.max(0, y) + wob * 0.2) * 0.9; c = mix(c, P.face, Math.max(w, ss(-0.28, -0.42, y + wob * 0.15) * (b === 'shepherd' ? 0 : 0.9))); if (b === 'deer') { c = mix(c, P.belly, ss(0.20, 0.06, Math.abs(Math.hypot(x - e.p[0], y - e.p[1], z - e.p[2]) - e.r * 1.35)) * 0.55); c = mix(c, P.mark, ss(-0.02, -0.10, y - mz[3]) * along); c = mix(c, P.nose, 0.7 * ss(0.30, 0.14, Math.hypot(x, y - ny, (z - nz) * 0.8))); } }
+  if (kind === 'muzzle') { const w = b === 'shepherd' ? ss(0.45, 0.80, z + 0.5 * -Math.max(0, y)) : ss(0.62, 0.95, z - 0.6 * Math.max(0, y) + wob * 0.2) * 0.9; c = mix(c, P.face, Math.max(w, ss(-0.28, -0.42, y + wob * 0.15) * (b === 'shepherd' ? 0 : 0.9))); if (b === 'deer') { c = mix(c, P.belly, ss(0.20, 0.06, Math.abs(Math.hypot(x - e.p[0], y - e.p[1], z - e.p[2]) - e.r * 1.35)) * 0.22); c = mix(c, P.mark, ss(-0.02, -0.10, y - mz[3]) * along); c = mix(c, P.nose, 0.7 * ss(0.30, 0.14, Math.hypot(x, y - ny, (z - nz) * 0.8))); } }
   if (kind === 'point') c = mix(c, P.face, ss(0.98, 0.62, Math.hypot(x, y + 0.05, (z - 0.95) * 0.9) + wob * 0.2) * 0.92);
   if (b === 'tabby' || b === 'ginger') { const m = ss(0.2, 0.7, Math.sin(x * 21 + 0.6)) * ss(0.38, 0.55, y) * ss(-0.5, 0.0, z), k = ss(0.35, 0.75, Math.sin(y * 20 - x * 6)) * ss(0.55, 0.75, x) * ss(0.9, 0.2, z); c = mix(c, P.mark, Math.max(m, k) * 0.8); }
   // Göz çevresi kısa tüylüdür.
   const de = Math.hypot(x - e.p[0], y - e.p[1], z - e.p[2]) / e.r; l = lerp(Math.min(l, F.muzzle * 0.9 + 0.001), l, ss(1.02, 1.75, de));
   // Çıplak yerler: burun, dudak, ağız içi.
-  const dn = H.disc ? Math.max(Math.hypot(x / (nx * 1.06), (y - ny) / (nh * 1.06)) - 1, (nz - 0.10 - z) * 6) : Math.hypot(x / (nx * 1.08), (y - ny) / (nh * 1.05), (z - nz) / (nd * 1.1)) - 1, r = Math.hypot(y - H.hinge[0], z - H.hinge[1]), f = Math.atan2(y - H.hinge[0], z - H.hinge[1]) - H.alpha, q = r - Math.max(0, x - (H.mw ?? 0.42)) * 1.5;
+  const dn = H.disc ? Math.max(Math.hypot(x / (nx * 1.06), (y - ny) / (nh * 1.06)) - 1, (nz - 0.10 - z) * 6) : Math.hypot(x / (nx * 1.08), (y - ny) / (nh * 1.05), (z - nz) / (nd * 1.1)) - 1, r = Math.hypot(y - H.hinge[0], z - H.hinge[1]), f = Math.atan2(y - H.hinge[0], z - H.hinge[1]) - H.alpha - bowAt(H, x, Math.hypot(y - H.hinge[0], z - H.hinge[1])) * (Q.jaw > 0.5 ? LOWBOW : 1), q = r - Math.max(0, x - (H.mw ?? 0.42)) * 1.5;
   if (dn < 0.16) { const k = ss(0.16, 0.02, dn); if (k > 0.55) return { c: mul(P.nose, 0.9 + 0.5 * ss(0.2, 0.9, n[1])), l: -1 }; l *= 1 - k; }
   if (['cow', 'sheep', 'deer', 'pig'].includes(D.species)) l *= ss(mz[4] * 1.12, mz[4] * 0.8, z) * 0.9 + 0.1;
   if (Q.in < 0) l = Math.min(l, F.muzzle * 0.6);
-  if (Q.in > 0) { const deep = ss(H.reach * 0.95, H.corner, r), hf = Math.atan2(Q.h[1] - H.hinge[0], Q.h[2] - H.hinge[1]) - H.alpha, pl = Math.min(Math.abs(hf), Math.abs(hf + GAPE)) * r; if (pl < 0.075) return { c: P.lip, l: -0.35 }; return { c: mix(P.mouth, mul(P.mouth, 0.35), deep), l: -0.55 }; }
-  const lip = q > H.corner - 0.06 && Q.in === 0 ? ss(0.050, 0.022, Math.abs(f) * r) : 0; if (lip > 0) { c = mix(c, P.lip, lip); if (lip > 0.45) return { c, l: -0.35 }; l *= 1 - lip; }
+  if (Q.in > 0) { const R = (() => { const deep = ss(H.reach * 0.95, H.corner, r), hf = Math.atan2(Q.h[1] - H.hinge[0], Q.h[2] - H.hinge[1]) - H.alpha, pl = Math.min(Math.abs(hf), Math.abs(hf + GAPE)) * r; if (pl < 0.05 || r > H.reach * 0.88 || Math.abs(x) > mz[5] * H.wide * 0.60) return /* dudağın yuvarlak kenarı da koyudur: pembe diş eti yalnız içerideki oyuktadır, kenarda köşe köşe damlamaz */ { c: mix(mul(P.lip, 0.42), mul(P.mouth, 0.7), 0.5 + 0.5 * deep), l: -0.55 }; /* dudakların birbirine değen yüzü: koyu, mat */ return { c: mix(mix(mul(P.mouth, 1.7), lin('#b0606a'), 0.6), mul(P.mouth, 0.14), ss(0.05, 0.9, deep)), l: -0.55 }; })(); if (Q.rim < 8) R.c = mix(R.c, mix(mul(P.lip, 0.40), [0.03, 0.02, 0.02], 0.6), ss(-0.13, -0.02, Q.rim)); return R; } // önde pembe damak ve diş eti, arkada koyu boğaz; dudağın kenarı içeriden de koyudur
+  const lip = q > H.corner - 0.06 && Q.in === 0 ? ss(0.115, 0.0, Q.rim < 8 ? Math.max(0, Q.rim) : Math.abs(f) * r) : 0; if (lip > 0) { c = mix(c, mix(mul(c, 0.42), mix(mul(P.lip, 0.45), [0.035, 0.022, 0.022], 0.55), 0.35 + 0.65 * ss(0.5, 1, lip)), lip * lip * 0.95); /* bant iki ağ gözünden geniştir: köşe renkleri testere dişi yapmaz */ /* ince koyu dudak çizgisi */ l *= (1 - lip) * (1 - lip); } /* dudakta kadife: tüy kenara doğru sıfıra iner */ // yumuşak geçiş: köşe renkleriyle ince çizgi tırtıklı çıkar, çizgiyi kıvrımın gölgesi verir
+  { const k = Q.in === 0 ? ss(0.11, 0.0, Math.abs(q - H.corner + 0.02)) * ss(0.085, 0.0, Math.abs(f) * r) : 0; if (k > 0) { c = mix(c, [0.03, 0.02, 0.02], 0.85 * k); l *= 1 - k; } } // ağız köşesi: dudakların birleştiği yerde koyu, belirgin bir kıvrım
   return { c, l };
 }
 
@@ -118,6 +119,7 @@ export function earCoat(D, P, loc, nl) {
   const E = D.head.ear, t = clamp(loc[1] / E.len), hang = E.type === 'flop', rim = E.type === 'prick' ? ss(0.45, 0.95, loc[2] / E.w) * ss(0.62, 0.22, t) : 0, inn = hang ? 0 : ss(0.05, 0.55, nl) * (1 - 0.9 * rim), edge = ss(0.75, 1.0, Math.abs(loc[0]) / E.w), F = D.fur, w = noise(loc[0] * 7, loc[1] * 7, 3 + P.seed) - 0.5;
   let c = P.ear; if (P.breed === 'fox') c = mix(P.main, P.ear, ss(0.10, 0.45, t + w * 0.2)); if (P.breed === 'corgi' || P.breed === 'deer' || P.breed === 'bunny') c = mix(c, P.back, ss(0.8, 1, t)); if (P.breed === 'dalmatian') c = mix(P.main, P.ear, ss(0.5, 0.56, w + 0.5));
   const fringe = ss(0.35, 0.9, Math.abs(loc[0]) / E.w) * (1 - ss(0.5, 0.95, t)), ic = mix(mul(P.inner, 0.55 + 0.45 * t), ['pig', 'mouse', 'cow'].includes(P.breed) ? P.inner : P.belly, fringe * 0.75);
-  return [...mix(c, ic, inn), D.species === 'mouse' ? 0.0011 : lerp(hang ? (F.ear * 1.3 + 0.22 * F.cheek) * ss(-0.05, 0.3, t) + 0.006 : F.ear, D.species === 'mouse' ? 0 : F.ear * (0.5 + 1.3 * fringe), inn) * (1 - 0.35 * edge * (hang ? 0 : 1))];
+  const sh = D.species === 'mouse' ? (0.62 + 0.38 * ss(0.0, 0.7, t)) * (1 - 0.22 * ss(0.55, 1.0, Math.abs(loc[0]) / E.w) ) * (0.94 + 0.12 * noise(loc[0] * 23, loc[1] * 23, 5)) : 1; /* çıplak kulak: dibi koyu, kenarı gölgeli; düz pembe disk değil */
+  return [...mul(mix(c, ic, inn), sh), D.species === 'mouse' ? 0.0011 : lerp(hang ? (F.ear * 1.3 + 0.22 * F.cheek) * ss(-0.05, 0.3, t) + 0.006 : F.ear, D.species === 'mouse' ? 0 : F.ear * (0.5 + 1.3 * fringe), inn) * (1 - 0.35 * edge * (hang ? 0 : 1))];
 }
 export { lin, mix };

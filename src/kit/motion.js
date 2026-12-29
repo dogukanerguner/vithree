@@ -134,9 +134,10 @@ const A_MAX = 0.84; // sin(en büyük salınım açısı)
  * Döner: { turns: toplam faz (radyan), F: ayağın yarım adımı (karakter birimi), duty, steps }.
  * Faz mesafeyle orantılıdır: yerdeki ayak gövdeyle aynı hızda geriye gider, yani dünyada yerinde durur.
  */
-export function planStride(dist, { A, duty }, leg, scale = 1, steps = null) {
+export function planStride(dist, { A, duty, hop }, leg, scale = 1, steps = null) {
   const reach = leg.len * Math.min(A_MAX, Math.sin(A)) + (leg.hip ?? 0), per = leg.quad ? 2 : 1; // dört ayaklılar tam döngüyle (2π) başlar ve biter
-  if (!leg.quad) duty = clamp(duty - Math.max(0, 0.47 - leg.len) * 0.42, 0.3, 0.7); // kısa bacak: adımlar arasında biraz havada kalır
+  // leg.ground (insan): yürürken iki ayağın birlikte yerde kaldığı pay eklenir (her yanda ~%10); sıçrayan tarzlarda (hop) eklenmez.
+  if (!leg.quad) duty = leg.ground && !hop ? clamp(duty + leg.ground * clamp((duty - 0.4) / 0.08), 0.3, 0.7) : clamp(duty - Math.max(0, 0.47 - leg.len) * 0.42, 0.3, 0.7); // kısa bacak: adımlar arasında biraz havada kalır
   const step0 = (reach / duty) * scale * per, n = steps ? Math.max(1, steps / per) : Math.max(1, Math.round(dist / step0)), step = dist / n / per;
   let F = (step * duty) / scale;
   const Fmax = leg.len * A_MAX + (leg.hip ?? 0);
@@ -154,17 +155,17 @@ const swingPath = (s, F, m) => { const s2 = s * s, s3 = s2 * s; return (2 * s3 -
  * Yerdeyken d fazla doğrusaldır: faz mesafeyle orantılı olduğundan ayak dünyada kıpırdamaz.
  */
 export function legPose(c, W, out = {}) {
-  const b = W.duty, F = W.F, roll = W.roll ?? 1;
+  const b = W.duty, F = W.F, roll = W.roll ?? 1, T = W.toe ?? 0.5, h0 = W.heelOff ?? 0.7; // T: ayak yerden koparken topuğun kalkışı (radyan), h0: topuğun kalkmaya başladığı yer (basışın payı)
   let d, h, rho;
   if (c < b) {
     const s = c / b;
     d = F * (1 - 2 * s); h = 0;
-    rho = roll >= 0 ? roll * (-0.3 * (1 - sstep(0, 0.24, s)) + 0.5 * sstep(0.7, 1, s)) : -roll * 0.42 * (0.55 + 0.45 * sstep(0.5, 1, s)); // eksi: parmak ucunda (sinsi)
+    rho = roll >= 0 ? roll * (-0.3 * (1 - sstep(0, 0.24, s)) + T * sstep(h0, 1, s)) : -roll * 0.42 * (0.55 + 0.45 * sstep(0.5, 1, s)); // eksi: parmak ucunda (sinsi)
   } else {
     const s = (c - b) / (1 - b), m = (-2 * F / b) * (1 - b);
     d = swingPath(s, F, m);
     h = W.lift * Math.pow(Math.sin(Math.PI * s), 1.4) * (1 + 0.5 * (0.5 - s));
-    rho = roll >= 0 ? roll * (0.5 + (-0.3 - 0.5) * sstep(0.12, 0.9, s)) + 0.3 * Math.sin(Math.PI * s) * Math.min(1, W.lift * 6) : -roll * 0.42 * (1 - 0.45 * sstep(0.6, 1, s) + 0.5 * Math.sin(Math.PI * s));
+    rho = roll >= 0 ? roll * (T + (-0.3 - T) * sstep(0.12, 0.9, s)) + 0.3 * Math.sin(Math.PI * s) * Math.min(1, W.lift * 6) : -roll * 0.42 * (1 - 0.45 * sstep(0.6, 1, s) + 0.5 * Math.sin(Math.PI * s));
   }
   if (W.pivot) { const a = Math.abs(rho), q = (rho > 0 ? FOOT.toe : FOOT.heel) * (1 - Math.cos(a)) + FOOT.sole * Math.sin(a); d += rho > 0 ? q : -q; } // ayak bileğinden döner: değen uç (parmak, topuk) yerinde kalsın diye bilek kayar
   const hz = F > 1e-6 ? (W.hip ?? 0) * clamp(d / F, -1, 1) : 0;
@@ -245,8 +246,8 @@ export function plantShift(x, z, tz, d, c, c1) {
  * Ayakta dönen oyuncunun ayakları: gövde dönerken ayak yerde kaymaz, sırayla kalkıp yeni yönde basar. yawAt(t): gövdenin yönü, cheatAt(t): dört ayaklıda gövdenin köke göre açısı (saf). Dönüş yoksa null.
  * Döner: { d: [ayağın yönü − gövdenin yönü, …], c: [basıştaki gövde açısı, …], k: [kalkma 0–1, …] } iki ayak takımı için (iki ayaklı: sol, sağ; dört ayaklı: çapraz çiftler). Saf.
  */
-export function turnSteps(yawAt, t, yaw = yawAt(t), cheatAt = null) {
-  const STEP_T = cheatAt ? 0.44 : 0.34; // ayakta dönerken iki adımın süresi (sn); dört ayaklının gövdesi uzundur, adımı büyür
+export function turnSteps(yawAt, t, yaw = yawAt(t), cheatAt = null, stepT = null) {
+  const STEP_T = stepT ?? (cheatAt ? 0.44 : 0.34); // ayakta dönerken iki adımın süresi (sn); dört ayaklının gövdesi uzundur, adımı büyür
   const q = t / STEP_T, k = Math.floor(q), fr = q - k, wrapPi = (a) => Math.atan2(Math.sin(a), Math.cos(a)), out = { d: [0, 0], c: [0, 0], k: [0, 0] }, c0 = cheatAt?.(t) ?? 0; let any = false;
   for (const g of [0, 1]) {
     const T = (j) => (j + (g + 1) / 2 + 0.25) * STEP_T, Y = (j) => wrapPi(yawAt(T(j)) - yaw), s = clamp(fr * 2 - g), a = s < 1 ? Y(k - 1) : 0; // k. adımın bastığı yön: yerde kaldığı sürenin ortasındaki gövde yönü

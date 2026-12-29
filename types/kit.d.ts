@@ -1291,6 +1291,8 @@ export interface Screenplay<C extends string = string> {
   /** Seconds after the last step. Default 1.2. */
   tail?: number;
   /** `false` removes the soft band behind titles. */
+  /** The colour of the finished picture: a named grade, `false` for `'natural'`, or factors where 1 changes nothing. Default `'rich'` (`'natural'` with a `look`). */
+  grade?: 'natural' | 'soft' | 'rich' | 'vivid' | false | { saturation?: number; contrast?: number };
   titleScrim?: boolean;
   /** The voice of `narrate` steps. */
   narrator?: Narrator;

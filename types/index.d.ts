@@ -321,6 +321,18 @@ export interface Transition {
   dir?: 1 | -1;
 }
 
+/** A colour grade: factors applied to the finished picture, 1 changes nothing. */
+export interface Grade {
+  saturation: number;
+  contrast: number;
+}
+
+/** The named grades: `natural` (as rendered), `soft`, `rich`, `vivid`. */
+export declare const GRADES: Record<'natural' | 'soft' | 'rich' | 'vivid', Grade>;
+
+/** Reads a `grade` option: a name, `false`, or `{ saturation, contrast }`. Returns `null` when it changes nothing; throws on a wrong value. */
+export declare function gradeOptions(grade: unknown, fallback?: string, where?: string): Grade | null;
+
 /** Depth of field for perspective cameras. */
 export interface DepthOfField {
   /** Distance that is sharp, in scene units. Default 10. */
@@ -348,6 +360,8 @@ export interface StageFx {
   /** 1 shows the picture, 0 is black. */
   fade: number;
   dof: DepthOfField | null;
+  /** Colour of the finished picture: saturation and contrast factors, 1 changes nothing. `null` (default) leaves it as rendered. */
+  grade: Grade | null;
 }
 
 /** Painterly post-process, set on `stage.paint`. Every field is optional. */

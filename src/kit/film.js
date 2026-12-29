@@ -19,7 +19,7 @@ import interBlackExt from '@fontsource/inter/files/inter-latin-ext-900-normal.wo
 import interBoldExt from '@fontsource/inter/files/inter-latin-ext-700-normal.woff?url';
 import * as THREE from 'three';
 import { cachedArrays, buildCacheOpen, digest, digestSpec } from '../core/cache.js';
-import { defineComposition, Stage, restyle, outline, loadFont, createOverlay, Subtitles, textLetters, textPlane, speech, recorded, loadAudio, spring, clamp, lerp, smoothstep, Easing, hash1 } from 'vithree';
+import { defineComposition, Stage, gradeOptions, restyle, outline, loadFont, createOverlay, Subtitles, textLetters, textPlane, speech, recorded, loadAudio, spring, clamp, lerp, smoothstep, Easing, hash1 } from 'vithree';
 import { createCharacter, CHARACTER_KINDS, QUAD_KINDS, animalSpecies, legOf, quadShape, isBeast, naturalScale, realistic } from './character.js';
 import { GAITS, GAIT_NAMES, QUAD_GAITS, moodGait, quadGaitFor, planStride, travel, travelInv, turnSteps, quadCheat, settle, springKernel, springLag, visemeTrack, mouthShape, lineCues, saccade, glances, planBlinks, blinkAt, hash2 } from './motion.js';
 import { createProp, PROP_KINDS, FOOD_KINDS } from './props.js';
@@ -1633,7 +1633,7 @@ export function poseOf(C, n, t, bpm, cam) {
       // Dört ayaklının gövde açısı yönün dik bir fonksiyonudur (quadCheat): zamanda yumuşatılır ki gövde iki karede savrulmasın.
       const ch = (q, m) => { let s = 0, w = 0; for (let j = -m; j <= m; j++) { const v = at(q + (j * 0.27) / m), k = m + 1 - Math.abs(j); s += quadCheat(v.rotY, v.walk.amount) * k; w += k; } return s / w; };
       if (quad) p.walk.cheat = ch(t, 5);
-      const T = wt > 0 && turnSteps((q) => at(q - BODY_LAG).rotY, t, p.rotY, quad ? (q) => (q === t ? p.walk.cheat : ch(q, 3)) : null);
+      const T = wt > 0 && turnSteps((q) => at(q - BODY_LAG).rotY, t, p.rotY, quad ? (q) => (q === t ? p.walk.cheat : ch(q, 3)) : null, a.spec.kind === 'person' ? 0.52 : null); // insan ayakta dönerken adımını acele etmez
       if (T) p.walk.turn = { d: T.d.map((v) => v * wt), k: T.k.map((v) => v * wt), c: T.c.map((v) => lerp(p.walk.cheat ?? 0, v, wt)) };
     }
     p.topper = 0.035 * Math.sin(t * 2.1 + a.seed) + (S ? clamp(-S.s[0] * 3.2 - S.yaw[0] * 1.2, -0.7, 0.7) : 0);
@@ -1827,6 +1827,7 @@ function aimShot(cam, shot, C, heights, t, aspect) {
   if (C.doorMoves?.length && shot.frame !== 'one' && shot.frame !== 'over' && !track) for (const n of shot.on) for (const x of C.actors[n]?.acts ?? []) if (x.type === 'door' && x.t0 < shot.t1 && x.t1 > shot.t && C.doors?.[x.arg.door]) { const S = doorSpots(C.doors[x.arg.door]).sill; P.push({ x: S[0], z: S[1], h: heights[n], r: C.radii?.[n] ?? 0.5 }); }
   // Dünyada zemin düz değildir: her oyuncunun ayağı g yüksekliğindedir, kadraj ortalama zemine (gm) göre kurulur.
   const L1 = shot.frame === 'one' && P.length && C.actors[shot.on.find((n) => C.actors[n])].isProp ? propLift(C, shot.on.find((n) => C.actors[n]), t) : null; if (L1) { P[0].x = L1.x; P[0].z = L1.z; if (L1.held) P[0].h = Math.max(P[0].h, 0.3 * L1.held); }
+  const sn = shot.frame === 'one' && shot.from >= 0.3 && !L1 && P.length === 1 && shot.on.length === 1 ? C.snouts?.[shot.on[0]] : null; if (sn) { const y = poseYaw(C, shot.on[0], t); P[0].x += Math.sin(y) * sn.fwd; P[0].z += Math.cos(y) * sn.fwd; } // gerçekçi hayvanın yakın çekimi: kadrajın ortası gövde değil baştır
   let gm = 0;
   if (C.ground) { for (const p of P) { p.g = C.ground(p.x, p.z); gm += p.g / P.length; } for (const p of P) p.h += p.g - gm; }
   let cx = 0, cz = 0, hMax = 0;
@@ -1860,6 +1861,7 @@ function aimShot(cam, shot, C, heights, t, aspect) {
     cy = hMax * (from + to) / 2 + (L1 ? L1.up : 0); // masadaki ya da eldeki eşyaya bakılır, altındaki zemine değil
     const H = hMax * (to - from) * (pr ? 1.12 : 1.3);
     dist = Math.max(H / 2 / tan, (hMax * (aspect < 0.9 ? 0.88 : 0.95) * (pr ? to - from : 1)) / 2 / (tan * aspect)); // dikey kadrajda tek kişi daha sıkı çekilir
+    if (sn) { const k = hMax / heights[shot.on[0]]; cy = sn.eye * k - sn.head * 0.10; dist = Math.max((sn.head * 2.3) / 2 / tan, (sn.head * 2.0) / 2 / (tan * aspect)); } // baş ve kulaklar: göz hizası ortada
     if (shot.pair && P.length > 1) { // sarılan ikili: kısanın göğsünden uzunun tepesine, ikisi birden kadrajdadır
       const ends = P.map((p, i) => { const f = C.portraits?.[shot.on[i]], h = heights[shot.on[i]] - (P[i].low ?? 0), g = p.h - h; return [g + h * (f ? (close ? 1 - (2.6 * f.head) / h : 0.45) : close ? 0.3 : 0.1), g + h * (f ? 1 + (0.4 * f.head) / h : 1.14)]; });
       const lo = Math.min(...ends.map((e) => e[0])), hi = Math.max(...ends.map((e) => e[1])), gap = FOLLOW.reduce((v, [o, k]) => { const S = closing(C, shot.on[0], shot.pair.act, Math.max(C.start, t + o)); return v + k * (S.d - S.need * S.k * S.sum); }, 0), w = gap / 2 + Math.max(...P.map((p) => p.r)) * 0.9;
@@ -2448,6 +2450,7 @@ export function film(spec) {
   // Altyazı görünümü ve pozlama: hatalar derlemede bildirilir. Altyazı yazı tipi bir ad ("bebas") ya da CSS yazısı ("700 60px Inter") olabilir.
   const SO = subtitleOptions(spec.subtitles, 'Screenplay: subtitles'), subType = SO?.font && !/\dpx/.test(SO.font) ? typeface(SO.font) : null;
   exposureOptions(spec.exposure);
+  gradeOptions(spec.grade, 'natural', 'Screenplay: grade');
   if (spec.narrator != null) {
     if (typeof spec.narrator !== 'object' || Array.isArray(spec.narrator)) throw new Error('Screenplay: narrator must be an object: { pitch, rate, wave, gain, label }');
     for (const k of Object.keys(spec.narrator)) if (!NARRATOR_KEYS.includes(k)) throw new Error(`Screenplay: unknown narrator option "${k}" (known: ${NARRATOR_KEYS.join(', ')})`);
@@ -2565,6 +2568,7 @@ export function film(spec) {
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFShadowMap;
       const stage = new Stage({ renderer, width, height, bloom: { strength: 0.16, radius: 0.5, threshold: 1.0 } });
+      const grade = gradeOptions(spec.grade, look ? 'natural' : 'rich', 'Screenplay: grade'); /* tablo görünümleri kendi rengini taşır; ötekilerde varsayılan doygun ve kontrastlı */
 
       // Dünyalar önce kurulur: aynı dünyada geçen sahneler onu paylaşır (kurulumu pahalıdır). Açıklık bütün o sahnelerin yerine göre açılır.
       for (const C of parts) planStage(C); // önceki kurulumun dekora göre çıkardığı yollar silinir: her kurulum aynı yerden başlar
@@ -2605,7 +2609,7 @@ export function film(spec) {
           if (chars[n].prepare) films.push(chars[n]);
           if (set.style && c.spec.kind !== 'cutout') restyle(chars[n].root, set.style, aspect); // oyuncular setin çizim diline bürünür
           else if (W && !W.raw.outline && !c.spec.actor && !isBeast(c.spec) && !['cutout', 'model'].includes(c.spec.kind)) realistic(chars[n].root, { fur: QUAD_KINDS.includes(c.spec.kind) || c.spec.kind === 'critter' }); // dünyada çizgi film konturu ve basamaklı gölge kalkar
-          heights[n] = chars[n].height; C.radii[n] = halfWidth(chars[n]); if (chars[n].portrait) C.portraits[n] = chars[n].portrait;
+          heights[n] = chars[n].height; C.radii[n] = halfWidth(chars[n]); if (chars[n].portrait) C.portraits[n] = chars[n].portrait; if (isBeast(c.spec) && chars[n].lod?.fwd != null) (C.snouts ??= {})[n] = chars[n].lod; /* dört ayaklının başı gövdenin önündedir: yakın çekim başı bulur */
           chars[n].root.userData.actor = n; // vithree lint oyuncuyu sahnede bununla bulur (çizimi etkilemez)
           if (W) { // dünyada her oyuncu bir "ayak" grubunun içindedir: grup onu zemine oturtur ve eğime yatırır
             const f = new THREE.Group(); f.matrixAutoUpdate = false; f.add(W.dress(chars[n].root)); f.userData.blob = W.contact(C.radii[n]); f.add(f.userData.blob); crew.add(f); feet.set(chars[n], f);
@@ -2850,6 +2854,7 @@ export function film(spec) {
           stage.fx.vignette = look?.fx?.vignette ?? 0.4;
           stage.fx.grain = look?.fx?.grain ?? 0.004;
           stage.fx.bloom = look?.fx?.bloom ?? 0.16;
+          stage.fx.grade = grade;
           stage.fx.fade = Math.min(1, ctx.frame / (fps * 0.4)) * clamp((durationInFrames - 2 - ctx.frame) / (fps * 0.7));
           stage.render(ctx);
         },
