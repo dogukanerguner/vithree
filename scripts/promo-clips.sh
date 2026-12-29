@@ -7,10 +7,10 @@ cd "$(dirname "$0")/.."
 mkdir -p public/promo
 clip() { # ad, başlangıç sn, süre sn, ölçek
   [ -f "out/$1.mp4" ] || { echo "eksik: out/$1.mp4 (npm run render $1)"; return; }
-  ffmpeg -v error -y -ss "$2" -t "$3" -i "out/$1.mp4" -an -vf "scale=$4,fps=30" -c:v libx264 -preset fast -crf 23 -g 1 -pix_fmt yuv420p -movflags +faststart "public/promo/$1.mp4"
+  ffmpeg -v error -y -ss "$2" -t "$3" -i "out/$1.mp4" -an -vf "scale=$4,fps=30" -c:v libx264 -preset fast -crf 18 -g 1 -pix_fmt yuv420p -movflags +faststart "public/promo/$1.mp4"
   echo "✔ public/promo/$1.mp4"
 }
-W=960:540
+W=1920:1080
 clip catch 0 24.3 $W
 clip catch-starry 0 24.3 $W
 clip first-hello 3 20 $W
@@ -28,11 +28,11 @@ clip after-dark 3 18 $W
 clip littlest-tokyo 1 14 $W
 clip robot-and-fox 5 14 $W
 clip product-launch 1 14 $W
-clip product-launch-square 1 14 720:720
-clip reel 1 14 540:960
-clip sale 1 10 720:720
-clip product-launch-reel 1 14 540:960
-clip app-promo 1 12 540:960
+clip product-launch-square 1 14 1080:1080
+clip reel 1 14 1080:1920
+clip sale 1 10 1080:1080
+clip product-launch-reel 1 14 1080:1920
+clip app-promo 1 12 1080:1920
 # İngilizce tanıtım (promo) için ek klipler
 clip forest-friends 0 23 $W
 clip midnight-snack 0 22 $W

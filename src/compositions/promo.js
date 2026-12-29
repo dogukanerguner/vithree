@@ -403,7 +403,7 @@ export default defineComposition({
       }],
       // 7 — Gerçek yerler: oda, orman, mutfak, sokak.
       [S(7) - 0.15, (tl, t) => {
-        const P = [[S(7) - 0.15, 'come-in', 24.3, '"set": { "preset": "home" }'], [S(8) - 0.12, 'forest-friends', 14.0, '"preset": "forest", "time": "dawn"'],
+        const P = [[S(7) - 0.15, 'come-in', 24.3, '"set": { "preset": "home" }'], [S(8) - 0.12, 'apple-thief', 21.4, '"set": { "preset": "forest" }'],
           [S(9) - 0.12, 'midnight-snack', 12.2, '"room": "kitchen", "time": "night"'], [S(10) - 0.12, 'the-guest', 0.9, '"preset": "street", "weather": "rain"']];
         let k = 0; while (k + 1 < P.length && t >= P[k + 1][0]) k++;
         cutTo(P[k][1], P[k][2], P[k][0], t);
