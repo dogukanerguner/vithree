@@ -1,6 +1,6 @@
 {
   "$schema": "../docs/screenplay.schema.json",
-  "set": { "preset": "forest", "seed": "moss", "time": "day" },
+  "set": { "preset": "forest", "seed": "moss", "time": "dusk" },
   "music": "playful",
   "dof": true,
   "cast": {

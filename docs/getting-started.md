@@ -199,6 +199,7 @@ pictures ([a video for your own site or app](promo.md#a-video-for-your-own-site-
 ```bash
 npm run render my-film                       # out/my-film.mp4
 npm run render my-film -- --scale 0.5        # quick half-resolution draft
+npm run render my-film -- --scale 2          # 4K: a 1920×1080 film comes out at 3840×2160
 npm run render my-film -- --frames 40-100    # only part of it (no audio)
 npm run still  my-film -- --frame 70         # one PNG: out/my-film-70.png
 npm run still  my-film -- --frame 0,60,120 --out "out/my-film-%d.png"

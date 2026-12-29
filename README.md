@@ -367,6 +367,10 @@ grandfather, a cake and a missing slice.
 `"set": { "preset": "home", "room": "kitchen", "time": "morning" }` builds a furnished room from a seed, and `"preset": "street"` a
 small-town street. There are fourteen kinds of room, from a kitchen to a hospital ward. People sit on the real sofa, sleep in the bed, walk around the table and open the door (`["door", "enter"]`, example `films/come-in.json`) or the fridge (`["open", "fridge"]`, example `films/midnight-snack.json`); rain runs down the window and wets the cobbles.
 `films/the-guest.json` plays in both (`npm run render the-guest`).
+
+Films are graded by themselves: deep shadows and full colour (`"grade": "rich"`). `"vivid"` goes further, `"natural"` is the picture as
+rendered, `"soft"` is pastel. `--scale 2` renders any film in 4K. A prop no kind covers is written as a shape script:
+`films/the-telescope.json` builds a brass telescope in six lines and hands it to a child.
 → [Rooms and a street](docs/screenplay.md#rooms-and-a-street)
 
 ### Animals to match

@@ -5,7 +5,7 @@
     "ada": { "kind": "person", "seed": "ada", "age": "adult", "at": [1.2, 2.0], "voice": { "pitch": 300 } },
     "ben": { "kind": "person", "seed": "ben", "age": "elder", "voice": { "pitch": 150 } }
   },
-  "set": { "preset": "home", "room": "living", "seed": "plum", "time": "day" },
+  "set": { "preset": "home", "room": "living", "seed": "plum", "time": "evening" },
   "script": [
     { "shot": "wide", "title": "COME IN", "sub": "a door that opens", "for": 2.2 },
     { "sfx": ["thud", { "type": "thud", "delay": 0.28 }, { "type": "thud", "delay": 0.56 }], "ada": ["look", [4.6, 2.3]], "for": 1.1 },

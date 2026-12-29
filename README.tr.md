@@ -313,6 +313,10 @@ yaprak ve polen (`npm run render first-snow`). → [docs/api.md](docs/api.md#for
 `"set": { "preset": "home", "room": "kitchen", "time": "morning" }` bir tohumdan döşeli bir oda kurar; on dört oda vardır (oturma odası,
 mutfak, yatak odası, çatı katı, sınıf, kafe, ofis, banyo, antre, dükkân, kütüphane, atölye, hastane odası, lokanta). `"preset": "street"`
 küçük bir kasaba meydanıdır. İnsanlar gerçek koltuğa oturur, yatakta yorganın altında uyur, kapıyı açıp içeri girer (`["door", "enter"]`, örnek `films/come-in.json`), buzdolabını açar (`["open", "fridge"]`, örnek `films/midnight-snack.json`); yağmur camdan süzülür, kar tentelere yatar.
+
+Filmler kendiliğinden renklendirilir: derin gölgeler, dolgun renkler (`"grade": "rich"`). `"vivid"` daha da ileri gider, `"natural"` çizildiği gibi bırakır,
+`"soft"` pasteldir. `--scale 2` her filmi 4K çıkarır. Hiçbir türün karşılamadığı bir eşya birkaç satırlık şekil betiğiyle yazılır:
+`films/the-telescope.json` altı satırda pirinç bir teleskop kurar ve bir çocuğun eline verir.
 → [docs/screenplay.md](docs/screenplay.md#rooms-and-a-street)
 
 ## Koddan insanlar

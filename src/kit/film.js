@@ -398,7 +398,9 @@ export function compileScript(spec) {
         subtitles.push({ t0: t, t1: line.end + 0.45, end: line.end, text, speaker: a.spec.label ?? n.toUpperCase(), color: a.spec.labelColor ?? tagColor(a.spec.color) });
         dur = Math.max(dur, line.end - t + 0.3);
       } else if (type === 'walk' || type === 'run') {
-        dur = Math.max(dur, stroll(arg, type === 'run', t).len);
+        // Oturan biri "stand" yazılmadan yürürse önce kalkar: oturur hâlde kaymasın.
+        const up = a.sits.at(-1)?.[1] === 1 ? SIT[a.spec.kind === 'person' ? 'person' : 'other'].stand : 0; if (up) a.sits.push([t, 0, null]);
+        dur = Math.max(dur, up + stroll(arg, type === 'run', t + up).len);
       } else if (type === 'door' || type === 'open' || type === 'close') {
         const cold = type !== 'door', what = cold ? 'fridge' : 'door'; // open / close: buzdolabı
         if (cold) {
@@ -791,7 +793,7 @@ function deskOf(C, s, H) {
 /** Oturma (0–1), oturduğu yer ve yatma (0–1). Saf. */
 function resting(a, t) {
   let sit = 0, seat = null, lie = 0, yaw = 0, bed = null, edge = false;
-  for (const [st, v] of a.sits) if (t >= st) sit = lerp(sit, v, io((t - st) / (a.seats?.length ? 0.7 : 0.45)));
+  for (const [st, v] of a.sits) if (t >= st) sit = lerp(sit, v, io((t - st) / (a.spec.kind === 'person' ? (a.seats?.length ? 1.0 : 0.7) : a.seats?.length ? 0.7 : 0.45))); // insan acele etmeden oturur ve kalkar: öne eğilir, elleri dizinde
   if (a.seats?.length) for (const s of a.seats) if (t >= s.t0) seat = s;
   if (seat && a.sits.some(([st, v, on]) => v && on === 'ground' && st > seat.t0 && t >= st)) seat = null;
   for (const b of a.naps ?? []) if (t > b.t0 && t < b.t1) { yaw = b.yaw ?? 0; bed = b.bed ?? null; edge = !!b.edge; const r = Math.min(1.1, (b.t1 - b.t0) * 0.35); lie = Math.min(b.in ? io((t - b.t0) / r) : 1, b.out ? io((b.t1 - t) / r) : 1); }
@@ -1212,7 +1214,7 @@ function poseBase(C, n, t, bpm, cam, lite) {
   const mv = L.move;
   if (mv && !mv.legacy) {
     const G = GAITS[mv.gait] ?? GAITS.walk, len = mv.t1 - mv.t0, tau = t - mv.t0, Tr = Math.max(0.05, mv.ramp * len), Th = mv.hold * len, Tw = mv.wind * len;
-    Object.assign(p.walk, { gait: mv.gait, F: mv.F, duty: mv.duty, dir: pathHeading(mv.path, L.along), quadGait: mv.quadGait, ...(a.spec.kind === 'person' && !mv.path.straight && { curve: wrap(pathHeading(mv.path, L.along + 0.02) - pathHeading(mv.path, L.along - 0.02)) / (0.04 * Math.max(0.1, mv.path.len)) * (a.spec.scale ?? 1) }), /* insan: yolun eğriliği, basan ayak dönüşte de yerinde kalır */ ...(quadMe && { plan: { from: L.from, turns: mv.turns } }) });
+    Object.assign(p.walk, { gait: mv.gait, F: mv.F, duty: mv.duty, pace: mv.turns / Math.max(0.2, len), /* adımın hızı (radyan/sn): aceleci adımda bacak bir karede açılıp kapanmasın diye poz bunu bilir */ dir: pathHeading(mv.path, L.along), quadGait: mv.quadGait, ...(a.spec.kind === 'person' && !mv.path.straight && { curve: wrap(pathHeading(mv.path, L.along + 0.02) - pathHeading(mv.path, L.along - 0.02)) / (0.04 * Math.max(0.1, mv.path.len)) * (a.spec.scale ?? 1) }), /* insan: yolun eğriliği, basan ayak dönüşte de yerinde kalır */ ...(quadMe && { plan: { from: L.from, turns: mv.turns } }) });
     wl = G.lean * L.amount + (mv.run ? 0.15 : 0.07) * bump(clamp((tau - Th) / Tr)) - (mv.run ? 0.17 : 0.08) * bump(clamp((mv.t1 - t) / Tr));
     if (Tw > 0 && tau > Th - Tw && tau < Th + 0.1) { const k = bump((tau - Th + Tw) / (Tw + 0.1)); wl -= 0.2 * k; p.squash *= 1 - 0.08 * k; if (biped) p.swingL = p.swingR = 0.55 * k; } // koşu hazırlığı: çök, geri çekil
     p.walk.bank = clamp(-0.05 * turn, -0.13, 0.13) * L.amount;
