@@ -138,12 +138,25 @@ export function planStride(dist, { A, duty, hop }, leg, scale = 1, steps = null)
   const fly = leg.fly && (duty < 0.4 || hop) ? leg.fly : 1, /* insan koşarken ve sekerek yürürken bacağını yürüyüşteki kadar açmaz: adım kısalır, sıklaşır */ reach = leg.len * Math.min(A_MAX, Math.sin(A)) * fly + (leg.hip ?? 0), per = leg.quad ? 2 : 1; // dört ayaklılar tam döngüyle (2π) başlar ve biter
   // leg.ground (insan): yürürken iki ayağın birlikte yerde kaldığı pay eklenir (her yanda ~%10); sıçrayan tarzlarda (hop) eklenmez.
   if (!leg.quad) duty = leg.ground && !hop ? clamp(duty + leg.ground * clamp((duty - 0.4) / 0.08), 0.3, 0.7) : clamp(duty - Math.max(0, 0.47 - leg.len) * 0.42, 0.3, 0.7); // kısa bacak: adımlar arasında biraz havada kalır
-  const step0 = (reach / duty) * scale * per, n = steps ? Math.max(1, steps / per) : Math.max(1, Math.round(dist / step0)), step = dist / n / per;
+  const step0 = (reach / duty) * scale * per;
+  // İnsan koşusu: adım boyu mesafeye göre esnemez (tempo sabit kalır); artan ya da eksilen pay ilk ve son bir buçuk adımda erir (kısa adımlarla hızlanır, kısa adımlarla durur).
+  if (leg.fly && !leg.quad && !steps && duty < 0.4 && dist / step0 >= 3.85) { const x = dist / step0, k = Math.ceil(x - 0.15); return { turns: k * Math.PI, F: (step0 * duty) / scale, duty, steps: k, edge: (x - (k - 3)) / 3 }; }
+  const n = steps ? Math.max(1, steps / per) : Math.max(1, Math.round(dist / step0)), step = dist / n / per;
   let F = (step * duty) / scale;
   const Fmax = leg.len * A_MAX * fly + (leg.hip ?? 0);
   if (F > Fmax) { duty = Math.max(0.22, (Fmax * scale) / step); F = Math.min(Fmax, (step * duty) / scale); } // adım bacağa sığmıyorsa havada kalma uzar
   return { turns: n * per * Math.PI, F, duty, steps: n * per };
 }
+
+// Uç adımları kısalan koşu (m.edge: uç adımın orta adıma oranı). Adım boyu yalnız iki ayağın da havada olduğu anda değişir: yerdeki ayak kaymaz.
+const edgeI = (x, a, w) => { const q = clamp((x - a) / w); return w * (q * q * q - (q * q * q * q) / 2) + Math.max(0, x - a - w); };
+const edgeW = (m) => (1 - 2 * m.duty) * Math.PI;
+/** Fazdaki adım boyu çarpanı (F ile çarpılır). */
+export function strideScale(ph, m) { if (m.edge == null) return 1; const w = edgeW(m), a1 = 1.5 * Math.PI - w / 2, a2 = (m.steps - 1.5) * Math.PI - w / 2; return m.edge + (1 - m.edge) * (sstep(0, 1, (ph - a1) / w) - sstep(0, 1, (ph - a2) / w)); }
+/** Faza kadar alınan yolun oranı (0–1). */
+export function strideDist(ph, m) { if (m.edge == null) return ph / m.turns; const w = edgeW(m), a1 = 1.5 * Math.PI - w / 2, a2 = (m.steps - 1.5) * Math.PI - w / 2; return (m.edge * ph + (1 - m.edge) * (edgeI(ph, a1, w) - edgeI(ph, a2, w))) / (Math.PI * (m.steps - 3 + 3 * m.edge)); }
+/** Yolun e oranındaki faz (strideDist'in tersi). */
+export function stridePhase(e, m) { if (m.edge == null) return m.turns * e; let lo = 0, hi = m.turns; for (let i = 0; i < 26; i++) { const c = (lo + hi) / 2; if (strideDist(c, m) < e) lo = c; else hi = c; } return (lo + hi) / 2; }
 
 // Havadaki ayağın öne gidişi: uçlarda yerdeki hızla (geriye) başlar ve biter; ayak yere sert çarpmaz, yerden koparken sıçramaz.
 const swingPath = (s, F, m) => { const s2 = s * s, s3 = s2 * s; return (2 * s3 - 3 * s2 + 1) * -F + (s3 - 2 * s2 + s) * m + (-2 * s3 + 3 * s2) * F + (s3 - s2) * m; };

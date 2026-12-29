@@ -90,7 +90,7 @@ const KIND = {
   },
 
   fish(o, body, { add, vc }) {
-    const g = new THREE.Group(); g.position.y = 0.13; body.add(g); const back = vc(o.color, '#3f5a63'), side = o.color ? mix(back, [0.8, 0.82, 0.84], 0.55) : rgb('#a9b4b2'), belly = rgb('#dcdcd2'), fin = vc(o.accent, '#6d6a56'), X0 = 0.33, X1 = -0.215;
+    const g = new THREE.Group(); g.position.y = 0.045; g.rotation.x = Math.PI / 2; /* balık yerde yan yatar: dik duran balık yüzüyor gibi görünür, yiyenin burnu içine girer */ body.add(g); const back = vc(o.color, '#3f5a63'), side = o.color ? mix(back, [0.8, 0.82, 0.84], 0.55) : rgb('#a9b4b2'), belly = rgb('#dcdcd2'), fin = vc(o.accent, '#6d6a56'), X0 = 0.33, X1 = -0.215;
     const H = (t) => 0.125 * Math.pow(Math.sin(Math.PI * Math.min(1, t * 0.80 + 0.012)), 0.72) * (1 - 0.38 * t), W = (t) => H(t) * lerp(0.60, 0.30, t), cy = (t) => -0.010 * Math.sin(t * Math.PI);
     const pt = (t, a) => [lerp(X0, X1, t), cy(t) + Math.cos(a) * H(t), Math.sin(a) * W(t) * (1 - 0.12 * Math.cos(a))];
     const col = (t, a) => { const u = Math.cos(a), sc = (t * 46 + (Math.floor(a * 7) % 2) * 0.5) % 1, sr = (a * 7) % 1, scale = t > 0.24 ? Math.hypot(sc - 0.35, sr - 0.5) : 0.35, gill = Math.exp(-(((t - 0.235 - 0.022 * (1 - u * u)) / 0.006) ** 2)) * ss(0.85, 0.5, Math.abs(u)); let c = mix(belly, side, ss(-0.75, -0.15, u)); c = mix(c, back, ss(0.05, 0.75, u + 0.25 * (noise(t * 16, a * 3, 4) - 0.5))); c = mix(c, mul(back, 0.6), 0.5 * ss(0.62, 0.74, noise(t * 22, a * 5, 9)) * ss(-0.1, 0.5, u)); return mul(c, (0.80 + 0.32 * ss(0.62, 0.25, scale)) * (1 - 0.6 * gill)); };
