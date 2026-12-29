@@ -307,11 +307,11 @@ export function compileScript(spec) {
     const armOf = (a) => (a.spec.kind === 'person' ? (sits(a) ? 0.30 : 0.25) * (a.seatDims ??= personSeat(a.spec)).H : a.shape ? a.shape.nose * 1.05 : 0.72 * (a.spec.scale ?? 1)), low = !['home'].includes(typeof spec.set === 'string' ? spec.set : spec.set?.preset), handTime = (far = 0) => (low ? [0.75 + far, 1.65 + far * 1.7] : [0.6 + far, 1.35 + far * 1.7]); // odada masa vardır: yere çökmeye göre kısadır
     const full = (m, prop) => { const h = A[m].holds.at(-1)?.[1]; return h && h !== prop && A[h]?.attach.at(-1)?.to === m ? h : null; }, hands = (m, prop) => { const h = full(m, prop); if (h) early.push(`step ${si + 1}: ${m} already holds "${h}" when "${prop}" comes; put one down first (["put", "${h}"]), a character holds one prop at a time`); };
     const farOf = (a, at) => (a.spec.kind === 'person' && !sits(a) ? clamp((Math.hypot(at[0] - a.pos[0], at[1] - a.pos[1]) - 0.75) / 2, 0, 0.6) : 0); // uzaktaki eşyaya yürünür: adımlar koşturmasın
-    const pickUp = (n, prop, mode) => {
+    const pickUp = (n, prop, mode, t0 = t, lead = t0 - t) => { const t = t0; // t0: uzaktaki eşyaya yüründüyse varış anı (walkUp); lead: yürüyüşün süresi
       if (A[prop].inside != null && !doorOpen[A[prop].inside]) fail(si, `"${prop}" is in the fridge and the fridge is closed; open it first: "${n}": ["open", "fridge"]`);
       A[prop].inside = null; const a = A[n], at = A[prop].pos, [tc, len] = handTime(farOf(a, at)), act = { t0: t, t1: t + len, type: 'pick', at, tc: t + tc, prop };
       a.acts.push(act); a.faces.push({ t, ...faceEvent(at) }); looks.push({ who: n, t, step: si, to: at });
-      A[prop].attach.push({ t: t + tc, to: n, carry: mode === 'carry', act, ...(a.spec.kind === 'person' ? { glide: 0.1 } : { arc: 0.12 }) }); a.holds.push([t + tc, prop, mode]); sfx.push({ t: t + tc, type: 'pop' }); dur = Math.max(dur, len);
+      A[prop].attach.push({ t: t + tc, to: n, carry: mode === 'carry', act, ...(a.spec.kind === 'person' ? { glide: 0.1 } : { arc: 0.12 }) }); a.holds.push([t + tc, prop, mode]); sfx.push({ t: t + tc, type: 'pop' }); dur = Math.max(dur, lead + len);
     };
     const handOver = (from, to, prop) => {
       hands(to, prop);
@@ -349,6 +349,17 @@ export function compileScript(spec) {
         if (arg.then != null) looks.push({ who: n, t: t + len - 0.2, step: si, to: lookTarget(arg.then) });
         a.pos = [...to]; m.len = len;
         return m;
+      };
+      /**
+       * Uzaktaki yere (alınacak eşya, konacak nokta) önce yürünür: gerçek bir yürüyüş, adımları planlanır ve oyuncu orada kalır. Uzanırken
+       * atılan iki küçük adım (approach) kısa mesafe içindir: uzadıkça basan ayak kayar, 1,6 birimden ötesine de el yetmez. Döner: varış anı.
+       */
+      const walkUp = (at, t) => {
+        if (a.isProp || !a.leg || sits(a) || ['model', 'cutout'].includes(a.spec.kind) || a.spec.actor) return t;
+        const d = Math.hypot(at[0] - a.pos[0], at[1] - a.pos[1]), person = a.spec.kind === 'person', want = person ? 0.24 * (a.seatDims ??= personSeat(a.spec)).H : a.shape ? a.shape.nose : 0.7 * (a.spec.scale ?? 1);
+        if (d - want < (person ? 0.3 : 0.9)) return t;
+        const k = (d - want) / d, m = stroll({ to: [lerp(a.pos[0], at[0], k), lerp(a.pos[1], at[1], k)], then: [...at] }, false, t + TURN_LEAD); // önce döner, sonra yürür: adımın ilk karesinde dönerken adım atmaz
+        return m.t1 + 0.12;
       };
       for (const raw of actionsOf(step[n], (m) => fail(si, `${n}: ${m}`))) {
       const [type, arg] = Array.isArray(raw) ? raw : [raw, undefined];
@@ -441,7 +452,7 @@ export function compileScript(spec) {
         // hold: eşya öne uzatılmış ellerde durur. carry: iki kolla gövdeye yaslanır, yürürken kollar sallanmaz (dört ayaklılarda ikisi de aynıdır).
         if (typeof arg !== 'string') fail(si, `${type} needs the name of a prop: ["${type}", "<prop name>"]`);
         if (!A[arg].isProp) fail(si, `${n} cannot ${type} "${arg}": it is not a prop (props: ${names.filter((m) => A[m].isProp).join(', ') || 'none in the cast'})`);
-        if (a.spec.kind === 'person' && lies(arg) && near(a, arg) < 1.9) pickUp(n, arg, type); // yanında duran eşya ele uçmaz: insan uzanır, kavrar, kaldırır
+        if (a.spec.kind === 'person' && lies(arg) && near(a, arg) < 1.9) pickUp(n, arg, type, walkUp(A[arg].pos, t)); // yanında duran eşya ele uçmaz: insan uzanır, kavrar, kaldırır
         else { A[arg].attach.push({ t, to: n, carry: type === 'carry' }); a.holds.push([t, arg, type]); sfx.push({ t, type: 'pop' }); dur = Math.max(dur, 0.5); }
       }
       else if (type === 'pick' || type === 'take' || type === 'put') {
@@ -455,15 +466,15 @@ export function compileScript(spec) {
           if (o.at != null && !(Array.isArray(o.at) && o.at.length === 2 && o.at.every((v) => typeof v === 'number'))) fail(si, 'put: "at" must be [x, z]');
           const last = a.faces.at(-1), to = last?.kind === 'actor' ? A[last.value]?.pos : last?.kind === 'point' ? last.value : null, yaw = to ? Math.atan2(to[0] - a.pos[0], to[1] - a.pos[1]) : lastAngle(a), r = armOf(a), far = o.at && sits(a) ? Math.hypot(o.at[0] - a.pos[0], o.at[1] - a.pos[1]) : 0, max = r * 1.6, at = far > max ? [lerp(a.pos[0], o.at[0], max / far), lerp(a.pos[1], o.at[1], max / far)] : o.at ?? [a.pos[0] + Math.sin(yaw) * r, a.pos[1] + Math.cos(yaw) * r]; // oturan yürümez: kolunun yettiği yere koyar
           if (far > max) early.push(`step ${si + 1}: ${n} is sitting and cannot reach [${o.at.join(', ')}]; "${prop}" is put down ${(far - max).toFixed(1)} units nearer. Let them stand first, or choose a nearer place`);
-          const [tc, len] = handTime(farOf(a, at)), act = { t0: t, t1: t + len, type: 'put', at, tc: t + tc, prop, auto: !o.at };
-          a.acts.push(act); if (o.at) { a.faces.push({ t, ...faceEvent(at) }); looks.push({ who: n, t, step: si, to: at }); }
-          A[prop].attach.push({ t: t + tc, to: null, at, act, ...(sits(a) ? { fall: 0.3 } : { glide: a.shape ? 0.24 : 0.1 }) }); A[prop].pos = at; a.holds.push([t + tc, null]); sfx.push({ t: t + tc, type: 'step' }); dur = Math.max(dur, len);
+          const t0 = o.at ? walkUp(at, t) : t, [tc, len] = handTime(farOf(a, at)), act = { t0, t1: t0 + len, type: 'put', at, tc: t0 + tc, prop, auto: !o.at };
+          a.acts.push(act); if (o.at) { a.faces.push({ t: Math.max(t0, a.faces.at(-1)?.t ?? t0), ...faceEvent(at) }); looks.push({ who: n, t: t0, step: si, to: at }); }
+          A[prop].attach.push({ t: t0 + tc, to: null, at, act, ...(sits(a) ? { fall: 0.3 } : { glide: a.shape ? 0.24 : 0.1 }) }); A[prop].pos = at; a.holds.push([t0 + tc, null]); sfx.push({ t: t0 + tc, type: 'step' }); dur = Math.max(dur, t0 - t + len);
         } else {
           if (o.from != null && who !== o.from) fail(si, `${o.from} does not hold "${prop}", so ${n} cannot take it from them`);
           if (who === n) fail(si, `${n} already holds "${prop}"`);
           if (full(n, prop)) fail(si, `${n} already holds "${full(n, prop)}"; put it down first: ["put", "${full(n, prop)}"]`);
           if (who && type === 'pick') fail(si, `${who} holds "${prop}"; use ["take", "${prop}"]`);
-          if (who) handOver(who, n, prop); else pickUp(n, prop, 'hold');
+          if (who) handOver(who, n, prop); else pickUp(n, prop, 'hold', walkUp(A[prop].pos, t));
         }
       }
       else if (type === 'drop' && A[arg]) {
@@ -795,7 +806,7 @@ function spot(C, n, t, head = 1) {
   if (a.spec.kind === 'person' && !a.sits.length) for (const x of a.acts) if (x.at && t > x.t0 && t < x.t1 && C.heights) { // yere çömelen: başı alçalır ve öne gider, kadraj izler
     const H = tall(C, n), r = ((C.restAt?.(...x.at) ?? 0) + (C.grips?.[x.prop] ?? 0.1)) / H; if (r > 0.42) break;
     const e = smoothstep(x.t0, lerp(x.t0, x.tc, 0.92), t) * (1 - smoothstep(x.tc + 0.04, lerp(x.tc, x.t1, 0.85), t)), d = Math.hypot(x.at[0] - L.x, x.at[1] - L.z) || 1, go = clamp(d - 0.10 * H, -0.3, 1.6) / d * e * head;
-    return { ...L, x: L.x + (x.at[0] - L.x) * go, z: L.z + (x.at[1] - L.z) * go, low: (r < 0.21 ? 0.36 : 0.16) * H * e };
+    return { ...L, x: L.x + (x.at[0] - L.x) * go, z: L.z + (x.at[1] - L.z) * go, low: head >= 1 ? (r < 0.21 ? 0.36 : 0.16) * H * e : 0 }; // grup çekimi çömelene yaklaşmaz: kadraj zaten onu alır, kamera pompalamaz
   }
   if (!Q || (!a.sits.length && !a.naps?.length)) return L;
   const { sit, seat, lie, yaw: y, bed, flat } = resting(a, t); if (sit <= 0 && lie <= 0) return L;
@@ -1780,10 +1791,20 @@ function lensOf(cam, shot, C, heights, t) {
 const STEADY = Array.from({ length: 17 }, (_, i) => [(i - 8) * 0.065, (1 + Math.cos(((i - 8) / 9) * Math.PI)) / 18]);
 function aimSteady(cam, shot, C, heights, t, aspect) {
   aimShot(cam, shot, C, heights, t, aspect);
-  if ((shot.frame !== 'all' && shot.frame !== 'group') || !shot.on.some((n) => { const a = C.actors[n]; return a && (a.moves.some((m) => t > m.t0 - (aspect < 1.05 ? 1.1 : 0.55) && t < m.t1 + (aspect < 1.05 ? 1.1 : 0.55)) || a.sits.some(([s]) => Math.abs(t - s - 0.4) < 1.3 * (aspect < 1.05 ? 1.5 : 1)) || a.naps?.some((b) => Math.min(Math.abs(t - b.t0), Math.abs(t - b.t1)) < 1.6)); })) return;
+  if (shot.frame !== 'all' && shot.frame !== 'group') return;
+  // Ortalama yalnız biri yürürken (oturur, yatarken) gerekir. Açılıp kapanması bir anda olmaz: pencerenin kenarında 0,4 sn'de söner; yoksa
+  // o sırada başka bir şey kadrajı değiştiriyorsa (yere uzanan biri) ortalamalı ile ortalamasız kamera arasındaki fark tek karede sıçrardı.
+  const win = aspect < 1.05 ? 1.1 : 0.55, edge = (gap) => 1 - smoothstep(0, 0.4, gap); let mix = 0;
+  for (const n of shot.on) { const q = C.actors[n]; if (!q) continue;
+    for (const m of q.moves) mix = Math.max(mix, edge(Math.max(m.t0 - win - t, t - m.t1 - win)));
+    if (q.sits.some(([s]) => Math.abs(t - s - 0.4) < 1.3 * (aspect < 1.05 ? 1.5 : 1)) || q.naps?.some((b) => Math.min(Math.abs(t - b.t0), Math.abs(t - b.t1)) < 1.6)) mix = 1; }
+  if (mix <= 0) return;
+  const raw = mix < 1 && { p: cam.position.clone(), q: cam.quaternion.clone(), f: cam.userData.focus, fov: cam.fov };
   const x = new THREE.Vector3(), a = new THREE.Vector3(), d = new THREE.Vector3(), one = cam.fov; let focus = 0, fov = 0;
   for (const [o, w] of STEADY) { if (o) aimShot(cam, shot, C, heights, Math.max(C.start, t + o * (aspect < 1.05 ? 2 : 1)), aspect); const f = cam.userData.focus; cam.getWorldDirection(d); x.addScaledVector(cam.position, w); a.addScaledVector(d, w); focus += f * w; fov += cam.fov * w; } if (Math.abs(fov - one) > 1e-6) { cam.fov = fov; cam.updateProjectionMatrix(); } // dar kadrajda kamera yakındır: daha uzun ortalama
-  cam.position.copy(x); cam.lookAt(a.add(x)); cam.userData.focus = focus; cam.userData.eye = { x: x.x, y: x.y, z: x.z, shot };
+  cam.position.copy(x); cam.lookAt(a.add(x)); cam.userData.focus = focus;
+  if (raw) { cam.position.lerpVectors(raw.p, cam.position, mix); cam.quaternion.slerpQuaternions(raw.q, cam.quaternion.clone(), mix); cam.userData.focus = lerp(raw.f, focus, mix); if (Math.abs(cam.fov - raw.fov) > 1e-6) { cam.fov = lerp(raw.fov, cam.fov, mix); cam.updateProjectionMatrix(); } }
+  cam.userData.eye = { x: cam.position.x, y: cam.position.y, z: cam.position.z, shot };
 }
 /** Kameranın izlediği yer: oyuncunun yeri ±0,35 sn'lik bir pencerede ortalanır. Oyuncu birden koşar ya da durur, kamera yumuşakça yetişir. Saf. */
 const FOLLOW = [[-0.35, 0.05], [-0.23, 0.12], [-0.115, 0.2], [0, 0.26], [0.115, 0.2], [0.23, 0.12], [0.35, 0.05]];

@@ -830,6 +830,17 @@ block('canlandırma', 1, async () => {
   });
   check('canlandırma: yere konan eşya ele bağlıyken iner, değme anında yerindedir; tek karede sıçramaz', [laid.spike, laid.landed, laid.held], [[true, true], [true, true], true]);
   check('canlandırma: eşyayı ağzıyla alan köpek onun "içinde duruyor" sayılmaz', laid.clash, 0);
+  // Uzaktaki yere uzanılmaz, yürünür: gerçek bir yürüyüş planlanır, uzanma varınca başlar ve oyuncu orada kalır (yakındaki için yürüyüş yoktur).
+  const far = await page.evaluate(async () => {
+    const { compileScript, poseOf } = await import('/src/kit/film.js'), r2 = (x) => +x.toFixed(2);
+    const run = (kind, at) => { const C = compileScript({ voices: false, cast: { a: { kind, ...(kind === 'person' && { seed: 'mia' }), at: [-0.7, 0.5] }, cup: { kind: 'toy', heldBy: 'a' } }, script: [{ a: ['put', { prop: 'cup', at }] }, { a: ['pick', 'cup'] }, { for: 0.5 }] });
+      const a = C.actors.a, put = a.acts.find((x) => x.type === 'put'), pick = a.acts.find((x) => x.type === 'pick'), m = a.moves[0], end = poseOf(C, 'a', C.steps[2].t), gap = Math.hypot(at[0] - end.x, at[1] - end.z), cup = poseOf(C, 'cup', put.tc + 0.4);
+      return { walks: a.moves.length, after: !m || put.t0 >= m.t1, near: gap > 0.2 && gap < 1.3, stays: a.moves.length <= 1 && pick.t0 >= put.t1 - 1e-6, down: [r2(cup.x), r2(cup.z)].join() === at.join(), inStep: put.t1 <= C.steps[1].t + 1e-6 }; };
+    return { person: run('person', [1.9, 0.4]), kid: run('kid', [1.9, 0.4]), dog: run('dog', [1.9, 0.4]), close: run('person', [-0.3, 0.7]).walks + run('kid', [0.1, 0.8]).walks };
+  });
+  const walked = { walks: 1, after: true, near: true, stays: true, down: true, inStep: true };
+  check('canlandırma: uzaktaki yere koymadan önce yürünür, uzanma varınca başlar, oyuncu orada kalır', [far.person, far.kid, far.dog], [walked, walked, walked]);
+  check('canlandırma: yakındaki yere koymak için yürüyüş planlanmaz', far.close, 0);
 });
 
 // ─────────────── Orman: mevsimler, açıklıklar, gölgelendirme kancası ve yağış ───────────────

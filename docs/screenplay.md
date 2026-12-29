@@ -884,9 +884,9 @@ Props join the cast with `kind: 'ball' | 'gift' | 'balloon' | 'umbrella' | 'sign
 | Action | Argument | |
 | --- | --- | --- |
 | `hold` | prop name | the prop glides into the actor's hands and follows them, held out in front (a balloon floats at their side). The holding arms stay on the prop while the actor walks or runs; a balloon, umbrella or sign keeps one arm up and the other swings |
-| `pick` | prop name | walk up to the prop where it lies, on the ground or a table, reach, close the hand and lift it. Somebody sitting only reaches as far as their arm |
+| `pick` | prop name | walk up to the prop where it lies, on the ground or a table, reach, close the hand and lift it; the actor stays where they picked it up. Somebody sitting only reaches as far as their arm |
 | `take` | prop name, or `{ prop, from }` | take it out of somebody's hands, or pick it up when nobody holds it |
-| `put` | prop name, or `{ prop, at: [x, z] }` | set it down at that place: on the table if one stands there, else on the ground. Without `at`, in front of the actor |
+| `put` | prop name, or `{ prop, at: [x, z] }` | set it down at that place: on the table if one stands there, else on the ground. Without `at`, in front of the actor. A place out of reach is walked to first, and the actor stays there |
 | `carry` | prop name | the prop is hugged to the body in both arms and the arms stop swinging: the way to walk somewhere with a gift or a cake. `give`, `drop` and `throw` work from it; for animals it is the same as `hold` |
 | `give` | `{ prop, to }` | both turn, step close and reach out; the prop passes where the hands meet |
 | `drop` | prop name | put it on the ground beside them |
