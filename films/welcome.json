@@ -1,0 +1,11 @@
+{
+  "$schema": "../docs/screenplay.schema.json",
+  "design": "{{design}}",
+  "vars": { "name": "friend", "design": "harbour" },
+  "cast": { "pip": { "kind": "critter", "at": [0, 0] } },
+  "script": [
+    { "shot": "wide", "title": "Hi {{name}}!", "pip": "wave", "for": 2 },
+    { "shot": "close:pip", "pip": ["say", { "text": "Welcome, {{name}}!", "to": "camera" }] },
+    { "shot": "wide", "pip": "cheer", "sfx": "sparkle", "for": 1.6 }
+  ]
+}

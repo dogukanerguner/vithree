@@ -1,5 +1,5 @@
 #!/bin/sh
-# Tanıtım filminin (promo-tr) içinde oynayan klipleri üretir: out/ içindeki render'lardan,
+# Tanıtım filmlerinin (promo, promo-tr) içinde oynayan klipleri üretir: out/ içindeki render'lardan,
 # yalnızca anahtar karelerden oluşan küçük kopyalar (kare kare aramak hızlı ve kesin olsun diye).
 # Önce filmleri render edin (npm run render <id>), sonra: sh scripts/promo-clips.sh
 set -e
@@ -33,3 +33,18 @@ clip reel 1 14 540:960
 clip sale 1 10 720:720
 clip product-launch-reel 1 14 540:960
 clip app-promo 1 12 540:960
+# İngilizce tanıtım (promo) için ek klipler
+clip forest-friends 0 23 $W
+clip midnight-snack 0 22 $W
+clip the-guest 0 28 $W
+clip come-in 0 27 $W
+clip asli 0 13.5 $W
+clip cold-pour 0 19 $W
+clip flask 0 8 $W
+clip website-launch 0 23.5 $W
+clip open-water 0 15 $W
+clip orbital-dawn 0 16 $W
+clip deep-forest 0 18 $W
+for n in ada omar mei lena; do clip welcome-$n 0 6.8 $W; done
+clip snowflake 0 31 $W
+clip apple-thief 0 24 $W

@@ -1,0 +1,13 @@
+{
+  "$schema": "../docs/promo.schema.json",
+  "template": "premium",
+  "stage": "softbox",
+  "brand": { "name": "NORD", "typeface": "abril", "colors": { "bg": ["#06140f", "#0d2a22"], "accent": "#e8c36a", "text": "#f3efe6", "glow": "#3fb59a" } },
+  "product": {
+    "kind": "model",
+    "shape": "body = revolve([(0,0),(0.032,0),(0.036,0.004),(0.036,0.10),(0.030,0.125),(0.014,0.14),(0.014,0.165),(0,0.165)], segs=64) | mat(\"glass\", color=(0.75,0.9,0.85), transmission=0.9)\ncap = cyl(0.017, 0.022, segs=48, z0=0.165) | bevel(top_rim, 0.003, segs=3) | mat(\"gold\", color=(0.9,0.7,0.3), metallic=1, roughness=0.25)"
+  },
+  "headline": "Written, not modelled",
+  "tagline": "A flask from two lines of text.",
+  "cta": { "title": "Describe it.\nShoot it.", "button": "Read the script", "handle": "nord.example" }
+}

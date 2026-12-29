@@ -1,0 +1,18 @@
+Every frame of this video was drawn by code. No camera. No editing software.
+This is vithree. Open source, and free.
+Need a cartoon?
+Write a short JSON file.
+Characters walk, talk and act. Their lips follow every word.
+Put them in a real place. A forest at dawn. A kitchen at midnight. A street in the rain.
+They open doors, sit down, and pick things up.
+One line turns the whole film into a painting.
+Need a world instead? Mountains. Oceans. A city of five thousand buildings. A planet, seen from orbit. All of it generated. No model files.
+Selling something? Shoot it on a light stage, with real glass, liquid and metal.
+Describe a product in a few lines of text, and it gets built.
+Point it at your website, and it films your app.
+Nineteen templates. One file renders wide, vertical and square.
+One spreadsheet becomes a thousand personal videos.
+And it checks its own work. A linter catches hidden faces, sliding feet and clipped text.
+The best part? Ask your AI agent for a video. It writes the file, looks at the frames, and renders it.
+By the way, this video is a vithree film too.
+The code is on GitHub. Leave a star.
