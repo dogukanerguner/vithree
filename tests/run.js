@@ -1301,18 +1301,50 @@ block('oturak, boylar, başlık satırları ve altyazı sayfaları', 6, async ()
 });
 
 // ───────────────────────── İnsan (kind: person): her eylem · ayrı sayfa yüklemesinde aynı pikseller ─────────────────────────
+block('eşlik: peşinden gitme ve okşama', 30, async () => {
+  const p = await browser.newPage(); await p.goto(`http://127.0.0.1:${port}/render.html`);
+  const r = await p.evaluate(async () => {
+    const { film, compileScript } = await import('/src/kit/index.js'), { mount } = await import('/src/core/index.js'), { sampleMotion } = await import('/src/kit/motionprobe.js'), { judgeMotion } = await import('/src/kit/motionlint.js');
+    const out = { bad: [], motion: [] }, P = (age, x, o = {}) => ({ kind: 'person', age, at: [x, 0], ...o });
+    const run = async (id, cast, script, fn) => {
+      const comp = film({ id, music: false, voices: false, size: [320, 180], set: 'studio', cast, script }), inst = await mount(comp, { canvas: document.createElement('canvas'), scale: 0.25 }), C = comp.screenplay.scenes[0], M = sampleMotion(comp), at = (n, k, f) => { const A = M.actors[n], i = (f * A.names.length + Math.max(0, A.names.indexOf(k))) * 3; return [A.P[i], A.P[i + 1], A.P[i + 2]]; };
+      for (const x of judgeMotion(M)) if (x.code === 'pop' || x.code === 'foot-slide') out.motion.push(`${id} f${x.frame}: ${x.message}`);
+      const v = fn({ C, M, at }); const R = inst.renderer; inst.dispose(); R.forceContextLoss(); return v;
+    };
+    // Peşinden gitme: köpek yürüyen insanın yanında kalır (aralık yürüyüşün ortasında ve sonunda), sonraki adımda da sürer; kendi eylemiyle biter.
+    out.follow = await run('follow', { a: P('adult', -3), d: { kind: 'dog', at: [-3, 1] }, k: P('child', -3.6, { at: [-3.6, -1] }) }, [{ d: ['follow', 'a'], k: ['follow', { who: 'a', side: 'behind', gap: 1.2 }] }, { a: ['walk', { to: [1, 0] }] }, { a: ['walk', { to: [3, 1.5] }], d: ['say', 'Woof.'] }, { d: 'sit' }, { a: ['walk', { to: [0, 0] }] }], ({ C, M, at }) => {
+      const gap = (n, f) => Math.hypot(at(n, 'hips', f)[0] - at('a', 'hips', f)[0], at(n, 'hips', f)[2] - at('a', 'hips', f)[2]), m = C.actors.a.moves, mid = (x) => Math.round(((x.t0 + x.t1) / 2) * M.fps), end = (x) => Math.round((x.t1 + 0.6) * M.fps), dm = C.actors.d.moves;
+      return { moves: [dm.length, C.actors.k.moves.length], gaits: [dm[0].quadGait, C.actors.k.moves[0].run], dog: [gap('d', mid(m[0])), gap('d', end(m[0])), gap('d', mid(m[1])), gap('d', end(m[1]))].map((v) => +v.toFixed(2)), kid: [gap('k', mid(m[0])), gap('k', end(m[0]))].map((v) => +v.toFixed(2)), warn: C.warnings };
+    });
+    // Okşama: el köpeğin başına, çocuğun başına, yetişkinin omzuna değer (elin en yakın anı, okşananın boyuna oranla).
+    const touch = ({ C, M, at }, who, joint) => { const x = C.actors.a.acts.find((q) => q.type === 'pat'); let best = 9; for (let f = Math.round(x.tc * M.fps); f <= Math.round(x.tl * M.fps); f++) best = Math.min(best, Math.hypot(...at('a', 'right hand', f).map((v, i) => v - at(who, joint, f)[i]))); return [+(best / M.actors[who].h).toFixed(2), !!C.actors[who].pats?.length, x.n]; };
+    out.pat = [await run('pat-dog', { a: P('adult', -2), d: { kind: 'dog', at: [0.5, 0.4] } }, [{ a: ['pat', 'd'] }, { for: 0.5 }], (x) => touch(x, 'd', 'head')), await run('pat-child', { a: P('adult', -1.5), k: P('child', 0.5) }, [{ a: ['pat', { who: 'k', for: 2 }] }, { for: 0.5 }], (x) => touch(x, 'k', 'head')), await run('pat-adult', { a: P('adult', -1.5), k: P('elder', 0.4) }, [{ a: ['pat', 'k'] }, { for: 0.5 }], (x) => touch(x, 'k', 'chest'))];
+    const bad = (script, cast = {}) => { try { const C = compileScript({ cast: { a: P('adult', 0), d: { kind: 'dog', at: [1, 0] }, o: { kind: 'ball', at: [2, 0] }, ...cast }, script }); return C.warnings?.[0] ?? null; } catch (e) { return e.message; } };
+    out.bad = [bad([{ d: ['follow', 'd'] }]), bad([{ d: ['follow', 'o'] }]), bad([{ d: ['follow', 'a'] }]), bad([{ d: ['follow', { who: 'a', side: 'front' }] }]), bad([{ d: ['follow', 'a'], a: ['follow', 'd'] }]), bad([{ d: ['pat', 'a'] }]), bad([{ a: ['pat', 'o'] }]), bad([{ a: ['pat', 'zed'] }]), bad([{ a: ['pick', 'o'] }, { a: ['pat', 'd'] }])];
+    return out;
+  });
+  await p.close();
+  const F = r.follow, near = (v, lo, hi) => v >= lo && v <= hi;
+  check('eşlik: köpek liderin iki yürüyüşüne de eşlik eder (tırısla), kendi eylemiyle bırakır; arkadan gelen çocuk üçüne de', [F.moves, F.gaits[0], F.warn], [[2, 3], 'trot', []]);
+  check(`eşlik: yanındaki köpek ve arkadaki çocuk aralığını korur (köpek ${F.dog.join(' ')} · çocuk ${F.kid.join(' ')})`, [F.dog.every((v) => near(v, 0.7, 1.35)), F.kid.every((v) => near(v, 1.0, 1.6))], [true, true]);
+  check(`okşama: el köpeğin başına, çocuğun başına, yetişkinin omzuna değer (${r.pat.map((x) => x[0]).join(' ')}); okşananda kanca, iki üç sıvazlama`, r.pat.map((x, i) => [x[0] < [0.45, 0.2, 0.3][i], x[1], x[2] >= 2 && x[2] <= 3]), [[true, true, true], [true, true, true], [true, true, true]]);
+  check('eşlik ve okşama: yürüyüşlerde ve okşamada sıçrama ve ayak kayması yok', r.motion, []);
+  check('eşlik ve okşama: kendini, eşyayı, birbirini izlemek, bilinmeyen yan, eli olmayan, eşya, bilinmeyen ad ve dolu el adıyla söylenir; yürümeyen lider uyarıdır', r.bad.map((m) => String(m).replace(/^Screenplay, step \d: /, '').slice(0, 34)),
+    ['d cannot follow themselves; name a', 'd cannot follow "o" (a ball): a pr', 'd follows a, but a never walks in ', 'unknown side "front" for d to foll', 'd and a cannot follow each other; ', 'd (a dog) has no hand to pat with;', 'a cannot pat "o" (a ball): pat a c', 'unknown name "zed" for a to pat (k', 'a holds "o"; put it down before pa']);
+});
+
 block('insan', 19, async () => {
   const open = async () => { const p = await browser.newPage(); await p.goto(`http://127.0.0.1:${port}/render.html?comp=hello&scale=0.25`); return p; };
   const p = await open();
   const r = await p.evaluate(async () => {
     const { createCharacter, compileScript, poseOf, personVariant } = await import('/src/kit/index.js'), out = {};
     // Her eylem derlenir ve sonlu bir poz ile sonlu köşeler verir.
-    const a = createCharacter({ kind: 'person', age: 'child', quality: 'draft', hair: 'braids', dress: 'knee' }), need = { say: 'Hello there', whisper: 'Hush', walk: { to: [1, 0] }, run: { to: [1, 0] }, look: 'b', mood: 'happy', emote: '!', hold: 'o', carry: 'o', give: { prop: 'o', to: 'b' }, pick: 'o', take: { prop: 'h', from: 'b' }, put: { prop: 'o', at: [0.4, 0.8] }, drop: 'o', throw: { prop: 'o', to: 'b' }, hug: 'b', point: 'b', eat: 'f', sound: 'bark', door: 'open', open: 'fridge', close: 'fridge' };
+    const a = createCharacter({ kind: 'person', age: 'child', quality: 'draft', hair: 'braids', dress: 'knee' }), need = { say: 'Hello there', whisper: 'Hush', walk: { to: [1, 0] }, run: { to: [1, 0] }, look: 'b', mood: 'happy', emote: '!', hold: 'o', carry: 'o', give: { prop: 'o', to: 'b' }, pick: 'o', take: { prop: 'h', from: 'b' }, put: { prop: 'o', at: [0.4, 0.8] }, drop: 'o', throw: { prop: 'o', to: 'b' }, hug: 'b', point: 'b', eat: 'f', drink: 'w', sound: 'bark', door: 'open', open: 'fridge', close: 'fridge', follow: 'b', pat: 'b' };
     let ACTIONS = []; try { compileScript({ cast: { a: {} }, script: [{ a: 'zzz' }] }); } catch (e) { ACTIONS = /known: ([^)]*)/.exec(e.message)[1].split(', '); }
     out.bad = ACTIONS.length > 45 ? [] : ['action list'];
     for (const act of ACTIONS) try {
-      const before = ['give', 'drop', 'throw', 'put'].includes(act) ? [{ a: ['hold', 'o'], ...(act === 'give' && { b: ['put', { prop: 'h', at: [2, 0.8] }] }) }] : act === 'eat' ? [{ a: ['hold', 'f'] }] : []; // eli dolu kişiye verilmez (derleme hatası): b önce kitabı bırakır
-      const C = compileScript({ ...(['door', 'open', 'close'].includes(act) ? { set: { preset: 'home', room: 'kitchen' } } : {}), cast: { a: { kind: 'person', age: 'child' }, b: { kind: 'person', at: [2, 0] }, h: { kind: 'book', heldBy: 'b' }, o: { kind: 'ball', at: [0, 1] }, f: { kind: 'apple', at: [0, 1] } }, script: [...before, { a: need[act] === undefined ? act : [act, need[act]] }, { a: 'nod' }] });
+      const before = ['give', 'drop', 'throw', 'put'].includes(act) ? [{ a: ['hold', 'o'], ...(act === 'give' && { b: ['put', { prop: 'h', at: [2, 0.8] }] }) }] : act === 'eat' ? [{ a: ['hold', 'f'] }] : act === 'drink' ? [{ a: ['hold', 'w'] }] : []; // eli dolu kişiye verilmez (derleme hatası): b önce kitabı bırakır
+      const C = compileScript({ ...(['door', 'open', 'close'].includes(act) ? { set: { preset: 'home', room: 'kitchen' } } : {}), cast: { a: { kind: 'person', age: 'child' }, b: { kind: 'person', at: [2, 0] }, h: { kind: 'book', heldBy: 'b' }, o: { kind: 'ball', at: [0, 1] }, f: { kind: 'apple', at: [0, 1] }, w: { kind: 'cup', at: [0.5, 1] } }, script: [...before, { a: need[act] === undefined ? act : [act, need[act]] }, { a: 'nod' }] });
       a.apply({ ...poseOf(C, 'a', C.duration * 0.6), bake: true }); // bake: köşeler işlemcide de hesaplanır (çizimde gölgelendirici yapar)
       let ok = true; a.root.traverse((m) => { if (m.isMesh) { const q = m.geometry.attributes.position.array; for (let i = 0; i < q.length; i += 97) if (!Number.isFinite(q[i])) ok = false; } });
       const h = a.anchor('hands', { kind: 'ball', size: 0.5 }); if (!ok || !Number.isFinite(h.x + h.y + h.z)) out.bad.push(act);
@@ -1357,13 +1389,13 @@ block('hayvan', 21, async () => {
   const p = await browser.newPage(); await p.goto(`http://127.0.0.1:${port}/render.html?comp=hello&scale=0.25`);
   const r = await p.evaluate(async () => {
     const { createCharacter, compileScript, poseOf, quadShape, isBeast, film, ANIMAL_SPECIES } = await import('/src/kit/index.js'), { mount } = await import('/src/core/index.js'), out = { bad: [] };
-    const need = { say: 'Hello there', whisper: 'Hush', walk: { to: [1, 0] }, run: { to: [1, 0] }, look: 'b', mood: 'happy', emote: '!', hold: 'o', carry: 'o', give: { prop: 'o', to: 'b' }, pick: 'o', take: { prop: 'h', from: 'b' }, put: { prop: 'o', at: [0.4, 0.8] }, drop: 'o', throw: { prop: 'o', to: 'b' }, hug: 'b', point: 'b', eat: 'f', sound: 'bark', door: 'enter' };
+    const need = { say: 'Hello there', whisper: 'Hush', walk: { to: [1, 0] }, run: { to: [1, 0] }, look: 'b', mood: 'happy', emote: '!', hold: 'o', carry: 'o', give: { prop: 'o', to: 'b' }, pick: 'o', take: { prop: 'h', from: 'b' }, put: { prop: 'o', at: [0.4, 0.8] }, drop: 'o', throw: { prop: 'o', to: 'b' }, hug: 'b', point: 'b', eat: 'f', drink: 'w', sound: 'bark', door: 'enter', follow: 'b', pat: 'b' };
     let ACTIONS = []; try { compileScript({ cast: { a: {} }, script: [{ a: 'zzz' }] }); } catch (e) { ACTIONS = /known: ([^)]*)/.exec(e.message)[1].split(', '); }
     const bones = (c) => { const l = []; c.root.traverse((m) => { if (m.bones0) for (const b of m.bones0) l.push(...b.p); }); return l; };
     // Her eylem, tavşan (zıplayan) ve tilki (yürüyen) üzerinde derlenir ve sonlu kemikler verir.
     for (const species of ['fox', 'bunny']) { const spec = { kind: 'animal', species, style: 'real' }, a = createCharacter(spec);
-      for (const act of ACTIONS) if (act !== 'open' && act !== 'close') try { // hayvan buzdolabını açamaz
-        const before = ['give', 'drop', 'throw', 'put'].includes(act) ? [{ a: ['hold', 'o'], ...(act === 'give' && { b: ['put', { prop: 'h', at: [2, 0.8] }] }) }] : [], C = compileScript({ ...(act === 'door' ? { set: { preset: 'home', door: 'open' } } : {}), cast: { a: spec, b: { kind: 'kid', at: [2, 0] }, h: { kind: 'book', heldBy: 'b' }, o: { kind: 'ball', at: [0, 1] }, f: { kind: 'apple', at: [0, 1] } }, script: [...before, { a: need[act] === undefined ? act : [act, need[act]] }, { a: 'nod' }] });
+      for (const act of ACTIONS) if (act !== 'open' && act !== 'close' && act !== 'pat') try { // hayvan buzdolabını açamaz, eli olmadığı için okşayamaz
+        const before = ['give', 'drop', 'throw', 'put'].includes(act) ? [{ a: ['hold', 'o'], ...(act === 'give' && { b: ['put', { prop: 'h', at: [2, 0.8] }] }) }] : [], C = compileScript({ ...(act === 'door' ? { set: { preset: 'home', door: 'open' } } : {}), cast: { a: spec, b: { kind: 'kid', at: [2, 0] }, h: { kind: 'book', heldBy: 'b' }, o: { kind: 'ball', at: [0, 1] }, f: { kind: 'apple', at: [0, 1] }, w: { kind: 'bowl', fill: 'water', at: [0.8, 1] } }, script: [...before, { a: need[act] === undefined ? act : [act, need[act]] }, { a: 'nod' }] });
         a.apply(poseOf(C, 'a', C.duration * 0.6)); const b = bones(a), h = a.anchor('hands', { kind: 'ball', size: 0.5 }); if (b.length < 60 || !b.every(Number.isFinite) || !Number.isFinite(h.x + h.y + h.z)) out.bad.push(`${species} ${act}`);
       } catch (e) { out.bad.push(`${species} ${act}: ${e.message}`); }
     }
@@ -1409,6 +1441,46 @@ block('film kaydı', 2, async () => {
 });
 
 // ───────────────────────── Hareketin kolu ve başlık bandı ─────────────────────────
+block('içmek', 12, async () => {
+  const p = await browser.newPage(); await p.goto(`http://127.0.0.1:${port}/render.html?comp=hello&scale=0.25`);
+  const r = await p.evaluate(async () => {
+    const { createCharacter, compileScript, poseOf, ANIMAL_SPECIES } = await import('/src/kit/index.js'), out = { bad: [], far: [], gap: {} };
+    const err = (spec) => { try { compileScript(spec); return ''; } catch (e) { return e.message; } };
+    // Her tür derlenir: dört ayaklı (çizgi ve gerçekçi) kaptan, iki ayaklı elindeki bardaktan içer.
+    const quads = [{ kind: 'dog' }, { kind: 'cat' }, ...ANIMAL_SPECIES.map((species) => ({ kind: 'animal', species }))].flatMap((c) => [c, { ...c, style: 'real' }]);
+    for (const c of quads) try {
+      const C = compileScript({ cast: { a: { ...c, at: [0, 0.5] }, w: { kind: 'bowl', fill: 'water', at: [3, 0.6] } }, script: [{ a: ['drink', 'w'] }, { a: 'nod' }] }), x = C.actors.a.acts.find((q) => q.type === 'eat');
+      if (!x?.drink || x.food !== 'w' || !x.arg.lick || !(x.t0 > 0.5) || !C.actors.a.moves.length) out.bad.push(`${c.kind} ${c.species ?? ''} ${c.style ?? 'toon'}: no walk or no lapping`);
+      // Ağız suya değer: içmenin ortasında burun kabın üstündedir.
+      const a = createCharacter(c), tm = (x.tc + x.t1 - 0.9) / 2, P = poseOf(C, 'a', tm); a.apply(P); a.root.updateMatrixWorld(true);
+      const d = Math.hypot(3 - P.x, 0.6 - P.z), reach = C.actors.a.shape.nose; if (!(Math.abs(d - reach) < 0.34) || !(P.graze > 0.9)) out.far.push(`${c.kind} ${c.species ?? ''} ${c.style ?? 'toon'}: ${d.toFixed(2)} vs ${reach.toFixed(2)}, graze ${(P.graze ?? 0).toFixed(2)}`);
+      if (c.style === 'real' && a.lod?.at) { const q = a.lod.at(P)[1], g = Math.hypot(q[0] - 3, q[2] - 0.6); out.gap[c.species ?? c.kind] = +g.toFixed(2); if (!(g < 0.45 && q[1] < 0.30)) /* sahne kurulmadan (uzanış ölçülmeden) iri hayvanda yarım kap kadar pay kalır */ out.far.push(`${c.species ?? c.kind} real nose ${g.toFixed(2)} away, ${q[1].toFixed(2)} high`); }
+    } catch (e) { out.bad.push(`${c.kind} ${c.species ?? ''} ${c.style ?? 'toon'}: ${e.message}`); }
+    for (const kind of ['robot', 'critter', 'blob', 'kid', 'bird', 'creature', 'person']) try {
+      const C = compileScript({ cast: { a: { kind }, w: { kind: 'cup', at: [0.5, 0.8] } }, script: [{ a: ['pick', 'w'] }, { a: ['drink', { finish: true }] }, { a: 'nod' }] }), x = C.actors.a.acts.find((q) => q.type === 'eat'), a = createCharacter({ kind, ...(kind === 'person' && { quality: 'draft' }) });
+      a.apply(poseOf(C, 'a', (x.t0 + x.t1) / 2)); if (!x.drink || x.what !== 'w' || !(C.actors.w.eaten === 1) || C.actors.a.holds.at(-1)[1] !== 'w') out.bad.push(`${kind}: cup not emptied or not kept`);
+    } catch (e) { out.bad.push(`${kind}: ${e.message}`); }
+    // En yakın kap seçilir; yanındaysa yürümez.
+    { const C = compileScript({ cast: { a: { kind: 'dog', at: [0, 0.5] }, far: { kind: 'bowl', at: [4, 0.5] }, near: { kind: 'bowl', at: [0.9, 0.6] } }, script: [{ a: 'drink' }] }), x = C.actors.a.acts.find((q) => q.type === 'eat'); out.nearest = [x.food, C.actors.a.moves.length, x.t0 < 1]; }
+    out.person = (() => { const C = compileScript({ cast: { a: { kind: 'person' }, w: { kind: 'cup', hot: true, at: [0.4, 0.6] } }, script: [{ a: ['pick', 'w'] }, { a: ['drink', 'w'] }] }), x = C.actors.a.acts.find((q) => q.type === 'eat'); return [x.arg.drink, x.arg.hot, x.arg.cycles >= 1]; })();
+    out.eatStill = (() => { const C = compileScript({ cast: { a: { kind: 'dog', at: [0, 0.5] }, w: { kind: 'bowl', fill: 'milk', at: [0.9, 0.6] } }, script: [{ a: ['eat', { for: 2 }] }] }), x = C.actors.a.acts.find((q) => q.type === 'eat'); return [x.food, x.arg.lick, !x.drink]; })();
+    out.errs = [
+      /add a bowl/.test(err({ cast: { a: { kind: 'dog' } }, script: [{ a: 'drink' }] })),
+      /must hold a cup.*\["pick", "w"\]/.test(err({ cast: { a: { kind: 'kid' }, w: { kind: 'cup', at: [1, 1] } }, script: [{ a: 'drink' }] })),
+      /cannot drink from "o"/.test(err({ cast: { a: { kind: 'dog' }, o: { kind: 'ball', at: [1, 1] } }, script: [{ a: ['drink', 'o'] }] })),
+      /"zz" is not in the cast/.test(err({ cast: { a: { kind: 'dog' } }, script: [{ a: ['drink', 'zz'] }] })),
+      /put it down/.test(err({ cast: { a: { kind: 'dog' }, o: { kind: 'ball', at: [0.5, 0.5] }, w: { kind: 'bowl', at: [1, 1] } }, script: [{ a: ['pick', 'o'] }, { a: 'drink' }] })),
+    ];
+    return out;
+  });
+  await p.close();
+  check('içmek: her tür derlenir; hayvan kaba yürür ve yalar, iki ayaklı bardağı boşaltır ama elinde tutar', r.bad, []);
+  check('içmek: içerken ağız suyun üstündedir (çizgi ve gerçekçi)', r.far, []);
+  check('içmek: en yakın kap seçilir, yanındaki kaba yürünmez', r.nearest, ['near', 0, true]);
+  check('içmek: insan bardaktan yudumlar, sıcak bardak bilinir; eat kapla eskisi gibi çalışır', [r.person, r.eatStill], [[true, true, true], ['w', true, true]]);
+  check('içmek: kap yoksa, bardak elde değilse, yanlış eşyada ve ağzı doluyken ne yapılacağını söyler', r.errs, [true, true, true, true, true]);
+});
+
 block('kameraya yakın kol ve başlık bandı', 6, async () => {
   const p = await browser.newPage(); await p.goto(`http://127.0.0.1:${port}/render.html`);
   const r = await p.evaluate(async () => {

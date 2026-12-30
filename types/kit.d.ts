@@ -848,7 +848,7 @@ export function autoScore(band: Band, options: { style?: MusicStyle; bpm?: numbe
 export type ActionName =
   | 'say' | 'walk' | 'run' | 'look' | 'mood' | 'jump' | 'hop' | 'wave' | 'nod' | 'shake' | 'bow' | 'spin' | 'cheer' | 'surprise'
   | 'sad' | 'dance' | 'emote' | 'show' | 'hide' | 'hold' | 'carry' | 'give' | 'take' | 'pick' | 'put' | 'drop' | 'throw' | 'sit' | 'stand' | 'point' | 'hug' | 'sleep'
-  | 'pause' | 'clap' | 'laugh' | 'think' | 'shrug' | 'fall' | 'shiver' | 'facepalm' | 'eat' | 'whisper' | 'yawn' | 'stretch' | 'sound' | 'door' | 'open' | 'close' | CryName;
+  | 'pause' | 'clap' | 'laugh' | 'think' | 'shrug' | 'fall' | 'shiver' | 'facepalm' | 'eat' | 'whisper' | 'yawn' | 'stretch' | 'drink' | 'sound' | 'door' | 'open' | 'close' | 'follow' | 'pat' | CryName;
 
 /** What `door` does. `enter` and `exit` leave the door as they found it. */
 export type DoorVerb = 'open' | 'close' | 'enter' | 'exit';
@@ -857,7 +857,7 @@ export type DoorVerb = 'open' | 'close' | 'enter' | 'exit';
 export type GaitName = 'bouncy' | 'skip' | 'shuffle' | 'tired' | 'sneak' | 'march' | 'stomp';
 
 /** Actions that can be written as a bare name: `pip: 'wave'`. */
-export type SimpleAction = Exclude<ActionName, 'say' | 'whisper' | 'walk' | 'run' | 'mood' | 'emote' | 'hold' | 'carry' | 'give' | 'take' | 'pick' | 'put' | 'drop' | 'throw' | 'hug' | 'door' | 'open' | 'close'>;
+export type SimpleAction = Exclude<ActionName, 'say' | 'whisper' | 'walk' | 'run' | 'mood' | 'emote' | 'hold' | 'carry' | 'give' | 'take' | 'pick' | 'put' | 'drop' | 'throw' | 'hug' | 'door' | 'open' | 'close' | 'follow' | 'pat'>;
 
 /** What `look`, `point` and `then` can aim at: a cast member or prop, the camera, a point on the ground, or an angle in radians. */
 export type LookTarget<C extends string = string> = C | 'camera' | GroundPoint | number;
@@ -910,6 +910,10 @@ export type OneAction<C extends string = string> =
   | readonly ['sit', SeatName | C | { on: SeatName | C }]
   /** Both actors turn and hug. */
   | readonly ['hug', C]
+  /** From this step on the actor walks along whenever the leader walks, beside or behind them, until it gets an action of its own (a line, a mood, a look or a sound keeps it). */
+  | readonly ['follow', C | { who: C; side?: 'left' | 'right' | 'behind'; gap?: number }]
+  /** A person or a two-legged character steps within reach and strokes the head of an animal or a child (the shoulder of somebody their own height). `for`: seconds of stroking. */
+  | readonly ['pat', C | { who: C; for?: number }]
   /** `hold`: the prop glides into the actor's hands. `drop`: it is put on the ground beside them. */
   | readonly ['hold' | 'carry' | 'drop' | 'take' | 'pick' | 'put', C]
   | readonly ['pick', { prop: C }]
@@ -923,6 +927,8 @@ export type OneAction<C extends string = string> =
   | readonly ['open' | 'close', 'fridge']
   /** Chews what they hold (or grazes). `finish: true` makes the held prop disappear at the end. */
   | readonly ['eat', { for?: number; finish?: boolean }?]
+  /** Drinks. An animal walks to the named bowl (or the nearest one), laps and licks its lips. A two-legged character sips from the cup it holds; `finish: true` empties it. */
+  | readonly ['drink', (string | { prop?: string; for?: number; finish?: boolean })?]
   /** The animal's own sound (a dog barks, a cow moos), or a named one. A number is how many times (1…12). */
   | readonly ['sound', (CryName | number | { name?: CryName; times?: number; pitch?: number; for?: number })?]
   /** A sound by name: `'bark'`, `['meow', 2]`, `['purr', { for: 3 }]`. */

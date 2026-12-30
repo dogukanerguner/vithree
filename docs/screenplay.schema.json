@@ -870,6 +870,7 @@
             "eat",
             "yawn",
             "stretch",
+            "drink",
             "sound",
             "bark",
             "meow",
@@ -934,6 +935,7 @@
                 "whisper",
                 "yawn",
                 "stretch",
+                "drink",
                 "sound",
                 "bark",
                 "meow",
@@ -946,7 +948,9 @@
                 "chirp",
                 "door",
                 "open",
-                "close"
+                "close",
+                "follow",
+                "pat"
               ]
             },
             {
@@ -975,7 +979,9 @@
                       "hug",
                       "door",
                       "open",
-                      "close"
+                      "close",
+                      "follow",
+                      "pat"
                     ]
                   }
                 ]
@@ -1276,6 +1282,94 @@
                   {
                     "type": "string",
                     "description": "The cast member to hug."
+                  }
+                ]
+              }
+            },
+            {
+              "if": {
+                "prefixItems": [
+                  {
+                    "const": "follow"
+                  }
+                ]
+              },
+              "then": {
+                "prefixItems": [
+                  true,
+                  {
+                    "description": "Who to walk with: a cast member, or { \"who\": …, \"side\": \"left\" | \"right\" | \"behind\", \"gap\": units }. From this step on, whenever the leader walks, the follower goes along at the leader's speed with its own gait (a dog trots, a child half-runs), beside or behind the leader, around obstacles, glancing at the leader, and stops where the leader stops. It lasts until the follower gets an action of its own other than a line, a mood, a look or a sound. Without \"side\": the side the follower is on. May stand next to a timed action.",
+                    "oneOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "who"
+                        ],
+                        "properties": {
+                          "who": {
+                            "type": "string",
+                            "description": "The cast member to follow."
+                          },
+                          "side": {
+                            "enum": [
+                              "left",
+                              "right",
+                              "behind"
+                            ],
+                            "description": "The leader's own left or right, or behind."
+                          },
+                          "gap": {
+                            "type": "number",
+                            "minimum": 0.2,
+                            "maximum": 4,
+                            "description": "Distance between the two in scene units (never closer than their bodies allow)."
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "if": {
+                "prefixItems": [
+                  {
+                    "const": "pat"
+                  }
+                ]
+              },
+              "then": {
+                "prefixItems": [
+                  true,
+                  {
+                    "description": "Who to pat: a cast member, or { \"who\": …, \"for\": seconds of stroking (default 1.3) }. A person or a two-legged character walks within reach, bends or crouches as the height asks, and the hand comes down on the head of an animal, a child or a cartoon character (the shoulder of somebody their own height) and strokes two or three times. Empty hands; an animal cannot pat.",
+                    "oneOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "who"
+                        ],
+                        "properties": {
+                          "who": {
+                            "type": "string",
+                            "description": "The cast member to pat."
+                          },
+                          "for": {
+                            "type": "number",
+                            "description": "Seconds of stroking (default 1.3)."
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    ]
                   }
                 ]
               }
@@ -1636,6 +1730,46 @@
               "if": {
                 "prefixItems": [
                   {
+                    "const": "drink"
+                  }
+                ]
+              },
+              "then": {
+                "prefixItems": [
+                  true,
+                  {
+                    "description": "What to drink from: the name of a bowl (an animal) or of the cup in the hand (a two-legged character), or { \"prop\": …, \"for\": seconds, \"finish\": true }. An animal walks to the bowl (the nearest one when none is named), lowers the head, laps and licks its lips. A two-legged character must already hold the cup: raises it, tilts it and swallows; a cup with \"hot\": true gets a careful sip. \"finish\": true empties the cup (it stays in the hand).",
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "prop": {
+                            "type": "string",
+                            "description": "The bowl or the held cup, by name."
+                          },
+                          "for": {
+                            "type": "number",
+                            "description": "Length in seconds (default 3), not counting the walk to the bowl."
+                          },
+                          "finish": {
+                            "type": "boolean",
+                            "description": "Empties the cup; it stays in the hand."
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "if": {
+                "prefixItems": [
+                  {
                     "const": "eat"
                   }
                 ]
@@ -1832,6 +1966,7 @@
                   "eat",
                   "yawn",
                   "stretch",
+                  "drink",
                   "sound",
                   "bark",
                   "meow",

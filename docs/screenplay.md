@@ -310,8 +310,11 @@ Any other key in a step is the name of a cast member. A name that is not in the 
 | `sit`, `stand` | — ; a person also takes a seat: `'stool'`, `'chair'`, `'log'`, `'rock'`, `'ground'` or the name of a `gift` | sitting lasts until `stand`. A person gets a real seat, see [People](#people) |
 | `point` | target (optional) | turns toward it and points |
 | `hug` | actor name | both turn, step in until they touch, hold for the whole step and step back; `close` and `medium` frame the two together |
+| `follow` | actor name, or `{ who, side, gap }` | from this step on, whenever the leader walks the follower walks along: beside the leader (`side`: the leader's own `left` or `right`; without it the side the follower is on) or `behind`, `gap` units away, at the leader's speed with its own gait, around obstacles, glancing at the leader, and it stops where the leader stops. Lasts until the follower gets an action of its own; `say`, `whisper`, `mood`, `look`, `emote` and sounds keep it. May stand next to a timed action |
+| `pat` | actor name, or `{ who, for }` | a person or a two-legged character walks within reach, bends or crouches as the height asks, and strokes the head of an animal, a child or a cartoon character two or three times (somebody their own height gets a pat on the shoulder). `for`: seconds of stroking (default 1.3). Needs empty hands; an animal cannot pat |
 | `sleep` | `{ for: seconds }` | eyes closed, a "z" bubble (not over a `person`). A `person` sleeps on until their next own action |
 | `eat` | `{ for?, finish? }` (optional) | chews with a munch on every bite. A held prop goes to the mouth, and `finish: true` makes it disappear at the end; empty-handed, two-legged characters nibble from their hands, and animals eat the nearest food on the ground, or drink from a `bowl`, in front of them. Food props lose a piece with every bite (see [Props](#props)) |
+| `drink` | a bowl or the held cup by name, or `{ prop?, for?, finish? }` (optional) | an animal walks to the named `bowl` (the nearest one when none is named), lowers its head, laps and then licks its lips. A two-legged character sips from the `cup` it already holds (`pick` or `hold` it first): the cup goes up and tilts with the head; a cup with `"hot": true` gets a careful sip, and `finish: true` empties it (it stays in the hand). `eat` still works with a bowl or a cup, but `drink` is the word to use: it brings the animal to the bowl and never makes the cup disappear. Example: `{ "shot": "full:rex", "rex": ["drink", "water"] }` with `"water": { "kind": "bowl", "fill": "water", "at": [1.6, 1] }` in the cast (`films/thirsty.json`) |
 | `sound` | a sound name, or nothing | an animal makes its own sound (see [Animal sounds](#animal-sounds)) |
 | `bark`, `meow`, `purr`, `growl`, `moo`, `oink`, `squeak`, `baa`, `chirp` | times, or `{ for }` | the sound by name, for any character |
 | `emote` | `'!'`, `'?'`, `'♥'`, `'♪'` … | a bubble above the head (`'!'` without an argument) |
@@ -345,6 +348,33 @@ long detour the actor hurries.
   `Screenplay, step 3: bo cannot stand at [0, 0]: the rock is there. Moved to [-0.6, 0.1]`.
 - A prop that the actor picks up right after the walk is not an obstacle.
 - When there is no way through, the actor walks straight and the log says so.
+
+### Walking together, and a pat
+
+`follow` makes one character go wherever another goes; you write only the leader's walks. `pat` is the hand on the head at the end of it.
+
+```json
+{ "rex": [["follow", "mia"], ["bark"]], "mia": ["say", "Ready, Rex?"] },
+{ "shot": "track:mia", "mia": ["walk", { "to": [0.6, 0.4] }] },
+{ "mia": ["walk", { "to": [2.6, 0.9] }] },
+{ "shot": "two", "mia": ["pat", { "who": "rex", "for": 2 }] }
+```
+
+- The follow starts in the step it is written in and stays on: in every later step where the leader walks, the follower walks too. It ends
+  when the follower gets an action of its own (`sit`, `walk`, `eat` …). A line, a `mood`, a `look`, an `emote` or a sound does not end it.
+- The follower takes the same time as the leader and picks its gait from that speed: a dog trots beside a walking person, a small
+  child half-runs. It leaves a moment after the leader and stops beside them a moment later.
+- `side` is the leader's own `left` or `right`, or `behind`. Without it the follower stays on the side it is on (the camera side when it
+  stands right behind or in front). `gap` is the distance between the two in units; it is never less than their bodies need.
+- The place beside the leader is found after the leader's real path is known, so the follower goes around the same table. It does not go
+  through a door (`door` moves are not followed), and following yourself, a prop, or each other is an error. A leader who never walks
+  in the scene is a warning.
+- `pat`: the one who pats walks up when further than a step away, then the hand comes down from above, strokes (an animal: from the head
+  towards the neck; a child or a cartoon character: across the hair; somebody their own height: two taps on the near shoulder) and lifts.
+  A low head makes a person bend, a very low one (a cat) crouch. Shoot it in `two`. The one who is patted keeps its place; a realistic
+  animal leans into the hand.
+
+Example: `films/walkies.json`.
 
 ### Narration
 

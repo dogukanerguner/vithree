@@ -1,0 +1,21 @@
+{
+  "$schema": "../docs/screenplay.schema.json",
+  "set": { "preset": "street", "seed": "plum", "time": "evening" },
+  "music": "gentle",
+  "dof": true,
+  "cast": {
+    "nora": { "kind": "person", "age": "adult", "sex": "female", "at": [-1.6, 0.2], "facing": 0.6, "hair": { "style": "bob", "color": "#3a2a22" }, "top": { "style": "sweater", "color": "#a8452f" }, "bottom": { "style": "jeans" }, "voice": { "pitch": 250 } },
+    "rex": { "kind": "dog", "breed": "retriever", "at": [-4.6, 1.0], "facing": 1.57 },
+    "water": { "kind": "bowl", "fill": "water", "at": [1.6, 1.0] },
+    "tea": { "kind": "cup", "hot": true, "at": [-1.2, 0.7] }
+  },
+  "script": [
+    { "shot": "wide", "title": "THIRSTY", "sub": "a long walk, a bowl and a cup", "rex": ["walk", { "to": [-0.4, 1.0] }], "for": 3 },
+    { "shot": "two:nora,rex", "nora": ["say", "Long walk. Go on, it is yours."] },
+    { "shot": "full:rex", "rex": ["drink", { "prop": "water", "for": 4 }] },
+    { "shot": "wide", "nora": ["pick", "tea"] },
+    { "shot": "close:nora", "nora": ["drink", "tea"] },
+    { "shot": "close:rex", "rex": [["mood", "happy"], ["sound", "bark"]] },
+    { "shot": "wide", "nora": ["say", "Better. Home?"], "title": "THIRSTY", "for": 2.6 }
+  ]
+}
