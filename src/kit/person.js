@@ -142,7 +142,7 @@ export function createPerson(spec = {}, { bubble = null } = {}) {
   // Yaşlı erkek: saç çizgisi alında ve şakakta çekilir, saç seyrelir; "bald" tepede keldir, ensede ve yanlarda kısa saç kalır.
   const thin = o.age === 'elder' && o.sex === 'male' && !o.hat ? 1 : 0, bare = o.hair.style === 'bald', horseshoe = bare && thin === 1, line = thin && !bare ? HAIRLINE.map((h, i) => h + ([0.030, 0.062, 0.085, 0.025][i] ?? 0)) : ['braids', 'ponytail', 'bun', 'braid'].includes(o.hair.style) ? HAIRLINE.map((h, i) => h + (o.hair.style === 'braids' ? [0, 0, 0, 0, 0, 0.01, 0.055, 0.085] : [0, 0, 0, 0, 0, 0.005, 0.030, 0.040])[i]) : HAIRLINE; // toplanan saçta ense açılır
   const H_ = createHead(F, { line, crown: horseshoe ? 0.15 : 9,
-    hh, neck: { a: [0, -0.30, -0.07], b: [0, hy(D.neckY) - 0.12, -0.012 * H / hh], r: F.neckR, end: hy(D.neckY) - 0.17 },
+    hh, neck: { a: [0, -0.30, -0.07], b: [0, hy(D.neckY) - 0.12 - 0.014 * H / hh, -0.012 * H / hh], r: F.neckR, end: hy(D.neckY) - 0.17 - 0.014 * H / hh }, /* boyun büstün içine %1,4 boy daha iner: iki ağın birleştiği kenar yakanın hizasına düşer (bkz. sculptBust) */
     colors: { skin: o.skin, lips: isColor(String(o.face.lips ?? '')) ? o.face.lips : null, brow, hair: o.hair.color, eyes: o.face.eyes },
     scalp: bare && !horseshoe ? 0 : o.age === 'elder' ? 0.62 : 1, lashes: o.face.lashes ?? 0.5, makeup: o.face.makeup ?? 0, freckles: o.face.freckles === true ? 0.8 : o.face.freckles || 0, stubble: typeof o.face.beard === 'string' ? beardUnder(o.face.beard) : o.face.beard === true ? 0.8 : o.face.beard || 0, wrinkles: o.face.wrinkles ?? (o.age === 'elder' ? 0.9 : 0), brow: { normal: 1, thin: 0.85, thick: 1, none: 0 }[o.face.brows ?? 'normal'],
   });

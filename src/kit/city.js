@@ -5,6 +5,7 @@
 //   const cones = createLightCones([{ position, direction, length, radius, color, intensity }]);
 // Hiçbir parça durum tutmaz: her şey verilen zamandan (ve kameranın o anki konumundan) türetilir.
 import * as THREE from 'three';
+import { outputDensity } from '../core/text.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry32 } from 'vithree';
@@ -559,17 +560,17 @@ export function createRain({ count = 16000, box = [70, 46, 70], speed = 30, wind
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
     uniforms: {
       uTime: { value: 0 }, uBox: { value: new THREE.Vector3(...box) }, uVel: { value: new THREE.Vector3(wind[0], -speed, wind[1]) }, uLen: { value: length }, uWidth: { value: width },
-      uPx: { value: height }, uOpacity: { value: opacity }, uColor: { value: new THREE.Color(color) }, uDensity: { value: density }, uFlash: { value: 0 },
+      uOutK: outputDensity, uPx: { value: height }, uOpacity: { value: opacity }, uColor: { value: new THREE.Color(color) }, uDensity: { value: density }, uFlash: { value: 0 },
       uLamp: { value: new THREE.Vector4(L.cell, L.x, L.z ?? 6, L.y ?? 7.8) }, uLampColor: { value: new THREE.Color(L.color ?? '#ffb060') },
     },
     vertexShader: /* glsl */ `
-      uniform float uTime, uLen, uWidth, uPx, uDensity; uniform vec3 uBox, uVel; uniform vec4 uLamp;
+      uniform float uTime, uLen, uWidth, uPx, uDensity, uOutK; uniform vec3 uBox, uVel; uniform vec4 uLamp;
       attribute vec4 aSeed; varying vec2 vQ; varying float vA; varying float vLamp;
       void main() {
         vec3 base = aSeed.xyz * uBox + uVel * uTime * (0.8 + 0.4 * aSeed.w);
         vec3 p = mod(base - cameraPosition, uBox) - 0.5 * uBox + cameraPosition;              // kameranın çevresinde sarılır, dünyaya bağlı kalır
         vec3 dir = normalize(uVel), toCam = cameraPosition - p; float d = length(toCam);
-        float px = uWidth * projectionMatrix[1][1] * uPx * 0.5 / max(d, 0.01), wpx = max(px, 1.15);
+        float px = uWidth * projectionMatrix[1][1] * uPx * 0.5 / max(d, 0.01), wpx = max(px, 1.15 * uOutK);
         vec3 sideV = normalize(cross(dir, toCam)) * (uWidth * wpx / px) * 0.5;
         vec3 w = p - dir * uLen * (0.6 + 0.8 * aSeed.w) * position.y + sideV * position.x;
         vec3 e = abs(p - cameraPosition) / (0.5 * uBox);

@@ -2,6 +2,8 @@
 // repodaki filmlerin render'ları sahnenin içinde ekranlarda oynar (loadClip), yazılar bir 2B tuvalde çizilir.
 // Kurgu, anlatım kaydındaki söz parçalarının zamanlarına göre kesilir (films/voices/promo/timing.json).
 // Hazırlık: filmleri render edin, sonra `sh scripts/promo-clips.sh` ve `node scripts/promo-voice.mjs films/voices/promo`.
+// 4K: `sh scripts/promo-clips.sh 4k`, sonra `render promo --scale 2`. Kadrajı dolduran çekimler o zaman 4K çizilmiş parçalardan gelir
+// (public/promo/4k/, yalnızca kullanılan kare aralıkları); küçük görünenler (duvar, pencereler) 1080p klipte kalır.
 // Anlatım ElevenLabs, müzik Suno ile üretildi; görüntünün her karesi bu dosyadan çıkar.
 import * as THREE from 'three';
 import interBlack from '@fontsource/inter/files/inter-latin-900-normal.woff?url';
@@ -15,7 +17,7 @@ import musicUrl from '../../films/music/frame-zero.mp3?url';
 
 const FPS = 30, SECONDS = timing.duration + 3.4, FRAMES = Math.round(FPS * SECONDS);
 // Müzik: 167.75 BPM, ilk vuruş dosyada 0.345 sn'de. Parça 28 sn olduğu için ölçü sınırlarından parçalar hâlinde çalınır.
-const BAR = 240 / 167.75, M_SKIP = 0.2, BEAT0 = 0.345 - M_SKIP, BEAT2 = BAR / 2;
+const BAR = 240 / 167.75, M_SKIP = 0.2, BEAT0 = 0.345 - M_SKIP, BEAT2 = BAR / 2, BEAT = BAR / 4;
 const SEG = timing.segments, S = (i) => SEG[i].t0, E = (i) => SEG[i].t1;
 
 const INK = '#f4f2ee', HOT = '#ff5d3b', SUN = '#ffc247', MINT = '#5ee6c4', PANEL = 'rgba(13,13,20,0.93)';
@@ -199,6 +201,19 @@ export default defineComposition({
     };
     const pool = Array.from({ length: 18 }, makeScreen);
 
+    // Büyük klipler: 1080p'den büyük çizerken, public/promo/4k/clips.json içinde adı geçen kliplerin 4K parçaları da yüklenir.
+    // Dosya yoksa (ya da 1080p çiziliyorsa) hiçbir şey değişmez: her çekim 1080p klipten gelir.
+    const hi = {};
+    let parted = false;
+    if (height > 1080) {
+      const list = await fetch('/promo/4k/clips.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      if (!list?.clips) console.warn(`promo: drawing at ${width}×${height} from 1080p clips, so full-frame shots are enlarged; run "sh scripts/promo-clips.sh 4k" first`);
+      else parted = true;
+      if (parted) await Promise.all(Object.entries(list.clips).filter(([n]) => clips[n]).map(async ([n, c]) => { hi[n] = await loadClip(`/promo/4k/${c.file}`, { fps: FPS, parts: c.parts }); }));
+    }
+    /** Bu çekim klibi kendi boyundan büyük mü gösteriyor? (ekrandaki yükseklik, piksel) */
+    const enlarged = (u) => ((u.h * u.s) / VH) * (10 / (10 - u.z)) * height > clips[u.name].height * 1.1;
+
     // Son geçiş: sahne (doğrusal) sRGB'ye çevrilir, üstüne 2B tuval bindirilir.
     const rt = new THREE.WebGLRenderTarget(width, height, { samples: 4, type: THREE.HalfFloatType });
     const canvas = document.createElement('canvas');
@@ -350,11 +365,15 @@ export default defineComposition({
 
     const cutTo = (n, off, c, t) => { full(n, off + (t - c), t - c); const e = Math.exp(-(t - c) * 11); fx.flash = Math.max(fx.flash, 0.3 * Math.exp(-(t - c) * 16)); if (e > fx.cut) { fx.cut = e; fx.kind = Math.round(c * 7) % 3; } fx.src = n; };
     const tag = (s, u, y = 150) => { g.font = `700 50px ${MONO}`; const w = g.measureText(s).width + 84; scaled(960, y, pop(u), () => { rr(960 - w / 2, y - 50, w, 100, 26); g.fillStyle = PANEL; g.fill(); g.lineWidth = 3; g.strokeStyle = SUN; g.stroke(); code([s], 999, 960 - w / 2 + 42, y + 2, 50, 0, false); }, clamp(u * 3)); };
-    const HOOK = [['after-dark', 6.2], ['snowflake', 9.2], ['asli', 2.6], ['orbital-dawn', 4], ['apple-thief', 7.3], ['open-water', 5], ['the-guest', 4.2], ['first-light', 5]];
+    // Kanca çekimleri: [klip, klipteki yer (sn), başladığı vuruş]. İlk dördü ikişer vuruş, son dördü birer vuruş sürer: kurgu logoya doğru hızlanır
+    // ve sekiz çekimin hepsi ad sahnesinden (S(1) - 0.2) önce kendi vuruşunu alır.
+    const HOOK = [['after-dark', 6.2, 0], ['snowflake', 9.2, 2], ['asli', 2.6, 4], ['orbital-dawn', 4, 6], ['apple-thief', 7.3, 8], ['open-water', 5, 9], ['the-guest', 4.2, 10], ['first-light', 5, 11]];
+    if (BEAT0 + HOOK[HOOK.length - 1][2] * BEAT + BEAT * 0.9 > S(1) - 0.2) throw new Error('promo: kancanın son çekimine vuruş kalmıyor: anlatım kısaldıysa HOOK vuruşlarını yeniden dizin');
     const scenes = [
       // 0 — Kanca: vuruşla kesilen tam ekran görüntüler.
       [0, (tl, t) => {
-        const k = clamp(Math.floor((t - BEAT0) / BEAT2), 0, HOOK.length - 1), cut = k ? BEAT0 + k * BEAT2 : 0, [n, off] = HOOK[k];
+        let k = 0; while (k + 1 < HOOK.length && t >= BEAT0 + HOOK[k + 1][2] * BEAT) k++;
+        const cut = k ? BEAT0 + HOOK[k][2] * BEAT : 0, [n, off] = HOOK[k];
         full(n, off + (t - cut), t - cut, { rz: (k % 2 ? 1 : -1) * 0.008 });
         if (k) { fx.flash = Math.max(fx.flash, 0.3 * Math.exp(-(t - cut) * 16)); fx.cut = Math.exp(-(t - cut) * 11); fx.kind = k % 3; }
         fx.src = n;
@@ -599,13 +618,30 @@ export default defineComposition({
       // Sahne kesimi: giden görüntü kesimden hemen önce bulanmaya başlar, gelen bulanık girip durulur.
       const before = k + 1 < scenes.length ? Math.exp(-(scenes[k + 1][0] - t) * 22) : 0, after = k ? Math.exp(-tl * 11) : 0;
       if (before > fx.cut || after > fx.cut) { fx.kind = (before > after ? k + 1 : k) % 3; fx.cut = Math.max(before, after); }
+      // Her çekimin klibi: büyütülen çekim, karesi 4K parçada varsa oradan gelir; yoksa 1080p klipten (kurgu değişse de görüntü doğru kalır).
+      for (const u of used) {
+        const c = clips[u.name], n = c.frameAt(u.time), big = hi[u.name];
+        u.frame = n; u.enlarged = enlarged(u); u.clip = big && u.enlarged && big.has(n) ? big : c;
+        if (u.clip === big) u.time = (n + 0.5) / FPS;
+      }
       return t;
     };
+    // Büyütüldüğü hâlde 4K parçası olmayan kareler: hangi aralıkların eklenmesi gerektiği bir kez söylenir (scripts/promo-clips.sh içindeki `big` satırları).
+    if (parted) {
+      const miss = {};
+      for (let f = 0; f < FRAMES; f++) { layout(f); for (const u of used) if (u.enlarged && u.clip === clips[u.name]) (miss[u.name] ??= new Set()).add(u.frame); }
+      const lines = Object.entries(miss).map(([n, set]) => {
+        const fr = [...set].sort((a, b) => a - b), runs = [];
+        for (const x of fr) { const r = runs[runs.length - 1]; if (r && x <= r[1] + 1) r[1] = x; else runs.push([x, x]); }
+        return `big ${n} ${runs.map(([a, b]) => `${a}-${b}`).join(' ')}`;
+      });
+      if (lines.length) console.warn(`promo: these shots fill the frame but have no 4K part, so they come from the 1080p clip. Lines for scripts/promo-clips.sh (frames of the clip):\n${lines.join('\n')}`);
+    }
 
     return {
       async prepare(ctx) {
         layout(ctx.frame);
-        await Promise.all(used.map((u) => clips[u.name].seek(u.time)));
+        await Promise.all(used.map((u) => u.clip.seek(u.time)));
       },
       render(ctx) {
         const f = ctx.frame, t = layout(f);
@@ -615,7 +651,7 @@ export default defineComposition({
           const u = used[i];
           m.visible = !!u;
           if (!u) return;
-          const c = clips[u.name], un = m.material.uniforms, s = u.s * (1 + 0.006 * beat);
+          const c = u.clip, un = m.material.uniforms, s = u.s * (1 + 0.006 * beat);
           m.position.set(u.x, u.y, u.z); m.rotation.set(u.rx, u.ry, u.rz); m.scale.set(u.h * c.aspect * s, u.h * s, 1);
           m.renderOrder = i;
           un.map.value = c.texture; un.uAspect.value = c.aspect; un.uOpacity.value = u.opacity; un.uWipe.value = u.wipe; un.uBright.value = u.bright; un.uRadius.value = u.radius;

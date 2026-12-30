@@ -1,6 +1,7 @@
 // Gerçekçi manzara: yordamsal dağlar ve göl, fiziksel gökyüzü, gökyüzünden ortam ışığı, yansıyan su, orman, bulutlar.
 // createLandscape({ renderer }) → { scene, sunDir, update(time, dayProgress, focus) }. Her şey verilen zamandan türetilir.
 import * as THREE from 'three';
+import { pixelScale } from '../core/text.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { Water } from 'three/addons/objects/Water.js';
 import { mulberry32 } from 'vithree';
@@ -62,7 +63,8 @@ function rockVolume(n, seed) {
 
 /** Uzaktan görülen ladin: kesişen üç dik kart, üstlerinde tuvale çizilmiş yan görünüş. Kart ağaç biçiminde kesilidir, doku eridiğinde bile siluet bozulmaz. */
 function coniferCards(seed) {
-  const R = mulberry32(seed), W = 256, H = 512, mk = (bg) => { const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d', { willReadFrequently: true }); x.fillStyle = bg; x.fillRect(0, 0, W, H); x.lineCap = 'round'; return x; }, col = mk('#5a5a5a'), msk = mk('#000');
+  /* Kartın dokusu çizilen boyla büyür (--scale 2 → 512×1024): 4K'da büyütülen 256 piksellik örtü ladinlerin kenarını basamak basamak kesiyordu. Çizim birimleri aynı kalır. */
+  const R = mulberry32(seed), K = Math.min(4, Math.max(1, Math.round(pixelScale))), W = 256 * K, H = 512 * K, mk = (bg) => { const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d', { willReadFrequently: true }); x.fillStyle = bg; x.fillRect(0, 0, W, H); x.scale(K, K); x.lineCap = 'round'; return x; }, col = mk('#5a5a5a'), msk = mk('#000');
   const line = (x0, y0, x1, y1, w, v) => { for (const [c, s] of [[col, `rgb(${v},${v},${v})`], [msk, '#fff']]) { c.strokeStyle = s; c.lineWidth = w; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke(); } };
   line(128, 510, 128, 14, 5, 60);
   for (let i = 0; i < 170; i++) { // aşağıdan yukarıya sarkan dallar; dibi koyu, ucu açık

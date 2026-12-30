@@ -8,6 +8,7 @@
 // küp haritasının bittiği yerde ayrıntı oktavları piksel ayak izine göre devreye girer (tam küreden alçak yörüngeye kadar).
 // Gürültü küre üzerinde 3B konumdan hesaplanır: dikiş yok, kutup büzülmesi yok. Durum tutulmaz: her şey verilen zamandan ve kameradan türer.
 import * as THREE from 'three';
+import { outputDensity } from '../core/text.js';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { mulberry32 } from 'vithree';
 
@@ -515,7 +516,7 @@ uniform vec4 uClim;                 // kar çizgisi, irtifa soğuması, raf deri
 uniform vec3 uOff;
 uniform vec4 uCloud;                // alt yarıçap, üst yarıçap, yoğunluk, aşındırma
 uniform vec4 uCloudB;               // açı, kayma, sirüs yarıçapı, sirüs
-uniform vec4 uCity;                 // güç, frekans, -, -
+uniform vec4 uCity; uniform float uOutK;                 // güç, frekans, -, -
 uniform vec4 uAur, uAurB;           // alt, üst, oval kosinüsü, genişlik · güç, zaman, -, -
 uniform vec4 uMoon[2]; uniform mat3 uMoonRot[2]; uniform vec4 uMoonCol[2];
 uniform vec4 uRing;                 // iç, dış, optik derinlik, parlaklık
@@ -1052,7 +1053,7 @@ void main() {
       // Gece: şehir ışıkları. Gün ışığında sönerler; ince bulutun altından dağılarak görünürler.
       if (muS < 0.12 && s1.r > 0.004 && uCity.x > 0.0) {
         float dens = s1.r * (0.7 + 1.3 * nz.a) * land;
-        float lights = cityLights(nl, clamp(dens, 0.0, 1.0), fp);
+        float lights = cityLights(nl, clamp(dens, 0.0, 1.0), fp * uOutK);   // ayak izi kompozisyonun kendi pikselidir: 4K'da ince ölçekler tek tek ışığa açılıp şehirleri çoğaltmaz, aynı ışıklar daha düzgün çizilir
         Lg += uCityCol * mix(vec3(1.0), vec3(1.1, 1.0, 0.86), nz2.r) * lights * uCity.x * rstep(-0.1, 0.12, muS) * (1.0 - 0.75 * cl.a);
       }
 #endif
@@ -1186,6 +1187,7 @@ export function createPlanet({
     uCloud: { value: new THREE.Vector4(1 + 0.0004 * CH, 1 + 0.0026 * CH, 24 * R.clouds.density, 0.7) },
     uCloudB: { value: new THREE.Vector4(0, R.clouds.shear, 1 + 0.0032 * CH, R.clouds.cirrus) },
     uCity: { value: new THREE.Vector4(1.6 * R.cities, 85, 0, 0) },
+    uOutK: outputDensity,
     uAur: { value: new THREE.Vector4(1 + AUR0, 1 + AUR1, Math.cos(21 * RAD), 0.03) }, uAurB: { value: new THREE.Vector4(R.aurora * 0.06, 0, 0, 0) },
     uMoon: { value: [new THREE.Vector4(0, 0, 1e6, 0.1), new THREE.Vector4(0, 0, 1e6, 0.1)] }, uMoonRot: { value: [new THREE.Matrix3(), new THREE.Matrix3()] },
     uMoonCol: { value: [0, 1].map((i) => { const m = R.moons[i], c = m ? lin(m.color) : [0, 0, 0]; return new THREE.Vector4(c[0] * 0.42, c[1] * 0.42, c[2] * 0.42, 1.1 * (m?.relief ?? 1)); }) },

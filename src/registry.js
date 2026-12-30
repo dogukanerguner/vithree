@@ -60,6 +60,9 @@ async function checkBrand(spec) {
 let GIVEN = null;
 /** Filmlerdeki {{ad}} yerlerine dışarıdan verilen değerler (render --set, --vars, --data): { values, strict } ya da null. Yüklemeden önce çağrılır. */
 export function setVars(given) { GIVEN = given ?? null; loaded.clear(); }
+let SUBTITLES = true;
+/** render --subtitles off: çizgi filmler altyazısız derlenir (filmde "subtitles": false yazılmış gibi). Yüklemeden önce çağrılır. */
+export function setSubtitles(on) { SUBTITLES = on !== false; loaded.clear(); }
 
 /** Bir film dosyasını derler. only: yalnız bu kimlik (öteki formatlar atlanır). Döner: [[kimlik, kompozisyon]]. Hatada fırlatır. */
 async function compileText(path, text, only = null) {
@@ -71,7 +74,7 @@ async function compileText(path, text, only = null) {
 async function compileSpec(path, spec, only) {
   const ids = idsOf(spec, path);
   if (!isPromo(spec)) return compileChecked(spec, SCREENPLAY, 'screenplay', () => { // çizgi filmde de: her format kendi kadrajını yeniden kurar, kayıtlar ortaktır
-    const { formats, ...rest } = spec;
+    const { formats, ...rest } = SUBTITLES ? spec : { ...spec, subtitles: false };
     if (formats && spec.size) throw new Error('Screenplay: use either "size" or "formats", not both');
     return ids.flatMap((id, i) => (only && id !== only ? [] : [[id, film({ ...rest, id, ...(formats?.length && { size: FORMATS[formats[i]] }), ...(i && { voices: spec.voices ?? ids[0] }) })]]));
   });

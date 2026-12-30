@@ -2,6 +2,7 @@
 // (interior-kit.js → MAT). Tek program: bir oda birkaç çizim çağrısıdır ve yazılımsal GL'de bir kez derlenir.
 // Işık: köşeye pişmiş dolaylı ışık (aIrr) + canlı güneş (gölgeli) + oyuncuların pencere ışığını kesmesi (ana ışığın gölgesi) + odanın yansıma küpü.
 import * as THREE from 'three';
+import { outputDensity, targetDensity } from '../core/text.js';
 import { paintView } from './interior-view.js';
 
 const NOISE = /* glsl */ `
@@ -195,10 +196,15 @@ export function beamMaterial({ color = '#ffdca8', gain = 0.05 }) {
 export function beamDust({ at, n = 90, seed = 3, color = '#ffe6bf', R }) {
   const g = new THREE.BufferGeometry(), P = [], S = []; for (let i = 0; i < n; i++) { P.push(...at(0.08 + 0.84 * R(), 0.08 + 0.84 * R(), 0.04 + 0.9 * R())); S.push(R() * 6.28, 0.3 + R(), 0.4 + 0.8 * R()); }
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aS', new THREE.Float32BufferAttribute(S, 3));
-  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uTime: { value: 0 }, uC: { value: new THREE.Color(color) }, uH: { value: 1080 } },
-    vertexShader: 'attribute vec3 aS; uniform float uTime, uH; varying float vA; void main() { vec3 p = position + 0.10 * vec3(sin(uTime * 0.31 * aS.y + aS.x), 0.8 * sin(uTime * 0.23 * aS.y + aS.x * 2.0), cos(uTime * 0.27 * aS.y + aS.x * 1.3)); vec4 v = viewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * v; float s = 0.007 * aS.z * uH * projectionMatrix[1][1] * 0.5 / max(0.2, -v.z); vA = (0.35 + 0.65 * abs(sin(uTime * 0.9 * aS.y + aS.x * 3.0))) * min(1.0, s / 1.6) * smoothstep(0.6, 1.6, -v.z); gl_PointSize = clamp(s, 1.6, 9.0); }',
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uTime: { value: 0 }, uC: { value: new THREE.Color(color) }, uH: { value: 1080 }, uOutK: { value: 1 }, uHK: { value: 1 } },
+    vertexShader: 'attribute vec3 aS; uniform float uTime, uH, uOutK, uHK; varying float vA; void main() { vec3 p = position + 0.10 * vec3(sin(uTime * 0.31 * aS.y + aS.x), 0.8 * sin(uTime * 0.23 * aS.y + aS.x * 2.0), cos(uTime * 0.27 * aS.y + aS.x * 1.3)); vec4 v = viewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * v; float s = 0.007 * aS.z * uH * uHK * projectionMatrix[1][1] * 0.5 / max(0.2, -v.z); vA = (0.35 + 0.65 * abs(sin(uTime * 0.9 * aS.y + aS.x * 3.0))) * min(1.0, s / (1.6 * uOutK)) * smoothstep(0.6, 1.6, -v.z); gl_PointSize = clamp(s, 1.6 * uOutK, 9.0 * uOutK); }',
     fragmentShader: 'uniform vec3 uC; varying float vA; void main() { float d = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(uC * vA * 0.55 * (1.0 - smoothstep(0.2, 1.0, d)), 1.0); }' });
-  const p = new THREE.Points(g, m); p.frustumCulled = false; return p;
+  const p = new THREE.Points(g, m); p.frustumCulled = false;
+  /* Nokta boyu pikseldir; uH karenin yüksekliğidir (oda kurar). Büyütülmüş karede (--scale 2) alt ve üst sınır da aynı oranda büyür ki toz kareye göre aynı boyda kalsın
+     (üst sınır 9 pikselde kalınca 4K'da yakın tozlar yarıya iniyordu). Küçük sabit hedefte (pozlama ölçümü) toz 1080 karedeki boyuyla çizilir: ölçüm ölçekle değişmez
+     (değişiyordu: 4K'da iki kat iri toz ölçümü %4 koyulaştırıyordu). */
+  p.onBeforeRender = (renderer) => { const k = targetDensity(renderer); m.uniforms.uOutK.value = k; m.uniforms.uHK.value = k / outputDensity.value; };
+  return p;
 }
 
 /**

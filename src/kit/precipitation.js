@@ -4,6 +4,7 @@
 //   forest.update(t, camera, …); snow.update(t, camera, { amount: 0.6 });
 // Her tanenin yeri zamanın kapalı biçimli bir işlevidir; hiçbir şey birikmez, kareler her sırada çizilebilir.
 import * as THREE from 'three';
+import { outputDensity, targetDensity } from '../core/text.js';
 import { mulberry32 } from 'vithree';
 import { FOREST_FOG } from './forest.js';
 
@@ -48,7 +49,7 @@ export function createPrecipitation({ kind = 'snow', forest = null, seed = 1, co
   const dir = (w) => new THREE.Vector3(Math.sin((w[0] * Math.PI) / 180), w[1], Math.cos((w[0] * Math.PI) / 180));
   const uniforms = {
     ...(forest?.uniforms ?? {}),
-    uT: { value: 0 }, uWindP: { value: dir(wind ?? [70, 1]) }, uTravel: { value: new THREE.Vector2() }, uSize: { value: new THREE.Vector2(...P.size) }, uMove: { value: new THREE.Vector4(P.speed, P.drift, P.sway, P.shutter) },
+    uOutK: { value: 1 }, uT: { value: 0 }, uWindP: { value: dir(wind ?? [70, 1]) }, uTravel: { value: new THREE.Vector2() }, uSize: { value: new THREE.Vector2(...P.size) }, uMove: { value: new THREE.Vector4(P.speed, P.drift, P.sway, P.shutter) },
     uLens: { value: new THREE.Vector4(focus, P.aperture, 1000, 60) }, uAmount: { value: 1 }, uOpacity: { value: P.opacity },
     uLight: { value: new THREE.Color(light) }, uSunC: { value: new THREE.Color(0, 0, 0) }, uSunD: { value: forest?.sunDir ?? new THREE.Vector3(0, 1, 0) }, tShadowP: { value: null }, uShadowP: { value: forest?.sun.shadow.matrix ?? new THREE.Matrix4() }, uHazeP: { value: new THREE.Vector4(1, 1, 1, 0) },
     ...(roofs && { tRoofA: { value: roofs[0].texture }, uRoofA: { value: roofs[0].box }, tRoofB: { value: (roofs[1] ?? roofs[0]).texture }, uRoofB: { value: (roofs[1] ?? roofs[0]).box }, uRoofK: { value: new THREE.Vector4(...(roofs[0].decode ?? [1, 0]), ...((roofs[1] ?? roofs[0]).decode ?? [1, 0])) } }), /* decode: dokudaki değerden yüksekliğe [çarpan, taban] (derinlik olarak çizilen harita: street-life.js → crewMap) */ uNearP: { value: new THREE.Vector2(0, 1) },
@@ -59,7 +60,7 @@ export function createPrecipitation({ kind = 'snow', forest = null, seed = 1, co
     defines: { ...(roofs ? { P_ROOF: 1 } : {}), ...(forest ? { P_FOREST: 1 } : {}), ...(P.flat ? { P_FLAT: 1 } : {}), ...(kind === 'rain' ? { P_RAIN: 1 } : {}), ...(kind === 'pollen' ? { P_POLLEN: 1 } : {}), ...(kind === 'petals' ? { P_PETAL: 1 } : {}) },
     vertexShader: /* glsl */ `
       attribute vec4 aA, aB; attribute vec3 aC;
-      uniform float uT, uAmount, uOpacity; uniform vec3 uWindP, uSunD; uniform vec2 uTravel, uSize; uniform vec4 uMove, uLens;
+      uniform float uT, uAmount, uOpacity; uniform vec3 uWindP, uSunD; uniform vec2 uTravel, uSize; uniform vec4 uMove, uLens; uniform float uOutK; /* çizilen boy / kompozisyonun boyu: en küçük tane boyu ona göre (4K'da taneler incelmez) */
       uniform vec2 uNearP; varying vec2 vQ; varying float vA, vVis, vSoft; varying vec3 vC, vP, vN;
       #ifdef P_FOREST
         uniform mat4 uShadowP; uniform sampler2DShadow tShadowP;
@@ -96,14 +97,14 @@ export function createPrecipitation({ kind = 'snow', forest = null, seed = 1, co
           vec3 ax = normalize(aB.xyz - 0.5 + vec3(0.001, 0.0, 0.0)), q = vec3(position.x, 0.28 * position.y * position.y + 0.16 * position.x * position.x, position.y * 0.72) * size;
           float an = uT * (1.6 + 3.4 * aB.y) + ph; q = pRot(q, ax, an); vN = pRot(vec3(0.0, 1.0, 0.0), ax, an);
           float sway = 0.7 * sin(uT * w1 + ph); q = pRot(q, vec3(0.0, 0.0, 1.0), sway); vN = pRot(vN, vec3(0.0, 0.0, 1.0), sway);
-          float px = size * uLens.z / dist; vA = on * edge * smoothstep(0.35, 0.9, dist) * min(1.0, px * 1.1); vP = p + q * step(0.001, vA) * max(1.0, 0.8 / px);
+          float px = size * uLens.z / dist; vA = on * edge * smoothstep(0.35, 0.9, dist) * min(1.0, px * 1.1 / uOutK); vP = p + q * step(0.001, vA) * max(1.0, 0.8 * uOutK / px);
           gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
         #else
           // Mercek: tanenin pikseldeki boyu + odak dışı dairesi. Işık aynı kalır, alan büyüdükçe tane solar.
-          float px = size * uLens.z / dist, coc = min(uLens.y * uLens.z * abs(1.0 / dist - 1.0 / uLens.x), uLens.w), r = max(px, 0.75) + coc;
+          float px = size * uLens.z / dist, coc = min(uLens.y * uLens.z * abs(1.0 / dist - 1.0 / uLens.x), uLens.w), r = max(px, 0.75 * uOutK) + coc;
           vec3 vv = (viewMatrix * vec4(vel, 0.0)).xyz; vec2 sv = vv.xy - mv.xy / mv.z * vv.z; float sl = length(sv), len = 0.5 * sl * uMove.w * uLens.z / dist;
           vec2 dir = sl > 1e-4 ? sv / sl : vec2(0.0, 1.0), nor = vec2(-dir.y, dir.x);
-          float a0 = min(px / 0.75, 1.0); a0 *= sqrt(a0);
+          float a0 = min(px / (0.75 * uOutK), 1.0); a0 *= sqrt(a0);
           #ifdef P_RAIN
             a0 = min(px / 0.75, 1.0);
             vA = on * edge * uOpacity * a0 * px0(coc, r);
@@ -173,7 +174,7 @@ export function createPrecipitation({ kind = 'snow', forest = null, seed = 1, co
     lens0[0] = uniforms.uLens.value.z; lens0[1] = h;
     if (forest) { uniforms.tShadowP.value = forest.sun.shadow.map?.depthTexture ?? null; uniforms.uSunC.value.copy(forest.sun.color).multiplyScalar(forest.sun.intensity); }
   };
-  mesh.onBeforeRender = (renderer) => { if (!forest) { const h = renderer.getRenderTarget()?.height ?? renderer.getDrawingBufferSize(v2).y, l = uniforms.uLens.value; l.z = lens0[0] * (h / lens0[1]); l.w = h * 0.045; } }; // update'in değerinden hesaplanır, üstüne çarpılmaz: başka boyda bir hedefe (denetimin ölçüm geçişi) çizilip dönünce kayan nokta artığı kalıyor, aynı kare ikinci çizimde bir damla farkla çıkıyordu
+  mesh.onBeforeRender = (renderer) => { const k = targetDensity(renderer); uniforms.uOutK.value = k; if (forest) { const l = uniforms.uLens.value, q = k / outputDensity.value; l.z = lens0[0] * q; l.w = lens0[1] * 0.045 * q; } /* ormanda: küçük sabit hedefte (pozlama ölçümü) taneler her ölçekte aynı çizilir */ if (!forest) { const h = renderer.getRenderTarget()?.height ?? renderer.getDrawingBufferSize(v2).y, l = uniforms.uLens.value; l.z = lens0[0] * (h / lens0[1]); l.w = h * 0.045; } }; // update'in değerinden hesaplanır, üstüne çarpılmaz: başka boyda bir hedefe (denetimin ölçüm geçişi) çizilip dönünce kayan nokta artığı kalıyor, aynı kare ikinci çizimde bir damla farkla çıkıyordu
   mesh.dispose = () => { geo.dispose(); mat.dispose(); };
   return mesh;
 }

@@ -521,7 +521,7 @@ const near = nearest(cmd, Object.keys(HELP));
     ws.on('close', () => { if (ws.drawing) { ws.drawing = false; job?.lost(ws); } }); // çizerken kapanan bağlantı: sekme çöktü (bellek, GPU)
   });
   const sinkUrl = `ws://127.0.0.1:${receiver.address().port}`;
-  const urlOf = (id, size, shared) => `http://127.0.0.1:${port}/render.html?comp=${id}&scale=${size}&sink=${encodeURIComponent(sinkUrl)}${shared ? '&audio=shared' : ''}${varsQuery()}`;
+  const urlOf = (id, size, shared) => `http://127.0.0.1:${port}/render.html?comp=${id}&scale=${size}&sink=${encodeURIComponent(sinkUrl)}${shared ? '&audio=shared' : ''}${opt.subtitles === 'off' ? '&subtitles=off' : ''}${varsQuery()}`;
 
   let browser = null, tabs = null;
   if (session) try { browser = await puppeteer.connect({ browserWSEndpoint: session.ws, protocolTimeout: 0 }); tabs = await browser.createBrowserContext(); } catch { browser = null; tabs = null; } // ortak Chrome gitmişse kendi Chrome'u

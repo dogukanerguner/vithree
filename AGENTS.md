@@ -61,6 +61,7 @@ npm run lint <id> -- --motion                    # also a strip of 12 consecutiv
 npm run render <id>                              # final mp4 in out/<id>.mp4
 npm run render <id> -- --changed                 # after an edit: draw only the frames that differ
 npm run render <id> -- --as webm                 # also mov (ProRes, for editing) and gif; --motion-blur smears fast movement (slower); `"background": "transparent"` on a screenplay (no set; the cast keeps its shadows) or an ad, or `alpha: true` on a code composition, renders see-through, to lay over other footage (webm, or `--as mov`)
+npm run render <id> -- --subtitles off           # the same film without its subtitles (the lines are still spoken): for footage that goes into another edit
 npm run render <id> -- --captions                # also out/<id>.srt, the captions file platforms ask for (vtt, both; `info <id> -- --captions` without rendering)
 npm run render <id> -- --data people.csv         # one video per row: write {{name}} in the film and its default in "vars"; --set name=Ada for one version; --resume after a stop makes only the missing ones
 ```

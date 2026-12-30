@@ -8,6 +8,7 @@
 // Hiçbir parça durum tutmaz: ağaçların ayrıntı düzeyi, orman altının yerleşimi, rüzgâr, sis ve huzmeler yalnızca verilen
 // zamandan ve kameranın o anki konumundan türetilir. Dış dosya yoktur; yaprak dokuları kurulumda tohumlu olarak tuvale çizilir, kabuk gölgelendiricide üretilir.
 import * as THREE from 'three';
+import { outputDensity, targetDensity } from '../core/text.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { mulberry32 } from 'vithree';
@@ -1455,17 +1456,19 @@ export function createForest({
   }
   const terrainMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0, envMapIntensity: 0.5 });
   terrainMat.onBeforeCompile = (sh) => {
-    share(sh); if (land?.ground?.deep) sh.uniforms.tHeight = { value: hTex };
+    share(sh); sh.uniforms.uOutK = outputDensity; if (land?.ground?.deep) sh.uniforms.tHeight = { value: hTex };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aCover; varying float vCover; varying vec3 vFW;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvFW = (modelMatrix * vec4(transformed, 1.0)).xyz; vCover = aCover;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <normalmap_pars_fragment>', `#include <normalmap_pars_fragment>\n${SURFACE}`).replace('#include <common>', `#include <common>\nvarying float vCover; varying vec3 vFW; uniform vec3 uShadowC;\n${NOISE}\n${FOG}\n${SHAFT}${DAPPLE}${land?.ground ? land.ground.pars : ''}${path ? PATH_PARS : ''}${seasonal ? `${SEASON_PARS}${SNOW_GROUND}` : ''}${H.any(['ground']) ? `\n#define forestNoise fNoise\n${H.pars(['ground'])}` : ''}`)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <normalmap_pars_fragment>', `#include <normalmap_pars_fragment>\n${SURFACE}`).replace('#include <common>', `#include <common>\nvarying float vCover; varying vec3 vFW; uniform vec3 uShadowC; uniform float uOutK;\n${NOISE}\n${FOG}\n${SHAFT}${DAPPLE}${land?.ground ? land.ground.pars : ''}${path ? PATH_PARS : ''}${seasonal ? `${SEASON_PARS}${SNOW_GROUND}` : ''}${H.any(['ground']) ? `\n#define forestNoise fNoise\n${H.pars(['ground'])}` : ''}`)
       .replace('#include <lights_fragment_begin>', seasonal ? LIGHTS(SNOW_LIGHT('fSnow')).replace('directLight.color *= fShaft(vFW) *', 'directLight.color *= mix(1.0, fLit, fSnow) * fShaft(vFW) *') : LIGHTS())
       .replace('#include <map_fragment>', `
         float fD = length(vFW - cameraPosition), fNear = 1.0 - smoothstep(14.0, 70.0, fD), fClose = 1.0 - smoothstep(2.5, 16.0, fD);
-        float fPx = length(dFdx(vFW.xz)) + length(dFdy(vFW.xz)), n1 = fNoise(vFW.xz * 0.8), n2 = 0.0, n3 = 0.0, n4 = 0.0, n5 = 0.0, n6 = 0.0, fW5 = 0.0, fBump = 0.0, fFine = 0.0, fK = 1.0 - smoothstep(0.007, 0.028, fPx);
+        /* İnce katmanların kafesi dünya eksenlerinden döndürülür (her oktav başka açıda): eksenle hizalı değer gürültüsü yakında ve 4K'da düzenli sıralar, döşeme gibi bir gren veriyordu. */
+        const mat2 F_R1 = mat2(0.7986, 0.6018, -0.6018, 0.7986), F_R2 = mat2(0.2924, -0.9563, 0.9563, 0.2924);
+        float fPx = (length(dFdx(vFW.xz)) + length(dFdy(vFW.xz))) * uOutK /* ayak izi kompozisyonun kendi pikseliyle ölçülür: ince zemin katmanları 4K'da daha uzağa açılıp 1080 karede olmayan bir gren eklemez */, n1 = fNoise(vFW.xz * 0.8), n2 = 0.0, n3 = 0.0, n4 = 0.0, n5 = 0.0, n6 = 0.0, fW5 = 0.0, fBump = 0.0, fFine = 0.0, fK = 1.0 - smoothstep(0.007, 0.028, fPx);
         bool fBare = true; ${land?.ground?.first ?? ''}                 // çayır ve orman tabanı; üstü bütünüyle başka bir zeminle (kum, çakıl) örtülen yerde hesaplanmaz
         if (fBare) {
-        n2 = fNoise(vFW.xz * 0.09 + 7.0) * 0.6 + fNoise(vFW.xz * 0.27 + 3.0) * 0.4; n4 = fNoise(vFW.xz * 0.023 + 11.0); if (fClose > 0.0${path ? ' || true' : ''}) n3 = fNoise(vFW.xz * 6.1) * 0.6 + fNoise(vFW.xz * 19.0) * 0.4;
+        n2 = fNoise(vFW.xz * 0.09 + 7.0) * 0.6 + fNoise(vFW.xz * 0.27 + 3.0) * 0.4; n4 = fNoise(vFW.xz * 0.023 + 11.0); if (fClose > 0.0${path ? ' || true' : ''}) n3 = fNoise(F_R1 * vFW.xz * 6.1) * 0.6 + fNoise(F_R2 * vFW.xz * 19.0) * 0.4;
         for (int i = 0; i < 4; i++) { float fq = 0.045 * pow(2.6, float(i)), k = 1.0 - smoothstep(0.2, 0.8, fq * fPx); if (k > 0.0) n5 += k * fNoise(vFW.xz * fq + float(i) * 17.3); fW5 += k; }   // pikselden küçük ölçekler söner
         n5 = fW5 > 0.0 ? n5 / fW5 : 0.5;
         n6 = 1.0 - smoothstep(30.0, 140.0, fD); if (n6 > 0.0) n6 *= fNoise(vFW.xz * vec2(2.3, 2.9)); fBump = n1 * fNear + n3 * 0.22 * fClose + n6 * 0.5;
@@ -1486,7 +1489,7 @@ export function createForest({
         }
         // Kameranın dibi: dökülmüş iğneler ve çürümüş yaprak kırıntısı, yosun yastıkları, tek tük çakıl. Yükseklik (fFine, m) normali de büker.
         if (fK > 0.0) {
-          vec2 gp = vFW.xz; float duff = smoothstep(0.1, 0.45, vCover) * smoothstep(0.35, 0.9, vFW.y), g1 = fNoise(gp * 23.0) * 0.6 + fNoise(gp * 61.0) * 0.4, mossy = smoothstep(0.52, 0.66, fNoise(gp * 0.9 + 60.0) * 0.6 + fNoise(gp * 3.7 + 8.0) * 0.4) * (0.35 + 0.65 * duff);
+          vec2 gp = vFW.xz; float duff = smoothstep(0.1, 0.45, vCover) * smoothstep(0.35, 0.9, vFW.y), g1 = fNoise(F_R2 * gp * 23.0) * 0.6 + fNoise(F_R1 * gp * 61.0) * 0.4, mossy = smoothstep(0.52, 0.66, fNoise(gp * 0.9 + 60.0) * 0.6 + fNoise(gp * 3.7 + 8.0) * 0.4) * (0.35 + 0.65 * duff);
           vec3 gc = diffuseColor.rgb * (0.55 + 0.9 * g1); fFine = 0.012 * g1;
           for (int L = 0; L < 4; L++) {
             float an = 1.1 + 2.4 * float(L); vec2 q = mat2(cos(an), sin(an), -sin(an), cos(an)) * gp * (L == 3 ? 17.0 : 27.0) + float(L) * 7.7, c = floor(q); float id = fHash(c + float(L) * 13.0), a2 = 6.2832 * fHash(c + 3.1);
@@ -1494,7 +1497,7 @@ export function createForest({
             vec3 k = mix(vec3(0.085, 0.045, 0.018), vec3(0.25, 0.145, 0.058), fHash(c + 21.0)) * (0.75 + 0.5 * smoothstep(0.0, 0.05, abs(d.y)));
             gc = mix(gc * (1.0 - 0.35 * (1.0 - smoothstep(0.0, 0.14, sh)) * duff), k, a); fFine = mix(fFine, 0.012 + 0.003 * float(L), a);
           }
-          float tf = fNoise(gp * 47.0) * 0.55 + fNoise(gp * 110.0) * 0.45; gc = mix(gc, mix(vec3(0.026, 0.046, 0.010), vec3(0.145, 0.205, 0.040), tf * tf * 1.5), mossy); fFine = mix(fFine, 0.022 + 0.018 * tf, mossy);
+          float tf = fNoise(F_R1 * gp * 47.0) * 0.55 + fNoise(F_R2 * gp * 110.0) * 0.45; gc = mix(gc, mix(vec3(0.026, 0.046, 0.010), vec3(0.145, 0.205, 0.040), tf * tf * 1.5), mossy); fFine = mix(fFine, 0.022 + 0.018 * tf, mossy);
           vec2 pq = gp * 6.5, pc = floor(pq), po = pq - pc - 0.5 - 0.4 * (vec2(fHash(pc + 2.0), fHash(pc + 6.0)) - 0.5); float pr = 0.12 + 0.16 * fHash(pc + 11.0), pd = length(po * vec2(1.0, 0.75 + 0.5 * fHash(pc + 4.0))) / pr + 0.35 * (fNoise(pq * 5.0) - 0.5);
           float peb = (1.0 - smoothstep(0.92, 1.0, pd)) * step(0.9, fHash(pc + 31.0)); gc = mix(gc * (1.0 - 0.4 * (1.0 - smoothstep(1.0, 1.5, pd)) * step(0.9, fHash(pc + 31.0))), vec3(0.19, 0.18, 0.165) * (0.6 + 0.6 * g1), peb); fFine = mix(fFine, 0.03 * sqrt(max(1.0 - pd * pd, 0.0)) + 0.01, peb);
           diffuseColor.rgb = mix(diffuseColor.rgb, gc, fK);
@@ -1693,9 +1696,9 @@ ${seasonal ? WATER_SEASON : ''}${H.at(['water'], 'color', 'col', seasonal ? 'fSn
   const VU = { tShadow: { value: null }, uShadowM: { value: sun.shadow.matrix }, uSunDir: { value: sunDir }, uSunColor: { value: new THREE.Color() } };
   const moteMat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    uniforms: { ...VU, uTime: U.uTime, uWind: U.uWind, uBox: { value: new THREE.Vector3(34, 16, 34) }, uPx: { value: 1000 }, uGain: { value: 1 } },
+    uniforms: { ...VU, uTime: U.uTime, uWind: U.uWind, uBox: { value: new THREE.Vector3(34, 16, 34) }, uPx: { value: 1000 }, uGain: { value: 1 }, uOutK: { value: 1 }, uHK: { value: 1 } },
     vertexShader: /* glsl */ `
-      attribute vec4 aSeed; uniform float uTime, uPx, uGain; uniform vec3 uBox, uWind, uSunDir; uniform mat4 uShadowM; uniform sampler2DShadow tShadow; varying vec2 vQ; varying float vA;
+      attribute vec4 aSeed; uniform float uTime, uPx, uGain, uOutK, uHK; uniform vec3 uBox, uWind, uSunDir; uniform mat4 uShadowM; uniform sampler2DShadow tShadow; varying vec2 vQ; varying float vA;
       void main() {
         float ph = aSeed.w * 6.2832;
         vec3 p = aSeed.xyz * uBox + vec3(uWind.x, 0.0, uWind.z) * uTime * 0.12 * uWind.y;
@@ -1704,7 +1707,7 @@ ${seasonal ? WATER_SEASON : ''}${H.at(['water'], 'color', 'col', seasonal ? 'fSn
         vec4 sc = uShadowM * vec4(p, 1.0);
         float vis = all(greaterThan(sc.xy, vec2(0.0))) && all(lessThan(sc.xy, vec2(1.0))) ? texture(tShadow, vec3(sc.xy, sc.z - 0.0015)) : 0.0;
         vec4 mv = viewMatrix * vec4(p, 1.0); float dist = max(-mv.z, 0.01);
-        float size = 0.005 + 0.012 * aSeed.y * aSeed.y, px = size * uPx / dist, k = max(px, 1.1) / px;
+        float size = 0.005 + 0.012 * aSeed.y * aSeed.y, px = size * uPx * uHK / dist, k = max(px, 1.1 * uOutK) / px;
         vec3 e = abs(rel) / (uBox * 0.5), toCam = normalize(-rel);
         float edge = (1.0 - smoothstep(0.7, 1.0, max(e.x, max(e.y, e.z)))) * smoothstep(0.25, 1.2, dist);
         float fwd = 0.35 + 2.2 * pow(max(dot(-toCam, uSunDir), 0.0), 5.0);                              // güneşe karşı bakarken parlar
@@ -1722,6 +1725,8 @@ ${seasonal ? WATER_SEASON : ''}${H.at(['water'], 'color', 'col', seasonal ? 'fSn
       }`,
   });
   const motes = new THREE.Mesh(moteGeo, moteMat);
+  /* En küçük tane boyu pikseldir: büyütülmüş karede aynı oranda büyür; pozlama ölçümünün küçük hedefinde her ölçekte aynı çizilir (bkz. core/text.js → targetDensity). */
+  motes.onBeforeRender = (renderer) => { const k = targetDensity(renderer); moteMat.uniforms.uOutK.value = k; moteMat.uniforms.uHK.value = k / outputDensity.value; };
   motes.frustumCulled = false; motes.renderOrder = 20; motes.visible = moteCount > 0; motes.userData.noOutline = true;
   scene.add(motes);
 

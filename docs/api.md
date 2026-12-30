@@ -116,8 +116,8 @@ The result is mixed, analysed for `ctx.audio`, normalised and measured like any 
 
 ## Video clips
 
-`loadClip(url, { fps = 30, loop = true })` loads a video as a texture that is driven by frame number, so a film can play
-inside another film and still render deterministically. It returns `{ texture, duration, frames, aspect, seek(time) }`.
+`loadClip(url, { fps = 30, loop = true, parts })` loads a video as a texture that is driven by frame number, so a film can play
+inside another film and still render deterministically. It returns `{ texture, duration, frames, width, height, aspect, seek(time), frameAt(time), has(frame) }`.
 
 Seeking a video is asynchronous, so return a `prepare(ctx)` next to `render(ctx)` from `setup`. The renderer awaits it
 before drawing each frame:
@@ -134,6 +134,36 @@ return {
 Encode clips with keyframes only (`ffmpeg -g 1`) so every seek is exact, and put them under `public/`. Compositions that
 use clips render in a single tab, because browsers stop decoding video in background tabs. [`promo-tr.js`](https://github.com/dogukanerguner/vithree/blob/main/src/compositions/promo-tr.js)
 is a full example; `scripts/promo-clips.sh` builds its clips from the renders in `out/`.
+
+### An edit of clips in 4K
+
+A clip is fetched whole into memory, and a 4K clip with keyframes only is large, so do not make every clip 4K. Keep the
+1080p clips for everything that is shown small, and add a second file per clip that holds only the frames that fill the
+picture. `parts` describes such a file: the frame ranges of the source that it holds, one after the other.
+
+```js
+const small = await loadClip('/promo/snowflake.mp4');
+const big = await loadClip('/promo/4k/snowflake.mp4', { parts: [[256, 312], [411, 448]] });   // frames of the 1080p clip, ends included
+// per frame: the 4K part when the shot is enlarged and the frame is in it, the 1080p clip otherwise
+const n = small.frameAt(time), clip = enlarged && big.has(n) ? big : small;
+await clip.seek(clip === big ? (n + 0.5) / 30 : time);
+```
+
+`frameAt(time)` is the frame a clip shows at a time and `has(frame)` says whether a file with parts holds it. `seek` takes
+the time of the source in both. Loading throws when the file is not as long as its parts add up to.
+
+[`promo.js`](https://github.com/dogukanerguner/vithree/blob/main/src/compositions/promo.js) works this way:
+
+```bash
+sh scripts/promo-clips.sh            # the 1080p clips, from the renders in out/
+sh scripts/promo-clips.sh 4k         # draws the listed frame ranges at 3840×2160 and writes public/promo/4k/ with clips.json
+npm run render promo -- --scale 2 --out out/promo-4k.mp4
+```
+
+The ranges are the `big <clip> <first>-<last> …` lines of the script. The composition loads the 4K parts only when it is
+drawn larger than 1080p, and falls back to the 1080p clip for a frame that no part holds, so a changed edit stays correct
+and only loses sharpness. It then prints the `big` lines that are missing, ready to paste into the script. At `--scale 1`
+nothing changes.
 
 ## Models
 

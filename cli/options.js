@@ -6,7 +6,7 @@ import { nearest } from '../src/kit/validate.js';
 
 const KNOWN = ['as', 'audio', 'bpm', 'cache', 'captions', 'changed', 'cols', 'concurrency', 'crf', 'data', 'debug', 'encoder', 'every', 'format', 'fps', 'frame', 'frames',
   'h', 'help', 'jobs', 'json', 'loudness', 'motion', 'motion-blur', 'no-cache', 'no-labels', 'only', 'out', 'preset', 'resume', 'samples', 'scale', 'seconds', 'set', 'shutter',
-  'splice', 'stall', 'strict', 'vars', 'width'];
+  'splice', 'stall', 'strict', 'subtitles', 'vars', 'width'];
 export const CHECKED = ['render', 'still', 'sheet', 'lint', 'info'];
 const PRESETS = ['ultrafast', 'superfast', 'veryfast', 'faster', 'fast', 'medium', 'slow', 'slower', 'veryslow', 'placebo'];
 
@@ -20,6 +20,7 @@ const RULES = {
   loudness: (v) => (v === 'off' || (num(v) <= -5 && num(v) >= -40) ? null : 'must be a level in LUFS from -40 to -5, or off (-14 when left out)'),
   every: (v) => (num(v) > 0 ? null : 'must be a number of seconds above 0 (--every 0.5 is two frames per second)'),
   cols: (v) => (Number.isInteger(num(v)) && num(v) >= 1 ? null : 'must be a number of frames per row, from 1'),
+  subtitles: (v) => (v === 'off' ? null : 'takes off: --subtitles off draws the film without its subtitles (the lines are still spoken)'),
   width: (v) => (num(v) >= 64 ? null : 'must be a number of pixels, 64 or more'),
   // Değer almayan seçenek filmin adından önce yazılırsa adı yutar (render --resume film): açıkça söylenir.
   resume: (v) => (v === true ? null : 'takes no value; write it after the film: vithree render <film> --data people.csv --resume'),

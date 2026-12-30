@@ -4,6 +4,7 @@ import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { pixelScale } from './text.js';
 
 const QUAD_VERT = /* glsl */ `
   varying vec2 vUv;
@@ -313,6 +314,7 @@ const gainQuad = () => new FullScreenQuad(new THREE.ShaderMaterial({
  */
 export class Stage {
   constructor({ renderer, width, height, base = null, samples = 4, bloom = {} }) { // base: kompozisyonun kendi boyutu ({ width, height }); çizilen boyut ondan büyükse (--scale 2) piksel ölçülü görünüm (gren) o boyuta göre kalır
+    if (!base && pixelScale > 1) base = { width: width / pixelScale, height: height / pixelScale }; /* kod kompozisyonu büyütülmüş boyu doğrudan alır: kendi boyu orandan bulunur */
     this.renderer = renderer;
     this.entries = [];
     this.fx = { aberration: 0.002, vignette: 0.9, grain: 0.012, flash: 0, fade: 1, bloom: bloom.strength ?? 0.8, dof: null, grade: null }; // dof: { focus, range, max, sharp }
@@ -349,6 +351,16 @@ export class Stage {
     this.dofPass.enabled = false;
     this.composer.addPass(this.dofPass);
     this.bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), this.fx.bloom, bloom.radius ?? 0.6, bloom.threshold ?? 0.9);
+    /* Parlama kompozisyonun kendi boyutunda hesaplanır: three'nin bulanıklık çekirdekleri doku pikseliyle ölçülüdür, 4K'da hale yarı yarıya daralıyordu (güneşin, lambanın
+       çevresi). Parlak süzgeç büyük kareyi k kat küçültürken dört örnek alır (tek örnek 4×4 pikselin ortadaki 2×2'sini görür: ince parıltılar kareden kareye yanıp sönerdi). */
+    if (base && height > base.height) {
+      const k = height / base.height, size = this.bloomPass.setSize.bind(this.bloomPass), hp = this.bloomPass.materialHighPassFilter;
+      this.bloomPass.setSize = (w, h) => size(w / k, h / k); this.bloomPass.setSize(width, height);
+      hp.uniforms.uTx = { value: new THREE.Vector2(1 / width, 1 / height) };
+      hp.fragmentShader = hp.fragmentShader.replace('uniform sampler2D tDiffuse;', 'uniform sampler2D tDiffuse; uniform vec2 uTx;').replace('texture2D( tDiffuse, vUv )', '0.25 * ( texture2D( tDiffuse, vUv + uTx * vec2( 1.0, 1.0 ) ) + texture2D( tDiffuse, vUv + uTx * vec2( -1.0, 1.0 ) ) + texture2D( tDiffuse, vUv + uTx * vec2( 1.0, -1.0 ) ) + texture2D( tDiffuse, vUv - uTx ) )');
+      if (!hp.fragmentShader.includes('uTx * vec2')) throw new Error('Stage: the bloom high-pass shader changed; update the 4K patch');
+      hp.needsUpdate = true;
+    }
     this.composer.addPass(this.bloomPass);
     // Boya katmanı kapalıyken hat eskisiyle aynıdır; açıkken yazılar boyadan sonra, temiz çizilir.
     this.paintPass = new ShaderPass(def(PaintShader));

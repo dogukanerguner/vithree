@@ -10,6 +10,7 @@
 // Dekupe görsel: saydam arka planlı bir PNG/WebP/SVG kart yerine kesilmiş bir nesne gibi durur; `ground` grubu
 // (alfa kanalından türetilen zemin gölgesi) ürünle birlikte dönmesin diye ayrı verilir.
 import * as THREE from 'three';
+import { pixelScale } from '../core/text.js';
 import { loadClip, context2d, textPlane, mulberry32 } from 'vithree';
 import { createDevice, loadPicture, loadImage, DEVICE_KINDS } from './devices.js';
 import { glassMaterial, waterMaterial, liquidMaterial, metalMaterial, lacquerMaterial, foilLabel, createVessel, createDroplets, createBubbles } from './lightstage.js';
@@ -38,9 +39,11 @@ const REAL = { box: [0.16, 0.62, 0.3], phone: [0.15, 0.49, 0.05], watch: [0.062,
 // stable: true → tuval yazılımsal çizilir (bkz. core/text.js → context2d): etiket ve ekran yazıları sayfa
 // yüklemeleri arasında da aynı pikselleri verir (issue #10). promo() bunu her ürün için ister.
 function canvasTex(w, h, draw, stable = true) {
-  const c = document.createElement('canvas');
-  c.width = w; c.height = h;
-  draw(context2d(c, stable), w, h);
+  /* Tuval çizilen boyla sıklaşır (--scale 2 → iki kat piksel, en çok 4096): etiketler 4K'da da keskin kalır. Çizim birimleri aynıdır (draw eski w, h'yi görür). */
+  const c = document.createElement('canvas'), k = Math.max(1, Math.min(pixelScale, 4096 / Math.max(w, h)));
+  c.width = Math.round(w * k); c.height = Math.round(h * k);
+  const g0 = context2d(c, stable); if (k !== 1) g0.scale(c.width / w, c.height / h);
+  draw(g0, w, h);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;

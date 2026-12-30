@@ -248,6 +248,9 @@ the captions file that YouTube, Instagram and LinkedIn ask for. `--captions vtt`
 `--captions both` writes the two. Long lines are split into pages of two rows. `info <film> --captions` writes the file without
 rendering. To keep the picture clean when the platform shows the captions, set `"subtitles": false` in the film.
 
+`render <film> --subtitles off` draws a screenplay without its subtitles; the lines are still spoken. Use it for footage that goes into
+another edit which brings its own captions (the same as `"subtitles": false` in the film, without changing the file).
+
 Other options of `render`: `--out <file>`, `--concurrency <tabs>` (default: 1 to 4, from the measured cost of a frame), `--stall <seconds>` (default 180: when no frame arrives for that long the render stops and names the frame it waits for, instead of waiting for ever; `0` turns it off), `--crf <n>` (default 19), `--preset <x264 preset>` (default `faster`: measured on a 1080p film it is a third quicker than `medium` at the same file size and 0.2 dB less; `--preset slow` for the last bit of quality)
 
 Other kinds of file: `--as webm` (VP9 and Opus, for the web), `--as mov` (ProRes 422 HQ with uncompressed sound, for an editing program; large),

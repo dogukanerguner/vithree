@@ -11,6 +11,7 @@
 // d.toView(i, [x, y], scroll) onu o kaydırmadaki ekran yerine çevirir.
 // Keskinlik: görüntü tuvale çizilmeden, kendi çözünürlüğünde, mip'li ve anizotropik bir doku olur.
 import * as THREE from 'three';
+import { pixelScale } from '../core/text.js';
 import { loadClip, context2d } from 'vithree';
 
 export const DEVICE_KINDS = ['phone', 'tablet', 'laptop', 'desktop', 'browser'];
@@ -104,7 +105,8 @@ export async function loadPicture(src, { stable = true, px = 1024, name = src } 
   c.width = w; c.height = h; context2d(c, stable).drawImage(img, 0, 0, w, h);
   return c;
 }
-const canvasTex = (w, h, draw, stable, aniso = 8) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(context2d(c, stable), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso; return t; };
+/* Tuval çizilen boyla sıklaşır (--scale 2, en çok 4096 piksel): ekran ve çerçeve yazıları 4K'da keskin kalır; çizim birimleri aynıdır. */
+const canvasTex = (w, h, draw, stable, aniso = 8) => { const c = document.createElement('canvas'), k = Math.max(1, Math.min(pixelScale, 4096 / Math.max(w, h))); c.width = Math.round(w * k); c.height = Math.round(h * k); const g0 = context2d(c, stable); if (k !== 1) g0.scale(c.width / w, c.height / h); draw(g0, w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso; return t; };
 
 /** Telefon ekranı: basit ama gerçekçi bir uygulama arayüzü çizer. screen: { title, value, items: [..], chart } */
 export function phoneScreen(s, accent, stable) {

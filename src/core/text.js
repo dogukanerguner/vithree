@@ -28,7 +28,14 @@ const fontPx = (font) => parseFloat(/(\d+(?:\.\d+)?)px/.exec(font)[1]);
  */
 /** Çizilen boyutun kompozisyonun kendi boyutuna oranı (yalnız büyütme: `--scale 2` → 2). Ekran yazılarının tuvalleri bu kadar sık pikselle çizilir; yerleşim aynı kalır. mount() ayarlar. */
 export let pixelScale = 1;
-export const setPixelScale = (k) => { pixelScale = Math.max(1, Math.min(4, Math.round((k || 1) * 4) / 4)); };
+export const setPixelScale = (k) => { pixelScale = Math.max(1, Math.min(4, Math.round((k || 1) * 4) / 4)); outputDensity.value = pixelScale; };
+/** Aynı oran, gölgelendiriciler için ortak bir uniform nesnesi: piksel ölçülü her şey (en küçük tane boyu, kâğıt greni, nokta boyu) bununla çarpılır ki 4K kare 1080 karenin
+ *  aynısı olsun, yalnız daha ayrıntılı. Kullanım: `uniforms: { uDensity: outputDensity }` (nesnenin kendisi verilir, kopyası değil). */
+export const outputDensity = { value: 1 };
+/** Şu an çizilen hedef için piksel çarpanı. Karenin kendisi ve onunla büyüyen hedefler (ayna, yarı çözünürlük geçişleri) için `outputDensity`; küçük sabit hedefler
+ *  (pozlama ölçümünün 80×45'i) için 1: ölçüm her ölçekte aynı resmi görür, pozlama `--scale` ile oynamaz. Bir nesnenin onBeforeRender'ında çağrılır. */
+const sizeV = new THREE.Vector2();
+export const targetDensity = (renderer) => ((renderer.getRenderTarget()?.height ?? renderer.getDrawingBufferSize(sizeV).y) >= 200 * outputDensity.value ? outputDensity.value : 1);
 export const context2d = (canvas, stable = true) => (stable ? canvas.getContext('2d', { willReadFrequently: true }) : canvas.getContext('2d'));
 
 function drawText(str, { font, letterSpacing = 0, stable = true, hi = 1 }) { // hi: tuval kaç kat sık pikselli (ölçüler eski birimde kalır; bkz. pixelScale)

@@ -5,13 +5,14 @@
 //   paper:    köşelerden katman katman gelen, gölgeli kesme kâğıt
 // Süs yazının arkasındadır: her renk, yazının üstünde okunacağı parlaklığa çekilir (bkz. tone). Zamanın ve tohumun saf işlevi.
 import * as THREE from 'three';
+import { outputDensity } from '../core/text.js';
 import { mulberry32 } from 'vithree';
 import { contrast, luma, mix } from './palettes.js';
 
 export const BACKDROP_STYLES = ['gradient', 'glass', 'lines', 'paper'];
 
 const COMMON = /* glsl */ `
-  uniform vec3 uS0, uS1, uS2, uS3, uInk, uShade; uniform vec4 uSeed;
+  uniform vec3 uS0, uS1, uS2, uS3, uInk, uShade; uniform vec4 uSeed; uniform float uOutK;
   float dHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   float dBox(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
   mat2 dRot(float a) { float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }
@@ -28,7 +29,7 @@ const COMMON = /* glsl */ `
 
 const BODY = {
   gradient: /* glsl */ `
-  vec3 deco(vec2 p, float a, float t, vec3 col) { return dBlobs(p, a, t, col, 0.85) + (dHash(floor(gl_FragCoord.xy)) - 0.5) * 0.022; }`,
+  vec3 deco(vec2 p, float a, float t, vec3 col) { return dBlobs(p, a, t, col, 0.85) + (dHash(floor(gl_FragCoord.xy / uOutK)) - 0.5) * 0.022; }`,
   glass: /* glsl */ `
   vec3 dBehind(vec2 p, float a, float t, vec3 col, float s) { // s: kenar yumuşaklığı; buzlu camın ardında geniş
     col = dBlobs(p, a, t, col, 0.7);
@@ -51,7 +52,7 @@ const BODY = {
         o = mix(o, g, in_);
       }
     }
-    return o + (dHash(floor(gl_FragCoord.xy)) - 0.5) * 0.012;
+    return o + (dHash(floor(gl_FragCoord.xy / uOutK)) - 0.5) * 0.012;
   }`,
   lines: /* glsl */ `
   float dLine(float d, float w) { float f = fwidth(d); return smoothstep(w + f, w - f * 0.5, abs(d)); }
@@ -80,7 +81,7 @@ const BODY = {
     return mix(o, k, smoothstep(-w, w, h));
   }
   vec3 deco(vec2 p, float a, float t, vec3 col) {
-    float n = dHash(floor(gl_FragCoord.xy / 2.0)), m = min(a, 1.25);
+    float n = dHash(floor(gl_FragCoord.xy / (2.0 * uOutK))), m = min(a, 1.25);
     vec3 o = col;
     for (int i = 0; i < 4; i++) {
       float f = float(i), g = f * 0.17, k = 1.0 + 0.02 * sin(t * 0.5 + f);
@@ -110,6 +111,6 @@ export function backdropStyle(kind, { colors, bg, text, seed = 21 }) {
   const list = colors.map((c) => mix(tone(c, text, mid, kind === 'lines' ? 1.4 : 3.2), mid, pull)), at = (i) => new THREE.Color(list[i % list.length]);
   return {
     glsl: COMMON + BODY[kind],
-    uniforms: { uS0: { value: at(0) }, uS1: { value: at(1) }, uS2: { value: at(2) }, uS3: { value: new THREE.Color(mix(list[0], mid, 0.5)) }, uInk: { value: new THREE.Color(text) }, uShade: { value: new THREE.Color(mix(deep, '#000000', light ? 0.75 : 0.45)) }, uSeed: { value: new THREE.Vector4(R() * 6.28, R() * 6.28, R() * 6.28, R() * 6.28) } },
+    uniforms: { uOutK: outputDensity, uS0: { value: at(0) }, uS1: { value: at(1) }, uS2: { value: at(2) }, uS3: { value: new THREE.Color(mix(list[0], mid, 0.5)) }, uInk: { value: new THREE.Color(text) }, uShade: { value: new THREE.Color(mix(deep, '#000000', light ? 0.75 : 0.45)) }, uSeed: { value: new THREE.Vector4(R() * 6.28, R() * 6.28, R() * 6.28, R() * 6.28) } },
   };
 }

@@ -1377,6 +1377,8 @@ export function pickAddressee(talks: readonly { who: string; t0: number; t1: num
 export function fitGroup(subjects: { x: number; z: number; h: number; r: number }[], cx: number, cy: number, cz: number, az: number, el: number, dist: number, T: number): { dist: number; shift: number };
 export function poseOf(timeline: Timeline, name: string, t: number, bpm?: number, camera?: { x: number; y: number; z: number }): Pose;
 /** Half the width of a cartoon character's head in world units: measured from its model once the film is set up, a per-kind estimate before that. Pats keep two heads this far apart. */
+/** Seconds an animal that eats from the ground takes to step back at the end of an `eat` of `len` seconds whose head reached the food after `tc` seconds; at least one second of eating is left. */
+export function eatBack(len: number, tc: number): number;
 export function toonHead(actor: { headR?: number; spec: { kind: string; scale?: number } }): number;
 
 /** A composition made by `film()`. */

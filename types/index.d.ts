@@ -506,6 +506,10 @@ export function context2d(canvas: HTMLCanvasElement, stable?: boolean): CanvasRe
 /** Ratio of the drawn size to the composition's own size when it is above 1 (`--scale 2` → 2). Screen text is drawn with that many more pixels; its layout does not change. Set by `mount()`. */
 export const pixelScale: number;
 export function setPixelScale(scale: number): void;
+/** The same ratio as a shared shader uniform: multiply anything sized in pixels (smallest particle size, paper grain, point size) by it so a `--scale 2` frame is the scale-1 picture with more detail. Pass the object itself: `uniforms: { uDensity: outputDensity }`. */
+export const outputDensity: { value: number };
+/** The pixel multiplier for the target being drawn right now: `outputDensity` for the frame and targets that grow with it, 1 for small fixed targets (the 80×45 exposure meter), so metering does not change with `--scale`. Call it in an object's `onBeforeRender`. */
+export function targetDensity(renderer: THREE.WebGLRenderer): number;
 
 /** Canvas-textured text. The origin is on the baseline; `userData.width` is the text width. */
 export function textPlane(text: string, options?: TextOptions): THREE.Mesh;
@@ -862,8 +866,12 @@ export interface VideoClip {
   width: number;
   height: number;
   aspect: number;
-  /** Brings the frame at `time` seconds into the texture. Await it in `prepare(ctx)`. */
+  /** Brings the frame at `time` seconds into the texture. Await it in `prepare(ctx)`. With `parts`, `time` is a time of the source. */
   seek(time: number): Promise<void>;
+  /** The frame shown at `time` seconds: a frame of the clip (looped or held at the end), or with `parts` a frame of the source. */
+  frameAt(time: number): number;
+  /** With `parts`: is frame `n` of the source in the file? Always true for a whole clip. */
+  has(n: number): boolean;
 }
 
 /**
@@ -872,8 +880,12 @@ export interface VideoClip {
  * @example
  * const clip = await loadClip('/promo/catch.mp4');
  * return { async prepare(ctx) { await clip.seek(ctx.time); }, render(ctx) { renderer.render(scene, camera); } };
+ *
+ * `parts` is for a file that holds only some frame ranges of a longer source, one after the other (`[[first, last], …]`, both ends
+ * included): `seek` still takes the time of the source and `has(n)` says whether a frame is in the file. Loading throws when the
+ * length of the file is not the sum of the parts. A clip with parts does not loop.
  */
-export function loadClip(url: string, options?: { fps?: number; loop?: boolean }): Promise<VideoClip>;
+export function loadClip(url: string, options?: { fps?: number; loop?: boolean; parts?: [number, number][] }): Promise<VideoClip>;
 
 /** Integrated loudness of a buffer in LUFS (ITU-R BS.1770: K-weighting, 400 ms blocks, absolute and relative gates). */
 export function loudness(buffer: AudioBuffer): number;
