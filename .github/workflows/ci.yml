@@ -10,12 +10,12 @@ concurrency:
 jobs:
   # Bütün sınamalar, üç eşit parçada (tests/run.js bölümleri maliyetlerine göre dağıtır; birleşimleri `npm test`tir).
   test:
-    name: linux tests ${{ matrix.part }}/3
+    name: linux tests ${{ matrix.part }}/4
     runs-on: ubuntu-latest
-    timeout-minutes: 20 # bir parça 11 dakika sürüyor
+    timeout-minutes: 30 # parçalar 12 dakikada dengelenir; yavaş bir koşucu ve uzayan bir bölüm için pay
     strategy:
       fail-fast: false
-      matrix: { part: [1, 2, 3] }
+      matrix: { part: [1, 2, 3, 4] }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -23,7 +23,7 @@ jobs:
       - run: command -v ffmpeg || (sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends ffmpeg)
         timeout-minutes: 6
       - run: npm ci
-      - run: npm test -- --shard ${{ matrix.part }}/3
+      - run: npm test -- --shard ${{ matrix.part }}/4
         env: { CHROME_PATH: /usr/bin/google-chrome, VITHREE_GL: software }
 
   linux:
@@ -121,12 +121,12 @@ jobs:
         with: { name: pixels-macos, path: out/px }
 
   test-windows:
-    name: windows tests ${{ matrix.part }}/3
+    name: windows tests ${{ matrix.part }}/4
     runs-on: windows-latest
-    timeout-minutes: 30 # yazılım GL ile iki parçadan biri 26 dakikaya çıkmıştı (sınır 30): üç parçada her biri 15 dakikanın altında kalır
+    timeout-minutes: 30 # yazılım GL ile iki parçadan biri 26 dakikaya çıkmıştı (sınır 30): dört parçada her biri 20 dakikanın altında kalır
     strategy:
       fail-fast: false
-      matrix: { part: [1, 2, 3] }
+      matrix: { part: [1, 2, 3, 4] }
     env: { VITHREE_GL: software }
     steps:
       - uses: actions/checkout@v4
@@ -140,7 +140,7 @@ jobs:
           Get-ChildItem 'C:\Program Files\Google\Chrome\Application\chrome.exe', 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe' -ErrorAction SilentlyContinue | ForEach-Object { "$($_.FullName) $($_.VersionInfo.ProductVersion)" }
           git config core.autocrlf
       - run: npm ci
-      - run: npm test -- --shard ${{ matrix.part }}/3
+      - run: npm test -- --shard ${{ matrix.part }}/4
 
   # Windows: adımlar PowerShell'de (varsayılan kabuk) çalışır; belgelerdeki komut biçimleri burada doğrulanır.
   windows:

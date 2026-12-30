@@ -3,7 +3,7 @@
 //   npm run test:fast                 ağır görüntü bölümleri olmadan
 //   npm run test:node                 yalnız tarayıcı istemeyen dosyalar (tests/*.test.js içinden node:test kullananlar)
 //   npm test -- --only orman,denetim  adı bu sözcüklerden birini içeren bölümler
-//   npm test -- --shard 2/3           üç eşit parçanın ikincisi (CI); parçaların birleşimi bütün sınamalardır
+//   npm test -- --shard 2/4           dört eşit parçanın ikincisi (CI); parçaların birleşimi bütün sınamalardır
 //   npm test -- --list                bölümler, maliyetleri ve hangi parçada oldukları
 // Bölüm eklemek: block('ad', maliyet, async () => { … check(…) … }). Maliyet, yazılımsal GL'de (CI) kabaca kaç saniye sürdüğüdür; parçalar buna
 // göre dengelenir. { heavy: true }: sahne kuran, saniyeler süren bölüm; hızlı katmanda atlanır, Linux'ta her zaman çalışır.
@@ -1733,7 +1733,7 @@ export default defineComposition({ id: 'ID', width: 320, height: 180, fps: 30, d
 }, { heavy: true });
 
 // Veriyle sürülen film, uçtan uca: komut satırındaki değerler sayfaya ulaşır, filmi değiştirir; satır başına bir video çıkar.
-block('değişkenler: --set ve --data filmi değiştirir', 280, async () => {
+block('değişkenler: --set ve --data filmi değiştirir', 700, async () => {
   const dir = scratchProject('vars');
   const film = { vars: { name: 'friend', hold: 0.5 }, set: 'studio', cast: { mia: { kind: 'critter', at: [0, 0] } }, script: [{ shot: 'wide', title: 'Hi {{name}}!', for: '{{hold}}' }] };
   const promo = { template: 'product-launch', vars: { product: 'Thing' }, brand: { name: '{{product}} Co' }, headline: 'Meet {{product}}', product: { kind: 'phone' } };
