@@ -314,7 +314,7 @@ Any other key in a step is the name of a cast member. A name that is not in the 
 | `pat` | actor name, or `{ who, for }` | a person or a two-legged character walks within reach, bends or crouches as the height asks, and strokes the head of an animal, a child or a cartoon character two or three times (somebody their own height gets a pat on the shoulder). `for`: seconds of stroking (default 1.3). Needs empty hands; an animal cannot pat |
 | `sleep` | `{ for: seconds }` | eyes closed, a "z" bubble (not over a `person`). A `person` sleeps on until their next own action |
 | `eat` | `{ for?, finish? }` (optional) | chews with a munch on every bite. A held prop goes to the mouth, and `finish: true` makes it disappear at the end; empty-handed, two-legged characters nibble from their hands, and animals eat the nearest food on the ground, or drink from a `bowl`, in front of them. Food props lose a piece with every bite (see [Props](#props)) |
-| `drink` | a bowl or the held cup by name, or `{ prop?, for?, finish? }` (optional) | an animal walks to the named `bowl` (the nearest one when none is named), lowers its head, laps and then licks its lips. A two-legged character sips from the `cup` it already holds (`pick` or `hold` it first): the cup goes up and tilts with the head; a cup with `"hot": true` gets a careful sip, and `finish: true` empties it (it stays in the hand). `eat` still works with a bowl or a cup, but `drink` is the word to use: it brings the animal to the bowl and never makes the cup disappear. Example: `{ "shot": "full:rex", "rex": ["drink", "water"] }` with `"water": { "kind": "bowl", "fill": "water", "at": [1.6, 1] }` in the cast (`films/thirsty.json`) |
+| `drink` | a bowl or the held cup by name, or `{ prop?, for?, finish? }` (optional) | an animal walks to the named `bowl` (the nearest one when none is named), lowers its head, laps and then licks its lips; the water in the bowl ripples with every lap and sinks a little (`finish: true` empties it). In the `lake` set an animal with no bowl in the cast walks to the waterline and drinks from the lake; anywhere else that is an error that asks for a bowl. A two-legged character sips from the `cup` it already holds (`pick` or `hold` it first): the cup goes up and tilts with the head (a cartoon character lifts it with both hands and gulps); a cup with `"hot": true` gets a careful sip, and `finish: true` empties it (it stays in the hand). `eat` still works with a bowl or a cup, but `drink` is the word to use: it brings the animal to the bowl and never makes the cup disappear. Example: `{ "shot": "full:rex", "rex": ["drink", "water"] }` with `"water": { "kind": "bowl", "fill": "water", "at": [1.6, 1] }` in the cast (`films/thirsty.json`) |
 | `sound` | a sound name, or nothing | an animal makes its own sound (see [Animal sounds](#animal-sounds)) |
 | `bark`, `meow`, `purr`, `growl`, `moo`, `oink`, `squeak`, `baa`, `chirp` | times, or `{ for }` | the sound by name, for any character |
 | `emote` | `'!'`, `'?'`, `'♥'`, `'♪'` … | a bubble above the head (`'!'` without an argument) |
@@ -363,7 +363,8 @@ long detour the actor hurries.
 - The follow starts in the step it is written in and stays on: in every later step where the leader walks, the follower walks too. It ends
   when the follower gets an action of its own (`sit`, `walk`, `eat` …). A line, a `mood`, a `look`, an `emote` or a sound does not end it.
 - The follower takes the same time as the leader and picks its gait from that speed: a dog trots beside a walking person, a small
-  child half-runs. It leaves a moment after the leader and stops beside them a moment later.
+  child half-runs. It leaves a moment after the leader and stops beside them a moment later. A follower who starts far away runs to
+  catch up and arrives after the leader; a follower can be followed in turn (a chain).
 - `side` is the leader's own `left` or `right`, or `behind`. Without it the follower stays on the side it is on (the camera side when it
   stands right behind or in front). `gap` is the distance between the two in units; it is never less than their bodies need.
 - The place beside the leader is found after the leader's real path is known, so the follower goes around the same table. It does not go
@@ -371,8 +372,10 @@ long detour the actor hurries.
   in the scene is a warning.
 - `pat`: the one who pats walks up when further than a step away, then the hand comes down from above, strokes (an animal: from the head
   towards the neck; a child or a cartoon character: across the hair; somebody their own height: two taps on the near shoulder) and lifts.
-  A low head makes a person bend, a very low one (a cat) crouch. Shoot it in `two`. The one who is patted keeps its place; a realistic
-  animal leans into the hand.
+  A low head makes a person bend, a very low one (a cat, a sleeping dog) go down on one knee. Shoot it in `two`. The one who is patted
+  keeps its place; a realistic animal leans into the hand. A target that sits or lies is patted where its head is at that moment. A
+  character who sits can pat whoever is within reach of the seat; further away it is an error that says to stand up first. A cartoon
+  character has short arms: it pats somebody its own height on the side of the body, not on the head.
 
 Example: `films/walkies.json`.
 

@@ -1316,9 +1316,21 @@ block('eşlik: peşinden gitme ve okşama', 30, async () => {
       const gap = (n, f) => Math.hypot(at(n, 'hips', f)[0] - at('a', 'hips', f)[0], at(n, 'hips', f)[2] - at('a', 'hips', f)[2]), m = C.actors.a.moves, mid = (x) => Math.round(((x.t0 + x.t1) / 2) * M.fps), end = (x) => Math.round((x.t1 + 0.6) * M.fps), dm = C.actors.d.moves;
       return { moves: [dm.length, C.actors.k.moves.length], gaits: [dm[0].quadGait, C.actors.k.moves[0].run], dog: [gap('d', mid(m[0])), gap('d', end(m[0])), gap('d', mid(m[1])), gap('d', end(m[1]))].map((v) => +v.toFixed(2)), kid: [gap('k', mid(m[0])), gap('k', end(m[0]))].map((v) => +v.toFixed(2)), warn: C.warnings };
     });
+    // Engel: lider bir eşyanın çevresinden dolanır, köpek yanında kalır. Zincir (a → b → c): üçü de yürür, sıra bozulmaz. Tez yürüyen yetişkinin yanında çocuk koşar adım gider.
+    // Uzakta başlayan: önce yetişir (hiçbir karede koşu hızını aşmaz), sonra yerini alır.
+    const hip = (x, n, f) => x.at(n, 'hips', f), gapOf = (x, n, m, f) => Math.hypot(hip(x, n, f)[0] - hip(x, m, f)[0], hip(x, n, f)[2] - hip(x, m, f)[2]), endOf = (x, n) => Math.round((Math.max(...x.C.actors[n].moves.map((q) => q.t1)) + 0.4) * x.M.fps), top = (x, n) => { let v = 0; for (let f = 1; f < x.M.frames; f++) v = Math.max(v, Math.hypot(hip(x, n, f)[0] - hip(x, n, f - 1)[0], hip(x, n, f)[2] - hip(x, n, f - 1)[2]) * x.M.fps); return v; };
+    out.more = {
+      detour: await run('follow-detour', { a: P('adult', -3), d: { kind: 'dog', at: [-3, 1] }, g: { kind: 'gift', at: [0, 0] } }, [{ d: ['follow', 'a'] }, { a: ['walk', { to: [3, 0] }] }], (x) => { const m = x.C.actors.a.moves[0], f = Math.round(((m.t0 + m.t1) / 2) * x.M.fps); return { path: m.path?.length > 2 || Math.abs(hip(x, 'a', f)[2]) > 0.3, mid: +gapOf(x, 'd', 'a', f).toFixed(2), end: +gapOf(x, 'd', 'a', endOf(x, 'd')).toFixed(2), warn: x.C.warnings }; }),
+      chain: await run('follow-chain', { a: P('adult', -1), b: P('child', -2.4), c: { kind: 'dog', at: [-3.8, 0] } }, [{ c: ['follow', { who: 'b', side: 'behind' }], b: ['follow', { who: 'a', side: 'behind' }] }, { a: ['walk', { to: [3.5, 0.5] }] }], (x) => { const f = endOf(x, 'c'); return { moves: ['a', 'b', 'c'].map((n) => x.C.actors[n].moves.length), ab: +gapOf(x, 'b', 'a', f).toFixed(2), bc: +gapOf(x, 'c', 'b', f).toFixed(2), order: hip(x, 'a', f)[0] > hip(x, 'b', f)[0] && hip(x, 'b', f)[0] > hip(x, 'c', f)[0], warn: x.C.warnings }; }),
+      brisk: await run('follow-brisk', { a: P('adult', -3), k: P('child', -3, { at: [-3, 1] }) }, [{ k: ['follow', 'a'] }, { a: ['walk', { to: [3, 0], for: 3.2 }] }], (x) => ({ run: !!x.C.actors.k.moves[0].run, lead: !!x.C.actors.a.moves[0].run, end: +gapOf(x, 'k', 'a', endOf(x, 'k')).toFixed(2) })),
+      far: await run('follow-far', { a: P('adult', 0), k: P('child', -5, { at: [-5, 1.5] }) }, [{ k: ['follow', 'a'] }, { a: ['walk', { to: [2, 0] }] }], (x) => ({ top: +top(x, 'k').toFixed(2), late: x.C.actors.k.moves[0].t1 > x.C.actors.a.moves[0].t1 + 0.3, end: +gapOf(x, 'k', 'a', endOf(x, 'k')).toFixed(2) })),
+    };
     // Okşama: el köpeğin başına, çocuğun başına, yetişkinin omzuna değer (elin en yakın anı, okşananın boyuna oranla).
     const touch = ({ C, M, at }, who, joint) => { const x = C.actors.a.acts.find((q) => q.type === 'pat'); let best = 9; for (let f = Math.round(x.tc * M.fps); f <= Math.round(x.tl * M.fps); f++) best = Math.min(best, Math.hypot(...at('a', 'right hand', f).map((v, i) => v - at(who, joint, f)[i]))); return [+(best / M.actors[who].h).toFixed(2), !!C.actors[who].pats?.length, x.n]; };
     out.pat = [await run('pat-dog', { a: P('adult', -2), d: { kind: 'dog', at: [0.5, 0.4] } }, [{ a: ['pat', 'd'] }, { for: 0.5 }], (x) => touch(x, 'd', 'head')), await run('pat-child', { a: P('adult', -1.5), k: P('child', 0.5) }, [{ a: ['pat', { who: 'k', for: 2 }] }, { for: 0.5 }], (x) => touch(x, 'k', 'head')), await run('pat-adult', { a: P('adult', -1.5), k: P('elder', 0.4) }, [{ a: ['pat', 'k'] }, { for: 0.5 }], (x) => touch(x, 'k', 'chest'))];
+    // Oturan okşanan: el başın o andaki yerine iner. Çizgi karakter okşayan: eli de insanınki kadar yakına gelir. Oturan okşayan uzaktaysa önce kalkması söylenir.
+    out.pat2 = [await run('pat-seated', { a: P('adult', -1.5), k: P('child', 0.5) }, [{ k: 'sit', for: 2 }, { a: ['pat', { who: 'k', for: 2 }] }, { for: 0.5 }], (x) => touch(x, 'k', 'head')), await run('pat-toon-dog', { a: { kind: 'kid', at: [-2, 0] }, d: { kind: 'dog', at: [0.5, 0.4] } }, [{ a: ['pat', 'd'] }, { for: 0.5 }], (x) => touch(x, 'd', 'head')), await run('pat-toon-kid', { a: { kind: 'robot', at: [-2, 0] }, k: { kind: 'kid', at: [0.5, 0] } }, [{ a: ['pat', 'k'] }, { for: 0.5 }], (x) => touch(x, 'k', 'chest'))];
+    out.seated = (() => { try { compileScript({ cast: { a: P('adult', 0), d: { kind: 'dog', at: [2.5, 0] } }, script: [{ a: 'sit', for: 2 }, { a: ['pat', 'd'] }] }); return null; } catch (e) { return e.message; } })();
     const bad = (script, cast = {}) => { try { const C = compileScript({ cast: { a: P('adult', 0), d: { kind: 'dog', at: [1, 0] }, o: { kind: 'ball', at: [2, 0] }, ...cast }, script }); return C.warnings?.[0] ?? null; } catch (e) { return e.message; } };
     out.bad = [bad([{ d: ['follow', 'd'] }]), bad([{ d: ['follow', 'o'] }]), bad([{ d: ['follow', 'a'] }]), bad([{ d: ['follow', { who: 'a', side: 'front' }] }]), bad([{ d: ['follow', 'a'], a: ['follow', 'd'] }]), bad([{ d: ['pat', 'a'] }]), bad([{ a: ['pat', 'o'] }]), bad([{ a: ['pat', 'zed'] }]), bad([{ a: ['pick', 'o'] }, { a: ['pat', 'd'] }])];
     return out;
@@ -1328,6 +1340,13 @@ block('eşlik: peşinden gitme ve okşama', 30, async () => {
   check('eşlik: köpek liderin iki yürüyüşüne de eşlik eder (tırısla), kendi eylemiyle bırakır; arkadan gelen çocuk üçüne de', [F.moves, F.gaits[0], F.warn], [[2, 3], 'trot', []]);
   check(`eşlik: yanındaki köpek ve arkadaki çocuk aralığını korur (köpek ${F.dog.join(' ')} · çocuk ${F.kid.join(' ')})`, [F.dog.every((v) => near(v, 0.7, 1.35)), F.kid.every((v) => near(v, 1.0, 1.6))], [true, true]);
   check(`okşama: el köpeğin başına, çocuğun başına, yetişkinin omzuna değer (${r.pat.map((x) => x[0]).join(' ')}); okşananda kanca, iki üç sıvazlama`, r.pat.map((x, i) => [x[0] < [0.45, 0.2, 0.3][i], x[1], x[2] >= 2 && x[2] <= 3]), [[true, true, true], [true, true, true], [true, true, true]]);
+  const Q = r.more;
+  check(`eşlik: lider engeli dolanır, köpek yanında kalır (${Q.detour.mid} ${Q.detour.end})`, [Q.detour.path, near(Q.detour.mid, 0.6, 1.6), near(Q.detour.end, 0.7, 1.35), Q.detour.warn], [true, true, true, []]);
+  check(`eşlik: zincirde (a → b → c) üçü de yürür, sıra bozulmaz (${Q.chain.ab} ${Q.chain.bc})`, [Q.chain.moves, Q.chain.order, near(Q.chain.ab, 0.7, 1.7), near(Q.chain.bc, 0.6, 1.9), Q.chain.warn], [[1, 1, 1], true, true, true, []]);
+  check(`eşlik: tez yürüyen yetişkinin yanında çocuk koşar adım gider, yetişkin yürür (aralık ${Q.brisk.end})`, [Q.brisk.run, Q.brisk.lead, near(Q.brisk.end, 0.5, 1.3)], [true, false, true]);
+  check(`eşlik: uzakta başlayan önce yetişir, ışınlanmaz (en çok ${Q.far.top} birim/sn, aralık ${Q.far.end})`, [Q.far.top < 4.6, Q.far.late, near(Q.far.end, 0.5, 1.3)], [true, true, true]);
+  check(`okşama: oturan çocuğun başına iner; çizgi karakterin eli de köpeğin başına, boydaşının omzuna değer (${r.pat2.map((x) => x[0]).join(' ')})`, r.pat2.map((x, i) => x[0] < [0.2, 0.52, 0.5][i]) /* çizgi karakterde ölçü eklem merkezinedir: baş ve gövde iridir, el yüzeydedir */, [true, true, true]);
+  check('okşama: oturan, uzaktakini okşayamaz; önce kalkması söylenir', String(r.seated).replace(/^Screenplay, step \d: /, '').slice(0, 44), 'pat: a sits too far from d to reach. Stand u');
   check('eşlik ve okşama: yürüyüşlerde ve okşamada sıçrama ve ayak kayması yok', r.motion, []);
   check('eşlik ve okşama: kendini, eşyayı, birbirini izlemek, bilinmeyen yan, eli olmayan, eşya, bilinmeyen ad ve dolu el adıyla söylenir; yürümeyen lider uyarıdır', r.bad.map((m) => String(m).replace(/^Screenplay, step \d: /, '').slice(0, 34)),
     ['d cannot follow themselves; name a', 'd cannot follow "o" (a ball): a pr', 'd follows a, but a never walks in ', 'unknown side "front" for d to foll', 'd and a cannot follow each other; ', 'd (a dog) has no hand to pat with;', 'a cannot pat "o" (a ball): pat a c', 'unknown name "zed" for a to pat (k', 'a holds "o"; put it down before pa']);
@@ -1441,6 +1460,24 @@ block('film kaydı', 2, async () => {
 });
 
 // ───────────────────────── Hareketin kolu ve başlık bandı ─────────────────────────
+block('içmek: çizgi karakter', 12, async () => {
+  const p = await browser.newPage(); await p.goto(`http://127.0.0.1:${port}/render.html`);
+  const r = await p.evaluate(async () => {
+    const { compileScript, poseOf } = await import('/src/kit/film.js'), out = {};
+    for (const kind of ['kid', 'robot', 'critter', 'blob', 'bird', 'creature']) for (const verb of ['drink', 'eat']) {
+      const C = compileScript({ cast: { a: { kind, at: [0, 0] }, c: { kind: 'cup', heldBy: 'a' } }, script: [{ a: [verb, 'c'] }, { for: 0.5 }] }), x = C.actors.a.acts.find((q) => q.type === 'eat');
+      let top = -9, tip = 0, back = 0, arm = 0; const rest = poseOf(C, 'c', x.t0 - 0.05, 112, null).y;
+      for (let t = x.t0; t <= x.t1; t += 1 / 30) { const c = poseOf(C, 'c', t, 112, null), a = poseOf(C, 'a', t, 112, null); top = Math.max(top, c.y); tip = Math.max(tip, c.tip?.a ?? 0); back = Math.min(back, a.headPitch ?? 0); arm = Math.min(arm, a.swingR ?? 0); }
+      const end = poseOf(C, 'c', x.t1 + 0.3, 112, null).y;
+      out[`${kind} ${verb}`] = [x.arg.cycles >= 1, top - rest > 0.25, tip > 0.3, back < -0.03, arm < -1.6, Math.abs(end - rest) < 0.05];
+    }
+    return out;
+  });
+  await p.close();
+  const bad = Object.entries(r).filter(([, v]) => !v.every(Boolean)).map(([k, v]) => `${k}: ${v.map((b) => (b ? 1 : 0)).join('')}`);
+  check('içmek: çizgi iki ayaklı bardağı ağzına kaldırır, yatırır, başını geriye atar, kolları bardakla kalkar, bardak yerine iner (yerken de)', bad, []);
+});
+
 block('içmek', 12, async () => {
   const p = await browser.newPage(); await p.goto(`http://127.0.0.1:${port}/render.html?comp=hello&scale=0.25`);
   const r = await p.evaluate(async () => {
@@ -1464,6 +1501,9 @@ block('içmek', 12, async () => {
     { const C = compileScript({ cast: { a: { kind: 'dog', at: [0, 0.5] }, far: { kind: 'bowl', at: [4, 0.5] }, near: { kind: 'bowl', at: [0.9, 0.6] } }, script: [{ a: 'drink' }] }), x = C.actors.a.acts.find((q) => q.type === 'eat'); out.nearest = [x.food, C.actors.a.moves.length, x.t0 < 1]; }
     out.person = (() => { const C = compileScript({ cast: { a: { kind: 'person' }, w: { kind: 'cup', hot: true, at: [0.4, 0.6] } }, script: [{ a: ['pick', 'w'] }, { a: ['drink', 'w'] }] }), x = C.actors.a.acts.find((q) => q.type === 'eat'); return [x.arg.drink, x.arg.hot, x.arg.cycles >= 1]; })();
     out.eatStill = (() => { const C = compileScript({ cast: { a: { kind: 'dog', at: [0, 0.5] }, w: { kind: 'bowl', fill: 'milk', at: [0.9, 0.6] } }, script: [{ a: ['eat', { for: 2 }] }] }), x = C.actors.a.acts.find((q) => q.type === 'eat'); return [x.food, x.arg.lick, !x.drink]; })();
+    // Göl setinde kap yoksa hayvan su çizgisine yürür; kabın suyu içtikçe iner ve her dil darbesi halka açar.
+    out.lake = (() => { const C = compileScript({ set: { preset: 'lake', seed: 'moss' }, cast: { a: { kind: 'animal', species: 'deer', style: 'real', at: [1, 0] } }, script: [{ a: 'drink' }] }), x = C.actors.a.acts.find((q) => q.type === 'eat'); return [!!x.drink, x.at[1] < -2.5 && x.at[1] > -6, C.actors.a.moves.length >= 1, x.arg.lap]; })();
+    out.water = (() => { const C = compileScript({ cast: { a: { kind: 'dog', at: [0, 0.5] }, w: { kind: 'bowl', fill: 'water', at: [0.9, 0.6] } }, script: [{ a: ['drink', { prop: 'w', for: 4 }] }, { a: ['drink', { prop: 'w', finish: true }] }] }), x = C.actors.a.acts.find((q) => q.type === 'eat'), e0 = poseOf(C, 'w', x.t1 + 0.05).eaten, lap = poseOf(C, 'w', (x.tc + x.t1) / 2).lap; return [e0 > 0.1 && e0 < 0.45, C.actors.w.eaten === 1, !!lap && lap.k > 0.9 && lap.ph >= 0 && lap.ph < 1, poseOf(C, 'w', 0.05).lap == null]; })();
     out.errs = [
       /add a bowl/.test(err({ cast: { a: { kind: 'dog' } }, script: [{ a: 'drink' }] })),
       /must hold a cup.*\["pick", "w"\]/.test(err({ cast: { a: { kind: 'kid' }, w: { kind: 'cup', at: [1, 1] } }, script: [{ a: 'drink' }] })),
@@ -1476,6 +1516,7 @@ block('içmek', 12, async () => {
   await p.close();
   check('içmek: her tür derlenir; hayvan kaba yürür ve yalar, iki ayaklı bardağı boşaltır ama elinde tutar', r.bad, []);
   check('içmek: içerken ağız suyun üstündedir (çizgi ve gerçekçi)', r.far, []);
+  check('içmek: göl kıyısında kapsız içilir (su çizgisine yürür); kabın suyu azar azar iner, finish boşaltır, dil darbesi halka açar', [r.lake, r.water], [[true, true, true, true], [true, true, true, true]]);
   check('içmek: en yakın kap seçilir, yanındaki kaba yürünmez', r.nearest, ['near', 0, true]);
   check('içmek: insan bardaktan yudumlar, sıcak bardak bilinir; eat kapla eskisi gibi çalışır', [r.person, r.eatStill], [[true, true, true], ['w', true, true]]);
   check('içmek: kap yoksa, bardak elde değilse, yanlış eşyada ve ağzı doluyken ne yapılacağını söyler', r.errs, [true, true, true, true, true]);

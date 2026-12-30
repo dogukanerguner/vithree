@@ -26,7 +26,7 @@ import { createStreet } from './street.js';
 import * as THREE from 'three';
 import { createForest, forestHeight, forestCover, forestLayout } from './forest.js';
 import { NOISE, DAPPLE } from './forest-parts.js';
-import { createLake } from './lake.js';
+import { createLake, lakeLand } from './lake.js';
 import { createPrecipitation } from './precipitation.js';
 import { createWeather } from './sets.js';
 
@@ -119,6 +119,8 @@ const streetWorld = ({ preset, seed, props, season, ...o }, ctx) => createStreet
 /** Setin açılan kapıları, yaklaşık yerleriyle (yalnız `home`; kesin yerleri kurulan dünyadadır: raw.doors). Saf. */
 export const worldDoors = (set) => { const o = typeof set === 'string' ? { preset: set } : set; return o?.preset === 'home' && HOME_ROOMS.includes(o.room ?? 'living') ? homeDoors(o.room ?? 'living', worldSeed(o.seed)) : []; };
 /** Setin açılan buzdolabı: kapılarla aynı biçimde, kind: 'fridge'. Kurulan dünyada raw.doors'un sonundadır. Saf. */
+/** Gölün su çizgisi: (x, z) → o x'te, z'den göle doğru (−z) ilk su çizgisinin z'si; göl seti değilse null. Saf: yalnız tohuma bağlıdır. */
+export const worldShore = (set) => { const o = typeof set === 'string' ? { preset: set } : set; if (o?.preset !== 'lake') return null; const L = lakeLand(worldSeed(o.seed)); return (x, z) => { let a = z, b = z - 14; if (L.dist(x, a) <= 0 || L.dist(x, b) > 0) return null; for (let i = 0; i < 26; i++) { const m = (a + b) / 2; if (L.dist(x, m) > 0) a = m; else b = m; } return a; }; };
 export const worldFridges = (set) => { const o = typeof set === 'string' ? { preset: set } : set; return o?.preset === 'home' ? homeFridges(o.room ?? 'living', worldSeed(o.seed)) : []; };
 /** Buzdolabı olan odalar. */
 export const fridgeRooms = () => HOME_ROOMS.filter((r) => homeFridges(r, 1).length);
@@ -152,6 +154,10 @@ const ACTOR_FOG = /* glsl */ `
 const SUN_ON_ACTOR = `${NOISE}${DAPPLE}`.replace(/\bf(HashP?|NoiseP?|Ign|Dapple)\b/g, 'aSun$1') + /* glsl */ `
   uniform vec2 uASoft;
   vec3 aSun(vec3 c, vec3 p) { float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); return mix(c, l * vec3(1.05, 1.0, 0.93), uASoft.x) * uASoft.y * mix(1.0, aSunDapple(p, 1.0), 0.7); }`;
+// Beneği olmayan dünyada (sokak): aynı yumuşatma, beneksiz.
+const SUN_ON_ACTOR_PLAIN = /* glsl */ `
+  uniform vec2 uASoft;
+  vec3 aSun(vec3 c, vec3 p) { float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); return mix(c, l * vec3(1.05, 1.0, 0.93), uASoft.x) * uASoft.y; }`;
 const FOG_KEYS = ['uSkyCube', 'uFogP', 'uFogL', 'uFogTint', 'uFogWarm', 'uFogDir', 'uFogMax'];
 // Filmde yağış, kompozisyonlardakinden biraz iri ve sıktır: orta çekimde bir bakışta okunsun.
 const FALL = { leaves: { count: 5200, size: [0.034, 0.066] }, petals: { count: 7000, size: [0.013, 0.024] }, snow: { size: [0.009, 0.026], count: 46000 } };
@@ -212,7 +218,7 @@ export function prepareWorld(raw, ctx) {
   quad.onBeforeRender = () => { quad.material.uniforms.uE.value = scene.userData.mirror ? 1 : uE.value; quad.material.uniformsNeedUpdate = true; };
   scene.add(quad);
 
-  const sunU = raw.soft && fogU?.uDapple ? { uDapple: fogU.uDapple, uSunA: fogU.uSunA, uSunB: fogU.uSunB, uASoft: { value: new THREE.Vector2(...raw.soft) } } : null, done = new Map();
+  const sunU = raw.soft && fogU?.uDapple ? { uDapple: fogU.uDapple, uSunA: fogU.uSunA, uSunB: fogU.uSunB, uASoft: { value: new THREE.Vector2(...raw.soft) } } : raw.soft ? { uASoft: { value: new THREE.Vector2(...raw.soft) } } : null, plainSun = !!sunU && !sunU.uDapple, done = new Map();
   const patch = (m, inst) => {
     if (m.isPointsMaterial || m.isSpriteMaterial) { m.userData.unlitColor = m.color.clone(); done.set(m, m); return m; }
     if (m.isShaderMaterial) { // kontur kabuğu: kurulum boyunca setler arasında paylaşılır, bu yüzden kopyası boyanır
@@ -230,19 +236,20 @@ export function prepareWorld(raw, ctx) {
       if (fog) for (const u of FOG_KEYS) sh.uniforms[u] = fogU[u];
       if (fog) sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAW;').replace('#include <project_vertex>', '#include <project_vertex>\nvAW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
       if (lit && sunU) {
+        if (plainSun && !fog) sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAW;').replace('#include <project_vertex>', '#include <project_vertex>\nvAW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
         Object.assign(sh.uniforms, sunU);
         sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin)
           .replaceAll('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color = aSun(directLight.color, vAW);')
-          .replace('#include <common>', `#include <common>\n${SUN_ON_ACTOR}`);
+          .replace('#include <common>', `#include <common>\n${plainSun ? SUN_ON_ACTOR_PLAIN : SUN_ON_ACTOR}`);
       }
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec3 uAFill; uniform float uAUnlit, uAE;${fog ? `varying vec3 vAW;${ACTOR_FOG}` : ''}`)
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec3 uAFill; uniform float uAUnlit, uAE;${fog ? `varying vec3 vAW;${ACTOR_FOG}` : lit && plainSun ? 'varying vec3 vAW;' : ''}`)
         // Işıklı malzemede ışık önce pozlanır, sonra dolgu eklenir; tenin parlaklık sınırı (person-mat.js) ekranda görünecek değere uygulansın. Pozlama sonda geri alınır (levha çarpar).
         .replace(lit ? /vec3 (totalDiffuse|outgoingLight) = reflectedLight/ : /$^/, `reflectedLight.directDiffuse *= uAE; reflectedLight.indirectDiffuse *= uAE; reflectedLight.directSpecular *= uAE; reflectedLight.indirectSpecular *= uAE; totalEmissiveRadiance *= uAE;
 reflectedLight.indirectDiffuse += diffuseColor.rgb * uAFill * (0.70 + 0.14 * dot(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz) + 0.20 * dot(normal, vec3(-0.48, 0.36, 0.80)));\nvec3 $1 = reflectedLight`)
         .replace('#include <opaque_fragment>', `${lit ? 'outgoingLight /= uAE;' : 'outgoingLight *= uAUnlit;'}\n#include <opaque_fragment>`)
         .replace('#include <tonemapping_fragment>', `${fog ? 'gl_FragColor.rgb = aFog(gl_FragColor.rgb, vAW);' : ''}\n#include <tonemapping_fragment>`);
     };
-    m.customProgramCacheKey = () => `${prevKey}|vithree-actor2|${lit}|${!!fog}${sunU ? '|sun' : ''}`;
+    m.customProgramCacheKey = () => `${prevKey}|vithree-actor2|${lit}|${!!fog}${sunU ? (plainSun ? '|sun0' : '|sun') : ''}`;
     m.needsUpdate = true;
     return m;
   };

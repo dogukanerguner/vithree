@@ -181,7 +181,7 @@ export function createProp({ kind = 'ball', color, accent, pattern, scale = 1, a
     apply(p) {
       root.visible = p.visible ?? true;
       root.scale.setScalar(scale * (p.scale ?? 1)); // p.scale: dört ayaklının ağzına ya da sırtına sığdırma oranı
-      bite?.(p.eaten ?? 0);
+      bite?.(p.eaten ?? 0, p.lap ?? null);
       root.position.set(p.x ?? 0, (p.y ?? 0) * 1, p.z ?? 0);
       root.rotation.set(0, p.rotY ?? 0, 0); if (p.tip?.a) root.quaternion.premultiply(_q.setFromAxisAngle(_v.set(Math.cos(p.tip.yaw), 0, -Math.sin(p.tip.yaw)), -p.tip.a)); // tip: tutanın yan ekseni çevresinde ona doğru yatma
       open?.(p.open ?? 0); steam?.update(p.time ?? 0);

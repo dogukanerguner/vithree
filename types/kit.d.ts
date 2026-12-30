@@ -719,6 +719,8 @@ export function worldDoors(set: unknown): DoorPlace[];
 export function doorRooms(): string[];
 /** The fridge of a set, for `["open", "fridge"]` (only the `kitchen` of `home` has one): the middle of its door front, in the form of a door. */
 export function worldFridges(set: unknown): DoorPlace[];
+/** The waterline of a `lake` set: (x, z) → the z of the first shoreline from z towards the lake (−z); `null` for any other set. */
+export function worldShore(set: unknown): ((x: number, z: number) => number | null) | null;
 /** The `home` rooms that have a fridge. */
 export function fridgeRooms(): string[];
 /** A ready-made world: `'forest'`, `'lake'`, `'home'`, `'street'` or `{ preset, seed, time, … }`. */
