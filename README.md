@@ -378,7 +378,7 @@ rendered, `"soft"` is pastel. `--scale 2` renders any film in 4K. A prop no kind
 <p align="center"><img src="docs/media/animals-real.jpg" width="100%" alt="A teenager in a forest at dusk with a bear, a deer, a cow, a pig, a fox, a dog, a sheep, a cat, a bunny and a mouse, all with fur" /></p>
 
 Put a dog, a cat or any `animal` beside a `person` in a forest, by a lake, in a room or on a street and it gets fur, real joints and a mouth that speaks, all
-computed. `films/apple-thief.json` is a girl, a fox, a bunny and a deer (`npm run render apple-thief`).
+computed. `films/apple-thief.json` is a girl, a fox, a bunny and a deer (`npm run render apple-thief`). Characters keep company too: `["follow", "mia"]` walks beside somebody at the follower's own gait, `["pat", "rex"]` strokes an animal that leans into the hand, and `["drink", "bowl"]` laps water that ripples (`films/walkies.json`, `films/thirsty.json`).
 → [Animals beside a person](docs/screenplay.md#animals-beside-a-person)
 
 ## First snow
