@@ -917,6 +917,9 @@ function createQuadruped(spec) {
       // Ruh hali: geçiş sırasında (p.face.from, p.face.k) önceki ve yeni duruş arasında harmanlanır; tek karelik sıçrama olmaz.
       let [perk, tDrop, tWag, mOpen] = moodPose(mood, tm);
       if (p.face?.from && p.face.from !== mood && (p.face.k ?? 1) < 1) { const f = moodPose(p.face.from, tm), mk = p.face.k; perk = f[0] + (perk - f[0]) * mk; tDrop = f[1] + (tDrop - f[1]) * mk; tWag = f[2] + (tWag - f[2]) * mk; mOpen = f[3] + (mOpen - f[3]) * mk; }
+      // Okşanıyor (film.js → p.patted): ele doğru yaslanır, yüzü ve kuyruğu sevinir. Gerçekçi hayvanınki beast.js'tedir.
+      const pat = clamp(typeof p.patted === 'object' ? p.patted?.k ?? 0 : p.patted ?? 0), patS = Math.abs(p.patted?.dir ?? 0) > 0.25 ? Math.sign(p.patted.dir) : 0;
+      if (pat > 0) { const f = moodPose('happy', tm); perk += (f[0] - perk) * pat; tDrop += (f[1] - tDrop) * pat; tWag += (f[2] - tWag) * pat; }
       // Devrilme: yana düşer; geriye düşerse sırtüstü yuvarlanır.
       const roll = (p.tilt ?? 0) + Math.sin(ph) * 0.03 * w + Math.max(0, -lean - 0.3) * 1.75, down = clamp(Math.abs(roll) / 1.4);
       // Kalçalar: oturma ve doğrulma arkayı, öne eğilme (selam, üzüntü) önü indirir.
@@ -938,7 +941,7 @@ function createQuadruped(spec) {
       turn.rotation.y = cheat;
       const [sx, sy, sz] = squashScale(p.squash ?? 1);
       rig.scale.set(sx, sy, sz);
-      rig.rotation.set(0, 0, roll + (wk.bank ?? 0));
+      rig.rotation.set(0, 0, roll + (wk.bank ?? 0) - 0.05 * pat * patS * (1 - sit));
       rig.position.y = Math.abs(Math.sin(roll)) * R * 0.95;
       bodyG.position.y = H - dH + dyB;
       bodyG.rotation.x = th;
@@ -968,10 +971,11 @@ function createQuadruped(spec) {
       if (act === 'catch') toss = -0.25 * Math.sin(Math.PI * clamp(u));
       neck.rotation.x = -th * 0.85;
       neck.position.y = neckY - lie * hr * 0.2;
-      head.rotation.set((p.headPitch ?? 0) + toss + lie * 0.12 + graze * 0.5, (p.headYaw ?? 0) - cheat, p.headTilt ?? 0);
+      head.rotation.set((p.headPitch ?? 0) + toss + lie * 0.12 + graze * 0.5, (p.headYaw ?? 0) - cheat, (p.headTilt ?? 0) - 0.10 * pat * patS);
       const open = Math.max(p.face?.mouth ?? 0, mOpen), vis = p.face?.vis;
       if (jaw) { jaw.rotation.x = open * 0.62; jaw.scale.x = 1 + (vis ? 0.16 * vis.w * Math.min(1, open * 3) : 0); } // çene: açıklık replikten, genişlik ağız biçiminden
-      blendFace(g, 512, 320, hasJaw ? { ...p.face, beak: true } : p.face ?? {}, paintFace);
+      const fc = pat > 0.02 && mood !== 'happy' && !(p.face?.from && (p.face.k ?? 1) < 1) ? { ...p.face, mood: 'happy', from: mood, k: pat } : p.face ?? {}; // okşanırken gözler güler
+      blendFace(g, 512, 320, hasJaw ? { ...fc, beak: true } : fc, paintFace);
       tex.needsUpdate = true;
 
       // Kulaklar: sevinçte ve şaşkınlıkta dikilir, üzüntüde düşer, öfkede arkaya yatar.

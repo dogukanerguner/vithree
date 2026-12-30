@@ -95,9 +95,10 @@ say which one you picked.
 | You write | a screenplay (`"cast"`, `"script"`) | code: `createForest`, `createOcean`, `createLandscape`, `createCity`, `createPlanet` | a promo with `"stage": true`, or the `premium` template |
 | Start from | `films/catch.json` | `deep-forest`, `open-water`, `first-light`, `after-dark`, `orbital-dawn` in `src/compositions/` | `templates/premium.json`, `films/asli.json` |
 
-The first two mix: `"set": { "preset": "forest" }`, `"lake"`, `"home"` (a furnished room) or `"street"` puts the cartoon cast in a realistic place (`films/forest-friends.json`).
+The first two mix: `"set": { "preset": "forest" }`, `"lake"`, `"home"` (a furnished room) or `"street"` puts the cast in a realistic place (`films/forest-friends.json`, `films/the-guest.json`). There, `"kind": "person"` is a human made from code in the style of an animated feature (`films/snowflake.json`).
 
-**Not possible:** photoreal people or animals made from code. The built-in cast is a cartoon in any light. For a realistic
+**Not possible:** photoreal people or animals made from code, or the likeness of a real person. `person` is stylised (think animated
+feature, not photograph) and the other kinds are cartoons in any light. For a photoreal
 character bring a rigged glTF file ([docs/models.md](docs/models.md)). Say so before you start, not after the render.
 
 **The loop:** `info` (what happens when) → `still` (look at frames) → `sheet` (the whole film in one image) → `lint` (what you
@@ -188,7 +189,7 @@ a woodblock print, abstract geometry, gold leaf, or a pond in three lights.
 
 <p align="center"><img src="docs/media/looks.jpg" width="100%" alt="Five looks: starry night, great wave, composition, gold leaf, water lilies" /></p>
 
-<p align="center"><img src="docs/media/animals.jpg" width="100%" alt="A dog, a cat and twelve seeded animals: fox, bunny, pig, sheep, bear, mouse, deer" /></p>
+<p align="center"><img src="docs/media/animals.jpg" width="100%" alt="A dog, a cat and seeded animals: fox, bunny, pig, sheep, bear, cow, mouse, deer" /></p>
 
 Animals walk on four legs and take every action a person does: `dog`, `cat`, and `animal` with a `species` (fox, bunny,
 pig, sheep, bear, cow, mouse, deer) or just a `seed` (`films/fetch.json`).
@@ -201,10 +202,10 @@ Accessories (glasses, scarf, bow, headphones, backpack) tell characters apart; f
 `carry` holds a gift in both arms while walking; animals carry in the mouth or on the back.
 
 Tell a story: `narrate` gives a step a narrator's voice and an italic subtitle, `card` is a full-screen chapter card,
-each scene can have its own `music` (`playful`, `gentle`, `upbeat`, `sad`, `tense`), animals `bark`, `meow`, `purr`,
+each scene can have its own `music` (`playful`, `gentle`, `upbeat`, `sad`, `tense`, `cinematic`, `lofi`, `corporate`, `electronic`), animals `bark`, `meow`, `purr`,
 `moo`…, anyone can `eat`, and moods ease in instead of switching (`films/storybook.json`).
 
-Six kinds of two-legged characters — robot, critter, blob, kid, bird and a creature invented from a seed — with hair, hats and colours to tell them apart,
+Six kinds of two-legged cartoon characters — robot, critter, blob, kid, bird and a creature invented from a seed — with hair, hats and colours to tell them apart,
 and a camera that knows over-the-shoulder shots, orbits, push-ins and a shake for hard landings (`films/new-friend.json`).
 
 <p align="center"><img src="docs/media/new-friend-stills.jpg" width="100%" alt="Stills from A New Friend: two kids and a bird" /></p>
@@ -378,7 +379,7 @@ rendered, `"soft"` is pastel. `--scale 2` renders any film in 4K. A prop no kind
 <p align="center"><img src="docs/media/animals-real.jpg" width="100%" alt="A teenager in a forest at dusk with a bear, a deer, a cow, a pig, a fox, a dog, a sheep, a cat, a bunny and a mouse, all with fur" /></p>
 
 Put a dog, a cat or any `animal` beside a `person` in a forest, by a lake, in a room or on a street and it gets fur, real joints and a mouth that speaks, all
-computed. `films/apple-thief.json` is a girl, a fox, a bunny and a deer (`npm run render apple-thief`). Characters keep company too: `["follow", "mia"]` walks beside somebody at the follower's own gait, `["pat", "rex"]` strokes an animal that leans into the hand, and `["drink", "bowl"]` laps water that ripples (`films/walkies.json`, `films/thirsty.json`).
+computed. `films/apple-thief.json` is a girl, a fox, a bunny and a deer (`npm run render apple-thief`). Characters keep company too: `["follow", "mia"]` walks beside somebody at the follower's own gait, `["pat", "rex"]` strokes an animal that leans into the hand, and `["drink", "water"]` laps water that ripples (`films/walkies.json`, `films/thirsty.json`).
 → [Animals beside a person](docs/screenplay.md#animals-beside-a-person)
 
 ## First snow
@@ -515,7 +516,7 @@ composition (three.js)
       │  render(frame)
       ▼
 headless Chrome + GPU ───── N tabs in parallel
-      │  gl.readPixels → raw RGB over a binary WebSocket (lossless, no base64)
+      │  gl.readPixels → raw pixels (YUV 4:2:0, RGBA for alpha) over a binary WebSocket (lossless, no base64)
       ▼
 ordered sink (reorders frames, applies back-pressure)
       │  stdin
@@ -610,7 +611,7 @@ change a film get a half-size draft the same way. (GitHub's runners have no GPU,
 
 ## Status and limits
 
-vithree is young (v0.19). What is true today:
+vithree is young (v0.30). What is true today:
 
 - Only the WebGL canvas is captured. There is no HTML/CSS layer; text is a canvas texture or real 3D geometry.
 - It is not on the npm registry yet: clone this repo, or install it from GitHub into a folder of your own (see above).

@@ -84,6 +84,26 @@ vithree bir beceri (skill) olarak gelir; ajan hangi projede olursa olsun video y
 ya da `skills/vithree` klasörünü `~/.claude/skills/` altına kopyalayın. Sonra bir çizgi film ya da reklam isteyin; beceri bir
 çalışma kopyası bulur ya da kurar, JSON'u yazar, karelere bakar ve render eder.
 
+## Çizgi film mi, gerçekçi mi? Önce buna karar verin
+
+Bu seçim hangi kiti kullanacağınızı belirler; sonradan değiştirmek baştan başlamak demektir. İstek bunu söylemiyorsa sorun ya da
+hangisini seçtiğinizi söyleyin.
+
+| | Çizgi film | Gerçekçi mekân | Fotogerçekçi ürün |
+| --- | --- | --- | --- |
+| Elinize geçen | yürüyen, konuşan, dudakları repliğe uyan cel gölgeli karakterler | orman, dağ gölü, okyanus, şehir, yörüngeden bir gezegen | ışık sahnesinde bir parfüm, kutu içecek, şişe, kutu ya da telefon |
+| Yazdığınız | bir senaryo (`"cast"`, `"script"`) | kod: `createForest`, `createOcean`, `createLandscape`, `createCity`, `createPlanet` | `"stage": true` olan bir reklam ya da `premium` şablonu |
+| Başlangıç | `films/catch.json` | `src/compositions/` içinde `deep-forest`, `open-water`, `first-light`, `after-dark`, `orbital-dawn` | `templates/premium.json`, `films/asli.json` |
+
+İlk ikisi karışır: `"set": { "preset": "forest" }`, `"lake"`, `"home"` (döşeli bir oda) ya da `"street"` kadroyu gerçekçi bir mekâna koyar (`films/forest-friends.json`, `films/the-guest.json`). Orada
+`"kind": "person"` kullanın: koddan üretilen, animasyon filmi tarzında, yüzü, saçı ve giysisi modellenmiş bir insan (`films/snowflake.json`).
+
+**Mümkün olmayan:** koddan fotogerçekçi insan ya da hayvan. `person` stilizedir (fotoğraf değil, animasyon filmi gibi düşünün), öteki türler
+her ışıkta çizgi filmdir. Fotogerçekçi bir karakter için rigli bir glTF dosyası getirin ([docs/models.md](docs/models.md)). Bunu render'dan sonra değil, başlamadan önce söyleyin.
+
+**Döngü:** `info` (ne, ne zaman oluyor) → `still` (karelere bakın) → `sheet` (bütün film tek görselde) → `lint` (gözünüzden
+kaçanlar) → `render`. Küçük bir düzeltmeden sonra `render --changed` yalnızca değişen kareleri çizer.
+
 ## Film bir senaryodur
 
 En kısa yol: kadroyu ve senaryoyu tarif edin. Kit karakterleri, dekoru, kamera işini, dudak senkronlu sesleri,
@@ -123,7 +143,14 @@ Stüdyo (`npm run dev`) bir yönetmen zaman çizelgesidir: senaryonun her adım�
 Kare hassasiyetinde tuşlar (`←/→`, `[ ]`, bir adımı döngüye almak için `L`, PNG kaydetmek için `S`), aranabilir bir film seçici ve
 baktığınız karede kalan canlı yenileme vardır. Senaryodaki bir hata, boş bir tuval yerine adım numarasıyla gösterilir.
 
-<p align="center"><img src="docs/media/studio.jpg" width="86%" alt="Senaryonun adımları zaman çizelgesinde görünen stüdyo" /></p>
+Tarayıcıda düzenlemek için `E` tuşuna basın: oynatıcının yanında, şemadan tamamlama yapan bir JSON düzenleyici açılır; adım düzeyinde
+hatalar, tek tıkla adım ekleme / çoğaltma / taşıma, yeni film penceresi ve bulunduğunuz kareyi koruyan dosyaya kaydetme vardır.
+
+Ya da JSON'u hiç okumayın. Senaryo filminde bir adımın sağ kenarını zaman çizelgesinde sürükleyerek süresini değiştirin,
+adımı sürükleyerek yerini değiştirin, görüntüdeki bir karakteri de duracağı yere sürükleyin. Her sürükleme `films/<ad>.json`
+dosyasında küçük tek bir düzenlemedir (dosyanın geri kalanı olduğu gibi kalır); `⌘Z` / `Ctrl+Z` geri alır.
+
+<p align="center"><img src="docs/media/studio.jpg" width="86%" alt="Stüdyo: zeminde sürüklenen bir karakter, zaman çizelgesinde senaryonun adımları ve oynatıcının yanında filmin JSON'u" /></p>
 
 Senaryo düz veridir; elle yazılabilir, üretilebilir ya da bir dil modeline yazdırılabilir.
 `size: [1080, 1920]` yapmak her çekimi dikey video için yeniden kadrajlar. Senaryo yetmediğinde
@@ -148,8 +175,6 @@ netlik oyuncuyu izler, başlıklar keskin kalır.
 uzatan ıslak sokaklar, pusun içinde ışık konileri, şimşek; hazır dosya yok. Parçalar kitte: `createCity`,
 `createRain`, `createLightCones`, `createLightning`.
 
-**Ya da yörünge.** `orbital-dawn`, var olmayan bir gezegenin çevresinde on altı saniyedir: şehir ışıkları, kutup ışığı, gün doğumu, bulutların üstünde süzülüş ve bütün küre; `createPlanet()` hepsini tohumdan üretir (`src/compositions/orbital-dawn.js`).
-
 <p align="center"><img src="docs/media/after-dark.jpg" width="100%" alt="After Dark: gece, prosedürel bir şehir" /></p>
 
 **Kendi modellerinizi getirin.** `loadModel()` glTF iskelet ve anahtar kare animasyonlarını kare numarasından oynatır; böylece rigli
@@ -164,18 +189,23 @@ bir ağaç baskı, soyut geometri, altın varak ya da üç ayrı ışıkta bir g
 
 <p align="center"><img src="docs/media/looks.jpg" width="100%" alt="Beş görünüm: starry night, great wave, composition, gold leaf, water lilies" /></p>
 
-<p align="center"><img src="docs/media/animals.jpg" width="100%" alt="Bir köpek, bir kedi ve tohumdan üretilmiş on iki hayvan: tilki, tavşan, domuz, koyun, ayı, fare, geyik" /></p>
+<p align="center"><img src="docs/media/animals.jpg" width="100%" alt="Bir köpek, bir kedi ve tohumdan üretilmiş hayvanlar: tilki, tavşan, domuz, koyun, ayı, inek, fare, geyik" /></p>
 
 Hayvanlar dört ayak üstünde yürür ve bir insanın yaptığı her eylemi yapar: `dog`, `cat` ve bir `species` (fox, bunny,
 pig, sheep, bear, cow, mouse, deer) ya da yalnızca bir `seed` alan `animal` (`films/fetch.json`).
 
 <p align="center"><img src="docs/media/storybook.jpg" width="100%" alt="Rex and Miso: bölüm kartları olan, anlatıcılı bir masal kitabı" /></p>
 
+<p align="center"><img src="docs/media/accessories.jpg" width="70%" alt="Gözlük, atkı, fiyonk, kulaklık ve sırt çantasıyla birbirinden ayrılan çocuklar, robotlar ve hayvanlar" /></p>
+
+Aksesuarlar (gözlük, atkı, fiyonk, kulaklık, sırt çantası) karakterleri birbirinden ayırır; yiyecekler ısırık ısırık yenir;
+`carry` bir hediyeyi yürürken iki kolla taşır; hayvanlar ağızlarında ya da sırtlarında taşır.
+
 Bir hikâye anlatın: `narrate` bir adıma anlatıcı sesi ve italik altyazı verir, `card` tam ekran bir bölüm kartıdır,
-her sahnenin kendi `music` değeri olabilir (`playful`, `gentle`, `upbeat`, `sad`, `tense`), hayvanlar `bark`, `meow`, `purr`,
+her sahnenin kendi `music` değeri olabilir (`playful`, `gentle`, `upbeat`, `sad`, `tense`, `cinematic`, `lofi`, `corporate`, `electronic`), hayvanlar `bark`, `meow`, `purr`,
 `moo`… diye ses çıkarır, herkes `eat` ile yemek yiyebilir ve ruh hâlleri birden değişmek yerine yumuşakça geçer (`films/storybook.json`).
 
-İki ayaklı altı tür karakter — robot, critter, blob, kid, bird ve tohumdan uydurulan creature — onları ayırt etmek için saç, şapka ve renklerle gelir;
+İki ayaklı altı tür çizgi karakter — robot, critter, blob, kid, bird ve tohumdan uydurulan creature — onları ayırt etmek için saç, şapka ve renklerle gelir;
 kamera da omuz üstü çekimleri, çevresinde dönmeyi, yaklaşmayı ve sert inişlerdeki sarsıntıyı bilir (`films/new-friend.json`).
 
 <p align="center"><img src="docs/media/new-friend-stills.jpg" width="100%" alt="A New Friend filminden kareler: iki çocuk ve bir kuş" /></p>
@@ -221,6 +251,15 @@ npm run render my-ad
 
 <p align="center"><img src="docs/media/ads-unboxing-comparison-price.jpg" width="100%" alt="Konfetili kutu açılışı, karşılaştırma tablosu ve geri sayımlı fiyat indirimi" /></p>
 
+**Kendi siteniz ya da uygulamanız.** Çalışan sitenizi gösterin. Ekran görüntülerini alır, renkleri ve metinleri okur,
+düzenleyebileceğiniz bir film yazar (metinler yalnızca bir başlangıçtır):
+
+```bash
+npm run new launch -- --template website-launch --from http://localhost:3000   # ayrıca saas-demo, app-launch, changelog
+```
+
+<p align="center"><img src="docs/media/ads-launch.jpg" width="100%" alt="Uydurma ürünler için lansman videoları: tarayıcı penceresinde bir web sitesi, imleçle birlikte dizüstünde bir web uygulaması, masaüstü ekranında bir sürüm duyurusu, telefonda ve tablette bir uygulama" /></p>
+
 `"template": "premium"` (ya da ürünü olan herhangi bir reklamda `"stage": true`) aynı JSON'u fotoğraf stüdyosu gibi bir
 ışık sahnesinde çeker: içinde sıvı olan gerçek cam, fırçalı metal, ayna zemin, odak kaydırmalı makro ayrıntılar, sıçrama.
 
@@ -228,7 +267,7 @@ npm run render my-ad
 
 <p align="center"><img src="docs/media/ads-products.jpg" width="100%" alt="Işık sahnesindeki ürünler: parfüm, kesme cam flakon, serum, ruj, kavanoz, buzlu bardak, şarap, kahve, kutu içecek, şişe, kulaklık ve saat" /></p>
 
-Şablonlar: `product-launch`, `reel`, `app-promo`, `sale`, `testimonial`, `event`, `countdown`, `before-after`, `logo-sting`, `carousel`, `feature-tour`, `unboxing`, `comparison`, `price-drop`, `premium`, `website-launch`, `saas-demo`, `app-launch`, `changelog`. Kendi siteniz ya da uygulamanız için: `npm run new tanitim -- --template website-launch --from http://localhost:3000` (ekran görüntülerini, renkleri ve metinleri alır; metinler yalnızca bir başlangıçtır). Ürünler: kutu içecek, şişe, kutu, saat, hoparlör, parfüm, flakon, içki bardağı, kavanoz, ruj, serum, şarap, kahve, kulaklık, uygulama ekranları olan telefon (çizilmiş ekranlar, ekran görüntüleri ya da ekran kayıtları), kendi görseliniz (bir afiş ya da saydam arka planlı, dekupe duran bir ürün fotoğrafı), bir video ya da bir glTF modeli. Logoyu `brand.logo` ile ekleyin; tek bir markayı `films/brands/` altındaki bir kitle birkaç reklam arasında paylaşın.
+Şablonlar: `product-launch`, `reel`, `app-promo`, `sale`, `testimonial`, `event`, `countdown`, `before-after`, `logo-sting`, `carousel`, `feature-tour`, `unboxing`, `comparison`, `price-drop`, `premium`, `website-launch`, `saas-demo`, `app-launch`, `changelog`. Ürünler: kendi ekranlarınızla tarayıcı, dizüstü, masaüstü ve tablet, kutu içecek, şişe, kutu, saat, hoparlör, parfüm, flakon, içki bardağı, kavanoz, ruj, serum, şarap, kahve, kulaklık, uygulama ekranları olan telefon (çizilmiş ekranlar, ekran görüntüleri ya da ekran kayıtları), kendi görseliniz (bir afiş ya da saydam arka planlı, dekupe duran bir ürün fotoğrafı), bir video ya da bir glTF modeli. Logoyu `brand.logo` ile ekleyin; tek bir markayı `films/brands/` altındaki bir kitle birkaç reklam arasında paylaşın.
 Örneklerdeki markalar uydurmadır. → **[Reklamlar ve sosyal medya videoları](docs/promo.md)**
 
 ### Tek film, çok video
@@ -275,6 +314,107 @@ Reklamlar da tasarım alır (palet, arka plan deseni, süzülen şekillerin stil
 
 → **[Tasarımlar: desenler, paletler, karakterler ve mekânlar](docs/patterns.md)**
 
+## Derin orman
+
+<p align="center"><img src="docs/media/deep-forest.jpg" width="100%" alt="Deep Forest: uzun otların üstünde arkadan aydınlanan iğne yapraklılar, gövdelerin arasında ışık huzmeleri, yukarıdan sisli bir vadi" /></p>
+
+`deep-forest`, şafakta bir ormanın on sekiz saniyesidir: prosedürel olarak kurulmuş 93.000 ağaç, rüzgârda sallanan eğreltiler ve otlar, sisin
+içinden geçen ışık huzmeleri, polen ve bir nehir; hepsi kare numarasından hesaplanır, hazır dosya yok. Arkasındaki kit
+`createForest`'tir (`npm run render deep-forest`, Apple M5'te yaklaşık yarım dakika).
+
+### O ormanda bir çizgi film
+
+<p align="center"><img src="docs/media/forest-friends.jpg" width="100%" alt="Forest Friends: bir çocuk, bir tilki ve bir robot şafakta sisli bir orman açıklığında buluşuyor" /></p>
+
+Senaryo katmanı gerçekçi mekânlarda da çalışır. `films/forest-friends.json` tek bir JSON dosyasıdır; nerede geçtiğini
+tek satır söyler:
+
+```json
+"set": { "preset": "forest", "seed": "moss", "time": "dawn" }
+```
+
+Karakterler engebeli zeminde yürür, ormanın ışığında ve sisinde durur, kamera gövdelerden uzak durur. Pozlama her çekim için
+ölçülür. JavaScript'te `film({ world: (ctx) => … })` kendi dünyanızı, `cast: { x: { actor } }` kendi
+karakterinizi alır. → [Gerçekçi dünyalar](docs/screenplay.md#realistic-worlds), [dünya sözleşmesi](docs/api.md#worlds)
+
+`"preset": "lake"` bir dağ gölünün kıyısıdır. İkisinde de günün dört vakti ve dört mevsim vardır:
+
+<p align="center"><img src="docs/media/lake.jpg" width="100%" alt="Göl seti: şafak sisinde bir kayık, bir sonbahar günü, alacakaranlıkta bir iskele, gece ay ışığı" /></p>
+
+<p align="center"><img src="docs/media/forest-seasons.jpg" width="100%" alt="Orman seti ilkbaharda, yazın, sonbaharda ve kışın" /></p>
+
+### Koddan insanlar
+
+<p align="center"><img src="docs/media/snowflake.jpg" width="100%" alt="Snowflake: karlı ormanda konuşan örgü bereli bir kız çocuğu ve ninesi, ikisi de koddan üretildi" /></p>
+
+`"kind": "person"` arkasında model dosyası olmayan bir insandır: beden, yüz, saç ve kumaş, hepsi hesaplanır. Tarzı modern bir animasyon
+filmi gibidir, fotoğraf değil. Göz kırpar, dudakları repliğe uyar, birbirlerine bakarlar ve ormanda da çizgi film setinde de senaryonun her eylemini yaparlar.
+
+```json
+"omar": { "kind": "person", "seed": "omar" },
+"ela":  { "kind": "person", "age": "child", "hair": { "style": "braids", "color": "#6b452a" }, "coat": "#b03a30", "hat": "beanie" }
+```
+
+<p align="center"><img src="docs/media/people.jpg" width="100%" alt="Koddan üretilmiş dokuz insan: yeni yürüyen bir çocuktan bastonlu bir yaşlıya, farklı yapılar, saçlar, tenler ve giysiler; biri tekerlekli sandalye kullanıyor" /></p>
+
+`films/snowflake.json` bunlardan ikisiyle otuz saniyelik bir sahnedir (`npm run render snowflake`); `films/quality-control.json` ise bir
+dede, bir pasta ve kayıp bir dilimdir.
+→ [İnsanlar](docs/screenplay.md#people)
+
+### Odalar ve sokak
+
+<p align="center"><img src="docs/media/home-street.jpg" width="100%" alt="Koddan üretilen odalar ve bir sokak: günün farklı saatlerinde, yağmurda ve karda" /></p>
+
+`"set": { "preset": "home", "room": "kitchen", "time": "morning" }` bir tohumdan döşeli bir oda kurar, `"preset": "street"` ise
+küçük bir kasaba sokağı. Mutfaktan hastane koğuşuna on dört tür oda vardır. İnsanlar gerçek kanepeye oturur, yatakta uyur, masanın çevresinden dolaşır, kapıyı (`["door", "enter"]`, örnek `films/come-in.json`) ya da buzdolabını (`["open", "fridge"]`, örnek `films/midnight-snack.json`) açar; yağmur camdan süzülür ve parke taşlarını ıslatır.
+`films/the-guest.json` ikisinde de geçer (`npm run render the-guest`).
+
+Filmler kendiliğinden renklendirilir: derin gölgeler, dolgun renkler (`"grade": "rich"`). `"vivid"` daha da ileri gider, `"natural"` çizildiği gibi bırakır,
+`"soft"` pasteldir. `--scale 2` her filmi 4K çıkarır. Hiçbir türün karşılamadığı bir eşya şekil betiği olarak yazılır:
+`films/the-telescope.json` altı satırda pirinç bir teleskop kurar ve bir çocuğun eline verir.
+→ [Odalar ve sokak](docs/screenplay.md#rooms-and-a-street)
+
+### Onlara yakışan hayvanlar
+
+<p align="center"><img src="docs/media/animals-real.jpg" width="100%" alt="Alacakaranlıkta ormanda bir genç; yanında bir ayı, bir geyik, bir inek, bir domuz, bir tilki, bir köpek, bir koyun, bir kedi, bir tavşan ve bir fare, hepsi kürklü" /></p>
+
+Ormanda, göl kıyısında, bir odada ya da sokakta bir `person`'ın yanına bir köpek, bir kedi ya da herhangi bir `animal` koyun; kürkü, gerçek eklemleri ve konuşan bir ağzı olur, hepsi
+hesaplanır. `films/apple-thief.json` bir kız, bir tilki, bir tavşan ve bir geyiktir (`npm run render apple-thief`). Karakterler birbirine eşlik de eder: `["follow", "mia"]` izleyenin kendi yürüyüşüyle birinin yanında yürür, `["pat", "rex"]` ele doğru yaslanan bir hayvanı okşar, `["drink", "water"]` halkalanan suyu dille içer (`films/walkies.json`, `films/thirsty.json`).
+→ [Bir insanın yanındaki hayvanlar](docs/screenplay.md#animals-beside-a-person)
+
+## İlk kar
+
+<p align="center"><img src="docs/media/first-snow.jpg" width="100%" alt="First Snow: orman kenarında sonbaharın sonu, bir eğreltinin ve bir kayanın üstünde ilk taneler, şafakta karla yüklü ladinler, donan bir nehriyle beyaz bir vadi" /></p>
+
+`first-snow`, aynı ormanın on sekiz saniyede sonbaharın sonundan derin kışa geçişidir: yapraklar birer birer dökülür,
+ilk taneler eğreltilere ve taşlara konar, hızlandırılmış çekimde kar her dalda birikir, nehir kıyılarından başlayarak donar.
+Mevsim, canlandırabileceğiniz bir sayı takımıdır: `createForest({ season: 'winter' })` ya da 0'dan 1'e `snow`, `leaves`, `autumn` ve `ice`.
+`createPrecipitation()` kameranın çevresine kar, yağmur, yaprak, çiçek yaprağı ya da polen ekler
+(`npm run render first-snow`).
+→ [docs/api.md](docs/api.md#forest-seasons-hooks-and-precipitation)
+
+## Kehribar ışık
+
+<p align="center"><img src="docs/media/amber-light.jpg" width="100%" alt="Amber Light: ıslak siyah bir masada, kehribar renkli sıvısı ve fırçalı altın kapağı olan pahlı cam bir parfüm şişesi, yanında ASYA adı" /></p>
+
+`amber-light`, var olmayan bir parfüm için on altı saniyelik bir ürün filmidir: pahlı camda çiy ve odak kaydırma,
+fırçalı metalin üstünden geçen bir şerit ışık, düşen ve taç hâlindeyken duran bir damla, temiz bir kahraman karesi. Hazır dosya
+ve simülasyon yok: cam, sıvı, damlacıklar ve sıçrama kare numarasının fonksiyonlarıdır. Arkasındaki stüdyo, cam, sıvı ve metal
+malzemeleriyle `createLightStage()`'dir (`npm run render amber-light`, Apple M serisi bir dizüstünde yaklaşık
+18 saniye).
+→ [docs/api.md](docs/api.md#light-stage)
+
+## Yörüngede şafak
+
+<p align="center"><img src="docs/media/orbital-dawn.jpg" width="100%" alt="Orbital Dawn: parçalı bulutların üstünde alçak bir yörünge, güneşin okyanustaki parıltısı ve uzayın önünde atmosferin ince mavi çizgisi" /></p>
+
+`orbital-dawn`, var olmayan bir gezegenin yörüngesinde on altı saniyedir: gece tarafında şehir ışıkları ve kutup ışığı,
+ufkun üstüne çıkan güneş, bulutların ve okyanus parıltısının üstünden alçak bir geçiş, sonra gece tarafının arkasından
+çıkan ayıyla birlikte bütün küre. Doku yok, veri yok: kıtalar, bulutlar, atmosfer, yıldızlar ve ayın kraterleri bir tohumdan
+ve kare numarasından gelir. `createPlanet()` başka dünyaları da aynı yoldan kurar: çöl, buz ya da halkalı, kuşaklı bir gaz devi
+(`npm run render orbital-dawn`, Apple M serisi bir dizüstünde yaklaşık 25 saniye).
+→ [docs/api.md](docs/api.md#planet)
+
 ## Açık deniz
 
 <p align="center"><img src="docs/media/open-water.jpg" width="100%" alt="Open Water: dalgalı bir denizde şafak, bir seyir şamandırası, güneşin ışıltı yolunda bir yelkenli" /></p>
@@ -286,58 +426,6 @@ yüzdürmek istediğiniz her şeyin altındaki dalga yüksekliğini söyler (`np
 [Sculta](https://github.com/wrong-nebula/sculta) betiğinden katı bir model kurar (isteğe bağlı, `npm install sculta-3d`) ve onu öteki ürünler gibi aydınlatır. → [docs/promo.md](docs/promo.md#a-product-from-a-few-lines-of-text)
 
 → [docs/models.md](docs/models.md)
-
-## Gerçekçi ormanda çizgi film
-
-<p align="center"><img src="docs/media/forest-friends.jpg" width="100%" alt="Forest Friends: bir çocuk, bir tilki ve bir robot şafakta sisli bir orman açıklığında buluşuyor" /></p>
-
-Senaryo katmanı gerçekçi dünyalarda da çalışır. `films/forest-friends.json` tek bir JSON dosyasıdır; yeri tek satır söyler:
-`"set": { "preset": "forest", "seed": "moss", "time": "dawn" }`. Karakterler engebeli zeminde yürür, ormanın ışığını ve sisini alır,
-kamera ağaçlardan kaçınır. `"season": "winter"`, `"weather": "snow"` ve `"preset": "lake"` de vardır.
-İki dünya da `trees` (`mixed`, `broadleaf`, `conifer`) ve `"time": "night"` alır; ormanda `path`, `flora` ve `dapple` (patika, çiçekler, güneş benekleri), gölde `shore`
-(`jetty`, `boat`, `wild`) ve `birds` vardır. `"formats": ["wide", "reel"]` aynı senaryodan çekimleri yeniden kurulmuş dikey bir film de çıkarır: `<ad>-reel`
-(`npm run render forest-friends`). → [docs/screenplay.md](docs/screenplay.md)
-
-## İlk kar
-
-<p align="center"><img src="docs/media/first-snow.jpg" width="100%" alt="First Snow: sonbahar ormanı, ilk kar taneleri, karlı köknar dalları ve karla kaplı vadi" /></p>
-
-`first-snow`, aynı ormanın sonbahardan derin kışa geçtiği on sekiz saniyedir: yapraklar dökülür, ilk taneler düşer, kar dallarda
-ve yerde birikir. `createForest({ season: 'winter' })`, `snow` ve `leaves` değerleri (0…1), `createPrecipitation()` ile kar, yağmur,
-yaprak ve polen (`npm run render first-snow`). → [docs/api.md](docs/api.md#forest-seasons-hooks-and-precipitation)
-
-## Odalar ve sokak
-
-<p align="center"><img src="docs/media/home-street.jpg" width="100%" alt="Koddan üretilen odalar ve bir sokak: günün farklı saatlerinde, yağmurda ve karda" /></p>
-
-`"set": { "preset": "home", "room": "kitchen", "time": "morning" }` bir tohumdan döşeli bir oda kurar; on dört oda vardır (oturma odası,
-mutfak, yatak odası, çatı katı, sınıf, kafe, ofis, banyo, antre, dükkân, kütüphane, atölye, hastane odası, lokanta). `"preset": "street"`
-küçük bir kasaba meydanıdır. İnsanlar gerçek koltuğa oturur, yatakta yorganın altında uyur, kapıyı açıp içeri girer (`["door", "enter"]`, örnek `films/come-in.json`), buzdolabını açar (`["open", "fridge"]`, örnek `films/midnight-snack.json`); yağmur camdan süzülür, kar tentelere yatar.
-
-Filmler kendiliğinden renklendirilir: derin gölgeler, dolgun renkler (`"grade": "rich"`). `"vivid"` daha da ileri gider, `"natural"` çizildiği gibi bırakır,
-`"soft"` pasteldir. `--scale 2` her filmi 4K çıkarır. Hiçbir türün karşılamadığı bir eşya birkaç satırlık şekil betiğiyle yazılır:
-`films/the-telescope.json` altı satırda pirinç bir teleskop kurar ve bir çocuğun eline verir.
-→ [docs/screenplay.md](docs/screenplay.md#rooms-and-a-street)
-
-## Koddan insanlar
-
-<p align="center"><img src="docs/media/snowflake.jpg" width="100%" alt="Snowflake: karlı ormanda konuşan örgü bereli bir kız çocuğu ve ninesi, ikisi de koddan üretildi" /></p>
-
-`"kind": "person"` arkasında model dosyası olmayan bir insandır: beden, yüz, saç ve kumaş hesaplanır. Tarzı modern bir animasyon
-filmi gibidir, fotoğraf gerçekliği değildir. `"seed"` bir kişi uydurur; `age`, `hair`, `face`, `coat`, `hat` ile kendiniz tarif
-edebilirsiniz. Bütün senaryo eylemlerini yapar, dudakları repliğe göre oynar. `films/snowflake.json` iki kişili otuz saniyelik bir
-sahnedir (`npm run render snowflake`). Fotoğraf ya da video bir figür için: `"kind": "cutout"`. → [docs/screenplay.md](docs/screenplay.md)
-
-## Kendi işini denetle
-
-```bash
-npm run sheet <id>                  # filmin tamamı tek görselde
-npm run lint <id>                   # yanmış ya da karanlık kareler, gizlenen yüzler, okunmayan yazılar, kesilen replikler
-npm run audio <id> -- --report      # her replik ölçülür; müziğin altında kalanlar işaretlenir
-npm run render <id> -- --changed    # küçük bir düzeltmeden sonra yalnızca değişen kareler
-```
-
-Kendi kayıtlarınız için: `npm run voice import <klasör> -- --film <id>`. → [docs/getting-started.md](docs/getting-started.md)
 
 ## Tek kural
 
@@ -428,7 +516,7 @@ kompozisyon (three.js)
       │  render(frame)
       ▼
 headless Chrome + GPU ───── paralel N sekme
-      │  gl.readPixels → ikili WebSocket üzerinden ham RGBA (kayıpsız, base64 yok)
+      │  gl.readPixels → ikili WebSocket üzerinden ham pikseller (YUV 4:2:0, alfa için RGBA; kayıpsız, base64 yok)
       ▼
 sıralı alıcı (kareleri sıraya dizer, geri basınç uygular)
       │  stdin
@@ -439,9 +527,9 @@ ffmpeg → H.264 (bt709) + AAC → mp4
 Ses de aynı yoldan gider: `audio(ctx)` bir WebAudio grafiği kurar, bir `OfflineAudioContext` onu render eder;
 sonuç hem mp4'e eklenir hem de görseller için kare kare çözümlenir (düzey + 32 FFT bandı).
 
-Apple M5'te 4 sekmeyle, 40 saniyelik 1080p60 kısa film (2.400 kare) yaklaşık 50 saniyede, 24 saniyelik 1080p30
-çizgi film (`catch`, 731 kare) yaklaşık 11 saniyede render edilir; çizgi filmin yarım boyutlu taslağı 7 saniyeden kısa
-sürer. `--debug` sürenin nereye gittiğini yazar ([render hızı](docs/getting-started.md#render-speed)). Kurulum (insanlar, oda ışığı, kamera
+Apple M5'te 24 saniyelik 1080p30 bir çizgi film (`catch`, 731 kare) yaklaşık 10 saniyede, 16 saniyelik bir reklam
+(`product-launch`, 479 kare) yaklaşık 8 saniyede render edilir, ısınma dahil; ormanda geçen bir film 30 ile 50 saniye sürer.
+`--debug` sürenin nereye gittiğini yazar ([render hızı](docs/getting-started.md#render-speed)). Kurulum (insanlar, oda ışığı, kamera
 yerleşimleri) filmin ilk çalıştırılmasından sonra diskte saklanır; ikinci `still` ya da `render` yaklaşık üçte bir sürede başlar.
 
 ## CLI
@@ -449,9 +537,9 @@ yerleşimleri) filmin ilk çalıştırılmasından sonra diskte saklanır; ikinc
 ```bash
 vithree dev                                 # stüdyo
 vithree new    <name> [--template <name>] [--format reel]
-vithree new    <name> --template website-launch --from <url>
-vithree capture <url> [--device phone] [--scroll] [--click "text=New"] [--palette]
+vithree new    <name> --template website-launch --from <url>      # kendi sitenizden doldurulur
 vithree new    <name> [--json | --blank]
+vithree capture <url> [--device phone] [--scroll] [--click "text=New"] [--dark] [--palette]
 vithree info   <composition> [--json]       # uzunluk ve, senaryolarda, her adımın zamanı ve kareleri
 vithree tempo  <audio file>                 # BPM ve ilk vuruş; tanıtımları vuruşa göre kesmek için
 vithree voice  <film> [--provider elevenlabs | say | import --from <dir>] [--script] [--force]
@@ -462,6 +550,9 @@ vithree render <composition> --captions [srt|vtt|both]            # konuşmalar 
 vithree render <composition> --data people.csv [--set name=value]  # satır başına bir video: filmdeki {{name}} yerleri
 vithree still  <composition> --frame 120 [--out frame.png]
 vithree still  <composition> --frame 0,60,120 --out "out/frame-%d.png"
+vithree lint   <composition…> [--json] [--every 1] [--strict] [--motion]   # görüntü, hareket, yazı ve zamanlama sorunları
+vithree render <composition> --changed                            # yalnızca değişen kareleri çizer
+vithree render <composition> --splice out/x.mp4 --frames 600-660   # adını verdiğiniz aralığı değiştirir
 npm test                     # headless Chrome'da arama doğruluğu ve determinizm denetimleri
 ```
 
@@ -483,12 +574,6 @@ npx vithree render my-film              # → out/my-film.mp4
 Klasörünüzde `films/*.json` (`films/music`, `films/assets`, `films/voices` ile birlikte), isteğe bağlı olarak
 `compositions/*.js` içinde kod kompozisyonları ve `out/` bulunur. Motor, şablonlar, yazı karakterleri ve hazır müzikler paketten gelir.
 
-## TypeScript olmadan tipli
-
-`film()`, `promo()` ve bütün API için editör tamamlaması ve denetimi `types/` klasöründe gelir. Bir kompozisyona `// @ts-check`
-ekleyin; bilinmeyen bir eylem, çekim ya da şablon siz yazarken altı çizilir. JSON filmler tamamlamayı ve eylemler, çekimler,
-türler, setler ve yanlış yazılmış anahtarlar için aynı denetimi `"$schema"` ile alır.
-
 ## Node'dan kullanın
 
 ```js
@@ -499,6 +584,12 @@ await render('welcome', { vars: { name: 'Ada' }, out: 'out/ada.mp4', captions: '
 
 Bir çağrı, bir video: sunucu, kuyruk ya da betik için. Seçenekler komut satırındakilerle aynıdır; `info`, `still` ve `lint`
 de aynı yoldan gelir. → [docs/getting-started.md](docs/getting-started.md#from-node)
+
+## TypeScript olmadan tipli
+
+`film()`, `promo()` ve bütün API için editör tamamlaması ve denetimi `types/` klasöründe gelir. Bir kompozisyona `// @ts-check`
+ekleyin; bilinmeyen bir eylem, çekim ya da şablon siz yazarken altı çizilir. JSON filmler tamamlamayı ve eylemler, çekimler,
+türler, setler ve yanlış yazılmış anahtarlar için aynı denetimi `"$schema"` ile alır.
 
 ## Bulutta render
 
@@ -522,7 +613,7 @@ Belgeler İngilizcedir.
 
 ## Durum ve sınırlar
 
-vithree genç bir proje (v0.19). Bugün doğru olanlar:
+vithree genç bir proje (v0.30). Bugün doğru olanlar:
 
 - Yalnızca WebGL canvas'ı yakalanır. HTML/CSS katmanı yoktur; yazı ya bir canvas dokusudur ya da gerçek 3B geometridir.
 - Henüz npm kayıt defterinde değil: bu depoyu klonlayın ya da GitHub'dan kendi klasörünüze kurun (yukarıya bakın).

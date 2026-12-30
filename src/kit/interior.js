@@ -309,7 +309,7 @@ export function createHome({ room = 'living', seed = 1, seedText = seed, time = 
   // Oda, oyuncuların gezdiği yere göre büyür; duvarlar onların en az bir adım ötesindedir.
   const S = { k: K.chance(0.72) ? -1 : 1, hx: clamp(Math.max(...reach.map(([x, , m]) => x + m)), 4.6, 9), zb: clamp(Math.min(...reach.map(([, z, m]) => z - m)), -8, -3.45), zf: clamp(Math.max(...reach.map(([, z, m]) => z + m)) + 0.5, 4.3, 9), H: 3.5, view: 'garden', snow: cold, fine: draft ? 0.24 : 0.11, fire: room === 'living' && (time === 'night' || time === 'evening') , dim: wet || cold, live: !!ctx.stage?.doors, fridge: !!ctx.stage?.fridge };
   (plan[room] ?? plan2[room])(S); const on = T.lamps > 0 || (wet && time !== 'morning'), sunny = T.sun && !wet && !cold; C.lampPower = 5.2 * (T.lamps || 0.5);
-  const stand = acts.filter((p) => !loose(p)); // eşya masanın üstüne, oturacak olan sandalyeye gider
+  const near = ctx.stage?.near ?? [], stand = acts.filter((p) => !loose(p) && !near.some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.02)); // eşya masanın üstüne, oturacak olan sandalyeye gider; masadaki eşyaya kendiliğinden yaklaşanın durduğu yer (near) masayı yerinden etmez
   const L = { on, room: (x, z, w, d) => Math.abs(x) + w / 2 < S.hx - 0.3 && !stand.some(([a, b]) => Math.abs(a - x) < w / 2 + 0.28 && Math.abs(b - z) < d / 2 + 0.28) };
   clockPic.hour = { morning: 8, day: 1, evening: 6, night: 9 }[time]; shell(K, C, S); (furnishRoom[room] ?? furnish2[room])(K, C, S, L); K.fork(() => livedIn(room, K, C, S, L));
 
