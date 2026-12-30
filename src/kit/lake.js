@@ -53,7 +53,7 @@ export function lakeLand(seed = 1) {
 
 // ── Kıyıya vuran su: zemin (ıslaklık) ve su aynı işlevi okur ──
 const LAP = /* glsl */ `
-  uniform float uLakeT; uniform vec4 uLake;      // uLake: (dalga payı, kar sınırı, yağmur, rüzgâr)
+  uniform float uLakeT; uniform vec4 uLake, uLap; /* uLap: suya değen ağız (x, z, dil darbesinin payı, ağırlık) */      // uLake: (dalga payı, kar sınırı, yağmur, rüzgâr)
   float lSwash(vec2 p) { float n = fNoise(p * 0.13) * 7.0 + fNoise(p * 0.41 + 3.0) * 2.2; return uLake.x * (0.017 * (0.5 + 0.5 * sin(uLakeT * 0.95 + n)) + 0.006 * sin(uLakeT * 2.1 + n * 2.3)); }`;
 
 const GROUND_PARS = /* glsl */ `
@@ -153,6 +153,7 @@ function lakeWater(u, { U, hTex, grid, sunDir, seasonal, WATER_SEASON, SEASON_PA
         float foam = 0.0, sh = (1.0 - smoothstep(0.08, 0.32, depth)) * uLake.x * (1.0 - smoothstep(0.03, 0.22, px));
         if (sh > 0.0) { vec2 gd = vec2(fLand(p + vec2(0.35, 0.0)) - bed, fLand(p + vec2(0.0, 0.35)) - bed) / 0.35; gd /= max(length(gd), 1e-3); float ph = 9.5 * sqrt(max(depth, 0.0)) + t * 1.15 + 5.0 * fNoise(p * 0.23) + 1.6 * fNoise(p * 0.9), c = sin(ph), crest = smoothstep(0.55, 1.0, c) * (0.4 + 0.6 * fNoise(p * vec2(0.35, 0.2) + t * 0.05));
           s += gd * cos(ph) * 0.055 * sh * smoothstep(0.0, 0.05, depth); foam = crest * (1.0 - smoothstep(0.02, 0.13, depth)) * smoothstep(0.42, 0.62, fNoise(p * 7.0 + t * 0.2) * 0.55 + fNoise(p * 19.0 - t * 0.3) * 0.45 + 0.12 * crest); }
+        if (uLap.w > 0.0) { vec2 dr = p - uLap.xy; float lr = length(dr); s += dr / max(lr, 1e-3) * uLap.w * 0.09 * exp(-lr * 2.0) * sin(lr * 30.0 - uLap.z * 6.2832) * smoothstep(0.0, 0.08, lr); } // içen hayvanın ağzından yayılan halkalar
         // Balık halkaları: seyrek hücrelerde, kendi saatinde. Yağmurda bütün yüzey küçük halkalarla dolar.
         if (px < 0.12) { vec2 c = floor(p / 13.0); float id = fHash(c + 41.0), per = 8.0 + 9.0 * fHash(c + 3.0), ag = mod(t + per * id * 7.0, per), n = floor((t + per * id * 7.0) / per); vec2 o = (c + 0.25 + 0.5 * vec2(fHash(c + n), fHash(c + n + 9.0))) * 13.0, r = p - o; float l = length(r); if (id < 0.42 && ag < 5.0) s += r / max(l, 1e-3) * lRing(l, ag, 0.42, 17.0) * 0.16 * smoothstep(0.5, 1.2, depth);
           if (uLake.z > 0.0) for (int i = 0; i < 2; i++) { vec2 w = p * (i == 0 ? 2.4 : 3.7) + float(i) * 7.7, cc = floor(w); float h = fHash(cc + 5.0), T = t * (1.5 + h) + h * 9.0, nn = floor(T), af = T - nn; vec2 oo = cc + 0.25 + 0.5 * vec2(fHash(cc + nn * 1.7), fHash(cc + nn * 2.3 + 4.0)), rr = (w - oo) / (i == 0 ? 2.4 : 3.7); float ll = length(rr); s += rr / max(ll, 1e-3) * lRing(ll, af * 0.7, 0.24, 60.0) * 0.55 * step(h, uLake.z) * (1.0 - smoothstep(0.02, 0.09, px)); } }
@@ -198,7 +199,7 @@ export function createLake({ renderer, width = 1920, height = 1080, seed = 1, ti
   const T = TIMES[time]; if (!T) throw new Error(`Set "lake": unknown time "${time}" (known: ${LAKE_TIMES.join(', ')})`);
   if (shore != null && !LAKE_SHORES.includes(shore)) throw new Error(`Set "lake": unknown shore "${shore}" (known: ${LAKE_SHORES.join(', ')})`);
   const land = lakeLand(seed), R = mulberry32(seed * 977 + 31), kind = shore ?? LAKE_SHORES[Math.floor(R() * 3)], side = R() < 0.5 ? -1 : 1, name = Array.isArray(season) ? season[season[2] > 0.5 ? 1 : 0] : season ?? 'summer', snowline = SNOWLINE[name] ?? SNOWLINE.summer;
-  const frozen = name === 'winter' ? 0 : 1, U = { uLakeT: { value: 0 }, uLake: { value: new THREE.Vector4(frozen, snowline, rain, wind?.[1] ?? T.wind) }, uGlit: { value: T.glit } };
+  const frozen = name === 'winter' ? 0 : 1, U = { uLakeT: { value: 0 }, uLake: { value: new THREE.Vector4(frozen, snowline, rain, wind?.[1] ?? T.wind) }, uGlit: { value: T.glit }, uLap: { value: new THREE.Vector4(0, 0, 0, 0) } };
   // Kıyının bitkisi: saz öbekleri iki yanda, sığda; ot kumdan sonra başlar; taş suya yakın sık.
   const D = land.dist, front = (x, z) => sstep(5.5, 8.5, Math.abs(x)) + (z < SHORE_Z - 9 ? 1 : 0), drift = [];
   { const s = -side, x = s * (6.6 + 1.5 * R()); drift.push([x, land.line(x) + 1.5, 0.3 * (R() - 0.5) + (s > 0 ? 0.35 : Math.PI - 0.35), 0.95, 0]); if (kind === 'wild') drift.push([side * 8.2, land.line(side * 8.2) + 0.7, side > 0 ? 0.5 : Math.PI - 0.5, 1.2, 0]); for (let i = 0; i < 5; i++) { const q = (R() < 0.5 ? -1 : 1) * (18 + 40 * R()); let z = SHORE_Z; for (let j = 0; j < 40 && D(q, z) < 0.8; j++) z += 0.8; for (let j = 0; j < 60 && D(q, z) > 1.8; j++) z -= 0.8; drift.push([q, z, R() * TAU, 0.8 + 0.6 * R(), 0]); } }
@@ -232,7 +233,7 @@ export function createLake({ renderer, width = 1920, height = 1080, seed = 1, ti
   if (flock) { flock.name = 'lake-birds'; scene.add(flock); }
   return {
     ...forest, scene, origin: [0, 0], obstacles, waterLevel: 0.05, time, preset: name === 'winter' ? { ...T, key: T.key * 1.45 } : T, dist: D, shore: kind,
-    update(t, camera, opts = {}) { U.uLakeT.value = t; flock?.update(t); forest.update(t, camera, opts); },
+    update(t, camera, opts = {}) { U.uLakeT.value = t; { const l = opts.lap; U.uLap.value.set(l ? l[0] : 0, l ? l[1] : 0, l ? l[2] : 0, l ? l[3] : 0); } flock?.update(t); forest.update(t, camera, opts); },
     dispose() { for (const g of wood) g.userData.dispose(); flock?.geometry.dispose(); flock?.material.dispose(); forest.dispose(); },
   };
 }
