@@ -721,7 +721,7 @@ const PLANT_PROJECT = /* glsl */ `
   gl_Position = projectionMatrix * mvPosition;`;
 const PLANT_PARS_F = /* glsl */ `
   varying vec2 vCard; varying vec4 vData; varying vec3 vCol; varying vec3 vFW; varying vec3 vObj; varying float vFade;
-  uniform float uTransl; uniform sampler2D tFrond, tSprig, tLeaf, tFern, tConifer, tBroad;
+  uniform float uTransl, uFootK; uniform sampler2D tFrond, tSprig, tLeaf, tFern, tConifer, tBroad;
   ${NOISE}`;
 
 // Yakın yüzeyler: kabuk, taş. Hepsi yükseklik (0…1) döndürür; normal, yüksekliğin metre cinsinden türevinden gelir.
@@ -778,7 +778,7 @@ const PLANT_CUT = /* glsl */ `
   // Yaprak ve dal kartları bütün olarak belirip kaybolur; gövde ve uzak panolar nokta nokta (parlak gökte nokta deseni göze batar).
   if (fKind == 1.0 && vData.w < 2.5) fN = fHash(vec2(floor(vData.z * 997.0 + 0.5), 7.0));
   if (vFade >= 0.0 ? fN >= vFade : fN < 1.0 + vFade) { F_KILL }
-  vec2 fDx = dFdx(vCard), fDy = dFdy(vCard);
+  vec2 fDx = dFdx(vCard) * uFootK, fDy = dFdy(vCard) * uFootK;   // ayak izi kompozisyonun kendi pikselidir (bkz. uFootK)
   if (fKind == 1.0) {
     if (vData.w < 0.295) fTex = textureGrad(tFrond, vCard, fDx, fDy); else if (vData.w < 0.5) fTex = textureGrad(tSprig, vCard, fDx, fDy); else if (vData.w < 1.5) fTex = textureGrad(tFern, vCard, fDx, fDy); else if (vData.w < 2.5) fTex = textureGrad(tLeaf, vCard, fDx, fDy);
     else if (vData.w < 3.5) fTex = textureGrad(tConifer, vec2(vCard.x, 1.0 - vCard.y), fDx, fDy); else fTex = textureGrad(tBroad, vec2(vCard.x, 1.0 - vCard.y), fDx, fDy);
@@ -920,7 +920,7 @@ const SNOW_LIGHT = (mask, n, extra = '') => /* glsl */ `
       // Karın içinde saçılan ışık: sonlanma çizgisi yumuşar; tek tek kristaller güneşe ayna tutar.
       float ndl = dot(geometryNormal, directLight.direction), wrap = clamp(ndl * 0.65 + 0.35, 0.0, 1.0) - clamp(ndl, 0.0, 1.0);
       reflectedLight.directDiffuse += ${mask} * directLight.color * material.diffuseColor * RECIPROCAL_PI * wrap * 0.7;
-      vec3 hw = inverseTransformDirection(normalize(directLight.direction + geometryViewDir), viewMatrix); float gp = length(dFdx(vFW)) + length(dFdy(vFW));
+      vec3 hw = inverseTransformDirection(normalize(directLight.direction + geometryViewDir), viewMatrix); float gp = (length(dFdx(vFW)) + length(dFdy(vFW))) * uFootK;
       reflectedLight.directSpecular += ${mask} * directLight.color * fGlint(vFW.xz + vFW.y * 0.7, hw, gp) * 2.2 * (1.0 - smoothstep(12.0, 45.0, length(vFW - cameraPosition)));
       ${extra}
     }
@@ -934,7 +934,7 @@ const PLANT_CUT_SEASON = /* glsl */ `
   // Yaprak ve dal kartları bütün olarak belirip kaybolur; gövde ve uzak panolar nokta nokta (parlak gökte nokta deseni göze batar).
   if (fKind == 1.0 && vData.w < 2.5) fN = fHash(vec2(floor(vData.z * 997.0 + 0.5), 7.0));
   if (vFade >= 0.0 ? fN >= vFade : fN < 1.0 + vFade) { F_KILL }
-  vec2 fDx = dFdx(vCard), fDy = dFdy(vCard); vec3 fPx3 = dFdx(vFW), fPy3 = dFdy(vFW); float fSc = length(fPx3) + length(fPy3), fFoot = length(fDx) + length(fDy);
+  vec2 fDx = dFdx(vCard) * uFootK, fDy = dFdy(vCard) * uFootK; vec3 fPx3 = dFdx(vFW), fPy3 = dFdy(vFW); float fSc = (length(fPx3) + length(fPy3)) * uFootK, fFoot = length(fDx) + length(fDy);
   vec3 fGN = cross(fPx3, fPy3); fGN = normalize(fGN + vec3(0.0, 1e-7, 0.0));                                                        // kameraya bakan yüzün gerçek normali
   float fKeep = clamp(uSeason.y * 1.45 - vTree * 0.45, 0.0, 1.0), fPar = floor(vData.w + 0.5);                                                       // bu ağaçta kalan yaprak payı
   if (fKind == 1.0) {
@@ -1279,6 +1279,10 @@ export function createForest({
   Object.assign(U, { tFrond: { value: tex.frond }, tSprig: { value: tex.sprig }, tLeaf: { value: tex.leaf }, tFern: { value: tex.fern }, tConifer: { value: tex.conifer }, tBroad: { value: tex.broad } });
   if (path) { const a = (path.deg ?? 180) * RAD; U.uPath = { value: new THREE.Vector4(path.x ?? 0, path.z ?? 0, Math.cos(a), Math.sin(a)) }; U.uPathP = { value: path.phase ?? 1 }; }
   if (land?.uniforms) Object.assign(U, land.uniforms);
+  /* uFootK: çizilen hedefte bir pikselin kompozisyonun kaç pikseli ettiği (--scale 2 karede 2, pozlama ölçümünün küçük hedefinde 1). Yüzey ayak izleri (doku düzeyi,
+     kesim eşiği, ince katmanların sönmesi) bununla çarpılır: 4K karede dallar, yosun ve zemin 1080 karedekiyle aynı örtüyü verir, yalnız kenarları daha keskindir. Önce ince dallar
+     1080'de pikselin altında eriyip 4K'da geri geliyordu: tepe örtüsü 4K'da 8 basamak daha açıktı. */
+  U.uFootK = { value: 1 };
   const share = (sh) => { for (const k in U) sh.uniforms[k] = U[k]; for (const k in H.uniforms) sh.uniforms[k] = H.uniforms[k]; };
 
   // ── Gökyüzü, güneş, ortam ışığı ──
@@ -1337,7 +1341,7 @@ export function createForest({
         diffuseColor.a = fA;
         float fBump = 0.0, fMoss = 0.0;
         if (fKind == 0.0) {
-          vec3 tone, fNw = inverseTransformDirection(normalize(vNormal), viewMatrix); float fM = length(dFdx(vFW)) + length(dFdy(vFW));
+          vec3 tone, fNw = inverseTransformDirection(normalize(vNormal), viewMatrix); float fM = (length(dFdx(vFW)) + length(dFdy(vFW))) * uFootK;
           if (vData.w < 1.5) {
             float fc = max(abs(fDx.x) + abs(fDy.x), 1e-6); vec2 bw = vec2(1.0 - smoothstep(0.006, 0.026, fc), 1.0 - smoothstep(0.002, 0.007, fc)); bool thick = vData.w < 0.05 || vData.w > 0.5;
             fBump = fBark(vCard, vData.w < 0.5 ? 1.0 : 0.0, bw, tone); diffuseColor.rgb = vCol * tone; fBump *= thick ? (vData.w < 0.5 ? 0.014 : 0.018) * bw.x : 0.003 * bw.x;
@@ -1355,7 +1359,7 @@ export function createForest({
         } else diffuseColor.rgb = vCol * (fKind == 3.0 ? vec3(0.74 + 0.36 * smoothstep(0.0, 0.7, abs(vCard.y - 0.5) * 2.0)) : fTex.rgb);                      // ot: orta damar koyu, kenarlar açık${seasonal ? PLANT_COLOR_SEASON : ''}${H.at(H.plants, 'color', 'diffuseColor.rgb', snowVar, wNormal)}`)
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
         normal = normalize(vNormal);
-        if (fKind == 0.0) normal = fTilt(normal, vec2(dFdx(fBump), dFdy(fBump)) * (1.0 - smoothstep(0.02, 0.08, length(dFdx(vFW)))));${seasonal ? PLANT_NORMAL_SEASON : ''}
+        if (fKind == 0.0) normal = fTilt(normal, vec2(dFdx(fBump), dFdy(fBump)) * (1.0 - smoothstep(0.02, 0.08, length(dFdx(vFW)) * uFootK)));${seasonal ? PLANT_NORMAL_SEASON : ''}
         nonPerturbedNormal = normal;`)
       .replace('#include <lights_fragment_begin>', LIGHTS(`
         #if NUM_DIR_LIGHTS > 0
@@ -1456,16 +1460,16 @@ export function createForest({
   }
   const terrainMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0, envMapIntensity: 0.5 });
   terrainMat.onBeforeCompile = (sh) => {
-    share(sh); sh.uniforms.uOutK = outputDensity; if (land?.ground?.deep) sh.uniforms.tHeight = { value: hTex };
+    share(sh); if (land?.ground?.deep) sh.uniforms.tHeight = { value: hTex };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aCover; varying float vCover; varying vec3 vFW;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvFW = (modelMatrix * vec4(transformed, 1.0)).xyz; vCover = aCover;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <normalmap_pars_fragment>', `#include <normalmap_pars_fragment>\n${SURFACE}`).replace('#include <common>', `#include <common>\nvarying float vCover; varying vec3 vFW; uniform vec3 uShadowC; uniform float uOutK;\n${NOISE}\n${FOG}\n${SHAFT}${DAPPLE}${land?.ground ? land.ground.pars : ''}${path ? PATH_PARS : ''}${seasonal ? `${SEASON_PARS}${SNOW_GROUND}` : ''}${H.any(['ground']) ? `\n#define forestNoise fNoise\n${H.pars(['ground'])}` : ''}`)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <normalmap_pars_fragment>', `#include <normalmap_pars_fragment>\n${SURFACE}`).replace('#include <common>', `#include <common>\nvarying float vCover; varying vec3 vFW; uniform vec3 uShadowC; uniform float uFootK;\n${NOISE}\n${FOG}\n${SHAFT}${DAPPLE}${land?.ground ? land.ground.pars : ''}${path ? PATH_PARS : ''}${seasonal ? `${SEASON_PARS}${SNOW_GROUND}` : ''}${H.any(['ground']) ? `\n#define forestNoise fNoise\n${H.pars(['ground'])}` : ''}`)
       .replace('#include <lights_fragment_begin>', seasonal ? LIGHTS(SNOW_LIGHT('fSnow')).replace('directLight.color *= fShaft(vFW) *', 'directLight.color *= mix(1.0, fLit, fSnow) * fShaft(vFW) *') : LIGHTS())
       .replace('#include <map_fragment>', `
         float fD = length(vFW - cameraPosition), fNear = 1.0 - smoothstep(14.0, 70.0, fD), fClose = 1.0 - smoothstep(2.5, 16.0, fD);
         /* İnce katmanların kafesi dünya eksenlerinden döndürülür (her oktav başka açıda): eksenle hizalı değer gürültüsü yakında ve 4K'da düzenli sıralar, döşeme gibi bir gren veriyordu. */
         const mat2 F_R1 = mat2(0.7986, 0.6018, -0.6018, 0.7986), F_R2 = mat2(0.2924, -0.9563, 0.9563, 0.2924);
-        float fPx = (length(dFdx(vFW.xz)) + length(dFdy(vFW.xz))) * uOutK /* ayak izi kompozisyonun kendi pikseliyle ölçülür: ince zemin katmanları 4K'da daha uzağa açılıp 1080 karede olmayan bir gren eklemez */, n1 = fNoise(vFW.xz * 0.8), n2 = 0.0, n3 = 0.0, n4 = 0.0, n5 = 0.0, n6 = 0.0, fW5 = 0.0, fBump = 0.0, fFine = 0.0, fK = 1.0 - smoothstep(0.007, 0.028, fPx);
+        float fPx = (length(dFdx(vFW.xz)) + length(dFdy(vFW.xz))) * uFootK /* ayak izi kompozisyonun kendi pikseliyle ölçülür: ince zemin katmanları 4K'da daha uzağa açılıp 1080 karede olmayan bir gren eklemez */, n1 = fNoise(vFW.xz * 0.8), n2 = 0.0, n3 = 0.0, n4 = 0.0, n5 = 0.0, n6 = 0.0, fW5 = 0.0, fBump = 0.0, fFine = 0.0, fK = 1.0 - smoothstep(0.007, 0.028, fPx);
         bool fBare = true; ${land?.ground?.first ?? ''}                 // çayır ve orman tabanı; üstü bütünüyle başka bir zeminle (kum, çakıl) örtülen yerde hesaplanmaz
         if (fBare) {
         n2 = fNoise(vFW.xz * 0.09 + 7.0) * 0.6 + fNoise(vFW.xz * 0.27 + 3.0) * 0.4; n4 = fNoise(vFW.xz * 0.023 + 11.0); if (fClose > 0.0${path ? ' || true' : ''}) n3 = fNoise(F_R1 * vFW.xz * 6.1) * 0.6 + fNoise(F_R2 * vFW.xz * 19.0) * 0.4;
@@ -1880,7 +1884,7 @@ ${seasonal ? WATER_SEASON : ''}${H.at(['water'], 'color', 'col', seasonal ? 'fSn
   // yenilenmeden kalmaz. Eskiden ayar update'te kapanıp çizimden sonra açılıyordu; geçiş karesinde öteki dünyanın gölgesi bir önce çizilen
   // karenin gölgesiydi (kare, kendinden önce hangi karenin çizildiğine bağlıydı).
   let autoShadow = true, shadowDrawn = false;
-  scene.onBeforeRender = () => { if (!prepass && !scene.userData.mirror && renderer && shadowDrawn) { autoShadow = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false; } };
+  scene.onBeforeRender = (r) => { if (r?.getRenderTarget) U.uFootK.value = targetDensity(r); if (!prepass && !scene.userData.mirror && renderer && shadowDrawn) { autoShadow = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false; } };
   scene.onAfterRender = () => { if (!prepass && !scene.userData.mirror && renderer && shadowDrawn) { renderer.shadowMap.autoUpdate = autoShadow; shadowDrawn = false; } };
 
   function update(time, camera, opts = {}) {

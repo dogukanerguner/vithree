@@ -143,7 +143,7 @@ export function planStride(dist, { A, duty, hop }, leg, scale = 1, steps = null)
   if (leg.fly && !leg.quad && !steps && duty < 0.4 && dist / step0 >= 3.85) { const x = dist / step0, k = Math.ceil(x - 0.15); return { turns: k * Math.PI, F: (step0 * duty) / scale, duty, steps: k, edge: (x - (k - 3)) / 3 }; }
   const n = steps ? Math.max(1, steps / per) : Math.max(1, Math.round(dist / step0)), step = dist / n / per;
   let F = (step * duty) / scale;
-  const Fmax = leg.len * A_MAX * fly + (leg.hip ?? 0);
+  const Fmax = (leg.maxF != null ? leg.maxF * A_MAX * (fly < 1 ? leg.fly0 ?? fly : 1) : leg.len * A_MAX * fly) + (leg.hip ?? 0); // maxF (insan): tek adımın en çoğu bacağın gerçek açılabildiği kadardır; olağan adım boyu (len) ondan bağımsız uzar
   if (F > Fmax) { duty = Math.max(leg.quad ? 0.06 : 0.22 /* dört ayaklı çok hızlıysa uzun sıçrar: ayak yerde bir an kalır */, (Fmax * scale) / step); F = Math.min(Fmax, (step * duty) / scale); } // adım bacağa sığmıyorsa havada kalma uzar
   return { turns: n * per * Math.PI, F, duty, steps: n * per };
 }
@@ -357,10 +357,10 @@ export function planBlinks(cues, seed, t0, t1) {
   for (const t of sorted) if (!kept.length || t - kept.at(-1) > 0.55) kept.push(t);
   const out = [];
   let last = t0 - 1.5 * hash2(seed, 0.5), i = 0, n = 0;
-  const gap = () => 2.1 + 2.6 * hash2(seed, 17 + n++ * 0.71);
+  const gap = () => 2.7 + 3.4 * hash2(seed, 17 + n++ * 0.71); // ortalama 4,4 sn: boşta dakikada ~14 kırpma (ölçülen 20–28 idi; beklenen 12–20)
   for (;;) {
     const next = kept[i] ?? Infinity, fill = last + gap();
-    if (fill < next - 0.9) { if (fill > t1) break; if (fill >= t0) out.push(fill); if (hash2(seed, n * 3.3) > 0.86) out.push(fill + 0.27); last = fill; continue; }
+    if (fill < next - 0.9) { if (fill > t1) break; if (fill >= t0) out.push(fill); if (hash2(seed, n * 3.3) > 0.9) out.push(fill + 0.27); last = fill; continue; }
     if (next === Infinity) break;
     out.push(next); last = next; i++;
   }

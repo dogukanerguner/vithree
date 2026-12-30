@@ -78,7 +78,7 @@ export function skinHeadMaterial(U, pose = null) {
     key: 'head', pose, uniforms: U, end: SKIN_FILL,
     vPars: 'attribute vec3 aRest; attribute vec2 aIn; varying vec3 vR, vH; varying vec2 vIn;', vMain: 'vR = aRest; vH = transformed; vIn = aIn;',
     pars: /* glsl */ `varying vec3 vR, vH; varying vec2 vIn;
-      uniform vec3 uSkin, uLip, uBrowC, uHairC, uEyeC; uniform vec4 uLid[2], uFace, uMouthP, uBrow, uBrow2, uMarks, uExp; uniform float uHairline[8], uScalp, uCrown, uHH, uLashK, uMakeup, uStubble; uniform vec3 uCheek;
+      uniform vec3 uSkin, uLip, uBrowC, uHairC, uEyeC; uniform vec4 uLid[2], uFace, uMouthP, uBrow, uBrow2, uMarks, uExp; uniform float uHairline[8], uScalp, uCrown, uHH, uLashK, uMakeup, uStubble; uniform vec3 uCheek, uNose;
       ${LID}
       float pWr; float pLine; float pBrowA; float pLipA; float pHairA; float pLidA; float pCrease;
       float hairEdge(vec3 p) { float a = atan(abs(p.x), p.z + 0.05) * 2.2281692; int i = int(clamp(floor(a), 0.0, 6.0)); float t = a - float(i); t = t * t * (3.0 - 2.0 * t); float h0 = uHairline[i], h1 = uHairline[i + 1]; return p.y - mix(h0, h1, t); }`,
@@ -119,14 +119,14 @@ export function skinHeadMaterial(U, pose = null) {
         float hairs = pN(vec3(st.x * 34.0, st.y * 330.0, 2.0 + sd)), edge = smoothstep(1.12, 0.35, abs(dy) / max(hw, 1e-4) + 0.3 * (hairs - 0.5));
         pBrowA = front * step(0.0, t + 0.06) * smoothstep(1.06, 0.9, t) * edge * mix(0.85, 1.0, hairs) * uBrow2.z; }
       // Dudaklar: üst dudağın yayı, alt dudağın dolgunluğu, köşelere doğru incelme.
-      { float mx = R.x / uMouthP.x, m2 = min(1.0, mx * mx), ym = uMouthP.y + 0.010 * m2, cup = (0.72 + 0.28 * cos(min(1.0, abs(mx) * 1.0) * 3.1416 * 1.55 - 1.05)) * pow(1.0 - m2, 0.55), yT = ym + uMouthP.z * cup, yB = ym - uMouthP.w * pow(1.0 - m2, 0.62), aa = max(fwidth(R.y), 0.0008) + 0.0025;
+      { float mx = R.x / uMouthP.x, m2 = min(1.0, mx * mx), ym = uMouthP.y + 0.010 * m2, cup = (0.72 + 0.28 * cos(min(1.0, abs(mx) * 1.0) * 3.1416 * 1.55 - 1.05)) * pow(1.0 - m2, 0.55), yT = ym + uMouthP.z * cup, yB = ym - uMouthP.w * pow(1.0 - pow(min(1.0, abs(mx)), 2.7), 0.80), /* alt dudak ortada geniş ve dolgun: sivri bir üçgen değil */ aa = max(fwidth(R.y), 0.0008) + 0.0025;
         pLipA = front * step(abs(mx), 1.0) * smoothstep(-aa, aa, yT - R.y) * smoothstep(-aa, aa, R.y - yB);
         float ridges = pN(vec3(R.x * 190.0, R.y * 22.0, 4.0)); vec3 lip = uLip * (0.9 + 0.2 * ridges) * mix(0.86, 1.06, smoothstep(yT, yB, R.y));
         C = mix(C, lip, pLipA * 0.92);
-        float seam = front * step(abs(mx), 1.12) * exp(-pow((R.y - ym) / 0.0035, 2.0)); C *= 1.0 - 0.5 * seam;
+        float seam = front * smoothstep(1.04, 0.90, abs(mx)) * exp(-pow((R.y - ym) / 0.0035, 2.0)); /* çizgi köşede söner: dudağın dışına kıl gibi bir çatlak uzamaz */ C *= 1.0 - 0.5 * seam;
         float cr = exp(-pow(length(vec2((ax - uMouthP.x) * 1.0, R.y - ym - 0.008)) / 0.013, 2.0)) * front; C *= 1.0 - 0.28 * cr; }
       // Burun delikleri ve gölgeleri
-      { vec3 d = (R - vec3(sd * uMarks.z, uFace.w - 0.036, 0.0)) * vec3(1.0, 1.55, 0.0); float n = exp(-pow(length(d) / 0.0145, 4.0)) * smoothstep(0.3, 0.34, R.z); C = mix(C, C * vec3(0.24, 0.12, 0.1), n * (0.7 - 0.45 * uMarks.w)); }
+      { vec3 d = (R - vec3(sd * uNose.x, uNose.y, uNose.z)) * vec3(1.0, 1.25, 0.72); float n = exp(-pow(length(d) / 0.0135, 4.0)); /* deliğin oyulduğu yerde, üç boyutta: önden burnun ucuna leke düşmez */ C = mix(C, C * vec3(0.24, 0.12, 0.1), n * (0.7 - 0.45 * uMarks.w)); }
       // Yaş: ağız kenarı, göz kenarı ve alın çizgileri
       if (uMarks.y > 0.0) { float nl = abs(ax - (0.062 + 0.095 * smoothstep(-0.13, -0.32, R.y))), a = exp(-pow(nl / 0.013, 2.0)) * smoothstep(-0.36, -0.29, R.y) * smoothstep(-0.13, -0.17, R.y); 
         float cf = pow(0.5 + 0.5 * sin(atan(e2.y, e2.x - 0.05) * 13.0 + 1.5 * pN(R * 14.0)), 2.0) * exp(-pow((length(e2 - vec2(0.135, 0.0)) - 0.0) / 0.036, 2.0)), fw = pow(0.5 + 0.5 * sin((R.y + 0.016 * cos(R.x * 9.0) + 0.030 * (pN(vec3(R.x * 7.0, R.y * 5.0, 2.0)) - 0.5)) * 125.0), 1.6) * smoothstep(0.13, 0.19, R.y) * smoothstep(0.31, 0.22, R.y) * smoothstep(0.24, 0.06, ax) * smoothstep(0.25, 0.65, pN(vec3(R.x * 9.0, R.y * 26.0, 7.0))); float ub = exp(-pow((e2.y + 0.074 + 0.03 * X * X) / 0.010, 2.0)) * smoothstep(1.15, 0.4, abs(X)), nk = pow(0.5 + 0.5 * sin(R.y * 66.0 + 5.0 * pN(R * 5.0)), 2.0) * smoothstep(0.3, 0.7, pN(R * vec3(7.0, 16.0, 7.0))) * smoothstep(-0.46, -0.56, R.y), fine = pN(vec3(R.x * 34.0, R.y * 88.0, R.z * 34.0)) * smoothstep(0.05, 0.14, ax) * smoothstep(0.02, -0.08, R.y) * smoothstep(-0.44, -0.36, R.y);

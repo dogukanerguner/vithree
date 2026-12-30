@@ -9,7 +9,9 @@
 // göre dengelenir. { heavy: true }: sahne kuran, saniyeler süren bölüm; hızlı katmanda atlanır, Linux'ta her zaman çalışır.
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { EventEmitter } from 'node:events';
+import { buildCachePlugin, versionOf } from '../cli/cache.js';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -1465,6 +1467,8 @@ block('eşlik: peşinden gitme ve okşama', 30, async () => {
     const surf = ({ C, M, at }) => { const x = C.actors.a.acts.find((q) => q.type === 'pat'); let worst = 0; for (let f = Math.round((x.tc + 0.05) * M.fps); f <= Math.round((x.tl - 0.05) * M.fps); f++) { const ps = poseOf(C, 'a', f / M.fps, 112, null), w = ps.patAt, h = at('a', ps.patHand ?? 'right hand', f); worst = Math.max(worst, Math.hypot(h[0] - w[0], h[1] - w[1], h[2] - w[2])); } return +(worst / M.actors.a.h).toFixed(3); };
     // Köpeğini okşayan çocuk onun içinde sayılmaz (dairesi boyuyla küçülür); gerçekten içinde duran yine bildirilir.
     out.kidDog = [await run('kid-beagle', { a: P('child', -1.5), d: { kind: 'dog', style: 'real', breed: 'beagle', at: [0, 0.8] } }, [{ a: ['pat', 'd'] }, { for: 0.5 }], ({ C }) => findClashes(C).length), await run('kid-in-beagle', { a: P('child', 0.05, { at: [0.05, 0.75] }), d: { kind: 'dog', style: 'real', breed: 'beagle', at: [0, 0.8] } }, [{ for: 1.5 }], ({ C }) => findClashes(C).length > 0)];
+    // İzleyenin lidere bakışı: lider arkadan gelirken (açı ±π'den geçer) baş tek karede öbür yana fırlamaz.
+    out.glance = await run('glance', { a: P('child', -1.5, { at: [-1.5, 0.5] }), d: { kind: 'dog', style: 'real', breed: 'beagle', at: [0, 0.8] } }, [{ d: ['follow', 'a'] }, { a: ['walk', { to: [2, 0.5] }] }, { for: 0.5 }], ({ C, M }) => { let top = 0; for (let f = 1; f < Math.round(C.duration * M.fps); f++) top = Math.max(top, Math.abs(poseOf(C, 'd', f / M.fps, 112, null).headYaw - poseOf(C, 'd', (f - 1) / M.fps, 112, null).headYaw)); return +top.toFixed(2); });
     out.surf = [await run('surf-dog', { a: P('adult', -2), d: { kind: 'dog', style: 'real', breed: 'retriever', at: [0.5, 0.4] } }, [{ a: ['pat', 'd'] }, { for: 0.5 }], surf), await run('surf-child', { a: P('adult', -1.5), k: P('child', 0.5) }, [{ a: ['pat', { who: 'k', for: 2 }] }, { for: 0.5 }], surf), await run('surf-cat', { a: P('adult', -2), d: { kind: 'cat', style: 'real', breed: 'tabby', at: [0.5, 0.4] } }, [{ a: ['pat', 'd'] }, { for: 0.5 }], surf)];
     // Çizgi karakter okşayan: kısa, dirseksiz koluyla da eli yüzeydedir (gövdesi öne eğilir); gövdesi karşıdakinin içine girmez (kalçası, okşananın başından ve gövdesinden uzak).
     const apart = (x, who, joint) => { const q = x.C.actors.a.acts.find((y) => y.type === 'pat'), f = Math.round(((q.tc + q.tl) / 2) * x.M.fps), h = x.at('a', 'hips', f), o = x.at(who, joint, f); return +Math.hypot(h[0] - o[0], h[2] - o[2]).toFixed(2); };
@@ -1502,6 +1506,7 @@ block('eşlik: peşinden gitme ve okşama', 30, async () => {
   check(`okşama: diz çöken kişi ayağını hayvanın üstüne basmaz, kameraya yakın dizini kaldırmaz, eli yolda değişmez (el–yüzey, öndeki ayak|el, kişi−hayvan z: ${JSON.stringify(r.kneelAcross)} ${JSON.stringify(r.kneelSide)}; oturan kedi ${JSON.stringify(r.kneelSit)})`, [r.kneelAcross[0] < 0.03, r.kneelAcross[1], r.kneelSide[0] < 0.03, r.kneelSide[1].split('|').length, r.kneelSide[2] < 0, r.kneelSit[0] < 0.03], [true, '0|right hand', true, 2, true, true]);
   check(`okşama: oturan çizgi karakter öbür yanındaki hayvana da yetişir, eli yolda değişmez (el–yüzey ${r.seatedLeft[0]} boy, baş–baş ${r.seatedLeft[1]}, el: ${r.seatedLeft[2]})`, [r.seatedLeft[0] < 0.03, r.seatedLeft[1] >= 1.08, ['left hand', 'right hand'].includes(r.seatedLeft[2])], [true, true, true]);
   check('okşama: köpeğini okşayan çocuk onun içinde durmuş sayılmaz; köpeğin içinde duran çocuk yine bildirilir', r.kidDog, [0, true]);
+  check(`eşlik: arkadan gelen lidere bakan köpeğin başı tek karede taraf değiştirmez (en çok ${r.glance} rad/kare)`, r.glance < 0.3, true);
   check(`okşama: el, değme boyunca yüzeyde kalır (gerçekçi köpek, çocuk, gerçekçi kedi: ${r.surf.join(' ')} boy)`, r.surf.map((v) => v < 0.03), [true, true, true]);
   check(`sahneleme: kendiliğinden yaklaşan sehpayı yerinden etmez; bardağın altında sehpa var (yükseklik ${r.table.rest}) ve bardak alınır`, [r.table.rest > 0.3, r.table.warn, r.table.held], [true, 0, true]);
   check('okşama: oturan, uzaktakini okşayamaz; önce kalkması söylenir', String(r.seated).replace(/^Screenplay, step \d: /, '').slice(0, 44), 'pat: a sits too far from d to reach. Stand u');
@@ -1855,6 +1860,30 @@ block('başlık: uzun başlık satırlara bölünür', 1, async () => {
 // Sınamanın kendi proje klasörü, deponun out/ klasöründe: Windows'ta geçici klasörün yolu kısaltılmış addır (RUNNER~1) ve başka sürücüdedir;
 // Vite öyle bir yoldaki film dosyasını sunamaz. out/ git'e girmez.
 const scratchProject = (name) => { mkdirSync(resolve(root, 'out'), { recursive: true }); return mkdtempSync(resolve(root, 'out', `test-${name}-`)); };
+
+// Kalıcı bellek: sürüm sunucu kurulurken okunur; çalışma sırasında kaynak değişirse hesaplananlar saklanmaz.
+block('kalıcı bellek: kaynak değişince bayat kayıt kalmaz', 5, async () => {
+  const dir = scratchProject('cache-version'), pkg = join(dir, 'pkg'), cache = join(dir, 'cache'), was = process.env.VITHREE_CACHE_DIR;
+  try {
+    mkdirSync(join(pkg, 'src'), { recursive: true }); mkdirSync(join(pkg, 'films', 'assets'), { recursive: true });
+    writeFileSync(join(pkg, 'src', 'a.js'), 'export const a = 1;'); writeFileSync(join(pkg, 'package.json'), '{}');
+    process.env.VITHREE_CACHE_DIR = cache;
+    const plug = () => { let h; buildCachePlugin({ root: pkg, project: pkg }).configureServer({ middlewares: { use: (_, f) => { h = f; } } }); return h; };
+    const call = (h, method, body) => new Promise((done) => { const req = new EventEmitter(); req.url = '/?id=film'; req.method = method; const res = { headers: {}, statusCode: 200, setHeader(k, v) { this.headers[k] = v; }, end(b) { done({ status: this.statusCode, headers: this.headers, body: b }); } }; h(req, res); if (method === 'POST') { req.emit('data', Buffer.from(body)); req.emit('end'); } });
+    const v1 = versionOf(pkg), h1 = plug();
+    await call(h1, 'POST', 'one');
+    check('bellek sürümü: kaynak değişmeden yazılan saklanır', (await call(h1, 'GET')).body?.toString(), 'one');
+    const h2 = plug(); /* ikinci çalışma başladı, sonra kaynak değişti */
+    writeFileSync(join(pkg, 'src', 'a.js'), 'export const a = 2;'); const later = new Date(Date.now() + 5000); utimesSync(join(pkg, 'src', 'a.js'), later, later);
+    const v2 = versionOf(pkg);
+    check('bellek sürümü: kaynak değişince sürüm değişir', v1 !== v2, true);
+    const w = await call(h2, 'POST', 'old-code');
+    check('bellek sürümü: çalışma sırasında kaynak değiştiyse yazılmaz', [w.headers['x-vithree-cache'], existsSync(join(cache, v2, 'film.bin'))], ['stale', false]);
+    check('bellek sürümü: yeni sürüm eski belleği okumaz ve siler', [(await call(plug(), 'GET')).status, readdirSync(cache).join()], [204, v2]);
+    writeFileSync(join(pkg, 'films', 'assets', 'p.png'), 'x');
+    check('bellek sürümü: değişen resim sürümü değiştirir', versionOf(pkg) !== v2, true);
+  } finally { if (was == null) delete process.env.VITHREE_CACHE_DIR; else process.env.VITHREE_CACHE_DIR = was; rmSync(dir, { recursive: true, force: true }); }
+});
 
 // Kalıcı kurulum belleği (cli/cache.js, src/core/cache.js): bellek kapalıyken, ilk kez dolarken ve diskten okunurken aynı baytlar çizilmelidir.
 // Yürüyen bir insan (kalça eğrisi), bir hayvan, pişirilen oda ışığı, çözülen çekimler ve pozlama: saklanan her tür bu filmde vardır.

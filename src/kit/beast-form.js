@@ -27,7 +27,7 @@ const CANID = {
   head: {
     c: [1.140, 0.650], hs: 0.180,
     skull: [0.10, -0.12, 0.94, 0.86, 1.02], cheek: [0.50, -0.26, 0.20, 0.50], muzzle: [-0.18, 0.62, 0.46, -0.27, 1.46, 0.270], wide: 1.02, bridge: [0.36, 0.52, 0.30, -0.06, 1.42, 0.15], brow: [0.40, 0.40, 0.62, 0.17],
-    nose: [-0.065, 1.700, 0.170, 0.125, 0.115], jaw: [-0.54, 0.10, 0.32, -0.52, 1.28, 0.155], hinge: [-0.30, 0.02], lip: [-0.43, 1.61], corner: 0.78, chin: 0,
+    nose: [-0.065, 1.700, 0.170, 0.125, 0.115], nosePad: 'round', jaw: [-0.54, 0.10, 0.32, -0.52, 1.28, 0.155], hinge: [-0.30, 0.02], lip: [-0.43, 1.61], corner: 0.78, chin: 0,
     eye: { p: [0.45, 0.17, 0.71], r: 0.195, dir: [0.46, 0.10, 0.88], w: 0.88, h: [0.72, 0.58], cant: 0.02, iris: 0.78, pupil: [0.40, 1], color: '#7a4a1c', rim: '#2a1a10', ring: 0.55 /* köpekte ve ayıda kapak kenarı ince ve kahverengidir: kalın siyah halka gözlük gibi okunur */ },
     ear: { type: 'prick', at: [0.52, 0.72, -0.18], len: 1.10, w: 0.40, out: 0.34, back: 0.10, turn: 0.40 }, teeth: 'fang',
   },
@@ -37,19 +37,19 @@ const merge = (a, b) => { const o = { ...a }; for (const k in b) o[k] = b[k] && 
 
 const UNGULATE = merge(CANID, {
   front: { x: 0.10, p: [[0.63, 0.40], [0.51, 0.27], [0.265, 0.29], [0.075, 0.305]], r: [0.095, 0.058, 0.032, 0.026] }, hind: { x: 0.105, p: [[0.80, -0.50], [0.570, -0.385], [0.345, -0.585], [0.075, -0.540]], r: [0.122, 0.064, 0.032, 0.026] },
-  paw: { type: 'hoof', r: 0.036, h: 0.075 }, sit: 'fold', head: { teeth: 'flat' },
+  paw: { type: 'hoof', r: 0.036, h: 0.075 }, sit: 'fold', head: { nosePad: false /* toynaklıların burnu yontudan gelir: yuvarlak deri ağı ineğin geniş pembe burnunda ve koyunun dar burnunda yerine oturmuyor (4K yakın çekimde bakıldı) */, teeth: 'flat' },
 });
 
 export const FORMS = {
   fox: merge(CANID, {
-    tall: 0.60, gait: { sway: 1.3, nod: 0.8, lift: 0.6, bob: 0.5, blade: 0.7, steady: 0.8 }, headK: 0.69, shape: { len: 0.94, legs: 1.08 }, belly: [0.735, -0.20, 0.140, 0.165, 0.34], /* ince, uzun bacaklı, iri kuyruklu */ tail: { len: 1.04, r: [0.036, 0.070, 0.092, 0.090, 0.060, 0.016], hang: [-0.95, -0.55, -0.05, 0.22, 0.30] },
+    tall: 0.60, gait: { sway: 1.3, nod: 0.8, lift: 0.6, bob: 0.5, blade: 0.7, steady: 0.8 }, headK: 0.65, shape: { len: 0.94, legs: 1.08 }, belly: [0.735, -0.20, 0.140, 0.165, 0.34], /* ince, uzun bacaklı, iri kuyruklu */ tail: { len: 1.04, r: [0.036, 0.070, 0.092, 0.090, 0.060, 0.016], hang: [-0.95, -0.55, -0.05, 0.22, 0.30] },
     head: { hs: 0.200, c: [1.135, 0.675], skull: [0.08, -0.12, 0.96, 0.82, 1.0], cheek: [0.56, -0.30, 0.16, 0.50], muzzle: [-0.20, 0.60, 0.42, -0.30, 1.56, 0.195], bridge: [0.36, 0.55, 0.30, -0.13, 1.58, 0.100], nose: [-0.150, 1.735, 0.155, 0.118, 0.110], jaw: [-0.54, 0.12, 0.29, -0.51, 1.38, 0.125], lip: [-0.42, 1.66], corner: 0.82,
       eye: { p: [0.450, 0.13, 0.70], r: 0.225, cant: 0.08, h: [0.72, 0.60], iris: 0.74, color: '#9a5a1a', pupil: [0.42, 0.72], rim: '#17100c', ring: 1 }, ear: { len: 1.32, w: 0.47, out: 0.33, at: [0.52, 0.66, -0.16] } },
     fur: { cheek: 0.095, chest: 0.10, tail: 0.125 },
   }),
   dog: merge(CANID, { tall: 0.74, headK: 0.71, gait: { lift: 0.7, bob: 0.6, blade: 0.45, steady: 0.75 }, shape: { len: 0.80, head: [0.07, -0.05], neck: [0.05, -0.04] } }), // kare gövde, düz sırt, baş yukarıda taşınır
   cat: merge(CANID, {
-    tall: 0.40, gait: { sway: 1.7, nod: 0.55, lift: 0.5, bob: 0.45, blade: 1, steady: 0.95 } /* kedi omurgasıyla yürür: bel yana dalgalanır, baş neredeyse hiç sallanmaz */, headK: 0.71, shape: { len: 1.0, legs: 0.87 } /* kedi omuz yüksekliğinin bir buçuk katı uzundur, karnı yere bacak boyunun yarısı kadar yakındır: kısa gövde ve uzun bacak tay gibi okunur */, chest: [0.70, 0.20, 0.165, 0.205, 0.34], belly: [0.735, -0.22, 0.150, 0.160, 0.38], /* içe çekik bel */ rump: [0.76, -0.60, 0.160, 0.175, 0.22], back: [0.865, 0.24, 0.885, -0.62, 0.05], neck: [[0.80, 0.35], [0.98, 0.55], 0.155, 0.125], /* boyun çeneden ayrı okunur */
+    tall: 0.40, gait: { sway: 1.7, nod: 0.55, lift: 0.5, bob: 0.45, blade: 1, steady: 0.95 } /* kedi omurgasıyla yürür: bel yana dalgalanır, baş neredeyse hiç sallanmaz */, headK: 0.70 /* 0,69 ve altında surprise filminin orta çekiminde baş kare boyunun %13'ünün altına iniyor (lint: too-small); bir sonraki adım çekimin başa göre kadrajlanmasını bekler */, shape: { len: 1.0, legs: 0.87 } /* kedi omuz yüksekliğinin bir buçuk katı uzundur, karnı yere bacak boyunun yarısı kadar yakındır: kısa gövde ve uzun bacak tay gibi okunur */, chest: [0.70, 0.20, 0.165, 0.205, 0.34], belly: [0.735, -0.22, 0.150, 0.160, 0.38], /* içe çekik bel */ rump: [0.76, -0.60, 0.160, 0.175, 0.22], back: [0.865, 0.24, 0.885, -0.62, 0.05], neck: [[0.80, 0.35], [0.98, 0.55], 0.155, 0.125], /* boyun çeneden ayrı okunur */
     front: { x: 0.10, r: [0.088, 0.054, 0.037, 0.037] }, hind: { p: [[0.755, -0.62], [0.480, -0.480], [0.225, -0.730], [0.045, -0.650]], r: [0.122, 0.064, 0.038, 0.037], mass: [0.640, -0.560, 0.09, 0.200, 0.165] }, paw: { r: 0.055, len: 1.12 }, /* ince bilek, küçük pati: kalın bilekli kedi peluş oyuncak gibi duruyordu */
     tail: { base: [0.83, -0.79], len: 1.12, r: [0.044, 0.040, 0.038, 0.036, 0.034, 0.018], hang: [0.55, 0.65, 0.40, -0.35, -0.75] },
     head: { hs: 0.236, c: [1.09, 0.655], /* yandan: kısa ama belirgin burun, alınla burun arasında basamak, göz yüzün ön kenarında değil gerisinde */ skull: [0.07, -0.12, 0.88, 0.90, 0.92], /* tepe yanaklardan dar: önden yüz yuvarlak top değil, aşağı doğru genişleyip çenede daralan üçgen */ cheek: [0.50, -0.27, 0.24, 0.44], muzzle: [-0.24, 0.50, 0.38, -0.30, 0.98, 0.205], wide: 1.25, bridge: [0.30, 0.46, 0.28, -0.10, 1.04, 0.115], brow: [0.40, 0.36, 0.50, 0.16], nose: [-0.145, 1.165, 0.098, 0.068, 0.062], jaw: [-0.52, 0.10, 0.28, -0.52, 0.92, 0.14], hinge: [-0.32, 0.02], lip: [-0.415, 1.14], corner: 0.68, mw: 0.30, nosePad: true,
@@ -75,7 +75,7 @@ export const FORMS = {
     fur: { trunk: 0.060, belly: 0.06, neck: 0.06, chest: 0.065, tail: 0, leg: 0.022, face: 0.028, cheek: 0.045, crown: 0.036, ear: 0.006, muzzle: 0.014 }, gait: { scurry: true }, sit: 'bunny', dens: 44,
   }),
   bear: merge(CANID, {
-    tall: 1.30, headK: 0.69, shape: { len: 1.04 }, chest: [0.64, 0.22, 0.300, 0.345, 0.38], belly: [0.625, -0.16, 0.300, 0.305, 0.40], rump: [0.660, -0.44, 0.275, 0.290, 0.28], back: [1.02, 0.16, 0.880, -0.40, 0.110], neck: [[0.78, 0.40], [0.90, 0.60], 0.250, 0.225],
+    tall: 1.30, headK: 0.645, gait: { sway: 1.5, nod: 1.2, lift: 0.45, bob: 0.8, blade: 0.8, steady: 0.4 } /* ayı tabanına basar: pati yerden az kalkar, ağır gövde her adımda yana ve aşağı yukarı salınır, baş gövdeyle gider */, shape: { len: 1.04 }, chest: [0.64, 0.22, 0.300, 0.345, 0.38], belly: [0.625, -0.16, 0.300, 0.305, 0.40], rump: [0.660, -0.44, 0.275, 0.290, 0.28], back: [1.02, 0.16, 0.880, -0.40, 0.110], neck: [[0.78, 0.40], [0.90, 0.60], 0.250, 0.225],
     front: { x: 0.180, p: [[0.56, 0.38], [0.37, 0.27], [0.105, 0.31], [0.045, 0.355]], r: [0.155, 0.118, 0.092, 0.080], mass: [0.70, 0.26, 0.13, 0.24, 0.20] /* iri omuz */ },
     hind: { x: 0.172, p: [[0.60, -0.50], [0.345, -0.38], [0.110, -0.57], [0.045, -0.41]], r: [0.190, 0.135, 0.092, 0.080], mass: [0.55, -0.46, 0.11, 0.20, 0.17] }, paw: { r: 0.092, len: 1.2, claws: 1 },
     tail: { base: [0.74, -0.70], len: 0.10, r: [0.035, 0.04, 0.04, 0.035, 0.025, 0.012], hang: [-0.6, -0.6, -0.5, -0.4, -0.3] },
@@ -84,7 +84,7 @@ export const FORMS = {
     fur: { trunk: 0.075, belly: 0.09, neck: 0.085, chest: 0.09, tail: 0.05, leg: 0.052, face: 0.026, cheek: 0.080, crown: 0.045, ear: 0.032, muzzle: 0.010 }, dens: 60,
   }),
   pig: merge(UNGULATE, {
-    tall: 0.80, headK: 0.71, shape: { len: 1.12 }, chest: [0.575, 0.20, 0.250, 0.300, 0.32], belly: [0.560, -0.10, 0.275, 0.315, 0.38], rump: [0.605, -0.37, 0.245, 0.280, 0.255], back: [0.850, 0.16, 0.845, -0.32, 0.120], neck: [[0.66, 0.36], [0.72, 0.52], 0.255, 0.225],
+    tall: 0.80, headK: 0.655, gait: { sway: 0.8, nod: 0.9, lift: 0.5, bob: 0.4, blade: 0.3, steady: 0.5 } /* domuz kısa, sert adımlarla yürür: toynak az kalkar, sırt düz kalır */, shape: { len: 1.12 }, chest: [0.575, 0.20, 0.250, 0.300, 0.32], belly: [0.560, -0.10, 0.275, 0.315, 0.38], rump: [0.605, -0.37, 0.245, 0.280, 0.255], back: [0.850, 0.16, 0.845, -0.32, 0.120], neck: [[0.66, 0.36], [0.72, 0.52], 0.255, 0.225],
     front: { x: 0.140, p: [[0.45, 0.36], [0.325, 0.25], [0.155, 0.285], [0.060, 0.300]], r: [0.120, 0.080, 0.052, 0.046], mass: [0.50, 0.24, 0.09, 0.18, 0.14] }, hind: { x: 0.140, p: [[0.52, -0.40], [0.345, -0.300], [0.195, -0.475], [0.060, -0.435]], r: [0.160, 0.096, 0.052, 0.046], mass: [0.47, -0.37, 0.11, 0.20, 0.17] }, paw: { r: 0.052, h: 0.062 },
     tail: { base: [0.700, -0.600], len: 0.06, r: [0.020, 0.018, 0.016, 0.014, 0.012, 0.010], hang: [0.2, 0.2, 0.2, 0.2, 0.2], curl: 1, bare: 1, spiral: 1 },
     head: { hs: 0.215, c: [0.790, 0.700], skull: [0.10, -0.10, 0.98, 0.94, 0.98], cheek: [0.52, -0.38, 0.10, 0.60], muzzle: [-0.20, 0.50, 0.55, -0.20, 1.36, 0.315], wide: 1.0, bridge: [0.42, 0.40, 0.36, 0.02, 1.26, 0.18], brow: [0.42, 0.38, 0.52, 0.17], nose: [-0.14, 1.56, 0.345, 0.300, 0.085], jaw: [-0.64, 0.10, 0.38, -0.58, 1.31, 0.165] /* alt çene diskin hemen gerisinde biter: kısa çene burnun altında derin bir basamak bırakıyordu */, lip: [-0.50, 1.46], corner: 0.76, disc: 1,
@@ -92,7 +92,7 @@ export const FORMS = {
     fur: { trunk: 0.030, belly: 0.014, neck: 0.034, chest: 0.018, tail: 0, leg: 0.013, face: 0.010, cheek: 0.016, crown: 0.028, ear: 0.014, muzzle: 0.005 }, dens: 66, sparse: 0.62,
   }),
   sheep: merge(UNGULATE, {
-    tall: 0.92, headK: 0.86, chest: [0.67, 0.18, 0.235, 0.270, 0.33], belly: [0.66, -0.16, 0.265, 0.275, 0.38], rump: [0.69, -0.46, 0.235, 0.255, 0.27], back: [0.855, 0.18, 0.855, -0.42, 0.10], neck: [[0.80, 0.34], [0.98, 0.54], 0.180, 0.140],
+    tall: 0.92, headK: 0.86, gait: { sway: 0.7, nod: 1.3, lift: 0.6, bob: 0.5, blade: 0.3, steady: 0.4 }, chest: [0.67, 0.18, 0.235, 0.270, 0.33], belly: [0.66, -0.16, 0.265, 0.275, 0.38], rump: [0.69, -0.46, 0.235, 0.255, 0.27], back: [0.855, 0.18, 0.855, -0.42, 0.10], neck: [[0.80, 0.34], [0.98, 0.54], 0.180, 0.140],
     front: { x: 0.115, r: [0.095, 0.056, 0.036, 0.030] }, hind: { x: 0.120, r: [0.120, 0.070, 0.034, 0.030] },
     tail: { base: [0.76, -0.70], len: 0.20, r: [0.045, 0.055, 0.055, 0.05, 0.04, 0.02], hang: [-1.0, -1.2, -1.3, -1.3, -1.3] },
     head: { hs: 0.150, c: [1.045, 0.64], skull: [0.12, -0.12, 0.90, 0.88, 1.0], cheek: [0.44, -0.24, 0.30, 0.46], muzzle: [-0.10, 0.62, 0.48, -0.34, 1.52, 0.280], wide: 0.92, bridge: [0.42, 0.52, 0.34, -0.08, 1.52, 0.19], nose: [-0.20, 1.735, 0.150, 0.085, 0.060], jaw: [-0.52, 0.16, 0.28, -0.60, 1.38, 0.155], hinge: [-0.30, 0.06], lip: [-0.50, 1.66], corner: 0.98,
@@ -100,7 +100,7 @@ export const FORMS = {
     fur: { trunk: 0.105, belly: 0.09, neck: 0.10, chest: 0.10, tail: 0.08, leg: 0.012, face: 0.012, cheek: 0.016, crown: 0.085, ear: 0.012, muzzle: 0.005 }, dens: 34, wool: 1,
   }),
   cow: merge(UNGULATE, {
-    tall: 1.62, headK: 0.86, chest: [0.645, 0.22, 0.225, 0.300, 0.38], belly: [0.610, -0.18, 0.275, 0.305, 0.46], rump: [0.715, -0.56, 0.225, 0.245, 0.26], back: [0.905, 0.24, 0.915, -0.62, 0.060], neck: [[0.76, 0.42], [0.92, 0.66], 0.205, 0.155],
+    tall: 1.62, headK: 0.86, gait: { sway: 0.9, nod: 1.6, lift: 0.5, bob: 0.55, blade: 0.4, steady: 0.3 } /* inek ağır yürür: toynak yerden az kalkar, baş her adımda öne arkaya gider */, chest: [0.645, 0.22, 0.225, 0.300, 0.38], belly: [0.610, -0.18, 0.275, 0.305, 0.46], rump: [0.715, -0.56, 0.225, 0.245, 0.26], back: [0.905, 0.24, 0.915, -0.62, 0.060], neck: [[0.76, 0.42], [0.92, 0.66], 0.205, 0.155],
     front: { x: 0.115, p: [[0.585, 0.42], [0.47, 0.30], [0.255, 0.33], [0.075, 0.34]], r: [0.100, 0.066, 0.040, 0.034], mass: [0.66, 0.30, 0.08, 0.20, 0.14] }, hind: { x: 0.125, p: [[0.75, -0.58], [0.535, -0.475], [0.325, -0.665], [0.075, -0.630]], r: [0.130, 0.082, 0.038, 0.034], mass: [0.66, -0.53, 0.08, 0.19, 0.16] }, paw: { r: 0.046, h: 0.075 },
     tail: { base: [0.885, -0.795], len: 0.66, r: [0.026, 0.020, 0.016, 0.015, 0.020, 0.012], hang: [-0.9, -1.5, -1.55, -1.55, -1.55], tuft: 1 },
     head: { hs: 0.138, c: [0.995, 0.810], skull: [0.14, -0.12, 0.96, 0.88, 0.98], cheek: [0.48, -0.24, 0.32, 0.50], muzzle: [-0.06, 0.68, 0.56, -0.34, 1.86, 0.375], wide: 1.05, bridge: [0.44, 0.56, 0.40, -0.02, 1.84, 0.27], brow: [0.50, 0.38, 0.50, 0.18], nose: [-0.24, 2.185, 0.300, 0.190, 0.095], jaw: [-0.54, 0.18, 0.32, -0.70, 1.72, 0.215], hinge: [-0.30, 0.06], lip: [-0.58, 2.10], corner: 1.24,
@@ -215,9 +215,10 @@ function headClosed(H, x, y, z) {
   // Burun ucu: deri, delikler
   const [ny, nz, nx, nh, nd] = H.nose; let n;
   if (H.disc) { n = smax(ell(x, y - ny, z - nz + 0.02, nx, nh, 0.34), z - nz - 0.05, 0.10); /* diskin kenarı yuvarlaktır: keskin kenar ağda basamaklanır */ n = smin(n, Math.hypot(Math.abs(Math.hypot(x / nx, (y - ny) / nh) - 0.93) * nh, z - nz + 0.01) - 0.05, 0.04); /* diskin kenar halkası yuvarlak kesitlidir: köşeli kesit ağda basamaklanır */ n = smax(n, -ell(x - 0.125, y - ny, z - nz - 0.05, 0.055, 0.085, 0.08), 0.03); }
+  else if (H.nosePad === 'round') n = ell(x, y - ny, z - nz, nx * 0.94, nh * 0.94, nd * 0.94); /* burun derisini kendi sık ağı çizer (beast.js): altında yalnız düz bir çekirdek kalır, kaba ağın burun delikleri ve kanatları üstünden köşe köşe çıkmaz */
   else { n = ell(x, y - ny, z - nz, nx, nh, nd); n = smin(n, ell(x - nx * 0.62, y - ny + nh * 0.12, z - nz + nd * 0.25, nx * 0.50, nh * 0.80, nd * 0.85), 0.03); n = smax(n, -ell(x - nx * 0.52, y - ny + nh * 0.05, z - nz - nd * 0.72, nx * 0.20, nh * 0.26, nd * 0.5), 0.03); n = smax(n, -ell(x - nx * 0.98, y - ny + nh * 0.35, z - nz - nd * 0.1, nx * 0.34, nh * 0.16, nd * 0.5), 0.03); }
   d = smin(d, n, 0.035);
-  if (!H.disc) d = smax(d, -cone(x, y, z, [0, ny - nh * 0.9, nz + nd * 0.45], [0, H.lip[0], H.lip[1] + 0.05], 0.014, 0.018), 0.04); // burun altı yarığı
+  if (!H.disc && H.nosePad !== 'round') d = smax(d, -cone(x, y, z, [0, ny - nh * 0.9, nz + nd * 0.45], [0, H.lip[0], H.lip[1] + 0.05], 0.014, 0.018), 0.04); // burun altı yarığı
   return d;
 }
 /** Ağzın açısı: baş noktası → { φ: dudak çizgisinin üstü (+), r, w: çene payı, u: ağız köşesinin önünde mi }. */

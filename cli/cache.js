@@ -18,11 +18,17 @@ function prune(dir, keep) {
   } catch { /* temizlik yapılamadı: bellek yine çalışır */ }
 }
 
-function versionOf(root) {
+/* Sürüm, çizimi değiştirebilecek her şeyi sayar: çatının kaynağı (src), paket dosyası, kurulu three'nin sürümü (aralık aynı kalıp paket güncellenebilir) ve projenin kendi
+   kodu ile dosyaları (compositions, films/assets: aynı adla değişen bir resim ölçülen pozu değiştirir). Film dosyaları sayılmaz: onların içeriği kayıtların anahtarındadır. */
+export function versionOf(root, project = root) {
   const h = createHash('sha1');
   const walk = (dir) => { for (const e of readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) { const p = join(dir, e.name); if (e.isDirectory()) walk(p); else if (/\.(js|json|glsl)$/.test(e.name)) { const s = statSync(p); h.update(`${p.slice(root.length)}:${s.size}:${Math.round(s.mtimeMs)};`); } } };
   walk(join(root, 'src'));
   try { h.update(readFileSync(join(root, 'package.json'))); } catch { /* paket dosyası okunamadı: yalnız kaynak sayılır */ }
+  for (const dep of [join(root, 'node_modules', 'three', 'package.json'), join(project, 'node_modules', 'three', 'package.json')]) { try { h.update(`three:${JSON.parse(readFileSync(dep, 'utf8')).version};`); } catch { /* orada kurulu değil */ } }
+  const stat = (dir) => { try { for (const e of readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) { const p = join(dir, e.name); if (e.isDirectory()) stat(p); else { const s = statSync(p); h.update(`${p.slice(project.length)}:${s.size}:${Math.round(s.mtimeMs)};`); } } } catch { /* klasör yok */ } };
+  if (project !== root) stat(join(project, 'compositions'));
+  stat(join(project, 'films', 'assets'));
   return h.digest('hex').slice(0, 16);
 }
 
@@ -37,10 +43,14 @@ function seedFor(dir, id) {
 /** Vite eklentisi: /__vithree/cache uç noktası. off: bellek kapalı (yanıt 204 + x-vithree-cache: off). */
 export function buildCachePlugin({ root, project, off = false }) {
   const base = process.env.VITHREE_CACHE_DIR ? process.env.VITHREE_CACHE_DIR : existsSync(join(project, 'node_modules')) ? join(project, 'node_modules', '.cache', 'vithree') : join(tmpdir(), 'vithree-cache'); // VITHREE_CACHE_DIR: belleğin yeri (CI'da saklanan klasör, sınamalar)
+  /* Sürüm sunucu kurulurken, sayfa tek bir kaynak dosyası istemeden önce okunur. İlk istekte okunursa araya giren bir kayıt (dosya eski hâliyle yüklendi, sürüm yeni hâliyle
+     hesaplandı) eski kodun sonuçlarını yeni sürümün klasörüne yazar ve o bellek kaynak bir daha değişene dek bayat kalır. Yazarken sürüm yeniden okunur: çalışma sürerken kaynak
+     değiştiyse hesaplananlar hangi koda ait olduğu belli olmayan bir karışımdır, saklanmaz. */
+  const v = off ? null : versionOf(root, project);
   let dir = null;
   const ready = () => { // ilk istekte: sürüm klasörü açılır, eski sürümler silinir
     if (dir) return dir;
-    const v = versionOf(root); dir = join(base, v); mkdirSync(dir, { recursive: true });
+    dir = join(base, v); mkdirSync(dir, { recursive: true });
     for (const e of readdirSync(base)) if (e !== v) rmSync(join(base, e), { recursive: true, force: true });
     return dir;
   };
@@ -63,7 +73,7 @@ export function buildCachePlugin({ root, project, off = false }) {
         const parts = []; let size = 0;
         req.on('data', (c) => { size += c.length; if (size <= MAX) parts.push(c); });
         req.on('end', () => {
-          try { if (size <= MAX) { const tmp = `${file}.${process.pid}.tmp`; writeFileSync(tmp, Buffer.concat(parts)); renameSync(tmp, file); prune(dir, file); } res.statusCode = size <= MAX ? 204 : 413; } catch { res.statusCode = 500; }
+          try { if (versionOf(root, project) !== v) { res.statusCode = 204; res.setHeader('x-vithree-cache', 'stale'); res.end(); return; } /* kaynak çalışma sırasında değişti: saklanmaz */ if (size <= MAX) { const tmp = `${file}.${process.pid}.tmp`; writeFileSync(tmp, Buffer.concat(parts)); renameSync(tmp, file); prune(dir, file); } res.statusCode = size <= MAX ? 204 : 413; } catch { res.statusCode = 500; }
           res.end();
         });
         return;

@@ -35,12 +35,12 @@ export function createBeard(style, head, rnd, { lod = 'high', field = head.field
   for (let s = 0; s < N; s++) {
     const h = ((s + rnd(0, 1)) / N) * A; let lo = 0, hi = sum.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (sum[m] < h) lo = m + 1; else hi = m; }
     const t = tri[lo]; let u = rnd(0, 1), q = rnd(0, 1); if (u + q > 1) { u = 1 - u; q = 1 - q; } const ix = [I[t], I[t + 1], I[t + 2]], bw = [1 - u - q, u, q], mixAt = (arr, k, o) => ix.reduce((a, i, j) => a + arr[i * k + o] * bw[j], 0), r = [mixAt(R, 3, 0), mixAt(R, 3, 1), mixAt(R, 3, 2)], z = zone(...r); if (!z || rnd(0, 1) > z[0]) continue;
-    grad(head.field, ...r, 0.006, g); const n = [...g], sd = Math.sign(r[0]) || 1, len = z[1] * rnd(0.72, 1.12), m = z[2] === 'm', st = len / K, wb = w0 * rnd(0.7, 1.25) * (m ? 0.8 : 1);
+    grad(head.field, ...r, 0.006, g); const n = [...g], sd = Math.sign(r[0]) || 1, len = z[1] * rnd(0.72, 1.12) * lerp(0.30, 1, ss(0.04, 0.55, z[0])) /* sakalın kenarı: teller kısalarak deriye karışır, uzun tellerin dizildiği bir tarak olmaz */, m = z[2] === 'm', st = len / K, wb = w0 * rnd(0.7, 1.25) * (m ? 0.8 : 1);
     const comb = m ? norm([sd * (0.35 + 9 * Math.abs(r[0])), -0.75, 0.25]) : norm([-r[0] * 1.1, -1, 0.34 * ss(0.10, 0.28, r[2]) - 0.15]), w = (o) => mixAt(W, 12, o), a0 = [w(0), w(1), w(2), w(3)], a1 = [w(4), w(5), 0, 0], a2 = [w(8), 0, 0, sd], c = rnd(0, 1);
     let p = add(r, n, -0.004), dir = null; const pts = [p];
     for (let k = 1; k <= K; k++) { const f = k / K; let d = norm(add(mix3(comb, [-r[0] * 0.8, -1, 0.05], style === 'long' ? 0.8 * f : 0), n, m ? 0.30 : lerp(0.75, style === 'short' ? 0.45 : 0.10, f))); if (dir) d = norm(mix3(dir, d, 0.7)); dir = d; p = add(p, d, st); for (let j = 0; j < 2; j++) { const e = field(...p), off = 0.006 + 0.10 * len * Math.sin(Math.PI * Math.min(1, f * 0.8)) + 0.006 * c; if (e >= off) break; grad(field, ...p, 0.008, g); p = add(p, g, off - e); } pts.push(p); }
     for (let k = 0; k <= K; k++) { // iki kenarlı ince şerit, ucu sivri
-      const f = k / K, tg = norm([0, 1, 2].map((j) => pts[Math.min(K, k + 1)][j] - pts[Math.max(0, k - 1)][j])), nn = norm(add(n, tg, -dot(n, tg))), x = cross(tg, nn), wd = wb * 0.5 * lerp(1, 0.12, f ** 1.6);
+      const f = k / K, tg = norm([0, 1, 2].map((j) => pts[Math.min(K, k + 1)][j] - pts[Math.max(0, k - 1)][j])), nn = norm(add(n, tg, -dot(n, tg))), x = cross(tg, nn), wd = wb * 0.5 * lerp(0.30, 1, ss(0, 0.30, f)) * lerp(1, 0.12, f ** 1.6); /* kök de incedir: deriden kare bir şerit ucu çıkmaz */
       for (const e of [-1, 1]) { P.push(...add(pts[k], x, e * wd)); Nn.push(...norm(add(nn, x, e * 0.4))); T.push(...tg); Q.push((e + 1) / 2, 0.55 * f, c, lerp(0.42, 1, f)); W0.push(...a0); W1.push(...a1); W2.push(...a2); }
       if (k < K) X.push(v, v + 1, v + 2, v + 1, v + 3, v + 2); v += 2;
     }

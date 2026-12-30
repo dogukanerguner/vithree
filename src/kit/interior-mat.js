@@ -64,13 +64,20 @@ export const SURFACE = /* glsl */ `
     else if (id < 11.5) { gl = M.z; k *= 1.0; }
     else if (id < 12.5) { float c = vn(L * 40.0 + sd); k *= 0.84 + 0.28 * vn(L * 5.0 + sd); hb = 0.0022 * c * mid; rg += 0.18 * (c - 0.5); }
     else if (id < 13.5) { // tuğla (L.xy)
-      vec2 q = L.xy * vec2(3.4, 9.6); q.x += 0.5 * mod(floor(q.y), 2.0); vec2 i2 = floor(q), f2 = fract(q); float t = h21(i2 + sd), aa = max(px * 5.0, 0.02), e = min(min(f2.x, 1.0 - f2.x) * 2.8, min(f2.y, 1.0 - f2.y)), gap = 1.0 - smoothstep(0.05, 0.09 + aa, e); k *= mix(0.62, 1.22, t) * (0.86 + 0.26 * vn2(q * 6.0)); k = mix(k, vec3(0.55, 0.50, 0.44), gap * 0.8); hb = (0.010 * smoothstep(0.02, 0.16, e) + 0.004 * vn2(q * 8.0)) * mid; }
+      vec2 q = L.xy * vec2(3.4, 9.6); q.x += 0.5 * mod(floor(q.y), 2.0); vec2 i2 = floor(q), f2 = fract(q); /* Derzin yumuşaması kenarın iki yanına eşit açılır: ortalama derz payı uzaklıkla değişmez (tek yana açılınca uzak duvar derz rengine kayıyor, 1080 kare 4K'dan koyu çıkıyordu). Taş pikselden küçülünce ton ve derz ortalamaya iner: hareli desen kalmaz. */
+      float t = h21(i2 + sd), aa = max(px * 5.0, 0.02), bw = 0.02 + 0.5 * min(aa, 0.5), bfar = smoothstep(0.2, 0.6, aa), e = min(min(f2.x, 1.0 - f2.x) * 2.8, min(f2.y, 1.0 - f2.y)), gap = mix(1.0 - smoothstep(0.08 - bw, 0.08 + bw, e), 0.21, bfar); t = mix(t, 0.5, bfar); k *= mix(0.62, 1.22, t) * (0.86 + 0.26 * vn2(q * 6.0)); k = mix(k, vec3(0.55, 0.50, 0.44), gap * 0.8); hb = (0.010 * smoothstep(0.02, 0.16, e) + 0.004 * vn2(q * 8.0)) * mid; }
     else if (id < 14.5) { // kaldırım taşı: p 0 büyük levha, 1 yay yay döşenmiş parke taşı. Yükseklik derzde hep sıfırdır: komşu taşlar arasında sıçramaz
       bool cob = M.z > 0.5; float xf = fract(P.x / 1.9) - 0.5, zz = P.z + (cob ? 1.5 * xf * xf : 0.0); vec2 q = cob ? vec2(P.x * 5.1, zz * 5.9) : P.xz * vec2(0.9, 1.25); float row = floor(q.y); q.x += (cob ? 0.5 : 0.37) * mod(row, 2.0) + (cob ? 0.34 * (h21(vec2(row, 5.0)) - 0.5) : 0.0);
-      vec2 i2 = floor(q), f2 = abs(fract(q) - 0.5); float t = h21(i2 + 2.0), t2 = h21(i2 + 9.3), rr = cob ? 0.17 : 0.04, e = rr - length(max(f2 - (0.5 - rr), 0.0)) + min(max(f2.x, f2.y) - (0.5 - rr), 0.0) * -1.0, sc = cob ? 1.0 : 0.30, aa = clamp(px * 5.0, 0.012, 0.3), gap = 1.0 - smoothstep(0.045 * sc, 0.045 * sc + aa * 1.3, e);
+      vec2 i2 = floor(q), f2 = abs(fract(q) - 0.5); float t = h21(i2 + 2.0), t2 = h21(i2 + 9.3), rr = cob ? 0.17 : 0.04, e = rr - length(max(f2 - (0.5 - rr), 0.0)) + min(max(f2.x, f2.y) - (0.5 - rr), 0.0) * -1.0, sc = cob ? 1.0 : 0.30, aa = clamp(px * 5.0, 0.012, 0.3), far = smoothstep(0.15, 0.5, px * 5.0), fine = 1.0 - smoothstep(0.0012, 0.0035, px);
+      /* Taşın kenarı düz bir yay değildir: yakında kırık, yenik (yalnız kabartmanın göründüğü uzaklıkta). */
+      e -= 0.03 * (vn2(P.xz * 43.0 + 1.7) - 0.5) * mid;
+      /* Derz: yumuşama kenarın iki yanına eşit açılır, ortalama derz payı uzaklıkla değişmez (bkz. tuğla); taş pikselden küçülünce derz ve taşın tonu ortalamaya iner. */
+      float gc = 0.045 * sc + 0.0078, gap = mix(1.0 - smoothstep(gc - aa * 0.65, gc + aa * 0.65, e), cob ? 0.212 : 0.084, far); t = mix(t, 0.5, far);
       float n = fbm2(P.xz * 7.0), wide = vn2(P.xz * 0.5 + 4.0); k *= mix(0.78, 1.14, t) * (0.88 + 0.24 * n) * (0.90 + 0.20 * wide); k = mix(k, k * mix(vec3(1.12, 0.94, 0.80), vec3(0.90, 0.98, 1.06), step(0.62, t2)), 0.65 * abs(t2 - 0.62) * 1.6); k = mix(k, k * vec3(0.52, 0.48, 0.43), gap * (cob ? 0.85 : 0.6)); if (!cob) k *= 0.96;
       if (cob && uZebra.z > 0.0) { vec2 z = P.xz - uZebra.xy; float st = abs(fract(z.y / 1.0) - 0.5), m = (1.0 - smoothstep(uZebra.z - 0.02, uZebra.z + 0.02, abs(z.x))) * step(0.0, z.y) * step(z.y, uZebra.w) * smoothstep(0.24, 0.26, st); if (m > 0.0) m *= smoothstep(0.30, 0.52, fbm2(P.xz * 5.0) + 0.22 * vn2(P.xz * 31.0)) * (1.0 - 0.55 * gap); k = mix(k, vec3(0.80, 0.78, 0.72), 0.86 * m); }
-      float dome = smoothstep(0.0, cob ? 0.26 : 0.05, e); hb = ((cob ? 0.010 : 0.005) * dome * (0.8 + 0.4 * t) + 0.0016 * vn2(P.xz * 34.0) * dome) * mid; rg += 0.10 * (n - 0.5) + 0.15 * gap; wt = 1.0 - 0.75 * gap; }
+      /* En ince katman: taşın gözenekleri ve benekleri. Ortalaması 1'dir ve piksel ayak izi 1–3 mm'nin altına inince açılır: 1080 geniş çekimde görünmez, 4K'da ve yakın çekimde taşa doku verir. */
+      float pit = vn2(P.xz * 190.0) * 0.55 + vn2(P.xz * 67.0 + 3.1) * 0.45; k *= mix(1.0, 0.84 + 0.32 * pit, fine * (1.0 - gap));
+      float dome = smoothstep(0.0, cob ? 0.26 : 0.05, e); hb = ((cob ? 0.010 : 0.005) * dome * (0.8 + 0.4 * t) + 0.0016 * vn2(P.xz * 34.0) * dome) * mid + 0.0009 * pit * dome * fine; rg += 0.10 * (n - 0.5) + 0.15 * gap; wt = 1.0 - 0.75 * gap; }
     else if (id < 15.5) { rg = 0.04; k *= 0.5 + 0.5 * vn(L * 2.0 + sd); fl = -1.0; }
     else if (id < 16.5) { rg = 0.04; hb = 0.004 * vn(vec3(P.xz * 6.0, sd)); }
     else { float n = vn2(P.xz * 60.0); k *= (0.80 + 0.36 * fbm2(P.xz * 1.1)) * (0.75 + 0.5 * n); hb = 0.006 * n * mid; wt = 1.0; }
@@ -112,7 +119,11 @@ export function roomMaterial({ atlas, sun, box, wet = 0, mean = 0.3, spec = 1, r
           vec3 kd = directionalLights[KEY].direction; float a = dot(normal, kd) - dot(nonPerturbedNormal, kd); irr *= clamp(1.0 + 0.9 * a, 0.3, 1.9);
           
           #ifdef USE_SHADOWMAP
-          vec4 sc = vDirectionalShadowCoord[KEY]; sc.xyz /= sc.w; if (all(greaterThan(sc.xyz, vec3(0.0))) && all(lessThan(sc.xyz, vec3(1.0)))) { float s = 0.0, ph = interleavedGradientNoise(gl_FragCoord.xy) * PI2; for (int i = 0; i < 16; i++) s += texture(directionalShadowMap[KEY], vec3(sc.xy + vogelDiskSample(i, 16, ph) * 0.011, sc.z - 0.0015)); s /= 16.0; /* 16 örnek, 10 cm'lik daire (harita 512: bkz. roomLights): örnekler daireyi örter, gölge benek benek kalmaz */ irr *= mix(1.0, s, uShade * (0.35 + 0.65 * saturate(dot(nonPerturbedNormal, kd) + 0.25))); }
+          vec4 sc = vDirectionalShadowCoord[KEY]; sc.xyz /= sc.w; if (all(greaterThan(sc.xyz, vec3(0.0))) && all(lessThan(sc.xyz, vec3(1.0)))) { float s = 0.0, ph = interleavedGradientNoise(gl_FragCoord.xy) * PI2; for (int i = 0; i < 16; i++) s += texture(directionalShadowMap[KEY], vec3(sc.xy + vogelDiskSample(i, 16, ph) * 0.011, sc.z - 0.0015)); s /= 16.0; /* 16 örnek, 10 cm'lik daire (harita 512: bkz. roomLights): örnekler daireyi örter, gölge benek benek kalmaz */
+            /* Temasta sertleşen gölge: gölgeyi düşüren şey yere yakınsa (ayakkabı, pati, bilek) yarı gölge dardır. Alıcı ışığa doğru 30 cm kaldırılıp yeniden sorulur: aydınlanan pay
+               yakındaki engelin payıdır; o kadarı dar daireyle (2,5 cm) örneklenir. Baş ve gövdenin uzağa düşen gölgesi geniş kalır; ayağın dibinde gölge ayağa değer. */
+            if (s < 0.995) { float sN = 0.0, sT = 0.0; for (int i = 0; i < 8; i++) { vec2 o = vogelDiskSample(i, 8, ph + 1.7); sN += texture(directionalShadowMap[KEY], vec3(sc.xy + o * 0.011, sc.z - 0.0143)); sT += texture(directionalShadowMap[KEY], vec3(sc.xy + o * 0.0028, sc.z - 0.0015)); } float nearK = saturate((sN / 8.0 - s) / max(1.0 - s, 0.02)); s = mix(s, sT / 8.0, nearK); }
+            irr *= mix(1.0, s, uShade * (0.35 + 0.65 * saturate(dot(nonPerturbedNormal, kd) + 0.25))); }
           #endif
 
         }

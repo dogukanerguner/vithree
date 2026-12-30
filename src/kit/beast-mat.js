@@ -38,7 +38,7 @@ const EYE = /* glsl */ `
   vec2 bLid(vec2 e, vec4 L) { float q = min(1.0, abs(e.x) / L.z), a = pow(max(0.0, 1.0 - pow(q, 2.3)), 0.66); return vec2(L.w * e.x + L.x * a - e.y, e.y - L.w * e.x + L.y * a); } // üst ve alt kapağa uzaklık (+: açıklığın içinde)`;
 
 const FRAG = /* glsl */ `
-  varying vec3 vRoot, vEye, vLay; varying vec4 vCol; varying vec2 vTA; varying float vSide, vClump; uniform float uDens, uWool, uSparse, uShells, uSleek; uniform highp sampler3D uStrand; uniform vec3 uHs; ${EYE}
+  varying vec3 vRoot, vEye, vLay; varying vec4 vCol; varying vec2 vTA; varying float vSide, vClump; uniform float uDens, uWool, uSparse, uShells, uSleek, uOutK; uniform highp sampler3D uStrand; uniform vec3 uHs; ${EYE}
   float bBare, bFur, bH, bFade;
   vec4 bHash(vec3 p) { vec4 q = fract(vec4(p.xyzx) * vec4(0.1031, 0.1030, 0.0973, 0.1099)); q += dot(q, q.wzxy + 33.33); return fract((q.xxyz + q.yzzw) * q.zywx); }
   float bN(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(bHash(i).x, bHash(i + vec3(1, 0, 0)).x, f.x), mix(bHash(i + vec3(0, 1, 0)).x, bHash(i + vec3(1, 1, 0)).x, f.x), f.y), mix(mix(bHash(i + vec3(0, 0, 1)).x, bHash(i + vec3(1, 0, 1)).x, f.x), mix(bHash(i + vec3(0, 1, 1)).x, bHash(i + vec3(1, 1, 1)).x, f.x), f.y), f.z); }`;
@@ -58,10 +58,10 @@ export function furMaterial(U) {
         float t = vTA.x, len = vCol.a; bBare = smoothstep(-0.02, -0.12, len); bFur = smoothstep(0.003, 0.016, len);
         if (t > 0.0 && len < 0.0012) discard;
         float rim = 0.0; if (vEye.z > 0.0 && vEye.z < 1.7 && dot(vEye.xy, vEye.xy) < 1.7) { vec2 l = bLid(vEye.xy, vSide > 0.0 ? uLid[0] : uLid[1]); float e = min(l.x, l.y) - 1.6 * max(0.0, abs(vEye.x) - uLid[0].z * 0.94); if (e > 0.0) discard; if (t > 0.0 && e > -0.09 * uRing) discard; rim = smoothstep(-0.105 * uRing, -0.045 * uRing, e); } /* ince koyu kenar: kalın halka gözü yapıştırılmış gösterir */
-        vec3 q = vRoot * uDens; q += 0.45 * sin(q.yzx * 0.83 + 1.7 * sin(q.zxy * 0.31)); float clump = vClump, fade = smoothstep(0.55, 1.5, length(fwidth(q))); bFade = fade;
+        vec3 q = vRoot * uDens; q += 0.45 * sin(q.yzx * 0.83 + 1.7 * sin(q.zxy * 0.31)); float clump = vClump, fwq = length(fwidth(q)) * uOutK /* film biriminde: büyütülmüş karede tel katı ve uzak sadeleşmesi aynı seçilir, yalnız daha sık örneklenir */, fade = smoothstep(0.55, 1.5, fwq); bFade = fade;
         // Yakında tel incelir: doku bir ya da iki kat sıklaşır (yumuşak geçişle) ve telin yatış yönünde uzayan ince çizgiler tutamı kıllara böler.
         vec4 S = vec4(1.0, 0.5, 0.5, 0.5); float hair = 0.5, near = 0.0;
-        if (bFur > 0.0) { float fw = length(fwidth(q)), z = clamp(log2(0.15 / max(1e-5, fw)), 0.0, 1.99) * (1.0 - step(0.01, uSparse)), k = exp2(floor(z)); S = texture(uStrand, q * k / 16.0); if (z > 0.35) S = mix(S, texture(uStrand, q * k / 8.0), smoothstep(0.35, 0.75, fract(z)));
+        if (bFur > 0.0) { float fw = fwq, z = clamp(log2(0.15 / max(1e-5, fw)), 0.0, 1.99) * (1.0 - step(0.01, uSparse)), k = exp2(floor(z)); S = texture(uStrand, q * k / 16.0); if (z > 0.35) S = mix(S, texture(uStrand, q * k / 8.0), smoothstep(0.35, 0.75, fract(z)));
           if (t > 0.0 && S.w < uSparse) discard; near = smoothstep(0.17, 0.09, fw) * (1.0 - step(0.01, uSparse));
           // Pahalı kısımdan önce kesin boş pikseller atılır (dış kabukların çoğu): kıl çizgisi en çok 0.28 ekleyebilir.
           if (t > 0.0 && uWool < 0.5) { float hi = (0.50 + 0.50 * S.y) * mix(0.80, 1.0, smoothstep(0.2, 0.75, clump)), v = clamp(t - near * 1.5 / uShells, 0.0, 1.0) / hi; if (mix(0.50 * (1.0 - pow(min(v, 1.0), 1.6)) - S.x * 0.72 + 0.10 * (1.0 - t) + near * 0.28, 1.0, step(0.001, fade)) < 0.0) discard; }
@@ -106,7 +106,7 @@ export function eyeMaterial(U) {
         vE = aE; vS = aSide; vVN = normalize(normalMatrix * objectNormal);
         { vec3 nE = normalize(aE); vec2 g = aSide > 0.0 ? uGaze[0] : uGaze[1]; float r = length(nE.xy - g * smoothstep(0.0, 0.5, nE.z)) + step(nE.z, 0.0); transformed += objectNormal * uBulge * (1.0 - smoothstep(uIris.x * 0.45, uIris.x * 1.08, r)); /* kornea: irisin üstünde saydam bir kubbe */
           vec3 d = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz - transformed; d.x *= aSide; vVD = normalize(vec3(dot(d, uEyeX), dot(d, uEyeY), dot(d, uEyeZ))); }`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vE, vVN, vVD; varying float vS; uniform vec2 uGaze[2]; uniform vec4 uIris; uniform vec3 uIrisC; ${EYE}
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vE, vVN, vVD; varying float vS; uniform vec2 uGaze[2]; uniform vec4 uIris; uniform vec3 uIrisC; uniform float uOutK; ${EYE}
         float eH(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); } float eN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(eH(i), eH(i + vec2(1, 0)), f.x), mix(eH(i + vec2(0, 1)), eH(i + vec2(1, 1)), f.x), f.y); }
         float eAO; vec3 eGl;`)
       .replace('#include <map_fragment>', /* glsl */ `
@@ -120,7 +120,7 @@ export function eyeMaterial(U) {
         vec3 C = mix(iris, vec3(0.42, 0.34, 0.30) * (1.0 - 0.5 * smoothstep(ri, 1.0, r)), smoothstep(ri - aa, ri + aa * 2.0, r)); float pa = fwidth(pu) + 0.03; C = mix(vec3(0.004, 0.004, 0.004), C, smoothstep(1.0 - pa, 1.0 + pa, pu));
         vec2 le = n.xy * ${EYEBALL.toFixed(2)}; vec2 l = bLid(le + vec2(0.0, 0.07), vS > 0.0 ? uLid[0] : uLid[1]); /* kapak gözün önündedir: gölgesi biraz aşağı düşer */
         eAO = mix(0.10, 1.0, smoothstep(-0.06, 0.42, l.x)) * mix(0.45, 1.0, smoothstep(-0.06, 0.18, l.y)) * mix(0.50, 1.0, smoothstep(1.02, 0.60, length(le) / max(0.3, uLid[0].z))); diffuseColor.rgb = C * eAO; /* üst kapağın gölgesi ve yuvanın kenarı */
-        vec3 v = normalize(vVN); vec2 k = v.xy; float far = smoothstep(0.05, 0.25, length(fwidth(vVN)));
+        vec3 v = normalize(vVN); vec2 k = v.xy; float far = smoothstep(0.05, 0.25, length(fwidth(vVN)) * uOutK);
         eGl = vec3(1.0, 0.97, 0.92) * ((1.15 * smoothstep(0.125, 0.095, length((k - vec2(-0.24, 0.34)) * vec2(1.0, 0.85))) + 0.16 * smoothstep(0.22, 0.02, length(k - vec2(0.26, -0.28)))) * mix(1.0, 0.6, far) + 0.09 * smoothstep(0.1, 0.9, k.y)) * smoothstep(0.0, 0.10, l.x) * smoothstep(-0.02, 0.05, l.y); /* tek keskin ışık, karşısında yumuşak bir yansıma */`)
       .replace('#include <opaque_fragment>', 'outgoingLight -= totalSpecular * 0.6; outgoingLight += eGl * uIris.w;\n#include <opaque_fragment>');
   };
