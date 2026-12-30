@@ -51,7 +51,14 @@ const SKIN_LIGHT = /* glsl */ `
 
 // Koyu ten gölgede kaybolmasın: dolaylı ışıktan payı artar (fotoğrafta koyu tene verilen dolgu ışığı gibi), en karanlıkta da biçim seçilir.
 const SKIN_FILL = '{ float dk = 1.0 - smoothstep(0.03, 0.26, dot(uSkin, vec3(0.299, 0.587, 0.114))), sh = dk * (1.0 - smoothstep(0.03, 0.14, dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722)))); outgoingLight += reflectedLight.indirectDiffuse * (1.1 * dk + 1.2 * sh) + diffuseColor.rgb * (0.02 + 0.06 * sh) + reflectedLight.indirectSpecular * 0.5 * sh; }'
-  + ' { float mL = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)); if (mL > 0.58) outgoingLight *= (0.58 + 0.27 * (1.0 - exp((0.58 - mL) / 0.75))) / mL; outgoingLight = max(vec3(0.0), mix(vec3(dot(outgoingLight, vec3(0.299, 0.587, 0.114))), outgoingLight, 1.0 + 0.55 * smoothstep(0.5, 1.8, mL))); }'; // alçak güneşte açık ten beyaza yanmasın: parlaklık yumuşakça sınırlanır, renk oranı korunur
+  + ' { float mL = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)); if (mL > 0.58) outgoingLight *= (0.58 + 0.27 * (1.0 - exp((0.58 - mL) / 0.75))) / mL; outgoingLight = max(vec3(0.0), mix(vec3(dot(outgoingLight, vec3(0.299, 0.587, 0.114))), outgoingLight, 1.0 + 0.55 * smoothstep(0.5, 1.8, mL))); }' // alçak güneşte açık ten beyaza yanmasın: parlaklık yumuşakça sınırlanır, renk oranı korunur
+  // Ten rengini ışığın rengine kaptırmaz. Ölçü yüzeyin kendi rengidir (diffuseColor); doygunluk 1 - kök(en küçük / en büyük kanal).
+  // Üst sınır: ışık teni kendi doygunluğunun en çok 0,10 üstüne çıkarabilir; loş tende (film eğrisi orada kanal oranlarını zaten büyütür) pay sıfıra iner.
+  // Aşan renk parlaklığı korunarak sınıra çekilir: akşam gölgesindeki açık ten kiremit kırmızısına dönmez. Alt sınır: mavi ay ışığı teni kirece çevirirse
+  // (doygunluk kendisinin %75'inin altına düşer ya da ton maviye döner) kendi tonunun en çok %45'i geri verilir. Beyaz ışıkta hiçbir şey değişmez.
+  + ' { vec3 aC = diffuseColor.rgb; float aX = max(aC.r, max(aC.g, aC.b)), aS = aX > 1e-4 ? 1.0 - sqrt(min(aC.r, min(aC.g, aC.b)) / aX) : 0.0, oX = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)), oN = max(0.0, min(outgoingLight.r, min(outgoingLight.g, outgoingLight.b))), oS = oX > 1e-4 ? 1.0 - sqrt(oN / oX) : 0.0, oL = dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722)), aL = dot(aC, vec3(0.2126, 0.7152, 0.0722)), lim = aS + 0.10 * smoothstep(0.08, 0.5, oL), q = (1.0 - lim) * (1.0 - lim);'
+  + ' if (oS > lim && aS > 0.05) outgoingLight = mix(vec3(oL), outgoingLight, clamp(oL * (1.0 - q) / max(q * oX - oN + oL * (1.0 - q), 1e-5), 0.0, 1.0));'
+  + ' else if (aS > 0.1 && aC.r > aC.b && aL > 1e-3) outgoingLight = mix(outgoingLight, aC * (oL / aL), 0.45 * (1.0 - smoothstep(0.35 * aS, 0.75 * aS, outgoingLight.r >= outgoingLight.b ? oS : 0.0))); }';
 export const LID_N = 2.4, LID_P = 0.62;
 /** Göz kapağı eğrisi (JS ve GLSL aynı): X ∈ [−1, 1] (−: buruna yakın köşe), h: açıklık, sk: tepe kayması, cant: köşe eğimi. */
 export const lidCurve = (X, h, sk, cant) => { const q = Math.min(1, Math.abs(X + sk * (1 - X * X))); return cant * X + h * Math.pow(Math.max(0, 1 - Math.pow(q, LID_N)), LID_P); };

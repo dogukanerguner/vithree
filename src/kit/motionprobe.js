@@ -68,7 +68,7 @@ export function sampleMotion(comp, { from = 0, to = comp.durationInFrames - 1 } 
     const a = C.actors[n], ch = C.probe.chars[n], J = jointsOf(ch, a.spec);
     let A = actors[n];
     if (!A) {
-      A = actors[n] = { kind: a.spec.kind ?? 'robot', prop: a.isProp, h: ch.height ?? 1, r: C.radii?.[n] ?? 0.4, scale: a.spec.scale ?? 1, names: J.map((j) => j[0]), feet: {}, P: new Float32Array(N * J.length * 3), vis: new Uint8Array(N), ground: new Float32Array(N), walk: new Float32Array(N), gait: new Array(N), mouth: new Float32Array(N), blink: new Float32Array(N), gaze: new Float32Array(N * 2), act: new Array(N), held: new Array(N), J: [] };
+      A = actors[n] = { kind: a.spec.kind ?? 'robot', prop: a.isProp, h: ch.height ?? 1, head: ch.lod?.head ?? null /* gerçekçi hayvanın başının eni (dünya birimi) */, r: C.radii?.[n] ?? 0.4, scale: a.spec.scale ?? 1, names: J.map((j) => j[0]), feet: {}, P: new Float32Array(N * J.length * 3), vis: new Uint8Array(N), ground: new Float32Array(N), walk: new Float32Array(N), gait: new Array(N), mouth: new Float32Array(N), blink: new Float32Array(N), gaze: new Float32Array(N * 2), act: new Array(N), held: new Array(N), J: [] };
       J.forEach((j, i) => { if (j[3]) (A.feet[j[3]] ??= []).push(i); });
     }
     A.J[si] = J;

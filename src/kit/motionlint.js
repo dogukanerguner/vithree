@@ -192,7 +192,7 @@ export function deadSpans(M, T = {}) {
  */
 export function penetrations(M) {
   const out = [], list = Object.entries(M.actors), idx = (A, k) => A.names.indexOf(k);
-  const core = (A, f) => { const h = P3(A, f, 0), b = P3(A, f, Math.max(0, idx(A, 'body') >= 0 ? idx(A, 'body') : idx(A, 'chest'))), quad = idx(A, 'left front paw') >= 0, person = A.kind === 'person', r = person ? A.h * 0.075 : quad ? A.h * 0.17 : A.h * 0.15; return [[...h, person ? A.h * 0.07 : quad ? A.h * 0.24 : A.h * 0.22], [...b, r]]; };
+  const core = (A, f) => { const h = P3(A, f, 0), b = P3(A, f, Math.max(0, idx(A, 'body') >= 0 ? idx(A, 'body') : idx(A, 'chest'))), quad = idx(A, 'left front paw') >= 0, person = A.kind === 'person', r = person ? A.h * 0.075 : quad ? A.h * 0.17 : A.h * 0.15; return [[...h, person ? A.h * 0.07 : quad ? Math.min(A.h * 0.24, A.head ?? Infinity) /* baş küresi başın kendi eninden büyük olamaz: yetişkin oranlı hayvanda boya oranlı küre ağızdaki eşyayı ve okşayan eli de içine alıyordu */ : A.h * 0.22], [...b, r]]; };
   const tips = (A) => ['left hand', 'right hand', 'left front paw', 'right front paw'].map((k) => idx(A, k)).filter((i) => i >= 0);
   const deep = (p, B, f, k = MOTION.deep) => core(B, f).some((c) => dist(p, c) < c[3] * (1 - k));
   const note = (who, what, into, test) => { for (const [a, b] of runs(M.frames, test, 0, 1)) if ((b - a + 1) / M.fps >= MOTION.deepFor) { out.push({ who, what, into, frame: Math.round((a + b) / 2), len: (b - a + 1) / M.fps }); } };

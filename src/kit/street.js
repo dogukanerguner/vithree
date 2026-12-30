@@ -15,12 +15,12 @@ import { roofMap, crewMap, droplets, dripList, splashList, fountainList, smoke, 
 const { tint, wood } = F, { KERB, ART } = P, RAD = Math.PI / 180;
 const EDGE = -4.15, FRONT = -7.2, BACK = 17, SIDE = 17, NEAR = 5.6, X = 56; // kaldırımın kenarı; evlerin yüzü; kameranın arkasındaki sıra; meydanın yarı eni; meydanın dışında karşı sıranın yüzü; sokağın yarı boyu
 // soft: oyuncuya düşen güneşin yumuşaklığı [beyaza yaklaşma, güç payı] (bkz. worlds.js): alçak turuncu güneş yüzde sert kenarlı turuncu bir leke bırakmasın.
-// sun: [yükseklik°, sağdan öne sapma°, renk, güç] · zenith, low: gök renkleri · e: göğün ışığı · lit: yanan pencere payı · haze: uzaklık pusu
+// sun: [yükseklik°, sağdan öne sapma°, renk, güç] · zenith, low: gök renkleri · e: göğün ışığı · lit: yanan pencere payı · haze: uzaklık pusu · ratio: yönlü dolgunun oranı (bkz. worlds.js → fillKey)
 const TIMES = {
-  morning: { sun: [27, 40, '#ffd49a', 7.4], zenith: '#6a9ad2', low: '#f8dcb8', e: 1.75, lit: 0, key: 0.23, face: 0.63, fill: ['#fff0df', 0.4], soft: [0.3, 0.8], haze: 0.011 },
-  day: { sun: [44, 48, '#ffe6bc', 8.6], zenith: '#4a8ad2', low: '#dbe8ee', e: 1.8, lit: 0, key: 0.26, face: 0.67, fill: ['#fff4e6', 0.4], soft: [0.15, 0.9], haze: 0.005 },
-  evening: { sun: [13, 26, '#ffae6c', 5.8], zenith: '#6f88b8', low: '#ffcda0', e: 1.4, lit: 0.4, key: 0.16, face: 0.56, fill: ['#ffe6cf', 0.4], soft: [0.5, 0.58], haze: 0.010 },
-  night: { sun: null, zenith: '#0c1a44', low: '#28447e', e: 0.17, lit: 0.55, key: 0.085, face: 0.48, fill: ['#ffe4c8', 0.36], haze: 0.006 },
+  morning: { sun: [27, 40, '#ffd49a', 7.4], zenith: '#6a9ad2', low: '#f8dcb8', e: 1.75, lit: 0, key: 0.23, face: 0.63, fill: ['#fff0df', 0.4], ratio: 2.4, soft: [0.3, 0.8], haze: 0.011 },
+  day: { sun: [44, 48, '#ffe6bc', 8.6], zenith: '#4a8ad2', low: '#dbe8ee', e: 1.8, lit: 0, key: 0.26, face: 0.67, fill: ['#fff4e6', 0.4], ratio: 2.0, soft: [0.15, 0.9], haze: 0.005 },
+  evening: { sun: [13, 26, '#ffae6c', 5.8], zenith: '#6f88b8', low: '#ffcda0', e: 1.4, lit: 0.4, key: 0.16, face: 0.56, fill: ['#ffe6cf', 0.4], ratio: 3.0, soft: [0.5, 0.58], haze: 0.010 },
+  night: { sun: null, zenith: '#0c1a44', low: '#28447e', e: 0.17, lit: 0.55, key: 0.085, face: 0.48, fill: ['#ffe4c8', 0.36], ratio: 2.4, haze: 0.006 },
 };
 const HOUR = { morning: 8, day: 1, evening: 6, night: 9 };
 
@@ -96,7 +96,7 @@ export function createStreet({ seed = 1, time = 'day', weather = null, quality =
   const bake = bakeLight({ boxes: K.boxes, panels: K.panels, lamps: K.lamps, sun: sunny ? { dir, color: sc } : null, sky, skyKey: [T.zenith, T.low, T.e, !!T.sun, wet, cold, time], bounds: [-13, 0, FRONT - 12, 13, 9, 11], detail: draft ? 0.34 : 0.52, cell: draft ? 2.8 : 2.05, bounces: draft ? 2 : 3, dim: 0.012 });
   const mid = [0, 1.7, 1], mean = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, -1]].map((n) => bake.at(...mid, ...n)).reduce((s, e) => s + (0.2126 * e[0] + 0.7152 * e[1] + 0.0722 * e[2]) / 5, 0);
   P.setClock(HOUR[time]); const dull = T.e * (wet ? (time === 'evening' ? 0.26 : 0.42) : cold ? 0.9 : 1), hz = wet || cold ? (time === 'evening' ? [0.66, 0.88, 1.3] : [0.92, 0.98, 1.06]).map((v) => lum * v) : [lerp(l0.r, z0.r, 0.25), lerp(l0.g, z0.g, 0.25), lerp(l0.b, z0.b, 0.25)];
-  const scene = new THREE.Scene(), dome = skyDome({ T: { ...T, e: dull }, wet, cold, sun: sunny ? dir : null, seed }), atlas = drawAtlas(P.SIGNS, seed, P.ROWS), lights = roomLights({ scene, sun: sunny ? { color: T.sun[2], power: T.sun[3], dir } : null, draft, reach: 15 });
+  const scene = new THREE.Scene(), dome = skyDome({ T: { ...T, e: dull }, wet, cold, sun: sunny ? dir : null, seed }), atlas = drawAtlas(P.SIGNS, seed, P.ROWS), lights = roomLights({ scene, sun: sunny ? { color: T.sun[2], power: T.sun[3], dir } : null, draft, reach: 15, sunMap: 4096 });
   const { material, uniforms: U } = roomMaterial({ atlas, sun: sunny, box: [[-300, -300, -300], [300, 300, 300], [0, 0, 0]], mean, wet: wet ? 1 : 0, rain: wet ? 1 : 0, snow: cold ? clamp(wx.amount ?? 1, 0.3, 1) : 0, wind: breeze, zebra: [lx, EDGE + 0.45, 1.25, 7.5], haze: [...hz.map((v) => v * dull * (T.sun ? 0.9 : 4)), T.haze * (wet ? 3.2 : cold ? 4 : 1)] }); scene.add(dome); const guess = clamp((T.key * 2.4) / Math.max(mean, 1e-3), 0.05, 6), glow = T.sun ? 1.15 : 0.95; U.uGlow.value = glow / guess;
   const meshes = assemble({ K, scene, material, bake }), roofs = renderer && wx ? roofMap(renderer, [meshes.back, meshes.core], [-14, -13, 28, 20]) : null; for (const [i, k] of ['core', 'front', 'left', 'right', 'back', 'floor'].entries()) if (meshes[k]) meshes[k].renderOrder = 0.5 + i * 0.5; /* önden arkaya: oyuncular, ön sıra, evler, yer; örtülen piksel boyanmaz */ if (roofs) { U.uRoof.value = roofs.texture; U.uRoofB.value.copy(roofs.box); }
   const bulbs = K.lamps.filter((l) => l.p[1] > 3).sort((a, b) => Math.hypot(a.p[0], a.p[2]) - Math.hypot(b.p[0], b.p[2])); for (const l of on ? bulbs.slice(0, 2) : []) { const q = new THREE.PointLight(new THREE.Color(...l.color), l.power * 0.8, 0, 2); q.position.set(...l.p); scene.add(q); }
@@ -111,7 +111,7 @@ export function createStreet({ seed = 1, time = 'day', weather = null, quality =
   const out = (c) => ({ front: c.z > BACK - 1 || (c.z > NEAR && Math.abs(c.x) > SIDE - 0.5), left: c.z > NEAR - 0.3 && c.x < -SIDE, right: c.z > NEAR - 0.3 && c.x > SIDE, back: c.z < FRONT && Math.abs(c.x - lx) > lw / 2 });
   const wall = Array.from({ length: 25 }, (_, i) => ({ x: (i - 12) * 1.5, z: FRONT - 0.75, r: 0.95, h: 9, name: 'the house front' })).filter((q) => Math.abs(q.x - lx) > lw / 2 + 0.6);
   return {
-    scene, sun: lights.key, origin: [0, 0], unit: 1, heightAt: lift, exposure, key: key ?? T.key * (wet ? (time === 'evening' ? 0.68 : 0.85) : 1), fill: fill ?? T.fill, face: fill ? null : T.face, soft: wet ? null : T.soft, outline, weather: null, seed, near: 0.15, far: 700,
+    scene, sun: lights.key, origin: [0, 0], unit: 1, heightAt: lift, exposure, key: key ?? T.key * (wet ? (time === 'evening' ? 0.68 : 0.85) : 1), fill: fill ?? T.fill, face: fill ? null : T.face, soft: wet ? null : T.soft, fillKey: wet ? 1.25 : cold ? 1.35 : T.ratio, keyAmbient: true, outline, weather: null, seed, near: 0.15, far: 700,
     obstacles: [...K.obstacles.map((q) => ({ ...q, gone: null })), ...wall], seats: K.seats.map((s) => ({ ...s, h: s.h - lift(s.x, s.z) })), surfaces: K.surfaces, crewLayers: [3, 4], looseKind: 'bench',
     placeSeat(s, parent) { const Q = new Kit(seed + 61); Q.at([s.x, lift(s.x, s.z), s.z], s.yaw, () => { if (s.kind === 'chair') F.chair(Q, { wood: '#7a4a2c' }, { h: s.h, slim: true }); else if (s.kind === 'stool') F.stoolTall(Q, { wood: '#8a5a38' }); else F.bench(Q, {}, { w: 1.3 }); }); const g = new THREE.Group(); g.name = `the ${s.kind}`; for (const q of Object.values(Q.geometries())) { bake.paint(q); const m = new THREE.Mesh(q, material); m.castShadow = m.receiveShadow = true; m.layers.enable(3); m.layers.enable(4); m.userData.noOutline = true; g.add(m); } parent.add(g); return g; },
     update(t, camera, view) {

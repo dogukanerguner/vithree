@@ -38,7 +38,7 @@ const EYE = /* glsl */ `
   vec2 bLid(vec2 e, vec4 L) { float q = min(1.0, abs(e.x) / L.z), a = pow(max(0.0, 1.0 - pow(q, 2.3)), 0.66); return vec2(L.w * e.x + L.x * a - e.y, e.y - L.w * e.x + L.y * a); } // üst ve alt kapağa uzaklık (+: açıklığın içinde)`;
 
 const FRAG = /* glsl */ `
-  varying vec3 vRoot, vEye, vLay; varying vec4 vCol; varying vec2 vTA; varying float vSide, vClump; uniform float uDens, uWool, uSparse, uShells; uniform highp sampler3D uStrand; uniform vec3 uHs; ${EYE}
+  varying vec3 vRoot, vEye, vLay; varying vec4 vCol; varying vec2 vTA; varying float vSide, vClump; uniform float uDens, uWool, uSparse, uShells, uSleek; uniform highp sampler3D uStrand; uniform vec3 uHs; ${EYE}
   float bBare, bFur, bH, bFade;
   vec4 bHash(vec3 p) { vec4 q = fract(vec4(p.xyzx) * vec4(0.1031, 0.1030, 0.0973, 0.1099)); q += dot(q, q.wzxy + 33.33); return fract((q.xxyz + q.yzzw) * q.zywx); }
   float bN(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(bHash(i).x, bHash(i + vec3(1, 0, 0)).x, f.x), mix(bHash(i + vec3(0, 1, 0)).x, bHash(i + vec3(1, 1, 0)).x, f.x), f.y), mix(mix(bHash(i + vec3(0, 0, 1)).x, bHash(i + vec3(1, 0, 1)).x, f.x), mix(bHash(i + vec3(0, 1, 1)).x, bHash(i + vec3(1, 1, 1)).x, f.x), f.y), f.z); }`;
@@ -72,7 +72,7 @@ export function furMaterial(U) {
         if (t > 0.0) { a = smoothstep(0.0, 0.16, 0.50 * (1.0 - pow(min(u, 1.0), 1.6)) - best * 0.72 + 0.10 * (1.0 - t) + near * (hair - 0.5) * 0.55); a = mix(a, smoothstep(-0.32, 0.32, 0.42 + 0.50 * clump - t), fade); a *= step(uSparse, id.y);
           if (uWool > 0.5 && len > 0.03) { float w = 0.55 * bN(q * 0.62) + 0.45 * (1.0 - abs(2.0 * bN(q * 1.25 + 5.0) - 1.0)) * (1.0 - fade * 0.6); if (w * 1.25 - 0.02 - t + 2.2 / uShells + near * 0.40 < -0.05) discard; a = smoothstep(-0.05, 0.07, w * 1.25 - 0.02 - tj + near * (bN(q * 5.0) + 0.6 * bN(q * 11.0) - 0.8) * 0.40); }
           if (a < 0.12) discard; }
-        float tone = mix(1.0, (0.80 + 0.40 * id.x) * mix(mix(0.74, 0.42, smoothstep(0.008, 0.030, len)), 1.16, mix(smoothstep(0.0, 0.85, tj), 0.66, min(1.0, fade * 1.5))) * (0.84 + 0.32 * clump) * mix(1.0, 0.70 + 0.60 * hair, near), bFur * (1.0 - 0.35 * fade) * (1.0 - 0.8 * step(0.01, uSparse)));
+        float tone = mix(1.0, (0.80 + 0.40 * id.x) * mix(mix(0.74, 0.42, smoothstep(0.008, 0.030, len)), 1.16, mix(smoothstep(0.0, 0.85, tj), 0.66, min(1.0, fade * 1.5))) * (0.84 + 0.32 * clump) * mix(1.0, 0.70 + 0.60 * hair, near), bFur * (1.0 - 0.35 * fade) * (1.0 - 0.8 * step(0.01, uSparse)) * (1.0 - 0.55 * uSleek)); /* kısa, sıkı tüyde (uSleek) tel tel ton farkı ve koyu dip azalır: açık renkli kısa tüy yün gibi benekli okunmaz */
         if (uSparse > 0.0) tone *= 0.90 + 0.20 * bN(vRoot * 21.0); diffuseColor.rgb = mix(vCol.rgb * tone, uRim, rim); diffuseColor.a = a; bBare = max(bBare, rim); bFur *= (1.0 - rim) * (1.0 - 0.75 * step(0.01, uSparse));`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.92, mix(0.66, 0.28, smoothstep(-0.6, -0.9, vCol.a)), bBare); /* ıslak parlaklık burundadır; dudağın iç yüzü mattır: ağ köşelerinde soluk parıltı çentikleri çıkmaz */')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal + bFur * (1.0 - fade) * 0.42 * (id.xyz - 0.5) );')

@@ -106,6 +106,8 @@ function resolve(spec) {
   return o;
 }
 const dimsOf = (spec) => { const o = resolve(spec); return [o, bodyDims(o)]; };
+/** Kişinin beden ölçüleri (person-body.js → bodyDims), tarifi çözülmüş hâliyle: yalnız `seed` verilen kişinin yaşı ve yapısı da bilinir. */
+export const personDims = (spec) => dimsOf(spec)[1];
 /** Adım ölçüsü (film.js adımı bununla planlar). */
 /** Oturma ve yatma ölçüleri, dünya birimi (film.js oturağı ve kadrajı bununla kurar): h oturak yüksekliği, back ayaktan oturağın ortasına, low başın ayaktakine göre inişi. */
 export const personSeat = (spec) => { const [o, D] = dimsOf(spec), s = spec.scale ?? 1, h = D.leg * (o.age === 'toddler' ? 1.45 : o.age === 'child' ? 1.22 : 1.0), top = 0.060 * D.H * D.w; return { H: D.H * s, h: h * s, back: D.leg * 0.93 * s, low: (D.hipY - h - top) * s, floor: (D.hipY - 0.088 * D.H * D.w) * s, lie: D.H * 0.80 * s, len: D.headY * s, w: D.hipW * 2.6 * s, old: o.age === 'elder' }; };

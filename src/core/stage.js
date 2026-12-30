@@ -268,6 +268,20 @@ class StagePass extends Pass {
 const TYPES = { fade: 0, glitch: 1, zoom: 2, whip: 3 };
 
 /**
+ * Mat filmin çıkış geçişi: ton eşleme ve sRGB'den sonra, 8 bite yuvarlanmadan önce yarım basamaklık gürültü (dither). Sığ bir geçiş (düz fon, gök, duvar)
+ * 8 bitte onlarca piksel genişliğinde basamaklara oturur ve şerit şerit görünür; gürültü basamağı piksel piksel dağıtır, ortalama değer aynı kalır.
+ * Gürültü yalnız pikselin yerine bağlıdır (kareden kareye değişmez): kare saf kalır, video kodlayıcıya da hareket eklenmez. Tam siyah olduğu gibi kalır.
+ */
+function ditherOutput() {
+  const pass = new OutputPass(), src = pass.material.fragmentShader, at = src.lastIndexOf('}');
+  pass.material.fragmentShader = `${src.slice(0, at)}
+			{ vec3 vithreeQ = fract( vec3( gl_FragCoord.xyx ) * 0.1031 ); vithreeQ += dot( vithreeQ, vithreeQ.yzx + 33.33 );
+			if ( max( gl_FragColor.r, max( gl_FragColor.g, gl_FragColor.b ) ) > 0.5 / 255.0 ) gl_FragColor.rgb += ( fract( ( vithreeQ.x + vithreeQ.y ) * vithreeQ.z ) - 0.5 ) / 255.0; }
+		}`;
+  return pass;
+}
+
+/**
  * Saydam filmin çıkış geçişi. Ton eşleme ve sRGB eğrisi doğrusal değildir: ön çarpımlı renge uygulanırsa yarı saydam kenarlar açılır (açık hale).
  * Renk önce saydamlığa bölünür, eşlenir, sonra yeniden çarpılır: tuval, tarayıcının ve okuyucunun beklediği gibi ekran uzayında ön çarpımlıdır.
  */
@@ -347,7 +361,7 @@ export class Stage {
     this.finishPass = new ShaderPass(def(FinishShader));
     this.finishPass.uniforms.uRes.value.set(width, height);
     this.composer.addPass(this.finishPass);
-    this.composer.addPass(alpha ? alphaOutput() : new OutputPass()); // rötuşla birleştirilmez: kazancı karede 0,05 ms, bedeli piksellerin %5'inde ±1 (aradaki yarım duyarlıklı dokunun yuvarlaması)
+    this.composer.addPass(alpha ? alphaOutput() : ditherOutput()); // rötuşla birleştirilmez: kazancı karede 0,05 ms, bedeli piksellerin %5'inde ±1 (aradaki yarım duyarlıklı dokunun yuvarlaması)
     this._active = null;
     this.overlay = null; // { scene, camera, update?(ctx) }
     this.gain = 1;         // pozlama kazancı (bkz. exposure.js): sahneye uygulanır, başlık ve altyazıya uygulanmaz

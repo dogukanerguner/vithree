@@ -23,7 +23,7 @@ const TIMES = {
   morning: { sun: [24, 16, '#ffd29a', 7.5], sky: [4.6, 5.0, 5.6], lamps: 0, key: 0.17, face: 0.60, fill: ['#fff0df', 0.4], ratio: 1.6, soft: [0.12, 0.6, 0.5, 1.1] },
   day: { sun: [40, 24, '#fff0d8', 8], sky: [6.6, 7.2, 7.9], lamps: 0, key: 0.19, face: 0.62, fill: ['#fff6ec', 0.4], ratio: 1.6, soft: [0.08, 0.7, 0.4, 1.2] },
   evening: { sun: [13, 12, '#ffb478', 5.2], sky: [2.5, 2.0, 1.95], lamps: 0.75, key: 0.135, face: 0.55, fill: ['#ffe6cf', 0.4], ratio: 3.7, soft: [0.18, 0.45, 0.7, 1.0] },
-  night: { sun: null, sky: [0.42, 0.62, 1.15], lamps: 1, key: 0.10, face: 0.50, fill: ['#ffe4c8', 0.36], ratio: 4.5 },
+  night: { sun: null, sky: [0.42, 0.62, 1.15], lamps: 1, key: 0.10, face: 0.50, fill: ['#ffe4c8', 0.36], ratio: 4.5, soft: [0, 0.6, 0.5, 0.8] },
 };
 
 // Renk takımları: her oda birkaçından birini tohumla seçer. wall: [renk, desen], low: alt duvar (lambri) rengi ya da null, floor: [tür, renk, desen].
@@ -290,8 +290,8 @@ export function assemble({ K, scene, material, bake, floor = 'floor' }) {
   return meshes;
 }
 /** Güneş (gölgesi: eşyalar ve oyuncular) ve ana ışık (gölgesi yalnız oyuncular; katman 3). */
-export function roomLights({ scene, sun, draft, reach = 8, keySize = 4.5 }) {
-  let S = null; if (sun) { S = new THREE.DirectionalLight(sun.color, sun.power); S.castShadow = true; S.shadow.mapSize.set(draft ? 1024 : 2048, draft ? 1024 : 2048); Object.assign(S.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 60 }); S.shadow.bias = -0.0006; S.shadow.normalBias = 0.02; S.shadow.radius = 2.2; S.shadow.camera.layers.set(4); S.position.set(...sun.dir).multiplyScalar(30); scene.add(S, S.target); }
+export function roomLights({ scene, sun, draft, reach = 8, keySize = 4.5, sunMap = 2048 }) { /* sunMap: güneşin gölge haritası (sokakta alan geniştir: aynı harita uzun gölgenin kenarında basamak bırakır) */
+  let S = null; if (sun) { S = new THREE.DirectionalLight(sun.color, sun.power); S.castShadow = true; S.shadow.mapSize.set(draft ? 1024 : sunMap, draft ? 1024 : sunMap); Object.assign(S.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 60 }); S.shadow.bias = -0.0006; S.shadow.normalBias = 0.02; S.shadow.radius = 2.2; S.shadow.camera.layers.set(4); S.position.set(...sun.dir).multiplyScalar(30); scene.add(S, S.target); }
   const key = new THREE.DirectionalLight('#ffffff', 1); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); Object.assign(key.shadow.camera, { left: -keySize, right: keySize, top: keySize, bottom: -keySize, near: 0.5, far: 24 }); key.shadow.bias = -0.0012; key.shadow.normalBias = 0.025; key.shadow.radius = 4; key.shadow.camera.layers.set(3); scene.add(key, key.target);
   return { sun: S, key };
 }
@@ -344,7 +344,7 @@ export function createHome({ room = 'living', seed = 1, seedText = seed, time = 
   const rt = renderer && !draft ? floorMirror(renderer, meshes.floor, U, { width, height, scale: 0.42, strength: 0.9, hide: [outer, ...airs.filter((m) => !m.userData.fire), wash && Object.values(washes)].flat().filter(Boolean).concat(beams.flatMap(([a, b]) => [a, b].filter(Boolean))) }) : null;
   const kd = new THREE.Vector3(), extra = [], outside = (c) => ({ back: c.z < S.zb + 0.05, front: c.z > S.zf - 0.95, left: c.x < -S.hx + 0.05, right: c.x > S.hx - 0.05, ceil: c.y > top - 0.02 });
   return {
-    scene, sun: lights.key, room, origin: [0, 0], unit: 1, exposure, key: key ?? T.key * (wet ? 0.8 : 1), fill: fill ?? T.fill, face: fill ? null : T.face, soft: sunny ? T.soft ?? null : null, lampSoft: K.lamps.length ? LAMP_SOFT : null, fillKey: T.ratio, outline, weather: null, seed, near: 0.12, far: 420, indoor: true,
+    scene, sun: lights.key, room, origin: [0, 0], unit: 1, exposure, key: key ?? T.key * (wet ? 0.8 : 1), fill: fill ?? T.fill, face: fill ? null : T.face, soft: sunny || T.lamps >= 1 ? T.soft ?? null : null, /* gece ana ışık lambadan gelir: tepeden vuran ışık kel başı yakmasın diye onun da dizi var */ lampSoft: K.lamps.length ? LAMP_SOFT : null, fillKey: T.ratio, outline, weather: null, seed, near: 0.12, far: 420, indoor: true,
     obstacles: K.obstacles.map((o) => ({ ...o, gone: o.group === 'core' ? null : (e) => outside(e)[o.group] })), seats: K.seats, surfaces: K.surfaces, size: S, crewLayers: [3, 4],
     looseKind: looseSeat(room), doors: [...doorPlaces(S).map((d) => ({ ...d, live: S.live })), ...fridgePlaces(room, S).map((d) => ({ ...d, live: S.fridge }))],
     /** Senaryonun istediği, odada olmayan oturak: aynı malzeme ve aynı ışıkla kurulur (bkz. film.js). */

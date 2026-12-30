@@ -551,6 +551,44 @@ block('oda ışığı', 4, async () => {
   check('oda ışığı: oyuncu malzemeleri lamba ve güneş yamasıyla derlenir, hiçbir program bağlanmadan kalmaz', [g.n > 0, g.lamp === g.n || g.lamp > 0, g.sun > 0, g.ok], [true, true, true, true]);
 });
 
+// Yüzün ışığı, çizilen karede ölçülür (yakın çekim; baş kutusu lint'in ölçtüğüdür): iki yanağın parlaklık oranı (aydınlık / gölge) saate göre bir bandın içinde kalır.
+// Oda ışığı sessizce düzleşirse (1'e inerse) ya da sertleşirse (yarım yüz kararırsa) burada görünür. Ormanda sisin yakın alanı (fog.near) ön planın siyahını korur.
+block('yüz ışığı', 4, async () => {
+  const r = await page.evaluate(async () => {
+    const { film } = await import('/src/kit/index.js'), { mount } = await import('/src/core/index.js'), { createProbe } = await import('/src/kit/lint.js'), out = { cheek: {}, tone: {} };
+    const lin = (v) => (v / 255) ** 2.2, lum = (p, k) => 0.2126 * lin(p[k]) + 0.7152 * lin(p[k + 1]) + 0.0722 * lin(p[k + 2]);
+    const shoot = async (set, cast, script, f, fn) => {
+      const inst = await mount(film({ id: 'yuz', music: false, voices: false, size: [640, 360], set, cast, script }), { canvas: document.createElement('canvas') }), probe = createProbe(inst), W = inst.width, H = inst.height;
+      const F = await probe.frame(f, { subjects: Object.keys(cast) }), px = new Uint8Array(W * H * 4); await inst.prepareFrame(f); inst.renderFrame(f); inst.readPixels(px);
+      const v = fn(F, px, W, H); probe.dispose(); inst.dispose(); inst.renderer.forceContextLoss(); return v;
+    };
+    const who = { kind: 'person', age: 'adult', sex: 'male', skin: '#d9a47e', hair: { style: 'buzz', color: '#2a1d14' }, at: [0.4, 0.5] };
+    // Yanaklar: baş kutusunun eninin %28'i ve %72'si, boyunun alttan %36'sı (gözün altı, burnun yanı); kutunun eninin %10'u kadar bir karenin ortalaması.
+    const cheeks = (F, px, W, H) => {
+      const b = F.actors.a?.headBox; if (!b) return null;
+      const at = (u) => { const cx = (b[0] + (b[2] - b[0]) * u) * W, cy = (b[1] + (b[3] - b[1]) * 0.36) * H, n = Math.max(2, Math.round((b[2] - b[0]) * W * 0.05)); let s = 0, c = 0, R = 0, G = 0; for (let y = -n; y <= n; y++) for (let x = -n; x <= n; x++) { const k = ((Math.round(cy) + y) * W + Math.round(cx) + x) * 4; s += lum(px, k); R += px[k]; G += px[k + 1]; c++; } return [s / c, R / Math.max(1, G)]; };
+      const L = at(0.28), R = at(0.72); return [+(Math.max(L[0], R[0]) / Math.max(1e-4, Math.min(L[0], R[0]))).toFixed(2), +Math.max(L[1], R[1]).toFixed(2), +Math.max(L[0], R[0]).toFixed(3)];
+    };
+    const close = [{ shot: 'close:a', for: 1.5 }];
+    for (const time of ['morning', 'day', 'evening', 'night']) out.cheek[time] = await shoot({ preset: 'home', room: 'living', seed: 3, time, quality: 'draft' }, { a: who }, close, 24, cheeks);
+    for (const room of ['kitchen', 'library']) out.cheek[room] = await shoot({ preset: 'home', room, seed: 3, time: 'night', quality: 'draft' }, { a: who }, close, 24, cheeks);
+    out.cheek.dusk = await shoot({ preset: 'forest', seed: 'moss', time: 'dusk', quality: 'draft' }, { a: who }, close, 24, cheeks);
+    out.cheek.rain = await shoot({ preset: 'street', time: 'day', weather: 'rain', quality: 'draft' }, { a: who }, close, 24, cheeks);
+    out.cheek.streetEvening = await shoot({ preset: 'street', time: 'evening', quality: 'draft' }, { a: who }, close, 24, cheeks);
+    // Sisin yakın alanı: aynı ormanda yakın 0 (eski kural) ile 14 m; ölçü, karenin alt üçte birindeki (ön plan) en koyu %5'in parlaklığı ile üst yarının ortalaması.
+    const air = (F, px, W, H) => { const lo = [], hi = []; for (let y = 0; y < H; y++) for (let x = 0; x < W; x += 2) { const l = lum(px, (y * W + x) * 4); if (y < H / 3) lo.push(l); else if (y > H / 2) hi.push(l); } lo.sort((a, b) => a - b); return [lo[Math.floor(lo.length * 0.05)], hi.reduce((a, b) => a + b, 0) / hi.length]; };
+    const wood = (near) => shoot({ preset: 'forest', seed: 'moss', time: 'dawn', quality: 'draft', ...(near != null && { fog: { near } }) }, { b: { kind: 'ball', at: [0, 0.5] } }, [{ shot: 'wide', for: 1 }], 15, air);
+    out.fog = { film: await wood(null), zero: await wood(0), far: await wood(14) };
+    return out;
+  });
+  const C = r.cheek, within = (v, lo, hi) => !!v && v[0] >= lo && v[0] <= hi;
+  // Bantlar: odada sabah ve gündüz 1,2–3,0 · akşam 1,4–3,2 · gece 1,25–3,2 (mutfak, kütüphane: 1,15–3,2); ormanda alacakaranlık 1,3–4,0; yağmurlu sokak 1,0–1,6.
+  check('yüz ışığı: odada iki yanağın oranı her saatte bandın içinde (düz değil, yarım yüz karanlık değil)', [within(C.morning, 1.2, 3.0), within(C.day, 1.2, 3.0), within(C.evening, 1.4, 3.2), within(C.night, 1.25, 3.2), within(C.kitchen, 1.15, 3.2), within(C.library, 1.15, 3.2)], [true, true, true, true, true, true], JSON.stringify(C));
+  check('yüz ışığı: dışarıda alçak güneş belirgin, kapalı hava düze yakın', [within(C.dusk, 1.3, 4.0), within(C.rain, 1.0, 1.6), C.rain[0] < C.dusk[0]], [true, true, true], JSON.stringify([C.dusk, C.rain, C.streetEvening]));
+  check('yüz ışığı: ten ışığın rengine kapılmaz (aydınlık yanakta kırmızı / yeşil 1,3–1,85; lamba, akşam güneşi, ay)', Object.entries(C).filter(([, v]) => !v || v[1] < 1.3 || v[1] > 1.85).map(([k, v]) => `${k}: ${v?.[1]}`), []);
+  check('sisin yakın alanı: film ormanında 14 m (ön planın en koyu %5\'i, yakın alansız sisin %90\'ından koyu); yazılmayınca da aynı', [r.fog.far[0] < 0.9 * r.fog.zero[0], r.fog.film[0] === r.fog.far[0], r.fog.film[1] === r.fog.far[1]], [true, true, true], JSON.stringify(r.fog));
+});
+
 // Belirlenimcilik: aynı kare iki kez (arada başka kare çizilerek) aynı pikselleri vermeli.
 block('aynı kare', 1, async () => {
 const same = await page.evaluate(async () => {
@@ -1407,6 +1445,10 @@ block('eşlik: peşinden gitme ve okşama', 30, async () => {
     // Başlar da iç içe girmez: iki başın en yakın anındaki uzaklığı, yarıçapları toplamına oranla (hayvanın yarıçapı biçiminden, çizgi karakterinki türünden).
     out.seatedToon = await run('surf-kid-sits-dog', { a: { kind: 'kid', at: [0, 0] }, d: { kind: 'dog', at: [-1.25, 0.55], facing: 1.57 } }, [{ a: 'sit', for: 1.6 }, { a: ['pat', 'd'] }, { for: 0.5 }], (x) => [surf(x), heads(x), x.C.warnings.length]);
     out.seatedLeft = await run('surf-kid-sits-dog-left', { a: { kind: 'kid', at: [0, 0] }, d: { kind: 'dog', at: [1.3, 0.55], facing: -1.2 } }, [{ a: 'sit', for: 1.6 }, { a: ['pat', 'd'] }, { for: 0.5 }], (x) => [surf(x), heads(x), poseOf(x.C, 'a', x.C.actors.a.acts.find((q) => q.type === 'pat').tc + 0.3, 112, null).patHand]);
+    const knee = (x) => { const A = x.C.actors.a.acts.find((q) => q.type === 'pat'), S = new Set(); let side = 0; for (let t = A.tc - 0.3; t <= A.tc + 0.6; t += 0.1) { const ps = poseOf(x.C, 'a', t, 112, null); if ((ps.kneel ?? 0) > 0.05) S.add(`${ps.kneelHalf ? ps.kneelFoot ?? 1 : 0}|${ps.patHand ?? 'right hand'}`); } const ps = poseOf(x.C, 'a', A.tc + 0.2, 112, null), d = poseOf(x.C, 'd', A.tc + 0.2, 112, null); return [surf(x), [...S].join(' '), +(ps.z - d.z).toFixed(2)]; };
+    out.kneelAcross = await run('surf-kneel-across', { a: { kind: 'person', seed: 'ann', age: 'adult', at: [0, 0], facing: 1.57 }, d: { kind: 'cat', style: 'real', at: [0.7, 0.5], facing: 0 } }, [{ a: ['pat', 'd'] }, { for: 0.5 }], knee);
+    out.kneelSide = await run('surf-kneel-side', { a: { kind: 'person', seed: 'mia', at: [0, 0], facing: 1.57 } /* yaşı yazılmamış kişi: ölçüleri tariften çözülür (eskiden çöküyordu) */, d: { kind: 'cat', style: 'real', at: [1.0, 0.3], facing: -1.57 } }, [{ a: ['pat', 'd'] }, { for: 0.5 }], knee);
+    out.kneelSit = await run('surf-kneel-sit', { a: { kind: 'person', seed: 'mia', at: [0, 0], facing: 1.57 }, d: { kind: 'cat', style: 'real', at: [1.0, 0.3], facing: -1.57 } }, [{ d: 'sit', for: 1.2 }, { a: ['pat', 'd'] }, { for: 0.5 }], knee);
     // Kendiliğinden yaklaşma mobilyayı yerinden etmez: oturma odasında sehpadaki bardağa uzaktan `pick` yazılınca sehpa yerinde, bardak üstünde kalır; uyarı çıkmaz.
     out.table = await (async () => { const comp = film({ id: 'table-pick', music: false, voices: false, size: [320, 180], set: { preset: 'home', room: 'living', time: 'day', quality: 'draft' }, cast: { a: P('adult', -1.6, { at: [-1.6, -0.1] }), c: { kind: 'cup', at: [0, -1.0] } }, script: [{ a: ['pick', 'c'] }, { for: 0.4 }] }), inst = await mount(comp, { canvas: document.createElement('canvas'), scale: 0.25 }), C = comp.screenplay.scenes[0], v = { y: +poseOf(C, 'c', 0.1, 112, null).y.toFixed(2), rest: +(C.restAt?.(0, -1.0) ?? 0).toFixed(2), warn: C.warnings.length, held: !!poseOf(C, 'a', C.actors.a.acts.at(-1).t1 + 0.2, 112, null).hold }; const R = inst.renderer; inst.dispose(); R.forceContextLoss(); return v; })();
     const bad = (script, cast = {}) => { try { const C = compileScript({ cast: { a: P('adult', 0), d: { kind: 'dog', at: [1, 0] }, o: { kind: 'ball', at: [2, 0] }, ...cast }, script }); return C.warnings?.[0] ?? null; } catch (e) { return e.message; } };
@@ -1426,6 +1468,7 @@ block('eşlik: peşinden gitme ve okşama', 30, async () => {
   check(`okşama: oturan çocuğun başına iner (${r.pat2[0][0]})`, r.pat2[0][0] < 0.2, true);
   check(`okşama: çizgi karakterin eli de yüzeydedir (çocuk → köpek, robot → çocuk, damla → kedi, kuş → yaratık, yaratık → gerçekçi köpek: ${r.toon.map((x) => x[0]).join(' ')} boy), gövdesi karşıdakinin dışındadır (${r.toon.map((x) => x[1]).join(' ')})`, r.toon.map((x) => x[0] < 0.03 && x[1] > 0.45), [true, true, true, true, true]);
   check(`okşama: çizgi karakterin başı karşıdakinin başına girmez (baş-baş uzaklığı / yarıçaplar toplamı: ${r.toon.map((x) => x[2]).join(' ')}; ölçülen yarı enler ${r.toon.map((x) => x[3]).join(' ')}); oturan çizgi karakter de yüzeye değer (${r.seatedToon.join(' ')})`, [...r.toon.map((x) => x[2] >= 1.08), r.seatedToon[0] < 0.03, r.seatedToon[1] >= 1.08], [true, true, true, true, true, true, true]);
+  check(`okşama: diz çöken kişi ayağını hayvanın üstüne basmaz, kameraya yakın dizini kaldırmaz, eli yolda değişmez (el–yüzey, öndeki ayak|el, kişi−hayvan z: ${JSON.stringify(r.kneelAcross)} ${JSON.stringify(r.kneelSide)}; oturan kedi ${JSON.stringify(r.kneelSit)})`, [r.kneelAcross[0] < 0.03, r.kneelAcross[1], r.kneelSide[0] < 0.03, r.kneelSide[1].split('|').length, r.kneelSide[2] < 0, r.kneelSit[0] < 0.03], [true, '0|right hand', true, 2, true, true]);
   check(`okşama: oturan çizgi karakter öbür yanındaki hayvana da yetişir, eli yolda değişmez (el–yüzey ${r.seatedLeft[0]} boy, baş–baş ${r.seatedLeft[1]}, el: ${r.seatedLeft[2]})`, [r.seatedLeft[0] < 0.03, r.seatedLeft[1] >= 1.08, ['left hand', 'right hand'].includes(r.seatedLeft[2])], [true, true, true]);
   check(`okşama: el, değme boyunca yüzeyde kalır (gerçekçi köpek, çocuk, gerçekçi kedi: ${r.surf.join(' ')} boy)`, r.surf.map((v) => v < 0.03), [true, true, true]);
   check(`sahneleme: kendiliğinden yaklaşan sehpayı yerinden etmez; bardağın altında sehpa var (yükseklik ${r.table.rest}) ve bardak alınır`, [r.table.rest > 0.3, r.table.warn, r.table.held], [true, 0, true]);

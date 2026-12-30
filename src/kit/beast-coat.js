@@ -26,7 +26,7 @@ const PAL = {
   tabby: { main: '#8d7a62', back: '#6a5a47', belly: '#d9ccb8', face: '#e2d8c8', mark: '#2c241d', sock: '#a08d74', ear: '#7a6850', nose: '#a85f54' },
   ginger: { main: '#d08a48', back: '#b86f30', belly: '#f3e4cd', face: '#f6ead8', mark: '#a0561f', sock: '#e6bd8c', ear: '#c27a3a', nose: '#d08a7c' },
   tuxedo: { main: '#272325', back: '#201d1f', belly: '#f5f2ec', face: '#f5f2ec', sock: '#f3efe8', ear: '#1d1a1b', nose: '#2a2020' },
-  siamese: { main: '#dccbb2', back: '#c8b396', belly: '#eee3d2', face: '#3a2a22', sock: '#3a2a22', tip: '#35261f', ear: '#33241d' },
+  siamese: { main: '#dccbb2', back: '#c8b396', belly: '#eee3d2', face: '#3a2a22', sock: '#3a2a22', tip: '#35261f', tail: '#4a362b' /* siamese'in kuyruğu baştan uca koyudur: yalnız ucu koyu kalınca incelen uçta küçük bir leke gibi duruyordu */, ear: '#33241d' },
   calico: { main: '#f3eee6', back: '#f3eee6', belly: '#f6f2ec', face: '#f6f2ec', mark: '#241c19', mark2: '#c87a36', sock: '#f3eee6', ear: '#c87a36', nose: '#d59488' },
   black: { main: '#3a3537', back: '#2e2a2c', belly: '#443e40', face: '#2e2a2c', sock: '#272425', ear: '#272425', inner: '#6a5450' },
   persian: { main: '#e9ddca', back: '#e2d2ba', belly: '#f5eee2', face: '#f4ecdf', sock: '#ece1cf', ear: '#dcc9ae', nose: '#c98f84' },
