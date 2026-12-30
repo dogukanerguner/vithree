@@ -529,7 +529,7 @@ const MIST = /* glsl */ `
 // Sis: tekdüze pus + yere çöken, yükseklikle üstel azalan sis (ışın boyunca kapalı biçimde tümlenir). Rengi o yöndeki
 // ufkun rengidir (gökyüzü küpünden): uzak sırtlar dikişsiz biçimde göğe karışır, güneş yönünde sis ısınır.
 const FOG = /* glsl */ `
-  uniform samplerCube uSkyCube; uniform vec4 uFogP, uFogL; uniform vec3 uFogTint, uFogWarm, uFogDir; uniform float uFogTime, uFogMax;
+  uniform samplerCube uSkyCube; uniform vec4 uFogP, uFogL; uniform vec3 uFogTint, uFogWarm, uFogDir; uniform float uFogTime, uFogMax, uFogNear;
   ${MIST}
   // Üstel bir katmanın ışın boyunca kapalı biçimli tümlevi: c0 yoğunluk, k azalma, base taban yüksekliği.
   float fSlab(float c0, float k, float base, vec3 ro, vec3 rd, float d) {
@@ -543,7 +543,8 @@ const FOG = /* glsl */ `
     vec3 rd = wp - cameraPosition; float d = length(rd); rd /= max(d, 1e-4);
     // Sisin deseni, ışının sis katmanına girdiği yerden sonraki bölümünde örneklenir: yukarıdan bakınca öbekler yere çakılı kalır.
     float fIn = rd.y < -1e-4 ? clamp((cameraPosition.y - uFogP.w - 1.5 / uFogP.z) / -rd.y, 0.0, d) : 0.0;
-    float f = 1.0 - exp(-fFogTau(cameraPosition, rd, d, cameraPosition.xz + rd.xz * mix(fIn, d, 0.7)));
+    /* uFogNear (metre; 0 = kapalı): kameranın yakınındaki hava açıktır, sis derinlikte birikir. Optik kalınlık d / (d + yakın) ile çarpılır: ön plan gerçek siyahını korur, uzak olduğu gibi puslanır. */
+    float f = 1.0 - exp(-fFogTau(cameraPosition, rd, d, cameraPosition.xz + rd.xz * mix(fIn, d, 0.7)) * d / (d + uFogNear));
     // Yakında sis ufkun rengindedir; çok uzakta bakılan yöndeki göğün rengine yaklaşır: sisin yuttuğu uzak dağlar gökte parlak bir leke bırakmaz.
     float fFar = smoothstep(500.0, 2200.0, d);
     vec3 sky = min(textureLod(uSkyCube, normalize(vec3(rd.x, mix(0.04 + 0.3 * max(rd.y, 0.0), max(rd.y, 0.015), fFar), rd.z)), 3.0 - 1.8 * fFar).rgb, vec3(uFogMax));
@@ -1219,7 +1220,7 @@ function softwareGL(renderer) { const gl = renderer?.getContext(), ext = gl?.get
  *   renderer, width, height (çıktı boyutu, piksel) · seed · radius (dünyanın yarıçapı, m) · inner (ayrıntılı iç bölge) ·
  *   spacing / farSpacing (ağaç aralığı) · clearings: [[x, z, rx, rz], …] · lod: [a0, a1, b0, b1] geçiş uzaklıkları ·
  *   sun: [yükseklik°, azimut°] · sunColor (güneş ışığının rengi; verilmezse yükseklikten türetilir) · sky: { rayleigh, mie, mieG, disc (güneş diskinin parlaklığı 0…1) } ·
- *   clouds (bulut şeritleri, 0…1) · fog: { haze, mist, falloff, base, tint, tintSun (güneş yönündeki renk), max, veil, veilFalloff, veilBase (yüksek ikinci katman), patchy (sis öbekleri, 0…1) } ·
+ *   clouds (bulut şeritleri, 0…1) · fog: { haze, mist, falloff, base, tint, tintSun (güneş yönündeki renk), max, veil, veilFalloff, veilBase (yüksek ikinci katman), patchy (sis öbekleri, 0…1), near (metre: kameranın yakınında sisin seyreldiği uzaklık; 0 = her yerde aynı) } ·
  *   rays: { gain, far, steps, haze, forward (güneşe doğru parlama), shafts (0…1: ışığı demetlere böler), shaftWidth (m), shaftCover (aydınlık pay) } ·
  *   season ('spring' | 'summer' | 'autumn' | 'winter' ya da [a, b, karışım]) ve tek tek snow, leaves, autumn, fresh, blossom, dry, ice (0…1): biri verilirse orman mevsimlidir ·
  *   near: false | [d0, d1] (kameranın dibindeki ladinlerin gerçek dal yapısına geçtiği uzaklıklar, m; varsayılan [20, 27]) · grass: { height, density } · clear: [[x, z, r], …] (eşya için boş yer) · onShade (parça başına GLSL ekleri) · quality: 'high' | 'draft' | 'auto' (GPU yoksa draft) ·
@@ -1242,7 +1243,7 @@ export function createForest({
   const draft = quality === 'draft' || (quality === 'auto' && softwareGL(renderer));
   if (draft) { segments = Math.min(segments, 220); radius = Math.min(radius, 1500); inner = Math.min(inner, 160); farSpacing = Math.max(farSpacing, 24); undergrowth *= 0.4; moteCount = Math.min(moteCount, 800); rays0 = { ...rays0, steps: Math.min(rays0.steps ?? 16, 16) }; shadow0 = { ...shadow0, size: Math.min(shadow0.size ?? 1024, 1024) }; }
   const lod = lodOpt ?? (draft ? [14, 22, 90, 130] : seasonal ? [38, 54, 300, 380] : [40, 56, 420, 520]), sun0 = sunOpt ?? S0?.sun ?? [9, 172];
-  const FOGB = { haze: 0.00026, mist: 0.008, falloff: 0.05, base: 2, tint: 0.45, max: 1.6, veil: 0, veilFalloff: 0.012, veilBase: 0, patchy: 0 }, FOGD = { ...FOGB, ...S0?.fog, ...fog0 }, RAYD = { gain: 1, far: 300, steps: 36, haze: 0.15, forward: 1, shafts: 0, shaftWidth: 70, shaftCover: 0.4, ...rays0 }, SHD = { span: 170, size: 2048, ...shadow0 }, SKYD = { rayleigh: 1.9, mie: 0.0042, mieG: 0.9, disc: 1, stars: 0, moon: 0, ...sky0 }, heaven = !!sky0.lit;
+  const FOGB = { near: 0, haze: 0.00026, mist: 0.008, falloff: 0.05, base: 2, tint: 0.45, max: 1.6, veil: 0, veilFalloff: 0.012, veilBase: 0, patchy: 0 }, FOGD = { ...FOGB, ...S0?.fog, ...fog0 }, RAYD = { gain: 1, far: 300, steps: 36, haze: 0.15, forward: 1, shafts: 0, shaftWidth: 70, shaftCover: 0.4, ...rays0 }, SHD = { span: 170, size: 2048, ...shadow0 }, SKYD = { rayleigh: 1.9, mie: 0.0042, mieG: 0.9, disc: 1, stars: 0, moon: 0, ...sky0 }, heaven = !!sky0.lit;
 
   // ── Arazi ızgarası: ortada sık, kenarda seyrek (sinh eşlemesi). Yükseklik ve örtü bir kez hesaplanır, sonra ikili aradeğerle okunur. ──
   const N = segments, K = land?.k ?? 3.5, SK = Math.sinh(K), M = N + 1;
@@ -1265,7 +1266,7 @@ export function createForest({
   const sunDir = new THREE.Vector3(), sunCol = new THREE.Color(), tmp = new THREE.Color();
   const U = {
     uTime: { value: 0 }, uWind: { value: new THREE.Vector3(1, 1, 0) }, uTransl: { value: 0.9 },
-    uSkyCube: { value: cubeRT.texture }, uFogP: { value: new THREE.Vector4() }, uFogL: { value: new THREE.Vector4(0, 0.01, 0, 0) }, uFogTint: { value: new THREE.Vector3(1, 1, 1) }, uFogWarm: { value: new THREE.Vector3(1, 1, 1) }, uFogDir: { value: new THREE.Vector3(0, 0, 1) }, uFogTime: { value: 0 }, uFogMax: { value: 9 },
+    uSkyCube: { value: cubeRT.texture }, uFogP: { value: new THREE.Vector4() }, uFogL: { value: new THREE.Vector4(0, 0.01, 0, 0) }, uFogTint: { value: new THREE.Vector3(1, 1, 1) }, uFogWarm: { value: new THREE.Vector3(1, 1, 1) }, uFogDir: { value: new THREE.Vector3(0, 0, 1) }, uFogTime: { value: 0 }, uFogNear: { value: 0 }, uFogMax: { value: 9 },
     uShadowC: { value: new THREE.Vector3(0, 0, 100) },
     uShaftA: { value: new THREE.Vector3() }, uShaftB: { value: new THREE.Vector3() }, uShaft: { value: new THREE.Vector4() }, uSunA: { value: new THREE.Vector3() }, uSunB: { value: new THREE.Vector3() }, uDapple: { value: new THREE.Vector4(0, 0.5, 0, 0.1) },
   };
@@ -1733,12 +1734,12 @@ ${seasonal ? WATER_SEASON : ''}${H.at(['water'], 'color', 'col', seasonal ? 'fSn
   const QUAD_V = /* glsl */ `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
   const volMat = new THREE.ShaderMaterial({
     defines: { STEPS: RAYD.steps }, depthTest: false, depthWrite: false,
-    uniforms: { ...VU, tDepth: { value: depthRT.depthTexture }, uProjInv: { value: new THREE.Matrix4() }, uCamW: { value: new THREE.Matrix4() }, uFar: { value: 300 }, uForward: { value: 1 }, uHazeK: { value: 0.15 }, uFogP: U.uFogP, uFogL: U.uFogL, uFogTime: U.uFogTime, uShadowC: U.uShadowC, uShaftA: U.uShaftA, uShaftB: U.uShaftB, uShaft: U.uShaft },
+    uniforms: { ...VU, tDepth: { value: depthRT.depthTexture }, uProjInv: { value: new THREE.Matrix4() }, uCamW: { value: new THREE.Matrix4() }, uFar: { value: 300 }, uForward: { value: 1 }, uHazeK: { value: 0.15 }, uFogP: U.uFogP, uFogL: U.uFogL, uFogTime: U.uFogTime, uFogNear: U.uFogNear, uShadowC: U.uShadowC, uShaftA: U.uShaftA, uShaftB: U.uShaftB, uShaft: U.uShaft },
     vertexShader: QUAD_V,
     fragmentShader: /* glsl */ `
       varying vec2 vUv; uniform sampler2D tDepth; uniform sampler2DShadow tShadow; uniform mat4 uProjInv, uCamW, uShadowM; uniform vec3 uSunDir, uShadowC; uniform float uFar, uForward;
       ${NOISE}
-      uniform vec4 uFogP, uFogL; uniform float uFogTime, uHazeK;
+      uniform vec4 uFogP, uFogL; uniform float uFogTime, uHazeK, uFogNear;
       ${MIST}
       ${SHAFT}
       void main() {
@@ -1755,7 +1756,7 @@ ${seasonal ? WATER_SEASON : ''}${H.at(['water'], 'color', 'col', seasonal ? 'fSn
           vec4 sc = uShadowM * vec4(p, 1.0);
           float inside = step(0.0, sc.x) * step(sc.x, 1.0) * step(0.0, sc.y) * step(sc.y, 1.0) * step(sc.z, 1.0);
           float vis = mix(0.55, texture(tShadow, vec3(sc.xy, sc.z - 0.001)), inside * (1.0 - smoothstep(0.8, 1.0, length(p.xz - uShadowC.xy) / uShadowC.z)));
-          L += T * (mist + veil + uHazeK * uFogP.x) * vis * fShaft(p) * (1.0 - smoothstep(0.75, 1.0, t / uFar)) * ds; T *= exp(-dens * ds);                                 // güneşi asıl saçan yere çöken sistir
+          L += T * (mist + veil + uHazeK * uFogP.x) * (t * (t + 2.0 * uFogNear) / ((t + uFogNear) * (t + uFogNear) + 1e-6)) /* yakındaki hava açık: sisle aynı kural (bkz. fFog → uFogNear) */ * vis * fShaft(p) * (1.0 - smoothstep(0.75, 1.0, t / uFar)) * ds; T *= exp(-dens * ds);                                 // güneşi asıl saçan yere çöken sistir
         }
         float mu = max(dot(rd, uSunDir), 0.0);
         gl_FragColor = vec4(vec3(L * (0.42 + 0.5 * pow(mu, 2.0) + uForward * pow(mu, 10.0))), 1.0);                  // ileri saçılma: güneşe bakınca parlak
@@ -1901,7 +1902,7 @@ ${seasonal ? WATER_SEASON : ''}${H.at(['water'], 'color', 'col', seasonal ? 'fSn
     sky.position.set(cx, 0, cz);
     U.uTime.value = time; U.uFogTime.value = time; { const dp = { amount: 0, cover: 0.5, shade: 0.1, ...asDapple(dapple0), ...asDapple(opts.dapple) }; U.uDapple.value.set(dp.amount, 0.36 + 0.24 * dp.cover, time * Math.min(1.5, wind[1]), dp.shade); } U.uWind.value.set(Math.sin(wind[0] * RAD), wind[1], Math.cos(wind[0] * RAD));
     U.uFogP.value.set(F.haze, F.mist, F.falloff, F.base); U.uFogL.value.set(F.veil, F.veilFalloff, F.veilBase, F.patchy); for (const [u, v] of [[U.uFogTint, F.tint], [U.uFogWarm, F.tintSun ?? F.tint]]) if (Array.isArray(v)) u.value.fromArray(v); else u.value.setScalar(v);
-    U.uFogDir.value.set(sunDir.x, 0, sunDir.z).normalize(); U.uFogMax.value = F.max;
+    U.uFogDir.value.set(sunDir.x, 0, sunDir.z).normalize(); U.uFogMax.value = F.max; U.uFogNear.value = F.near;
     VU.uSunColor.value.copy(sunCol).multiplyScalar(sun.intensity);
     waterMat.uniforms.uSunColor.value.copy(sunCol).multiplyScalar(land?.water ? sun.intensity : 0.3 + lift);
 

@@ -16,11 +16,14 @@ const { tint, wood } = F, RAD = Math.PI / 180, plain = (c, o) => mat('plain', c,
 
 // Saatler. sun: [yükseklik°, öne sapma°, renk, güç] ya da null · sky: pencereden giren ışık · lamps: lamba gücü (0: sönük) · key: ölçüm hedefi · face: yüzün parlaklığı ·
 // soft: alçak güneşin oyuncudaki yumuşaklığı [beyaza yaklaşma, sert pay, sarma, diz] (bkz. worlds.js): akşam güneşi yüze sert kenarlı bir leke değil, geniş ve sıcak bir ışık olarak düşer.
+// Lambaların oyuncudaki yumuşaklığı [sert pay, sarma, diz] (bkz. worlds.js → LAMP_ON_ACTOR): abajur geniş bir kaynaktır, başın dibindeki ampul yanık leke bırakmaz.
+const LAMP_SOFT = [0.5, 0.6, 0.55];
+// ratio: yönlü dolgunun aydınlık yan / gölge yan oranı (gündüz düz, akşam ve gece belirgin; ortam ışığı eklenince yüzde ölçülen oran bundan düşüktür).
 const TIMES = {
-  morning: { sun: [24, 16, '#ffd29a', 7.5], sky: [4.6, 5.0, 5.6], lamps: 0, key: 0.17, face: 0.60, fill: ['#fff0df', 0.4] },
-  day: { sun: [40, 24, '#fff0d8', 8], sky: [6.6, 7.2, 7.9], lamps: 0, key: 0.19, face: 0.62, fill: ['#fff6ec', 0.4] },
-  evening: { sun: [13, 12, '#ffb478', 5.2], sky: [2.5, 2.0, 1.95], lamps: 0.75, key: 0.135, face: 0.55, fill: ['#ffe6cf', 0.4], soft: [0.18, 0.45, 0.7, 1.5] },
-  night: { sun: null, sky: [0.42, 0.62, 1.15], lamps: 1, key: 0.10, face: 0.50, fill: ['#ffe4c8', 0.36] },
+  morning: { sun: [24, 16, '#ffd29a', 7.5], sky: [4.6, 5.0, 5.6], lamps: 0, key: 0.17, face: 0.60, fill: ['#fff0df', 0.4], ratio: 1.6, soft: [0.12, 0.6, 0.5, 1.1] },
+  day: { sun: [40, 24, '#fff0d8', 8], sky: [6.6, 7.2, 7.9], lamps: 0, key: 0.19, face: 0.62, fill: ['#fff6ec', 0.4], ratio: 1.6, soft: [0.08, 0.7, 0.4, 1.2] },
+  evening: { sun: [13, 12, '#ffb478', 5.2], sky: [2.5, 2.0, 1.95], lamps: 0.75, key: 0.135, face: 0.55, fill: ['#ffe6cf', 0.4], ratio: 3.7, soft: [0.18, 0.45, 0.7, 1.0] },
+  night: { sun: null, sky: [0.42, 0.62, 1.15], lamps: 1, key: 0.10, face: 0.50, fill: ['#ffe4c8', 0.36], ratio: 4.5 },
 };
 
 // Renk takımları: her oda birkaçından birini tohumla seçer. wall: [renk, desen], low: alt duvar (lambri) rengi ya da null, floor: [tür, renk, desen].
@@ -341,7 +344,7 @@ export function createHome({ room = 'living', seed = 1, seedText = seed, time = 
   const rt = renderer && !draft ? floorMirror(renderer, meshes.floor, U, { width, height, scale: 0.42, strength: 0.9, hide: [outer, ...airs.filter((m) => !m.userData.fire), wash && Object.values(washes)].flat().filter(Boolean).concat(beams.flatMap(([a, b]) => [a, b].filter(Boolean))) }) : null;
   const kd = new THREE.Vector3(), extra = [], outside = (c) => ({ back: c.z < S.zb + 0.05, front: c.z > S.zf - 0.95, left: c.x < -S.hx + 0.05, right: c.x > S.hx - 0.05, ceil: c.y > top - 0.02 });
   return {
-    scene, sun: lights.key, room, origin: [0, 0], unit: 1, exposure, key: key ?? T.key * (wet ? 0.8 : 1), fill: fill ?? T.fill, face: fill ? null : T.face, soft: sunny ? T.soft ?? null : null, outline, weather: null, seed, near: 0.12, far: 420, indoor: true,
+    scene, sun: lights.key, room, origin: [0, 0], unit: 1, exposure, key: key ?? T.key * (wet ? 0.8 : 1), fill: fill ?? T.fill, face: fill ? null : T.face, soft: sunny ? T.soft ?? null : null, lampSoft: K.lamps.length ? LAMP_SOFT : null, fillKey: T.ratio, outline, weather: null, seed, near: 0.12, far: 420, indoor: true,
     obstacles: K.obstacles.map((o) => ({ ...o, gone: o.group === 'core' ? null : (e) => outside(e)[o.group] })), seats: K.seats, surfaces: K.surfaces, size: S, crewLayers: [3, 4],
     looseKind: looseSeat(room), doors: [...doorPlaces(S).map((d) => ({ ...d, live: S.live })), ...fridgePlaces(room, S).map((d) => ({ ...d, live: S.fridge }))],
     /** Senaryonun istediği, odada olmayan oturak: aynı malzeme ve aynı ışıkla kurulur (bkz. film.js). */
@@ -357,6 +360,8 @@ export function createHome({ room = 'living', seed = 1, seedText = seed, time = 
       doors.forEach((d, i) => { d.leaf.visible = d.hall.visible = d.shell.visible = !out[d.side]; d.set(view.doors?.[i] ?? 0); }); // kanadın açısı zaman çizelgesinden gelir (film.js → doorsAt)
       fridges.forEach((d, i) => { d.show(!out[d.side]); d.set(view.doors?.[(S.doors?.length ?? 0) + i] ?? 0); }); // buzdolapları kapılardan sonra sıralanır
       kd.set(src[0] - f[0], src[1] - 1.1, src[2] - f[2]); if (kd.y < 0.4) kd.y = 0.4; kd.normalize(); const x = clamp(f[0], -S.hx + 0.6, S.hx - 0.6), z = clamp(f[2], S.zb + 0.6, S.zf - 0.6), e = bake.at(x, 1.5, z, kd.x, kd.y, kd.z), q = Math.max(...e, 1e-4);
+      /* Yönlü dolgu (bkz. worlds.js → fillKey): yumuşak ana ışık kaynağın (pencere, lamba) bulunduğu yanda, kamera ekseninden 29°–52° açıkta ve en çok 34° yukarıda durur. Kamerayla birlikte döner (çekim başına yeniden kurulan geniş ışık); gölge düşürmez, yerdeki gölgeler ana ışığın gerçek yönünde kalır. */
+      if (view.fillDir) { const cx = c.x - f[0], cz = c.z - f[2]; if (Math.hypot(cx, cz) > 1e-3) { const ac = Math.atan2(cx, cz), d0 = Math.atan2(kd.x, kd.z) - ac, d = Math.atan2(Math.sin(d0), Math.cos(d0)), a = ac + (d < 0 ? -1 : 1) * clamp(Math.abs(d), 0.5, 0.9), y = Math.min(kd.y, 0.56), h = Math.sqrt(1 - y * y); view.fillDir.set(Math.sin(a) * h, y, Math.cos(a) * h); } }
       lights.key.color.setRGB(e[0] / q, e[1] / q, e[2] / q); lights.key.intensity = q * Math.PI * (T.lamps >= 1 ? 0.55 : 0.85); lights.key.target.position.set(f[0], 0.9, f[2]); lights.key.position.copy(kd).multiplyScalar(11).add(lights.key.target.position); lights.key.target.updateMatrixWorld(); lights.key.updateMatrixWorld();
     },
     dispose() { drop(); rt?.dispose(); atlas.dispose(); },

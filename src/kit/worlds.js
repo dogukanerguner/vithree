@@ -100,18 +100,20 @@ function forestWorld({ preset, seed, time = 'dawn', quality = 'high', at, weathe
   }
   const forest = createForest({
     flora: 1, inner: Math.round(230 + Math.hypot(...origin)), onShade: WARM_BARK, ...TT, ...rest, trees: mix, path: way ? { x: origin[0] + 1.5 - (n % 4), z: origin[1] - 2.2, deg: 180 + ((n * 37) % 70) - 35, phase: (n % 63) / 10, ...(typeof way === 'object' && way) } : null, quality, renderer: ctx.renderer, width: ctx.width, height: ctx.height, seed: n, sun: sunAt, clearings: shift(origin), sky: { ...T.sky, ...sky },
-    fog: { ...T.fog, base: forestHeight(origin[0], origin[1], n), ...fog }, rays: { ...T.rays, ...rays }, shadow: { ...T.shadow, ...shadow }, bounce: { ...T.bounce, ...bounce },
+    fog: { near: FOG_NEAR, ...T.fog, base: forestHeight(origin[0], origin[1], n), ...fog }, rays: { ...T.rays, ...rays }, shadow: { ...T.shadow, ...shadow }, bounce: { ...T.bounce, ...bounce },
   });
   return { ...forest, raw: forest, origin, waterLevel: 0.1, exposure, key: key ?? tKey, fill: fill ?? tFill, face: fill ? null : face, soft, outline, weather, seed: n, lowSun: time !== 'night' && (weather?.type ?? weather) !== 'rain' ? sunAt : null };
 }
 
 /** Göl kıyısı (lake.js): createLake + oyuncu ışığı. [0, 0] hep kıyıdadır, göl −z yönündedir. */
 function lakeWorld({ preset, seed, time = 'day', at, weather, exposure, key, fill, props, outline = false, ...rest }, ctx) {
-  const n = worldSeed(seed), wet = (weather?.type ?? weather) === 'rain' ? Math.min(1, 0.7 * (weather.amount ?? 1)) : 0, lake = createLake({ rain: wet, ...(wet && RAIN(time)), ...rest, renderer: ctx.renderer, width: ctx.width, height: ctx.height, seed: n, time }), T = lake.preset;
+  const n = worldSeed(seed), wet = (weather?.type ?? weather) === 'rain' ? Math.min(1, 0.7 * (weather.amount ?? 1)) : 0, lake = createLake({ rain: wet, ...(wet && RAIN(time)), ...rest, fog: { near: FOG_NEAR, ...rest.fog }, renderer: ctx.renderer, width: ctx.width, height: ctx.height, seed: n, time }), T = lake.preset;
   return { ...lake, raw: lake, origin: at ?? lake.origin, exposure, key: key ?? T.key, fill: fill ?? T.fill, face: fill ? null : T.face, soft: T.soft, outline, weather, seed: n, lowSun: time !== 'night' && !wet ? rest.sun ?? T.sun : null };
 }
 
 // Yağmurda güneş bulutun arkasındadır: ışığı kısılır ve soğur, gök kapanır.
+// Filmde oyuncular kameranın birkaç metre önünde durur: sis oraya kadar seyrelir (bkz. forest.js → fog.near), siyahlar siyah kalır; derinlik yine puslanır.
+const FOG_NEAR = 14;
 const RAIN = (time) => ({ clouds: 1, sunColor: { dawn: '#5f5a5c', day: '#59626c', dusk: '#5e4f4a', night: '#39435c' }[time] });
 
 const homeWorld = ({ preset, seed, props, season, ...o }, ctx) => createHome({ ...o, seed: worldSeed(seed) }, ctx);
@@ -145,11 +147,11 @@ export function createWorld(spec, ctx) {
 
 // Oyuncu malzemelerine eklenen gölgelendirici parçaları: dünyanın sisi, gölgede dolgu ışığı, ışıksız (yüz, göz) malzemelerin pozlama payı.
 const ACTOR_FOG = /* glsl */ `
-  uniform samplerCube uSkyCube; uniform vec4 uFogP, uFogL; uniform vec3 uFogTint, uFogWarm, uFogDir; uniform float uFogMax;
+  uniform samplerCube uSkyCube; uniform vec4 uFogP, uFogL; uniform vec3 uFogTint, uFogWarm, uFogDir; uniform float uFogMax, uFogNear;
   float aSlab(float c0, float k, float base, vec3 ro, vec3 rd, float d) { float c = c0 * exp(-k * clamp(ro.y - base, -30.0, 4000.0)), e = k * rd.y * d; return c * d * (abs(e) > 1e-3 ? (1.0 - exp(-e)) / e : 1.0 - 0.5 * e); }
   vec3 aFog(vec3 col, vec3 wp) {
     vec3 rd = wp - cameraPosition; float d = length(rd); rd /= max(d, 1e-4);
-    float f = 1.0 - exp(-(uFogP.x * d + aSlab(uFogP.y, uFogP.z, uFogP.w, cameraPosition, rd, d) + aSlab(uFogL.x, uFogL.y, uFogL.z, cameraPosition, rd, d)));
+    float f = 1.0 - exp(-(uFogP.x * d + aSlab(uFogP.y, uFogP.z, uFogP.w, cameraPosition, rd, d) + aSlab(uFogL.x, uFogL.y, uFogL.z, cameraPosition, rd, d)) * d / (d + uFogNear));
     return mix(col, min(textureLod(uSkyCube, normalize(vec3(rd.x, 0.04 + 0.3 * max(rd.y, 0.0), rd.z)), 3.0).rgb, vec3(uFogMax)) * mix(uFogTint, uFogWarm, smoothstep(-0.35, 0.95, dot(rd, uFogDir))), f);
   }`;
 const SUN_ON_ACTOR = `${NOISE}${DAPPLE}`.replace(/\bf(HashP?|NoiseP?|Ign|Dapple)\b/g, 'aSun$1') + /* glsl */ `
@@ -172,17 +174,28 @@ const SUN_ON_ACTOR_PLAIN = /* glsl */ `
     float seen = clamp(dot(lit, vec3(0.3333)) / max(dot(aKeep, vec3(0.3333)) * uASoft.y, 1e-5), 0.0, 1.0), w = clamp((nl + uASoft.z) / (1.0 + uASoft.z), 0.0, 1.0);
     return aKeep * (1.0 - uASoft.y) * w * mix(aFloor, 1.0, seen); /* tam karşıdan bakan yüzeyde toplam eskisiyle aynıdır: ışık kısılmaz, yayılır */
   }`;
-const DIR_LOOP = (chunk) => { /* yönlü ışık döngüsünde RE_Direct'in ardına geniş kaynağın payı eklenir (gölge çarpıldıktan sonra) */
-  const i0 = chunk.indexOf('DirectionalLight directionalLight;'), call = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );', i1 = chunk.indexOf(call, i0);
+const DIR_LOOP = (chunk, from = 'DirectionalLight directionalLight;', fn = 'aBroad( directLight.color, ') => { /* ışık döngüsünde RE_Direct'in ardına geniş kaynağın payı eklenir (gölge çarpıldıktan sonra) */
+  const i0 = chunk.indexOf(from), call = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );', i1 = chunk.indexOf(call, i0);
   if (i0 < 0 || i1 < 0) return chunk;
   return `${chunk.slice(0, i1 + call.length)}
 		#ifdef STANDARD
-		reflectedLight.directDiffuse += aBroad( directLight.color, dot( geometryNormal, directLight.direction ) ) * BRDF_Lambert( material.diffuseContribution );
+		reflectedLight.directDiffuse += ${fn}dot( geometryNormal, directLight.direction ) ) * BRDF_Lambert( material.diffuseContribution );
 		#else
-		reflectedLight.directDiffuse += aBroad( directLight.color, dot( geometryNormal, directLight.direction ) ) * BRDF_Lambert( material.diffuseColor );
+		reflectedLight.directDiffuse += ${fn}dot( geometryNormal, directLight.direction ) ) * BRDF_Lambert( material.diffuseColor );
 		#endif${chunk.slice(i1 + call.length)}`;
 };
-const FOG_KEYS = ['uSkyCube', 'uFogP', 'uFogL', 'uFogTint', 'uFogWarm', 'uFogDir', 'uFogMax'];
+// Lamba oyuncuda (raw.lampSoft: [sert pay, sarma, diz]; oda): çıplak bir nokta ışık başın yakınında ters kare yasasıyla küçük, yanık bir leke bırakır. Gerçek
+// lambanın abajuru geniş bir kaynaktır: pozlanmış gücü dizi aşan ışık yumuşakça sınırlanır (tavanı 2,2 × diz), kalan payı yüzeyin çevresine sarılır.
+const LAMP_ON_ACTOR = /* glsl */ `
+  uniform vec3 uALamp; vec3 aLampKeep = vec3(0.0);
+  vec3 aLamp(vec3 c) {
+    float l = dot(c, vec3(0.2126, 0.7152, 0.0722)), lE = l * uAE, k0 = uALamp.z; aLampKeep = c;
+    if (k0 > 0.0 && lE > k0) aLampKeep *= (k0 + 1.2 * k0 * (1.0 - exp(-(lE - k0) / (1.2 * k0)))) / lE;
+    return aLampKeep * uALamp.x;
+  }
+  vec3 aLampBroad(float nl) { return aLampKeep * (1.0 - uALamp.x) * clamp((nl + uALamp.y) / (1.0 + uALamp.y), 0.0, 1.0); }`;
+const LAMP_LOOP = (chunk) => DIR_LOOP(chunk, 'PointLight pointLight;', 'aLampBroad( ').replaceAll('getPointLightInfo( pointLight, geometryPosition, directLight );', 'getPointLightInfo( pointLight, geometryPosition, directLight ); directLight.color = aLamp( directLight.color );');
+const FOG_KEYS = ['uSkyCube', 'uFogP', 'uFogL', 'uFogTint', 'uFogWarm', 'uFogDir', 'uFogMax', 'uFogNear'];
 // Filmde yağış, kompozisyonlardakinden biraz iri ve sıktır: orta çekimde bir bakışta okunsun.
 const FALL = { leaves: { count: 5200, size: [0.034, 0.066] }, petals: { count: 7000, size: [0.013, 0.024] }, snow: { size: [0.009, 0.026], count: 46000 } };
 const DYNAMIC = THREE.DynamicDrawUsage;
@@ -231,7 +244,7 @@ export function prepareWorld(raw, ctx) {
 
   // Pozlama sahnenin içinde uygulanır: son çizilen tam ekran levha her pikseli E ile çarpar. Böylece başlıklar ve kartlar etkilenmez,
   // pozlaması farklı iki sahne arasındaki geçiş doğru karışır ve bloom eşiği parlayanı değil, gerçekten parlak kalanı yakalar.
-  const uE = { value: 1 }, uFill = { value: new THREE.Color(0, 0, 0) }, uUnlit = { value: 1 };
+  const uE = { value: 1 }, uFill = { value: new THREE.Color(0, 0, 0) }, uUnlit = { value: 1 }, uKey = { value: new THREE.Vector4(0, 0, 1, 0) }, uKeyA = { value: 0.7 }, keyDir = new THREE.Vector3();
   const [fillC, fillK] = raw.fill ?? (fogU ? ['#eaf0ff', 0.45] : ['#ffffff', 0]), fill = new THREE.Color(fillC);
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
     transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
@@ -242,7 +255,7 @@ export function prepareWorld(raw, ctx) {
   quad.onBeforeRender = () => { quad.material.uniforms.uE.value = scene.userData.mirror ? 1 : uE.value; quad.material.uniformsNeedUpdate = true; };
   scene.add(quad);
 
-  const sunU = raw.soft && fogU?.uDapple ? { uDapple: fogU.uDapple, uSunA: fogU.uSunA, uSunB: fogU.uSunB, uASoft: { value: new THREE.Vector2(raw.soft[0], raw.soft[1]) } } : raw.soft ? { uASoft: { value: new THREE.Vector4(raw.soft[0], raw.soft[1], raw.soft[2] ?? 0, raw.soft[3] ?? 0) } } : null, plainSun = !!sunU && !sunU.uDapple, done = new Map();
+  const sunU = raw.soft && fogU?.uDapple ? { uDapple: fogU.uDapple, uSunA: fogU.uSunA, uSunB: fogU.uSunB, uASoft: { value: new THREE.Vector2(raw.soft[0], raw.soft[1]) } } : raw.soft ? { uASoft: { value: new THREE.Vector4(raw.soft[0], raw.soft[1], raw.soft[2] ?? 0, raw.soft[3] ?? 0) } } : null, plainSun = !!sunU && !sunU.uDapple, lampU = raw.lampSoft ? { uALamp: { value: new THREE.Vector3(...raw.lampSoft) } } : null, done = new Map();
   const patch = (m, inst) => {
     if (m.isPointsMaterial || m.isSpriteMaterial) { m.userData.unlitColor = m.color.clone(); done.set(m, m); return m; }
     if (m.isShaderMaterial) { // kontur kabuğu: kurulum boyunca setler arasında paylaşılır, bu yüzden kopyası boyanır
@@ -256,24 +269,29 @@ export function prepareWorld(raw, ctx) {
     const lit = !m.isMeshBasicMaterial, fog = fogU && !inst, prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey?.() ?? '';
     m.onBeforeCompile = (sh, r) => {
       prev?.call(m, sh, r);
-      Object.assign(sh.uniforms, { uAFill: uFill, uAUnlit: uUnlit, uAE: uE });
+      Object.assign(sh.uniforms, { uAFill: uFill, uAUnlit: uUnlit, uAE: uE, uAKey: uKey, uAKeyA: uKeyA });
       if (fog) for (const u of FOG_KEYS) sh.uniforms[u] = fogU[u];
       if (fog) sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAW;').replace('#include <project_vertex>', '#include <project_vertex>\nvAW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      if (lit && lampU) { /* güneşin yamasından önce: o da aynı parçayı açar */
+        Object.assign(sh.uniforms, lampU);
+        sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_begin>', LAMP_LOOP(THREE.ShaderChunk.lights_fragment_begin)).replace('#include <common>', `#include <common>\n${LAMP_ON_ACTOR}`);
+      }
       if (lit && sunU) {
         if (plainSun && !fog) sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAW;').replace('#include <project_vertex>', '#include <project_vertex>\nvAW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
         Object.assign(sh.uniforms, sunU);
-        sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_begin>', plainSun ? DIR_LOOP(THREE.ShaderChunk.lights_fragment_begin) : THREE.ShaderChunk.lights_fragment_begin)
+        { const I = '#include <lights_fragment_begin>', has = sh.fragmentShader.includes(I), body = has ? THREE.ShaderChunk.lights_fragment_begin : null; if (has) sh.fragmentShader = sh.fragmentShader.replace(I, plainSun ? DIR_LOOP(body) : body); else if (plainSun) { const i0 = sh.fragmentShader.indexOf('DirectionalLight directionalLight;'); if (i0 >= 0) sh.fragmentShader = sh.fragmentShader.slice(0, i0) + DIR_LOOP(sh.fragmentShader.slice(i0)); } }
+        sh.fragmentShader = sh.fragmentShader
           .replaceAll('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color = aSun(directLight.color, vAW);')
           .replace('#include <common>', `#include <common>\n${plainSun ? SUN_ON_ACTOR_PLAIN : SUN_ON_ACTOR}`);
       }
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec3 uAFill; uniform float uAUnlit, uAE;${fog ? `varying vec3 vAW;${ACTOR_FOG}` : lit && plainSun ? 'varying vec3 vAW;' : ''}`)
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec3 uAFill; uniform vec4 uAKey; uniform float uAUnlit, uAE, uAKeyA;${fog ? `varying vec3 vAW;${ACTOR_FOG}` : lit && plainSun ? 'varying vec3 vAW;' : ''}`)
         // Işıklı malzemede ışık önce pozlanır, sonra dolgu eklenir; tenin parlaklık sınırı (person-mat.js) ekranda görünecek değere uygulansın. Pozlama sonda geri alınır (levha çarpar).
         .replace(lit ? /vec3 (totalDiffuse|outgoingLight) = reflectedLight/ : /$^/, `reflectedLight.directDiffuse *= uAE; reflectedLight.indirectDiffuse *= uAE; reflectedLight.directSpecular *= uAE; reflectedLight.indirectSpecular *= uAE; totalEmissiveRadiance *= uAE;
-reflectedLight.indirectDiffuse += diffuseColor.rgb * uAFill * (0.70 + 0.14 * dot(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz) + 0.20 * dot(normal, vec3(-0.48, 0.36, 0.80)));\nvec3 $1 = reflectedLight`)
+reflectedLight.indirectDiffuse += diffuseColor.rgb * uAFill * (uAKey.w > 0.0 ? uAKeyA + uAKey.w * clamp((dot(normal, uAKey.xyz) + 0.35) / 1.35, 0.0, 1.0) + 0.08 * dot(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz) : 0.70 + 0.14 * dot(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz) + 0.20 * dot(normal, vec3(-0.48, 0.36, 0.80)));\nvec3 $1 = reflectedLight`)
         .replace('#include <opaque_fragment>', `${lit ? 'outgoingLight /= uAE;' : 'outgoingLight *= uAUnlit;'}\n#include <opaque_fragment>`)
         .replace('#include <tonemapping_fragment>', `${fog ? 'gl_FragColor.rgb = aFog(gl_FragColor.rgb, vAW);' : ''}\n#include <tonemapping_fragment>`);
     };
-    m.customProgramCacheKey = () => `${prevKey}|vithree-actor2|${lit}|${!!fog}${sunU ? (plainSun ? '|sun0k' : '|sun') : ''}`;
+    m.customProgramCacheKey = () => `${prevKey}|vithree-actor3|${lit}|${!!fog}${sunU ? (plainSun ? '|sun0k' : '|sun') : ''}${lampU ? '|lamp' : ''}`;
     m.needsUpdate = true;
     return m;
   };
@@ -319,7 +337,8 @@ reflectedLight.indirectDiffuse += diffuseColor.rgb * uAFill * (0.70 + 0.14 * dot
     return m;
   };
   const upV = new THREE.Vector3(), quat = (x, z) => new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), normal(x, z, upV));
-  const focus = new THREE.Vector3(), setE = (E, k = fillK) => { uE.value = E; uUnlit.value = 0.82 / E; uFill.value.copy(fill).multiplyScalar(k); for (const m of done.values()) if (m.userData.unlitColor) m.color.copy(m.userData.unlitColor).multiplyScalar(0.82 / E); };
+  let metered = false; /* pozlama ölçülüp konduysa doğru: tam 1,0 çıkan ölçüm de bildirilir (gök tavanı, cam parlaklığı ona göre kurulur) */
+  const focus = new THREE.Vector3(), setE = (E, k = fillK, real = true) => { metered = real; uE.value = E; uUnlit.value = 0.82 / E; uFill.value.copy(fill).multiplyScalar(k); for (const m of done.values()) if (m.userData.unlitColor) m.color.copy(m.userData.unlitColor).multiplyScalar(0.82 / E); };
   let sunLight = raw.sun?.isLight ? raw.sun : null;
   if (!sunLight) scene.traverse((o) => { if (o.isDirectionalLight && o.castShadow) sunLight ??= o; });
   // Işık küresi: oyuncunun başının yerine konan beyaz, mat bir top. Ona düşen ışık (güneş, gök, gölge) yüzün ne kadar aydınlık çıkacağını söyler.
@@ -341,7 +360,14 @@ reflectedLight.indirectDiffuse += diffuseColor.rgb * uAFill * (0.70 + 0.14 * dot
       const f = [focus.x, focus.y, focus.z];
       if (fall) { const d = Math.max(1.5, camera.position.distanceTo(focus)); fall.update(time, camera, { amount: Math.min(1, 0.7 * (wx.amount ?? 1)), focus: d, near: d < 4 || !wx.type.match(/leaves|petals/) ? [0.85 * d, 0.4] : [Math.min(3, 0.4 * d), 0.6] }); }
       let lap = null; if (at.lap) { W.toWorld(focus.set(at.lap[0], 0, at.lap[1])); lap = [focus.x, focus.z, at.lap[2], at.lap[3]]; } // gölden içenin ağzı: sahne → dünya
-      raw.update?.(time, camera, { focus: f, shadow: { focus: f }, naps: at.naps, doors: at.doors, lap, exposure: uE.value === 1 ? null : uE.value }); // null: pozlama daha ölçülmedi
+      keyDir.set(0, 0, 0); raw.update?.(time, camera, { focus: f, shadow: { focus: f }, naps: at.naps, doors: at.doors, lap, exposure: metered ? uE.value : null, fillDir: keyDir }); // null: pozlama daha ölçülmedi
+      // Yönlü dolgu (raw.fillKey: aydınlık yan / gölge yan oranı; oda): dünya, kameranın yanındaki yumuşak ana ışığın yönünü fillDir'e yazar. Dolgunun yüzdeki
+      // ortalaması eskisiyle aynı kalır (0,81): yüz kararmaz, yalnızca bir yanı öbüründen aydınlık olur. Pozlamadan bağımsızdır (dolgu pozlanmış ışığa eklenir).
+      if (raw.fillKey > 1 && keyDir.lengthSq() > 0) {
+        camera.updateMatrixWorld(); keyDir.transformDirection(camera.matrixWorldInverse);
+        let m = 0, n = 0; for (let j = 0; j < 9; j++) for (let i = 0; i < 9; i++) { const x = (i - 4) / 4.5, y = (j - 4) / 4.5, r = x * x + y * y; if (r < 1) { m += clamp((x * keyDir.x + y * keyDir.y + Math.sqrt(1 - r) * keyDir.z + 0.35) / 1.35, 0, 1); n++; } }
+        uKeyA.value = 0.81 / (1 + (raw.fillKey - 1) * m / n); uKey.value.set(keyDir.x, keyDir.y, keyDir.z, (raw.fillKey - 1) * uKeyA.value);
+      } else uKey.value.w = 0;
     },
     /**
      * Otomatik pozlama: sahne küçük bir hedefe çizilir, parlaklığın logaritmik ortalaması `key`e taşınır. Parlak bölgeler (en parlak %4) ve
@@ -354,7 +380,7 @@ reflectedLight.indirectDiffuse += diffuseColor.rgb * uAFill * (0.70 + 0.14 * dot
     faceLight(renderer, camera, heads) {
       if (raw.face == null || !heads.length) return null;
       const N = 24, rt = new THREE.WebGLRenderTarget(N, N, { type: THREE.FloatType }), px = new Float32Array(N * N * 4), target = renderer.getRenderTarget(), eye = W.toLocal(camera.position.clone()), dir = new THREE.Vector3();
-      let mean = 0, peak = 0; setE(1, 0); ball.visible = true;
+      let mean = 0, peak = 0; setE(1, 0, false); ball.visible = true;
       for (const h of heads) {
         dir.set(eye.x - h.x, 0, eye.z - h.z).normalize();
         ball.position.set(h.x + dir.x * 0.42, h.y, h.z + dir.z * 0.42);
@@ -370,7 +396,7 @@ reflectedLight.indirectDiffuse += diffuseColor.rgb * uAFill * (0.70 + 0.14 * dot
     fillFor: (face, E) => (face ? Math.round(clamp((raw.face - face.mean * E) / 0.86, 0.06, 0.62) * 128) / 128 : fillK),
     meter(renderer, camera, face = null) {
       const w = 80, h = 45, rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.FloatType }), px = new Float32Array(w * h * 4), target = renderer.getRenderTarget();
-      setE(1); uUnlit.value = 0.5;
+      setE(1, fillK, false); uUnlit.value = 0.5;
       renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, camera);
       renderer.readRenderTargetPixels(rt, 0, 0, w, h, px); renderer.setRenderTarget(target); rt.dispose();
       const L = []; let s = 0, wt = 0;
@@ -386,7 +412,7 @@ reflectedLight.indirectDiffuse += diffuseColor.rgb * uAFill * (0.70 + 0.14 * dot
       return clamp(Math.round(E * 128) / 128, 1 / 32, 6); // basamaklı: yuvarlama farkı kareleri oynatmaz
     },
   };
-  setE(W.exposure ?? 1);
+  setE(W.exposure ?? 1, fillK, W.exposure != null);
   return W;
 }
 

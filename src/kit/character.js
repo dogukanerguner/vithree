@@ -952,19 +952,22 @@ function createQuadruped(spec) {
 
       // Bacaklar: dünya açısı hesaplanır, gövdenin eğimi geri alınır. Pati gidiş yönünde basar (dl); kalça ekseni, pati yere değecek kadar iner ya da kalkar.
       const fold = (d) => -Math.acos(clamp((H - d) / H, 0.05, 1));
-      const dl = w > 0 && wk.dir != null ? Math.atan2(Math.sin(wk.dir - yw), Math.cos(wk.dir - yw)) * Math.min(1, w * 3) : 0, dth = Math.sin(th) - Math.sin(th0);
+      const da = w > 0 && wk.dir != null ? Math.atan2(Math.sin(wk.dir - yw), Math.cos(wk.dir - yw)) : 0, bk = Math.abs(da) > Math.PI / 2 ? -1 : 1 /* geri adım: bacak arkaya dönmez, adım ters işaretle atılır. Yarım tur dönen bacak adımın başında ve sonunda patiyi yana savuruyordu */, dl = (bk < 0 ? da - Math.sign(da) * Math.PI : da) * Math.min(1, w * 3), dth = Math.sin(th) - Math.sin(th0);
       const set = (pivot, side, hind, lift, G) => {
-        let gd = G.d, side1 = 0, up = 0;
+        let gd = G.d * bk, side1 = 0, up = 0;
         if (tn) { // basan pati, gövde dönerken yerinde kalır
           const g = (side > 0) === !!hind ? 0 : 1, d = tn.d[g], z0 = pivot.position.z + bodyG.position.z, [ox, oz] = plantShift(pivot.position.x, z0, turn.position.z, d, cheat, tn.c[g] * (1 - down));
-          side1 = Math.asin(clamp((ox * Math.cos(dl) - oz * Math.sin(dl)) / H, -0.9, 0.9)); gd = (G.d + ox * Math.sin(dl) + oz * Math.cos(dl)) / Math.cos(side1); up = tn.k[g] * 0.07;
+          side1 = Math.asin(clamp((ox * Math.cos(dl) - oz * Math.sin(dl)) / H, -0.9, 0.9)); gd = (G.d * bk + ox * Math.sin(dl) + oz * Math.cos(dl)) / Math.cos(side1); up = tn.k[g] * 0.07;
         }
-        const tg = Math.asin(clamp(gd / H, -0.95, 0.95)), hop = gal ? air * Q.bob * H * 0.9 * w : 0;
-        let ang = hind ? fold(dH) : fold(dF) * (1 - clamp(lift)) - lift * 0.85;
-        ang += -tg + (hind ? 0.7 : -0.7) * leap + (hind ? 0.3 : -0.4) * down;
+        // Çökük bacağın (yerken ön, otururken arka) patisi omzun önündedir; adımın payı bu uzaklığa eklenir, açıya değil. Açılar toplanınca çökükken yürüyen hayvanın (yemekten kalkıp yerine dönerken) patisi yerden kopup geriye savruluyor, basan pati kayıyordu.
+        const fa = hind ? fold(dH) : fold(dF) * (1 - clamp(lift)), sf = -H * Math.sin(fa);
+        let dq = dl; if (sf > 1e-4) { dq = dl * (1 - clamp(sf / (0.25 * H))); /* çökük bacak gidiş yönüne dönmez: öne uzanmış pati geri adımda arkaya savrulmaz, adımın payı gövde eksenlerinde eklenir */ const l0 = Math.sin(side1) * H, a0 = gd * Math.cos(side1), bx = l0 * Math.cos(dl) + a0 * Math.sin(dl), bz = -l0 * Math.sin(dl) + a0 * Math.cos(dl) + sf; side1 = Math.asin(clamp((bx * Math.cos(dq) - bz * Math.sin(dq)) / H, -0.9, 0.9)); gd = (bx * Math.sin(dq) + bz * Math.cos(dq)) / Math.cos(side1); }
+        const tg = Math.asin(clamp(gd / H, -0.95, 0.95)), hop = (gal ? air * Q.bob * H * 0.9 * w : 0) + (hind ? 0 : Math.min(0.12 * H, 0.6 * sf) * ((k) => k * k * (3 - 2 * k))(clamp(w * 3))); /* çöküş açılırken pati omzun altına geri gelir (bacak eğilmez): yürüyüşle üst üste gelen bu yolu pati yerde sürünerek değil, yerden kesilerek alır */
+        let ang = -tg - (hind ? 0 : lift * 0.85);
+        ang += (hind ? 0.7 : -0.7) * leap + (hind ? 0.3 : -0.4) * down;
         pivot.rotation.order = 'YXZ';
-        pivot.rotation.set(clamp(ang, -2.7, 1.4) - th, dl, side1 + side * (hind ? 0.55 * lie + 0.12 * sit : 0.22 * clamp(lift) + (act === 'clap' ? -0.3 * env * (0.5 - 0.5 * Math.cos(u * Math.PI * 6)) : 0)));
-        pivot.position.y = G.h * (plan ? Math.min(1, w * 3) : w) + up + hop - H * (1 - Math.cos(tg) * Math.cos(side1)) - dyB + pivot.position.z * dth; // yerdeki patinin tabanı tam yerde
+        pivot.rotation.set(clamp(ang, -2.7, 1.4) - th * Math.cos(dq), dq, side1 - th * Math.sin(dq) /* gövdenin eğimi gövdenin ekseninde geri alınır: bacak gidiş yönüne dönükken (geri adım: dl = π) eğim ters yöne eklenmez */ + side * (hind ? 0.55 * lie + 0.12 * sit : 0.22 * clamp(lift) + (act === 'clap' ? -0.3 * env * (0.5 - 0.5 * Math.cos(u * Math.PI * 6)) : 0)));
+        pivot.position.y = G.h * (plan ? Math.min(1, w * 3) : w) + up + hop - H * (Math.cos(fa) - Math.cos(tg) * Math.cos(side1)) - dyB + pivot.position.z * dth; // yerdeki patinin tabanı tam yerde
       };
       set(FL, 1, 0, aL, QL[1]); set(FR, -1, 0, aR, QL[3]); set(HL, 1, 1, 0, QL[0]); set(HR, -1, 1, 0, QL[2]);
 

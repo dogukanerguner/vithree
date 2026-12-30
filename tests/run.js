@@ -517,6 +517,40 @@ block('renk ayarı', 2, async () => {
   check('renk ayarı: eğri tekdüzedir (koyudan açığa sıra bozulmaz)', [lum(R[0]) < lum(R[1]), lum(R[1]) < lum(R[6]), lum(R[6]) < lum(R[2])], [true, true, true]);
 });
 
+// Odada oyuncunun ışığı (interior.js → fillKey, lampSoft, soft; worlds.js → yönlü dolgu): yumuşak ana ışık kaynağın yanında, kameranın 29°–52° açığında durur;
+// kamera nereye giderse gitsin yüzün bir yanı aydınlık kalır. Akşam ve gece oran belirgin, gündüz düzdür; lambanın ve güneşin dizi her saatte tanımlıdır.
+block('oda ışığı', 4, async () => {
+  const r = await page.evaluate(async () => {
+    const THREE = await import('/node_modules/three/build/three.module.js').catch(() => import('three')), { createHome } = await import('/src/kit/interior.js');
+    const out = { ratio: {}, soft: {}, lamp: {}, bad: [] }, cam = new THREE.PerspectiveCamera(40, 16 / 9, 0.1, 100), dir = new THREE.Vector3(), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+    for (const time of ['morning', 'day', 'evening', 'night']) {
+      const w = createHome({ room: 'living', seed: 3, time, quality: 'draft' }, { width: 320, height: 180 });
+      out.ratio[time] = w.fillKey; out.soft[time] = w.soft ? w.soft.length : 0; out.lamp[time] = w.lampSoft ? w.lampSoft.length : 0;
+      for (const dist of [1.5, 7]) for (let i = 0; i < 12; i++) {
+        const az = (i / 12) * Math.PI * 2 + 0.13, f = [0.4, 0, 0.3]; cam.position.set(f[0] + Math.sin(az) * dist, 1.5, f[2] + Math.cos(az) * dist); cam.lookAt(f[0], 1.4, f[2]); cam.updateMatrixWorld();
+        dir.set(0, 0, 0); w.update(0, cam, { focus: f, fillDir: dir });
+        const key = w.sun.position.clone().sub(w.sun.target.position), off = wrap(Math.atan2(dir.x, dir.z) - az), src = wrap(Math.atan2(key.x, key.z) - az);
+        if (Math.abs(dir.length() - 1) > 1e-6 || dir.y > 0.56 + 1e-6 || Math.abs(off) < 0.5 - 1e-6 || Math.abs(off) > 0.9 + 1e-6 || (Math.abs(src) > 1e-3 && Math.abs(Math.abs(src) - Math.PI) > 1e-3 && Math.sign(off) !== Math.sign(src))) out.bad.push(`${time} ${dist} ${i}: ${off.toFixed(2)} / ${src.toFixed(2)} / y ${dir.y.toFixed(2)}`);
+      }
+      w.dispose?.();
+    }
+    return out;
+  });
+  check('oda ışığı: yumuşak ana ışık her kamerada kaynağın yanında, eksenden 29°–52° açıkta ve alçakta', r.bad, []);
+  check('oda ışığı: oran akşam ve gece belirgin, sabah ve gündüz düz; hepsi 1\'den büyük', [r.ratio.evening > r.ratio.day, r.ratio.night > r.ratio.morning, Object.values(r.ratio).every((v) => v > 1)], [true, true, true]);
+  check('oda ışığı: güneşli saatlerin hepsinde güneşin dizi, lambalı odada lambanın dizi tanımlı', [r.soft.morning, r.soft.day, r.soft.evening, r.lamp.night, r.lamp.evening], [4, 4, 4, 3, 3]);
+  // Gölgelendirici: lamba döngüsüne diz ve sarma girer; yönlü ışığın yaması onunla birlikte çalışır.
+  const g = await page.evaluate(async () => {
+    const THREE = await import('/node_modules/three/build/three.module.js').catch(() => import('three')), { film } = await import('/src/kit/index.js'), { mount } = await import('/src/core/index.js');
+    const canvas = document.createElement('canvas'), inst = await mount(film({ id: 'lamba', music: false, voices: false, size: [320, 180], set: { preset: 'home', room: 'living', seed: 3, time: 'evening', quality: 'draft' }, cast: { b: { kind: 'ball', at: [0, 0.5] } }, script: [{ shot: { type: 'wide', on: ['b'], zoom: 2 }, for: 1 }] }), { canvas });
+    await inst.prepareFrame(12); inst.renderFrame(12);
+    const progs = inst.renderer.info.programs.map((p) => p.cacheKey).filter((k) => k.includes('vithree-actor')), gl = inst.renderer.getContext(), ok = inst.renderer.info.programs.every((p) => gl.getProgramParameter(p.program, gl.LINK_STATUS));
+    const out = { n: progs.length, lamp: progs.filter((k) => k.includes('|lamp')).length, sun: progs.filter((k) => k.includes('|sun0k')).length, ok };
+    inst.dispose(); inst.renderer.forceContextLoss(); return out;
+  });
+  check('oda ışığı: oyuncu malzemeleri lamba ve güneş yamasıyla derlenir, hiçbir program bağlanmadan kalmaz', [g.n > 0, g.lamp === g.n || g.lamp > 0, g.sun > 0, g.ok], [true, true, true, true]);
+});
+
 // Belirlenimcilik: aynı kare iki kez (arada başka kare çizilerek) aynı pikselleri vermeli.
 block('aynı kare', 1, async () => {
 const same = await page.evaluate(async () => {
@@ -1253,6 +1287,7 @@ block('sahneleme ve kesme figür', 17, async () => {
     out.close = await look({ cast: { a: { kind: 'kid', at: [0, 1] }, b: { kind: 'kid', at: [0.4, -3] } }, script: [{ shot: 'close:a', a: ['say', { text: 'Ten spirals and ten wishes.', to: 'b' }] }] }, [[1.4, 'a']]);
     out.over = await look({ cast: { a: { kind: 'kid', at: [2.6, 0] }, b: { kind: 'kid', at: [-2.4, 0] }, c: { kind: 'kid', at: [-0.8, 0] } }, script: [{ shot: 'over:a,b', b: ['say', 'Are you okay over there?'] }] }, [[1.2, 'b']]);
     out.jump = await look({ cast: { a: { kind: 'bird', at: [2.4, 0] }, b: { kind: 'kid', at: [-2, 0] } }, script: [{ shot: 'wide', a: ['jump', 2.4] }] }, [[0.8, 'a']]);
+    out.lap = await look({ cast: { a: { kind: 'person', seed: 'ann', at: [-2.5, 0.2] }, rex: { kind: 'dog', breed: 'beagle', style: 'real', at: [0.2, 0], facing: 1.57 }, water: { kind: 'bowl', fill: 'water', at: [1.3, 0.1] } }, script: [{ shot: 'medium:rex', rex: ['drink', 'water'] }, { for: 0.5 }] }, [[1.7, 'rex'], [2.2, 'rex'], [2.85, 'rex']]);
 
     // Yürüyüş: lead 0 ya da eylemin hemen ardından; gövde yola dönmeden ayak yola çıkmaz. Yan hız / hız.
     const slide = (C, n) => { let worst = 0; for (const m of C.actors[n].moves) for (let t = m.t0; t < m.t1; t += 1 / 60) { const p = poseOf(C, n, t), q = poseOf(C, n, t + 1 / 60), dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz); if (d > 0.004) worst = Math.max(worst, Math.abs(Math.cos(p.rotY) * dx - Math.sin(p.rotY) * dz) / d); } return worst; };
@@ -1284,6 +1319,7 @@ block('sahneleme ve kesme figür', 17, async () => {
   const c1 = await p.evaluate(paper, [20, 45, 80, 110]), c2 = await p.evaluate(paper, [110, 80, 45, 20]), c3 = await other.evaluate(paper, [80, 45]);
   const cut = [Object.keys(c1).every((k) => c1[k] === c2[k]), Object.keys(c3).every((k) => c1[k] === c3[k]), new Set(Object.values(c1)).size];
   await other.close(); await p.close();
+  check(`kadraj: orta çekim, içen hayvanın yere inen başını izler (baş kadrajda: ${st.lap.map((v) => v[2]).join(' ')})`, st.lap.map((v) => v[2] > 0.95), [true, true, true]);
   check('sahneleme: yakın çekim yüzü bulur, omuz üstü yüzü açar, zıplayış kadrajda kalır', [st.close[0][0] < 60, st.over[0][1] > 0.75, st.jump[0][2] > 0.95], [true, true, true]);
   check('sahneleme: lead 0 ve eylemden hemen sonra yürüyüşte ayak yana kaymaz', st.slide, [true, true, true]);
   check('sahneleme: yürüyen engelin çevresinden dolaşır, dolu hedef yakına alınır, süre yolun boyunu izler', [st.avoid, st.warn], [[true, true, true, 0, 1, true, true], 'Screenplay, step 1: a cannot stand at [3, 0]: the rock is there. ']);
@@ -1330,7 +1366,7 @@ block('oturak, boylar, başlık satırları ve altyazı sayfaları', 6, async ()
 block('eşlik: peşinden gitme ve okşama', 30, async () => {
   const p = await browser.newPage(); await p.goto(`http://127.0.0.1:${port}/render.html`);
   const r = await p.evaluate(async () => {
-    const { film, compileScript } = await import('/src/kit/index.js'), { mount } = await import('/src/core/index.js'), { sampleMotion } = await import('/src/kit/motionprobe.js'), { judgeMotion } = await import('/src/kit/motionlint.js');
+    const { film, compileScript } = await import('/src/kit/index.js'), { mount } = await import('/src/core/index.js'), { sampleMotion } = await import('/src/kit/motionprobe.js'), { judgeMotion } = await import('/src/kit/motionlint.js'), { toonHead } = await import('/src/kit/film.js');
     const out = { bad: [], motion: [] }, P = (age, x, o = {}) => ({ kind: 'person', age, at: [x, 0], ...o });
     const run = async (id, cast, script, fn) => {
       const comp = film({ id, music: false, voices: false, size: [320, 180], set: 'studio', cast, script }), inst = await mount(comp, { canvas: document.createElement('canvas'), scale: 0.25 }), C = comp.screenplay.scenes[0], M = sampleMotion(comp), at = (n, k, f) => { const A = M.actors[n], i = (f * A.names.length + Math.max(0, A.names.indexOf(k))) * 3; return [A.P[i], A.P[i + 1], A.P[i + 2]]; };
@@ -1359,17 +1395,18 @@ block('eşlik: peşinden gitme ve okşama', 30, async () => {
     out.seated = (() => { try { compileScript({ cast: { a: P('adult', 0), d: { kind: 'dog', at: [2.5, 0] } }, script: [{ a: 'sit', for: 2 }, { a: ['pat', 'd'] }] }); return null; } catch (e) { return e.message; } })();
     // Elin yüzeye uzaklığı: her değme karesinde elin (bilek ya da el topu) yeri, o karede değeceği yüzey noktasına ölçülür (okşayanın boyuna oranla). İnsan ve çizgi karakter aynı ölçüyle.
     const { poseOf } = await import('/src/kit/film.js');
-    const surf = ({ C, M, at }) => { const x = C.actors.a.acts.find((q) => q.type === 'pat'); let worst = 0; for (let f = Math.round((x.tc + 0.05) * M.fps); f <= Math.round((x.tl - 0.05) * M.fps); f++) { const w = poseOf(C, 'a', f / M.fps, 112, null).patAt, h = at('a', 'right hand', f); worst = Math.max(worst, Math.hypot(h[0] - w[0], h[1] - w[1], h[2] - w[2])); } return +(worst / M.actors.a.h).toFixed(3); };
+    const surf = ({ C, M, at }) => { const x = C.actors.a.acts.find((q) => q.type === 'pat'); let worst = 0; for (let f = Math.round((x.tc + 0.05) * M.fps); f <= Math.round((x.tl - 0.05) * M.fps); f++) { const ps = poseOf(C, 'a', f / M.fps, 112, null), w = ps.patAt, h = at('a', ps.patHand ?? 'right hand', f); worst = Math.max(worst, Math.hypot(h[0] - w[0], h[1] - w[1], h[2] - w[2])); } return +(worst / M.actors.a.h).toFixed(3); };
     out.surf = [await run('surf-dog', { a: P('adult', -2), d: { kind: 'dog', style: 'real', breed: 'retriever', at: [0.5, 0.4] } }, [{ a: ['pat', 'd'] }, { for: 0.5 }], surf), await run('surf-child', { a: P('adult', -1.5), k: P('child', 0.5) }, [{ a: ['pat', { who: 'k', for: 2 }] }, { for: 0.5 }], surf), await run('surf-cat', { a: P('adult', -2), d: { kind: 'cat', style: 'real', breed: 'tabby', at: [0.5, 0.4] } }, [{ a: ['pat', 'd'] }, { for: 0.5 }], surf)];
     // Çizgi karakter okşayan: kısa, dirseksiz koluyla da eli yüzeydedir (gövdesi öne eğilir); gövdesi karşıdakinin içine girmez (kalçası, okşananın başından ve gövdesinden uzak).
     const apart = (x, who, joint) => { const q = x.C.actors.a.acts.find((y) => y.type === 'pat'), f = Math.round(((q.tc + q.tl) / 2) * x.M.fps), h = x.at('a', 'hips', f), o = x.at(who, joint, f); return +Math.hypot(h[0] - o[0], h[2] - o[2]).toFixed(2); };
-    const headR = (x, n) => { const a = x.C.actors[n], sc = a.spec.scale ?? 1; return a.shape ? a.shape.headR ?? 0.3 * sc : a.spec.kind === 'person' ? 0.075 * x.M.actors[n].h : (a.spec.kind === 'blob' ? 0.64 : a.spec.kind === 'robot' ? 0.66 : 0.52) * sc; };
+    const headR = (x, n) => { const a = x.C.actors[n], sc = a.spec.scale ?? 1; return a.shape ? a.shape.headR ?? 0.3 * sc : a.spec.kind === 'person' ? 0.075 * x.M.actors[n].h : toonHead(a); }; /* çizgi karakterin baş yarı eni modelden ölçülür (film.js → toonHead) */
     const heads = (x) => { const q = x.C.actors.a.acts.find((y) => y.type === 'pat'); let best = 9; for (let f = Math.round(q.tc * x.M.fps); f <= Math.round(q.tl * x.M.fps); f++) { const h = x.at('a', 'head', f), o = x.at('d', 'head', f); best = Math.min(best, Math.hypot(h[0] - o[0], h[1] - o[1], h[2] - o[2])); } return +(best / (headR(x, 'a') + headR(x, 'd'))).toFixed(2); };
     out.toon = [];
     for (const [id, cast, who, joint] of [['surf-kid-dog', { a: { kind: 'kid', at: [-2, 0] }, d: { kind: 'dog', at: [0.5, 0.4] } }, 'd', 'head'], ['surf-robot-kid', { a: { kind: 'robot', at: [-2, 0] }, d: { kind: 'kid', at: [0.5, 0] } }, 'd', 'chest'], ['surf-blob-cat', { a: { kind: 'blob', at: [-2, 0.3] }, d: { kind: 'cat', at: [0.5, 0], facing: -1.57 } }, 'd', 'head'], ['surf-bird-critter', { a: { kind: 'bird', at: [2, 0.5] }, d: { kind: 'critter', at: [0, 0], scale: 0.7 } }, 'd', 'head'], ['surf-critter-retriever', { a: { kind: 'critter', at: [-2, 0] }, d: { kind: 'dog', style: 'real', breed: 'retriever', at: [0.5, 0.4] } }, 'd', 'head']])
-      out.toon.push(await run(id, cast, [{ a: ['pat', 'd'] }, { for: 0.5 }], (x) => [surf(x), apart(x, who, joint), heads(x)]));
+      out.toon.push(await run(id, cast, [{ a: ['pat', 'd'] }, { for: 0.5 }], (x) => [surf(x), apart(x, who, joint), heads(x), `${headR(x, 'a').toFixed(2)}+${headR(x, 'd').toFixed(2)}`]));
     // Başlar da iç içe girmez: iki başın en yakın anındaki uzaklığı, yarıçapları toplamına oranla (hayvanın yarıçapı biçiminden, çizgi karakterinki türünden).
     out.seatedToon = await run('surf-kid-sits-dog', { a: { kind: 'kid', at: [0, 0] }, d: { kind: 'dog', at: [-1.25, 0.55], facing: 1.57 } }, [{ a: 'sit', for: 1.6 }, { a: ['pat', 'd'] }, { for: 0.5 }], (x) => [surf(x), heads(x), x.C.warnings.length]);
+    out.seatedLeft = await run('surf-kid-sits-dog-left', { a: { kind: 'kid', at: [0, 0] }, d: { kind: 'dog', at: [1.3, 0.55], facing: -1.2 } }, [{ a: 'sit', for: 1.6 }, { a: ['pat', 'd'] }, { for: 0.5 }], (x) => [surf(x), heads(x), poseOf(x.C, 'a', x.C.actors.a.acts.find((q) => q.type === 'pat').tc + 0.3, 112, null).patHand]);
     // Kendiliğinden yaklaşma mobilyayı yerinden etmez: oturma odasında sehpadaki bardağa uzaktan `pick` yazılınca sehpa yerinde, bardak üstünde kalır; uyarı çıkmaz.
     out.table = await (async () => { const comp = film({ id: 'table-pick', music: false, voices: false, size: [320, 180], set: { preset: 'home', room: 'living', time: 'day', quality: 'draft' }, cast: { a: P('adult', -1.6, { at: [-1.6, -0.1] }), c: { kind: 'cup', at: [0, -1.0] } }, script: [{ a: ['pick', 'c'] }, { for: 0.4 }] }), inst = await mount(comp, { canvas: document.createElement('canvas'), scale: 0.25 }), C = comp.screenplay.scenes[0], v = { y: +poseOf(C, 'c', 0.1, 112, null).y.toFixed(2), rest: +(C.restAt?.(0, -1.0) ?? 0).toFixed(2), warn: C.warnings.length, held: !!poseOf(C, 'a', C.actors.a.acts.at(-1).t1 + 0.2, 112, null).hold }; const R = inst.renderer; inst.dispose(); R.forceContextLoss(); return v; })();
     const bad = (script, cast = {}) => { try { const C = compileScript({ cast: { a: P('adult', 0), d: { kind: 'dog', at: [1, 0] }, o: { kind: 'ball', at: [2, 0] }, ...cast }, script }); return C.warnings?.[0] ?? null; } catch (e) { return e.message; } };
@@ -1388,7 +1425,8 @@ block('eşlik: peşinden gitme ve okşama', 30, async () => {
   check(`eşlik: uzakta başlayan önce yetişir, ışınlanmaz (en çok ${Q.far.top} birim/sn, aralık ${Q.far.end})`, [Q.far.top < 4.6, Q.far.late, near(Q.far.end, 0.5, 1.3)], [true, true, true]);
   check(`okşama: oturan çocuğun başına iner (${r.pat2[0][0]})`, r.pat2[0][0] < 0.2, true);
   check(`okşama: çizgi karakterin eli de yüzeydedir (çocuk → köpek, robot → çocuk, damla → kedi, kuş → yaratık, yaratık → gerçekçi köpek: ${r.toon.map((x) => x[0]).join(' ')} boy), gövdesi karşıdakinin dışındadır (${r.toon.map((x) => x[1]).join(' ')})`, r.toon.map((x) => x[0] < 0.03 && x[1] > 0.45), [true, true, true, true, true]);
-  check(`okşama: çizgi karakterin başı karşıdakinin başına girmez (baş-baş uzaklığı / yarıçaplar toplamı: ${r.toon.map((x) => x[2]).join(' ')}); oturan çizgi karakter de yüzeye değer (${r.seatedToon.join(' ')})`, [...r.toon.map((x) => x[2] >= 0.9), r.seatedToon[0] < 0.03, r.seatedToon[1] >= 0.9], [true, true, true, true, true, true, true]);
+  check(`okşama: çizgi karakterin başı karşıdakinin başına girmez (baş-baş uzaklığı / yarıçaplar toplamı: ${r.toon.map((x) => x[2]).join(' ')}; ölçülen yarı enler ${r.toon.map((x) => x[3]).join(' ')}); oturan çizgi karakter de yüzeye değer (${r.seatedToon.join(' ')})`, [...r.toon.map((x) => x[2] >= 1.08), r.seatedToon[0] < 0.03, r.seatedToon[1] >= 1.08], [true, true, true, true, true, true, true]);
+  check(`okşama: oturan çizgi karakter öbür yanındaki hayvana da yetişir, eli yolda değişmez (el–yüzey ${r.seatedLeft[0]} boy, baş–baş ${r.seatedLeft[1]}, el: ${r.seatedLeft[2]})`, [r.seatedLeft[0] < 0.03, r.seatedLeft[1] >= 1.08, ['left hand', 'right hand'].includes(r.seatedLeft[2])], [true, true, true]);
   check(`okşama: el, değme boyunca yüzeyde kalır (gerçekçi köpek, çocuk, gerçekçi kedi: ${r.surf.join(' ')} boy)`, r.surf.map((v) => v < 0.03), [true, true, true]);
   check(`sahneleme: kendiliğinden yaklaşan sehpayı yerinden etmez; bardağın altında sehpa var (yükseklik ${r.table.rest}) ve bardak alınır`, [r.table.rest > 0.3, r.table.warn, r.table.held], [true, 0, true]);
   check('okşama: oturan, uzaktakini okşayamaz; önce kalkması söylenir', String(r.seated).replace(/^Screenplay, step \d: /, '').slice(0, 44), 'pat: a sits too far from d to reach. Stand u');

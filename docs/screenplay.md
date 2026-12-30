@@ -651,7 +651,7 @@ every shot is exposed for the faces, and the whole script works in them.
   `shop` (counter, till, shelves), `library`, `workshop`, `hospital` (a bed and a monitor), `restaurant`.
 - `seed` chooses colours, wallpaper, furniture and its places, the shops and their signs. The same seed gives the same room or street at every hour
   and in every weather. On the street it also picks what stands on the square: a fountain, a market stall or planters.
-- `time`: `morning`, `day`, `evening`, `night` (`dawn` and `dusk` mean the same as `morning` and `evening`). Lamps go on in the evening and at night.
+- `time`: `morning`, `day`, `evening`, `night` (`dawn` and `dusk` mean the same as `morning` and `evening`). Lamps go on in the evening and at night. Faces get a soft key on the side of the window or lamp and a dimmer fill on the other: about 2:1 by day, up to 3:1 in the evening and at night. It turns with the camera, so a face keeps its shape in every shot; a lamp close to a head does not burn a spot on it.
 - `weather`: `rain` or `snow`. In a room it falls outside the window and runs down the pane; on the street rain makes the
   ground wet and reflective and drips from the awnings, and snow lies on sills, awnings and benches. Neither falls under an awning or an umbrella.
 - `sit` uses the furniture: a person takes the nearest free seat within about 1.7 units. `["sit", "sofa"]` names the kind: `sofa`, `armchair`,

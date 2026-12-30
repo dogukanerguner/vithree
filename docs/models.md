@@ -72,6 +72,8 @@ forest.update(t, camera, { sun: [7, 232], fog: { mist: 0.012 }, rays: { gain: 1.
 - `shadow.span` is the width of the shadowed area in metres: about 170 at ground level. From the air make it as wide as
   `rays.far` (2800), so the shafts never run past the edge of the shadow map; `shadow.reach` is how far towards the sun
   casters are kept (raise it to let a ridge shade the valley).
+- `fog.near` (metres, default 0) thins the mist and the shafts close to the camera, so the foreground keeps its blacks while the
+  depth still hazes; films use 14.
 - From the air, shafts need a taller medium and gaps in the light: `fog.veil` is a second, high layer of haze
   (`veilFalloff`, `veilBase`), `fog.patchy` breaks the mist into banks, and `rays.shafts` (0…1) splits the sunlight into
   beams `rays.shaftWidth` metres wide that also fall on the ground as pools of light. Keep `fog.tint` dark (about 0.2–0.4)

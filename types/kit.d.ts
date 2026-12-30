@@ -1376,6 +1376,8 @@ export function pickAddressee(talks: readonly { who: string; t0: number; t1: num
  */
 export function fitGroup(subjects: { x: number; z: number; h: number; r: number }[], cx: number, cy: number, cz: number, az: number, el: number, dist: number, T: number): { dist: number; shift: number };
 export function poseOf(timeline: Timeline, name: string, t: number, bpm?: number, camera?: { x: number; y: number; z: number }): Pose;
+/** Half the width of a cartoon character's head in world units: measured from its model once the film is set up, a per-kind estimate before that. Pats keep two heads this far apart. */
+export function toonHead(actor: { headR?: number; spec: { kind: string; scale?: number } }): number;
 
 /** A composition made by `film()`. */
 export interface FilmComposition extends Composition {
