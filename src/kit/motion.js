@@ -208,15 +208,20 @@ export function bipedGait(phase, W, out = { L: {}, R: {} }) {
 }
 
 // Dört ayaklı yürüyüşler: bacakların döngüdeki sırası [sol arka, sol ön, sağ arka, sağ ön] ve yerde kalma payı.
-//   walk: yanal sıralı yürüyüş (sol arka → sol ön → sağ arka → sağ ön), hep en az iki ayak yerde.
+//   walk: yanal sıralı yürüyüş (sol arka → sol ön → sağ arka → sağ ön), hep en az iki ayak yerde. `at` büyüdükçe bacak ERKEN basar (basış k − at − duty/2'dedir):
+//         sol ön, sol arkadan çeyrek döngü SONRA basacaksa at = 0,75'tir. Eskiden 0,25 idi: sıra çapraz çıkıyordu (sol arka → sağ ön), kedi, köpek, geyik öyle yürümez.
 //   trot: tırıs, çapraz çiftler birlikte.  gallop: dörtnal, önce arka çift sonra ön çift, ardından dört ayak havada.
 export const QUAD_GAITS = {
-  walk: { at: [0, 0.25, 0.5, 0.75], duty: 0.64, A: 0.42, lift: 0.07, bob: 0.02, pitch: 0.015 },
+  walk: { at: [0, 0.75, 0.5, 0.25], duty: 0.64, A: 0.42, lift: 0.07, bob: 0.02, pitch: 0.015 },
   trot: { at: [0, 0.5, 0.5, 0], duty: 0.5, A: 0.56, lift: 0.1, bob: 0.05, pitch: 0.02 },
   gallop: { at: [0, 0.5, 0.1, 0.6], duty: 0.32, A: 0.8, lift: 0.16, bob: 0.13, pitch: 0.15 },
 };
-/** Hıza göre dört ayaklı yürüyüşü: v dünya birimi/sn, H bacak boyu (dünya birimi). Yavaş: yürüyüş, orta: tırıs, hızlı: dörtnal. */
-export const quadGaitFor = (v, H, run) => { const r = v / Math.max(0.05, H); return run || r > 6.2 ? 'gallop' : r > 2.9 ? 'trot' : 'walk'; };
+/**
+ * Hıza göre dört ayaklı yürüyüşü: v dünya birimi/sn, H bacak boyu (dünya birimi). Yavaş: yürüyüş, orta: tırıs, hızlı: dörtnal.
+ * Yürüyüşten tırısa geçiş bacak boyuyla doğru orantılı değildir: hayvanlar aynı Froude sayısında (v² / gH ≈ 0,5) tırısa kalkar. Yalnız orana bakınca
+ * kısa bacaklı (kedi) kendi yürüme hızında tırısa geçiyor, çapraz çiftlerle zıplayarak yürüyordu.
+ */
+export const quadGaitFor = (v, H, run) => { const h = Math.max(0.05, H), r = v / h; return run || r > 6.2 ? 'gallop' : r > 2.9 && v * v > 0.5 * 9.81 * h ? 'trot' : 'walk'; };
 
 /**
  * Dört ayaklının bir bacağı: i = 0 sol arka, 1 sol ön, 2 sağ arka, 3 sağ ön. Döner: { d, h, stance }. Saf.

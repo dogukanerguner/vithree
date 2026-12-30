@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { renderAudio } from './audio.js';
 import { createExposure } from './exposure.js';
+import { setPixelScale } from './text.js';
 
 /**
  * Bir kompozisyon tanımlar.
@@ -64,6 +65,7 @@ export async function mount(comp, { canvas, scale = 1, sound = renderAudio } = {
   renderer.setSize(width, height, false);
 
   for (const reset of resets) reset();
+  setPixelScale(scale); // ekran yazılarının dokuları çizilen çözünürlükte üretilir (4K'da keskin); yerleşim kompozisyonun kendi boyutunda kalır
   const audio = comp.audio ? await sound(comp) : null;
   const base = { width, height, fps: comp.fps, durationInFrames: comp.durationInFrames, bpm: comp.bpm ?? null };
   const api = await comp.setup({ ...base, renderer, audio });

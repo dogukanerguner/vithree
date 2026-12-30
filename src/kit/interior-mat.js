@@ -111,7 +111,7 @@ export function roomMaterial({ atlas, sun, box, wet = 0, mean = 0.3, spec = 1, r
           vec3 kd = directionalLights[KEY].direction; float a = dot(normal, kd) - dot(nonPerturbedNormal, kd); irr *= clamp(1.0 + 0.9 * a, 0.3, 1.9);
           
           #ifdef USE_SHADOWMAP
-          vec4 sc = vDirectionalShadowCoord[KEY]; sc.xyz /= sc.w; if (all(greaterThan(sc.xyz, vec3(0.0))) && all(lessThan(sc.xyz, vec3(1.0)))) { float s = 0.0, ph = interleavedGradientNoise(gl_FragCoord.xy) * PI2; for (int i = 0; i < 12; i++) s += texture(directionalShadowMap[KEY], vec3(sc.xy + vogelDiskSample(i, 12, ph) * 0.016, sc.z - 0.0015)); s /= 12.0; irr *= mix(1.0, s, uShade * (0.35 + 0.65 * saturate(dot(nonPerturbedNormal, kd) + 0.25))); }
+          vec4 sc = vDirectionalShadowCoord[KEY]; sc.xyz /= sc.w; if (all(greaterThan(sc.xyz, vec3(0.0))) && all(lessThan(sc.xyz, vec3(1.0)))) { float s = 0.0, ph = interleavedGradientNoise(gl_FragCoord.xy) * PI2; for (int i = 0; i < 16; i++) s += texture(directionalShadowMap[KEY], vec3(sc.xy + vogelDiskSample(i, 16, ph) * 0.011, sc.z - 0.0015)); s /= 16.0; /* 16 örnek, 10 cm'lik daire (harita 512: bkz. roomLights): örnekler daireyi örter, gölge benek benek kalmaz */ irr *= mix(1.0, s, uShade * (0.35 + 0.65 * saturate(dot(nonPerturbedNormal, kd) + 0.25))); }
           #endif
 
         }

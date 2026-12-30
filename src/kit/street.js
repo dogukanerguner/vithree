@@ -15,11 +15,11 @@ import { roofMap, crewMap, droplets, dripList, splashList, fountainList, smoke, 
 const { tint, wood } = F, { KERB, ART } = P, RAD = Math.PI / 180;
 const EDGE = -4.15, FRONT = -7.2, BACK = 17, SIDE = 17, NEAR = 5.6, X = 56; // kaldırımın kenarı; evlerin yüzü; kameranın arkasındaki sıra; meydanın yarı eni; meydanın dışında karşı sıranın yüzü; sokağın yarı boyu
 // soft: oyuncuya düşen güneşin yumuşaklığı [beyaza yaklaşma, güç payı] (bkz. worlds.js): alçak turuncu güneş yüzde sert kenarlı turuncu bir leke bırakmasın.
-// sun: [yükseklik°, sağdan öne sapma°, renk, güç] · zenith, low: gök renkleri · e: göğün ışığı · lit: yanan pencere payı · haze: uzaklık pusu · ratio: yönlü dolgunun oranı (bkz. worlds.js → fillKey)
+// sun: [yükseklik°, sağdan öne sapma°, renk, güç] · zenith, low: gök renkleri · e: göğün ışığı · lit: yanan pencere payı · haze: uzaklık pusu · ratio: yönlü dolgunun oranı (bkz. worlds.js → fillKey) · side: yüz çekiminde ana ışığın yana inme payı (bkz. update)
 const TIMES = {
   morning: { sun: [27, 40, '#ffd49a', 7.4], zenith: '#6a9ad2', low: '#f8dcb8', e: 1.75, lit: 0, key: 0.23, face: 0.63, fill: ['#fff0df', 0.4], ratio: 2.4, soft: [0.3, 0.8], haze: 0.011 },
   day: { sun: [44, 48, '#ffe6bc', 8.6], zenith: '#4a8ad2', low: '#dbe8ee', e: 1.8, lit: 0, key: 0.26, face: 0.67, fill: ['#fff4e6', 0.4], ratio: 2.0, soft: [0.15, 0.9], haze: 0.005 },
-  evening: { sun: [13, 26, '#ffae6c', 5.8], zenith: '#6f88b8', low: '#ffcda0', e: 1.4, lit: 0.4, key: 0.16, face: 0.56, fill: ['#ffe6cf', 0.4], ratio: 3.0, soft: [0.5, 0.58], haze: 0.010 },
+  evening: { sun: [13, 26, '#ffae6c', 5.8], zenith: '#6f88b8', low: '#ffcda0', e: 1.4, lit: 0.4, key: 0.16, face: 0.56, fill: ['#ffe6cf', 0.4], ratio: 3.0, side: 1, soft: [0.5, 0.58], haze: 0.010 },
   night: { sun: null, zenith: '#0c1a44', low: '#28447e', e: 0.17, lit: 0.55, key: 0.085, face: 0.48, fill: ['#ffe4c8', 0.36], ratio: 2.4, haze: 0.006 },
 };
 const HOUR = { morning: 8, day: 1, evening: 6, night: 9 };
@@ -107,7 +107,7 @@ export function createStreet({ seed = 1, time = 'day', weather = null, quality =
   for (const [kind, p] of K.moving) if (kind === 'fountain' && !draft) add(droplets(fountainList(p, R), { light: pale, seed, opacity: 0.55, streak: 1 / 40 })); if (!wet && !draft) { const S = K.moving.filter(([k, p]) => k === 'smoke' && Math.abs(p[0]) < 16).map(([, p]) => p).filter((_, i) => (i + seed) % 3 === 0).slice(0, 4); if (S.length) add(smoke(S, { light: pale.clone().multiplyScalar(0.9), wind: [0.5, 0.1] })); }
   let birds = null; if (!wet && !cold && T.sun && !draft) { const list = [[side * 3.4, -2.9], [-side * 3.6, -2.9], [side * 5.2, -1.6], [-side * 5.6, 0.6], [-side * 7.2, -2.4], [side * 7.6, -2.2], [side * 8, 1.6]].filter(([x, z]) => room(x, z, 1.3)); if (list.length > 1) { birds = pigeons({ spots: [list[0], list.at(-1)], seed, material, ground: lift, light: (g) => { bake.paint(g); } }); scene.add(birds); birds.update(0); } }
   const show = (v) => { for (const m of life) m.visible = v; if (birds) birds.visible = v; }; show(false); const drop = renderer ? captureRoom(renderer, scene, mid, 256) : () => {}; show(true); if (fall) scene.add(fall);
-  const rt = renderer && !draft && wet ? floorMirror(renderer, meshes.floor, U, { width, height, scale: 0.34, strength: 0.95, hide: [fall, ...life].filter(Boolean) }) : null, kd = new THREE.Vector3();
+  const rt = renderer && !draft && wet ? floorMirror(renderer, meshes.floor, U, { width, height, scale: 0.34, strength: 0.95, hide: [fall, ...life].filter(Boolean) }) : null, kd = new THREE.Vector3(), ks = new THREE.Vector3();
   const out = (c) => ({ front: c.z > BACK - 1 || (c.z > NEAR && Math.abs(c.x) > SIDE - 0.5), left: c.z > NEAR - 0.3 && c.x < -SIDE, right: c.z > NEAR - 0.3 && c.x > SIDE, back: c.z < FRONT && Math.abs(c.x - lx) > lw / 2 });
   const wall = Array.from({ length: 25 }, (_, i) => ({ x: (i - 12) * 1.5, z: FRONT - 0.75, r: 0.95, h: 9, name: 'the house front' })).filter((q) => Math.abs(q.x - lx) > lw / 2 + 0.6);
   return {
@@ -118,7 +118,17 @@ export function createStreet({ seed = 1, time = 'day', weather = null, quality =
       const v = out(camera.position), f = view.focus, E = view.exposure ?? guess; for (const k of Object.keys(v)) if (meshes[k]) meshes[k].visible = !v[k]; U.uTime.value = dome.material.uniforms.uTime.value = t; U.uGlow.value = glow / E;
       for (const m of life) { m.material.uniforms.uTime.value = t; if (m.material.uniforms.uH) m.material.uniforms.uH.value = height; } birds?.update(t);
       if (fall) { const d = Math.hypot(camera.position.x - f[0], camera.position.z - f[2]); crowd?.update(f[0], f[2]); fall.update(t, camera, { amount: clamp(wx.amount ?? 0.8, 0, 1), near: d < 5.2 ? [d + 0.15, 0.35] : [d * 0.62, 0.6] }); }
-      if (on && !T.sun && bulbs.length) { const b = bulbs.reduce((p, q) => (Math.hypot(q.p[0] - f[0], q.p[2] - f[2]) < Math.hypot(p.p[0] - f[0], p.p[2] - f[2]) ? q : p)); kd.set(b.p[0] - f[0], 2.4, b.p[2] - f[2]); if (Math.hypot(kd.x, kd.z) < 0.8) kd.z -= 0.8; } else kd.set(-dir[0] * 0.45, 1.5, 0.75); kd.normalize();
+      if (on && !T.sun && bulbs.length) { const b = bulbs.reduce((p, q) => (Math.hypot(q.p[0] - f[0], q.p[2] - f[2]) < Math.hypot(p.p[0] - f[0], p.p[2] - f[2]) ? q : p)); kd.set(b.p[0] - f[0], 2.4, b.p[2] - f[2]); if (Math.hypot(kd.x, kd.z) < 0.8) kd.z -= 0.8; } else {
+        kd.set(-dir[0] * 0.45, 1.5, 0.75).normalize();
+        /* Yüz çekiminde (yakın, orta) ana ışık tepeden değil yandan gelir (TIMES.side; akşam: oyuncu evlerin gölgesindedir, tepeden gelen gök ışığı yüzü düz bırakır).
+           Kaynak dünyada sabittir: güneşin karşısındaki aydınlık duvardan seken ışık. Kameraya göre açısı 34°–63° arasında tutulur (yüzün bir yanı hep aydınlık);
+           kaynak tam arkadaysa eksene iner, kamera dönerken sıçramaz. Geniş çekimde hiçbir şey değişmez: ölçü başın kadrajdaki boyudur (%7'nin altında 0, %17'nin üstünde tam). */
+        const cx = camera.position.x - f[0], cz = camera.position.z - f[2], dC = Math.hypot(cx, cz), q0 = clamp((0.25 / Math.max(1e-3, 2 * dC * Math.tan((camera.fov ?? 40) * RAD / 2)) - 0.07) / 0.1), near = (T.side ?? 0) * q0 * q0 * (3 - 2 * q0);
+        if (near > 0 && dC > 1e-3) {
+          const ac = Math.atan2(cx, cz), d0 = Math.atan2(-dir[0], 0.45) - ac, d = Math.atan2(Math.sin(d0), Math.cos(d0)), a = ac + (d < 0 ? -1 : 1) * clamp(Math.abs(d), 0.6, 1.1) * (1 - clamp((Math.abs(d) - 2.6) / 0.54));
+          kd.lerp(ks.set(Math.sin(a) * 0.82, 0.57, Math.cos(a) * 0.82), near).normalize();
+        }
+      } kd.normalize();
       const e = bake.at(clamp(f[0], -12, 12), 1.7, clamp(f[2], FRONT + 1, 10), kd.x, kd.y, kd.z), q = Math.max(...e, 1e-4); lights.key.color.setRGB(e[0] / q, e[1] / q, e[2] / q); lights.key.intensity = q * Math.PI * 0.6; lights.key.target.position.set(f[0], 0.9, f[2]); lights.key.position.copy(kd).multiplyScalar(11).add(lights.key.target.position); lights.key.target.updateMatrixWorld(); lights.key.updateMatrixWorld();
     },
     dispose() { drop(); rt?.dispose(); atlas.dispose(); roofs?.dispose(); crowd?.dispose(); }, stats: { ...bake.stats, mean, vertices: Object.values(meshes).reduce((s, m) => s + m.geometry.attributes.position.count, 0) }, bakeAt: bake.at,

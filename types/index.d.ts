@@ -503,6 +503,9 @@ export interface TextOptions {
  * decides this. Use it for every canvas that carries text into a render.
  */
 export function context2d(canvas: HTMLCanvasElement, stable?: boolean): CanvasRenderingContext2D;
+/** Ratio of the drawn size to the composition's own size when it is above 1 (`--scale 2` → 2). Screen text is drawn with that many more pixels; its layout does not change. Set by `mount()`. */
+export const pixelScale: number;
+export function setPixelScale(scale: number): void;
 
 /** Canvas-textured text. The origin is on the baseline; `userData.width` is the text width. */
 export function textPlane(text: string, options?: TextOptions): THREE.Mesh;

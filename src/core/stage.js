@@ -206,13 +206,14 @@ const PaintShader = {
 // örnekler altın açı sarmalıyla dizilir, öndeki net nesneler arkaya taşmasın diye kendi dairelerine göre ağırlanır.
 // Sarmal (cos, sin, yarıçap) sabit bir çizelgedir: her pikselde 63 kez sinüs, kosinüs ve karekök alınmaz. (Ağırlığı sıfır örnekleri dallanarak
 // atlamak denendi: GPU'da daha yavaş çıktı.)
-const SPIRAL = Array.from({ length: 63 }, (_, i) => `vec3(${[Math.cos((i + 1) * 2.39996), Math.sin((i + 1) * 2.39996), Math.sqrt((i + 1) / 64)].map((v) => v.toFixed(9)).join(', ')})`).join(', ');
-const DofShader = {
+// Örnek sayısı (n) çizilen boyutla büyür (bkz. Stage: 4K'da daire piksel olarak iki kat geniştir; 63 örnek orada aralıklı kalır ve bulanıkta ince bir desen bırakır).
+const spiral = (n) => Array.from({ length: n }, (_, i) => `vec3(${[Math.cos((i + 1) * 2.39996), Math.sin((i + 1) * 2.39996), Math.sqrt((i + 1) / (n + 1))].map((v) => v.toFixed(9)).join(', ')})`).join(', ');
+const dofShader = (n = 63) => ({
   uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, uNear: { value: 0.1 }, uFar: { value: 1000 }, uFocus: { value: 10 }, uSharp: { value: 0 }, uRange: { value: 10 }, uMax: { value: 12 }, uRes: { value: new THREE.Vector2(1920, 1080) } },
   vertexShader: QUAD_VERT,
   fragmentShader: /* glsl */ `
     uniform sampler2D tDiffuse, tDepth; uniform float uNear, uFar, uFocus, uSharp, uRange, uMax; uniform vec2 uRes; varying vec2 vUv;
-    const vec3 TAP[63] = vec3[63](${SPIRAL});
+    const vec3 TAP[${n}] = vec3[${n}](${spiral(n)});
     float dist(vec2 uv) { float d = texture2D(tDepth, uv).x; return uNear * uFar / (uFar - d * (uFar - uNear)); }
     float coc(float z) { return clamp(max(abs(z - uFocus) - uSharp, 0.0) / uRange, 0.0, 1.0) * uMax; }
     void main() {
@@ -222,7 +223,7 @@ const DofShader = {
       float al = texture2D(tDiffuse, vUv).a;
       #endif
       if (uMax > 0.01) {
-        for (int i = 0; i < 63; i++) {
+        for (int i = 0; i < ${n}; i++) {
           float r = TAP[i].z * uMax;
           vec2 uv = vUv + TAP[i].xy * r / uRes;
           float zs = dist(uv), lim = zs > z0 ? c0 : coc(zs);        // arkadaki örnek ancak bu piksel bulanıksa, öndeki örnek kendi dairesi kadar yayılır
@@ -239,7 +240,7 @@ const DofShader = {
       gl_FragColor = vec4(sum / w, 1.0);
       #endif
     }`,
-};
+});
 
 class OverlayPass extends Pass {
   constructor(stage) { super(); this.stage = stage; this.needsSwap = false; }
@@ -311,7 +312,7 @@ const gainQuad = () => new FullScreenQuad(new THREE.ShaderMaterial({
  * Geçiş, sahnenin başlangıç karesini ortalayarak iki sahneyi karıştırır.
  */
 export class Stage {
-  constructor({ renderer, width, height, samples = 4, bloom = {} }) {
+  constructor({ renderer, width, height, base = null, samples = 4, bloom = {} }) { // base: kompozisyonun kendi boyutu ({ width, height }); çizilen boyut ondan büyükse (--scale 2) piksel ölçülü görünüm (gren) o boyuta göre kalır
     this.renderer = renderer;
     this.entries = [];
     this.fx = { aberration: 0.002, vignette: 0.9, grain: 0.012, flash: 0, fade: 1, bloom: bloom.strength ?? 0.8, dof: null, grade: null }; // dof: { focus, range, max, sharp }
@@ -343,7 +344,7 @@ export class Stage {
 
     this.composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(width, height, { type: THREE.HalfFloatType }));
     this.composer.addPass(new StagePass(this));
-    this.dofPass = new ShaderPass(def(DofShader));
+    this.dofPass = new ShaderPass(def(dofShader(base && height > base.height ? Math.min(252, Math.round(63 * (height / base.height) ** 2)) : 63)));
     this.dofPass.uniforms.uRes.value.set(width, height);
     this.dofPass.enabled = false;
     this.composer.addPass(this.dofPass);
@@ -359,7 +360,7 @@ export class Stage {
     this.composer.addPass(this.overlayPass);
     this.paint = null; // { stroke, size, stretch, swirl, angle, edge, vary, detail, boil, paper, weave, posterize }
     this.finishPass = new ShaderPass(def(FinishShader));
-    this.finishPass.uniforms.uRes.value.set(width, height);
+    { const g = base && height > base.height ? base.height / height : 1; this.finishPass.uniforms.uRes.value.set(width * g, height * g); } // gren taneleri kompozisyonun kendi pikseli kadardır: 4K'da incelip kaybolmaz
     this.composer.addPass(this.finishPass);
     this.composer.addPass(alpha ? alphaOutput() : ditherOutput()); // rötuşla birleştirilmez: kazancı karede 0,05 ms, bedeli piksellerin %5'inde ±1 (aradaki yarım duyarlıklı dokunun yuvarlaması)
     this._active = null;

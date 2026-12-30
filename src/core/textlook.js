@@ -23,10 +23,11 @@ export function textLook(kind, value, fallback = null) {
 export function paintUnder(c, str, x, y, em, { stroke, shadow }) {
   if (shadow) {
     c.save();
-    c.shadowColor = shadow.color; c.shadowBlur = shadow.blur * em; c.shadowOffsetX = shadow.x * em; c.shadowOffsetY = shadow.y * em;
+    const t = c.getTransform().a; /* gölge ölçüleri tuval pikselidir, dönüşümü izlemez: sık pikselli tuvalde (4K) elle çarpılır */
+    c.shadowColor = shadow.color; c.shadowBlur = shadow.blur * em * t; c.shadowOffsetX = shadow.x * em * t; c.shadowOffsetY = shadow.y * em * t;
     // Gölgeyi düşüren yazı tuvalin dışına çizilir (yalnız gölgesi içeri düşer): saydam dolguda altından koyu yazı görünmez.
-    const off = c.canvas.width + 4 * em;
-    c.shadowOffsetX += off; c.fillStyle = '#000';
+    const off = c.canvas.width / t + 4 * em;
+    c.shadowOffsetX += off * t; c.fillStyle = '#000';
     if (stroke) { c.lineJoin = 'round'; c.lineWidth = stroke.width * em; c.strokeStyle = '#000'; c.strokeText(str, x - off, y); }
     c.fillText(str, x - off, y);
     c.restore();

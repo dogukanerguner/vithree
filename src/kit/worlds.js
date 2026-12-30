@@ -157,6 +157,10 @@ const ACTOR_FOG = /* glsl */ `
     float f = 1.0 - exp(-(uFogP.x * d + aSlab(uFogP.y, uFogP.z, uFogP.w, cameraPosition, rd, d) + aSlab(uFogL.x, uFogL.y, uFogL.z, cameraPosition, rd, d)) * d / (d + uFogNear));
     return mix(col, min(textureLod(uSkyCube, normalize(vec3(rd.x, 0.04 + 0.3 * max(rd.y, 0.0), rd.z)), 3.0).rgb, vec3(uFogMax)) * mix(uFogTint, uFogWarm, smoothstep(-0.35, 0.95, dot(rd, uFogDir))), f);
   }`;
+// Oyuncunun parlaklık dizi: pozlanmış renk (ekranda görünecek değer) 0,7'yi aşınca yumuşakça 1'e yaklaşır; kanalların oranı korunur. Çizgi film kırmızısı güneşte
+// pembeye, beyaz robot kafası parlayan bir lekeye dönmez (film eğrisi 1'i aşan kanalı kırpar, parlama eşiği de 1'dir); gölge yan ve cel basamakları olduğu gibi kalır.
+// Kendi ışığını veren parçalar (fener, ekran, ampul) dizin dışındadır: onlar parlamalıdır.
+const ACTOR_KNEE = '{ vec3 aB = max(outgoingLight - totalEmissiveRadiance, vec3(0.0)); float aM = max(aB.r, max(aB.g, aB.b)); if (aM > 0.7) outgoingLight = aB * ((0.7 + 0.3 * (1.0 - exp((0.7 - aM) / 0.3))) / aM) + totalEmissiveRadiance; }';
 const SUN_ON_ACTOR = `${NOISE}${DAPPLE}`.replace(/\bf(HashP?|NoiseP?|Ign|Dapple)\b/g, 'aSun$1') + /* glsl */ `
   uniform vec2 uASoft;
   vec3 aSun(vec3 c, vec3 p) { float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); return mix(c, l * vec3(1.05, 1.0, 0.93), uASoft.x) * uASoft.y * mix(1.0, aSunDapple(p, 1.0), 0.7); }`;
@@ -291,10 +295,10 @@ export function prepareWorld(raw, ctx) {
         // Işıklı malzemede ışık önce pozlanır, sonra dolgu eklenir; tenin parlaklık sınırı (person-mat.js) ekranda görünecek değere uygulansın. Pozlama sonda geri alınır (levha çarpar).
         .replace(lit ? /vec3 (totalDiffuse|outgoingLight) = reflectedLight/ : /$^/, `float aKeyS = uAKey.w > 0.0 ? uAKeyA + uAKey.w * clamp((dot(normal, uAKey.xyz) + 0.35) / 1.35, 0.0, 1.0) : 0.81; reflectedLight.directDiffuse *= uAE; reflectedLight.indirectDiffuse *= uAE * mix(1.0, aKeyS / 0.81, uAKeyB); reflectedLight.directSpecular *= uAE; reflectedLight.indirectSpecular *= uAE; totalEmissiveRadiance *= uAE;
 reflectedLight.indirectDiffuse += diffuseColor.rgb * uAFill * (uAKey.w > 0.0 ? aKeyS + 0.08 * dot(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz) : 0.70 + 0.14 * dot(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz) + 0.20 * dot(normal, vec3(-0.48, 0.36, 0.80)));\nvec3 $1 = reflectedLight`)
-        .replace('#include <opaque_fragment>', `${lit ? 'outgoingLight /= uAE;' : 'outgoingLight *= uAUnlit;'}\n#include <opaque_fragment>`)
+        .replace('#include <opaque_fragment>', `${lit ? ACTOR_KNEE + ' outgoingLight /= uAE;' : 'outgoingLight *= uAUnlit;'}\n#include <opaque_fragment>`)
         .replace('#include <tonemapping_fragment>', `${fog ? 'gl_FragColor.rgb = aFog(gl_FragColor.rgb, vAW);' : ''}\n#include <tonemapping_fragment>`);
     };
-    m.customProgramCacheKey = () => `${prevKey}|vithree-actor4|${lit}|${!!fog}${sunU ? (plainSun ? '|sun0k' : '|sun') : ''}${lampU ? '|lamp' : ''}`;
+    m.customProgramCacheKey = () => `${prevKey}|vithree-actor5|${lit}|${!!fog}${sunU ? (plainSun ? '|sun0k' : '|sun') : ''}${lampU ? '|lamp' : ''}`;
     m.needsUpdate = true;
     return m;
   };

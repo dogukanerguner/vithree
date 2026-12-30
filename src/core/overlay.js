@@ -2,7 +2,9 @@
 // Koordinatlar: y ∈ [-1, 1], x ∈ [-aspect, aspect]. stage.overlay = overlay ile bağlanır.
 import * as THREE from 'three';
 import { clamp, smoothstep } from './anim.js';
-import { context2d } from './text.js';
+import { context2d, pixelScale } from './text.js';
+// Sık pikselli tuval (canvas.hi kat): çizim ve ölçüler eski piksel biriminde kalır, yalnız doku keskinleşir (4K).
+const hiCtx = (canvas) => { const k = canvas.hi ?? 1, g = context2d(canvas); g.setTransform(k, 0, 0, k, 0, 0); return [g, canvas.width / k, canvas.height / k]; };
 import { SUBTITLE_KEYS, subtitleOptions, textLook, paintUnder, wrapWords } from './textlook.js';
 
 export function createOverlay(aspect) {
@@ -82,7 +84,7 @@ function layoutStyled(S, line) {
 }
 /** mask: yalnız harfler, beyaz (denetim için). */
 function paintStyled(S, line, canvas, mask = false) {
-  const g = context2d(canvas), { width: W, height: H } = canvas, st = S.style;
+  const [g, W, H] = hiCtx(canvas), st = S.style;
   g.clearRect(0, 0, W, H);
   if (!line) return;
   const L = layoutStyled(S, line), n = L.rows.length, bh = S.blockH(n);
@@ -149,8 +151,8 @@ export class Subtitles extends THREE.Mesh {
     const S = Object.keys(given).length || !lines.every(oneRow) ? styledSubtitles(subtitleOptions(given) ?? {}, { aspect, y, font: style.font ?? font, height, style }) : null;
     if (S) lines = pageLines(lines, (l) => { const L = layoutStyled(S, l); return L.fits && L.shrink >= 0.8; });
     const canvas = document.createElement('canvas');
-    canvas.width = S?.W ?? 1600;
-    canvas.height = S?.H ?? 200;
+    canvas.hi = pixelScale; canvas.width = Math.round((S?.W ?? 1600) * canvas.hi);
+    canvas.height = Math.round((S?.H ?? 200) * canvas.hi);
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
     super(
@@ -167,11 +169,11 @@ export class Subtitles extends THREE.Mesh {
     const g = context2d(this.canvas);
     g.font = line.italic ? `italic ${this.font}` : this.font;
     const width = g.measureText((line.speaker ? `${line.speaker}:  ` : '') + line.text).width + 90;
-    return { fits: width <= this.canvas.width, rows: [line.text], width, max: this.canvas.width };
+    return { fits: width <= this.canvas.width / (this.canvas.hi ?? 1), rows: [line.text], width, max: this.canvas.width / (this.canvas.hi ?? 1) };
   }
   paint(line, canvas = this.canvas) {
     if (this.styled) { paintStyled(this.styled, line, canvas); return; }
-    const g = context2d(canvas), { width: W, height: H } = canvas; // yazılımsal çizim: her sayfa yüklemesinde aynı pikseller
+    const [g, W, H] = hiCtx(canvas); // yazılımsal çizim: her sayfa yüklemesinde aynı pikseller
     g.clearRect(0, 0, W, H);
     if (!line) return;
     g.font = line.italic ? `italic ${this.font}` : this.font;
@@ -192,7 +194,7 @@ export class Subtitles extends THREE.Mesh {
   /** Yalnız repliğin harfleri, beyaz (denetim için; çizimi etkilemez). Konuşmacı etiketi girmez: rengi oyuncunundur. */
   glyphs(line) {
     const canvas = document.createElement('canvas');
-    canvas.width = this.canvas.width; canvas.height = this.canvas.height;
+    canvas.hi = this.canvas.hi; canvas.width = this.canvas.width; canvas.height = this.canvas.height;
     if (this.styled) paintStyled(this.styled, line, canvas, true);
     else { const st = this.style; this.style = { bg: 'rgba(0, 0, 0, 0)', text: '#ffffff', label: 'rgba(0, 0, 0, 0)' }; this.paint({ ...line, textColor: '#ffffff' }, canvas); this.style = st; }
     return canvas;
@@ -201,7 +203,7 @@ export class Subtitles extends THREE.Mesh {
   upperRow() {
     if (this.upper) return this.upper;
     const canvas = document.createElement('canvas');
-    canvas.width = this.canvas.width; canvas.height = this.canvas.height;
+    canvas.hi = this.canvas.hi; canvas.width = this.canvas.width; canvas.height = this.canvas.height;
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
     const mesh = new THREE.Mesh(this.geometry, new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));

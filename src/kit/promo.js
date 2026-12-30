@@ -720,7 +720,7 @@ export function promo(spec) {
       }
     },
 
-    async setup({ renderer }) {
+    async setup({ renderer, width: RW = width, height: RH = height }) { // RW, RH: çizilen boyut (`--scale`); yerleşim filmin kendi boyutunda kalır
       await loadFont('Inter', interBlack, { weight: '900' });
       await loadFont('Inter', interBold, { weight: '700' });
       await loadFont('Inter', interBlackExt, { weight: '900', unicodeRange: 'U+0100-02AF, U+0304, U+0308, U+0329, U+1E00-1E9F, U+1EF2-1EFF, U+20A0-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF' });
@@ -1814,11 +1814,11 @@ export function promo(spec) {
       // ardışık çekimler arasında kamera kayarak geçer; ötekiler vuruşta keser. Hepsi kare numarasının saf işlevidir.
       const stageFilm = () => {
         const R = product?.real ?? { height: Math.max(...gadgets.map((d) => d.height)), width: Math.max(...gadgets.map((d) => d.width)) * (gadgets.length > 1 ? 1.5 : 1), depth: Math.max(...gadgets.map((d) => d.depth)) }, H = R.height, big = Math.max(H, R.width), tanH = Math.tan(THREE.MathUtils.degToRad(FOV / 2)), RAD = Math.PI / 180, dark = ST.rig !== 'bright', tall = aspect < 0.9;
-        const stage = new Stage({ renderer, width, height, bloom: { strength: 0.2, radius: 0.7, threshold: 1.0 } });
+        const stage = new Stage({ renderer, width: RW, height: RH, base: { width, height }, bloom: { strength: 0.2, radius: 0.7, threshold: 1.0 } });
         const lens = lensBlur(stage, { taps: Q.name === 'draft' ? 32 : 96 }), grade = filmGrade(stage, { tone: ['perfume', 'flacon'].includes(prod.kind) ? 'film' : 'true', vignette: 0.55, rolloff: dark ? [0.8, 2.1] : [1.1, 2.6], ...ST.grade }), hard = ST.rig === 'strips', exposure = (ST.grade.exposure ?? 1) * (hard ? 0.74 : dark ? 1 : 0.8), BL = hard ? 0.3 : dark ? 1 : 0.15; // aydınlık düzende parlama (bloom) beyaz ürünü fona eritir // aydınlık düzende açık renkli ürün yanmasın
         const glowPower = (ST.glow.power ?? 1) * (hard ? 0.5 : dark ? 0.62 : 0.12), glowSize = [tall ? 5.6 : 8.5, tall ? 3.4 : 4.6];
         const studio = createLightStage({
-          renderer, width, height, scene, rig: dark ? ST.rig : HIGH_KEY, quality: Q, floor: { kind: ST.floor, puddle: 0.46, ...(dark ? {} : ST.floor === 'seamless' ? { color: back[1], reflect: 1, rough: 0.5, f0: 0.04, fade: [big * 4, big * 16] } : { color: back[1], reflect: 0.5 }) },
+          renderer, width: RW, height: RH, scene, rig: dark ? ST.rig : HIGH_KEY, quality: Q, floor: { kind: ST.floor, puddle: 0.46, ...(dark ? {} : ST.floor === 'seamless' ? { color: back[1], reflect: 1, rough: 0.5, f0: 0.04, fade: [big * 4, big * 16] } : { color: back[1], reflect: 0.5 }) },
           backdrop: { top: back[0], horizon: back[1], glow: ST.glow.color ?? C.glow ?? mix(C.accent, '#ffffff', 0.25), glowPower }, shadow: { size: Math.max(0.16, big * 1.6), height: Math.min(0.06, H * 0.6) },
         });
         const UP = new THREE.Vector3(0, 1, 0), V = (a) => new THREE.Vector3(a[0], a[1], a[2]), whole = V([0, H / 2, 0]), front = V([0, H * 0.52, R.depth / 2]);
@@ -1904,7 +1904,7 @@ export function promo(spec) {
         if (splash) { splash.group.position.copy(SP); scene.add(splash.group); }
         // Sis: başlıktan çıkar; başlığa basıldığı andan beri geçen süreye bağlıdır.
         // Aydınlık fonda beyaz sis görünmez: orada sıvının renginde ve gölgelidir.
-        const mist = shots.some((S) => S.spray) && R.spray ? createMist({ seed: 4, origin: R.spray.at, dir: R.spray.dir, duration: 0.72, ...(dark ? { color: mix(ST.glow.color ?? C.glow ?? C.accent, '#ffffff', 0.7) } : { color: mix(HEX.test(R.liquid) ? R.liquid : C.accent, '#8a909c', 0.4), cover: 1 }), puffs: Math.round(110 * Math.max(0.6, Q.detail)), drops: Math.round(2600 * Math.max(0.6, Q.detail)), height }) : null;
+        const mist = shots.some((S) => S.spray) && R.spray ? createMist({ seed: 4, origin: R.spray.at, dir: R.spray.dir, duration: 0.72, ...(dark ? { color: mix(ST.glow.color ?? C.glow ?? C.accent, '#ffffff', 0.7) } : { color: mix(HEX.test(R.liquid) ? R.liquid : C.accent, '#8a909c', 0.4), cover: 1 }), puffs: Math.round(110 * Math.max(0.6, Q.detail)), drops: Math.round(2600 * Math.max(0.6, Q.detail)), height: RH }) : null;
         if (mist) { scene.add(mist.group); studio.exclude(mist.group); }
         const tauAt = (b, l) => {
           const D = b.t1 - b.t0, h = b.hit, keys = [[0, -0.03], [h, 0], [h + 0.45, 0.019], [h + 0.7, 0.0255], [D - 0.5, 0.0305], [D - 0.15, 0.05], [D + 0.5, 0.12]];
@@ -1920,7 +1920,7 @@ export function promo(spec) {
           if (over > 2.6) return null;
           return { level: clamp(level), head: l < h ? 0.17 * (1 - clamp((l - h + fall) / fall) ** 2) : 0, tail: 0.17 * (1 - clamp((l - end) / fall) ** 2), flow: l < h - fall ? 0 : 1, foam: smoothstep(0, 0.35, up) * (1 - Easing.outCubic(clamp(over / 2.6))) * 0.98 };
         };
-        const motes = ST.dust ? createMotes({ count: Math.round(420 * Q.detail), seed: 5, bounds: [[-3 * big, 0, -2.4 * big], [3 * big, 3 * H, 3 * big]], beam: { from: [-5 * big, 5 * H, 4 * big], to: [0.4 * big, 0.2 * H, -0.4 * big], radius: big }, height, color: '#ffe9cf' }) : null;
+        const motes = ST.dust ? createMotes({ count: Math.round(420 * Q.detail), seed: 5, bounds: [[-3 * big, 0, -2.4 * big], [3 * big, 3 * H, 3 * big]], beam: { from: [-5 * big, 5 * H, 4 * big], to: [0.4 * big, 0.2 * H, -0.4 * big], radius: big }, height: RH, color: '#ffe9cf' }) : null;
         if (motes) { scene.add(motes); studio.exclude(motes); }
         if (DV) scene.add(director.rig);
         const caustic = R.liquid && HEX.test(R.liquid) ? { at: [0.002, R.depth / 2 + 0.016], radius: big * 0.3, power: 0.03, color: R.liquid } : null;
@@ -1982,7 +1982,7 @@ export function promo(spec) {
       };
       const seekClips = async (ctx) => { const time = ctx.frame / fps; await Promise.all(gadgets.flatMap((d) => d.clips.map((c) => { const at = director.clipTime(d, c.screen, c.start, time); return at == null ? null : c.clip.seek(at); }))); };
       if (ST) return stageFilm();
-      const stage = new Stage({ renderer, width, height, bloom: { strength: 0.07, radius: 0.5, threshold: 1.1 } });
+      const stage = new Stage({ renderer, width: RW, height: RH, base: { width, height }, bloom: { strength: 0.07, radius: 0.5, threshold: 1.1 } });
       const around = DV ? deviceAir() : null;
       // Klasik reklam ton eğrisiz çizilir: fon, yazı, logo ve ekran görüntüsü dosyadaki renkleriyle çıkar (ışık sahnesinin kendi eğrisi kalır).
       renderer.toneMapping = THREE.NoToneMapping;

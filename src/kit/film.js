@@ -2881,7 +2881,7 @@ export function film(spec) {
       spec.audio?.(band, { scenes: parts, marks, duration });
     },
 
-    async setup({ renderer }) {
+    async setup({ renderer, width: RW = width, height: RH = height }) { // RW, RH: çizilen boyut (`--scale` ile filmin kendi boyutundan büyük ya da küçük). Yerleşim filmin kendi boyutunda (width, height) kalır; yalnız çizim hedefleri ölçeklenir
       const took = (globalThis.__vithreeSetup = []), tick = (what) => took.push([what, performance.now()]); tick('start'); // kurulumun aşamaları: still --debug
       await loadFont('Inter', interBlack, { weight: '900' });
       await loadFont('Inter', interBold, { weight: '700' });
@@ -2895,7 +2895,7 @@ export function film(spec) {
       const aspect = width / height;
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFShadowMap;
-      const stage = new Stage({ renderer, width, height, bloom: { strength: 0.16, radius: 0.5, threshold: 1.0 } });
+      const stage = new Stage({ renderer, width: RW, height: RH, base: { width, height }, bloom: { strength: 0.16, radius: 0.5, threshold: 1.0 } });
       const grade = gradeOptions(spec.grade, look ? 'natural' : 'rich', 'Screenplay: grade'); /* tablo görünümleri kendi rengini taşır; ötekilerde varsayılan doygun ve kontrastlı */
 
       // Dünyalar önce kurulur: aynı dünyada geçen sahneler onu paylaşır (kurulumu pahalıdır). Açıklık bütün o sahnelerin yerine göre açılır.
@@ -2904,7 +2904,7 @@ export function film(spec) {
       const worlds = new Map(), worldKey = (w) => (typeof w === 'function' ? w : JSON.stringify(w)), feet = new Map();
       for (const C of parts) if (C.world) { const k = worldKey(C.world), z = footprint(C, aspect), e = worlds.get(k) ?? { spec: C.world, actors: [], cameras: [], free: [], doors: false, fridge: false }; e.doors ||= C.doorMoves.some((m) => !C.doors[m.door].kind) || C.doorInit.some((k) => k > 0); e.fridge ||= C.doorMoves.some((m) => C.doors[m.door].kind === 'fridge'); e.free.push(...z.free); (e.near ??= []).push(...z.near); e.actors.push(...z.actors); e.cameras.push(...z.cameras); worlds.set(k, e); }
       for (const e of worlds.values()) {
-        const ctx = { renderer, width, height, aspect, stage: { actors: e.actors, cameras: e.cameras, free: e.free, near: e.near ?? [], doors: e.doors, fridge: e.fridge } };
+        const ctx = { renderer, width: RW, height: RH, aspect, stage: { actors: e.actors, cameras: e.cameras, free: e.free, near: e.near ?? [], doors: e.doors, fridge: e.fridge } };
         e.W = prepareWorld(typeof e.spec === 'function' ? await e.spec(ctx) : createWorld(e.spec, ctx), ctx);
         tick('world');
         Object.assign(e.W.zone, { actors: e.actors, cameras: e.cameras });
@@ -2933,7 +2933,7 @@ export function film(spec) {
         C.portraits = {}; C.radii = {}; // kadraj: grubun gerçek yatay kaplamı
         for (const n of C.names) {
           const c = C.actors[n];
-          chars[n] = c.isProp ? createProp({ ...c.spec, aspect, ...(c.spec.kind === 'shape' && { model: await loadShape(isShapeFile(c.spec.shape) ? { file: shapeFile(c.spec.shape.trim(), n), name: `films/assets/${c.spec.shape.trim()}` } : c.spec.shape).catch((e) => { throw new Error(`Screenplay: ${n}: ${e.message}`); }) }) }) : c.spec.actor ? customActor(n, await c.spec.actor({ renderer, width, height, aspect, name: n, spec: c.spec })) : c.spec.kind === 'model' ? await createModelActor(c.spec) : c.spec.kind === 'cutout' ? await createCutout(c.spec, { name: n, sun, contact: !W }) : createCharacter({ ...(cold && c.spec.kind === 'person' && c.spec.coat && c.spec.gloves === undefined && { gloves: true }), ...c.spec, aspect });
+          chars[n] = c.isProp ? createProp({ ...c.spec, aspect, ...(c.spec.kind === 'shape' && { model: await loadShape(isShapeFile(c.spec.shape) ? { file: shapeFile(c.spec.shape.trim(), n), name: `films/assets/${c.spec.shape.trim()}` } : c.spec.shape).catch((e) => { throw new Error(`Screenplay: ${n}: ${e.message}`); }) }) }) : c.spec.actor ? customActor(n, await c.spec.actor({ renderer, width: RW, height: RH, aspect, name: n, spec: c.spec })) : c.spec.kind === 'model' ? await createModelActor(c.spec) : c.spec.kind === 'cutout' ? await createCutout(c.spec, { name: n, sun, contact: !W }) : createCharacter({ ...(cold && c.spec.kind === 'person' && c.spec.coat && c.spec.gloves === undefined && { gloves: true }), ...c.spec, aspect });
           chars[n].setLight?.({ night: 0.05, evening: 0.45, dusk: 0.45, dawn: 0.7 }[C.set?.time ?? C.set?.preset] ?? 1); // gerçekçi hayvanın göz bebeği setin ışığına uyar: kedinin yarığı gündüz dar, gece yuvarlak (beast.js)
           if (chars[n].prepare) films.push(chars[n]);
           if (set.style && c.spec.kind !== 'cutout') restyle(chars[n].root, set.style, aspect); // oyuncular setin çizim diline bürünür

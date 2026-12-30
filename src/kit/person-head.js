@@ -18,7 +18,7 @@ export function faceShape({ age, sex, build, face = {} }, r) {
     cheek: lerp(0.118, 0.133, k) + r(-0.006, 0.008), cheekY: lerp(-0.150, -0.190, k), jawW: lerp(male ? 0.192 : 0.158, 0.150, k) + r(-0.008, 0.008), jawR: lerp(male ? 0.086 : 0.076, 0.088, k), jawY: lerp(-0.268, -0.262, k), chinR: lerp(male ? 0.088 : 0.069, 0.080, k), chinZ: lerp(male ? 0.262 : 0.250, 0.235, k), chinY: lerp(-0.418, -0.425, k),
     noseY: lerp(-0.172, -0.198, k), noseZ: lerp(male ? 0.450 : 0.432, 0.412, k) + r(-0.006, 0.01), noseR: lerp(male ? 0.041 : 0.034, 0.036, k) + r(-0.003, 0.004), noseW: lerp(male ? 0.050 : 0.042, 0.041, k) + r(-0.003, 0.004), bridge: lerp(male ? 0.350 : 0.335, 0.306, k), up: lerp(0.0, 0.000, k) + r(-0.004, 0.008),
     mouthY: lerp(-0.288, -0.312, k), mouthW: lerp(0.098, 0.082, k) + r(-0.004, 0.006), lipU: lerp(male ? 0.017 : 0.024, 0.020, k) + r(-0.002, 0.004), lipL: lerp(male ? 0.026 : 0.034, 0.030, k) + r(-0.002, 0.004), lipZ: lerp(0.352, 0.334, k),
-    ridge: male ? 1 : 0.2, browY: lerp(0.098, 0.082, k) + (male ? -0.012 : 0) + r(-0.004, 0.006), browArch: (male ? 0.008 : 0.019) + r(-0.003, 0.006), browT: (male ? 0.0215 : child ? 0.0145 : 0.0155) + r(-0.002, 0.003), neckR: lerp(male ? 0.200 : 0.158, 0.146, k),
+    ridge: male ? 1 : 0.2, browY: lerp(0.098, 0.082, k) + (male ? -0.012 : 0) + r(-0.004, 0.006), browArch: (male ? 0.008 : 0.019) + r(-0.003, 0.006), browT: (male ? 0.0215 : child ? 0.0145 : 0.0155) + r(-0.002, 0.003), neckR: lerp(male ? 0.216 : 0.180, 0.152, k),
   };
   // Kişisel farklar: yaş büyüdükçe yüz keskinleşir; ergen erkek dar çeneli ve incedir, yaşlının burnu ve kulağı uzar, dudağı incelir, çene hattı sarkar.
   const v = (a) => r(-a, a) * (1 - 0.45 * k);
@@ -38,29 +38,43 @@ export function faceShape({ age, sex, build, face = {} }, r) {
 export const HAIRLINE = [0.325, 0.318, 0.205, 0.015, -0.055, -0.19, -0.265, -0.275];
 
 /** Yüz ve boyun alanı. neck: boynun gövdeye giden yolu (baş biriminde): { a, b, r, extra(x, y, z) }. */
-function headField(F, neck) {
+export function headField(F, neck) {
   const eyeZ = 0.345 + (F.ridge > 0.5 ? -0.004 : 0) - F.eyeR - 0.004;
   F.eyeZ = eyeZ;
+  // Çene kemiği iki parçadır: kulağın altından köşeye inen kol ve köşeden çene ucuna giden gövde. Köşe (G) tek bir top değil, bir açıdır.
+  const gr = F.jawR * 0.80, G = [F.jawW + F.jawR * 0.20, F.jawY - F.jawR * 0.26, 0.012], RA = [G[0] + 0.018, -0.105, -0.045], CH = [F.male ? 0.028 : 0.020, F.chinY + 0.012, F.chinZ - 0.045];
+  // Çene altı: çene ucundan boynun önüne giden taban. Yoksa çene boynun üstüne geçirilmiş bir kabuk gibi durur.
+  const UJ0 = [0, -0.385, 0.035], UJ1 = [0, F.chinY + 0.004, F.chinZ - 0.085], ujR = F.chinR * 0.86;
+  // Ense: kafatasının tabanından boynun arkasına inen kütle (boyun başa bir çubuk gibi saplanmaz) ve boynun kulak altına çıkan yanları.
+  const nr = neck.r, NP0 = [0, -0.14, -0.20], NP1 = [0, neck.b[1] + 0.08, neck.b[2] - 0.29 * nr], npR = 0.105 + 0.25 * nr;
+  // Değişmeyen uçlar bir kez kurulur; alan milyonlarca kez sorulur (yüz ışınları, saçın ızgarası).
+  const BR0 = [0.055, 0.092, 0.312], BR1 = [0.215, 0.080, 0.245], tipZ = F.noseZ - F.noseR, tipY = F.noseY + 0.028 + F.up, NS0 = [0, 0.045 + F.eyeY * 0.4, F.bridge - 0.026], NS1 = [0, tipY + 0.012, tipZ - 0.004], SP0 = [0, tipY - 0.012, tipZ + 0.004], SP1 = [0, F.noseY - 0.024, 0.335], W = F.mouthW;
   return (x0, y, z) => {
     const x = Math.abs(x0);
     let d = ell(x, y - 0.118, z + 0.045, F.skullW, F.skullH, F.skullD);                                      // kafatası
     d = smin(d, ell(x, y + 0.1, z - 0.085, 0.292, 0.33, 0.268), 0.10);                                          // yüz kütlesi
+    // Kaşın üstünde ve başın arka yarısında yüzün ayrıntıları yüzeyden harman genişliğinden uzaktır: sonucu değiştirmezler, hesaplanmazlar.
+    const front = z > 0.05;
+    if (y > 0.22 && !neck.extra) return front ? smin(d, cone(x, y, z, BR0, BR1, 0.026 + 0.008 * F.ridge, 0.022), 0.055 - 0.012 * F.ridge) : d;
     d = smin(d, ell(x - 0.165, y - F.cheekY, z - 0.185, F.cheek, F.cheek * 0.92, F.cheek * 0.98), 0.09);        // yanak
-    d = smin(d, cone(x, y, z, [F.jawW, F.jawY, 0.02], [0.028, F.chinY + 0.012, F.chinZ - 0.045], F.jawR, F.chinR * 1.02), 0.11); // çene hattı
+    d = smin(d, smin(cone(x, y, z, RA, G, gr * 0.90, gr), cone(x, y, z, G, CH, gr, F.chinR * 1.02), 0.03), 0.11);     // çene hattı
+    d = smin(d, ell(x - G[0] + 0.030, y - F.jawY - 0.010, z - 0.105, 0.088, 0.120, 0.130), 0.07);                // çiğneme kası ve yanak altı: elmacıkla çene hattı arasındaki oluğu doldurur
+    d = smin(d, ell(x - 0.100, y - F.chinY - 0.072, z - F.chinZ + 0.075, 0.078, 0.082, 0.088), 0.07);           // ağız köşesinin altı: çene ucu ile yanak arasında çukur kalmaz
+    if (y < -0.25) d = smin(d, cone(x, y, z, UJ0, UJ1, 0.088, ujR), 0.07);                                      // çene altı
     d = smin(d, ell(x, y - F.chinY, z - F.chinZ, F.chinR * 1.15, F.chinR, F.chinR), 0.05);                      // çene ucu
     d = smin(d, ell(x, y - F.mouthY - 0.004, z - 0.235, 0.128, 0.098, 0.102), 0.06);                            // ağız tümseği
-    d = smin(d, cone(x, y, z, [0.055, 0.092, 0.312], [0.215, 0.080, 0.245], 0.026 + 0.008 * F.ridge, 0.022), 0.055 - 0.012 * F.ridge); // kaş kemeri
+    if (front) {
+    d = smin(d, cone(x, y, z, BR0, BR1, 0.026 + 0.008 * F.ridge, 0.022), 0.055 - 0.012 * F.ridge);              // kaş kemeri
     const ex = x - F.eyeX, ey = y - F.eyeY;
     d = smax(d, -ell(ex + 0.004, ey + 0.004, z - 0.372, 0.112, 0.062, 0.062), 0.055);                           // göz çukuru
     d = smin(d, Math.sqrt(ex * ex + ey * ey + (z - eyeZ) ** 2) - F.eyeR - 0.0045, 0.024);                        // göz küresini saran kapak
-    const tipZ = F.noseZ - F.noseR, tipY = F.noseY + 0.028 + F.up;
-    let n = cone(x, y, z, [0, 0.045 + F.eyeY * 0.4, F.bridge - 0.026], [0, tipY + 0.012, tipZ - 0.004], 0.026, F.noseR * 0.86);  // burun sırtı
+    let n = cone(x, y, z, NS0, NS1, 0.026, F.noseR * 0.86);                                                     // burun sırtı
     n = smin(n, ell(x, y - tipY, z - tipZ, F.noseR * 1.05, F.noseR * 0.92, F.noseR), 0.022);
     n = smin(n, ell(x - F.noseW, y - F.noseY - 0.004 - F.up * 0.4, z - tipZ + 0.046, 0.0235, 0.026, 0.036), 0.020);     // kanatlar
-    n = smin(n, cone(x, y, z, [0, tipY - 0.012, tipZ + 0.004], [0, F.noseY - 0.024, 0.335], 0.011, 0.012), 0.014);          // ara bölme
+    n = smin(n, cone(x, y, z, SP0, SP1, 0.011, 0.012), 0.014);                                                  // ara bölme
     d = smin(d, n, 0.032);
-    d = smax(d, -ell(x - 0.0205, y - F.noseY + 0.026, z - tipZ + 0.020, 0.0115 - 0.005 * F.child, 0.011 - 0.005 * F.child, 0.018), 0.010);                      // burun delikleri
-    const my = F.mouthY + 0.010 * Math.min(1, (x / F.mouthW) ** 2), W = F.mouthW;
+    d = smax(d, -ell(x - 0.0205, y - F.noseY + 0.0315, z - tipZ + 0.031, 0.0110 - 0.005 * F.child, 0.011 - 0.005 * F.child, 0.016), 0.010); // burun delikleri: burnun altındadır ve geriye bakar, önden iki koyu oyuk gibi görünmez
+    const my = F.mouthY + 0.010 * Math.min(1, (x / W) ** 2);
     let up = cone(x, y, z, [0.017, my + F.lipU * 0.44, F.lipZ - 0.006], [W * 0.96, my + 0.001, F.lipZ - 0.062], F.lipU * 0.92, 0.0045);
     up = smin(up, ell(x, y - my - F.lipU * 0.34, z - F.lipZ + 0.0035, 0.016, F.lipU * 0.74, 0.018), 0.012);
     const lo = cone(x, y, z, [0.0, my - F.lipL * 0.50, F.lipZ - 0.013], [W * 0.90, my - 0.004, F.lipZ - 0.060], F.lipL * 0.80, 0.0045);
@@ -68,15 +82,17 @@ function headField(F, neck) {
     d = smax(d, -cone(x, y, z, [0, my, F.lipZ + 0.026], [W * 1.02, my, F.lipZ - 0.036], 0.0135, 0.006), 0.009);              // dudak arası
     d = smax(d, -cone(x, y, z, [0, my + F.lipU + 0.014, F.lipZ + 0.013], [0, F.noseY - 0.034, 0.366], 0.008, 0.005), 0.016); // burun altı oluğu
     d = smax(d, -ell(x, y - my + F.lipL + 0.031, z - F.lipZ - 0.030, 0.062, 0.017, 0.036), 0.032);                          // çene çukuru
-    if (F.elder) {
+    if (F.elder) { // oluklar yuvarlak diplidir: ekseni yüzeyin önünde duran ince bir boru oyar (yüzeydeki sıfır yarıçaplı eksen keskin bir çizik bırakıyordu)
       d = smax(d, -cone(x, y, z, [0.070, F.noseY - 0.012, 0.378], [0.134, my - 0.050, 0.318], 0.010, 0.009), 0.030);                 // burundan ağza inen oluk
-      d = smax(d, -cone(x, y, z, [F.mouthW + 0.018, my - 0.020, 0.322], [0.106, my - 0.070, 0.292], -0.007, -0.010), 0.040);          // ağız köşesinden çeneye
-      d = smin(d, ell(x - F.jawW * 0.80, y - F.chinY - 0.048, z - 0.150, 0.046, 0.040, 0.062), 0.050);                            // sarkan çene hattı
-      d = smax(d, -cone(x, y, z, [F.eyeX - 0.06, F.eyeY - 0.092, 0.352], [F.eyeX + 0.062, F.eyeY - 0.086, 0.318], 0.004, 0.003), 0.024); // göz torbası
+      d = smax(d, -cone(x, y, z, [W + 0.020, my - 0.022, 0.338], [0.110, my - 0.074, 0.310], 0.0075, 0.0055), 0.030);                // ağız köşesinden çeneye
+      d = smax(d, -cone(x, y, z, [F.eyeX - 0.06, F.eyeY - 0.092, 0.359], [F.eyeX + 0.062, F.eyeY - 0.086, 0.325], 0.010, 0.009), 0.022); // göz torbası
     }
-    let k = cone(x, y, z, neck.a, neck.b, neck.r, neck.r * 1.04);
+    }
+    if (F.elder) d = smin(d, ell(x - F.jawW * 0.80, y - F.chinY - 0.052, z - 0.150, 0.042, 0.034, 0.060), 0.085);                  // sarkan çene hattı
+    let k = cone(x, y, z, neck.a, neck.b, nr, nr * 1.04);
+    if (y < 0.05 && !front) k = smin(k, cone(x, y, z, NP0, NP1, npR, 0.72 * nr), 0.06);                         // ense
     if (neck.extra) k = smin(k, neck.extra(x0, y, z), 0.12);
-    return smin(d, k, 0.055);
+    return smin(d, k, 0.085);
   };
 }
 
@@ -150,7 +166,7 @@ export function createHead(F, { hh, neck, colors, scalp = 1, line = HAIRLINE, cr
   for (let v = 0; v < nMain; v++) {
     const x = R[v * 3], y = R[v * 3 + 1], z = R[v * 3 + 2], ax = Math.abs(x), low = v >= (UP + 1) * COLS, w = v * 12, lx = ax / F.mouthW, dy = lipY(x) - y, front = ss(-0.02, 0.16, z), under = ss(-1.0, -0.62, y);
     const open = lx < 1 ? Math.sqrt(1 - lx * lx) : 0;
-    const jw = ss(-0.10, 0.12, dy + 0.02 * front) * ss(-0.12, 0.13, z + 0.1 * (y < -0.4)) * lerp(ss(-0.62, -0.47, y), 1, front * ss(-0.55, -0.45, y));
+    const jw = ss(-0.10, 0.12, dy + 0.02 * front) * ss(-0.12, 0.13, z + 0.1 * ss(-0.36, -0.44, y)) * lerp(ss(-0.62, -0.47, y), 1, front * ss(-0.55, -0.45, y)) * lerp(1, ss(0.03, 0.21, z), ss(-0.445, -0.505, y)); /* çene altı: çene ucuyla iner, boyna doğru söner (yoksa açık ağızda boyunda bir raf oluşur) */
     W[w] = lerp(jw, low ? 1 : -0.06 * gauss(dy, 0.05), open * front * (low ? ss(-0.62, -0.47, y) : gauss(Math.min(0, dy), 0.16))); // çene
     const m = gauss(ax, F.mouthW * 1.55) * gauss(dy, 0.085) * front;
     W[w + 1] = m;                                                                             // ağız bölgesi (genişleme, büzülme)
@@ -183,13 +199,13 @@ export function createHead(F, { hh, neck, colors, scalp = 1, line = HAIRLINE, cr
     const N = 40, P = [], T = [], X = []; for (let i = 0; i <= N; i++) { const u = (i / N) * 2 - 1, x = Math.sin(u * 1.25) / Math.sin(1.25) * w, z = z0 + (lipAt(x) - lip0) * 0.80 - curve * u ** 4, y1 = yEdge + rise * u * u; const gm = lerp(y1, y0, 0.52) + 0.0035 * Math.abs(Math.sin(u * 5 * Math.PI)) * Math.sign(y1 - y0); for (const [y, dz, b] of [[y0, -0.004, -0.55], [gm, 0.002, -1], [gm, 0.001, 0.62], [lerp(gm, y1, 0.55), 0.004, 0.90], [y1, 0, 1], [y1, -thick, 0.5]]) { P.push(x, y, z + dz); T.push((u * 5) + 100.0, b * lerp(1, 0.30, Math.abs(u) ** 2.2)); } if (i < N) for (let k = 0; k < 5; k++) { const a = i * 6 + k, b = a + 6; X.push(...(yEdge < y0 ? [a, a + 1, b, b, a + 1, b + 1] : [a, b, a + 1, b, b + 1, a + 1])); } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aT', new THREE.Float32BufferAttribute(T, 2)); g.setIndex(X); g.computeVertexNormals(); return g; };
   const mTeeth = teethMaterial(), my = F.mouthY, tz = F.lipZ - 0.036;
-  const upT = put(arch(my + 0.050, my - 0.012, F.mouthW * 0.92, tz - 0.004, 0.022, 0.018, 0.015), mTeeth, false);
+  const upT = put(arch(my + 0.050, my - 0.012, F.mouthW * 0.94, tz - 0.004, 0.032, 0.018, 0.015), mTeeth, false);
   const jaw = new THREE.Group(); jaw.position.set(0, HX[0], HX[1]); face.add(jaw);
-  const low = put(arch(my - 0.085, my - 0.044, F.mouthW * 0.80, tz - 0.022, 0.010, 0.016, -0.030), mTeeth, false); jaw.add(low); low.position.set(0, -HX[0], -HX[1]);
+  const low = put(arch(my - 0.085, my - 0.044, F.mouthW * 0.80, tz - 0.022, 0.018, 0.016, -0.030), mTeeth, false); jaw.add(low); low.position.set(0, -HX[0], -HX[1]);
   const tongue = put(new THREE.SphereGeometry(1, 24, 16), tongueMaterial(), false); tongue.name = 'tongue'; tongue.scale.set(F.mouthW * 0.50, 0.021, 0.074);
   const cavity = put(new THREE.SphereGeometry(1, 28, 20), cavityMaterial(), false); cavity.receiveShadow = false;
-  { // yüzün iç yüzü (yalnız ağız çevresi): ağız köşesinden dışarısı görünmez
-    const g = new THREE.BufferGeometry(), low = F.noseY + 0.02, ix = []; for (const k of ['position', 'normal', 'aGrid']) g.setAttribute(k, geo.attributes[k]);
+  { // yüzün iç yüzü: ağız köşesinden dışarısı görünmez. Alttan bakan kamerada (kahkaha) bakış ağızdan girip elmacıktan ve şakaktan çıkar: iç yüz tepeye kadar örtülür
+    const g = new THREE.BufferGeometry(), low = 0.40, ix = []; for (const k of ['position', 'normal', 'aGrid']) g.setAttribute(k, geo.attributes[k]);
     for (let i = 0; i < I.length; i += 3) if (I[i] < nMain && R[I[i] * 3 + 1] < low && R[I[i + 1] * 3 + 1] < low && R[I[i + 2] * 3 + 1] < low && R[I[i] * 3 + 1] > my - 0.2) ix.push(I[i], I[i + 1], I[i + 2]);
     g.setIndex(ix); g.boundingSphere = geo.boundingSphere; put(g, cavityMaterial(pose), false, bake).receiveShadow = false;
   }
@@ -212,7 +228,7 @@ export function createHead(F, { hh, neck, colors, scalp = 1, line = HAIRLINE, cr
     const L = surfaceNets(ef, [-0.05, -0.14, -0.12, 0.085, 0.14, 0.09], 0.0062, { ao: 0.016 });
     const o3 = new THREE.Object3D(), p3 = new THREE.Vector3(), two = [L, mirrorMesh(L)], n = L.ao.length, P = new Float32Array(n * 6), N = new Float32Array(n * 6), Q = new Float32Array(n * 6), a = new Float32Array(n * 4), ix = new Uint32Array(L.index.length * 2);
     two.forEach((m, k) => { // iki kulak tek ağdır: yerleri köşelere işlenir
-      const s = k ? -1 : 1, side = earSide; o3.position.set(s * (side - 0.022), F.eyeY - 0.045, -0.065); o3.rotation.set(0.12, s * -0.12, 0); o3.scale.setScalar(lerp(F.elder ? 1.14 : 1, 1.08, F.child)); o3.updateMatrix();
+      const s = k ? -1 : 1, side = earSide; o3.position.set(s * (side - 0.022), F.eyeY - 0.045, -0.065); o3.rotation.set(0.12, s * -0.30, 0) /* kepçe baştan 20-25° açılır: önden bakınca kulak görünür, baş yumurta gibi durmaz */; o3.scale.setScalar(lerp(F.elder ? 1.14 : 1, 1.08, F.child)); o3.updateMatrix();
       for (let v = 0; v < n; v++) { const i = k * n + v; p3.fromArray(m.pos, v * 3).applyMatrix4(o3.matrix).toArray(P, i * 3); p3.fromArray(m.nor, v * 3).applyQuaternion(o3.quaternion).toArray(N, i * 3); a[i * 2] = 0.55; a[i * 2 + 1] = m.ao[v]; } Q.set(m.pos, k * n * 3); m.index.forEach((e, q) => { ix[k * L.index.length + q] = e + k * n; });
     });
     const g = new THREE.BufferGeometry(); for (const [k, q, w] of [['position', P, 3], ['normal', N, 3], ['aRest', Q, 3], ['aIn', a, 2]]) g.setAttribute(k, new THREE.BufferAttribute(q, w)); g.setIndex(new THREE.BufferAttribute(ix, 1)); earGroup.add(put(g, mBody));

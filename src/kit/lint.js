@@ -277,7 +277,7 @@ export function createProbe(inst) {
     if (!line?.speaker || !o?.isSubtitles || (o.styled && o.styled.speaker === false)) return null;
     if (!tags.has(line)) { // yalnız etiket: levha ve replik saydam çizilir
       const canvas = document.createElement('canvas'), S = o.styled, st = o.style, none = 'rgba(0, 0, 0, 0)';
-      canvas.width = o.canvas.width; canvas.height = o.canvas.height;
+      canvas.hi = o.canvas.hi; canvas.width = o.canvas.width; canvas.height = o.canvas.height;
       const look = { bg: none, text: none, label: '#ffffff' };
       if (S) { const keep = { ...S }; Object.assign(S, { style: look, color: none, box: false, stroke: null, shadow: null }); try { o.paint(line, canvas); } finally { Object.assign(S, keep); } }
       else { o.style = look; try { o.paint({ ...line, textColor: none }, canvas); } finally { o.style = st; } }
