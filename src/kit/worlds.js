@@ -17,7 +17,8 @@
 //   face                   oyuncu yüzünün hedef parlaklığı (0–1): verilirse dolgu ışığının gücü her çekimde ölçülerek bulunur (bkz. meter)
 //   outline                true: oyuncular dünyada da çizgi film konturuyla ve basamaklı gölgeyle çizilir
 //   fill: [renk, güç]      oyuncuların gölgede kalan yanına vuran gök ışığı (çizgi film malzemeleri ortam ışığını görmez)
-//   soft: [renk, güç]      alçak güneşin oyuncudaki sertliği: renk 0…1 ışığı beyaza yaklaştırır, güç doğrudan ışığın payıdır (yalnız createForest ile kurulan dünyada)
+//   soft: [renk, güç, sarma, diz] alçak güneşin oyuncudaki sertliği: renk 0…1 ışığı beyaza yaklaştırır, güç doğrudan (sert) ışığın payıdır; sarma (yalnız benekli
+//                          olmayan dünyada: oda, sokak) verilirse kalan pay geniş bir kaynak gibi yayılır: yüzde yumuşak ana ışık, gölge yanda dolgu
 //   fog                    createForest'in `uniforms` nesnesi: aynı sis oyunculara da işler (scene.fog kullanan dünyada gerekmez)
 //   near, far              kameranın yakın ve uzak düzlemi
 //   dispose()
@@ -155,9 +156,32 @@ const SUN_ON_ACTOR = `${NOISE}${DAPPLE}`.replace(/\bf(HashP?|NoiseP?|Ign|Dapple)
   uniform vec2 uASoft;
   vec3 aSun(vec3 c, vec3 p) { float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); return mix(c, l * vec3(1.05, 1.0, 0.93), uASoft.x) * uASoft.y * mix(1.0, aSunDapple(p, 1.0), 0.7); }`;
 // Beneği olmayan dünyada (sokak): aynı yumuşatma, beneksiz.
+// soft'un dördüncü değeri (diz; oda): pozlanmış gücü bunu aşan yönlü ışık oyuncuda sınırlanır (en çok 2,2 katına yaklaşır): güneş lekesi teni yakmaz.
+// soft'un üçüncü değeri (sarma, 0…1; oda): ışığın kalan payı kaybolmaz, geniş bir kaynaktan gelir gibi yayılır (pencereye gerilmiş tül, duvardan ve yerden
+// seken ışık): aydınlık yan ile gölge yan arasındaki sınır omuzdan dolanır, gölgede kalan yan da ondan pay alır (aBroad). Sıcak renk aynı kalır.
 const SUN_ON_ACTOR_PLAIN = /* glsl */ `
-  uniform vec2 uASoft;
-  vec3 aSun(vec3 c, vec3 p) { float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); return mix(c, l * vec3(1.05, 1.0, 0.93), uASoft.x) * uASoft.y; }`;
+  uniform vec4 uASoft; vec3 aKeep = vec3(0.0); float aFloor = 0.45;
+  vec3 aSun(vec3 c, vec3 p) {
+    float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); aKeep = mix(c, l * vec3(1.05, 1.0, 0.93), uASoft.x);
+    /* diz (uASoft.w): pozlanmış gücü dizi aşan ışık (pencereden giren alçak güneş) oyuncuda yumuşakça sınırlanır ve biraz beyazlar; zayıf ana ışık olduğu gibi kalır */
+    float lE = l * uAE, k0 = uASoft.w; aFloor = k0 > 0.0 ? mix(0.45, 0.1, smoothstep(k0, 2.0 * k0, lE)) : 0.45; /* güçlü ışığın (güneş) gölgesi gölge kalır; zayıf ana ışık gölge yana da dolanır */ if (k0 > 0.0 && lE > k0) { float q = (k0 + 1.2 * k0 * (1.0 - exp(-(lE - k0) / (1.2 * k0)))) / lE; aKeep = mix(aKeep, l * vec3(1.05, 1.0, 0.93), 0.4 * (1.0 - q)) * q; }
+    return aKeep * uASoft.y;
+  }
+  vec3 aBroad(vec3 lit, float nl) {
+    if (uASoft.z <= 0.0) return vec3(0.0);
+    float seen = clamp(dot(lit, vec3(0.3333)) / max(dot(aKeep, vec3(0.3333)) * uASoft.y, 1e-5), 0.0, 1.0), w = clamp((nl + uASoft.z) / (1.0 + uASoft.z), 0.0, 1.0);
+    return aKeep * (1.0 - uASoft.y) * w * mix(aFloor, 1.0, seen); /* tam karşıdan bakan yüzeyde toplam eskisiyle aynıdır: ışık kısılmaz, yayılır */
+  }`;
+const DIR_LOOP = (chunk) => { /* yönlü ışık döngüsünde RE_Direct'in ardına geniş kaynağın payı eklenir (gölge çarpıldıktan sonra) */
+  const i0 = chunk.indexOf('DirectionalLight directionalLight;'), call = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );', i1 = chunk.indexOf(call, i0);
+  if (i0 < 0 || i1 < 0) return chunk;
+  return `${chunk.slice(0, i1 + call.length)}
+		#ifdef STANDARD
+		reflectedLight.directDiffuse += aBroad( directLight.color, dot( geometryNormal, directLight.direction ) ) * BRDF_Lambert( material.diffuseContribution );
+		#else
+		reflectedLight.directDiffuse += aBroad( directLight.color, dot( geometryNormal, directLight.direction ) ) * BRDF_Lambert( material.diffuseColor );
+		#endif${chunk.slice(i1 + call.length)}`;
+};
 const FOG_KEYS = ['uSkyCube', 'uFogP', 'uFogL', 'uFogTint', 'uFogWarm', 'uFogDir', 'uFogMax'];
 // Filmde yağış, kompozisyonlardakinden biraz iri ve sıktır: orta çekimde bir bakışta okunsun.
 const FALL = { leaves: { count: 5200, size: [0.034, 0.066] }, petals: { count: 7000, size: [0.013, 0.024] }, snow: { size: [0.009, 0.026], count: 46000 } };
@@ -218,7 +242,7 @@ export function prepareWorld(raw, ctx) {
   quad.onBeforeRender = () => { quad.material.uniforms.uE.value = scene.userData.mirror ? 1 : uE.value; quad.material.uniformsNeedUpdate = true; };
   scene.add(quad);
 
-  const sunU = raw.soft && fogU?.uDapple ? { uDapple: fogU.uDapple, uSunA: fogU.uSunA, uSunB: fogU.uSunB, uASoft: { value: new THREE.Vector2(...raw.soft) } } : raw.soft ? { uASoft: { value: new THREE.Vector2(...raw.soft) } } : null, plainSun = !!sunU && !sunU.uDapple, done = new Map();
+  const sunU = raw.soft && fogU?.uDapple ? { uDapple: fogU.uDapple, uSunA: fogU.uSunA, uSunB: fogU.uSunB, uASoft: { value: new THREE.Vector2(raw.soft[0], raw.soft[1]) } } : raw.soft ? { uASoft: { value: new THREE.Vector4(raw.soft[0], raw.soft[1], raw.soft[2] ?? 0, raw.soft[3] ?? 0) } } : null, plainSun = !!sunU && !sunU.uDapple, done = new Map();
   const patch = (m, inst) => {
     if (m.isPointsMaterial || m.isSpriteMaterial) { m.userData.unlitColor = m.color.clone(); done.set(m, m); return m; }
     if (m.isShaderMaterial) { // kontur kabuğu: kurulum boyunca setler arasında paylaşılır, bu yüzden kopyası boyanır
@@ -238,7 +262,7 @@ export function prepareWorld(raw, ctx) {
       if (lit && sunU) {
         if (plainSun && !fog) sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAW;').replace('#include <project_vertex>', '#include <project_vertex>\nvAW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
         Object.assign(sh.uniforms, sunU);
-        sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin)
+        sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_begin>', plainSun ? DIR_LOOP(THREE.ShaderChunk.lights_fragment_begin) : THREE.ShaderChunk.lights_fragment_begin)
           .replaceAll('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color = aSun(directLight.color, vAW);')
           .replace('#include <common>', `#include <common>\n${plainSun ? SUN_ON_ACTOR_PLAIN : SUN_ON_ACTOR}`);
       }
@@ -249,7 +273,7 @@ reflectedLight.indirectDiffuse += diffuseColor.rgb * uAFill * (0.70 + 0.14 * dot
         .replace('#include <opaque_fragment>', `${lit ? 'outgoingLight /= uAE;' : 'outgoingLight *= uAUnlit;'}\n#include <opaque_fragment>`)
         .replace('#include <tonemapping_fragment>', `${fog ? 'gl_FragColor.rgb = aFog(gl_FragColor.rgb, vAW);' : ''}\n#include <tonemapping_fragment>`);
     };
-    m.customProgramCacheKey = () => `${prevKey}|vithree-actor2|${lit}|${!!fog}${sunU ? (plainSun ? '|sun0' : '|sun') : ''}`;
+    m.customProgramCacheKey = () => `${prevKey}|vithree-actor2|${lit}|${!!fog}${sunU ? (plainSun ? '|sun0k' : '|sun') : ''}`;
     m.needsUpdate = true;
     return m;
   };
@@ -300,7 +324,7 @@ reflectedLight.indirectDiffuse += diffuseColor.rgb * uAFill * (0.70 + 0.14 * dot
   if (!sunLight) scene.traverse((o) => { if (o.isDirectionalLight && o.castShadow) sunLight ??= o; });
   // Işık küresi: oyuncunun başının yerine konan beyaz, mat bir top. Ona düşen ışık (güneş, gök, gölge) yüzün ne kadar aydınlık çıkacağını söyler.
   const ball = new THREE.Mesh(new THREE.SphereGeometry(0.16, 24, 16), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, metalness: 0, envMapIntensity: 0.4 })), ballCam = new THREE.PerspectiveCamera(30, 1, 0.01 * unit, 50 * unit);
-  ball.visible = false; ball.castShadow = false; ball.receiveShadow = true; ball.userData.noOutline = true; if (raw.face != null) stage.add(sunU ? dress(ball) : ball);
+  ball.visible = false; ball.castShadow = false; ball.receiveShadow = true; ball.userData.noOutline = true; if (raw.face != null) stage.add(sunU && !(raw.soft?.[2] > 0) ? dress(ball) : ball); /* sarma varken küre sert ışığı ölçer: pozlama ve dolgu yayılmadan önceki gibi kalır, yayılan pay yüzü yalnızca açar */
   const W = {
     raw, rest: raw.surfaces ? (x, z) => raw.surfaces.reduce((y, s) => { const dx = ox + x * unit - s.x, dz = oz + z * unit - s.z, c = Math.cos(s.yaw), q = Math.sin(s.yaw); return Math.abs(dx * c - dz * q) < s.w / 2 && Math.abs(dx * q + dz * c) < s.d / 2 ? Math.max(y, s.y / unit) : y; }, ground(x, z)) : null, scene, stage, unit, origin, flat, ground, normal, wet: raw.waterLevel != null && !flat ? (x, z) => H(ox + x * unit, oz + z * unit) < raw.waterLevel : null, quat, trunks, contact, dress, trample, zone, near: raw.near ?? 0.25 * unit, far: raw.far ?? (trees ? 40000 : 1000 * Math.max(1, unit)),
     exposure: raw.exposure ?? null, key: raw.key ?? 0.15, setExposure: setE,

@@ -1226,7 +1226,7 @@ function softwareGL(renderer) { const gl = renderer?.getContext(), ext = gl?.get
  *   shadow: { span, size, reach (güneş yönünde gölge düşürenlerin en çok uzaklığı, m), thin (0…1: gölge düşürmeyen dal ve yaprak payı; yerde güneş benekleri açar) } ·
  *   bounce: { color, gain (yansıyan sıcak ışık), sky (gökten gelen ortam ışığının çarpanı), glow (yaprağın güneşe karşı parlaması) } · wind: [yön°, şiddet] · undergrowth (0…1) · scatter (çalı ve kaya serpintisi, 0…1) · motes (adet) · segments (arazi ızgarası).
  * Dönen: { scene, layout, uniforms, sun, sunDir, sky, terrain, water, heightAt, coverAt, normalAt, grassAt, clear(x, z, r), update(time, camera, opts), dispose }.
- * update'in seçenekleri (hepsi isteğe bağlı, çekimden çekime değişebilir): sun, sunColor, sky, fog, rays, shadow: { span, focus: [x, y, z], reach }, wind, motes (0…1);
+ * update'in seçenekleri (hepsi isteğe bağlı, çekimden çekime değişebilir): exposure (resmin pozlaması: gök, güneşin çevresinde beyaza yanmasın diye buna göre sıkışır; sky.cap tavanı, 1,1), sun, sunColor, sky, fog, rays, shadow: { span, focus: [x, y, z], reach }, wind, motes (0…1);
  * mevsimli ormanda ayrıca season ve bütün mevsim sayıları.
  */
 export function createForest({
@@ -1282,13 +1282,20 @@ export function createForest({
   // ── Gökyüzü, güneş, ortam ışığı ──
   // Bulutlar: Sky'ın kendi hacimsel bulutu tek ve iri bir kütle bıraktığı için kapalıdır; yerine şafağa yakışan ince,
   // uzun bulut şeritleri gökyüzü gölgelendiricisine eklenir: güneşe yakın olanlar alttan aydınlanır, ötekiler gri-mor kalır.
+  // Göğün tavanı (fExpo): alçak güneşin çevresindeki hale pozlamadan sonra ton eşlemenin beyaza götürdüğü yere çıkar ve kadrajın üstünde düz beyaz bir
+  // leke kalır. Pozlama biliniyorsa (update → exposure) göğün en parlak kanalı, pozlanmış değeriyle SKY_CAP'e yumuşakça yaklaşır; renk korunur, yani hale
+  // beyaz bir düzlük değil sarıdan göğe inen bir geçiş olur. Güneşin diski dışarıda tutulur (o yanar), ortam ışığının göğü (envSky) sıkışmaz.
+  const SKY_CAP = /* glsl */ `
+        { vec3 fSk = texColor - sundiscColor; float fM = max(fSk.r, max(fSk.g, fSk.b)) * fExpo, fK0 = 0.4 * fCap; if (fExpo > 0.0 && fM > fK0) fSk *= (fK0 + (fCap - fK0) * (1.0 - exp(-(fM - fK0) / (fCap - fK0)))) / fM; texColor = fSk + sundiscColor; }`;
   const mkSky = (disc) => {
     const s = new Sky(); s.scale.setScalar(20000); const u = s.material.uniforms, m = s.material;
     u.rayleigh.value = 1.9; u.mieCoefficient.value = 0.0042; u.mieDirectionalG.value = 0.9; u.cloudCoverage.value = 0; u.showSunDisc.value = disc;
     const hook = 'vec3 texColor = skyInscatter + L0 * 0.04 + sundiscColor;';
+    Object.assign(u, { fExpo: { value: 0 }, fCap: { value: sky0.cap ?? 1.1 } });
+    if (m.fragmentShader.includes(hook)) m.fragmentShader = m.fragmentShader.replace('void main() {', 'uniform float fExpo, fCap;\nvoid main() {');
     if (m.fragmentShader.includes(hook) && heaven) {
       Object.assign(u, { fBands: { value: clouds }, fNight: { value: 0 }, fMoon: { value: 0 }, fKnee: { value: sky0.knee ?? 1.6 }, fDrift: { value: new THREE.Vector2(seed * 3.7 % 17, seed * 5.3 % 13) } });
-      m.fragmentShader = m.fragmentShader.replace('void main() {', `${HEAVEN_PARS}\nvoid main() {`).replace(hook, `${hook}${HEAVEN}`);
+      m.fragmentShader = m.fragmentShader.replace('void main() {', `${HEAVEN_PARS}\nvoid main() {`).replace(hook, `${hook}${HEAVEN}${SKY_CAP}`);
     } else if (m.fragmentShader.includes(hook)) {
       u.fBands = { value: clouds };
       m.fragmentShader = m.fragmentShader.replace('void main() {', 'uniform float fBands;\nvoid main() {').replace(hook, `${hook}
@@ -1300,7 +1307,7 @@ export function createForest({
           float bf = max(cosTheta, 0.0), bLit = pow(bf, 3.0) * 0.6 + pow(bf, 24.0) * 2.4;
           vec3 bSun = vSunE * vSunFex * 0.016, bCol = skyInscatter * 0.6 + vec3(0.0009, 0.0008, 0.001) + bSun * vec3(1.0, 0.8, 0.62) * (0.5 + 5.0 * bLit) * mix(1.0, 0.55, smoothstep(0.2, 0.75, bd));
           texColor = mix(texColor, bCol, bd * 0.9);
-        }`);
+        }${SKY_CAP}`);
     }
     return s;
   };
@@ -1885,7 +1892,7 @@ ${seasonal ? WATER_SEASON : ''}${H.at(['water'], 'color', 'col', seasonal ? 'fSn
     const elev = s[0] * RAD, az = s[1] * RAD;
     sunDir.set(Math.cos(elev) * Math.sin(az), Math.sin(elev), Math.cos(elev) * Math.cos(az));
     for (const k of [sky, envSky]) { const u = k.material.uniforms; u.sunPosition.value.copy(sunDir); u.time.value = k === sky ? time : 0; u.rayleigh.value = SKY.rayleigh; u.mieCoefficient.value = SKY.mie; u.mieDirectionalG.value = SKY.mieG; }
-    sky.material.uniforms.showSunDisc.value = SKY.disc; if (heaven) for (const k of [sky, envSky]) { k.material.uniforms.fNight.value = k === sky ? SKY.stars : 0; k.material.uniforms.fMoon.value = SKY.moon; }
+    sky.material.uniforms.showSunDisc.value = SKY.disc; sky.material.uniforms.fExpo.value = opts.exposure ?? (renderer && renderer.toneMapping !== THREE.NoToneMapping && renderer.toneMappingExposure !== 1 ? renderer.toneMappingExposure : 0); /* film: sahnenin pozlaması (worlds.js); kompozisyon: renderer.toneMappingExposure */ if (heaven) for (const k of [sky, envSky]) { k.material.uniforms.fNight.value = k === sky ? SKY.stars : 0; k.material.uniforms.fMoon.value = SKY.moon; }
     const day = sstep(-0.02, 0.3, Math.sin(elev)), lift = sstep(-0.03, 0.2, Math.sin(elev));
     if (sunTint != null) sunCol.set(sunTint); else sunCol.set('#ffbc86').lerp(tmp.set('#fff2e0'), day);
     sun.color.copy(sunCol); sun.intensity = 0.5 + 5.2 * lift; hemi.intensity = 0.16 + 0.3 * day;

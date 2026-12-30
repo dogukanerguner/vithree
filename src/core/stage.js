@@ -69,7 +69,7 @@ const MIX_FRAG = /* glsl */ `
   }
 `;
 
-/** Hazır renk ayarları: `natural` hiçbir şey yapmaz, `rich` renkleri doyurup gölgeleri koyulaştırır (filmlerin varsayılanı), `vivid` daha da ileri gider, `soft` pastel bırakır. */
+/** Hazır renk ayarları: `natural` hiçbir şey yapmaz, `rich` renkleri doyurup gölgeleri koyulaştırır, parlak uçlara dokunmaz (filmlerin varsayılanı), `vivid` daha da ileri gider, `soft` pastel bırakır. */
 export const GRADES = { natural: { saturation: 1, contrast: 1 }, soft: { saturation: 0.9, contrast: 0.94 }, rich: { saturation: 1.3, contrast: 1.25 }, vivid: { saturation: 1.5, contrast: 1.45 } };
 
 /**
@@ -115,8 +115,18 @@ const FinishShader = {
       vec3 col = vec3(texture2D(tDiffuse, vUv + off).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - off).b);
       col *= 1.0 - uVignette * smoothstep(0.25, 0.95, length(c * vec2(1.0, 0.85)) * 1.25);
       #ifndef ALPHA
-      // Renk ayarı (fx.grade): doygunluk parlaklığı koruyarak, kontrast orta gri (0,18) çevresinde; ikisi de 1 iken hiçbir şey yapılmaz.
-      if (uSat != 1.0 || uCon != 1.0) { float l = dot(col, vec3(0.2126, 0.7152, 0.0722)); col = max(mix(vec3(l), col, uSat), 0.0); col = 0.18 * pow(col / 0.18, vec3(uCon)); }
+      // Renk ayarı (fx.grade); ikisi de 1 iken hiçbir şey yapılmaz. Kontrast parlaklığa uygulanır (renk tonu kaymaz), orta grinin biraz altı (0,14) çevresinde (koyu ten gölgeye düşmesin):
+      // gölgeler koyulaşır, orta tonlar biraz açılır, parlak uçlar yerinde kalır (etki eksenin birkaç durak üstünde ve çok altında söner; eğri tekdüzedir).
+      // Doygunluk parlaklığı korur; soluk renge tam, zaten doygun renge (doğrusal 0,85 ve üstü; ekranda kabaca 0,6) hiç, parlak uca daha az eklenir: tek kanal tavana yapışmaz,
+      // akşam ışığındaki ten turuncu bir lekeye dönmez (lint: burnt-skin), soluk duran yeşil, gök ve giysi ise dolar.
+      if (uSat != 1.0 || uCon != 1.0) {
+        const vec3 GW = vec3(0.2126, 0.7152, 0.0722);
+        float l = dot(col, GW), L = log2(max(l, 1e-5) / 0.14), gain = exp2((uCon - 1.0) * (L < 0.0 ? 0.45 * L / (1.0 + L * L / 36.0) : L * exp(-L)));
+        col *= gain; l *= gain;
+        float mx = max(col.r, max(col.g, col.b)), mn = min(col.r, min(col.g, col.b)), s = mx > 1e-5 ? (mx - mn) / mx : 0.0;
+        float k = uSat > 1.0 ? 1.0 + (uSat - 1.0) * (1.0 - smoothstep(0.5, 0.85, s)) / (1.0 + max(l - 0.6, 0.0) * 2.0) : uSat;
+        col = max(mix(vec3(l), col, k), 0.0);
+      }
       #endif
       col = col * (1.0 + uFlash * 3.0) + uFlashColor * uFlash * 0.12; // flaş: gri perde değil, pozlama patlaması
       float n = hash(floor(vUv * uRes) + mod(uFrame, 977.0) * 13.7) - 0.5;
@@ -292,7 +302,8 @@ export class Stage {
     this.entries = [];
     this.fx = { aberration: 0.002, vignette: 0.9, grain: 0.012, flash: 0, fade: 1, bloom: bloom.strength ?? 0.8, dof: null, grade: null }; // dof: { focus, range, max, sharp }
     // Saydam arka plan (kompozisyonda alpha: true): hat boyunca ön çarpımlı renk ve saydamlık taşınır. Kapalıyken gölgelendiriciler harfi harfine eskisidir.
-    const alpha = this.alpha = !!renderer.getContextAttributes?.().alpha, def = (shader) => (alpha ? { ...shader, defines: { ...shader.defines, ALPHA: '' } } : shader);
+    /* three.js bağlamı her zaman alfa ile açar (getContextAttributes().alpha hep true döner): saydamlık isteği temizleme alfasından okunur (runtime: comp.alpha → setClearColor(…, 0)). */
+    const alpha = this.alpha = renderer.getClearAlpha?.() < 1, def = (shader) => (alpha ? { ...shader, defines: { ...shader.defines, ALPHA: '' } } : shader);
 
     const rt = () => {
       const t = new THREE.WebGLRenderTarget(width, height, { type: THREE.HalfFloatType, samples, depthBuffer: true });

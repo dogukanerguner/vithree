@@ -117,9 +117,9 @@ function head(D, P, Q, n, N, wob) {
 
 /** Kulak: loc kulak birimindeki yer [yan, uç, ön], nz: yüzeyin öne bakışı. */
 export function earCoat(D, P, loc, nl) {
-  const E = D.head.ear, t = clamp(loc[1] / E.len), hang = E.type === 'flop', rim = E.type === 'prick' ? ss(0.45, 0.95, loc[2] / E.w) * ss(0.62, 0.22, t) : 0, inn = hang ? 0 : ss(0.05, 0.55, nl) * (1 - 0.9 * rim), edge = ss(0.75, 1.0, Math.abs(loc[0]) / E.w), F = D.fur, w = noise(loc[0] * 7, loc[1] * 7, 3 + P.seed) - 0.5;
+  const E = D.head.ear, t = clamp(loc[1] / E.len), hang = E.type === 'flop', rim = E.type === 'prick' ? ss(0.45, 0.95, loc[2] / E.w) * ss(0.62, 0.22, t) : 0, inn = hang ? 0 : (E.type === 'prick' ? ss(0.30, 0.70, nl) /* dik kulağın kenar kalınlığı dış renktedir: iç renk ve açık saçak yalnız öne bakan yüzdedir, yoksa arkadan bakınca iç kenar soluk bir çubuk gibi okunur */ : ss(0.05, 0.55, nl)) * (1 - 0.9 * rim), edge = ss(0.75, 1.0, Math.abs(loc[0]) / E.w), F = D.fur, w = noise(loc[0] * 7, loc[1] * 7, 3 + P.seed) - 0.5;
   let c = P.ear; if (P.breed === 'fox') c = mix(P.main, P.ear, ss(0.10, 0.45, t + w * 0.2)); if (P.breed === 'corgi' || P.breed === 'deer' || P.breed === 'bunny') c = mix(c, P.back, ss(0.8, 1, t)); if (P.breed === 'dalmatian') c = mix(P.main, P.ear, ss(0.5, 0.56, w + 0.5));
-  const fringe = ss(0.35, 0.9, Math.abs(loc[0]) / E.w) * (1 - ss(0.5, 0.95, t)), ic = mix(mul(P.inner, 0.55 + 0.45 * t), ['pig', 'mouse', 'cow'].includes(P.breed) ? P.inner : P.belly, fringe * 0.75);
+  const fringe = ss(0.35, 0.9, Math.abs(loc[0]) / E.w) * (1 - ss(0.5, 0.95, t)), ic = mix(mul(P.inner, 0.55 + 0.45 * t), ['pig', 'mouse', 'cow'].includes(P.breed) ? P.inner : P.belly, fringe * (E.type === 'prick' ? 0.45 : 0.75));
   const sh = D.species === 'mouse' ? (0.62 + 0.38 * ss(0.0, 0.7, t)) * (1 - 0.22 * ss(0.55, 1.0, Math.abs(loc[0]) / E.w) ) * (0.94 + 0.12 * noise(loc[0] * 23, loc[1] * 23, 5)) : 1; /* çıplak kulak: dibi koyu, kenarı gölgeli; düz pembe disk değil */
   return [...mul(mix(c, ic, inn), sh), D.species === 'mouse' ? 0.0011 : lerp(hang ? (F.ear * 1.3 + 0.22 * F.cheek) * ss(-0.05, 0.3, t) + 0.006 : F.ear, D.species === 'mouse' ? 0 : F.ear * (0.5 + 1.3 * fringe), inn) * (1 - 0.35 * edge * (hang ? 0 : 1))];
 }

@@ -491,6 +491,32 @@ block('saydam arka plan', 26, async () => {
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
+// Renk ayarı (fx.grade): mat (alfasız) kompozisyonda gerçekten uygulanır. three.js bağlamı her zaman alfa ile açtığı için Stage saydamlığı bağlamdan
+// okurken her filmi saydam sanıyor, renk ayarını hiç uygulamıyordu. `rich`: gölge koyulaşır, renk doyar, renk tonu kaymaz, beyaz ve parlak uç yerinde kalır.
+block('renk ayarı', 2, async () => {
+  const r = await page.evaluate(async () => {
+    const THREE = await import('/node_modules/three/build/three.module.js').catch(() => import('three')), { mount } = await import('/src/core/runtime.js'), { Stage, gradeOptions } = await import('/src/core/stage.js');
+    const W = 64, H = 36, shape = { width: W, height: H, fps: 30, durationInFrames: 4 }, tones = ['#080808', '#3a3a3a', '#ffffff', '#c9a48e', '#7f9fc4', '#ff2020', '#e8e8e8', '#101c30', '#d8742c'];
+    const shoot = async (grade, alpha = false) => {
+      let seen = null;
+      const inst = await mount({ id: `g${grade}${alpha}`, ...shape, ...(alpha && { alpha: true }), setup({ renderer, width, height }) {
+        const stage = new Stage({ renderer, width, height, bloom: { strength: 0 } }), scene = new THREE.Scene(), camera = new THREE.OrthographicCamera(-8, 8, 4.5, -4.5, 0.1, 10); camera.position.z = 5; seen = stage.alpha;
+        tones.forEach((c, i) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(1.75, 9), new THREE.MeshBasicMaterial({ color: c })); m.position.x = -7 + 1.75 * i; scene.add(m); });
+        stage.add({ scene, camera, update() {} }, { from: 0, duration: 4 });
+        return { render(ctx) { Object.assign(stage.fx, { vignette: 0, grain: 0, aberration: 0, grade: gradeOptions(grade) }); stage.render(ctx); } };
+      } }), gl = inst.renderer.getContext(), px = new Uint8Array(W * H * 4);
+      inst.renderFrame(2); inst.renderer.setRenderTarget(null); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px); const out = tones.map((_, i) => [...px.slice((18 * W + 4 + 7 * i) * 4, (18 * W + 4 + 7 * i) * 4 + 3)]); inst.dispose(); return { out, seen };
+    };
+    return { nat: await shoot('natural'), rich: await shoot('rich'), vivid: await shoot('vivid'), clear: (await shoot('rich', true)).seen };
+  });
+  const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2], sat = (c) => (Math.max(...c) - Math.min(...c)) / Math.max(1, Math.max(...c)), hue = (c) => { const [r, g, b] = c, mx = Math.max(r, g, b), d = mx - Math.min(r, g, b) || 1; return mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; };
+  const N = r.nat.out, R = r.rich.out, V = r.vivid.out;
+  check('renk ayarı: mat kompozisyonda Stage saydam değildir, alpha: true olanda saydamdır', [r.nat.seen, r.rich.seen, r.clear], [false, false, true]);
+  check('renk ayarı: rich gölgeyi koyulaştırır (vivid daha çok), beyaz ve açık gri yerinde kalır', [lum(R[1]) < lum(N[1]) - 2, lum(R[7]) < lum(N[7]) - 1, lum(V[7]) < lum(R[7]), Math.abs(lum(R[2]) - lum(N[2])) <= 6, Math.abs(lum(R[6]) - lum(N[6])) <= 8, R[2].every((v) => v < 250) || N[2].some((v) => v >= 250)], [true, true, true, true, true, true]);
+  check('renk ayarı: rich soluk rengi doyurur (ten, mavi), vivid daha çok; renk tonu kaymaz; zaten doygun turuncu ve kırmızı daha da doymaz, tavana yapışmaz', [sat(R[3]) > sat(N[3]) + 0.02, sat(R[4]) > sat(N[4]) + 0.02, sat(V[4]) > sat(R[4]), Math.abs(hue(R[3]) - hue(N[3])) < 0.12, Math.abs(hue(R[4]) - hue(N[4])) < 0.12, R[5][0] <= N[5][0] + 6, sat(R[8]) <= sat(N[8]) + 0.02], [true, true, true, true, true, true, true]);
+  check('renk ayarı: eğri tekdüzedir (koyudan açığa sıra bozulmaz)', [lum(R[0]) < lum(R[1]), lum(R[1]) < lum(R[6]), lum(R[6]) < lum(R[2])], [true, true, true]);
+});
+
 // Belirlenimcilik: aynı kare iki kez (arada başka kare çizilerek) aynı pikselleri vermeli.
 block('aynı kare', 1, async () => {
 const same = await page.evaluate(async () => {
@@ -1337,9 +1363,13 @@ block('eşlik: peşinden gitme ve okşama', 30, async () => {
     out.surf = [await run('surf-dog', { a: P('adult', -2), d: { kind: 'dog', style: 'real', breed: 'retriever', at: [0.5, 0.4] } }, [{ a: ['pat', 'd'] }, { for: 0.5 }], surf), await run('surf-child', { a: P('adult', -1.5), k: P('child', 0.5) }, [{ a: ['pat', { who: 'k', for: 2 }] }, { for: 0.5 }], surf), await run('surf-cat', { a: P('adult', -2), d: { kind: 'cat', style: 'real', breed: 'tabby', at: [0.5, 0.4] } }, [{ a: ['pat', 'd'] }, { for: 0.5 }], surf)];
     // Çizgi karakter okşayan: kısa, dirseksiz koluyla da eli yüzeydedir (gövdesi öne eğilir); gövdesi karşıdakinin içine girmez (kalçası, okşananın başından ve gövdesinden uzak).
     const apart = (x, who, joint) => { const q = x.C.actors.a.acts.find((y) => y.type === 'pat'), f = Math.round(((q.tc + q.tl) / 2) * x.M.fps), h = x.at('a', 'hips', f), o = x.at(who, joint, f); return +Math.hypot(h[0] - o[0], h[2] - o[2]).toFixed(2); };
+    const headR = (x, n) => { const a = x.C.actors[n], sc = a.spec.scale ?? 1; return a.shape ? a.shape.headR ?? 0.3 * sc : a.spec.kind === 'person' ? 0.075 * x.M.actors[n].h : (a.spec.kind === 'blob' ? 0.64 : a.spec.kind === 'robot' ? 0.66 : 0.52) * sc; };
+    const heads = (x) => { const q = x.C.actors.a.acts.find((y) => y.type === 'pat'); let best = 9; for (let f = Math.round(q.tc * x.M.fps); f <= Math.round(q.tl * x.M.fps); f++) { const h = x.at('a', 'head', f), o = x.at('d', 'head', f); best = Math.min(best, Math.hypot(h[0] - o[0], h[1] - o[1], h[2] - o[2])); } return +(best / (headR(x, 'a') + headR(x, 'd'))).toFixed(2); };
     out.toon = [];
     for (const [id, cast, who, joint] of [['surf-kid-dog', { a: { kind: 'kid', at: [-2, 0] }, d: { kind: 'dog', at: [0.5, 0.4] } }, 'd', 'head'], ['surf-robot-kid', { a: { kind: 'robot', at: [-2, 0] }, d: { kind: 'kid', at: [0.5, 0] } }, 'd', 'chest'], ['surf-blob-cat', { a: { kind: 'blob', at: [-2, 0.3] }, d: { kind: 'cat', at: [0.5, 0], facing: -1.57 } }, 'd', 'head'], ['surf-bird-critter', { a: { kind: 'bird', at: [2, 0.5] }, d: { kind: 'critter', at: [0, 0], scale: 0.7 } }, 'd', 'head'], ['surf-critter-retriever', { a: { kind: 'critter', at: [-2, 0] }, d: { kind: 'dog', style: 'real', breed: 'retriever', at: [0.5, 0.4] } }, 'd', 'head']])
-      out.toon.push(await run(id, cast, [{ a: ['pat', 'd'] }, { for: 0.5 }], (x) => [surf(x), apart(x, who, joint)]));
+      out.toon.push(await run(id, cast, [{ a: ['pat', 'd'] }, { for: 0.5 }], (x) => [surf(x), apart(x, who, joint), heads(x)]));
+    // Başlar da iç içe girmez: iki başın en yakın anındaki uzaklığı, yarıçapları toplamına oranla (hayvanın yarıçapı biçiminden, çizgi karakterinki türünden).
+    out.seatedToon = await run('surf-kid-sits-dog', { a: { kind: 'kid', at: [0, 0] }, d: { kind: 'dog', at: [-1.25, 0.55], facing: 1.57 } }, [{ a: 'sit', for: 1.6 }, { a: ['pat', 'd'] }, { for: 0.5 }], (x) => [surf(x), heads(x), x.C.warnings.length]);
     // Kendiliğinden yaklaşma mobilyayı yerinden etmez: oturma odasında sehpadaki bardağa uzaktan `pick` yazılınca sehpa yerinde, bardak üstünde kalır; uyarı çıkmaz.
     out.table = await (async () => { const comp = film({ id: 'table-pick', music: false, voices: false, size: [320, 180], set: { preset: 'home', room: 'living', time: 'day', quality: 'draft' }, cast: { a: P('adult', -1.6, { at: [-1.6, -0.1] }), c: { kind: 'cup', at: [0, -1.0] } }, script: [{ a: ['pick', 'c'] }, { for: 0.4 }] }), inst = await mount(comp, { canvas: document.createElement('canvas'), scale: 0.25 }), C = comp.screenplay.scenes[0], v = { y: +poseOf(C, 'c', 0.1, 112, null).y.toFixed(2), rest: +(C.restAt?.(0, -1.0) ?? 0).toFixed(2), warn: C.warnings.length, held: !!poseOf(C, 'a', C.actors.a.acts.at(-1).t1 + 0.2, 112, null).hold }; const R = inst.renderer; inst.dispose(); R.forceContextLoss(); return v; })();
     const bad = (script, cast = {}) => { try { const C = compileScript({ cast: { a: P('adult', 0), d: { kind: 'dog', at: [1, 0] }, o: { kind: 'ball', at: [2, 0] }, ...cast }, script }); return C.warnings?.[0] ?? null; } catch (e) { return e.message; } };
@@ -1358,6 +1388,7 @@ block('eşlik: peşinden gitme ve okşama', 30, async () => {
   check(`eşlik: uzakta başlayan önce yetişir, ışınlanmaz (en çok ${Q.far.top} birim/sn, aralık ${Q.far.end})`, [Q.far.top < 4.6, Q.far.late, near(Q.far.end, 0.5, 1.3)], [true, true, true]);
   check(`okşama: oturan çocuğun başına iner (${r.pat2[0][0]})`, r.pat2[0][0] < 0.2, true);
   check(`okşama: çizgi karakterin eli de yüzeydedir (çocuk → köpek, robot → çocuk, damla → kedi, kuş → yaratık, yaratık → gerçekçi köpek: ${r.toon.map((x) => x[0]).join(' ')} boy), gövdesi karşıdakinin dışındadır (${r.toon.map((x) => x[1]).join(' ')})`, r.toon.map((x) => x[0] < 0.03 && x[1] > 0.45), [true, true, true, true, true]);
+  check(`okşama: çizgi karakterin başı karşıdakinin başına girmez (baş-baş uzaklığı / yarıçaplar toplamı: ${r.toon.map((x) => x[2]).join(' ')}); oturan çizgi karakter de yüzeye değer (${r.seatedToon.join(' ')})`, [...r.toon.map((x) => x[2] >= 0.9), r.seatedToon[0] < 0.03, r.seatedToon[1] >= 0.9], [true, true, true, true, true, true, true]);
   check(`okşama: el, değme boyunca yüzeyde kalır (gerçekçi köpek, çocuk, gerçekçi kedi: ${r.surf.join(' ')} boy)`, r.surf.map((v) => v < 0.03), [true, true, true]);
   check(`sahneleme: kendiliğinden yaklaşan sehpayı yerinden etmez; bardağın altında sehpa var (yükseklik ${r.table.rest}) ve bardak alınır`, [r.table.rest > 0.3, r.table.warn, r.table.held], [true, 0, true]);
   check('okşama: oturan, uzaktakini okşayamaz; önce kalkması söylenir', String(r.seated).replace(/^Screenplay, step \d: /, '').slice(0, 44), 'pat: a sits too far from d to reach. Stand u');

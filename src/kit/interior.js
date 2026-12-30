@@ -14,11 +14,12 @@ export const HOME_ROOMS = ['living', 'kitchen', 'bedroom', 'attic', 'classroom',
 export const HOME_TIMES = ['morning', 'day', 'evening', 'night'];
 const { tint, wood } = F, RAD = Math.PI / 180, plain = (c, o) => mat('plain', c, o);
 
-// Saatler. sun: [yükseklik°, öne sapma°, renk, güç] ya da null · sky: pencereden giren ışık · lamps: lamba gücü (0: sönük) · key: ölçüm hedefi · face: yüzün parlaklığı.
+// Saatler. sun: [yükseklik°, öne sapma°, renk, güç] ya da null · sky: pencereden giren ışık · lamps: lamba gücü (0: sönük) · key: ölçüm hedefi · face: yüzün parlaklığı ·
+// soft: alçak güneşin oyuncudaki yumuşaklığı [beyaza yaklaşma, sert pay, sarma, diz] (bkz. worlds.js): akşam güneşi yüze sert kenarlı bir leke değil, geniş ve sıcak bir ışık olarak düşer.
 const TIMES = {
   morning: { sun: [24, 16, '#ffd29a', 7.5], sky: [4.6, 5.0, 5.6], lamps: 0, key: 0.17, face: 0.60, fill: ['#fff0df', 0.4] },
   day: { sun: [40, 24, '#fff0d8', 8], sky: [6.6, 7.2, 7.9], lamps: 0, key: 0.19, face: 0.62, fill: ['#fff6ec', 0.4] },
-  evening: { sun: [13, 12, '#ffb478', 5.2], sky: [2.5, 2.0, 1.95], lamps: 0.75, key: 0.135, face: 0.55, fill: ['#ffe6cf', 0.4] },
+  evening: { sun: [13, 12, '#ffb478', 5.2], sky: [2.5, 2.0, 1.95], lamps: 0.75, key: 0.135, face: 0.55, fill: ['#ffe6cf', 0.4], soft: [0.18, 0.45, 0.7, 1.5] },
   night: { sun: null, sky: [0.42, 0.62, 1.15], lamps: 1, key: 0.10, face: 0.50, fill: ['#ffe4c8', 0.36] },
 };
 
@@ -340,7 +341,7 @@ export function createHome({ room = 'living', seed = 1, seedText = seed, time = 
   const rt = renderer && !draft ? floorMirror(renderer, meshes.floor, U, { width, height, scale: 0.42, strength: 0.9, hide: [outer, ...airs.filter((m) => !m.userData.fire), wash && Object.values(washes)].flat().filter(Boolean).concat(beams.flatMap(([a, b]) => [a, b].filter(Boolean))) }) : null;
   const kd = new THREE.Vector3(), extra = [], outside = (c) => ({ back: c.z < S.zb + 0.05, front: c.z > S.zf - 0.95, left: c.x < -S.hx + 0.05, right: c.x > S.hx - 0.05, ceil: c.y > top - 0.02 });
   return {
-    scene, sun: lights.key, room, origin: [0, 0], unit: 1, exposure, key: key ?? T.key * (wet ? 0.8 : 1), fill: fill ?? T.fill, face: fill ? null : T.face, outline, weather: null, seed, near: 0.12, far: 420, indoor: true,
+    scene, sun: lights.key, room, origin: [0, 0], unit: 1, exposure, key: key ?? T.key * (wet ? 0.8 : 1), fill: fill ?? T.fill, face: fill ? null : T.face, soft: sunny ? T.soft ?? null : null, outline, weather: null, seed, near: 0.12, far: 420, indoor: true,
     obstacles: K.obstacles.map((o) => ({ ...o, gone: o.group === 'core' ? null : (e) => outside(e)[o.group] })), seats: K.seats, surfaces: K.surfaces, size: S, crewLayers: [3, 4],
     looseKind: looseSeat(room), doors: [...doorPlaces(S).map((d) => ({ ...d, live: S.live })), ...fridgePlaces(room, S).map((d) => ({ ...d, live: S.fridge }))],
     /** Senaryonun istediği, odada olmayan oturak: aynı malzeme ve aynı ışıkla kurulur (bkz. film.js). */

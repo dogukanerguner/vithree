@@ -821,10 +821,10 @@ function createQuadruped(spec) {
 
   // Burun ucu: üstte sabit ağızlık ve burun, altta konuşurken açılan çene. Ağız tuvale çizilmez.
   let jaw = null;
-  const sn = o.snout ?? 'none';
+  const sn = o.snout ?? 'none'; let mouthY = cy - hr * 0.42, mouthZ = hr * 0.9; // ağzın baş eksenine göre yeri: yerken ve içerken hedefe inen nokta
   if (sn !== 'none') {
     const [mr, sx, sy, sz, mz] = { short: [0.3, 1.25, 0.8, 0.72, 0.84], long: [0.3, 1.1, 0.8, 1.3, 0.96], wide: [0.33, 1.5, 0.85, 0.8, 0.82], pig: [0.26, 1.15, 0.9, 0.7, 0.9] }[sn].map((v, i) => (i === 0 || i === 4 ? v * hr : v));
-    const my = cy - hr * 0.3, zf = mz + mr * sz;
+    const my = cy - hr * 0.3, zf = mz + mr * sz; mouthY = my - mr * sy * 0.7; mouthZ = zf * 0.92;
     mesh(ball(mr, 20, 14), mSnout, 0, my, mz, head).scale.set(sx, sy, sz);
     if (sn === 'pig') for (const sd of [-1, 1]) plain(mesh(ball(hr * 0.045, 10, 8), mInk, sd * hr * 0.09, my + hr * 0.02, zf - hr * 0.012, head)).scale.set(1, 1.5, 0.5);
     else plain(mesh(ball(hr * 0.095, 14, 10), mInk, 0, my + mr * sy * 0.52, zf - hr * 0.07, head)).scale.set(1.35, 0.9, 1);
@@ -924,7 +924,11 @@ function createQuadruped(spec) {
       const roll = (p.tilt ?? 0) + Math.sin(ph) * 0.03 * w + Math.max(0, -lean - 0.3) * 1.75, down = clamp(Math.abs(roll) / 1.4);
       // Kalçalar: oturma ve doğrulma arkayı, öne eğilme (selam, üzüntü) önü indirir.
       const bowX = Math.max(0, lean - 0.08 * w), bowK = clamp((bowX - 0.06) / 0.10), bow = clamp(bowX * 2 * bowK * bowK * (3 - 2 * bowK)) /* durunca gelen küçük öne yatış (fren) ön bacakları kırmaz: bacağın açısı çöküşün karekökü kadardır, yüzde birlik yatış patiyi bir karede öne atıyordu */ * (act === 'sad' ? 0.2 : 1) * (1 - rear);
-      const dH = clamp(Math.max(sit, rear * 0.75, one * 0.55, lie)) * dropMax, dF = clamp(Math.max(bow * 0.8, lie, graze * 0.42)) * dropMax;
+      // Yerden yerken ve içerken ağız hedefin yüksekliğine iner (p.grazeY: yiyeceğin ya da suyun üstü, dünya birimi): başın eğimi, yetmezse ön tarafın çöküşü buradan çözülür. Sabit açıyla uzun bacaklının ağzı kabın bir baş üstünde kalıyordu.
+      let gF = 0.42, gP = 0.5;
+      if (graze > 0) { const yT = (p.grazeY ?? 0) / scale, Rm = Math.hypot(mouthY, mouthZ), dm = Math.atan2(mouthZ, mouthY), PM = 0.8; /* baş bundan çok eğilmez: önden bakınca yüz kaybolur, hayvan tepesiyle okunur; gerisini ön bacaklar kırılarak alır */
+        for (let it = 0; it < 4; it++) { const t1 = Math.asin(clamp((gF * dropMax) / D, -0.9, 0.9)), yN = H + neckY * Math.cos(t1) - (D + nz) * Math.sin(t1), c = (yT - yN) / Rm, low = Math.cos(PM + 0.15 * t1 + dm); if (c >= low || gF >= 0.75) { gP = clamp(Math.acos(clamp(c, -1, 1)) - dm - 0.15 * t1, 0.2, PM); break; } gF = Math.min(0.75, gF + ((low - c) * Rm) / dropMax * 1.1); gP = PM; } }
+      const dH = clamp(Math.max(sit, rear * 0.75, one * 0.55, lie)) * dropMax, dF = clamp(Math.max(bow * 0.8, lie, graze * gF)) * dropMax;
       const th0 = Math.asin(clamp((dF - dH) / D, -0.9, 0.9)) - rear * 0.75 - one * 0.1 + clamp(lean, -0.3, 0) * 0.8;
       // Yürüyüş: hıza göre yanal sıralı yürüyüş, tırıs ya da dörtnal (bkz. motion.js → QUAD_GAITS). Yerdeki pati dünyada kıpırdamaz.
       const wk = p.walk ?? {}, Q = QUAD_GAITS[wk.quadGait] ?? (run ? QUAD_GAITS.gallop : QUAD_GAITS.trot), plan = wk.plan ?? null, F = (wk.F ?? H * Math.sin(Q.A) * 0.8) * (plan ? 1 : w), gal = Q === QUAD_GAITS.gallop;
@@ -971,7 +975,7 @@ function createQuadruped(spec) {
       if (act === 'catch') toss = -0.25 * Math.sin(Math.PI * clamp(u));
       neck.rotation.x = -th * 0.85;
       neck.position.y = neckY - lie * hr * 0.2;
-      head.rotation.set((p.headPitch ?? 0) + toss + lie * 0.12 + graze * 0.5, (p.headYaw ?? 0) - cheat, (p.headTilt ?? 0) - 0.10 * pat * patS);
+      head.rotation.set((p.headPitch ?? 0) + toss + lie * 0.12 + graze * gP, (p.headYaw ?? 0) - cheat, (p.headTilt ?? 0) - 0.10 * pat * patS);
       const open = Math.max(p.face?.mouth ?? 0, mOpen), vis = p.face?.vis;
       if (jaw) { jaw.rotation.x = open * 0.62; jaw.scale.x = 1 + (vis ? 0.16 * vis.w * Math.min(1, open * 3) : 0); } // çene: açıklık replikten, genişlik ağız biçiminden
       const fc = pat > 0.02 && mood !== 'happy' && !(p.face?.from && (p.face.k ?? 1) < 1) ? { ...p.face, mood: 'happy', from: mood, k: pat } : p.face ?? {}; // okşanırken gözler güler
