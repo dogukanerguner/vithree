@@ -141,7 +141,7 @@ export function planStride(dist, { A, duty, hop, short }, leg, scale = 1, steps 
   const step0 = (reach / duty) * scale * per;
   // İnsan koşusu: adım boyu mesafeye göre esnemez (tempo sabit kalır); artan ya da eksilen pay ilk ve son bir buçuk adımda erir (kısa adımlarla hızlanır, kısa adımlarla durur).
   if (leg.fly && !leg.quad && !steps && duty < 0.4 && dist / step0 >= 3.85) { const x = dist / step0, k = Math.ceil(x - 0.15); return { turns: k * Math.PI, F: (step0 * duty) / scale, duty, steps: k, edge: (x - (k - 3)) / 3 }; }
-  const n = steps ? Math.max(1, steps / per) : Math.max(1, Math.round(dist / step0)), step = dist / n / per;
+  const n = steps ? Math.max(1, steps / per) : Math.max(1, leg.ground ? (dist / step0 <= 0.75 ? 1 : Math.max(2, Math.ceil(dist / step0 - 0.15))) /* insan adımını en çok %15 uzatır; duruştan atılıp duruşla biten tek adım da olağan adımın dörtte üçünü geçmez (yakındaki hedefe tam boy tek adımda kalça 10 cm çöküp bir karede 7 cm fırlıyordu): iki kısa adım atar */ : Math.round(dist / step0)), step = dist / n / per;
   let F = (step * duty) / scale;
   const Fmax = (leg.maxF != null ? leg.maxF * (n > 1 && fly === 1 ? leg.long ?? 1 : 1) /* art arda adımlarda bacak daha çok açılır; tek adımda (yakındaki hedef) açılmaz: kalça çöküp fırlamasın */ * A_MAX * (fly < 1 ? leg.fly0 ?? fly : 1) : leg.len * A_MAX * fly) + (leg.hip ?? 0); // maxF (insan): tek adımın en çoğu bacağın gerçek açılabildiği kadardır; olağan adım boyu (len) ondan bağımsız uzar
   if (F > Fmax) { duty = Math.max(leg.quad ? 0.06 : 0.22 /* dört ayaklı çok hızlıysa uzun sıçrar: ayak yerde bir an kalır */, (Fmax * scale) / step); F = Math.min(Fmax, (step * duty) / scale); } // adım bacağa sığmıyorsa havada kalma uzar
@@ -159,6 +159,8 @@ export function strideDist(ph, m) { if (m.edge == null) return ph / m.turns; con
 export function stridePhase(e, m) { if (m.edge == null) return m.turns * e; let lo = 0, hi = m.turns; for (let i = 0; i < 26; i++) { const c = (lo + hi) / 2; if (strideDist(c, m) < e) lo = c; else hi = c; } return (lo + hi) / 2; }
 
 // Havadaki ayağın öne gidişi: uçlarda yerdeki hızla (geriye) başlar ve biter; ayak yere sert çarpmaz, yerden koparken sıçramaz.
+const SW_A = 1.0, SW_B = 2.0, SW_N = Math.pow(SW_A / (SW_A + SW_B), SW_A) * Math.pow(SW_B / (SW_A + SW_B), SW_B); // salınımda ayağın yükseklik eğrisi: tepe s = A/(A+B)
+const heelUp = (q) => q * q * (2.5 - 1.5 * q); // topuğun kalkışı: yumuşak başlar, parmak kalkarken yavaşlamaz (yumuşak basamakla son karede duruyor, bir önceki karede sıçrıyordu)
 const swingPath = (s, F, m) => { const s2 = s * s, s3 = s2 * s; return (2 * s3 - 3 * s2 + 1) * -F + (s3 - 2 * s2 + s) * m + (-2 * s3 + 3 * s2) * F + (s3 - s2) * m; };
 
 /**
@@ -173,11 +175,12 @@ export function legPose(c, W, out = {}) {
   if (c < b) {
     const s = c / b;
     d = F * (1 - 2 * s); h = 0;
-    rho = roll >= 0 ? roll * (-0.3 * (1 - sstep(0, 0.24, s)) + T * sstep(h0, 1, s)) : -roll * 0.42 * (0.55 + 0.45 * sstep(0.5, 1, s)); // eksi: parmak ucunda (sinsi)
+    rho = roll >= 0 ? roll * (-0.3 * (1 - sstep(0, 0.24, s)) + T * heelUp(clamp((s - h0) / (1 - h0)))) : -roll * 0.42 * (0.55 + 0.45 * sstep(0.5, 1, s)); // eksi: parmak ucunda (sinsi)
   } else {
     const s = (c - b) / (1 - b), m = (-2 * F / b) * (1 - b);
     d = swingPath(s, F, m);
-    h = W.lift * Math.pow(Math.sin(Math.PI * s), 1.4) * (1 + 0.5 * (0.5 - s));
+    h = W.lift * Math.pow(Math.sin(Math.PI * s), 1.4) * (1 + (W.skew ?? 0.5) * (0.5 - s)); /* skew: ayağın en yüksek anı salınımın başına kayar (insan: diz salınımın ilk üçte birinde en bükük) */
+    if (W.early > 0) h += W.early * (W.lift * 1.12 * Math.pow(s, SW_A) * Math.pow(1 - s, SW_B) / SW_N - h); /* insanın tam adımı: topuk kalkıştan hemen sonra arkada yükselir (diz döngünün ~%73'ünde en bükük), ayak gövdenin altından alçak geçer ve uzanarak iner. Kısa, yer düzelten adımda eski eğri kalır (diz çökerken sıçrıyordu) */
     rho = roll >= 0 ? roll * (T + (-0.3 - T) * sstep(0.12, 0.9, s)) + 0.3 * Math.sin(Math.PI * s) * Math.min(1, W.lift * 6) : -roll * 0.42 * (1 - 0.45 * sstep(0.6, 1, s) + 0.5 * Math.sin(Math.PI * s));
   }
   if (W.pivot) { const a = Math.abs(rho), q = (rho > 0 ? FOOT.toe : FOOT.heel) * (1 - Math.cos(a)) + FOOT.sole * Math.sin(a); d += rho > 0 ? q : -q; } // ayak bileğinden döner: değen uç (parmak, topuk) yerinde kalsın diye bilek kayar

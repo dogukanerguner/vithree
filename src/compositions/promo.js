@@ -408,7 +408,7 @@ export default defineComposition({
         const cut = S(6) - 0.1;
         if (t < cut) {
           const u = ease(tl / 0.45);
-          show('snowflake', { x: 2.78 * (1 - u), y: 0.35 * (1 - u), h: 2.0 + (VH * 1.04 - 2.0) * u, ry: -0.2 * (1 - u), radius: 0.045 * (1 - u), time: 23.3 + tl, s: 1 + 0.01 * tl });
+          show('snowflake', { x: 2.78 * (1 - u), y: 0.35 * (1 - u), h: 2.0 + (VH * 1.04 - 2.0) * u, ry: -0.2 * (1 - u), radius: 0.045 * (1 - u), time: 23.4 + tl, s: 1 + 0.01 * tl });
           hud.push(() => {
             pill('"walk"', 250, 330, { size: 46, fg: MINT, u: (t - at(5, 'walk')) / 0.22 });
             pill('"say"', 232, 440, { size: 46, fg: MINT, u: (t - at(5, 'talk')) / 0.22 });
@@ -422,15 +422,15 @@ export default defineComposition({
       }],
       // 7 — Gerçek yerler: oda, orman, mutfak, sokak.
       [S(7) - 0.15, (tl, t) => {
-        const P = [[S(7) - 0.15, 'come-in', 24.3, '"set": { "preset": "home" }'], [S(8) - 0.12, 'apple-thief', 21.4, '"preset": "forest", "time": "dawn"'],
-          [S(9) - 0.12, 'midnight-snack', 13.4, '"room": "kitchen", "time": "night"'], [S(10) - 0.12, 'the-guest', 0.9, '"preset": "street", "weather": "rain"']];
+        const P = [[S(7) - 0.15, 'come-in', 24.83, '"set": { "preset": "home" }'], [S(8) - 0.12, 'apple-thief', 21.4, '"preset": "forest", "time": "dawn"'],
+          [S(9) - 0.12, 'midnight-snack', 14.3, '"room": "kitchen", "time": "night"'], [S(10) - 0.12, 'the-guest', 0.9, '"preset": "street", "weather": "rain"']];
         let k = 0; while (k + 1 < P.length && t >= P[k + 1][0]) k++;
         cutTo(P[k][1], P[k][2], P[k][0], t);
         hud.push(() => tag(P[k][3], (t - P[k][0]) / 0.22));
       }],
       // 11 — Eylemler: kapı, oturmak, bir şeyi almak.
       [S(11) - 0.15, (tl, t) => {
-        const P = [[S(11) - 0.15, 'come-in', 6.5, '["door", "open"]'], [at(11, 'sit') - 0.08, 'the-guest', 22.1, '["sit", "sofa"]'], [at(11, 'and') - 0.08, 'midnight-snack', 15.4, '["pick", "cake"]']];
+        const P = [[S(11) - 0.15, 'come-in', 6.63, '["door", "open"]'], [at(11, 'sit') - 0.08, 'the-guest', 22.1, '["sit", "sofa"]'], [at(11, 'and') - 0.08, 'midnight-snack', 16.37, '["pick", "cake"]']];
         let k = 0; while (k + 1 < P.length && t >= P[k + 1][0]) k++;
         cutTo(P[k][1], P[k][2], P[k][0], t);
         hud.push(() => tag(P[k][3], (t - P[k][0]) / 0.2));

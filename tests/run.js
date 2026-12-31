@@ -1117,6 +1117,7 @@ block('odalar ve sokak', 113, async () => {
     const inst = await mount(film({ id: 'otur', music: false, voices: false, size: [160, 90], set: { preset: 'home', seed: 3, quality: 'draft' }, setup(c) { S = c; }, cast: { a: { kind: 'person', seed: 1, at: [2.6, 1.4] }, me: { actor: dot, at: [-3, 0.6] }, elma: { kind: 'apple', heldBy: 'a' } },
       script: [{ shot: 'wide', a: ['walk', { to: [0.6, -1.4] }], me: ['walk', { to: [3, 0.4], for: 3 }], for: 3 }, { a: ['sit', 'sofa'], for: 2 }] }), { canvas: document.createElement('canvas') });
     for (let f = 12; f < 132; f += soft ? 55 : 10) { await inst.prepareFrame(f); inst.renderFrame(f); }
+    await inst.prepareFrame(165); inst.renderFrame(165); // oturma, yürüyüş bitince başlar: yürüyüş hızı değişince sabit bir karede yolda yakalanıyordu, oturduğu ana bakılır
     const W = S.set.world, o0 = W.origin ?? [0, 0], seat = W.seats.filter((q) => q.kind === 'sofa').map((q) => Math.hypot(q.x - o0[0] - S.chars.a.root.position.x, q.z - o0[1] - S.chars.a.root.position.z));
     out.sofa = +Math.min(...seat).toFixed(2); out.inside = at.filter(([x, z]) => W.obstacles.some((T) => Math.hypot(T.x - o0[0] - x, T.z - o0[1] - z) < T.r)).length;
     { const h = S.chars.a.anchor('hands', { kind: 'apple', size: S.chars.elma.size }), e = S.chars.elma.root.getWorldPosition(new THREE.Vector3()); out.held = +Math.hypot(h.x - e.x, h.z - e.z).toFixed(3); } // düz mekânda da eşya gerçek eldedir
@@ -1769,9 +1770,9 @@ block('hareket: insan sıçramasız oynar', 18, async () => {
       for (const g of ['walk', 'march']) {
         let S = null; const comp = film({ id: 'knee' + g, music: false, voices: false, size: [320, 180], set: 'studio', cast: { a: { kind: 'person', age: 'adult', sex: 'female', seed: 'ada', at: [-5, 0.3] } }, script: [{ a: ['walk', { to: [5, 0.3], ...(g === 'march' ? { gait: 'march' } : {}) }] }, { for: 1 }], setup(c) { S = c; } }), inst = await mount(comp, { canvas: document.createElement('canvas'), scale: 0.25 }), C = comp.screenplay.scenes[0], mv = C.actors.a.moves[0];
         const at = (t) => { const q = poseOf(C, 'a', t, 112, null); S.chars.a.apply(q); return q; }, tm = (mv.t0 + mv.t1) / 2, T = (2 * Math.PI * 0.1) / (at(tm + 0.1).walk.phase - at(tm).walk.phase), N = 120, K = []; for (let i = 0; i < 2 * N; i++) K.push(at(tm + (i / N) * T).knees[1] * 57.3);
-        let pk = 0; for (let i = 0; i < N; i++) if (K[i] > K[pk]) pk = i; let hs = pk; for (let i = pk; i < pk + N * 0.45; i++) if (K[i] < K[hs]) hs = i; hs %= N;
+        const w0 = at(tm).walk, c0 = (((w0.phase / (2 * Math.PI)) % 1) + 1) % 1, hs = Math.round(((((0.5 - w0.duty / 2 - c0) % 1) + 1) % 1) * N) % N; // sağ ayağın yere değdiği an (bkz. bipedGait)
         const k = (u) => K[hs + Math.round((u / 100) * N)], mx = (a, b) => { let m = 0; for (let u = a; u <= b; u++) m = Math.max(m, k(u)); return Math.round(m); };
-        out.knee[g] = { strike: Math.round(k(0)), load: mx(4, 20), mid: mx(24, 44), late: mx(44, 50), swing: mx(60, 90), stepsPerMin: Math.round(120 / T) };
+        out.knee[g] = { strike: Math.round(k(0)), load: mx(4, 20), mid: mx(24, 44), late: mx(44, 50), swing: mx(60, 90), stepsPerMin: Math.round(120 / T), curve: [0, 10, 15, 20, 30, 40, 50, 60, 70, 73, 80, 90].map((u) => Math.round(k(u))), peakAt: (() => { let m = 0, at = 0; for (let u = 50; u <= 99; u++) if (k(u) > m) { m = k(u); at = u; } return at; })(), stride: +((at(tm + T).x - at(tm).x) / 2 / 2.123 * 1.68).toFixed(3), speed: +((at(tm + T).x - at(tm).x) / T / 2.123 * 1.68).toFixed(3), F: +at(tm).walk.F.toFixed(3), duty: +at(tm).walk.duty.toFixed(3), len: +(mv.t1 - mv.t0).toFixed(2) };
         const R = inst.renderer; inst.dispose(); R.forceContextLoss();
       }
     }
@@ -1779,7 +1780,7 @@ block('hareket: insan sıçramasız oynar', 18, async () => {
   });
   await p.close();
   check('hareket: konuşma hareketi, alıp bırakma, verme, oturarak gülme, sekme ve sarılmalar sıçramasız', r.pops, []);
-  { const w = r.knee.walk, m = r.knee.march; check(`hareket: yürüyen yetişkinin dizi (basış ${w.strike}°, yük ${w.load}°, duruş ortası ${w.mid}°, itişten önce ${w.late}°, salınım ${w.swing}°, ${w.stepsPerMin} adım/dk; uygun adım: duruş ortası ${m.mid}°, salınım ${m.swing}°, ${m.stepsPerMin} adım/dk)`, [w.strike <= 16, w.load <= 27, w.mid <= 19, w.late <= 38, w.swing >= 58 && w.swing <= 76, w.stepsPerMin >= 108 && w.stepsPerMin <= 126, m.mid <= 22, m.swing >= 110, m.stepsPerMin >= 105 && m.stepsPerMin <= 132], [true, true, true, true, true, true, true, true, true]); }
+  { const w = r.knee.walk, m = r.knee.march; if (process.env.VITHREE_GAIT) console.log('  diz eğrisi %0,10,15,20,30,40,50,60,70,73,80,90:', w.curve.join(' '), '· tepe %' + w.peakAt, '· adım', w.stride, 'm · hız', w.speed, 'm/sn (1,68 m boya göre) · F', w.F, 'duty', w.duty, '10 birim', w.len, 'sn', '· march', m.curve.join(' ')); check(`hareket: yürüyen yetişkinin dizi (basış ${w.strike}°, yük ${w.load}°, duruş ortası ${w.mid}°, itişten önce ${w.late}°, salınım ${w.swing}° (tepe %${w.peakAt}), ${w.stepsPerMin} adım/dk; uygun adım: duruş ortası ${m.mid}°, salınım ${m.swing}°, ${m.stepsPerMin} adım/dk)`, [w.strike <= 14, w.load <= 24, w.mid <= 18, w.late <= 26, w.swing >= 60 && w.swing <= 76, w.stepsPerMin >= 108 && w.stepsPerMin <= 120, w.peakAt >= 68 && w.peakAt <= 78, w.curve[6] <= 18, m.mid <= 16, m.swing >= 110, m.stepsPerMin >= 105 && m.stepsPerMin <= 132], [true, true, true, true, true, true, true, true, true, true, true]); }
   check(`hareket: oturan kişi gülerken oturaktan havalanmaz (${r.bounce.toFixed(3)})`, r.bounce < 0.12, true);
 });
 

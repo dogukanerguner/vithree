@@ -61,9 +61,9 @@ clip product-launch-reel 1 14 1080:1920
 clip app-promo 1 12 1080:1920
 # İngilizce tanıtım (promo) için ek klipler
 clip forest-friends 0 23 $W
-clip midnight-snack 0 23.5 $W
+clip midnight-snack 0 24.6 $W
 clip the-guest 0 28 $W
-clip come-in 0 27 $W
+clip come-in 0 27.6 $W
 clip asli 0 13.5 $W
 clip cold-pour 0 19 $W
 clip flask 0 8 $W
@@ -72,7 +72,7 @@ clip open-water 0 15 $W
 clip orbital-dawn 0 16 $W
 clip deep-forest 0 18 $W
 for n in ada omar mei lena; do clip welcome-$n 0 6.8 $W; done
-clip snowflake 0 31 $W
+clip snowflake 0 31.2 $W
 clip apple-thief 0 24 $W
 
 # ---- 4K: kadrajı dolduran çekimler. Sayılar yukarıdaki klibin kareleridir (30 fps, uçlar dahil); ad yukarıda geçmeli. ----
@@ -104,14 +104,14 @@ big() { # ad, kare aralıkları…
 }
 [ "$MODE" = 4k ] && mkdir -p public/promo/4k out/4k
 big after-dark 132-211
-big snowflake 256-312 411-448 703-769
+big snowflake 256-312 411-448 705-774
 big asli 48-113 162-191
 big orbital-dawn 90-226
 big apple-thief 219-239 642-682
 big open-water 120-171
 big the-guest 27-70 126-136 663-677 771-823
-big come-in 195-219 729-775
-big midnight-snack 402-442 462-501
+big come-in 199-223 745-791
+big midnight-snack 429-471 491-532
 big starry-night 192-216
 big great-wave 126-147
 big golden-tree 240-277
