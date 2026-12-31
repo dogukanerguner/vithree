@@ -118,7 +118,11 @@ export function createStreet({ seed = 1, time = 'day', weather = null, quality =
       const v = out(camera.position), f = view.focus, E = view.exposure ?? guess; for (const k of Object.keys(v)) if (meshes[k]) meshes[k].visible = !v[k]; U.uTime.value = dome.material.uniforms.uTime.value = t; U.uGlow.value = glow / E;
       for (const m of life) { m.material.uniforms.uTime.value = t; if (m.material.uniforms.uH) m.material.uniforms.uH.value = height; } birds?.update(t);
       if (fall) { const d = Math.hypot(camera.position.x - f[0], camera.position.z - f[2]); crowd?.update(f[0], f[2]); fall.update(t, camera, { amount: clamp(wx.amount ?? 0.8, 0, 1), near: d < 5.2 ? [d + 0.15, 0.35] : [d * 0.62, 0.6] }); }
-      if (on && !T.sun && bulbs.length) { const b = bulbs.reduce((p, q) => (Math.hypot(q.p[0] - f[0], q.p[2] - f[2]) < Math.hypot(p.p[0] - f[0], p.p[2] - f[2]) ? q : p)); kd.set(b.p[0] - f[0], 2.4, b.p[2] - f[2]); if (Math.hypot(kd.x, kd.z) < 0.8) kd.z -= 0.8; } else {
+      if (on && !T.sun && bulbs.length) {
+        /* Gece ana ışığın yönü bütün kaynakların ağırlıklı toplamıdır (güç / uzaklık²): sokak lambaları ve vitrinlerin içindeki lambalar. Yalnız en yakın direk seçilirken
+           aydınlık bir vitrinin önünde duran oyuncu ışığı yine uzaktaki direkten alıyordu, iki direğin ortasında da yön birden sıçrıyordu; toplam yürürken kesintisiz döner. */
+        kd.set(0, 0, 0); for (const l of K.lamps) { const dx = l.p[0] - f[0], dy = Math.max(l.p[1] - 1.5, 0.2), dz = l.p[2] - f[2], d2 = dx * dx + dy * dy + dz * dz, w = l.power / Math.max(d2, 1) / Math.sqrt(d2); kd.x += dx * w; kd.y += dy * w; kd.z += dz * w; }
+        const kh = Math.hypot(kd.x, kd.z); if (kh < 1e-6) kd.set(0, 1, -0.4); else { kd.multiplyScalar(1 / kh); kd.y = clamp(kd.y, 0.45, 1.6); } } else {
         kd.set(-dir[0] * 0.45, 1.5, 0.75).normalize();
         /* Yüz çekiminde (yakın, orta) ana ışık tepeden değil yandan gelir (TIMES.side; akşam: oyuncu evlerin gölgesindedir, tepeden gelen gök ışığı yüzü düz bırakır).
            Kaynak dünyada sabittir: güneşin karşısındaki aydınlık duvardan seken ışık. Kameraya göre açısı 34°–63° arasında tutulur (yüzün bir yanı hep aydınlık);

@@ -1,7 +1,7 @@
 // Hazır dekorlar. createSet('meadow' | 'night' | 'studio' | { preset, ...ayar }) → { scene, update(time) }
 // Oyun alanı orijin çevresidir (yarıçap ~4); süsler bu alanın dışına ve arkasına dizilir.
 import * as THREE from 'three';
-import { toon, outline, restyle, skyDome, mulberry32 } from 'vithree';
+import { toon, outline, restyle, skyDome, mulberry32, setToonRim } from 'vithree';
 import { paintedSky, BUILDERS } from './painted.js';
 import { createPattern } from './patterns.js';
 import { furnish, worldPreset } from './decor.js';
@@ -66,7 +66,7 @@ const PRESETS = {
 export const setStyle = (set) => PRESETS[typeof set === 'string' ? set : set?.preset]?.style ?? null;
 export const SET_NAMES = [...Object.keys(PRESETS), 'world', 'beach', 'forest', 'lake', 'home', 'street'];
 // 'beach': deniz kıyısı — üretilen dünyanın sabitlenmiş bir hâli (kum, palmiye, deniz); kalanı tohumdan.
-const DEEP = { meadow: { hemi: 0.55, sun: 0.9, shade: '#3b2f8a', tint: 0.7 }, world: { hemi: 0.55, sun: 0.9, shade: '#3b2f8a', tint: 0.7 }, beach: { hemi: 0.55, sun: 0.9, shade: '#3b2f8a', tint: 0.7, cast: 0.6 }, studio: { hemi: 0.5, sun: 0.9, shade: '#5a2f6a', tint: 0.6, cast: 0.45 }, night: { hemi: 0.95, sun: 1, shade: '#2a2478', tint: 0.5, cast: 2.2 /* gece zaten koyudur: gölge kara bir deliğe dönmez */ } };
+const DEEP = { meadow: { hemi: 0.55, sun: 0.9, shade: '#3b2f8a', tint: 0.7 }, world: { hemi: 0.55, sun: 0.9, shade: '#3b2f8a', tint: 0.7 }, beach: { hemi: 0.55, sun: 0.9, shade: '#3b2f8a', tint: 0.7, cast: 0.6 }, studio: { hemi: 0.5, sun: 0.9, shade: '#5a2f6a', tint: 0.6, cast: 0.3, pool: 1 }, night: { hemi: 0.95, sun: 1, shade: '#2a2478', tint: 0.5, cast: 2.2 /* gece zaten koyudur: gölge kara bir deliğe dönmez */ } };
 const BEACH = { climate: 'sand', trees: ['palm'], horizon: 'none', houses: 0, sea: true, time: 'day', cover: ['shell', 'starfish', 'pebble', 'castle', 'tuft', 'rock', 'shell'] };
 
 /**
@@ -116,7 +116,7 @@ export function createSet(spec = 'meadow', { aspect = 16 / 9, seed = 11 } = {}) 
   /* Üretilen dünya ve kumsal: gök tepede koyu ve doygun, zemin dolgun (bkz. DEEP). Paletini kendi veren dünya (tasarım) ve gece olduğu gibi kalır. */
   if ((o.preset === 'world' || o.preset === 'beach') && o.palette == null && o.hemi == null && (P.stars ?? 0) < 1) {
     const hsl = {}, richer = (c, ds, dl) => { const q = new THREE.Color(c); q.getHSL(hsl); return '#' + q.setHSL(hsl.h, Math.min(1, hsl.s * ds), hsl.l * dl).getHexString(); };
-    P.ground = P.ground.map((c) => richer(c, 1.35, 0.84)); if (P.skyTop) P.skyTop = P.skyTop.map((v, i) => v * [0.5, 0.62, 0.9][i]); if (P.skyBottom) P.skyBottom = P.skyBottom.map((v, i) => v * [0.55, 0.78, 1][i]); if (P.glow) P.glow = P.glow.map((v) => v * 0.45); /* ufuk beyaza yanmaz: açık mavi kalır */
+    P.ground = P.ground.map((c) => richer(c, 1.35, 0.84)); if (P.skyTop) P.skyTop = P.skyTop.map((v, i) => v * [0.36, 0.56, 0.95][i]); if (P.skyBottom) P.skyBottom = P.skyBottom.map((v, i) => v * [0.3, 0.6, 1][i]); if (P.glow) P.glow = P.glow.map((v) => v * 0.22); /* ufuk beyaza yanmaz: açık mavi kalır */
   }
   if (o.preset === 'world' || o.preset === 'beach') P.trees = []; // burada "trees" tür adlarıdır (decor.js), yaprak rengi değil
   // Saydam fon (film: "background": "transparent"): gök, sis, duvar, döşeme ve süs yoktur; zemin yalnız gölgeyi tutar (ShadowMaterial), oyuncular başka bir görüntünün üstüne oturur.
@@ -151,6 +151,15 @@ export function createSet(spec = 'meadow', { aspect = 16 / 9, seed = 11 } = {}) 
   const rim = new THREE.DirectionalLight(P.rim[0], P.rim[1]);
   rim.position.set(-6, 4, -8);
   scene.add(rim);
+  /* Kenar ışığı (çizgi film setleri): figürün arkadan ışık alan kenarında ince parlak şerit; set renginin sıcak ya da soğuk karşıtı. Temas gölgesi: tam tepeden
+     bakan, ışık vermeyen (gücü 0) bir ışığın gölge haritası zemin gölgelendiricisinde okunur; her şeyin altında yumuşak, koyu bir leke bırakır (ayak yere basar). */
+  let contact = null;
+  if (deep) {
+    setToonRim(deep.rimColor ?? P.rim[0], deep.rimK ?? 1.0, rim.position);
+    contact = new THREE.DirectionalLight('#000000', 0); contact.position.set(0, 30, 0.4); contact.castShadow = true; contact.shadow.mapSize.set(1024, 1024);
+    Object.assign(contact.shadow.camera, { left: -13, right: 13, top: 13, bottom: -13, near: 1, far: 40 }); contact.shadow.bias = -0.0006; contact.shadow.normalBias = 0.02;
+    scene.add(contact);
+  }
 
   // Zemin: köşe renkleriyle yamalı büyük disk.
   const geo = new THREE.CircleGeometry(90, 96, 0, Math.PI * 2);
@@ -166,19 +175,30 @@ export function createSet(spec = 'meadow', { aspect = 16 / 9, seed = 11 } = {}) 
     col.set([c.r, c.g, c.b], i * 3);
   }
   fine.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  const ground = new THREE.Mesh(fine, toon(0xffffff, { vertexColors: true, steps: 4 }));
+  const ground = new THREE.Mesh(fine, toon(0xffffff, { vertexColors: true, steps: 4, rim: false }));
   ground.receiveShadow = true;
   ground.userData.noOutline = true;
   /* Düşen gölge zeminde dolgun ve soğuk olur (mor-lacivert), gri bir leke değil: zemin düzdür, güneşin oradaki payı bilinir (uSunFlat); doğrudan ışığın o paya
      oranı gölgenin koyuluğunu verir ve gök ışığı o kadar gölge rengine çekilir. Karakterin biçim gölgesi değişmez; yalnız yere düşen gölge derinleşir. */
   const lum = (c) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b, rampAt = (dir, steps, floor = 0.42) => { const d = dir.clone().normalize().y * 0.5 + 0.5; return floor + (1 - floor) * (Math.min(steps - 1, Math.floor(d * steps)) / Math.max(1, steps - 1)); };
   const shadeGround = (mat, steps) => { if (!deep) return mat; const rimF = lum(rim.color) * rim.intensity * rampAt(rim.position, steps) / Math.PI, sunF = lum(sun.color) * sun.intensity * rampAt(sun.position, steps) / Math.PI, tint = new THREE.Color(deep.shade).lerp(new THREE.Color('#ffffff'), 0.25);
-    mat.onBeforeCompile = (sh) => { sh.uniforms.uShadeG = { value: new THREE.Vector4(tint.r, tint.g, tint.b, deep.cast ?? 0.85) }; sh.uniforms.uFlatG = { value: new THREE.Vector2(sunF, rimF) };
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uShadeG; uniform vec2 uFlatG;').replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+    mat.onBeforeCompile = (sh) => { sh.uniforms.uShadeG = { value: new THREE.Vector4(tint.r, tint.g, tint.b, deep.cast ?? 0.85) }; sh.uniforms.uFlatG = { value: new THREE.Vector2(sunF, rimF) }; sh.uniforms.uContactG = { value: deep.contact ?? 0.6 }; sh.uniforms.uPoolG = { value: deep.pool ?? 0 };
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uShadeG; uniform vec2 uFlatG; uniform float uContactG, uPoolG;').replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         { const vec3 GW = vec3(0.2126, 0.7152, 0.0722); float gl = max(dot(diffuseColor.rgb, GW), 1e-4), gs = 1.0 - clamp((dot(reflectedLight.directDiffuse, GW) / gl - uFlatG.y) / max(uFlatG.x, 1e-4), 0.0, 1.0);
-          reflectedLight.indirectDiffuse *= mix(vec3(1.0), uShadeG.rgb * uShadeG.a, gs); }`); };
-    mat.customProgramCacheKey = () => 'vithree-ground-shade1'; return mat; };
-  const far = new THREE.Mesh(geo, toon(P.ground[0]));
+          reflectedLight.indirectDiffuse *= mix(vec3(1.0), uShadeG.rgb * uShadeG.a, gs); }
+        #if NUM_DIR_LIGHT_SHADOWS > 1
+        { /* temas: tepeden bakan haritada, çevredeki dokuz noktada örtülme (yumuşak leke) */
+          vec4 cc = vDirectionalShadowCoord[1]; float co = 0.0;
+          for (int ci = 0; ci < 9; ci++) { float ca = float(ci) * 2.3999632, cr = ci == 0 ? 0.0 : (ci < 5 ? 0.007 : 0.016); vec4 cp = cc; cp.xy += vec2(cos(ca), sin(ca)) * cr * cc.w;
+            co += getShadow(directionalShadowMap[1], directionalLightShadows[1].shadowMapSize, 1.0, directionalLightShadows[1].shadowBias, 2.0, cp); }
+          co = smoothstep(0.08, 0.9, 1.0 - co / 9.0) * uContactG;
+          vec3 ck = mix(vec3(1.0), uShadeG.rgb * 0.45, co); reflectedLight.directDiffuse *= ck; reflectedLight.indirectDiffuse *= ck; }
+        #endif
+        if (uPoolG > 0.0) { /* ışık havuzu: zemin oyunun ortasında aydınlık, uzakta ve kenarda koyu; düz tek renk fon yerine zemin ile arka plan ayrışır */
+          vec3 pw = (inverse(viewMatrix) * vec4(-vViewPosition, 1.0)).xyz; float pk = mix(1.0 - 0.3 * uPoolG, 1.0 + 0.07 * uPoolG, smoothstep(15.0, 2.5, length(pw.xz * vec2(0.8, 1.25))));
+          reflectedLight.directDiffuse *= pk; reflectedLight.indirectDiffuse *= pk; }`); };
+    mat.customProgramCacheKey = () => 'vithree-ground-shade3'; return mat; };
+  const far = new THREE.Mesh(geo, toon(P.ground[0], { rim: false }));
   far.position.y = -0.02;
   far.userData.noOutline = true;
   if (P.transparent) { ground.material = new THREE.ShadowMaterial({ opacity: 0.3 }); scene.add(ground); } else { shadeGround(ground.material, 4); scene.add(ground, far); }
@@ -186,16 +206,16 @@ export function createSet(spec = 'meadow', { aspect = 16 / 9, seed = 11 } = {}) 
   // Desenli zemin ve arka duvar: "floor" ve "wall" herhangi bir desen belirtimidir (bkz. patterns.js).
   if (P.floor) {
     const pat = createPattern(P.floor, { seed: P.seed ?? seed, scale: 3 });
-    ground.material = shadeGround(toon('#ffffff', { map: pat.cover(60, 60, pat.spec.scale), steps: 4 }), 4);
-    far.material = toon(pat.colors.bg);
+    ground.material = shadeGround(toon('#ffffff', { map: pat.cover(60, 60, pat.spec.scale), steps: 4, rim: false }), 4);
+    far.material = toon(pat.colors.bg, { rim: false });
     if (P.backdrop) scene.fog.color.set(P.wall ? pat.colors.bg : P.backdrop);
   }
   if (P.wall) {
     // Oda: arka duvar ve iki yan duvar; çapraz çekimlerde de fon kesilmez.
     const pat = createPattern(P.wall, { seed: (P.seed ?? seed) + 1, scale: 4 }), z = P.wallZ ?? -7.5, half = P.wallX ?? 20, H = 40, depth = 70;
-    const ink = toon(mix(pat.colors.bg, pat.palette.ink, 0.55), { fog: false });
+    const ink = toon(mix(pat.colors.bg, pat.palette.ink, 0.55), { fog: false, rim: false });
     const side = (w, x, zz, ry) => {
-      const wall = new THREE.Mesh(new THREE.PlaneGeometry(w, H), toon('#ffffff', { map: pat.cover(w, H, pat.spec.scale), steps: 2, fog: false }));
+      const wall = new THREE.Mesh(new THREE.PlaneGeometry(w, H), toon('#ffffff', { map: pat.cover(w, H, pat.spec.scale), steps: 2, fog: false, rim: false }));
       wall.position.set(x, H / 2, zz);
       wall.rotation.y = ry;
       wall.receiveShadow = true;
@@ -264,7 +284,7 @@ export function createSet(spec = 'meadow', { aspect = 16 / 9, seed = 11 } = {}) 
   }
   for (const p of o.props ?? []) place(p.type, p.at[0], p.at[1], p.scale ?? 1);
   if (P.hills) {
-    const hm = toon(P.hills);
+    const hm = toon(P.hills, { rim: false });
     for (let i = 0; i < 7; i++) {
       const h = part(scene, sphere, hm, (i - 3) * 13 + (rand() - 0.5) * 5, -1.5, -30 - rand() * 12, 11 + rand() * 6, 5 + rand() * 4, 9);
       h.castShadow = false;

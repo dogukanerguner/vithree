@@ -571,6 +571,8 @@ export interface ToonOptions {
   steps?: number;
   emissive?: THREE.ColorRepresentation;
   emissiveIntensity?: number;
+  /** `false` keeps the rim light off this material (grounds, walls, backdrops). Default true. */
+  rim?: boolean;
   /** Any other `MeshToonMaterial` parameter: `map`, `vertexColors`, `fog`, `transparent`… */
   [parameter: string]: unknown;
 }
@@ -583,6 +585,11 @@ export interface ToonOptions {
  * outline(ball);
  */
 export function toon(color: THREE.ColorRepresentation, options?: ToonOptions): THREE.MeshToonMaterial;
+/**
+ * The rim light of every cel-shaded material: a thin bright edge on the side that faces `direction`, which lifts a figure off the ground and the
+ * backdrop. `strength` 0 turns it off (the default; `createSet` sets it for the cartoon sets).
+ */
+export function setToonRim(color?: THREE.ColorRepresentation, strength?: number, direction?: THREE.Vector3 | null): void;
 
 export interface OutlineOptions {
   /** Fraction of the screen height. Default 0.0045 (about 2 px at 1080p). */

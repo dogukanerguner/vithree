@@ -66,7 +66,7 @@ export default defineComposition({
         const f = ctx.frame;
         title.material.opacity = smoothstep(18, 48, f) * (1 - smoothstep(110, 140, f));
         sub.material.opacity = smoothstep(40, 70, f) * (1 - smoothstep(110, 140, f)) * 0.85;
-        stage.fx.aberration = 0.0006; stage.fx.vignette = 0.55; stage.fx.grain = 0.012; stage.fx.bloom = 0.22;
+        stage.fx.aberration = 0.0004; stage.fx.vignette = 0.55; stage.fx.grain = 0.012; stage.fx.bloom = 0.22;
         stage.fx.fade = Math.min(1, f / 30) * clamp((FPS * SECONDS - 2 - f) / 30);
         stage.render(ctx);
       },

@@ -112,7 +112,8 @@ const FinishShader = {
     float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
     void main() {
       vec2 c = vUv - 0.5;
-      vec2 off = c * (0.35 + dot(c, c) * 3.0) * uAberration * 4.0;
+      /* Renk saçağı gerçek mercekteki gibi ortada yoktur, kenara doğru büyür (uzaklığın küpü): eskiden karenin ortasında da üç kanal ayrışıyor, ince ayrıntı (ağaç, saç, yazı) bütün karede bulanıyordu. */
+      vec2 off = c * dot(c, c) * 2.6 * uAberration * 4.0;
       vec3 col = vec3(texture2D(tDiffuse, vUv + off).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - off).b);
       col *= 1.0 - uVignette * smoothstep(0.25, 0.95, length(c * vec2(1.0, 0.85)) * 1.25);
       #ifndef ALPHA

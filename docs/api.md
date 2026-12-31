@@ -61,6 +61,7 @@ Scene sequencer and post pipeline (HDR targets → transition mix → depth of f
 | --- | --- |
 | `toon(color, { steps, emissive, … })` | cel-shaded material |
 | `toonRamp(steps, floor)` | the gradient map; `floor` is the darkest step, 0…1 |
+| `setToonRim(color, strength, direction)` | a thin bright edge on every cel-shaded material, on the side that faces `direction`; 0 is off; `toon(c, { rim: false })` opts a material out |
 | `restyle(root, { steps, floor, … }, aspect)` | redraws a ready-made object in another style: shading steps and outline |
 | `outline(root, { thickness, color, aspect })` | ink lines; honours `userData.noOutline`, `userData.outlineScale` |
 | `smoothNormals(geometry, tolerance)` | merge vertices and recompute normals |
@@ -628,7 +629,7 @@ Every name exported by the two entry points, in source order. "→" says where i
 | `loadFont`, `textPlane`, `textLetters`, `text3d`, `sampleTextPoints`, `context2d`, `Hud` | fonts, canvas text, 3D text, a camera-locked layer | [Text](#text) |
 | `SNOISE`, `PALETTE` | GLSL source strings | [GLSL](#glsl) |
 | `track(keys, options)`, `steps(keys)`, `pulseAt(frame, at, length)` | keyframes | [Timing](#timing) |
-| `smoothNormals`, `toonRamp`, `toon`, `outline`, `restyle` | cel shading and ink lines | [Cartoon](#cartoon) |
+| `smoothNormals`, `toonRamp`, `toon`, `setToonRim`, `outline`, `restyle` | cel shading and ink lines | [Cartoon](#cartoon) |
 | `speech(text, options)` | a synthesized line with lip sync | [Cartoon](#cartoon), [cartoon guide](cartoon-guide.md) |
 | `recorded(text, options)` | the same interface for a recorded line | [Audio](#audio) |
 | `loadActor(url)`, `createActor(root, clips)` | glTF clips on a schedule, by frame | [Cartoon](#cartoon) |

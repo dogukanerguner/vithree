@@ -30,9 +30,28 @@ export function toonRamp(steps = 3, floor = 0.42) {
   return tex;
 }
 
-/** Cel gölgeli malzeme. */
-export function toon(color, { steps = 3, emissive = 0x000000, emissiveIntensity = 1, ...rest } = {}) {
-  return new THREE.MeshToonMaterial({ color, gradientMap: toonRamp(steps), emissive, emissiveIntensity, ...rest });
+/* Kenar ışığı: arkadan gelen ışığın karakterin kenarında bıraktığı ince, basamaklı parlak şerit; figürü zeminden ve fondan ayırır. Set kurar (setToonRim),
+   set kurmadıkça gücü sıfırdır ve kare değişmez. Değer bütün cel malzemelerde ortaktır ve her kurulumda sıfırlanır. */
+const RIM = { value: new THREE.Vector4(1, 1, 1, 0) }, RIM_DIR = { value: new THREE.Vector3(-0.56, 0.37, -0.74) };
+perMount(() => { RIM.value.set(1, 1, 1, 0); });
+/** Kenar ışığını kurar: color (renk), strength (0 kapalı), dir (ışığın geldiği yön, dünya). */
+export function setToonRim(color = '#ffffff', strength = 0, dir = null) {
+  const c = new THREE.Color(color); RIM.value.set(c.r, c.g, c.b, strength);
+  if (dir) RIM_DIR.value.copy(dir).normalize();
+}
+function rimPatch(sh) {
+  sh.uniforms.uToonRim = RIM; sh.uniforms.uToonRimDir = RIM_DIR;
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uToonRim; uniform vec3 uToonRimDir;').replace('#include <opaque_fragment>', `{
+    float trF = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), trL = clamp(dot(normal, normalize((viewMatrix * vec4(uToonRimDir, 0.0)).xyz)) * 0.8 + 0.45, 0.0, 1.0);
+    outgoingLight += uToonRim.rgb * (uToonRim.a * smoothstep(0.44, 0.52, trF * trL)) * (0.3 + 0.7 * diffuseColor.rgb); }
+  #include <opaque_fragment>`);
+}
+
+/** Cel gölgeli malzeme. `rim: false` kenar ışığını almaz (zemin, duvar, fon). */
+export function toon(color, { steps = 3, emissive = 0x000000, emissiveIntensity = 1, rim = true, ...rest } = {}) {
+  const mat = new THREE.MeshToonMaterial({ color, gradientMap: toonRamp(steps), emissive, emissiveIntensity, ...rest });
+  if (rim) mat.onBeforeCompile = rimPatch;
+  return mat;
 }
 
 // Kontur malzemeleri bir kurulum içinde paylaşılır ama kurulumlar arasında paylaşılmaz: three.js opak nesneleri

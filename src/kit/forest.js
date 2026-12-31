@@ -1369,11 +1369,15 @@ export function createForest({
       // Bitki göğü yansıtmaz: ortamın aynasal okuması (iki süzülmüş küp örneği) atlanır, yayınık olanı kalır.
       .replace('#include <lights_fragment_maps>', THREE.ShaderChunk.lights_fragment_maps.replace('defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )', '0'))
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        { /* Ağaç altında ortam ışığı yönlüdür: gök yukarıdan, zemin sekmesi alttan gelir; yana ve aşağı bakan yüzey daha az alır. Gövdenin ve kayanın dibi kapanır (toprakla birleştiği yer koyudur). */
+          float fUpA = inverseTransformDirection(normal, viewMatrix).y, fDirA = mix(0.5, 1.0, smoothstep(-0.6, 0.9, fUpA)) + 0.14 * smoothstep(-0.2, -0.95, fUpA);
+          float fOccA = fKind == 0.0 ? (vData.w < 1.5 ? mix(0.3, 1.0, smoothstep(0.0, 1.5, vObj.y)) : mix(0.66, 1.0, smoothstep(0.0, 0.14, vObj.y)) /* taş: yalnız toprağa değen kuşak; çakıl bütünüyle kararmaz */) : 1.0;
+          reflectedLight.indirectDiffuse *= fDirA * fOccA; reflectedLight.indirectSpecular *= fOccA; }
         reflectedLight.indirectDiffuse += irradiance * RECIPROCAL_PI * (fKind >= 1.0 ? 0.016 : 0.04);                       // mat yüzeyin göğü yansıtması: süzülmüş ortam ışığı yeter, ayrı doku okunmaz
         if (fKind >= 1.0) { reflectedLight.directSpecular *= 0.12; reflectedLight.indirectSpecular *= 0.3; }                 // yaprak ayna değildir: sıyıran ışıkta ağarmasın${seasonal ? SNOW_AMBIENT : ''}`)
       .replace('#include <fog_fragment>', `${H.at(H.plants, 'light', 'gl_FragColor.rgb', snowVar, wNormal)}gl_FragColor.rgb = fFog(gl_FragColor.rgb, vFW);`);
   };
-  plantMat.customProgramCacheKey = () => `forest-plant${seasonal ? '-season' : ''}${land ? '-land' : ''}${H.key}`;
+  plantMat.customProgramCacheKey = () => `forest-plant3${seasonal ? '-season' : ''}${land ? '-land' : ''}${H.key}`;
   // Örtü geçişi: her bitki ağının renksiz bir eşi önce çizilir ve kartların kesilmiş derinliğini (çok örnekli hedefte örnek örnek) yazar; pahalı malzeme
   // sonra yalnız görünen piksellerde, derinliği eşit olanlarda çalışır. Üst üste binen yaprak katmanları böylece bir kez boyanır.
   // Yalnız mevsimli ormanda: mevsimsiz bitkinin boyası ucuzdur, ikinci çizim kazandırdığından pahalıya gelir (ölçüldü).
@@ -1513,10 +1517,11 @@ export function createForest({
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         { vec2 g = vec2(dFdx(fBump), dFdy(fBump)) / (length(dFdx(vFW)) + length(dFdy(vFW)) + 1e-5); normal = normalize(normal - 0.22 * vec3(g, 0.0)); if (fK > 0.0) normal = fTilt(normal, vec2(dFdx(fFine), dFdy(fFine)) * fK); }${seasonal ? '\nnormal = normalize(mix(normal, normalize((viewMatrix * vec4(fSnowN, 0.0)).xyz), fSnow));' : ''}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>${land?.ground?.rough ?? ''}`)
-      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${seasonal ? SNOW_AMBIENT : ''}`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        reflectedLight.indirectDiffuse *= 1.0 - 0.42 * smoothstep(0.25, 0.9, vCover); /* taçların altında gök kapalıdır: zemin ortam ışığını az alır, güneş lekeleri aynı kalır */${seasonal ? SNOW_AMBIENT : ''}`)
       .replace('#include <fog_fragment>', `${H.at(['ground'], 'light', 'gl_FragColor.rgb', snowVar, wNormal)}gl_FragColor.rgb = ${land ? 'mix(fFog(gl_FragColor.rgb, vFW), gl_FragColor.rgb, smoothstep(0.0, -0.12, vFW.y))' : 'fFog(gl_FragColor.rgb, vFW)'};`);
   };
-  terrainMat.customProgramCacheKey = () => `forest-terrain${seasonal ? '-season' : ''}${flora > 0 ? '-flora' : ''}${land ? '-land' : ''}${path ? '-path' : ''}${H.key}`;
+  terrainMat.customProgramCacheKey = () => `forest-terrain2${seasonal ? '-season' : ''}${flora > 0 ? '-flora' : ''}${land ? '-land' : ''}${path ? '-path' : ''}${H.key}`;
   const terrain = new THREE.Mesh(terrainGeo, terrainMat);
   terrain.receiveShadow = terrain.castShadow = true; terrain.frustumCulled = false; terrain.userData.noOutline = true;
   const depthOnly = new THREE.MeshBasicMaterial({ colorWrite: false });
