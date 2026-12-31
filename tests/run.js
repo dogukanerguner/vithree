@@ -13,7 +13,7 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readd
 import { EventEmitter } from 'node:events';
 import { buildCachePlugin, versionOf } from '../cli/cache.js';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { createServer } from 'vite';
 import puppeteer from 'puppeteer-core';
@@ -1861,22 +1861,26 @@ block('başlık: uzun başlık satırlara bölünür', 1, async () => {
 // Vite öyle bir yoldaki film dosyasını sunamaz. out/ git'e girmez.
 const scratchProject = (name) => { mkdirSync(resolve(root, 'out'), { recursive: true }); return mkdtempSync(resolve(root, 'out', `test-${name}-`)); };
 
-// Aynı anda başlayan süreçler bağımlılıkları sırayla paketler (cli/deps-lock.js): boş bir bağımlılık klasöründe sekiz still, hiçbiri ENOTEMPTY ile düşmez. Eski bir çöküşten kalan deps_temp klasörü kilidi bekletmez.
-block('bağımlılık kilidi: aynı anda başlayan sekiz süreç', 240, async () => {
-  const dir = scratchProject('deps-lock');
+// Aynı anda başlayan süreçler bağımlılıkları sırayla paketler (cli/deps-lock.js). Burada kilidin kendisi sınanır, tarayıcı açılmaz (sekiz Chrome zayıf bir
+// CI makinesinde sayfayı yükleyemiyordu): altı süreç aynı kilidi ister, kilidin içinde geçen aralıklar üst üste binmez; sahibi ölmüş kilit devralınır.
+block('bağımlılık kilidi: süreçler sırayla girer', 60, async () => {
+  const dir = scratchProject('deps-lock'), key = `test-${process.pid}-${Date.now()}`, lib = JSON.stringify(pathToFileURL(resolve(root, 'cli/deps-lock.js')).href);
   try {
-    mkdirSync(join(dir, 'films')); writeFileSync(join(dir, 'films', 'hello.json'), JSON.stringify({ id: 'hello', music: false, voices: false, cast: { bo: { kind: 'blob', at: [0, 0] } }, script: [{ shot: 'wide', bo: ['say', 'Hi.'], for: 1 }] }));
-    mkdirSync(join(dir, 'deps', 'deps_temp_old'), { recursive: true });
-    const env = { ...process.env, VITHREE_PROJECT: dir, VITHREE_DEPS_DIR: join(dir, 'deps'), VITHREE_CACHE: 'off' };
-    const one = (i) => new Promise((done) => { let text = ''; const c = spawn(process.execPath, [resolve(root, 'cli/vithree.js'), 'still', 'hello', '--frame', '10', '--scale', '0.25', '--out', join(dir, `o-${i}.png`)], { env }); c.stdout.on('data', (d) => { text += d; }); c.stderr.on('data', (d) => { text += d; }); c.on('close', (code) => done({ code, text })); });
-    const t0 = Date.now();
-    const runs = await Promise.all([0, 1, 2, 3, 4, 5, 6, 7].map(one));
-    const took = (Date.now() - t0) / 1000;
-    if (runs.some((r) => r.code)) console.log(runs.map((r) => r.text).join('\n'));
-    check('kilit: sekiz süreç de kare üretir', runs.map((r) => r.code), [0, 0, 0, 0, 0, 0, 0, 0]);
-    check('kilit: hiçbiri ENOTEMPTY demez', runs.some((r) => /ENOTEMPTY/.test(r.text)), false);
-    check('kilit: paket yazıldı', existsSync(join(dir, 'deps', 'deps', '_metadata.json')), true);
-    check(`kilit: eski geçici klasör bekletmez (${took.toFixed(0)} sn)`, took < 150, true);
+    const code = `import { lockDeps } from ${lib}; import { appendFileSync } from 'node:fs'; const [key, log, i] = process.argv.slice(2); const release = await lockDeps(key); const a = Date.now(); await new Promise((r) => setTimeout(r, 150)); appendFileSync(log, i + ' ' + a + ' ' + Date.now() + '\\n'); release();`;
+    writeFileSync(join(dir, 'hold.mjs'), code);
+    const one = (i, k = key) => new Promise((done) => { const c = spawn(process.execPath, [join(dir, 'hold.mjs'), k, join(dir, 'log.txt'), String(i)], { stdio: 'inherit' }); c.on('close', done); });
+    const codes = await Promise.all([0, 1, 2, 3, 4, 5].map((i) => one(i)));
+    const spans = readFileSync(join(dir, 'log.txt'), 'utf8').trim().split('\n').map((l) => l.split(' ').map(Number)).sort((p, q) => p[1] - q[1]);
+    check('kilit: altı süreç de biter', codes, [0, 0, 0, 0, 0, 0]);
+    check('kilit: altısı da kilide girdi', spans.length, 6);
+    check('kilit: içerideki aralıklar üst üste binmez', spans.every((sp, i) => !i || sp[1] >= spans[i - 1][2]), true);
+    // Sahibi ölmüş kilit: bitmiş bir sürecin pid'iyle elle kurulur, yeni süreç beklemeden devralır.
+    const { lockDeps } = await import('../cli/deps-lock.js'), { tmpdir } = await import('node:os');
+    const dead = spawnSync(process.execPath, ['-e', '']).pid, k2 = `${key}-dead`, lock = join(tmpdir(), `vithree-deps-${createHash('sha1').update(k2).digest('hex').slice(0, 12)}.lock`);
+    mkdirSync(lock); writeFileSync(join(lock, 'pid'), String(dead));
+    const t0 = Date.now(), release = await lockDeps(k2, { wait: 20000 }), took = Date.now() - t0, mine = readFileSync(join(lock, 'pid'), 'utf8');
+    release();
+    check('kilit: ölü sahibin kilidi devralınır', [mine, took < 5000, existsSync(lock)], [String(process.pid), true, false]);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

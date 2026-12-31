@@ -14,9 +14,11 @@ const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { 
 /** Kilidi alır; bırakan işlevi döndürür. Kilit, kökün özetiyle adlanan bir klasördür (mkdir atomiktir); sahibi ölmüş ya da bayat kilit devralınır. */
 export async function lockDeps(root, { wait = 180000 } = {}) {
   const dir = join(tmpdir(), `vithree-deps-${createHash('sha1').update(root).digest('hex').slice(0, 12)}.lock`), t0 = Date.now();
+  let denied = 0;
   for (;;) {
     try { mkdirSync(dir); writeFileSync(join(dir, 'pid'), String(process.pid)); break; } catch (e) {
-      if (e.code !== 'EEXIST') return () => {}; // kilit kurulamıyor (salt okunur geçici klasör): kilitsiz sürer
+      /* Windows'ta silinmekte olan bir klasörün adına mkdir bir an EPERM/EBUSY verir: o kilit bırakılıyor demektir, yeniden denenir. Sürerse (salt okunur geçici klasör) kilitsiz sürer. */
+      if (e.code !== 'EEXIST') { if ((e.code === 'EPERM' || e.code === 'EBUSY') && ++denied < 60) { await sleep(25); continue; } return () => {}; }
       let dead = false;
       try { const pid = Number(readFileSync(join(dir, 'pid'), 'utf8')); dead = !alive(pid) || Date.now() - statSync(dir).mtimeMs > STALE; } catch { try { dead = Date.now() - statSync(dir).mtimeMs > 2000; } catch { /* kilit az önce bırakıldı */ } } // pid daha yazılmadı: kısa süre beklenir
       if (dead) { rmSync(dir, { recursive: true, force: true }); continue; }
