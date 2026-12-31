@@ -40,7 +40,16 @@ export async function loadClip(url, { fps = 30, loop = true, parts = null } = {}
   /** `time` saniyesinde gösterilen kare: klibin kendi karesi, parçalı klipte kaynağın karesi. */
   const frameAt = (time) => { const n = Math.floor(Math.max(0, time) * fps + 1e-4); return parts ? n : loop ? n % frames : Math.min(frames - 1, n); };
   let at = -1, queue = Promise.resolve();
-  const show = (n) => new Promise((res) => { video.onseeked = res; video.currentTime = (n + 0.5) / fps; });
+  /* `seeked` olayı karenin çözüldüğünü söyler, çizilebilir olduğunu değil: yük altında (Linux, yazılımla çözme) olaydan hemen sonra okunan doku bir önceki
+     kareyi verebiliyordu. Bu yüzden sunulan karenin zamanı da beklenir (requestVideoFrameCallback → mediaTime); tarayıcı bildirmezse yarım saniye sonra sürer. */
+  const show = (n) => new Promise((res) => {
+    let seeked = false, drawn = !video.requestVideoFrameCallback, done = false;
+    const fin = () => { if (!done && seeked && drawn) { done = true; res(); } };
+    const watch = () => video.requestVideoFrameCallback((now, meta) => { if (done) return; if (Math.abs(meta.mediaTime - n / fps) < 0.75 / fps) { drawn = true; fin(); } else watch(); });
+    if (!drawn) watch();
+    video.onseeked = () => { seeked = true; fin(); if (!done) setTimeout(() => { drawn = true; fin(); }, 500); };
+    video.currentTime = (n + 0.5) / fps;
+  });
   await show(0);
   at = 0; texture.needsUpdate = true;
   return {

@@ -36,7 +36,7 @@ Every top-level field (only `cast` and one of `script` / `scenes` are required):
 | `voices` | `false` for the synthesized voice even when recordings exist, or another film's id to share its recordings |
 | `subtitles` | `false` hides them, an object restyles them: see [Subtitles](#subtitles) |
 | `exposure` | `'auto'`, a gain such as `0.7`, or `{ target, min, max, speed }`: see [Exposure](#exposure) |
-| `grade` | the colour of the finished picture: `'rich'` (default: deeper shadows, fuller colour; bright areas and colours that are already strong stay as they are), `'vivid'`, `'natural'` (as rendered), `'soft'` (pastel), or `{ saturation, contrast }` where 1 changes nothing. A film with a `look` keeps its own colour unless you write one |
+| `grade` | the colour of the finished picture: `'rich'` (default: deep shadows and full colour; tones two stops under middle grey go about a third darker, pale colours fill, faces and bright areas stay as they are), `'vivid'`, `'natural'` (as rendered), `'soft'` (pastel), or `{ saturation, contrast }` where 1 changes nothing. A film with a `look` keeps its own colour unless you write one |
 | `gaze` | `false` turns the automatic gaze off: see [Who looks at whom](#who-looks-at-whom) |
 | `dof` | depth of field: see [Depth of field](#depth-of-field) |
 | `titleScrim` | `false` removes the soft band behind titles |

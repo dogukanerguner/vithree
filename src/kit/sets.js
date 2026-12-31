@@ -9,9 +9,9 @@ import { mix } from './palettes.js';
 
 const PRESETS = {
   meadow: {
-    skyTop: [0.1, 0.32, 0.85], skyBottom: [0.62, 0.8, 0.95], glow: [0.5, 0.42, 0.3], stars: 0,
-    ground: ['#6fcf6a', '#58b96a', '#93dc74'], hemi: ['#dcecff', '#5f8a4a', 1.5], sun: ['#fff1d6', 2.6, [5, 10, 7]], rim: ['#9ec5ff', 0.5],
-    trees: ['#ff8fb3', '#3fcfb4', '#ffb14d', '#7fd65c'], props: 1, clouds: 7, hills: '#63c06c',
+    skyTop: [0.03, 0.17, 0.72], skyBottom: [0.42, 0.72, 0.98], glow: [0.24, 0.2, 0.13], stars: 0,
+    ground: ['#4fbf4a', '#2f9a4e', '#7fd44f'], hemi: ['#dcecff', '#5f8a4a', 1.5], sun: ['#fff1d6', 2.6, [5, 10, 7]], rim: ['#9ec5ff', 0.5],
+    trees: ['#ff6f9f', '#1fbfa4', '#ffa02e', '#5fc93c'], props: 1, clouds: 7, hills: '#2f8f74',
   },
   night: {
     skyTop: [0.012, 0.014, 0.08], skyBottom: [0.07, 0.03, 0.14], glow: [0.1, 0.04, 0.16], stars: 2.2,
@@ -20,9 +20,9 @@ const PRESETS = {
   },
   studio: {
     skyTop: [0.95, 0.62, 0.3], skyBottom: [1.0, 0.8, 0.5], glow: [0, 0, 0], stars: 0,
-    ground: ['#ffc56e', '#ffc56e', '#ffc56e'], hemi: ['#ffffff', '#ffb070', 1.6], sun: ['#ffffff', 2.3, [4, 10, 8]], rim: ['#ffd9a8', 0.4],
+    ground: ['#ffb24a', '#ffb24a', '#ffb24a'], hemi: ['#ffffff', '#ffb070', 1.6], sun: ['#ffffff', 2.3, [4, 10, 8]], rim: ['#ffd9a8', 0.4],
     trees: [], props: 0, clouds: 0, hills: null,
-    backdrop: '#ffd9a0', // sonsuz fon: zemin uzakta bu renge erir, ufuk çizgisi kalmaz
+    backdrop: '#ffc46a', backdropTop: '#e8742c', // sonsuz fon: zemin uzakta bu renge erir, ufuk çizgisi kalmaz; fon yukarı doğru koyulaşıp doyar (düz, yıkanmış bir duvar değil)
   },
   // ── Ressam setleri: her biri kendi gökyüzü, dekoru ve çizim diliyle gelir (style → oyunculara da uygulanır).
   'starry-night': {
@@ -66,6 +66,7 @@ const PRESETS = {
 export const setStyle = (set) => PRESETS[typeof set === 'string' ? set : set?.preset]?.style ?? null;
 export const SET_NAMES = [...Object.keys(PRESETS), 'world', 'beach', 'forest', 'lake', 'home', 'street'];
 // 'beach': deniz kıyısı — üretilen dünyanın sabitlenmiş bir hâli (kum, palmiye, deniz); kalanı tohumdan.
+const DEEP = { meadow: { hemi: 0.55, sun: 0.9, shade: '#3b2f8a', tint: 0.7 }, world: { hemi: 0.55, sun: 0.9, shade: '#3b2f8a', tint: 0.7 }, beach: { hemi: 0.55, sun: 0.9, shade: '#3b2f8a', tint: 0.7, cast: 0.6 }, studio: { hemi: 0.5, sun: 0.9, shade: '#5a2f6a', tint: 0.6, cast: 0.45 }, night: { hemi: 0.95, sun: 1, shade: '#2a2478', tint: 0.5, cast: 2.2 /* gece zaten koyudur: gölge kara bir deliğe dönmez */ } };
 const BEACH = { climate: 'sand', trees: ['palm'], horizon: 'none', houses: 0, sea: true, time: 'day', cover: ['shell', 'starfish', 'pebble', 'castle', 'tuft', 'rock', 'shell'] };
 
 /**
@@ -112,6 +113,11 @@ export function createSet(spec = 'meadow', { aspect = 16 / 9, seed = 11 } = {}) 
   const light = o.light ?? base.light;
   if (base.lights && !base.lights[light]) throw new Error(`Set "${o.preset}": unknown light "${light}" (known: ${Object.keys(base.lights).join(', ')})`);
   const P = { ...base, ...base.lights?.[light], ...o };
+  /* Üretilen dünya ve kumsal: gök tepede koyu ve doygun, zemin dolgun (bkz. DEEP). Paletini kendi veren dünya (tasarım) ve gece olduğu gibi kalır. */
+  if ((o.preset === 'world' || o.preset === 'beach') && o.palette == null && o.hemi == null && (P.stars ?? 0) < 1) {
+    const hsl = {}, richer = (c, ds, dl) => { const q = new THREE.Color(c); q.getHSL(hsl); return '#' + q.setHSL(hsl.h, Math.min(1, hsl.s * ds), hsl.l * dl).getHexString(); };
+    P.ground = P.ground.map((c) => richer(c, 1.35, 0.84)); if (P.skyTop) P.skyTop = P.skyTop.map((v, i) => v * [0.5, 0.62, 0.9][i]); if (P.skyBottom) P.skyBottom = P.skyBottom.map((v, i) => v * [0.55, 0.78, 1][i]); if (P.glow) P.glow = P.glow.map((v) => v * 0.45); /* ufuk beyaza yanmaz: açık mavi kalır */
+  }
   if (o.preset === 'world' || o.preset === 'beach') P.trees = []; // burada "trees" tür adlarıdır (decor.js), yaprak rengi değil
   // Saydam fon (film: "background": "transparent"): gök, sis, duvar, döşeme ve süs yoktur; zemin yalnız gölgeyi tutar (ShadowMaterial), oyuncular başka bir görüntünün üstüne oturur.
   if (P.transparent) Object.assign(P, { sky: null, fog: null, backdrop: null, floor: null, wall: null, furnish: null, props: 0, hills: null, clouds: 0, moon: false, fireflies: 0, build: null });
@@ -125,11 +131,16 @@ export function createSet(spec = 'meadow', { aspect = 16 / 9, seed = 11 } = {}) 
   if (P.backdrop) {
     const c = new THREE.Color(P.backdrop);
     scene.fog = new THREE.Fog(c, 10, 34);
-    scene.children[0].material.uniforms.uTop.value.set(c.r, c.g, c.b);
+    const ct = P.backdropTop && !P.wall && !P.floor && o.backdrop == null ? new THREE.Color(P.backdropTop) : c; scene.children[0].material.uniforms.uTop.value.set(ct.r, ct.g, ct.b); if (ct !== c) scene.fog.color.copy(c).lerp(ct, 0.352); /* ufukta kubbenin rengi (bkz. core/sky.js: smoothstep(-0.6, 0.9, 0)): zemin oraya erir, çizgi kalmaz */
     scene.children[0].material.uniforms.uBottom.value.set(c.r, c.g, c.b);
   }
-  scene.add(new THREE.HemisphereLight(P.hemi[0], P.hemi[1], P.hemi[2]));
-  const sun = new THREE.DirectionalLight(P.sun[0], P.sun[1]);
+  /* Işık dengesi (DEEP): çizgi film setlerinde renkler ekran rengi olarak seçilir ama kare ton eşlemeden (ACES) geçer; aydınlık yüz albedonun 1,3 katına çıkınca
+     her renk beyaza doğru sıkışır (pastel) ve karede hiç koyu kalmaz. Gök ışığı kısılır ve alttan gelen payı mor-laciverde çekilir (gölge dolgun ve soğuk, alt
+     yüzler koyu), güneş hafif kısılır: aydınlık yüz albedo dolayında, biçim gölgesi yarısında, düşen gölge dörtte birinde kalır. Işığını kendi veren (o.hemi:
+     tasarım, ressam setleri) dokunulmaz. */
+  const deep = o.hemi == null && !((o.preset === 'world' || o.preset === 'beach') && (o.palette != null || (P.stars ?? 0) >= 1)) && DEEP[o.preset ?? 'meadow'] /* paletini tasarımdan alan ya da gece olan üretilmiş dünya zaten dolgundur: olduğu gibi kalır */, hemiL = new THREE.HemisphereLight(P.hemi[0], deep ? mix(P.hemi[1], deep.shade, deep.tint) : P.hemi[1], P.hemi[2] * (deep ? deep.hemi : 1));
+  scene.add(hemiL);
+  const sun = new THREE.DirectionalLight(P.sun[0], P.sun[1] * (deep && o.sun == null ? deep.sun : 1));
   sun.position.set(...P.sun[2]);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
@@ -158,15 +169,24 @@ export function createSet(spec = 'meadow', { aspect = 16 / 9, seed = 11 } = {}) 
   const ground = new THREE.Mesh(fine, toon(0xffffff, { vertexColors: true, steps: 4 }));
   ground.receiveShadow = true;
   ground.userData.noOutline = true;
+  /* Düşen gölge zeminde dolgun ve soğuk olur (mor-lacivert), gri bir leke değil: zemin düzdür, güneşin oradaki payı bilinir (uSunFlat); doğrudan ışığın o paya
+     oranı gölgenin koyuluğunu verir ve gök ışığı o kadar gölge rengine çekilir. Karakterin biçim gölgesi değişmez; yalnız yere düşen gölge derinleşir. */
+  const lum = (c) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b, rampAt = (dir, steps, floor = 0.42) => { const d = dir.clone().normalize().y * 0.5 + 0.5; return floor + (1 - floor) * (Math.min(steps - 1, Math.floor(d * steps)) / Math.max(1, steps - 1)); };
+  const shadeGround = (mat, steps) => { if (!deep) return mat; const rimF = lum(rim.color) * rim.intensity * rampAt(rim.position, steps) / Math.PI, sunF = lum(sun.color) * sun.intensity * rampAt(sun.position, steps) / Math.PI, tint = new THREE.Color(deep.shade).lerp(new THREE.Color('#ffffff'), 0.25);
+    mat.onBeforeCompile = (sh) => { sh.uniforms.uShadeG = { value: new THREE.Vector4(tint.r, tint.g, tint.b, deep.cast ?? 0.85) }; sh.uniforms.uFlatG = { value: new THREE.Vector2(sunF, rimF) };
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uShadeG; uniform vec2 uFlatG;').replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        { const vec3 GW = vec3(0.2126, 0.7152, 0.0722); float gl = max(dot(diffuseColor.rgb, GW), 1e-4), gs = 1.0 - clamp((dot(reflectedLight.directDiffuse, GW) / gl - uFlatG.y) / max(uFlatG.x, 1e-4), 0.0, 1.0);
+          reflectedLight.indirectDiffuse *= mix(vec3(1.0), uShadeG.rgb * uShadeG.a, gs); }`); };
+    mat.customProgramCacheKey = () => 'vithree-ground-shade1'; return mat; };
   const far = new THREE.Mesh(geo, toon(P.ground[0]));
   far.position.y = -0.02;
   far.userData.noOutline = true;
-  if (P.transparent) { ground.material = new THREE.ShadowMaterial({ opacity: 0.3 }); scene.add(ground); } else scene.add(ground, far);
+  if (P.transparent) { ground.material = new THREE.ShadowMaterial({ opacity: 0.3 }); scene.add(ground); } else { shadeGround(ground.material, 4); scene.add(ground, far); }
 
   // Desenli zemin ve arka duvar: "floor" ve "wall" herhangi bir desen belirtimidir (bkz. patterns.js).
   if (P.floor) {
     const pat = createPattern(P.floor, { seed: P.seed ?? seed, scale: 3 });
-    ground.material = toon('#ffffff', { map: pat.cover(60, 60, pat.spec.scale), steps: 4 });
+    ground.material = shadeGround(toon('#ffffff', { map: pat.cover(60, 60, pat.spec.scale), steps: 4 }), 4);
     far.material = toon(pat.colors.bg);
     if (P.backdrop) scene.fog.color.set(P.wall ? pat.colors.bg : P.backdrop);
   }

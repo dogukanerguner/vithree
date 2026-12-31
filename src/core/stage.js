@@ -71,7 +71,7 @@ const MIX_FRAG = /* glsl */ `
 `;
 
 /** Hazır renk ayarları: `natural` hiçbir şey yapmaz, `rich` renkleri doyurup gölgeleri koyulaştırır, parlak uçlara dokunmaz (filmlerin varsayılanı), `vivid` daha da ileri gider, `soft` pastel bırakır. */
-export const GRADES = { natural: { saturation: 1, contrast: 1 }, soft: { saturation: 0.9, contrast: 0.94 }, rich: { saturation: 1.3, contrast: 1.25 }, vivid: { saturation: 1.5, contrast: 1.45 } };
+export const GRADES = { natural: { saturation: 1, contrast: 1 }, soft: { saturation: 0.9, contrast: 0.94 }, rich: { saturation: 1.3, contrast: 1.4 }, vivid: { saturation: 1.5, contrast: 1.6 } };
 
 /**
  * Filmin "grade" alanını okur: bir ad (GRADES), `false` (= natural) ya da { saturation, contrast } (0,2–2,5). Verilmemişse `fallback`.
@@ -122,10 +122,10 @@ const FinishShader = {
       // akşam ışığındaki ten turuncu bir lekeye dönmez (lint: burnt-skin), soluk duran yeşil, gök ve giysi ise dolar.
       if (uSat != 1.0 || uCon != 1.0) {
         const vec3 GW = vec3(0.2126, 0.7152, 0.0722);
-        float l = dot(col, GW), L = log2(max(l, 1e-5) / 0.14), gain = exp2((uCon - 1.0) * (L < 0.0 ? 0.45 * L / (1.0 + L * L / 36.0) : L * exp(-L)));
+        float l = dot(col, GW), L = log2(max(l, 1e-5) / (uCon > 1.0 ? 0.2 : 0.14)), gain = exp2((uCon - 1.0) * (L < 0.0 ? (uCon > 1.0 ? 2.0 * L * L * L / ((L * L + 4.0) * (1.0 + L * L / 16.0)) : 0.45 * L / (1.0 + L * L / 36.0)) : L * exp(-L))); /* taban eğrisi (toe): kontrast artırılırken eksenin hemen altı (tenin gölge yanı, bir durak) neredeyse yerinde kalır, iki durak ve altı belirgin biçimde iner (rich: bir durakta %10, iki durakta %36, üç durak ve altında %50–60): ortam ışığının kaldırdığı siyahlar yerine oturur, yüz çamurlaşmaz. Kontrast azaltılırken (soft) eski eğri kalır. */
         col *= gain; l *= gain;
         float mx = max(col.r, max(col.g, col.b)), mn = min(col.r, min(col.g, col.b)), s = mx > 1e-5 ? (mx - mn) / mx : 0.0;
-        float k = uSat > 1.0 ? 1.0 + (uSat - 1.0) * (1.0 - smoothstep(0.5, 0.85, s)) / (1.0 + max(l - 0.6, 0.0) * 2.0) : uSat;
+        float k = uSat > 1.0 ? 1.0 + (uSat - 1.0) * (1.0 - smoothstep(0.5, 0.85, s)) / (1.0 + max(l - 0.6, 0.0) * 2.0 * smoothstep(0.3, 0.55, s)) : uSat; /* parlak uçtaki fren yalnız zaten renkli olana (ten, doygun giysi): açık ve soluk renk tavana yapışmaz, tam payını alır */
         col = max(mix(vec3(l), col, k), 0.0);
       }
       #endif
