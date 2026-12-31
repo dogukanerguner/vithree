@@ -18,6 +18,7 @@ import { createBeard, beardUnder, BEARDS } from './person-beard.js';
 import { AIDS, aidOf, chairDims, createCane, createWheelchair } from './person-aid.js';
 import { GAITS } from './motion.js';
 import { HELD_TIP } from './props-more.js';
+import { personaOf, paceOf } from './person-move.js';
 
 // ───────────────────────── Seçenekler ─────────────────────────
 const TOPS = {
@@ -111,7 +112,7 @@ export const personDims = (spec) => dimsOf(spec)[1];
 /** Adım ölçüsü (film.js adımı bununla planlar). */
 /** Oturma ve yatma ölçüleri, dünya birimi (film.js oturağı ve kadrajı bununla kurar): h oturak yüksekliği, back ayaktan oturağın ortasına, low başın ayaktakine göre inişi. */
 export const personSeat = (spec) => { const [o, D] = dimsOf(spec), s = spec.scale ?? 1, h = D.leg * (o.age === 'toddler' ? 1.45 : o.age === 'child' ? 1.22 : 1.0), top = 0.060 * D.H * D.w; return { H: D.H * s, h: h * s, back: D.leg * 0.93 * s, low: (D.hipY - h - top) * s, floor: (D.hipY - 0.088 * D.H * D.w) * s, lie: D.H * 0.80 * s, len: D.headY * s, w: D.hipW * 2.6 * s, old: o.age === 'elder' }; };
-export const personStride = (spec) => { const [, D] = dimsOf(spec); return personLeg(D, spec.scale ?? 1); };
+export const personStride = (spec) => { const [o, D] = dimsOf(spec), L = personLeg(D, spec.scale ?? 1); if (o.aid !== 'wheelchair') L.tempo = paceOf(seedOf(spec.seed ?? `${o.age}${o.sex}`)); /* herkes aynı tempoda yürümez (film.js: uzunca yolda hıza çarpılır) */ return L; };
 
 // ───────────────────────── Oyuncu ─────────────────────────
 const _b = new THREE.Vector3();
@@ -124,6 +125,7 @@ export function createPerson(spec = {}, { bubble = null } = {}) {
   D.armOut = o.dress || o.bottom?.style === 'skirt' ? 0.20 : o.coat && COATS[o.coat.style].to ? 0.07 : 0; // eteğin dışında asılı duran kol
   D.idle = { arm: [rnd(-0.07, 0.10), rnd(-0.07, 0.10)], step: rnd(0.004, 0.016) * (RN() < 0.5 ? -1 : 1), turn: rnd(-1, 1), ph: rnd(0, 6.28) }; // kişisel duruş: iki yanı aynı durmaz
   D.idle.lap = +((D.idle.ph * 7.3) % 1 < 0.4 || o.stance === 'clasped'); D.idle.stance = o.stance ?? null;
+  D.who = personaOf(seedOf(spec.seed ?? `${o.age}${o.sex}`)); if (o.age === 'toddler' || o.age === 'child') D.who.chest = Math.max(0, D.who.chest); // kişiye özgü yürüyüş, duruş ve hareket büyüklüğü (person-move.js)
   D.aid = o.aid; if (o.aid === 'wheelchair') { const g = GAITS.walk, l = personLeg(D); D.chair = chairDims(D, (2 * (l.len * Math.sin(g.A) + l.hip)) / g.duty); } // teker, planlanan yürüyüş adımı kadar döner
   const root = new THREE.Group(), rig = new THREE.Group(); root.add(rig); root.scale.setScalar(scale); rig.rotation.order = 'ZXY';
   const bones = skeleton(D), parts = [];

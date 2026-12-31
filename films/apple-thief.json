@@ -3,6 +3,7 @@
   "set": { "preset": "forest", "seed": "moss", "time": "dawn" },
   "music": "playful",
   "dof": true,
+  "skills": { "particles": {"kind": "dust", "amount": 0.6}, "handheld": "calm", "filmLook": "cinema" },
   "cast": {
     "ela": { "kind": "person", "age": "child", "sex": "female", "at": [-1.5, 0], "facing": 0.9, "skin": "#e8b596", "hair": { "style": "braids", "color": "#6b452a" }, "face": { "eyes": "#4f6a3c", "freckles": true }, "top": { "style": "sweater", "color": "#3f7f86" }, "bottom": { "style": "jeans" }, "shoes": "boots", "voice": { "pitch": 330 } },
     "rust": { "kind": "animal", "species": "fox", "at": [3.9, -0.5], "facing": -1.4 },

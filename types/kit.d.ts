@@ -2905,11 +2905,11 @@ export function createPlanet(options: PlanetWorldOptions & {
 }): Planet;
 
 // ── Skills (docs/skills.md) ──
-export type SkillId = 'modeling' | 'highPoly' | 'baseColor' | 'perlinNoise' | 'proceduralTexture' | 'textures' | 'normalMap' | 'materials' | 'pbr' | 'lighting' | 'environmentMap' | 'softShadows' | 'reflection' | 'globalIllumination' | 'dynamicLight' | 'furShells' | 'model3d' | 'proceduralGeneration' | 'instancing' | 'interiorMapping' | 'emissive' | 'emissiveMap' | 'planarReflection' | 'rain' | 'rayTracing' | 'volumetricClouds' | 'atmosphericFog' | 'particles' | 'volumetricLight' | 'bloom' | 'depthOfField' | 'toneMapping' | 'postProcessing';
+export type SkillId = 'modeling' | 'highPoly' | 'baseColor' | 'perlinNoise' | 'proceduralTexture' | 'textures' | 'normalMap' | 'materials' | 'pbr' | 'lighting' | 'environmentMap' | 'softShadows' | 'reflection' | 'globalIllumination' | 'dynamicLight' | 'furShells' | 'model3d' | 'proceduralGeneration' | 'instancing' | 'interiorMapping' | 'emissive' | 'emissiveMap' | 'planarReflection' | 'rain' | 'rayTracing' | 'volumetricClouds' | 'atmosphericFog' | 'particles' | 'volumetricLight' | 'bloom' | 'depthOfField' | 'toneMapping' | 'postProcessing' | 'acting' | 'handheld' | 'subsurface' | 'caustics' | 'snowCover' | 'fire' | 'lightning' | 'aurora' | 'heatHaze' | 'lensFlare' | 'filmLook' | 'stylize';
 /** Options every skill takes. `from` and `to` are seconds or the `mark` of a step; `ramp` is how long it takes to come in. */
 export interface SkillCommon { amount?: number; from?: number | string; to?: number | string; ramp?: number; [option: string]: unknown; }
 export type SkillsSpec = boolean | 'auto' | 'all' | SkillId | SkillId[] | Partial<Record<SkillId, boolean | number | string | SkillCommon>>;
-export interface SkillInfo { id: SkillId; label: string; group: 'model' | 'surface' | 'light' | 'air' | 'camera'; about: string; auto: string; main: string; options: Record<string, string | string[]>; sample: unknown; }
+export interface SkillInfo { id: SkillId; label: string; group: 'model' | 'surface' | 'light' | 'air' | 'camera' | 'motion'; about: string; auto: string; main: string; options: Record<string, string | string[]>; sample: unknown; }
 export const SKILLS: SkillInfo[];
 export const SKILL_IDS: SkillId[];
 export const AUTO_SKILLS: SkillId[];
@@ -2960,4 +2960,18 @@ export function createRainfall(options?: { count?: number; box?: number[]; speed
 export interface ScreenSkills { params: Record<string, unknown>; screen(renderer: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget, camera: THREE.Camera): THREE.Texture | null; dispose(): void; }
 /** Global illumination, reflections, fog, light shafts and clouds, from the drawn frame and its depth. */
 export function createScreenSkills(options: { width: number; height: number; sky?: Record<string, THREE.IUniform>; sun?: THREE.Light | null }): ScreenSkills;
+/** A flame, a bolt or an aurora as an object: call `update(time, amount)` every frame. */
+export interface SkillObject extends THREE.Object3D { update(time: number, amount?: number): void; }
+export function createFire(options?: { size?: number; smoke?: number; color?: string; logs?: boolean; power?: number }): SkillObject;
+export function createBolts(options?: { every?: number; seed?: number; color?: string; at?: number[] | null; height?: number; power?: number }): SkillObject;
+/** Brightness of the bolt at a time, and which one it is. */
+export function strikeAt(time: number, options?: { every?: number; seed?: number; first?: number }): { i: number; v: number };
+export function createAurora(options?: { colors?: string[]; speed?: number; height?: number }): SkillObject;
+/** Lets light through a material; write the strength to `material.userData.uSss.value`. */
+export function subsurface<T extends THREE.MeshPhysicalMaterial>(material: T, options?: { tint?: string | null; depth?: number }): T;
+export function shakeCamera(camera: import('three').Camera, time: number, amount?: number, style?: 'calm' | 'documentary' | 'chase'): void;
+export const FILM_LOOKS: string[];
+export const STYLES: string[];
+/** Snow, caustics, heat haze, lens flare, film stock and drawing style, read from the finished picture and its depth. */
+export function createLook(options: { width: number; height: number; sun?: THREE.Light | null; sunDir?: THREE.Vector3 | null }): { params: Record<string, unknown>; screen(renderer: THREE.WebGLRenderer, color: THREE.Texture, depth: THREE.Texture | null, camera: THREE.Camera): THREE.Texture | null; dispose(): void };
 export function createRayTracer(options?: { cube?: number }): { uniforms: Record<string, THREE.IUniform>; update(meshes: THREE.Mesh[], balls?: number[][]): void; capture(renderer: THREE.WebGLRenderer, scene: THREE.Scene, position: THREE.Vector3, hide?: THREE.Object3D[]): void; material(options?: { mode?: 'glass' | 'mirror'; tint?: string; ior?: number; dispersion?: number; bounces?: number }): THREE.ShaderMaterial };

@@ -2,6 +2,7 @@
   "$schema": "../docs/screenplay.schema.json",
   "look": "composition",
   "music": "upbeat",
+  "skills": { "acting": 1.3 },
   "cast": {
     "dot": { "kind": "blob", "color": "#d4462e", "accent": "#1d1b1a", "at": [-2.2, 0.2], "voice": { "pitch": 620, "rate": 14 } },
     "line": { "kind": "robot", "color": "#2660a4", "accent": "#e8a13c", "limbColor": "#1d1b1a", "eye": "#f4efe6", "at": [0.2, 0], "voice": { "pitch": 300, "rate": 10 } },

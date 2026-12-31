@@ -6,6 +6,7 @@
     "preset": "meadow",
     "weather": "petals"
   },
+  "skills": { "acting": 1.15, "globalIllumination": {"bounce": 1, "occlusion": 0.7}, "softShadows": 1, "volumetricLight": 0.12, "handheld": "calm" },
   "cast": {
     "ada": {
       "kind": "kid",
@@ -74,13 +75,13 @@
     {
       "shot": "wide",
       "rex": [
-        "run",
+        "walk",
         {
           "to": [
             1.8,
             -0.32
           ],
-          "then": "miso"
+          "gait": "bouncy", "then": "miso"
         }
       ]
     },

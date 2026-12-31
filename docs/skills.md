@@ -1,6 +1,6 @@
 # Skills
 
-33 rendering skills that any film, ad or composition can switch on. Some work by themselves already (the column *Used by itself*); the field
+45 skills that any film, ad or composition can switch on. Some work by themselves already (the column *Used by itself*); the field
 `"skills"` adds the rest, or tunes them.
 
 ```json
@@ -18,14 +18,20 @@
 ```
 
 - `"skills": "auto"` turns on the ones that suit any set: global illumination, soft shadows, reflection and fog.
-- `"skills": ["bloom", "rain"]` turns some on with their defaults; `"skills": "all"` turns on all 33. That is a show, not a style: pick a few.
+- `"skills": ["bloom", "rain"]` turns some on with their defaults; `"skills": "all"` turns on all 45. That is a show, not a style: pick a few.
 - An object gives each skill its options. A plain value sets the first option in the table: `"proceduralTexture": "marble"`.
 - Every skill takes `amount` (strength, 1 by default), `from` and `to` (seconds, or the `mark` of a step) and `ramp` (seconds to come in).
 - `on` names who it applies to: a cast member or prop, `ground`, `sculpture` (made by `modeling`), `model` (made by `model3d`), or `product` in an ad. Without it, surface skills apply to the props.
 - Pictures and `.glb` files are read from `films/assets/`. `model3d` also knows `fox` and `robot`.
 - The realistic sets (`forest`, `lake`, `home`, `street`) have their own soft shadows, so `softShadows` changes nothing there.
 
-`src/compositions/skills-show.js` is one scene that starts as a grey cube and gains all 33, one per bar.
+`src/compositions/skills-show.js` is one scene that starts as a grey cube and gains them one per bar.
+
+**Drawing styles.** `"stylize": "ink"` (or `halftone`, `watercolor`, `sketch`, `pixel`) redraws the finished picture; titles and subtitles stay crisp. `"filmLook"` adds a stock on top (`cinema`, `super8`, `vhs`, `noir`).
+
+**Weather that acts.** `snowCover` settles on whatever faces the sky, not on the cast; with `from` and `ramp` it piles up during a scene. `lightning` flashes at most twice a second, which stays under the limit for photosensitive viewers.
+
+**Performance.** `"acting": { "energy": 1.4, "exaggerate": 1.5 }` makes the whole cast (or `on` one of them) play bigger; below 1 they play smaller. Hands that hold or touch something stay where they are.
 
 <!-- table -->
 ### Shapes
@@ -53,6 +59,8 @@
 | `interiorMapping` | Rooms behind the windows of the city, with no geometry | never | `lit` number |
 | `emissive` | Surfaces and windows that give light | lamps and signs | `power` number; `color` colour; `on` name(s) |
 | `emissiveMap` | A picture that glows, like a LED wall | screens | `image` text; `on` name(s); `at` [x, z]; `width` number; `turn` number; `glow` number |
+| `subsurface` | Light passes through wax, leaves, ears and jelly | people | `depth` number; `tint` colour; `on` name(s) |
+| `snowCover` | Snow settles on every surface that faces the sky | "season": "winter" | `depth` number |
 
 ### Light
 
@@ -66,6 +74,7 @@
 | `dynamicLight` | Coloured lights that move | never | `count` number; `colors` list; `radius` number; `height` number; `speed` number; `power` number |
 | `planarReflection` | Wet ground with a true mirror image | light stage | `wet` number |
 | `rayTracing` | Real rays through glass balls and mirrors | never | `mode` glass · mirror; `balls` list; `on` name(s); `bounces` number; `tint` colour |
+| `caustics` | Sunlight bent by water dances on everything | lake | `strength` number; `scale` number |
 
 ### Air and water
 
@@ -76,8 +85,12 @@
 | `atmosphericFog` | Depth, distance and mist near the ground | forest and lake | `density` number; `falloff` number; `color` colour |
 | `particles` | Embers, fireflies, dust, magic, confetti | "weather": "leaves" | `kind` embers · fireflies · dust · magic · confetti; `count` number; `at` [x, z] |
 | `volumetricLight` | Sun shafts you can see in the air | forest | `strength` number |
+| `fire` | A volumetric flame that lights the scene | never | `size` number; `at` [x, z]; `color` colour; `smoke` number; `logs` true/false; `power` number |
+| `lightning` | Branching bolts that flash over the scene | never | `every` number; `seed` number; `color` colour; `at` [x, z]; `power` number |
+| `aurora` | Curtains of light in the night sky | never | `colors` list; `speed` number; `height` number |
+| `heatHaze` | Hot air bends the picture in the distance | never | `strength` number |
 
-### Camera
+### Camera and drawing
 
 | Skill | What it does | Used by itself | Options (the first is the plain value) |
 | --- | --- | --- | --- |
@@ -85,6 +98,16 @@
 | `depthOfField` | The lens decides what matters | light stage | `focus` text; `distance` number; `blur` number |
 | `toneMapping` | Bright light keeps its shape | always | `curve` aces · agx · neutral · cineon · reinhard · linear; `exposure` number |
 | `postProcessing` | Colour, contrast, vignette, grain, lens | always | `grade` rich · vivid · natural · soft; `saturation` number; `contrast` number; `vignette` number; `grain` number; `aberration` number |
+| `handheld` | A camera that somebody holds | never | `style` calm · documentary · chase; `strength` number |
+| `lensFlare` | Streaks and ghosts when a light looks into the lens | never | `strength` number |
+| `filmLook` | Halation, grain and the faults of real film or tape | never | `stock` cinema · super8 · vhs · noir |
+| `stylize` | Redraws the picture: ink, halftone, watercolor, sketch, pixel | never | `style` ink · halftone · watercolor · sketch · pixel; `scale` number |
+
+### Motion
+
+| Skill | What it does | Used by itself | Options (the first is the plain value) |
+| --- | --- | --- | --- |
+| `acting` | Bigger or calmer performance: energy of gestures, squash and stretch, idle life | always | `energy` number; `exaggerate` number; `life` number; `on` name(s) |
 <!-- /table -->
 
 ## From code

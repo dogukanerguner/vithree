@@ -8,6 +8,7 @@
  },
  "music": "playful",
  "dof": true,
+  "skills": { "globalIllumination": {"bounce": 0.7, "occlusion": 0.15}, "particles": {"kind": "dust", "amount": 0.5}, "filmLook": "cinema" },
  "cast": {
   "dede": {
    "kind": "person",

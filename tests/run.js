@@ -11,7 +11,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { EventEmitter } from 'node:events';
-import { buildCachePlugin, versionOf } from '../cli/cache.js';
+import { buildCachePlugin, pruneVersions, versionOf } from '../cli/cache.js';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -81,7 +81,7 @@ check('screenplay: yürüyüş kendi süresince sürer', sp.move, [[2, 3, [1.7, 
 check('screenplay: replik önceki adım bitince başlar', sp.lineStartsAfterWalk, true);
 check('screenplay: altyazı konuşmacı etiketiyle üretilir', sp.subtitle, ['B', 'Hi!']);
 check('screenplay: adım en uzun eylem kadar sürer', [sp.lastStep, sp.waveLongerThanJump, sp.durationMatches], [0.85, true, true]);
-check('screenplay: adım sesleri yürüyüşten üretilir', sp.steps, 2);
+check('screenplay: adım sesleri yürüyüşten üretilir', sp.steps, 3); // dizli bacakla adım %20 kısaldı
 check('screenplay: hatalar adım numarasıyla bildirilir', sp.errors, ['Screenplay, step 2: unknown action "fl', 'Screenplay, step 1: "bob" is neither a', 'Screenplay, step 1: unknown shot "dron', 'Screenplay, step 1: "hat" is not in th']);
 check('screenplay: kapı açılır, çıkan görünmez olur, giren dışarıda başlar; kapısız sette açık hata; açık başlayan kapı, hayvan, eli kolda', sp.door, { start: [[1, 0], [0, 0], true, [[0, 0]]], grip: true, pets: ['Screenplay, step 1: rex is an animal and the door is', 'Screenplay, step 1: rex is an animal and cannot clos', 'Screenplay: set.door: unknown state "ajar" (known: o', 'Screenplay: set.door: this set has no door that open', 'Screenplay: set.door: this room has no "back" door ('], moves: [[0, 1], [1, 1], [1, 0]], sfx: ['door', 'door', 'shut'], vis: [[1, 0], [0, 1]], starts: [false, true], errors: ['Screenplay, step 1: a finds no door to open:', 'Screenplay, step 1: a finds no door to open:', 'Screenplay, step 1: door needs what to do: [', 'Screenplay, step 1: door: this room has no "', 'Screenplay, step 2: a is in the room; "enter', 'Screenplay, step 2: a went out of the door a'] });
 check('screenplay: buzdolabı açılır ve kapanır, el kulpta kalır, içindeki eşya alınır; dolapsız yerde açık hata', sp.fridge, { moves: [1, 0], kind: 'fridge', sfx: ['fridge', 'shut'], order: true, grip: true, swings: true, pure: true, mirror: [false, true, false], errors: ['Screenplay, step 1: unknown thing to open "frige" for a (known: fridge)', 'Screenplay, step 1: open needs what to open: ["open", "fridge"] (known: fridge)', 'Screenplay, step 1: to open a door write ["door", "open"]', 'Screenplay, step 1: a finds no fridge to open: only these rooms of the "home" set have one: kitchen, e.g. "set": { "preset": "home", "room": "kitchen" }', 'Screenplay, step 1: a finds no fridge to open: only these rooms of the "home" set have one: kitchen, e.g. "set": { "preset": "home", "room": "kitchen" }', 'Screenplay, step 1: rex is an animal and cannot open the fridge (no hand for the handle); let a person do it', 'Screenplay, step 1: "cake" is in the fridge and the fridge is closed; open it first: "a": ["open", "fridge"]', 'Screenplay: cake starts in the fridge, but this set has none; only these rooms of the "home" set have one: kitchen'] });
@@ -468,12 +468,16 @@ block('beceriler', 20, async () => {
     const all = await shoot('all', [50, 20, 50]), late = await shoot({ planarReflection: { from: 'go' }, lighting: { rig: 'neon', from: 'go' } }, [15, 60]), none = await shoot(null, [15, 60]);
     const dry = (await shoot({ rain: { amount: 0.0001 } }, [40]))[0], wet = await shoot({ rain: { density: 3 } }, [40, 55]), wetLong = await shoot({ rain: { density: 3 } }, [156, 170]), half = (a, b, top) => { const n = a.length / 2; let s = 0; for (let i = top ? 0 : n; i < (top ? n : 2 * n); i++) if (Math.abs(a[i] - b[i]) > 3) s++; return s / n; };
     const spread = [...wet, ...wetLong].map((w) => [half(w, dry, true), half(w, dry, false)]);
-    return { spread, same: diff(all[0], all[2]), all: diff(all[2], (await shoot(null, [50]))[0]), before: diff(late[0], none[0]), after: diff(late[1], none[1]), bad: [bad({ blom: 1 }), bad({ rain: { from: 'nope' } }), bad({ materials: { on: { bal: 'gold' } } })] };
+    const one = async (k, v, frames = [40]) => { const a = await shoot({ [k]: v }, frames), b = none40[frames.join()] ??= await shoot(null, frames); return diff(a.at(-1), b.at(-1)); }, none40 = {};
+    const fresh = {}; for (const [k, v, f] of [['fire', { at: [0, 0.8] }], ['lightning', { every: 2 }, [27]], ['aurora', true], ['snowCover', 1], ['caustics', 1], ['subsurface', { tint: '#ff3010' }], ['handheld', 'chase'], ['filmLook', 'vhs'], ['stylize', 'ink'], ['stylize', 'watercolor']]) fresh[`${k} ${typeof v === 'string' ? v : ''}`.trim()] = await one(k, v, f);
+    { const lamp = { dynamicLight: { count: 4, radius: 1.4 } }, a = await shoot({ ...lamp, lensFlare: 1 }, [40]), b = await shoot(lamp, [40]); fresh.lensFlare = diff(a[0], b[0]); }
+    return { fresh, spread, same: diff(all[0], all[2]), all: diff(all[2], (await shoot(null, [50]))[0]), before: diff(late[0], none[0]), after: diff(late[1], none[1]), bad: [bad({ blom: 1 }), bad({ rain: { from: 'nope' } }), bad({ materials: { on: { bal: 'gold' } } })] };
   });
   check('beceriler: kare, önce hangi karenin çizildiğine bakmaz', r.same < 0.001, true);
   check('beceriler: "all" görüntüyü değiştirir', r.all > 0.5, true);
   check('beceriler: "from" gelmeden görüntü aynıdır, gelince değişir', [r.before < 0.02, r.after > 0.15], [true, true]);
   check('beceriler: yağmur her anda karenin üst ve alt yarısına düşer', r.spread.every((p) => p.every((v) => v > 0.01)), true);
+  check('beceriler: doğa olayları ve çizim biçimleri görüntüye işler', Object.entries(r.fresh).filter(([, v]) => !(v > 0.004)).map(([k, v]) => `${k}: ${v}`), []);
   check('beceriler: yanlış ad, işaret ve hedef açık hatadır', r.bad.map((m) => /did you mean "bloom"|no step has "mark": "nope"|did you mean "ball"/.test(m)), [true, true, true]);
 });
 
@@ -924,6 +928,22 @@ block('canlandırma', 1, async () => {
       return [ankles.length, n > 10, worst < body * 0.1, low > floor - 0.02, r3(worst), r3(body), r3(floor - low)];
     };
     out.rig = [rigSlide('kid'), rigSlide('critter', { gait: 'sneak' }), rigSlide('blob'), rigSlide('robot', { run: true }), rigSlide('kid', { gait: 'tired' })];
+    // Eklemler: diz ve arka topuk eklemi doğru yöne kırılır, kemik boyu sabittir (çizgi film esnemesi yürürken en çok %4, koşarken %13), kareler arasında durum taşınmaz (aynı poz → aynı eklem).
+    const joints = (cast, move) => {
+      const C = compileScript({ voices: false, music: false, cast: { a: { at: [-3, 0], ...cast } }, script: [{ a: [move, { to: [3, 0] }] }, { a: 'sit', for: 1 }, { a: 'jump' }] }), ch = createCharacter(cast), J = Object.fromEntries(ch.root.userData.joints.map((j) => [j[0], j])), quad = !!J['left hock'];
+      const at = (n) => { const j = J[n], e = j[1].matrixWorld.elements, p = j[2]; return [0, 1, 2].map((k) => e[12 + k] + p[0] * e[k] + p[1] * e[4 + k] + p[2] * e[8 + k]); }, d = (a, b) => Math.hypot(...a.map((x, i) => x - b[i]));
+      const pose = (t) => { ch.apply(poseOf(C, 'a', t)); ch.root.updateMatrixWorld(true); }, dirs = [], lens = [], end = C.steps.at(-1).t1;
+      for (let t = C.steps[0].t; t < end; t += 1 / 30) {
+        pose(t); const p = poseOf(C, 'a', t);
+        for (const s of ['left', 'right']) {
+          if (quad) { if (p.walk?.amount > 0.99) dirs.push(at(`${s} hock`)[0] < at(`${s} hind paw`)[0] + 0.02); } /* +x yönünde gider: topuk eklemi patinin gerisinde */
+          else { const h = J[`${s} heel`], k = at(`${s} knee`), e = h[1].matrixWorld.elements, ank = [e[12], e[13], e[14]]; if (p.walk?.amount > 0.99) { lens.push(d(k, ank)); dirs.push(k[0] > (ank[0] + p.x) / 2 || ank[1] > k[1]); } /* diz, ayak bileğiyle kalçanın ortasından öndedir; ayak dizden yukarı katlanmışsa diz kirişin altındadır */ }
+        }
+      }
+      const snap = () => JSON.stringify(Object.keys(J).map((n) => at(n).map((x) => +x.toFixed(6)))); pose(C.steps[0].t + 0.7); const a = snap(); pose(end - 0.2); pose(C.steps[0].t + 0.7);
+      return [dirs.length > 20 && dirs.filter(Boolean).length / dirs.length > (quad ? 0.8 : 0.99), quad || Math.max(...lens) / Math.min(...lens) < (move === 'run' ? 1.13 : 1.04), snap() === a, r3(quad ? 0 : Math.max(...lens) / Math.min(...lens))];
+    };
+    out.joints = [joints({ kind: 'kid' }, 'walk'), joints({ kind: 'robot' }, 'run'), joints({ kind: 'bird' }, 'walk'), joints({ kind: 'dog' }, 'walk'), joints({ kind: 'animal', species: 'deer' }, 'run')];
     // Yürüyüş tam sayıda adımdır: geçiş pozunda başlar ve biter (faz π'nin katı).
     out.wholeSteps = ['kid', 'blob', 'dog'].map((kind) => { const C = compileScript({ voices: false, cast: { a: { kind, at: [-2, 0] } }, script: [{ a: ['walk', { to: [2.3, 0.4] }] }] }); const mv = C.actors?.a?.moves?.[0] ?? null; return mv ? [Number.isInteger(mv.steps), Math.abs(mv.turns / Math.PI - Math.round(mv.turns / Math.PI)) < 1e-9] : null; });
     // Yol: 0'dan 1'e, hiç geri gitmeden; tersi kendisini geri verir.
@@ -957,6 +977,8 @@ block('canlandırma', 1, async () => {
   check('canlandırma: yerdeki ayak kaymaz (kare başına < 4 mm)', an.slide.map((s) => s.slice(0, 3)), [['walk', true, true], ['walk', true, true], ['walk', true, true], ['sneak', true, true], ['skip', true, true], ['run', true, true], ['trot', true, true], ['gallop', true, true], ['trot', true, true]]);
   console.log('    en büyük ayak kayması (birim/kare):', an.slide.map((s) => `${s[0]} ${s[3]}`).join(' · '));
   check('canlandırma: iskelette de ayağın yere değen noktası yerinde kalır ve yerin altına inmez', an.rig.map((s) => s.slice(0, 4)), [[2, true, true, true], [2, true, true, true], [2, true, true, true], [2, true, true, true], [2, true, true, true]]);
+  check('canlandırma: çizgi karakterin eklemleri: diz öne, topuk eklemi geriye kırılır; baldırın boyu sabittir; aynı poz aynı eklemleri verir', an.joints.map((j) => j.slice(0, 3)), Array(5).fill([true, true, true]));
+  console.log('    baldırın en uzun/en kısa hali:', an.joints.map((j) => j[3]).join(' '));
   console.log('    iskelet: ayak kayması / gövde hızı (birim/kare), yerin altına iniş:', an.rig.map((s) => `${s[4]}/${s[5]} ↓${s[6]}`).join(' · '));
   check('canlandırma: dört ayaklı yürüyüşü hıza göre seçilir (yürüme, tırıs, dörtnal)', an.quadBySpeed, ['walk', 'trot', 'gallop']);
   check('canlandırma: yürüyüş tam adımdır; yol tekdüze ve tersinir', [an.wholeSteps, an.travel], [[[true, true], [true, true], [true, true]], [true, true]]);
@@ -1614,6 +1636,14 @@ block('hayvan', 21, async () => {
     // Yürürken ve koşarken hiçbir patinin kemiği zeminin altına inmez.
     out.low = []; for (const species of ANIMAL_SPECIES) { const spec = { kind: 'animal', species, style: 'real', at: [-3, 0] }, a = createCharacter(spec), dip = () => { let y = 9; a.root.traverse((m) => { if (m.bones0 && m.parent !== a.root.userData.head) for (const i of [12, 16, 20, 24]) y = Math.min(y, m.bones0[i].p[1]); }); return y; }; // baş ağının kemikleri baş uzayındadır: sayılmaz
       for (const [act, sec] of [['walk', 3], ['run', 1.6]]) { const C = compileScript({ cast: { a: spec }, script: [{ a: [act, { to: [3, 0], for: sec }] }] }); let y = 9; for (let k = 6; k < 34; k++) { a.apply(poseOf(C, 'a', (C.duration * k) / 40)); y = Math.min(y, dip()); } if (!(y > 0)) out.low.push(`${species} ${act} ${y.toFixed(3)}`); } }
+    // Hareketin sırası ve sürekliliği: motionprobe'un okuduğu pati noktalarıyla ölçülür (boy birimi, 30 kare/sn).
+    { const { beastLife, beastGait } = await import('/src/kit/motion.js'), v = createCharacter({ kind: 'kid' }).root.position.clone();
+      const run = (spec, script) => { const a = createCharacter(spec), C = compileScript({ voices: false, music: false, cast: { a: spec }, script }), J = a.root.userData.joints, F = []; for (let f = 0; f < C.end * 30; f++) { a.apply(poseOf(C, 'a', f / 30, 112, null)); a.root.updateMatrixWorld(true); F.push(Object.fromEntries(J.map((j) => { if (typeof j[2] === 'function') j[2](v); else v.set(...j[2]); v.applyMatrix4(j[1].matrixWorld); return [j[0], [v.x, v.y, v.z].map((q) => q / a.height)]; }))); } return F; };
+      const real = (species, o) => ({ ...(species === 'dog' || species === 'cat' ? { kind: species } : { kind: 'animal', species }), style: 'real', facing: 1.57, ...o }), paws = ['left front paw', 'right front paw', 'left hind paw', 'right hind paw'], D3 = (p, q) => Math.hypot(...p.map((c, i) => c - q[i]));
+      out.pops = []; for (const species of ['dog', 'cat', 'deer', 'cow', 'sheep']) { const F = run(real(species, { at: [-2, 0] }), [{ a: ['walk', { to: [2, 0], for: 3.2 }] }]); for (const k of paws) for (let f = 15; f < F.length - 25; f++) { const d = (g) => D3(F[g][k], F[g - 1][k]), n = Math.max(d(f - 1), d(f + 1)); if (d(f) > 0.045 && d(f) > n * 2.4) out.pops.push(`${species} ${k} ${f}`); } }
+      out.jump = ['dog', 'cat', 'cow'].map((species) => { const F = run(real(species), [{ for: 0.5 }, { a: 'jump' }, { for: 0.5 }]), up = F.map((q) => [Math.min(q[paws[0]][1], q[paws[1]][1]), Math.min(q[paws[2]][1], q[paws[3]][1])]), air = (i) => up.flatMap((q, f) => (q[i] > 0.06 ? [f] : [])); return air(0)[0] <= air(1)[0] && air(0).at(-1) <= air(1).at(-1) && air(1).length > 6; });
+      out.life = ANIMAL_SPECIES.concat('dog', 'cat').every((s) => { const a = JSON.stringify(beastLife(s, 0.37, 12.3)); for (let t = 0; t < 40; t += 0.31) { const q = beastLife(s, 0.37, t); if (!(Math.abs(q.yaw) < 0.55 && Math.abs(q.pitch) < 0.2 && [q.sniff, q.lick, q.paw, q.slow, ...q.ear].every((x) => x >= 0 && x <= 1))) return false; } return JSON.stringify(beastLife(s, 0.37, 12.3)) === a && a !== JSON.stringify(beastLife(s, 0.71, 12.3)); });
+      const land = (i, q) => ((-q.at[i] - q.duty / 2) % 1 + 1) % 1; out.order = ['dog', 'cat', 'cow', 'deer'].map((s) => { const q = beastGait(s, 'walk', 1.3, 0.75), l = [0, 1, 2, 3].map((i) => (land(i, q) - land(0, q) + 1) % 1); return l[1] < l[2] && l[2] < l[3]; }); }
     // Gerçekçi eşya: her tür kurulur, ısırılır, ölçüsü çizgi film eşyasına yakındır.
     const { createProp, PROP_KINDS } = await import('/src/kit/index.js'); out.props = PROP_KINDS.filter((kind) => kind !== 'shape').filter((kind) => { const a = createProp({ kind }), b = createProp({ kind, style: 'real' }); for (const eaten of [0, 0.5, 1]) b.apply({ x: 0, z: 0, eaten }); return !(Math.abs(b.size / a.size - 1) < 0.25 && Math.abs(b.height / a.height - 1) < 0.3); });
     try { createProp({ kind: 'apple', style: 'photo' }); } catch (e) { out.propErr = e.message; }
@@ -1627,6 +1657,10 @@ block('hayvan', 21, async () => {
   check('hayvan: her türün ölçüsü sonludur; isBeast yalnız dört ayaklı ve gerçekçi olana doğru der', [r.shapes, r.is], [[], [true, false, false]]);
   check('hayvan: bilinmeyen cins bilinenleri sayarak hata verir', /poodle.*retriever/.test(r.err ?? ''), true);
   check('hayvan: yürürken ve koşarken pati zemine girmez', r.low, []);
+  check('hayvan: yürürken pati yerden birden fırlamaz (tek karelik sıçrama yok)', r.pops, []);
+  check('hayvan: zıplarken önce ön ayaklar kalkar, önce ön ayaklar iner', r.jump, [true, true, true]);
+  check('hayvan: boştaki davranış tohumun ve zamanın saf işlevidir, sınırları aşmaz', r.life, true);
+  check('hayvan: yürüyüş yanal sıralıdır (sol arka, sol ön, sağ arka, sağ ön)', r.order, [true, true, true, true]);
   check('gerçekçi eşya: her tür kurulur ve ısırılır, boyu korunur; bilinmeyen stil hata verir', [r.props, /photo.*toon, real/.test(r.propErr ?? '')], [[], true]);
   check('hayvan: ağızdaki eşya gözlerin altında tutulur', r.mouth, true);
   check('hayvan: yeniden kurulum ve ters kare sırası aynı pikselleri verir', r.same, [true, true, true]);
@@ -1825,6 +1859,31 @@ block('hareket: insan sıçramasız oynar', 18, async () => {
   check(`hareket: oturan kişi gülerken oturaktan havalanmaz (${r.bounce.toFixed(3)})`, r.bounce < 0.12, true);
 });
 
+block('hareket: insanın alışkanlığı, kolun inişi, kalkarken ağırlık ve boştaki eller', 6, async () => {
+  const p = await browser.newPage(); await p.goto(`http://127.0.0.1:${port}/render.html`);
+  const r = await p.evaluate(async () => {
+    const { film, poseOf } = await import('/src/kit/index.js'), { mount } = await import('/src/core/index.js'), { sampleMotion } = await import('/src/kit/motionprobe.js'), { findPops } = await import('/src/kit/motionlint.js'), V = await import('/src/kit/person-move.js');
+    const out = { pops: [] }, shoot = async (id, cast, script) => { let S = null; const comp = film({ id, music: false, voices: false, size: [320, 180], set: 'studio', cast, script, setup(c) { S = c; } }), inst = await mount(comp, { canvas: document.createElement('canvas'), scale: 0.25 }), M = sampleMotion(comp); for (const x of findPops(M)) out.pops.push(`${id} ${x.who} ${x.joint} ${x.frame}`); return { M, C: comp.screenplay.scenes[0], S, end: () => { const R = inst.renderer; inst.dispose(); R.forceContextLoss(); } }; };
+    const at = (M, n, j, f) => { const A = M.actors[n], o = (f * A.names.length + A.names.indexOf(j)) * 3; return [A.P[o], A.P[o + 1], A.P[o + 2]]; }, P = (age, x, o = {}) => ({ kind: 'person', age, at: [x, 0], ...o });
+    { const a = V.personaOf(11), b = V.personaOf(12); out.persona = [JSON.stringify(a) === JSON.stringify(V.personaOf(11)), JSON.stringify(a) !== JSON.stringify(b), a.arm[0] !== a.arm[1]]; }
+    { // birbirini kovalayan hareketler ve kısa yürüyüşler: kol biten hareketten sıradakine akar
+      const acts = ['wave', 'think', 'cheer', 'surprise', 'stretch', 'facepalm', 'shrug', 'point', 'clap'], X = await shoot('acts', { a: P('adult', -1, { seed: 'ada' }), b: P('elder', 1, { seed: 'tom' }) }, [{ shot: 'wide', for: 0.4 }, ...acts.map((x) => ({ a: x, b: x })), { a: ['walk', { to: [-0.6, 0] }], b: ['walk', { to: [1.5, 0] }] }, { for: 0.5 }]), w = X.C.actors.a.acts[0], f = Math.round(w.t1 * 30), rest = at(X.M, 'a', 'left hand', 3)[1]; out.tail = +(at(X.M, 'a', 'left hand', f)[1] - rest).toFixed(3); X.end(); }
+    { // oturaktan kalkan: kalça oturaktan ayrılırken gövdenin ağırlığı ayakların üstündedir
+      const X = await shoot('rise', { a: P('adult', 0, { seed: 'ada', facing: 0 }) }, [{ shot: 'wide', a: ['sit', 'stool'], for: 2 }, { a: 'stand' }, { for: 1 }]), M = X.M; let n = 0; for (let f = 45; f < M.frames; f++) { const s = poseOf(X.C, 'a', f / 30, 112, null).sit ?? 0; if (s < 0.75 && f > 60) { n = f; break; } }
+      const z = (j) => at(M, 'a', j, n)[2]; out.com = +((0.62 * z('chest') + 0.26 * z('hips') + 0.12 * z('head') - (z('left heel') + z('right heel')) / 2) / M.actors.a.h).toFixed(3); X.end(); }
+    { // birisi konuşurken kimse ensesini kaşımaz; sessizlikte arada bir kıpırdar
+      const X = await shoot('idle', { a: P('adult', -1), b: P('adult', 1), c: P('child', 2) }, [{ shot: 'wide', for: 0.4 }, { a: ['say', 'We could walk to the old house by the lake and stay there until the evening comes.'] }, { for: 40 }]), l = X.C.actors.a.lines[0]; let talk = 0, quiet = 0;
+      for (let t = 0.2; t < X.C.end - 0.5; t += 0.1) for (const n of ['a', 'b', 'c']) { const g = poseOf(X.C, n, t, 112, null).mind?.gest?.some((q) => q.type === 'idle' && q.e > 0.05); if (g) { if (t > l.start && t < l.end) talk++; else quiet++; } } const all = (X.C.end - l.end) * 30; out.idle = [talk, +(quiet / all).toFixed(3)]; X.end(); }
+    return out;
+  });
+  await p.close();
+  check('hareket: alışkanlık tohumdan gelir, iki kol eşit değildir', r.persona, [true, true, true]);
+  check('hareket: art arda hareketlerde ve kısa yürüyüşte sıçrama yok', r.pops, []);
+  check(`hareket: el sallayanın kolu hareket bitince düşmez, iner (${r.tail})`, r.tail > 0.1, true);
+  check(`hareket: kalkarken ağırlık ayakların üstünde (topuktan ${r.com} boy önde)`, r.com > -0.01 && r.com < 0.16, true);
+  check(`hareket: boştaki eller birisi konuşurken durur, sessizlikte arada bir kıpırdar (sürenin %${Math.round(r.idle[1] * 100)}'i)`, [r.idle[0], r.idle[1] > 0.02 && r.idle[1] < 0.3], [0, true]);
+});
+
 block('kamera dili: izleme, savurma, netlik kaydırma', 3, async () => {
   check('kamera: savurma ses verir, yürüyen olmayan izleme uyarılır, focus hataları adıyla', (await page.evaluate(async () => (await import('/tests/screenplay.test.js')).run())).camera, {
     whoosh: [[1.8, 0.4]], via: [null, 'whip'], warn: [0, 1, 'Screenplay, step 1: nobody of a walks during this track shot'],
@@ -1964,8 +2023,13 @@ block('kalıcı bellek: kaynak değişince bayat kayıt kalmaz', 5, async () => 
     check('bellek sürümü: kaynak değişince sürüm değişir', v1 !== v2, true);
     const w = await call(h2, 'POST', 'old-code');
     check('bellek sürümü: çalışma sırasında kaynak değiştiyse yazılmaz', [w.headers['x-vithree-cache'], existsSync(join(cache, v2, 'film.bin'))], ['stale', false]);
-    check('bellek sürümü: yeni sürüm eski belleği okumaz ve siler', [(await call(plug(), 'GET')).status, readdirSync(cache).join()], [204, v2]);
+    { const old = new Date(Date.now() - 60 * 60e3); utimesSync(join(cache, v1), old, old); } // bir saattir kullanılmıyor
+    check('bellek sürümü: yeni sürüm eski belleği okumaz, eskiyeni siler', [(await call(plug(), 'GET')).status, readdirSync(cache).join()], [204, v2]);
     writeFileSync(join(pkg, 'films', 'assets', 'p.png'), 'x');
+    { // aynı node_modules'ı paylaşan çalışma ağaçları: kullanımdaki komşu sürüm kalır, eskiyen gider
+      const base = join(pkg, 'versions'), age = { mine: 0, near: 5, old: 90, b: 6, c: 7, d: 8 }; for (const [n, m] of Object.entries(age)) { const p = join(base, n), at = new Date(Date.now() - m * 60e3); mkdirSync(p, { recursive: true }); utimesSync(p, at, at); }
+      pruneVersions(base, 'mine'); check('bellek: yeni kullanılmış komşu sürüm silinmez, eskiyen ve fazlası silinir', readdirSync(base).sort(), ['b', 'c', 'mine', 'near']); rmSync(base, { recursive: true, force: true });
+    }
     check('bellek sürümü: değişen resim sürümü değiştirir', versionOf(pkg) !== v2, true);
   } finally { if (was == null) delete process.env.VITHREE_CACHE_DIR; else process.env.VITHREE_CACHE_DIR = was; rmSync(dir, { recursive: true, force: true }); }
 });

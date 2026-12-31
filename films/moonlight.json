@@ -9,6 +9,7 @@
     ]
   },
   "music": "gentle",
+  "skills": { "acting": 1.2, "globalIllumination": {"bounce": 1, "occlusion": 0.7}, "softShadows": 1, "aurora": {"amount": 1.8}, "particles": {"kind": "fireflies", "amount": 0.22} },
   "cast": {
     "bolt": { "kind": "robot", "color": "#8fb8ff", "accent": "#ffd23f", "at": [-5.5, 0.2], "mood": "sad", "voice": { "pitch": 300, "rate": 11, "wave": "square" } },
     "balloon": { "kind": "balloon", "color": "#ff5d73", "accent": "#ffd23f", "at": [2.2, 0] }

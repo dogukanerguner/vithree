@@ -3,6 +3,7 @@
  "set": { "preset": "home", "room": "workshop", "seed": "brass", "time": "evening" },
  "music": "gentle",
  "dof": true,
+  "skills": { "globalIllumination": {"bounce": 0.7, "occlusion": 0.15}, "particles": {"kind": "dust", "amount": 0.5}, "filmLook": "cinema" },
  "cast": {
   "omar": { "kind": "person", "age": "elder", "sex": "male", "at": [1.1, -0.4], "facing": -1.2, "skin": "#b98560", "hair": { "style": "short", "color": "#d8d4cc" }, "face": { "beard": 0.6 }, "top": { "style": "shirt", "color": "#3f6f6a" }, "bottom": { "style": "trousers", "color": "#3a3530" }, "apron": { "color": "#8a5a2b" }, "accessories": ["glasses"], "voice": { "pitch": 118 } },
   "lina": { "kind": "person", "age": "child", "sex": "female", "at": [-2.6, 0.3], "facing": 1.3, "skin": "#d7a27e", "hair": { "style": "braids", "color": "#2c1c14" }, "top": { "style": "sweater", "color": "#d9452f" }, "bottom": { "style": "trousers", "color": "#27406b" }, "shoes": { "style": "sneakers", "color": "#f0c23a" }, "voice": { "pitch": 330 } },

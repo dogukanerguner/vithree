@@ -2,6 +2,7 @@
   "$schema": "../docs/screenplay.schema.json",
   "look": "gold-leaf",
   "music": "gentle",
+  "skills": { "acting": 1.2 },
   "cast": {
     "adele": { "kind": "kid", "color": "#c9a227", "limbColor": "#3a2a0c", "accent": "#8a2f1f", "skin": "#f3d6b6", "hair": "long", "hairColor": "#7a3b1e", "hat": "crown", "at": [1.4, 0.2], "voice": { "pitch": 470, "rate": 11 } },
     "mau": { "kind": "critter", "color": "#1f6f5c", "accent": "#e8cf6a", "headColor": "#2a8a72", "ears": "cat", "eye": "#e8cf6a", "at": [3.4, 0.4], "voice": { "pitch": 380, "rate": 10 } }

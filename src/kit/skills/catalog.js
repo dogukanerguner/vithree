@@ -1,4 +1,4 @@
-// Beceri kataloğu: 33 becerinin adı, grubu, ne yaptığı, motorun onu ne zaman kendiliğinden kullandığı ve kabul ettiği nitelikler.
+// Beceri kataloğu: 45 becerinin adı, grubu, ne yaptığı, motorun onu ne zaman kendiliğinden kullandığı ve kabul ettiği nitelikler.
 // Şemalar (scripts/gen-schemas.mjs), belge (docs/skills.md) ve denetim (apply.js) bu listeden okur: yeni nitelik yalnız buraya yazılır.
 // Nitelik türleri: n sayı · s yazı · c renk · b evet/hayır · p yer [x, z] · l liste · o hedef(ler) · m { hedef: değer } · dizi: izin verilen sözcükler.
 const S = (id, label, group, about, auto, main, options = {}, sample) => ({ id, label, group, about, auto, main, options, sample: sample ?? 1 });
@@ -37,6 +37,19 @@ export const SKILLS = [
   S('depthOfField', 'Depth of field', 'camera', 'The lens decides what matters', 'light stage', 'focus', { focus: 's', distance: 'n', blur: 'n' }, { focus: 'hero' }),
   S('toneMapping', 'Tone mapping', 'camera', 'Bright light keeps its shape', 'always', 'curve', { curve: ['aces', 'agx', 'neutral', 'cineon', 'reinhard', 'linear'], exposure: 'n' }, 'aces'),
   S('postProcessing', 'Post-processing', 'camera', 'Colour, contrast, vignette, grain, lens', 'always', 'grade', { grade: ['rich', 'vivid', 'natural', 'soft'], saturation: 'n', contrast: 'n', vignette: 'n', grain: 'n', aberration: 'n' }, 'rich'),
+  // 34–45: oyunculuk, doğa olayları ve çizim biçimi
+  S('acting', 'Acting', 'motion', 'Bigger or calmer performance: energy of gestures, squash and stretch, idle life', 'always', 'energy', { energy: 'n', exaggerate: 'n', life: 'n', on: 'o' }, { exaggerate: 1.4 }),
+  S('handheld', 'Handheld camera', 'camera', 'A camera that somebody holds', 'never', 'style', { style: ['calm', 'documentary', 'chase'], strength: 'n' }, 'documentary'),
+  S('subsurface', 'Subsurface scattering', 'surface', 'Light passes through wax, leaves, ears and jelly', 'people', 'depth', { depth: 'n', tint: 'c', on: 'o' }, { tint: '#ff6a3a' }),
+  S('caustics', 'Caustics', 'light', 'Sunlight bent by water dances on everything', 'lake', 'strength', { strength: 'n', scale: 'n' }, 0.8),
+  S('snowCover', 'Snow cover', 'surface', 'Snow settles on every surface that faces the sky', '"season": "winter"', 'depth', { depth: 'n' }, { depth: 1 }),
+  S('fire', 'Fire', 'air', 'A volumetric flame that lights the scene', 'never', 'size', { size: 'n', at: 'p', color: 'c', smoke: 'n', logs: 'b', power: 'n' }, { size: 1.2 }),
+  S('lightning', 'Lightning', 'air', 'Branching bolts that flash over the scene', 'never', 'every', { every: 'n', seed: 'n', color: 'c', at: 'p', power: 'n' }, { every: 4 }),
+  S('aurora', 'Aurora', 'air', 'Curtains of light in the night sky', 'never', 'colors', { colors: 'l', speed: 'n', height: 'n' }, ['#3dffa2', '#7a5cff']),
+  S('heatHaze', 'Heat haze', 'air', 'Hot air bends the picture in the distance', 'never', 'strength', { strength: 'n' }, 1),
+  S('lensFlare', 'Lens flare', 'camera', 'Streaks and ghosts when a light looks into the lens', 'never', 'strength', { strength: 'n' }, 1),
+  S('filmLook', 'Film look', 'camera', 'Halation, grain and the faults of real film or tape', 'never', 'stock', { stock: ['cinema', 'super8', 'vhs', 'noir'] }, 'cinema'),
+  S('stylize', 'Stylize', 'camera', 'Redraws the picture: ink, halftone, watercolor, sketch, pixel', 'never', 'style', { style: ['ink', 'halftone', 'watercolor', 'sketch', 'pixel'], scale: 'n' }, 'ink'),
 ];
 export const SKILL_IDS = SKILLS.map((s) => s.id);
 /** "auto": her dekorda güvenle açılan ışık ve hava becerileri. */

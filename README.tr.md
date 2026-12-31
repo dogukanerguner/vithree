@@ -171,7 +171,7 @@ fiziksel bir gökyüzünün ve 70.000 ağacın üzerinde 24 saniyelik bir uçuş
 **Alan derinliği** tek satırdır: kodda `stage.fx.dof = { focus, range, max }`, senaryoda `"dof": true` —
 netlik oyuncuyu izler, başlıklar keskin kalır.
 
-**33 beceri, tek alan.** `"skills": { "rain": 1, "planarReflection": 1, "lighting": "neon" }` düz bir seti gün batımında ıslak bir şehre
+**45 beceri, tek alan.** `"skills": { "rain": 1, "planarReflection": 1, "lighting": "neon" }` düz bir seti gün batımında ıslak bir şehre
 çevirir. Kürk, pencere ardı odalar, küresel aydınlatma, hacimsel bulutlar, ışın izlemeli cam ve 25 beceri daha her filmde, reklamda ve
 kompozisyonda çalışır; her birinin şiddeti ve başlama anı ayrıdır ([docs/skills.md](docs/skills.md)). `skills-show` gri bir küple başlar ve hepsini sırayla kazanır.
 

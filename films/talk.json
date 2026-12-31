@@ -1,6 +1,7 @@
 {
   "$schema": "../docs/screenplay.schema.json",
   "music": "gentle",
+  "skills": { "acting": 1.2, "globalIllumination": {"bounce": 1, "occlusion": 0.7}, "softShadows": 1 },
   "cast": {
     "pip": { "kind": "critter", "color": "#ff9ec2", "accent": "#ff6b8a", "at": [-1.6, 0] },
     "bolt": { "kind": "robot", "at": [1.6, 0] },

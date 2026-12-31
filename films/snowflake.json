@@ -3,6 +3,7 @@
   "set": {"preset": "forest", "seed": "moss", "time": "dawn", "season": "winter", "weather": "snow"},
   "music": "gentle",
   "dof": true,
+  "skills": { "handheld": "calm", "filmLook": "cinema" },
   "cast": {
     "ela": {
       "kind": "person",

@@ -13,6 +13,8 @@ import { createFur } from './fur.js';
 import { createParticles, createRainfall } from './particles.js';
 import { createScreenSkills } from './screen.js';
 import { createRayTracer } from './raytrace.js';
+import { createFire, createBolts, createAurora, subsurface, shakeCamera } from './elements.js';
+import { createLook } from './look.js';
 
 const BY = Object.fromEntries(SKILLS.map((s) => [s.id, s])), FILES = { ...import.meta.glob('@project/films/assets/**/*.{png,jpg,jpeg,webp,svg,glb}', { eager: true, query: '?url', import: 'default' }), ...import.meta.glob('../../../films/assets/**/*.{png,jpg,jpeg,webp,svg,glb}', { eager: true, query: '?url', import: 'default' }) };
 const asset = (name, who) => { for (const k in FILES) if (k.endsWith(`/films/assets/${name}`)) return FILES[k]; throw new Error(`skills: ${who}: films/assets/${name} not found`); };
@@ -99,6 +101,8 @@ export function createSkills(opts, { renderer, stage, width, height, realistic =
       steps.push((t) => { const k = clamp(lv('lighting', t)); rig.set(lv('lighting', t)); rig.key.castShadow = true; for (const e of old) { const l = e[0]; if (l.intensity !== e[2]) e[1] = l.intensity; e[2] = l.intensity = e[1] * (1 - k); } });
     }
     if (opts.softShadows) { const L = []; scene.traverse((o) => { if (o.isLight && o.castShadow) L.push([o, o.shadow.radius]); }); steps.push((t) => { const k = lv('softShadows', t) * (opts.softShadows.size ?? 0.6); for (const [l] of L) l.shadow.radius = k; }); }
+    // Yıldırım kendi ışığını getirir; ışık takımından sonra eklenir ki o onu söndürmesin.
+    if (opts.lightning) { const { amount, from, to, ramp, ...o } = opts.lightning, L = createBolts(o); add(L, 'lightning'); hide.push(L); steps.push((t) => L.update(t - from, clamp(lv('lightning', t), 0, 2))); }
     let lamps = null; if (opts.dynamicLight) { const { amount, from, to, ramp, ...o } = opts.dynamicLight; lamps = createDynamicLights({ height: 2.4, wave: 0.2, power: 7, ...o, center: [0, y(0, 0), 0] }); add(lamps.group, 'dynamicLight'); steps.push((t) => lamps.update(t, lv('dynamicLight', t))); }
 
     // ── Biçim ──
@@ -147,6 +151,7 @@ export function createSkills(opts, { renderer, stage, width, height, realistic =
       if (o.on) swap(id, find(o.on), () => { const m = face(); if (glow) steps.push((t) => { m.emissiveIntensity = lv(id, t) * (o.glow ?? 1.4); }); return m; });
       else { const g = place(new THREE.Group(), o.at, glow ? [3.9, -4.2] : [-3.9, -4.2]), mat = face(), p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat), b = new THREE.Mesh(new THREE.BoxGeometry(w + 0.16, h + 0.16, 0.12), new THREE.MeshStandardMaterial({ color: '#2a2c33', roughness: 0.6 })); p.position.set(0, h / 2 + 0.35, 0.065); b.position.set(0, h / 2 + 0.35, 0); b.castShadow = true; g.add(p, b); g.rotation.y = ((o.turn ?? (glow ? -22 : 22)) * Math.PI) / 180; add(g, id); steps.push((t) => { const k = clamp(lv(id, t)); g.visible = k > 0; g.scale.y = Math.max(1e-3, k); if (glow) mat.emissiveIntensity = lv(id, t) * (o.glow ?? 1.4); }); }
     }
+    if (opts.subsurface) { const o = opts.subsurface; swap('subsurface', find(o.on, things()), (m) => { const mat = subsurface(plain(m.material), { tint: o.tint, depth: o.depth ?? 1 }); steps.push((t) => { mat.userData.uSss.value = lv('subsurface', t); }); return mat; }); }
     if (opts.emissive?.on) swap('emissive', find(opts.emissive.on), (m) => { const c = opts.emissive.color ?? [m.material].flat()[0].color ?? '#ffffff', mat = plain(m.material, { emissive: new THREE.Color(c) }); steps.push((t) => { mat.emissiveIntensity = lv('emissive', t) * (opts.emissive.power ?? 2.5); }); return mat; });
     if (opts.furShells) { const { amount, from, to, ramp, on, ...o } = opts.furShells; for (const [, x] of find(on, own.sculpture ? ['sculpture'] : [])) eachMesh(x, (m) => { if (m.isSkinnedMesh) return; const c = [m.material].flat()[0].color, f = createFur(m.geometry, { length: 0.1, ...(c && { color: `#${c.getHexString()}`, tip: `#${c.clone().lerp(new THREE.Color('#ffffff'), 0.45).getHexString()}`, root: `#${c.clone().multiplyScalar(0.3).getHexString()}` }), ...o }); f.userData.skillPart = 'furShells'; m.add(f); steps.push((t) => f.update(t, clamp(lv('furShells', t)))); }); }
 
@@ -159,6 +164,8 @@ export function createSkills(opts, { renderer, stage, width, height, realistic =
     }
 
     // ── Hava ve su ──
+    let fire = null; if (opts.fire) { const { amount, from, to, ramp, at, ...o } = opts.fire; fire = place(createFire(o), at, [2.4, -1.3]); add(fire, 'fire'); hide.push(fire); steps.push((t) => fire.update(t, clamp(lv('fire', t), 0, 2))); }
+    if (opts.aurora) { const { amount, from, to, ramp, ...o } = opts.aurora, A = createAurora(o); add(A, 'aurora'); hide.push(A); steps.push((t) => A.update(t, clamp(lv('aurora', t), 0, 3))); }
     if (opts.particles) { const { amount, from, to, ramp, at, ...o } = opts.particles, k = o.kind ?? 'magic', p = createParticles({ ...(k === 'magic' && { count: 1400 }), ...o, kind: k, center: [at?.[0] ?? 0, y(at?.[0] ?? 0, at?.at(-1) ?? 0), at?.at(-1) ?? -1.5] }); add(p, 'particles'); hide.push(p); steps.push((t) => p.update(t, clamp(lv('particles', t)))); }
     if (opts.rain) { const p = createRainfall({ count: Math.round(12000 * clamp(opts.rain.density ?? 1, 0, 6)) }); p.material.uniforms.uSun.value.copy(uni.uSunDir.value); add(p, 'rain'); hide.push(p); steps.push((t) => p.update(t, clamp(lv('rain', t)))); }
     let mirror = null;
@@ -167,11 +174,27 @@ export function createSkills(opts, { renderer, stage, width, height, realistic =
       steps.push((t) => { const k = clamp(lv('planarReflection', t) * (opts.planarReflection.wet ?? 1)); m.visible = k > 0; s.u.uWet.value = k; s.u.uRain.value = lv('rain', t); s.u.uT.value = t; }); mirror = (t, camera) => { if (lv('planarReflection', t) > 0) P.render(renderer, scene, camera, [...noMirror, ...hide.filter((x) => x.userData.skillPart === 'rain')]); };
     }
     const airy = has('globalIllumination', 'reflection', 'atmosphericFog', 'volumetricLight', 'volumetricClouds') ? createScreenSkills({ width, height, sky: uni, sun: key }) : null;
-    if (opts.volumetricClouds) scene.traverse((m) => { if (m.isMesh && m.material?.side === THREE.BackSide && !m.userData.skillPart) m.material.depthWrite = false; }); // göğün önünde bulut: kubbe derinlik yazmasın
+    if (opts.volumetricClouds || opts.aurora) scene.traverse((m) => { if (m.isMesh && m.material?.side === THREE.BackSide && !m.userData.skillPart) m.material.depthWrite = false; }); // göğün önünde bulut: kubbe derinlik yazmasın
     const fogTint = opts.atmosphericFog?.color ? new THREE.Color(opts.atmosphericFog.color).toArray() : [1, 1, 1];
     if (airy) steps.push((t) => { const G = opts.globalIllumination, F = opts.atmosphericFog, g = lv('globalIllumination', t); Object.assign(airy.params, { time: t, gi: g * (G?.bounce ?? 1), ao: clamp(g * (G?.occlusion ?? 0.85)), giRadius: G?.radius ?? 1.2, reflection: clamp(lv('reflection', t)), floor: clamp(lv('reflection', t) * (opts.reflection?.floor ?? 0)), fog: lv('atmosphericFog', t) * (F?.density ?? 0.006), fogFalloff: F?.falloff ?? 0.1, fogTint, beams: lv('volumetricLight', t) * (opts.volumetricLight?.strength ?? 0.2), clouds: clamp(lv('volumetricClouds', t)), cover: opts.volumetricClouds?.cover ?? 0.5, cloudHeight: opts.volumetricClouds?.height ?? 260, lamps: lamps?.list.map((l) => l.l) ?? null }); });
+    // ── Görünüş ── (look.js): bütün sahneye bakan geçişler
+    const look = has('snowCover', 'caustics', 'heatHaze', 'lensFlare', 'filmLook', 'stylize') ? createLook({ width, height, sun: key, sunDir: uni.uSunDir.value }) : null;
+    if (look) {
+      const L = []; scene.traverse((o) => { if (o.isAmbientLight || o.isHemisphereLight) L.push(o); }); const gy = group.getWorldPosition(V).y + y(0, 0), C1 = new THREE.Color(), bodies = opts.snowCover ? Object.values(targets).filter((o) => !o.userData.skillProp).map((o) => { const b = new THREE.Box3().setFromObject(o), s = b.getSize(new THREE.Vector3()); return { o, r: Math.max(0.35, Math.max(s.x, s.z) * 0.6), h: s.y + 0.6 }; }) : [];
+      const sources = []; if (E?.visible || !key) sources.push({ dir: uni.uSunDir.value, color: new THREE.Color(...uni.uSkySun.value.toArray()).multiplyScalar(1 / Math.max(1, ...uni.uSkySun.value.toArray())), power: 1 }); else if (key) { const d = key.getWorldPosition(new THREE.Vector3()).sub(key.target.getWorldPosition(new THREE.Vector3())).normalize(); sources.push({ dir: d, color: key.color, power: 1 }); }
+      steps.push((t) => {
+        const P = look.params, amb = [0, 0, 0]; for (const l of L) { C1.copy(l.color); if (l.isHemisphereLight) C1.lerp(l.groundColor, 0.25); amb[0] += C1.r * l.intensity; amb[1] += C1.g * l.intensity; amb[2] += C1.b * l.intensity; } if (scene.environment) { const e = scene.environmentIntensity * 2.2; for (let i = 0; i < 3; i++) amb[i] += e * (uni.uSkyTop.value.toArray()[i] * 0.5 + uni.uSkyLow.value.toArray()[i] * 0.5); }
+        const src = sources.slice(); if (lamps && opts.lensFlare) for (const l of lamps.list) { l.l.updateWorldMatrix(true, false); src.push({ at: new THREE.Vector3().setFromMatrixPosition(l.l.matrixWorld), color: l.l.color, power: 0.4 * clamp(l.l.intensity / 7) }); }
+        Object.assign(P, { time: t, amb, ground: gy, haze: lv('heatHaze', t) * (opts.heatHaze?.strength ?? 1), snow: clamp(lv('snowCover', t) * (opts.snowCover?.depth ?? 1)), caustics: lv('caustics', t) * (opts.caustics?.strength ?? 0.8), causticScale: 0.16 * (opts.caustics?.scale ?? 1), flare: lv('lensFlare', t) * (opts.lensFlare?.strength ?? 1), sources: src, style: opts.stylize?.style ?? 'ink', styleOn: clamp(lv('stylize', t)), styleScale: opts.stylize?.scale ?? 1, film: opts.filmLook?.stock ?? 'cinema', filmOn: clamp(lv('filmLook', t)) });
+        P.bodies = P.snow > 0 ? bodies.filter((b) => b.o.visible).map((b) => { b.o.getWorldPosition(V); return { x: V.x, y: V.y, z: V.z, r: b.r, h: b.h }; }) : [];
+      });
+    }
+    const screen = airy || look ? (r, target, camera) => { const a = airy?.screen(r, target, camera) ?? null; return look?.screen(r, a ?? target.texture, target.depthTexture, camera) ?? a; } : undefined;
+    // El kamerası: filmin kamerasının üstüne binen küçük dönüş ve kayma (kapalı biçimli; her karede kamera yeniden kurulduğu için birikmez).
+    const shake = (t, camera) => shakeCamera(camera, t, lv('handheld', t) * (opts.handheld.strength ?? 1), opts.handheld.style);
     const focus = opts.depthOfField?.focus; if (focus && !targets[focus] && !own[focus]) throw new Error(`skills: depthOfField: nobody is called "${focus}" (${hint(focus, Object.keys({ ...targets, ...own }))})`); const target = own[focus] ?? targets[focus] ?? Object.values(targets)[0] ?? own.sculpture;
-    return { root, screen: airy?.screen, update(t, camera) {
+    return { root, screen, update(t, camera) {
+      if (opts.handheld) shake(t, camera);
       for (const s of steps) s(t);
       camera.updateMatrixWorld(); let d = null; if (opts.depthOfField && target) { target.getWorldPosition(V); V.y += 0.8; d = Math.max(0.3, -V.applyMatrix4(camera.matrixWorldInverse).z); }
       lens(t, d); trace?.(t); mirror?.(t, camera);

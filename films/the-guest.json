@@ -2,6 +2,7 @@
   "$schema": "../docs/screenplay.schema.json",
   "music": "gentle",
   "dof": true,
+  "skills": { "globalIllumination": {"bounce": 0.7, "occlusion": 0.15}, "filmLook": "cinema" },
   "cast": {
     "juno": {
       "kind": "person", "age": "child", "sex": "female", "skin": "#c98f6a",

@@ -3,6 +3,7 @@
   "set": { "preset": "forest", "seed": "moss", "time": "dawn" },
   "music": "gentle",
   "dof": true,
+  "skills": { "acting": 1.2, "volumetricLight": 0.12, "particles": {"kind": "dust", "amount": 0.7}, "handheld": "calm" },
   "cast": {
     "mia": { "kind": "kid", "color": "#ffb52e", "limbColor": "#34508f", "accent": "#e2553d", "hair": "bob", "hairColor": "#4a2a1a", "accessories": ["backpack", "scarf"], "at": [-7.5, -1.4], "facing": 1.4, "voice": { "pitch": 520, "rate": 13 } },
     "ember": { "kind": "animal", "species": "fox", "at": [3.4, -0.6], "facing": -1, "hidden": true },

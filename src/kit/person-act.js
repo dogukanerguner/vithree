@@ -2,6 +2,7 @@
 // yüz (person-head.js → faceState) ve gövde (person-body.js → solve) buradaki sayıları okur.
 // Saf: yalnız oyuncunun derlenmiş zaman çizelgesine (ruh halleri, replikler, eylemler) ve t'ye bağlıdır; durum yoktur, rastlantı tohumdan gelir.
 import { mouthShape, saccade, hash2 } from './motion.js';
+import { fidget } from './person-move.js';
 
 const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v), lerp = (a, b, t) => a + (b - a) * t;
 const ss = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); }, bell = (a, b, c, x) => ss(a, b, x) * (1 - ss(b, c, x));
@@ -147,7 +148,7 @@ const CALM = { sad: 0.45, sleepy: 0.25, shy: 0.55, scared: 0.6 }, LOUD = { angry
  * Oyuncunun t anındaki hâli. a: film.js'in derlenmiş oyuncusu, moodAt(a, t): ruh hali, p: o ana kadar kurulan poz (eylem ve kapak için).
  * Döner: { face: FACE sırasıyla sayılar, body: BODY sırasıyla sayılar, idle: { duruşun adı: pay }, say, gest, breath, head, blink, gaze }.
  */
-export function personMind(a, t, moodAt, p) {
+export function personMind(a, t, moodAt, p, hush) {
   const age = a.spec.age ?? 'adult', kid = age === 'child' || age === 'toddler' ? 1 : 0, old = age === 'elder' ? 1 : 0, sd = a.seed, mood = moodAt(a, t);
   // Kaş gözden, göz ağızdan, ağız gövdeden önce davranır.
   const br = fold(MOOD, a, t, moodAt, 0.09, 0.8, 0.35), ey = fold(MOOD, a, t, moodAt, 0.05, 0.9, 0.2), f = fold(MOOD, a, t, moodAt, 0, 1.1), body = fold(STAND, a, t, moodAt, -0.06, 1.5);
@@ -158,7 +159,8 @@ export function personMind(a, t, moodAt, p) {
   const idle = {}, tt = t - 0.05; { let left = 1; const cuts = (a.cuts ?? []).filter((c) => c <= tt && c > tt - SPAN); for (let i = cuts.length - 1; i >= 0; i--) { const m = moodAt(a, cuts[i] + 1e-4), k = left * ss(0, (EASE[m] ?? 0.38) * 1.6, tt - cuts[i]); idle[m] = (idle[m] ?? 0) + k * Math.min(1, amountAt(a, cuts[i] + 1e-4, m)); left -= k; } const m0 = moodAt(a, tt - SPAN); idle[m0] = (idle[m0] ?? 0) + left * Math.min(1, amountAt(a, tt - SPAN, m0)); }
 
   // ── Eylemin yüzü ──
-  const A = ACT_FACE[p.act?.type], ae = A ? p.act.env : 0; if (ae > 0) for (let i = 0; i < f.length; i++) f[i] = lerp(f[i], A[i], 0.85 * ae);
+  // Yüz koldan önce davranır: hareketten az önce değişir, kol daha inerken çözülmeye başlar.
+  let ae = 0; for (const x of a.acts) { if (x.t0 - 0.2 > t) continue; const A = ACT_FACE[x.type]; if (!A || t > x.t1 + 0.3) continue; const k = 0.85 * ss(x.t0 - 0.13, x.t0 + 0.15, t) * (1 - ss(x.t1 - 0.34, x.t1 + 0.06, t)); if (k > 0) { ae = Math.max(ae, k); for (let i = 0; i < f.length; i++) f[i] = lerp(f[i], A[i], k); } }
   // ── Konuşma ──
   let say = null, breath = 0, talk = 0, loud = 0; const gest = [], head = [0, 0, 0];
   for (const l of a.lines) {
@@ -182,6 +184,7 @@ export function personMind(a, t, moodAt, p) {
     }
     head[2] += on * 0.035 * Math.sin((t - l.start) * 1.9 + sd); head[1] += on * 0.040 * Math.sin((t - l.start) * 1.3 + sd * 2);
   }
+  if (!gest.length && !p.act && !p.after && (mood === 'normal' || mood === 'happy' || mood === 'curious')) { const q = fidget(a, t, kid, hush); if (q) gest.push(q); }
   if (say) { say.vol *= (0.80 + 0.34 * loud) * (LOUD[mood] ?? 1); say.stress = loud; }
   f[2] += 0.20 * loud; f[3] += 0.30 * loud; f[5] += 0.07 * loud; head[0] += 0.045 * loud * (kid ? 1.3 : 1); // vurgulu hecede kaş kalkar, baş iner
   for (const g of a.gest) { if (t < g.t0 || t > g.t1) continue; const e = ss(g.t0, g.t0 + 0.17, t) * (1 - ss(g.t1 - 0.3, g.t1, t)); // cümlenin tonu kaşta

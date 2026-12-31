@@ -3,6 +3,7 @@
   "set": { "preset": "street", "seed": "plum", "time": "evening" },
   "music": "gentle",
   "dof": true,
+  "skills": { "globalIllumination": {"bounce": 0.7, "occlusion": 0.15}, "handheld": "calm", "filmLook": "cinema" },
   "cast": {
     "nora": { "kind": "person", "age": "adult", "sex": "female", "at": [-1.6, 0.2], "facing": 0.6, "hair": { "style": "bob", "color": "#3a2a22" }, "top": { "style": "sweater", "color": "#a8452f" }, "bottom": { "style": "jeans" }, "voice": { "pitch": 250 } },
     "rex": { "kind": "dog", "breed": "retriever", "at": [-4.6, 1.0], "facing": 1.57 },

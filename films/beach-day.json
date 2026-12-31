@@ -6,6 +6,7 @@
     "preset": "beach",
     "seed": "cove"
   },
+  "skills": { "acting": 1.25, "globalIllumination": {"bounce": 1, "occlusion": 0.7}, "softShadows": 1, "heatHaze": 0.8, "lensFlare": 0.8 },
   "cast": {
     "mia": {
       "kind": "kid",

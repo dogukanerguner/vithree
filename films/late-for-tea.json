@@ -11,6 +11,7 @@
   "formats": ["wide", "reel"],
   "dof": true,
   "tail": 0,
+  "skills": { "globalIllumination": {"bounce": 0.7, "occlusion": 0.15}, "filmLook": "cinema" },
   "cast": {
     "ada": {
       "kind": "person", "age": "child", "sex": "female", "skin": "#dba582",

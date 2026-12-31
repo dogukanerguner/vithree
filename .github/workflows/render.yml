@@ -22,8 +22,9 @@ jobs:
         with: { fetch-depth: 0 }
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
-      - run: command -v ffmpeg || (sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends ffmpeg)
-        timeout-minutes: 6
+      - run: |
+          for i in 1 2 3 4; do command -v ffmpeg && break; sudo timeout -k 5 100 sh -c 'apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=15 update -qq && DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=15 install -y -qq --no-install-recommends ffmpeg' || sleep 5; done; ffmpeg -version | head -1
+        timeout-minutes: 8
       - run: npm ci
       - name: Render the requested film
         if: github.event_name == 'workflow_dispatch'

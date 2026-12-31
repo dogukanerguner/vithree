@@ -2,6 +2,7 @@
   "$schema": "../docs/screenplay.schema.json",
   "set": "meadow",
   "music": "playful",
+  "skills": { "acting": 1.25, "softShadows": 1, "stylize": "ink" },
   "cast": {
     "mia": { "kind": "kid", "color": "#ff7a59", "limbColor": "#3b5bdb", "accent": "#ffffff", "hair": "pigtails", "at": [-2.4, 0], "voice": { "pitch": 520, "rate": 13 } },
     "leo": { "kind": "kid", "color": "#2ec4b6", "limbColor": "#5a4632", "accent": "#e63946", "skin": "#c68e5f", "hair": "spiky", "hairColor": "#1d1d1f", "hat": "cap", "hatColor": "#e63946", "at": [-0.8, 0], "voice": { "pitch": 400, "rate": 11 } },

@@ -135,7 +135,7 @@ const A_MAX = 0.84; // sin(en büyük salınım açısı)
  * Faz mesafeyle orantılıdır: yerdeki ayak gövdeyle aynı hızda geriye gider, yani dünyada yerinde durur.
  */
 export function planStride(dist, { A, duty, hop, short }, leg, scale = 1, steps = null) {
-  const fly = leg.fly && (duty < 0.4 || hop) ? leg.fly : 1, /* insan koşarken ve sekerek yürürken bacağını yürüyüşteki kadar açmaz: adım kısalır, sıklaşır */ reach = leg.len * Math.min(A_MAX, Math.sin(A)) * fly * (leg.ground ? short ?? 1 : 1) /* insanın uygun adımı kısadır: diz kalça hizasına kalkar, basan bacak düz kalır (yürüyüş boyunda adımla kalça 8 cm inip çıkıyor, basan diz 46° bükülüyordu) */ + (leg.hip ?? 0), per = leg.quad ? 2 : 1; // dört ayaklılar tam döngüyle (2π) başlar ve biter
+  const fly = leg.fly && (duty < 0.4 || hop) ? leg.fly : 1, /* insan koşarken ve sekerek yürürken bacağını yürüyüşteki kadar açmaz: adım kısalır, sıklaşır */ reach = (leg.len * Math.min(A_MAX, Math.sin(A)) * fly * (leg.ground ? short ?? 1 : 1) /* insanın uygun adımı kısadır: diz kalça hizasına kalkar, basan bacak düz kalır (yürüyüş boyunda adımla kalça 8 cm inip çıkıyor, basan diz 46° bükülüyordu) */ + (leg.hip ?? 0)) * (leg.toon ?? 1), per = leg.quad ? 2 : 1; // dört ayaklılar tam döngüyle (2π) başlar ve biter
   // leg.ground (insan): yürürken iki ayağın birlikte yerde kaldığı pay eklenir (her yanda ~%10); sıçrayan tarzlarda (hop) eklenmez.
   if (!leg.quad) duty = leg.ground && !hop ? clamp(duty + leg.ground * clamp((duty - 0.4) / 0.08), 0.3, 0.7) : clamp(duty - Math.max(0, 0.47 - leg.len) * 0.42, 0.3, 0.7); // kısa bacak: adımlar arasında biraz havada kalır
   const step0 = (reach / duty) * scale * per;
@@ -227,6 +227,72 @@ export const QUAD_GAITS = {
 export const quadGaitFor = (v, H, run) => { const h = Math.max(0.05, H), r = v / h; return run || r > 6.2 ? 'gallop' : r > 2.9 && v * v > 0.5 * 9.81 * h ? 'trot' : 'walk'; };
 
 /**
+ * Gerçekçi hayvanların ayak sırası, tür tür (beast.js). Döngü payı cinsinden; 0: sol arka patinin basışının ortası.
+ *   walk: lag, arka patiden sonra aynı yandaki ön patinin basmasına kadar geçen pay (yanal sıra: köpek, kedi ≈ 0,2; ayı 0,12: iki yan bacağı neredeyse birlikte gider, rahvan gibi; fare 0,38: tırısa yakın),
+ *         duty yerde kalma, reg arka patinin ön patinin izine oturması (kedi, tilki, geyik tam izine basar), narrow izin orta çizgiye daralması (kedi ve tilki tek çizgide yürür), roll gövdenin basan yana kayması.
+ *   run:  hind, fore: iki arka ve iki ön patinin basış ortaları [sol, sağ]; duty kısaysa iki havada kalış vardır: arka itişten sonra açılmış, ön itişten sonra toplanmış (kedi, köpek, tilki, geyik).
+ *         Ağır gövdelide (inek, domuz, koyun, ayı) yalnız kısa bir toplanmış havada kalış olur. Tavşan ve fare yarım sıçrar: iki arka birlikte, ön ikili art arda; arka patiler önlerin önüne basar.
+ */
+const BEAST_GAITS = {
+  dog: { walk: { lag: 0.21, duty: 0.63, reg: 0.8, narrow: 0.35, roll: 0.014 }, run: { hind: [0, 0.08], fore: [0.56, 0.45], duty: 0.25, reach: 0.16 }, trot: { duty: 0.46 } },
+  cat: { walk: { lag: 0.22, duty: 0.66, reg: 1, narrow: 0.62, roll: 0.012 }, run: { hind: [0, 0.05], fore: [0.56, 0.45], duty: 0.24, reach: 0.22 }, trot: { duty: 0.48 } },
+  fox: { walk: { lag: 0.22, duty: 0.63, reg: 1, narrow: 0.72, roll: 0.012 }, run: { hind: [0, 0.07], fore: [0.56, 0.45], duty: 0.24, reach: 0.18 }, trot: { duty: 0.46 } },
+  deer: { walk: { lag: 0.21, duty: 0.61, reg: 1, narrow: 0.45, roll: 0.010 }, run: { hind: [0, 0.05], fore: [0.54, 0.44], duty: 0.22, reach: 0.16 }, trot: { duty: 0.42 } },
+  bear: { walk: { lag: 0.12, duty: 0.64, reg: 0.7, narrow: 0.30, roll: 0.050 }, run: { hind: [0, 0.12], fore: [0.42, 0.55], duty: 0.35, reach: 0.06 }, trot: { duty: 0.5 } },
+  cow: { walk: { lag: 0.22, duty: 0.67, reg: 0.8, narrow: 0.25, roll: 0.022 }, run: { hind: [0, 0.13], fore: [0.42, 0.56], duty: 0.34, reach: 0.05 }, trot: { duty: 0.5 } },
+  sheep: { walk: { lag: 0.23, duty: 0.64, reg: 0.7, narrow: 0.30, roll: 0.014 }, run: { hind: [0, 0.10], fore: [0.44, 0.55], duty: 0.30, reach: 0.06 }, trot: { duty: 0.48 } },
+  pig: { walk: { lag: 0.24, duty: 0.64, reg: 0.6, narrow: 0.30, roll: 0.020 }, run: { hind: [0, 0.12], fore: [0.43, 0.56], duty: 0.33, reach: 0.04 }, trot: { duty: 0.48 } },
+  mouse: { walk: { lag: 0.38, duty: 0.58, reg: 0.3, narrow: 0.2, roll: 0.008 }, run: { hind: [0, 0.04], fore: [0.54, 0.46], duty: 0.27, reach: 0.08 }, trot: { duty: 0.5 } },
+  bunny: { run: { hind: [0, 0.02], fore: [0.57, 0.46], duty: 0.32, reach: 0.08 } },
+};
+const wrap1 = (v) => ((v % 1) + 1) % 1;
+/**
+ * Türün ayak planı. kind: 'walk' | 'trot' | 'gallop'. cyc: bir döngüde alınan yol, trunk: duruşta ön ve arka patinin uzaklığı, duty: yolun planındaki yerde kalma payı (hız çok yüksekse kısalmıştır).
+ * Döngü boyu değişmez, yalnız içindeki pay türe göre bölünür: basan pati dünyada kaymaz. Döner: quadLeg'in istediği { at, duty, lift, sh } ve { F, hind, fore, reach, narrow, roll }. Saf.
+ */
+export function beastGait(species, kind, cyc, trunk = 0, duty = null) {
+  const T = BEAST_GAITS[species] ?? BEAST_GAITS.dog, Q0 = QUAD_GAITS[kind], g = kind === 'gallop' ? T.run : T[kind] ?? T.run, d = clamp(g.duty * (duty ? Math.min(1, duty / Q0.duty) : 1), 0.06, 0.8);
+  if (kind === 'gallop' || !T[kind]) return { at: [wrap1(-g.hind[0]), wrap1(-g.fore[0]), wrap1(-g.hind[1]), wrap1(-g.fore[1])], duty: d, lift: Q0.lift, F: (cyc * d) / 2, hind: (g.hind[0] + g.hind[1]) / 2, fore: (g.fore[0] + g.fore[1]) / 2, reach: g.reach, narrow: 0.25, roll: 0 };
+  if (kind === 'trot') return { at: Q0.at, duty: d, lift: Q0.lift, F: (cyc * d) / 2, hind: 0, fore: 0, reach: 0, narrow: (T.walk?.narrow ?? 0.3) * 0.8, roll: 0 };
+  // Yürüyüşte arka pati, ön patinin az önce bıraktığı ize basar: iz ile basış arasında gövde (1 − lag) döngü yol alır. Kalan fark iki takıma bölünür.
+  const gap = clamp((trunk - (1 - g.lag) * cyc) * g.reg, -0.2, 0.26);
+  return { at: [0, wrap1(-g.lag), 0.5, wrap1(0.5 - g.lag)], duty: d, lift: Q0.lift, F: (cyc * d) / 2, hind: 0, fore: g.lag, reach: 0, narrow: g.narrow, roll: g.roll, sh: [gap * 0.6, -gap * 0.4, gap * 0.6, -gap * 0.4] };
+}
+
+// ───────────────────────── Duran hayvanın canlılığı ─────────────────────────
+// Türe göre: look bakışın yer değiştirme aralığı (sn), wide ne kadar yana bakar, sniff koklama aralığı, lick burnunu yalama, paw bir ön patisini kaldırma, shake silkinme (0: yapmaz),
+// ear kulakların tek tek dönme aralığı, chew geviş (çene döngüsü/sn), nose burnun sürekli kıpırtısı (döngü/sn), slow yavaş göz kırpma aralığı.
+const LIFE = {
+  dog: { look: 2.7, wide: 1, sniff: 8.5, lick: 13, paw: 23, shake: 47, ear: 4.1, slow: 0 }, cat: { look: 3.6, wide: 0.9, sniff: 12, lick: 15, paw: 27, shake: 71, ear: 2.7, slow: 9.5 },
+  fox: { look: 2.4, wide: 1.1, sniff: 7.5, lick: 14, paw: 17, shake: 59, ear: 2.5, slow: 0 }, deer: { look: 2.5, wide: 1.1, sniff: 9, lick: 11, paw: 14, shake: 0, ear: 2.0, slow: 0 },
+  bear: { look: 4.2, wide: 0.9, sniff: 6, lick: 17, paw: 0, shake: 61, ear: 5.2, slow: 0 }, cow: { look: 5.2, wide: 0.8, sniff: 14, lick: 9, paw: 0, shake: 0, ear: 2.8, chew: 1.05, slow: 11 },
+  sheep: { look: 4.4, wide: 0.9, sniff: 13, lick: 0, paw: 31, shake: 53, ear: 2.6, chew: 1.45, slow: 0 }, pig: { look: 3.3, wide: 0.8, sniff: 4.6, lick: 0, paw: 0, shake: 0, ear: 3.0, nose: 1.1, slow: 0 },
+  bunny: { look: 2.8, wide: 0.7, sniff: 7, lick: 0, paw: 0, shake: 0, ear: 3.0, nose: 3.1, slow: 0 }, mouse: { look: 1.6, wide: 0.9, sniff: 3.6, lick: 0, paw: 9, shake: 0, ear: 2.4, nose: 3.4, slow: 0 },
+};
+const heldAt = (t, per, salt, dur, f) => { const k = Math.floor(t / per + salt), at = (k - salt + 0.45 * hash2(salt + 3, k)) * per; return lerpN(f(k - 1), f(k), sstep(0, dur, t - at)); };
+/** `per` saniyelik her dilimde bir kez olan kısa olay: ilerlemesi 0–1, dışında −1. k: dilimin sayısı. */
+const onceIn = (t, per, dur, salt) => { if (!per) return [-1, 0]; const k = Math.floor(t / per + salt), u = (t - (k - salt) * per - hash2(k, salt * 9.1 + 2) * (per - dur)) / dur; return [u >= 0 && u <= 1 ? u : -1, k]; };
+const hump = (u, a = 0.2, b = 0.8) => (u < 0 ? 0 : sstep(0, a, u) * (1 - sstep(b, 1, u)));
+/**
+ * Boştaki hayvanın küçük davranışları: tür, tohum (0–1) ve zamanın saf işlevi; çağıran her payı o anki işine göre kısar (konuşan varken baş gezinmez, yürürken pati kalkmaz).
+ * Döner: { yaw, pitch bakış (baş; göz daha önce gider: eye), ear [sol, sağ] kulağın yana dönmesi, sniff koklama payı ve bob baş vuruşları, nose burun kıpırtısı, lick dil, paw kalkan pati ve yanı,
+ *   shake silkinme [ilerleme], chew geviş [açılma, yana kayma], slow yavaş kırpma }.
+ */
+export function beastLife(species, seed, t, out = {}) {
+  const L = LIFE[species] ?? LIFE.dog, s0 = seed * 7.13;
+  const aim = (k) => { const r = hash2(s0, k * 1.7 + 0.3); return r < 0.42 ? 0 : (hash2(s0 + 2, k * 2.3) < 0.5 ? -1 : 1) * (0.16 + 0.30 * (r - 0.42) / 0.58) * L.wide; }, tip = (k) => (hash2(s0 + 5, k * 1.9) - 0.55) * 0.16;
+  out.yaw = heldAt(t, L.look, s0, 0.30, aim); out.eye = heldAt(t + 0.10, L.look, s0, 0.07, aim); out.pitch = heldAt(t, L.look, s0, 0.34, tip); // baş üçte bir saniyede döner ve durur; göz ondan önce sıçrar
+  out.ear = [0, 1].map((i) => heldAt(t, L.ear * (1 + 0.17 * i), s0 + 1.3 + i * 4.7, 0.20, (k) => (hash2(s0 + 11 + i, k * 1.37) < 0.5 ? 0 : 0.35 + 0.65 * hash2(s0 + 13 + i, k * 2.9)))); // iki kulak ayrı ayrı, kendi aralığıyla
+  const [sn] = onceIn(t, L.sniff, 1.35, s0 + 0.21), sk = hump(sn, 0.22, 0.75); out.sniff = sk; out.bob = sk * Math.sin(sn * 1.35 * Math.PI * 2 * 3.6); out.nose = Math.max(sk * (0.5 + 0.5 * Math.sin(t * Math.PI * 2 * 4.2)), L.nose ? 0.7 * (0.5 + 0.5 * Math.sin(t * Math.PI * 2 * L.nose)) * (0.35 + 0.65 * sstep(-0.3, 0.3, Math.sin(t * 0.9 + s0))) : 0);
+  const [lk] = onceIn(t, L.lick, 0.62, s0 + 0.63); out.lick = lk < 0 ? 0 : Math.sin(Math.PI * lk) ** 1.5;
+  const [pw, pk] = onceIn(t, L.paw, 2.3, s0 + 0.4); out.paw = hump(pw, 0.2, 0.78); out.pawSide = hash2(pk, s0) < 0.5 ? 1 : -1;
+  const [sh] = onceIn(t, L.shake, 1.15, s0 + 0.77); out.shake = sh;
+  if (L.chew) { const bout = sstep(-0.25, 0.1, Math.sin(t * 0.42 + s0)), c = t * Math.PI * 2 * L.chew; out.chew = bout * (0.5 - 0.5 * Math.cos(c)); out.jaw = bout * Math.sin(c - 0.6); } else out.chew = out.jaw = 0; // geviş: çene iner, yana kayarak kapanır; arada yutkunup durur
+  const [sl] = onceIn(t, L.slow, 1.5, s0 + 0.9); out.slow = 0.78 * hump(sl, 0.35, 0.6);
+  return out;
+}
+
+/**
  * Dört ayaklının bir bacağı: i = 0 sol arka, 1 sol ön, 2 sağ arka, 3 sağ ön. Döner: { d, h, stance }. Saf.
  * plan: { from: yürüyüşün başladığı faz, turns: toplam fazı }. Verilirse basışlar dünyada planlanır: dört pati de gövdenin altından kalkar, her basışta
  * yerinde durur ve yürüyüş bitince yine gövdenin altına varır (ilk ve son adımlar kısadır). Verilmezse yalnız düzenli döngü (yerinde adım).
@@ -235,23 +301,24 @@ export function quadLeg(phase, i, Q, F, out = {}, plan = null) {
   if (plan?.turns > 6) {
     // Birim: döngü. u: gövdenin yolu. k. basış gövde k − at'tan geçerken ortalanır; at − b/2'de basar, at + b/2'de kalkar.
     const n = plan.turns / (2 * Math.PI), u = clamp((phase - plan.from) / (2 * Math.PI), 0, n), b = Q.duty, a = Q.at[i], L = (2 * F) / b, e = 1e-6;
+    const sh = Q.sh && L > 1e-3 ? Q.sh[i] / L : 0; let m0 = 0, m1 = 0; /* sh: duruştaki yerinden kayık basış (hayvan birimi); m0, m1: basışların yürüyüş izinde olma payı (ilk ve son basış duruştaki yerdedir) */
     const k0 = Math.floor(a + b / 2 + e), in0 = a + b / 2 - k0 < b, X0 = k0 - a, kn = Math.floor(n + a + b / 2 + e), inN = n + a + b / 2 - kn < b, Xn = kn - a;
     const off = in0 ? Math.min(X0, 0) + b / 2 : 0, land = inN ? Math.max(Xn, n) - b / 2 : n, last = inN ? kn - 1 : kn; // duruştan kalkış ve son basış
     let x0 = 0, x1 = n, up = off, down = land, on = u <= off || u >= land;
     if (on) x0 = x1 = u <= off ? 0 : n;
     else {
       const k = Math.floor(u + a + b / 2 + e); // son basış
-      if (k > k0) { x0 = k - a; up = x0 + b / 2; }
-      if (k > k0 && k <= last && u < up) { on = true; x1 = x0; } else if (k + 1 <= last) { x1 = k + 1 - a; down = x1 - b / 2; }
-      if (k > last) { const j = last; if (j > k0) { x0 = j - a; up = x0 + b / 2; } else { x0 = 0; up = off; } x1 = n; down = land; }
+      if (k > k0) { x0 = k - a; up = x0 + b / 2; m0 = 1; }
+      if (k > k0 && k <= last && u < up) { on = true; x1 = x0; m1 = m0; } else if (k + 1 <= last) { x1 = k + 1 - a; down = x1 - b / 2; m1 = 1; }
+      if (k > last) { const j = last; if (j > k0) { x0 = j - a; up = x0 + b / 2; m0 = 1; } else { x0 = 0; up = off; m0 = 0; } x1 = n; down = land; m1 = 0; }
     }
     const s = on ? 0 : clamp((u - up) / Math.max(1e-6, down - up));
-    out.d = (lerpN(x0, x1, sstep(0, 1, s)) - u) * L; out.h = on ? 0 : Q.lift * Math.pow(Math.sin(Math.PI * s), 1.3) * Math.min(1, 0.4 + 0.8 * (x1 - x0)); out.stance = on;
+    out.mid = lerpN(m0, m1, sstep(0, 1, s)); out.amp = on ? 0 : Math.min(1, 0.4 + 0.8 * (x1 - x0)); out.d = (lerpN(x0, x1, sstep(0, 1, s)) - u) * L + sh * L * out.mid; out.q = on ? clamp((u - (x0 - b / 2)) / b) : 0; out.h = on ? 0 : Q.lift * Math.pow(Math.sin(Math.PI * s), 1.3) * Math.min(1, 0.4 + 0.8 * (x1 - x0)); out.stance = on;
     out.pu = x0 <= 0 ? -1 : x0 >= n ? land : x0 - b / 2; out.sw = s; // pu: yerdeki (ya da az önce kalkan) patinin bastığı an (döngü; −1: yürüyüşten önce de yerdeydi), sw: havadaki yolun payı (beast.js: dönerken basan pati yerinde kalır)
     return out;
   }
   const c = frac(phase / (2 * Math.PI) + Q.at[i] + Q.duty / 2), b = Q.duty;
-  out.pu = -2; out.sw = 0;
+  out.pu = -2; out.sw = c < b ? 0 : (c - b) / (1 - b); out.mid = 0; out.amp = 1; out.q = c < b ? c / b : 0;
   if (c < b) { out.d = F * (1 - 2 * c / b); out.h = 0; out.stance = true; }
   else { const s = (c - b) / (1 - b); out.d = swingPath(s, F, (-2 * F / b) * (1 - b)); out.h = Q.lift * Math.pow(Math.sin(Math.PI * s), 1.3); out.stance = false; }
   return out;

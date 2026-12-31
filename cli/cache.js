@@ -1,6 +1,6 @@
 // Kalıcı kurulum belleğinin sunucu yanı (tarayıcı yanı: src/core/cache.js). Film başına tek dosya:
 //   <proje>/node_modules/.cache/vithree/<sürüm>/<film>.bin   (node_modules yoksa işletim sisteminin geçici klasörü)
-// Sürüm, çatının kaynak dosyalarının (ad, boy, değişme zamanı) özetidir: kaynak değişince eski bellek kullanılmaz ve silinir.
+// Sürüm, çatının kaynak dosyalarının (ad, boy, değişme zamanı) özetidir: kaynak değişince eski bellek kullanılmaz; bir süre sonra silinir.
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -8,6 +8,16 @@ import { join } from 'node:path';
 
 const MAX = 512 << 20; // tek filmin belleği için üst sınır (bayt)
 const TOTAL = 1024 << 20; // bütün filmlerin belleği için üst sınır: aşılınca en uzun süredir kullanılmayan filmlerinki silinir
+
+const IDLE = 30 * 60e3, VERSIONS = 4; // başka sürümün belleği: yarım saattir kullanılmıyorsa ya da son dört sürümün dışında kaldıysa silinir
+
+/** Eski sürümlerin klasörleri. Aynı node_modules'ı paylaşan çalışma ağaçları (git worktree) aynı anda başka sürümlerle çalışabilir: yeni kullanılmış olana dokunulmaz. */
+export function pruneVersions(base, keep, now = Date.now()) {
+  try {
+    const old = readdirSync(base).filter((e) => e !== keep).map((e) => { const p = join(base, e); try { return { p, at: statSync(p).mtimeMs }; } catch { return null; } }).filter(Boolean).sort((a, b) => b.at - a.at);
+    old.forEach((e, i) => { if (now - e.at > IDLE || i >= VERSIONS - 1) rmSync(e.p, { recursive: true, force: true }); });
+  } catch { /* temizlik yapılamadı: bellek yine çalışır */ }
+}
 
 /** Klasör TOTAL'i aşıyorsa en eski kullanılan dosyalar silinir (keep: az önce yazılan, silinmez). */
 function prune(dir, keep) {
@@ -48,10 +58,10 @@ export function buildCachePlugin({ root, project, off = false }) {
      değiştiyse hesaplananlar hangi koda ait olduğu belli olmayan bir karışımdır, saklanmaz. */
   const v = off ? null : versionOf(root, project);
   let dir = null;
-  const ready = () => { // ilk istekte: sürüm klasörü açılır, eski sürümler silinir
-    if (dir) return dir;
-    dir = join(base, v); mkdirSync(dir, { recursive: true });
-    for (const e of readdirSync(base)) if (e !== v) rmSync(join(base, e), { recursive: true, force: true });
+  const ready = () => { // her istekte: klasör başka bir sürecin temizliğinde silinmiş olabilir; damgası, kullanımda olduğunu söyler
+    const first = !dir; dir = join(base, v); mkdirSync(dir, { recursive: true });
+    try { const now = new Date(); utimesSync(dir, now, now); } catch { /* salt okunur disk */ }
+    if (first) pruneVersions(base, v);
     return dir;
   };
   const handle = (req, res) => {
@@ -73,13 +83,13 @@ export function buildCachePlugin({ root, project, off = false }) {
         const parts = []; let size = 0;
         req.on('data', (c) => { size += c.length; if (size <= MAX) parts.push(c); });
         req.on('end', () => {
-          try { if (versionOf(root, project) !== v) { res.statusCode = 204; res.setHeader('x-vithree-cache', 'stale'); res.end(); return; } /* kaynak çalışma sırasında değişti: saklanmaz */ if (size <= MAX) { const tmp = `${file}.${process.pid}.tmp`; writeFileSync(tmp, Buffer.concat(parts)); renameSync(tmp, file); prune(dir, file); } res.statusCode = size <= MAX ? 204 : 413; } catch { res.statusCode = 500; }
+          try { if (versionOf(root, project) !== v) { res.statusCode = 204; res.setHeader('x-vithree-cache', 'stale'); res.end(); return; } /* kaynak çalışma sırasında değişti: saklanmaz */ if (size <= MAX) { const tmp = `${file}.${process.pid}.tmp`; writeFileSync(tmp, Buffer.concat(parts)); renameSync(tmp, file); prune(dir, file); } res.statusCode = size <= MAX ? 204 : 413; } catch { res.statusCode = 204; }
           res.end();
         });
         return;
       }
       res.statusCode = 405; res.end();
-    } catch { res.statusCode = 500; res.end(); }
+    } catch { res.statusCode = 204; res.removeHeader('x-vithree-cache'); res.end(); } // okunamayan bellek hata değildir: sayfa her şeyi hesaplar
   };
   // configureServer: Vite'ın kendi ara katmanlarından (HTML'e düşme dahil) önce kaydolur.
   return { name: 'vithree-build-cache', configureServer(server) { server.middlewares.use('/__vithree/cache', handle); } };

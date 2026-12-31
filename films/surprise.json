@@ -5,6 +5,7 @@
   "dof": true,
   "tail": 0.6,
   "set": { "preset": "home", "room": "living", "seed": "plum", "time": "night" },
+  "skills": { "globalIllumination": {"bounce": 0.7, "occlusion": 0.15}, "filmLook": "cinema" },
   "cast": {
     "liv": {
       "kind": "person", "age": "adult", "sex": "female", "build": "slim", "at": [-0.1, 0.3], "facing": 1.0, "skin": "#e3b28e",

@@ -3,6 +3,7 @@
   "id": "storybook",
   "music": "gentle",
   "narrator": { "pitch": 225, "rate": 10.5 },
+  "skills": { "acting": 1.2, "softShadows": 1, "stylize": "watercolor" },
   "cast": {
     "rex": { "kind": "dog", "seed": 2, "at": [-6.5, 0.2] },
     "miso": { "kind": "cat", "markings": "socks", "color": "#9a9aa5", "at": [6.5, -0.2] },

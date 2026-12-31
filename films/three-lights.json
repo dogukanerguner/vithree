@@ -2,6 +2,7 @@
   "$schema": "../docs/screenplay.schema.json",
   "look": "water-lilies",
   "music": "gentle",
+  "skills": { "acting": 1.2 },
   "cast": {
     "nym": { "kind": "blob", "color": "#7fae7a", "accent": "#e79ab5", "at": [-1.2, 0.2], "voice": { "pitch": 560, "rate": 12 } },
     "plume": { "kind": "bird", "color": "#f1dadf", "accent": "#f2a65e", "at": [1.2, 0], "voice": { "pitch": 700, "rate": 14 } }

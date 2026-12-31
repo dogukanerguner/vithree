@@ -2,6 +2,7 @@
   "$schema": "../docs/screenplay.schema.json",
   "set": "studio",
   "music": { "file": "meadow-hello.mp3", "level": 0.5, "offset": 34 },
+  "skills": { "acting": 1.3, "globalIllumination": {"bounce": 1, "occlusion": 0.7}, "softShadows": 1, "reflection": {"floor": 0.5}, "particles": {"kind": "dust", "amount": 0.6} },
   "cast": {
     "mango": { "kind": "critter", "color": "#ffb347", "accent": "#ff7a45", "limbColor": "#e8913a", "ears": "cat", "at": [-1.9, 0] },
     "plum": { "kind": "blob", "color": "#b79cff", "accent": "#8a6cf0", "limbColor": "#8a6cf0", "ears": "bear", "at": [1.9, 0], "voice": { "pitch": 600, "rate": 14 } },

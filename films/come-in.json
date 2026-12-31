@@ -1,6 +1,7 @@
 {
   "$schema": "../docs/screenplay.schema.json",
   "music": "gentle",
+  "skills": { "globalIllumination": {"bounce": 0.7, "occlusion": 0.15}, "particles": {"kind": "dust", "amount": 0.4}, "filmLook": "cinema" },
   "cast": {
     "ada": { "kind": "person", "seed": "ada", "age": "adult", "at": [1.2, 2.0], "voice": { "pitch": 300 } },
     "ben": { "kind": "person", "seed": "ben", "age": "elder", "voice": { "pitch": 150 } }

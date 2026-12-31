@@ -168,7 +168,7 @@ real reflections, a physical sky and 70,000 trees — no assets, every pixel com
 
 <p align="center"><img src="docs/media/first-light.jpg" width="100%" alt="First Light: a procedural mountain lake at sunrise" /></p>
 
-**33 skills, one field.** `"skills": { "rain": 1, "planarReflection": 1, "lighting": "neon" }` turns a plain set into a wet city at
+**45 skills, one field.** `"skills": { "rain": 1, "planarReflection": 1, "lighting": "neon" }` turns a plain set into a wet city at
 dusk. Fur shells, interior mapping, global illumination, volumetric clouds, ray-traced glass and 25 more work on any film, ad or
 composition, each with its own strength and start time ([docs/skills.md](docs/skills.md)). `skills-show` starts as a grey cube and gains all of them.
 
@@ -609,7 +609,7 @@ change a film get a half-size draft the same way. (GitHub's runners have no GPU,
 - [Screenplay reference](docs/screenplay.md) — `film()`: cast, actions, shots, sets, music
 - [Ads and social videos](docs/promo.md) — `promo()`: templates, formats, brand, products
 - [Patterns, palettes and designs](docs/patterns.md) — `"design"`, pattern families, palettes
-- [Skills](docs/skills.md) — `"skills"`: 33 rendering skills, from fur and rain to ray tracing
+- [Skills](docs/skills.md) — `"skills"`: 45 skills, from fur and rain to ray tracing, fire and ink drawing
 - [Cartoon guide](docs/cartoon-guide.md) — building characters, shots, dialogue and music by hand
 - [Models and landscapes](docs/models.md) — glTF models, `createLandscape`, `createOcean`, `createCity`
 - [Roadmap](ROADMAP.md) — where this is going

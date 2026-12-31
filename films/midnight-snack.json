@@ -1,6 +1,7 @@
 {
   "$schema": "../docs/screenplay.schema.json",
   "music": "gentle",
+  "skills": { "globalIllumination": {"bounce": 0.7, "occlusion": 0.15}, "handheld": "calm", "filmLook": "cinema" },
   "cast": {
     "nora": { "kind": "person", "age": "adult", "sex": "female", "hair": { "style": "bun", "color": "#5a3322" }, "top": { "style": "sweater", "color": "#6f86b8" }, "bottom": { "style": "trousers", "color": "#c9b8d6" }, "shoes": "slippers", "at": [-1.6, 0.9], "voice": { "pitch": 290 } },
     "cake": { "kind": "cake", "at": "fridge" }

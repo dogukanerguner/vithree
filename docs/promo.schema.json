@@ -2098,7 +2098,19 @@
             "bloom",
             "depthOfField",
             "toneMapping",
-            "postProcessing"
+            "postProcessing",
+            "acting",
+            "handheld",
+            "subsurface",
+            "caustics",
+            "snowCover",
+            "fire",
+            "lightning",
+            "aurora",
+            "heatHaze",
+            "lensFlare",
+            "filmLook",
+            "stylize"
           ]
         },
         {
@@ -2137,7 +2149,19 @@
               "bloom",
               "depthOfField",
               "toneMapping",
-              "postProcessing"
+              "postProcessing",
+              "acting",
+              "handheld",
+              "subsurface",
+              "caustics",
+              "snowCover",
+              "fire",
+              "lightning",
+              "aurora",
+              "heatHaze",
+              "lensFlare",
+              "filmLook",
+              "stylize"
             ]
           }
         },
@@ -3811,6 +3835,586 @@
                       "type": "number"
                     },
                     "aberration": {
+                      "type": "number"
+                    },
+                    "amount": {
+                      "type": "number"
+                    },
+                    "from": {
+                      "type": [
+                        "number",
+                        "string"
+                      ],
+                      "description": "Seconds, or the \"mark\" of a step."
+                    },
+                    "to": {
+                      "type": [
+                        "number",
+                        "string"
+                      ],
+                      "description": "Seconds, or the \"mark\" of a step."
+                    },
+                    "ramp": {
+                      "type": "number"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "acting": {
+              "description": "Acting: Bigger or calmer performance: energy of gestures, squash and stretch, idle life. A plain value sets \"energy\".",
+              "oneOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "energy": {
+                      "type": "number"
+                    },
+                    "exaggerate": {
+                      "type": "number"
+                    },
+                    "life": {
+                      "type": "number"
+                    },
+                    "on": {
+                      "type": [
+                        "string",
+                        "array"
+                      ]
+                    },
+                    "amount": {
+                      "type": "number"
+                    },
+                    "from": {
+                      "type": [
+                        "number",
+                        "string"
+                      ],
+                      "description": "Seconds, or the \"mark\" of a step."
+                    },
+                    "to": {
+                      "type": [
+                        "number",
+                        "string"
+                      ],
+                      "description": "Seconds, or the \"mark\" of a step."
+                    },
+                    "ramp": {
+                      "type": "number"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "handheld": {
+              "description": "Handheld camera: A camera that somebody holds. A plain value sets \"style\".",
+              "oneOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "enum": [
+                    "calm",
+                    "documentary",
+                    "chase"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "style": {
+                      "enum": [
+                        "calm",
+                        "documentary",
+                        "chase"
+                      ]
+                    },
+                    "strength": {
+                      "type": "number"
+                    },
+                    "amount": {
+                      "type": "number"
+                    },
+                    "from": {
+                      "type": [
+                        "number",
+                        "string"
+                      ],
+                      "description": "Seconds, or the \"mark\" of a step."
+                    },
+                    "to": {
+                      "type": [
+                        "number",
+                        "string"
+                      ],
+                      "description": "Seconds, or the \"mark\" of a step."
+                    },
+                    "ramp": {
+                      "type": "number"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "subsurface": {
+              "description": "Subsurface scattering: Light passes through wax, leaves, ears and jelly. A plain value sets \"depth\".",
+              "oneOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "depth": {
+                      "type": "number"
+                    },
+                    "tint": {
+                      "type": "string"
+                    },
+                    "on": {
+                      "type": [
+                        "string",
+                        "array"
+                      ]
+                    },
+                    "amount": {
+                      "type": "number"
+                    },
+                    "from": {
+                      "type": [
+                        "number",
+                        "string"
+                      ],
+                      "description": "Seconds, or the \"mark\" of a step."
+                    },
+                    "to": {
+                      "type": [
+                        "number",
+                        "string"
+                      ],
+                      "description": "Seconds, or the \"mark\" of a step."
+                    },
+                    "ramp": {
+                      "type": "number"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "caustics": {
+              "description": "Caustics: Sunlight bent by water dances on everything. A plain value sets \"strength\".",
+              "oneOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "strength": {
+                      "type": "number"
+                    },
+                    "scale": {
+                      "type": "number"
+                    },
+                    "amount": {
+                      "type": "number"
+                    },
+                    "from": {
+                      "type": [
+                        "number",
+                        "string"
+                      ],
+                      "description": "Seconds, or the \"mark\" of a step."
+                    },
+                    "to": {
+                      "type": [
+                        "number",
+                        "string"
+                      ],
+                      "description": "Seconds, or the \"mark\" of a step."
+                    },
+                    "ramp": {
+                      "type": "number"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "snowCover": {
+              "description": "Snow cover: Snow settles on every surface that faces the sky. A plain value sets \"depth\".",
+              "oneOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "depth": {
+                      "type": "number"
+                    },
+                    "amount": {
+                      "type": "number"
+                    },
+                    "from": {
+                      "type": [
+                        "number",
+                        "string"
+                      ],
+                      "description": "Seconds, or the \"mark\" of a step."
+                    },
+                    "to": {
+                      "type": [
+                        "number",
+                        "string"
+                      ],
+                      "description": "Seconds, or the \"mark\" of a step."
+                    },
+                    "ramp": {
+                      "type": "number"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "fire": {
+              "description": "Fire: A volumetric flame that lights the scene. A plain value sets \"size\".",
+              "oneOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "size": {
+                      "type": "number"
+                    },
+                    "at": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 2,
+                      "maxItems": 3
+                    },
+                    "color": {
+                      "type": "string"
+                    },
+                    "smoke": {
+                      "type": "number"
+                    },
+                    "logs": {
+                      "type": "boolean"
+                    },
+                    "power": {
+                      "type": "number"
+                    },
+                    "amount": {
+                      "type": "number"
+                    },
+                    "from": {
+                      "type": [
+                        "number",
+                        "string"
+                      ],
+                      "description": "Seconds, or the \"mark\" of a step."
+                    },
+                    "to": {
+                      "type": [
+                        "number",
+                        "string"
+                      ],
+                      "description": "Seconds, or the \"mark\" of a step."
+                    },
+                    "ramp": {
+                      "type": "number"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "lightning": {
+              "description": "Lightning: Branching bolts that flash over the scene. A plain value sets \"every\".",
+              "oneOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "every": {
+                      "type": "number"
+                    },
+                    "seed": {
+                      "type": "number"
+                    },
+                    "color": {
+                      "type": "string"
+                    },
+                    "at": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 2,
+                      "maxItems": 3
+                    },
+                    "power": {
+                      "type": "number"
+                    },
+                    "amount": {
+                      "type": "number"
+                    },
+                    "from": {
+                      "type": [
+                        "number",
+                        "string"
+                      ],
+                      "description": "Seconds, or the \"mark\" of a step."
+                    },
+                    "to": {
+                      "type": [
+                        "number",
+                        "string"
+                      ],
+                      "description": "Seconds, or the \"mark\" of a step."
+                    },
+                    "ramp": {
+                      "type": "number"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "aurora": {
+              "description": "Aurora: Curtains of light in the night sky. A plain value sets \"colors\".",
+              "oneOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "colors": {
+                      "type": "array"
+                    },
+                    "speed": {
+                      "type": "number"
+                    },
+                    "height": {
+                      "type": "number"
+                    },
+                    "amount": {
+                      "type": "number"
+                    },
+                    "from": {
+                      "type": [
+                        "number",
+                        "string"
+                      ],
+                      "description": "Seconds, or the \"mark\" of a step."
+                    },
+                    "to": {
+                      "type": [
+                        "number",
+                        "string"
+                      ],
+                      "description": "Seconds, or the \"mark\" of a step."
+                    },
+                    "ramp": {
+                      "type": "number"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "heatHaze": {
+              "description": "Heat haze: Hot air bends the picture in the distance. A plain value sets \"strength\".",
+              "oneOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "strength": {
+                      "type": "number"
+                    },
+                    "amount": {
+                      "type": "number"
+                    },
+                    "from": {
+                      "type": [
+                        "number",
+                        "string"
+                      ],
+                      "description": "Seconds, or the \"mark\" of a step."
+                    },
+                    "to": {
+                      "type": [
+                        "number",
+                        "string"
+                      ],
+                      "description": "Seconds, or the \"mark\" of a step."
+                    },
+                    "ramp": {
+                      "type": "number"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "lensFlare": {
+              "description": "Lens flare: Streaks and ghosts when a light looks into the lens. A plain value sets \"strength\".",
+              "oneOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "strength": {
+                      "type": "number"
+                    },
+                    "amount": {
+                      "type": "number"
+                    },
+                    "from": {
+                      "type": [
+                        "number",
+                        "string"
+                      ],
+                      "description": "Seconds, or the \"mark\" of a step."
+                    },
+                    "to": {
+                      "type": [
+                        "number",
+                        "string"
+                      ],
+                      "description": "Seconds, or the \"mark\" of a step."
+                    },
+                    "ramp": {
+                      "type": "number"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "filmLook": {
+              "description": "Film look: Halation, grain and the faults of real film or tape. A plain value sets \"stock\".",
+              "oneOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "enum": [
+                    "cinema",
+                    "super8",
+                    "vhs",
+                    "noir"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "stock": {
+                      "enum": [
+                        "cinema",
+                        "super8",
+                        "vhs",
+                        "noir"
+                      ]
+                    },
+                    "amount": {
+                      "type": "number"
+                    },
+                    "from": {
+                      "type": [
+                        "number",
+                        "string"
+                      ],
+                      "description": "Seconds, or the \"mark\" of a step."
+                    },
+                    "to": {
+                      "type": [
+                        "number",
+                        "string"
+                      ],
+                      "description": "Seconds, or the \"mark\" of a step."
+                    },
+                    "ramp": {
+                      "type": "number"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "stylize": {
+              "description": "Stylize: Redraws the picture: ink, halftone, watercolor, sketch, pixel. A plain value sets \"style\".",
+              "oneOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "enum": [
+                    "ink",
+                    "halftone",
+                    "watercolor",
+                    "sketch",
+                    "pixel"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "style": {
+                      "enum": [
+                        "ink",
+                        "halftone",
+                        "watercolor",
+                        "sketch",
+                        "pixel"
+                      ]
+                    },
+                    "scale": {
                       "type": "number"
                     },
                     "amount": {

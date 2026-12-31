@@ -7,8 +7,8 @@ import { validate } from '../src/kit/validate.js';
 
 const schema = (n) => JSON.parse(readFileSync(new URL(`../docs/${n}.schema.json`, import.meta.url)));
 
-test('katalog: 33 beceri, tek tek adlı, ana niteliği tanımlı', () => {
-  assert.equal(SKILL_IDS.length, 33); assert.equal(new Set(SKILL_IDS).size, 33);
+test('katalog: 45 beceri, tek tek adlı, ana niteliği tanımlı', () => {
+  assert.equal(SKILL_IDS.length, 45); assert.equal(new Set(SKILL_IDS).size, 45);
   for (const s of SKILLS) assert.ok(s.options[s.main], `${s.id}: ${s.main}`);
   for (const id of AUTO_SKILLS) assert.ok(SKILL_IDS.includes(id));
 });
