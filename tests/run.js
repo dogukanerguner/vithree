@@ -1746,6 +1746,28 @@ block('hareket: sarılma, verme ve zamana bağlı ölçüm', 4, async () => {
   check('kadraj: sarılanlardan birine çekilen yakın plan ikisini de alır; son başlık filmin sonuna kadar kalır', [r.pair, r.end], ['a,b', true]);
 });
 
+block('kadraj: tepki veren kişinin yüzü', 12, async () => {
+  const p = await browser.newPage(); await p.goto(`http://127.0.0.1:${port}/render.html`);
+  const r = await p.evaluate(async () => {
+    const { film, poseOf } = await import('/src/kit/index.js'), { mount } = await import('/src/core/index.js'), { sampleMotion } = await import('/src/kit/motionprobe.js'), out = { bad: [], worst: {}, jerk: 0 };
+    const ACTS = { laugh: ['laugh'], cheer: ['cheer'], surprise: ['surprise'], yawn: ['yawn'], shiver: ['shiver'], fall: ['fall'], sit: ['sit', 'chair'], sleep: ['sleep'] };
+    for (const [name, act] of Object.entries(ACTS)) for (const sh of ['close', 'medium']) for (const who of [{ age: 'child', sex: 'female', seed: 'ela' }, { age: 'adult', sex: 'male', seed: 'omar' }]) {
+      const comp = film({ id: 'react', music: false, voices: false, size: [320, 180], set: 'studio', cast: { a: { kind: 'person', ...who, at: [0, 0.3] } }, script: [{ shot: 'wide', for: 0.4 }, { shot: `${sh}:a`, a: act, ...(name === 'sit' || name === 'sleep' ? { for: 2.6 } : {}) }, { shot: 'wide', for: 0.3 }] }), inst = await mount(comp, { canvas: document.createElement('canvas'), scale: 0.25 }), C = comp.screenplay.scenes[0], M = sampleMotion(comp), S = M.shots.find((x) => x.type === sh || (x.on ?? []).length === 1 && x.f0 > 5) ?? M.shots[1];
+      let lo = 9, pj = 0; const c = M.cam, asp = M.aspect;
+      for (let f = S.f0 + 1; f < S.f1; f++) {
+        const F = C.faceAt.a(poseOf(C, 'a', f / comp.fps, 112, null)), o = f * 8, d = [c[o + 3], c[o + 4], c[o + 5]], rl = Math.hypot(d[2], d[0]) || 1, rt = [-d[2] / rl, 0, d[0] / rl], up = [rt[1] * d[2] - rt[2] * d[1], rt[2] * d[0] - rt[0] * d[2], rt[0] * d[1] - rt[1] * d[0]], tn = Math.tan((c[o + 6] * Math.PI) / 360);
+        for (const P of [F.eye, F.mouth]) { const v = [P[0] - c[o], P[1] - c[o + 1], P[2] - c[o + 2]], z = v[0] * d[0] + v[1] * d[1] + v[2] * d[2], x = (v[0] * rt[0] + v[2] * rt[2]) / z / (tn * asp), y = (v[0] * up[0] + v[1] * up[1] + v[2] * up[2]) / z / tn; lo = Math.min(lo, 1 - Math.max(Math.abs(x), Math.abs(y))); }
+        if (f > S.f0 + 2) { const a2 = Math.hypot(...[0, 1, 2].map((i) => c[o + 8 + i] - 2 * c[o + i] + c[o - 8 + i])) / Math.max(0.5, Math.hypot(F.eye[0] - c[o], F.eye[1] - c[o + 1], F.eye[2] - c[o + 2])); pj = Math.max(pj, a2); }
+      }
+      const key = `${name} ${sh} ${who.age}`; out.worst[key] = lo.toFixed(2); if (lo < 0.04) out.bad.push(`${key}: ${lo.toFixed(2)}`); out.jerk = Math.max(out.jerk, pj); out.worst[key] += ' j' + (pj * 100).toFixed(1);
+      const R = inst.renderer; inst.dispose(); R.forceContextLoss();
+    }
+    return out;
+  });
+  await p.close();
+  if (process.env.VITHREE_GAIT) console.log('  tepki kadrajı (yüzün kenara en az payı):', JSON.stringify(r.worst), 'ivme', r.jerk.toFixed(4));
+  check(`kadraj: tepki boyunca gözler ve ağız kadrajda (laugh, cheer, surprise, yawn, shiver, fall, sit, sleep × close, medium × çocuk, yetişkin; kamera ivmesi ${(r.jerk * 100).toFixed(2)}%)`, [r.bad, r.jerk < 0.007], [[], true]);
+});
 block('hareket: insan sıçramasız oynar', 18, async () => {
   const p = await browser.newPage(); await p.goto(`http://127.0.0.1:${port}/render.html`);
   const r = await p.evaluate(async () => {

@@ -181,9 +181,20 @@ export function createSet(spec = 'meadow', { aspect = 16 / 9, seed = 11 } = {}) 
   /* Düşen gölge zeminde dolgun ve soğuk olur (mor-lacivert), gri bir leke değil: zemin düzdür, güneşin oradaki payı bilinir (uSunFlat); doğrudan ışığın o paya
      oranı gölgenin koyuluğunu verir ve gök ışığı o kadar gölge rengine çekilir. Karakterin biçim gölgesi değişmez; yalnız yere düşen gölge derinleşir. */
   const lum = (c) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b, rampAt = (dir, steps, floor = 0.42) => { const d = dir.clone().normalize().y * 0.5 + 0.5; return floor + (1 - floor) * (Math.min(steps - 1, Math.floor(d * steps)) / Math.max(1, steps - 1)); };
-  const shadeGround = (mat, steps) => { if (!deep) return mat; const rimF = lum(rim.color) * rim.intensity * rampAt(rim.position, steps) / Math.PI, sunF = lum(sun.color) * sun.intensity * rampAt(sun.position, steps) / Math.PI, tint = new THREE.Color(deep.shade).lerp(new THREE.Color('#ffffff'), 0.25);
-    mat.onBeforeCompile = (sh) => { sh.uniforms.uShadeG = { value: new THREE.Vector4(tint.r, tint.g, tint.b, deep.cast ?? 0.85) }; sh.uniforms.uFlatG = { value: new THREE.Vector2(sunF, rimF) }; sh.uniforms.uContactG = { value: deep.contact ?? 0.6 }; sh.uniforms.uPoolG = { value: deep.pool ?? 0 };
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uShadeG; uniform vec2 uFlatG; uniform float uContactG, uPoolG;').replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+  /* Hava perspektifi: zemin uzaklaştıkça ufkun rengine açılır ve soğur (uAirG); düz renkli bir disk yerine derinliği olan bir yer. Doku (tex) yalnız düz renkli
+     doğal zeminde açıktır: desenli döşeme ve tek renk stüdyo fonu olduğu gibi kalır. */
+  const natural = (!!deep || o.preset === 'world' || o.preset === 'beach') && !P.backdrop && !P.floor && !P.wall && !P.transparent && !P.sky, tex = natural ? 1 : 0, airC = new THREE.Color(...(Array.isArray(P.skyBottom) ? P.skyBottom : [0.8, 0.9, 1])).lerp(new THREE.Color(P.ground[0]), 0.35), airK = natural ? 0.42 : 0, GN = 'float gHash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }\nfloat gNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(gHash(i), gHash(i + vec2(1.0, 0.0)), f.x), mix(gHash(i + vec2(0.0, 1.0)), gHash(i + vec2(1.0, 1.0)), f.x), f.y); }';
+  const TEX = `vec3 gw = (inverse(viewMatrix) * vec4(-vViewPosition, 1.0)).xyz; float gd = length(vViewPosition);
+        if (uTexG > 0.0) { /* ince doku: iki ölçekte, basamaklı ton lekeleri (boyalı zemin); uzakta söner, kaynamaz. Yakın zemin biraz koyu ve dolgun, uzak açık */
+          float gn = gNoise(gw.xz * 1.7) * 0.6 + gNoise(gw.xz * 5.3 + 7.0) * 0.4, gq = (floor(gn * 4.0) / 3.0 - 0.5) * smoothstep(34.0, 9.0, gd);
+          float gk = (1.0 + 0.13 * uTexG * gq) * mix(0.9, 1.04, smoothstep(5.0, 26.0, gd)); reflectedLight.directDiffuse *= gk; reflectedLight.indirectDiffuse *= gk; }`;
+  const AIR_END = `{ float ad = length(vViewPosition); outgoingLight = mix(outgoingLight, uAirG.rgb, uAirG.a * smoothstep(16.0, 80.0, ad)); }
+  #include <opaque_fragment>`;
+  const airOnly = (mat) => { if (!airK) return mat; mat.onBeforeCompile = (sh) => { sh.uniforms.uAirG = { value: new THREE.Vector4(airC.r, airC.g, airC.b, airK) }; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uAirG;').replace('#include <opaque_fragment>', AIR_END); }; mat.customProgramCacheKey = () => 'vithree-ground-air1'; return mat; };
+  const plainGround = (mat) => { if (!natural) return mat; mat.onBeforeCompile = (sh) => { sh.uniforms.uTexG = { value: tex }; sh.uniforms.uAirG = { value: new THREE.Vector4(airC.r, airC.g, airC.b, airK) }; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uTexG; uniform vec4 uAirG;\n' + GN).replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n{ ' + TEX + ' }').replace('#include <opaque_fragment>', AIR_END); }; mat.customProgramCacheKey = () => 'vithree-ground-plain1'; return mat; };
+  const shadeGround = (mat, steps) => { if (!deep) return plainGround(mat); const rimF = lum(rim.color) * rim.intensity * rampAt(rim.position, steps) / Math.PI, sunF = lum(sun.color) * sun.intensity * rampAt(sun.position, steps) / Math.PI, tint = new THREE.Color(deep.shade).lerp(new THREE.Color('#ffffff'), 0.25);
+    mat.onBeforeCompile = (sh) => { sh.uniforms.uShadeG = { value: new THREE.Vector4(tint.r, tint.g, tint.b, deep.cast ?? 0.85) }; sh.uniforms.uFlatG = { value: new THREE.Vector2(sunF, rimF) }; sh.uniforms.uContactG = { value: deep.contact ?? 0.6 }; sh.uniforms.uPoolG = { value: deep.pool ?? 0 }; sh.uniforms.uTexG = { value: tex }; sh.uniforms.uAirG = { value: new THREE.Vector4(airC.r, airC.g, airC.b, airK) };
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uShadeG; uniform vec2 uFlatG; uniform float uContactG, uPoolG, uTexG; uniform vec4 uAirG;\n' + GN).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         { const vec3 GW = vec3(0.2126, 0.7152, 0.0722); float gl = max(dot(diffuseColor.rgb, GW), 1e-4), gs = 1.0 - clamp((dot(reflectedLight.directDiffuse, GW) / gl - uFlatG.y) / max(uFlatG.x, 1e-4), 0.0, 1.0);
           reflectedLight.indirectDiffuse *= mix(vec3(1.0), uShadeG.rgb * uShadeG.a, gs); }
         #if NUM_DIR_LIGHT_SHADOWS > 1
@@ -194,11 +205,12 @@ export function createSet(spec = 'meadow', { aspect = 16 / 9, seed = 11 } = {}) 
           co = smoothstep(0.08, 0.9, 1.0 - co / 9.0) * uContactG;
           vec3 ck = mix(vec3(1.0), uShadeG.rgb * 0.45, co); reflectedLight.directDiffuse *= ck; reflectedLight.indirectDiffuse *= ck; }
         #endif
+        ${TEX}
         if (uPoolG > 0.0) { /* ışık havuzu: zemin oyunun ortasında aydınlık, uzakta ve kenarda koyu; düz tek renk fon yerine zemin ile arka plan ayrışır */
           vec3 pw = (inverse(viewMatrix) * vec4(-vViewPosition, 1.0)).xyz; float pk = mix(1.0 - 0.3 * uPoolG, 1.0 + 0.07 * uPoolG, smoothstep(15.0, 2.5, length(pw.xz * vec2(0.8, 1.25))));
-          reflectedLight.directDiffuse *= pk; reflectedLight.indirectDiffuse *= pk; }`); };
-    mat.customProgramCacheKey = () => 'vithree-ground-shade3'; return mat; };
-  const far = new THREE.Mesh(geo, toon(P.ground[0], { rim: false }));
+          reflectedLight.directDiffuse *= pk; reflectedLight.indirectDiffuse *= pk; }`).replace('#include <opaque_fragment>', AIR_END); };
+    mat.customProgramCacheKey = () => 'vithree-ground-shade5'; return mat; };
+  const far = new THREE.Mesh(geo, airOnly(toon(P.ground[0], { rim: false })));
   far.position.y = -0.02;
   far.userData.noOutline = true;
   if (P.transparent) { ground.material = new THREE.ShadowMaterial({ opacity: 0.3 }); scene.add(ground); } else { shadeGround(ground.material, 4); scene.add(ground, far); }
@@ -290,8 +302,89 @@ export function createSet(spec = 'meadow', { aspect = 16 / 9, seed = 11 } = {}) 
       h.castShadow = false;
       h.userData.noOutline = true;
     }
+    /* Atmosferik perspektif: arkada iki tepe sırası daha; her sıra ufkun rengine biraz daha yaklaşır (uzak olan açılır ve soğur), sis onlara ayrıca işlemez.
+       Kendi sayı üretecini kullanır: dekorun kalanı (bulutlar, süsler) yerinden oynamaz. */
+    if (deep && !P.transparent) {
+      const hr = mulberry32((seedN(P.seed ?? seed) ^ 0x5bd1e995) >>> 0), air = Array.isArray(P.skyBottom) ? new THREE.Color(...P.skyBottom) : new THREE.Color(P.fog?.[0] ?? '#cfe6ff'), near = new THREE.Color(P.hills);
+      for (const [mixK, z0, y0, w0, h0, n] of [[0.42, -50, -2, 17, 5.2, 6], [0.72, -72, -2.5, 24, 8.2, 5]]) {
+        const fm = toon('#' + near.clone().lerp(air, mixK).getHexString(), { rim: false, fog: false, steps: 2 });
+        for (let i = 0; i < n; i++) { const h = part(scene, sphere, fm, (i - (n - 1) / 2) * (w0 * 1.25) + (hr() - 0.5) * 9, y0, z0 - hr() * 8, w0 + hr() * 8, h0 + hr() * 3, 10); h.castShadow = false; h.receiveShadow = false; h.userData.noOutline = true; }
+      }
+    }
   }
   const built = P.build ? (typeof P.build === 'function' ? P.build : BUILDERS[P.build])({ scene, decor, part, sphere, cyl, rand, P }) : null;
+  /* Derinlik katmanları (doğal çizgi film setleri): zeminde ot öbekleri ya da kum topakları (yakında sık, uzakta seyrek), ufka yakın
+     soluk bulut şeritleri ve gece parlak yıldızlar. Hepsi kendi sayı üretecinden gelir: eski dekorun yeri değişmez. Karda öbek yoktur; yol ve gölet boş kalır. */
+  let twinkle = null, glints = null; const farClouds = [], fgs = [], wind = { value: 0 }, v2 = new THREE.Vector2();
+  const sparks = (pos, size, sd, { sky = false, glint = false } = {}) => {
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aSize', new THREE.Float32BufferAttribute(size, 1)); g.setAttribute('aSeed', new THREE.Float32BufferAttribute(sd, 4));
+    const m = new THREE.ShaderMaterial({ uniforms: { uTime: { value: 0 }, uH: { value: 1080 } }, transparent: !sky, depthTest: !sky, depthWrite: false, blending: THREE.AdditiveBlending, defines: glint ? { GLINT: 1 } : {},
+      vertexShader: `attribute float aSize; attribute vec4 aSeed; uniform float uTime, uH; varying vec3 vC; varying float vX;
+        void main() { float w = sin(uTime * aSeed.y + aSeed.x);
+          #ifdef GLINT
+            float b = aSeed.z * pow(max(w, 0.0), 10.0);
+          #else
+            float b = aSeed.z * (0.66 + 0.34 * w);
+          #endif
+          vC = b * vec3(0.75 + 0.25 * aSeed.w, 0.86, 1.0 - 0.25 * aSeed.w); vX = step(0.02, aSize); gl_PointSize = max(aSize * uH, 1.5); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: `varying vec3 vC; varying float vX;
+        void main() { vec2 d = gl_PointCoord - 0.5; float r = length(d) * 2.0, core = mix(smoothstep(1.0, 0.1, r), smoothstep(0.28, 0.0, r), vX), ray = vX * max(smoothstep(0.06, 0.0, abs(d.x)), smoothstep(0.06, 0.0, abs(d.y))) * smoothstep(1.0, 0.0, r) * 0.6;
+          gl_FragColor = vec4(vC * (core + ray), 1.0); }` });
+    const p = new THREE.Points(g, m); p.frustumCulled = false; p.userData.noOutline = true; if (sky) p.renderOrder = -900; p.onBeforeRender = (renderer) => { m.uniforms.uH.value = renderer.getDrawingBufferSize(v2).y; }; return p; };
+  if (natural) {
+    const dr = mulberry32((seedN(P.seed ?? seed) ^ 0x2545f491) >>> 0), gl = new THREE.Color(P.ground[0]), hs = {}; gl.getHSL(hs);
+    const grassy = o.preset !== 'beach' && !['sand', 'snow', 'lava'].includes(P.world?.climate) && hs.s > 0.18;
+    const wp = P.world?.path, wd = P.world?.pond, blocked = (x, z) => (wp != null && Math.abs((x - wp[0]) * Math.cos(wp[2]) - (z - wp[1]) * Math.sin(wp[2])) < 1.35) || (wd != null && Math.hypot((x - wd[0]) / (wd[2] + 0.25), (z - wd[1]) / (wd[3] + 0.25)) < 1);
+    const snowy = P.world?.climate === 'snow', sandy = !grassy && (o.preset === 'beach' || ['sand', 'lava', 'snow'].includes(P.world?.climate) || (o.preset === 'world' && hs.s <= 0.18));
+    if (sandy) { /* kum: ot yerine yassı, yumuşak kum topakları ve koyu benekler */
+      const N = 260, lumps = new THREE.InstancedMesh(sphere, shadeGround(toon('#ffffff', { rim: false, steps: 4 }), 4) /* düşen gölgeyi ve temas gölgesini zemin gibi alır: gölgenin içinde açık leke kalmaz */, N), q = new THREE.Object3D(), tc = new THREE.Color(), dark = snowy ? new THREE.Color(P.ground[1]).lerp(new THREE.Color('#8fb0ea'), 0.4) : new THREE.Color(P.ground[1]).multiplyScalar(0.9), lite = new THREE.Color(P.ground[2]);
+      for (let i = 0; i < N; i++) { const x = (dr() - 0.5) * 2 * (3 + 24 * dr() * dr()), z = 7 - (dr() * dr()) * (o.preset === 'beach' ? 13 : 34), s = (0.12 + dr() * dr() * 0.5) * (snowy ? 2.2 : 1), play = Math.abs(x) < 6.5 && Math.abs(z) < 2.6, out = blocked(x, z) || (o.preset === 'beach' && Math.abs(x) < 1.6);
+        q.position.set(x, out ? -5 : -0.01, z); q.rotation.set(0, dr() * 6.28, 0); q.scale.set(s * (1 + dr()), play ? 0.035 : 0.035 + s * (snowy ? 0.16 : 0.07), s); /* oyun alanında yassı: ayaklar gömülmez */ q.updateMatrix(); lumps.setMatrixAt(i, q.matrix); lumps.setColorAt(i, tc.copy(dark).lerp(lite, dr())); }
+      lumps.instanceMatrix.needsUpdate = true; lumps.instanceColor.needsUpdate = true; lumps.receiveShadow = true; lumps.castShadow = false; lumps.frustumCulled = false; lumps.userData.noOutline = true; scene.add(lumps);
+    }
+    if (grassy) {
+      const blade = new THREE.ConeGeometry(0.045, 0.24, 5, 1); blade.translate(0, 0.13, 0);
+      const N = 340, tm = toon('#ffffff', { rim: false, steps: 3 }), tufts = new THREE.InstancedMesh(blade, tm, N * 3), q = new THREE.Object3D(), tc = new THREE.Color(), dark = new THREE.Color(P.ground[1]).multiplyScalar(0.84), lite = new THREE.Color(P.ground[2]);
+      let k = 0;
+      for (let i = 0; i < N; i++) {
+        /* uzaklık dağılımı: yarıçapın karesiyle seyrelir; kameranın önü (z > 2,5, dar şerit) daha sık */
+        const front = dr() < 0.3, x = front ? (dr() - 0.5) * 17 : (dr() - 0.5) * 2 * (3 + 24 * dr() * dr()), z = front ? 1.6 + dr() * 6.5 : 2 - (dr() * dr()) * 30 + dr() * 2, s = 0.55 + dr() * 0.65, col = tc.copy(dark).lerp(lite, dr() * dr()), skip = blocked(x, z);
+        for (let b = 0; b < 3; b++) { q.position.set(x + (b - 1) * 0.045 * s, skip ? -5 : 0, z + (dr() - 0.5) * 0.05); q.rotation.set((dr() - 0.5) * 0.5, dr() * 6.28, (b - 1) * 0.42 + (dr() - 0.5) * 0.2); q.scale.set(s, s * (0.75 + dr() * 0.6) * (Math.abs(x) < 6.5 && Math.abs(z) < 2.6 ? 0.45 : 1), s); q.updateMatrix(); tufts.setMatrixAt(k, q.matrix); tufts.setColorAt(k, col); k++; }
+      }
+      /* rüzgâr: otun ucu zamanın saf işleviyle hafifçe salınır (kök yerinde) */ tm.onBeforeCompile = (sh) => { sh.uniforms.uWindT = wind; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uWindT;').replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n{ float wp = instanceMatrix[3].x * 0.7 + instanceMatrix[3].z * 0.45; transformed.x += position.y * (0.32 * sin(uWindT * 1.6 + wp) + 0.12 * sin(uWindT * 3.7 + wp * 2.3)); }\n#endif'); }; tm.customProgramCacheKey = () => 'vithree-tuft-wind1';
+      tufts.instanceMatrix.needsUpdate = true; tufts.instanceColor.needsUpdate = true; tufts.receiveShadow = true; tufts.castShadow = false; tufts.frustumCulled = false; tufts.userData.noOutline = true; scene.add(tufts);
+    }
+    /* uzak bulut şeritleri: ufka yakın, yassı, gök rengine yarı erimiş; öndeki topak bulutların arkasında ikinci katman */
+    if ((P.clouds ?? 0) > 0) {
+      const cm = new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 1, 1).lerp(new THREE.Color(...(Array.isArray(P.skyBottom) ? P.skyBottom : [0.8, 0.9, 1])), 0.45), transparent: true, opacity: 0.8, depthWrite: false, fog: false });
+      for (let i = 0; i < 6; i++) {
+        const g = new THREE.Group(), n = 4 + Math.floor(dr() * 3);
+        for (let b = 0; b < n; b++) { const m = new THREE.Mesh(sphere, cm); m.position.set((b - (n - 1) / 2) * 2.4 + (dr() - 0.5), (dr() - 0.3) * 0.5, 0); m.scale.set(2.2 + dr() * 1.6, 0.55 + dr() * 0.5, 1); m.userData.noOutline = true; g.add(m); }
+        g.userData = { x: (dr() - 0.5) * 150, speed: 0.06 + dr() * 0.08 }; g.position.set(0, 7 + dr() * 9, -84 - dr() * 12); g.scale.setScalar(1.6 + dr() * 1.6); g.renderOrder = -2; scene.add(g); farClouds.push(g);
+      }
+    }
+    /* Gece göğü: kubbenin ince, eş boy yıldızlarının üstünde boyu değişen yıldızlar, birkaç parlak yıldızda haç parıltısı ve eğik bir samanyolu bandı.
+       Boy kare yüksekliğinin kesridir (1080p ile 4K aynı görünür); parıltı yalnız zamanın işlevidir. */
+    if ((P.stars ?? 0) >= 1) {
+      const pos = [], size = [], sd = [], R = 300, dir = (az, el) => [Math.sin(az) * Math.cos(el) * R, Math.sin(el) * R, -Math.cos(az) * Math.cos(el) * R];
+      for (let i = 0; i < 620; i++) { pos.push(...dir((dr() - 0.5) * 3.0, 0.06 + dr() * 0.95)); size.push(0.003 + dr() * dr() * dr() * 0.009); sd.push(dr() * 6.28, 0.7 + dr() * 1.6, 0.45 + dr() * 0.9, dr()); }
+      for (let i = 0; i < 18; i++) { pos.push(...dir((dr() - 0.5) * 2.6, 0.14 + dr() * 0.6)); size.push(0.03 + dr() * 0.014); sd.push(dr() * 6.28, 0.5 + dr(), 1.5 + dr() * 0.8, dr()); }
+      const tilt = 0.5 + dr() * 0.5, off = (dr() - 0.5) * 0.8;
+      for (let i = 0; i < 2200; i++) { const u = (dr() - 0.5) * 3.4, w = (dr() + dr() + dr() - 1.5) * 0.16, az = u * Math.cos(tilt) - w * Math.sin(tilt) + off, el = 0.55 + u * Math.sin(tilt) * 0.55 + w * Math.cos(tilt); if (el < 0.05) continue; pos.push(...dir(az, el)); size.push(0.0022 + dr() * 0.0026); sd.push(0, 0, 0.3 + dr() * 0.55, dr()); }
+      twinkle = sparks(pos, size, sd, { sky: true }); scene.add(twinkle);
+    }
+    /* Kar: güneşte yanıp sönen ince parıltı benekleri (yerde, yakın alanda). */
+    if (P.world?.climate === 'snow' && (P.stars ?? 0) < 1) {
+      const pos = [], size = [], sd = [];
+      for (let i = 0; i < 320; i++) { pos.push((dr() - 0.5) * 26, 0.03, 6 - dr() * 20); size.push(0.003 + dr() * 0.004); sd.push(dr() * 6.28, 1.4 + dr() * 2.6, 1.2 + dr() * 1.4, 0.5); }
+      glints = sparks(pos, size, sd, { glint: true }); scene.add(glints);
+    }
+    /* Ön plan çerçevesi: geniş çekimde kadrajın iki alt köşesinde koyu ot öbekleri (kameraya bağlı, bkz. frame). Kurulu durur, kare kare gösterilir. */
+    if (o.foreground !== false && (grassy || sandy) && P.world?.climate !== 'snow') {
+      const fm = new THREE.MeshBasicMaterial({ color: new THREE.Color(P.ground[1]).lerp(new THREE.Color('#141038'), 0.5), fog: false }), bl = new THREE.ConeGeometry(0.5, 1, 5, 1); bl.translate(0, 0.5, 0);
+      for (const sx of [-1, 1]) { const g = new THREE.Group(), n = 9; for (let b = 0; b < n; b++) { const m = new THREE.Mesh(bl, fm), u = b / (n - 1); m.position.set(-sx * u * 0.62, 0, (dr() - 0.5) * 0.06); m.scale.set(0.05 + dr() * 0.035, (0.5 + dr() * 0.5) * (1 - 0.72 * u), 0.03); m.rotation.z = sx * (0.5 - u * 1.1) * 0.6 + (dr() - 0.5) * 0.25; m.userData.noOutline = true; g.add(m); } g.userData.sx = sx; g.visible = false; scene.add(g); fgs.push(g); }
+    }
+  }
   // "furnish": odayı tohumdan döşer (true, bir tohum ya da { seed, items, art, rug }).
   if (P.furnish != null && P.furnish !== false) {
     const f = typeof P.furnish === 'object' ? P.furnish : { seed: P.furnish === true ? P.seed ?? seed : P.furnish };
@@ -315,6 +408,8 @@ export function createSet(spec = 'meadow', { aspect = 16 / 9, seed = 11 } = {}) 
     const moon = part(scene, sphere, toon('#fff6d8', { emissive: '#ffeeb0', emissiveIntensity: 0.9 }), -14, 17, -34, 3.2);
     moon.castShadow = false;
     moon.userData.noOutline = true;
+    if (deep) for (const [r, a] of [[4.3, 0.16], [5.9, 0.09], [8.2, 0.05]]) { /* ay halesi: üç basamaklı, çizgi film işi */
+      const halo = new THREE.Mesh(sphere, new THREE.MeshBasicMaterial({ color: '#ffeeb0', transparent: true, opacity: a, depthWrite: false, fog: false })); halo.position.set(-14, 17, -34.5 - r * 0.2); halo.scale.setScalar(r); halo.userData.noOutline = true; halo.renderOrder = -1; scene.add(halo); }
   }
   let flies = null;
   if (P.fireflies) {
@@ -328,11 +423,18 @@ export function createSet(spec = 'meadow', { aspect = 16 / 9, seed = 11 } = {}) 
   // Hava: "weather": 'rain' | 'snow' | 'leaves' | 'petals' (ya da { type, amount, wind, color }).
   const weather = P.weather ? createWeather(P.weather, { seed: seedN(P.seed ?? seed) }) : null;
   if (weather) {
-    scene.add(weather.mesh);
+    weather.mesh.name = 'weather'; scene.add(weather.mesh);
     if (weather.type === 'rain' && P.weather.dim !== false) { sun.intensity *= 0.6; scene.children.forEach((c) => { if (c.isHemisphereLight) c.intensity *= 0.85; }); }
   }
 
   return {
+    /** Ön plan çerçevesi: film her karede kamerayı kurduktan sonra çağırır. Yalnız geniş çekimde, kadrajın iki alt köşesine kameraya bağlı ot öbeği koyar. */
+    frame(camera, type) {
+      if (!fgs.length || type !== 'wide' || !camera?.isPerspectiveCamera) return;
+      camera.updateMatrixWorld();
+      const d = 2.4, hh = Math.tan((camera.fov * Math.PI) / 360) * d, hw = hh * camera.aspect;
+      for (const g of fgs) { g.position.set(g.userData.sx * hw * 1.02, -hh * 1.04, -d).applyMatrix4(camera.matrixWorld); g.quaternion.copy(camera.quaternion); g.scale.setScalar(hh * 0.62); g.visible = true; g.updateMatrixWorld(true); }
+    },
     scene, sun, place, style, heightAt: () => 0, // düz zemin: dünya sözleşmesine (worlds.js) uyar
     /** Zamana bağlı dekor hareketi (bulutlar, ateş böcekleri). Saf: yalnızca time'a bakar. */
     update(time) {
@@ -340,6 +442,8 @@ export function createSet(spec = 'meadow', { aspect = 16 / 9, seed = 11 } = {}) 
       built?.(time);
       weather?.update(time);
       for (const g of clouds) g.position.x = ((g.userData.x + time * g.userData.speed + 45) % 90) - 45;
+      for (const g of farClouds) g.position.x = ((g.userData.x + time * g.userData.speed + 95) % 190) - 95;
+      if (twinkle) twinkle.material.uniforms.uTime.value = time; if (glints) glints.material.uniforms.uTime.value = time; wind.value = time; for (const g of fgs) g.visible = false;
       if (flies) {
         const a = flies.geometry.attributes.position;
         flies.userData.seeds.forEach(([x, y, z, ph, sp], i) => a.setXYZ(i, x + Math.sin(time * sp + ph) * 0.8, y + Math.sin(time * sp * 1.7 + ph * 2) * 0.35, z + Math.cos(time * sp * 0.8 + ph) * 0.8));

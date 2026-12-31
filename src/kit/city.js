@@ -432,7 +432,7 @@ function streetShader({ cell, road, lampX, lampZ }, U) {
       uniform mat4 textureMatrix; varying vec4 vUv; varying vec3 vW;
       void main() { vUv = textureMatrix * vec4(position, 1.0); vW = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: /* glsl */ `
-      uniform vec3 color; uniform sampler2D tDiffuse; uniform float uTime, uWet, uRain, uFlash, uDensity, uFootK; uniform vec3 uFog, uHaze;
+      uniform vec3 color; uniform sampler2D tDiffuse; uniform float uTime, uWet, uRain, uFlash, uDensity, uFootK, uOutK; uniform vec3 uFog, uHaze;
       varying vec4 vUv; varying vec3 vW;
       ${NOISE}
       // Damla halkası: her hücrede, her çevrimde yeni bir yere düşen bir damla. Yaş yalnızca zamandan gelir.
@@ -447,34 +447,37 @@ function streetShader({ cell, road, lampX, lampZ }, U) {
         vec2 p = vW.xz;
         float cx = abs(mod(p.x + ${H}, ${C}) - ${H}), cz = abs(mod(p.y + ${H}, ${C}) - ${H});
         float road = 1.0 - step(${R}, cx) * step(${R}, cz);                                  // yol mu, kaldırım mı
-        float lod = 1.0 - smoothstep(0.04, 0.3, max(fwidth(p.x), fwidth(p.y)) * uFootK);               // uzakta ayrıntı söner
+        float fpx = max(fwidth(p.x), fwidth(p.y)) * uOutK, lod = 1.0 - smoothstep(0.04, 0.3, fpx);     // uzakta ayrıntı söner
+        /* Film pikselinin yerdeki izi desenin dalga boyuna yaklaşınca desen ortalamasına söner: halkalar (dalga boyu 7 cm) ve ince gren
+           yukarıdan bakışta piksel piksel kıvılcıma dönmez, kare her ölçekte aynı kalır. */
+        float lodR = 1.0 - smoothstep(0.012, 0.04, fpx), lodN = 1.0 - smoothstep(0.03, 0.1, fpx), lodM = 1.0 - smoothstep(0.06, 0.2, fpx);
         float pn = vnoise(p * 0.3) * 0.65 + vnoise(p * 1.4) * 0.35;
         float gutter = smoothstep(${(road - 1.3).toFixed(2)}, ${(road - 0.15).toFixed(2)}, min(cx, cz)) * step(min(cx, cz), ${R}) * step(${R}, max(cx, cz));
         float puddle = max(smoothstep(0.62 - 0.12 * uWet, 0.68 - 0.06 * uWet, pn) * mix(0.5, 1.0, road), gutter * smoothstep(0.25, 0.5, vnoise(p * 0.8 + 3.0)) * 0.9);
-        vec2 rip = (ring(p, 0.9, 0.0) + ring(p + 3.3, 0.55, 7.0) + ring(p + 1.7, 1.5, 13.0)) * lod * uRain;
-        float rough = mix(0.045, 0.0, puddle) * (0.6 + 0.8 * vnoise(p * 4.0));                // asfaltın pürüzü yansımayı yana da dağıtır
+        vec2 rip = (ring(p, 0.9, 0.0) + ring(p + 3.3, 0.55, 7.0) + ring(p + 1.7, 1.5, 13.0)) * lodR * uRain;
+        float rough = mix(0.045, 0.0, puddle) * (1.0 + (0.8 * vnoise(p * 4.0) - 0.4) * lodM);                // asfaltın pürüzü yansımayı yana da dağıtır
         vec4 uv = vUv;
         vec3 V = normalize(cameraPosition - vW);
         uv.xy += rip * (0.006 + 0.02 * puddle) * clamp(V.y * 5.0, 0.12, 1.0) * uv.w;
         // Islak asfalt ışığı kameraya doğru uzatır: yansıma dikey yönde yayılarak örneklenir.
-        float L = mix(0.085, 0.003, puddle) * (0.6 + 0.8 * vnoise(p * 2.3)), dz = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
+        float L = mix(0.085, 0.003, puddle) * (0.6 + 0.8 * vnoise(p * 2.3)), dz = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy / uOutK) + 0.5, vec2(0.06711056, 0.00583715)))) - 0.5; /* titreme film pikselinde: --scale 2 karede dört piksel aynı değeri alır, ıslak zeminin greni ölçekle değişmez */
         vec3 refl = vec3(0.0); float ws = 0.0;
         for (int i = 0; i < 10; i++) { float k = (float(i) + dz) / 4.5 - 1.0, w = exp(-k * k * 2.2), hx = fract(dz + 0.5 + float(i) * 0.618034) - 0.5;
           refl += min(texture2DProj(tDiffuse, uv + vec4(hx * rough * uv.w, k * L * uv.w, 0.0, 0.0)).rgb, vec3(12.0)) * w; ws += w; }
         refl /= ws;
         float fres = 0.06 + 0.94 * pow(1.0 - clamp(V.y, 0.0, 1.0), 3.0);
-        vec3 base = mix(vec3(0.03, 0.031, 0.038), vec3(0.009, 0.01, 0.014), road) * (0.6 + 0.8 * vnoise(p * 8.0)) * mix(1.0, 0.55, puddle);
+        vec3 base = mix(vec3(0.03, 0.031, 0.038), vec3(0.009, 0.01, 0.014), road) * (1.0 + (0.8 * vnoise(p * 8.0) - 0.4) * lodN) * mix(1.0, 0.55, puddle);
         // Şerit çizgileri, bordür ve kavşak önlerinde yaya geçitleri.
         float inX = step(cx, ${R}) * step(${R}, cz), inZ = step(cz, ${R}) * step(${R}, cx);
         float dash = step(0.5, fract(p.y / 4.0)) * (1.0 - smoothstep(0.07, 0.13, cx)) * inX + step(0.5, fract(p.x / 4.0)) * (1.0 - smoothstep(0.07, 0.13, cz)) * inZ;
         float zeb = inX * step(${(road + 0.8).toFixed(2)}, cz) * step(cz, ${(road + 3.0).toFixed(2)}) * step(0.5, fract(p.x / 1.1)) * step(cx, ${(road - 0.5).toFixed(2)})
           + inZ * step(${(road + 0.8).toFixed(2)}, cx) * step(cx, ${(road + 3.0).toFixed(2)}) * step(0.5, fract(p.y / 1.1)) * step(cz, ${(road - 0.5).toFixed(2)});
-        float wear = 0.45 + 0.55 * vnoise(p * 3.0);
+        float wear = 0.725 + (0.55 * vnoise(p * 3.0) - 0.275) * lodM;
         base += (vec3(0.2, 0.17, 0.09) * dash + vec3(0.16, 0.16, 0.15) * zeb * wear) * (1.0 - 0.5 * puddle);
         base += vec3(0.05) * (1.0 - road) * smoothstep(0.25, 0.0, min(cx, cz) - ${R}) * lod;   // bordür taşı
         // Sokak lambalarının zemindeki ışık havuzu.
         vec2 lp = vec2(cx - ${lampX.toFixed(2)}, abs(mod(p.y, ${C}) - ${H}) - ${lampZ.toFixed(2)});
-        base += vec3(1.0, 0.6, 0.28) * 0.085 * exp(-dot(lp, lp) / 11.0) * (0.7 + 0.6 * vnoise(p * 6.0));
+        base += vec3(1.0, 0.6, 0.28) * 0.085 * exp(-dot(lp, lp) / 11.0) * (1.0 + (0.6 * vnoise(p * 6.0) - 0.3) * lodN);
         base *= 1.0 + uFlash * 9.0;
         vec3 col = base + refl * color * mix(0.3, 1.0, puddle) * mix(0.55, 1.0, uWet) * (0.22 + 0.78 * fres);
         col += refl * length(rip) * 0.35;                                                    // halkanın sırtı ışığı yakalar
@@ -699,7 +702,7 @@ export function createCity({ seed = 1, cols = [-14, 14], rows = [-42, 5], cell =
 
   const ground = new Reflector(new THREE.PlaneGeometry((cols[1] - cols[0]) * cell * 6, (rows[1] - rows[0]) * cell * 6), {
     textureWidth: Math.round(width * reflection), textureHeight: Math.round(height * reflection), color: new THREE.Color(1, 1, 1), clipBias: 0.02,
-    shader: streetShader(G, { uTime: U.uTime, uFlash: U.uFlash, uHaze: U.uHaze, uFootK: U.uFootK, uWet: { value: wet }, uRain: { value: rain }, uFog: { value: new THREE.Color(fog) }, uDensity: { value: density } }),
+    shader: streetShader(G, { uTime: U.uTime, uFlash: U.uFlash, uHaze: U.uHaze, uFootK: U.uFootK, uOutK: outputDensity, uWet: { value: wet }, uRain: { value: rain }, uFog: { value: new THREE.Color(fog) }, uDensity: { value: density } }),
   });
   ground.rotation.x = -Math.PI / 2;
   ground.position.set((cols[0] + cols[1]) * cell / 2, 0, (rows[0] + rows[1]) * cell / 2);

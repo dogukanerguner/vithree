@@ -59,6 +59,9 @@ const SKIN_FILL = '{ float dk = 1.0 - smoothstep(0.03, 0.26, dot(uSkin, vec3(0.2
   + ' { vec3 aC = diffuseColor.rgb; float aX = max(aC.r, max(aC.g, aC.b)), aS = aX > 1e-4 ? 1.0 - sqrt(min(aC.r, min(aC.g, aC.b)) / aX) : 0.0, oX = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)), oN = max(0.0, min(outgoingLight.r, min(outgoingLight.g, outgoingLight.b))), oS = oX > 1e-4 ? 1.0 - sqrt(oN / oX) : 0.0, oL = dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722)), aL = dot(aC, vec3(0.2126, 0.7152, 0.0722)), lim = aS + 0.10 * smoothstep(0.08, 0.5, oL), q = (1.0 - lim) * (1.0 - lim);'
   + ' if (oS > lim && aS > 0.05) outgoingLight = mix(vec3(oL), outgoingLight, clamp(oL * (1.0 - q) / max(q * oX - oN + oL * (1.0 - q), 1e-5), 0.0, 1.0));'
   + ' else if (aS > 0.1 && aC.r > aC.b && aL > 1e-3) outgoingLight = mix(outgoingLight, aC * (oL / aL), 0.45 * (1.0 - smoothstep(0.35 * aS, 0.75 * aS, outgoingLight.r >= outgoingLight.b ? oS : 0.0))); }';
+// Ağzın içi, o noktadaki tenin (parlaklığı sınırlanmış) aydınlığının bir kesridir: kesir derinlikle söner (vIn.y), ağız açıldıkça büyür (uOpen).
+// Işık hesabından sonra uygulanır: güçlü ışıkta ten sınırlanırken ağız içi sınırlanmıyor, açık ağzın damağı ten kadar parlak pembe kalıyordu; loş odada ise aralık simsiyahtı.
+const IN_MOUTH = ' { float inS = smoothstep(0.03, 0.30, vIn.x); if (inS > 0.0) { float inK = 0.20 + (0.20 + 0.36 * uOpen) * vIn.y * vIn.y * vIn.y; outgoingLight = mix(outgoingLight, vec3(1.0, 0.24, 0.21) * (dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722)) * inK + 0.026 * (0.5 + 0.5 * vIn.y)), inS); /* küçük taban: ten gölgede kalınca (gece, loş oda) aralık simsiyah bir yarık olmaz, koyu kırmızı okunur */ } }';
 export const LID_N = 2.4, LID_P = 0.62;
 /** Göz kapağı eğrisi (JS ve GLSL aynı): X ∈ [−1, 1] (−: buruna yakın köşe), h: açıklık, sk: tepe kayması, cant: köşe eğimi. */
 export const lidCurve = (X, h, sk, cant) => { const q = Math.min(1, Math.abs(X + sk * (1 - X * X))); return cant * X + h * Math.pow(Math.max(0, 1 - Math.pow(q, LID_N)), LID_P); };
@@ -74,17 +77,17 @@ export function skinTone(c) {
 }
 /** Yüz ve boyun teni. U: yüzün ortak sayıları (head.js doldurur). */
 export function skinHeadMaterial(U, pose = null) {
-  return hook(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.56, metalness: 0, envMapIntensity: 0.7, alphaToCoverage: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }), {
-    key: 'head', pose, uniforms: U, end: SKIN_FILL,
+  return hook(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.56, metalness: 0, envMapIntensity: 0.7, alphaToCoverage: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor /* alfa üstüne bindirilir: dolu arka planda 1 kalır, saydam arka planda örtülen yer dolar (eskiden hedefin alfası korunuyordu: saydam filmde yüz görünmüyordu) */ }), {
+    key: 'head', pose, uniforms: U, end: SKIN_FILL + IN_MOUTH,
     vPars: 'attribute vec3 aRest; attribute vec2 aIn; varying vec3 vR, vH; varying vec2 vIn;', vMain: 'vR = aRest; vH = transformed; vIn = aIn;',
     pars: /* glsl */ `varying vec3 vR, vH; varying vec2 vIn;
       uniform vec3 uSkin, uLip, uBrowC, uHairC, uEyeC; uniform vec4 uLid[2], uFace, uMouthP, uBrow, uBrow2, uMarks, uExp; uniform float uHairline[8], uScalp, uCrown, uHH, uLashK, uMakeup, uStubble, uOpen; uniform vec3 uCheek, uNose;
       ${LID}
-      float pWr; float pLine; float pBrowA; float pLipA; float pHairA; float pLidA; float pCrease;
+      float pWr; float pLine; float pBrowA; float pLipA; float pHairA; float pLidA; float pWet; float pCrease;
       float hairEdge(vec3 p) { float a = atan(abs(p.x), p.z + 0.05) * 2.2281692; int i = int(clamp(floor(a), 0.0, 6.0)); float t = a - float(i); t = t * t * (3.0 - 2.0 * t); float h0 = uHairline[i], h1 = uHairline[i + 1]; return p.y - mix(h0, h1, t); }`,
     color: /* glsl */ `
       vec3 R = vR; float ax = abs(R.x), front = smoothstep(0.02, 0.14, R.z), sd = R.x > 0.0 ? 1.0 : -1.0;
-      pWr = 0.0; pLine = 0.0; pBrowA = 0.0; pLipA = 0.0; pLidA = 0.0; pCrease = 0.0;
+      pWr = 0.0; pLine = 0.0; pBrowA = 0.0; pLipA = 0.0; pLidA = 0.0; pWet = 0.0; pCrease = 0.0;
       vec3 C = uSkin;
       // Lekelenme ve kan rengi: yanak, burun ucu, kulak ve göz kapağı daha sıcak; alın ve çene daha soluk.
       float mot = pF(R * 9.0) - 0.5; C *= 1.0 + 0.09 * mot; 
@@ -107,7 +110,7 @@ export function skinHeadMaterial(U, pose = null) {
         pLine = side * smoothstep(th + 0.0035, th * 0.35, over) * step(-0.004, over) * smoothstep(-1.08, -0.7, X);
         float wing = X > 0.86 ? smoothstep(0.0065 * uLashK, 0.0, abs(e2.y - (yU + (X - 0.86) * 0.028))) * smoothstep(1.3, 1.0, X) : 0.0; pLine = max(pLine, wing * 0.75);
         float low = yL - e2.y; pLine = max(pLine, 0.34 * uLashK * side * smoothstep(0.004, 0.0006, low) * step(-0.002, low) * smoothstep(-0.5, 0.75, X));
-        float rim = side * smoothstep(0.0075, 0.001, low) * step(-0.002, low); C = mix(C, blood * 1.06, rim * 0.6);
+        float rim = side * smoothstep(0.0075, 0.001, low) * step(-0.002, low); C = mix(C, blood * 1.06, rim * 0.6); pWet = side * smoothstep(0.0050, 0.0008, low) * step(-0.001, low) * smoothstep(-1.0, -0.7, X) * smoothstep(1.0, 0.6, X); /* alt kapağın ıslak kenarı (gözyaşı çizgisi): dar, parlak bir şerit */
         pLidA = side * step(0.0, over) * smoothstep(0.03, 0.0, over); C = mix(C, C * vec3(0.93, 0.8, 0.78), pLidA * (0.4 + uMakeup));
         float yC = lidCurve(Xc, max(Ld.x, 0.012) * 0.72 + 0.034, Ld.z * 0.6, Ld.w * 0.8) - 0.004; // kapak kıvrımı
         pCrease = side * exp(-pow((e2.y - yC) / 0.0052, 2.0)) * smoothstep(-1.15, -0.6, X); C *= 1.0 - 0.36 * pCrease;
@@ -117,7 +120,11 @@ export function skinHeadMaterial(U, pose = null) {
       { float t = (ax - uBrow.x) / uBrow2.x, yb = uBrow.y + uBrow.z * sin(3.1416 * min(1.0, t * 0.8)) - uBrow2.y * t * t * t, hw = uBrow.w * mix(1.0, 0.34, smoothstep(0.35, 1.0, t)) * smoothstep(-0.07, 0.1, t);
         float ang = mix(1.25, 0.12, smoothstep(-0.02, 0.5, t)), dy = R.y - yb; vec2 st = vec2(cos(ang) * ax + sin(ang) * dy, -sin(ang) * ax + cos(ang) * dy);
         float hairs = pN(vec3(st.x * 34.0, st.y * 330.0, 2.0 + sd)), edge = smoothstep(1.12, 0.35, abs(dy) / max(hw, 1e-4) + 0.3 * (hairs - 0.5));
-        pBrowA = front * step(0.0, t + 0.06) * smoothstep(1.06, 0.9, t) * edge * mix(0.85, 1.0, hairs) * uBrow2.z; }
+        // Tek tek kıllar: akış yönünde uzanan, ucu incelen iki kat çizgi; kenarda kıllar seyrelir ve kısalır, altında hafif bir gölge kalır. Kıl pikselden inceyse kaş dolu boyanır.
+        float bth = 1.25 - 2.26 * clamp(t, 0.0, 0.5), bI = (cos(bth) - 0.3153) / 2.26 + 0.1197 * max(t - 0.5, 0.0) + 0.949 * min(t, 0.0), bJ = (0.949 - sin(bth)) / 2.26 + 0.9928 * max(t - 0.5, 0.0) + 0.3153 * min(t, 0.0); vec2 bs = vec2(uBrow2.x * bJ + dy * sin(bth), dy * cos(bth) - uBrow2.x * bI); // kılın boyunca ve enine yer: yön alanı kaş boyunca toplanır (iç uçta dik, kuyrukta yatık), çizgiler bükülmez
+        float bCov = 0.0, bPx = 1.0; if (front * edge > 0.002 && t > -0.07 && t < 1.07) for (int L2 = 0; L2 < 2; L2++) { float o = float(L2), bv = bs.y * (300.0 - 70.0 * o) + 0.5 * o + 1.2 * pN(vec3(bs.x * 20.0, bs.y * 60.0, 5.0 + sd + 3.0 * o)), bid = floor(bv), bh = fract(sin((bid + 17.0 * sd + 41.0 * o) * 127.1) * 43758.5453), bu = fract(bs.x * (19.0 + 5.0 * o) + bh * 7.0);
+          float bw = mix(0.24, 0.40, bh) * smoothstep(0.0, 0.22, bu) * smoothstep(1.0, 0.50, bu) * smoothstep(0.04 + 0.45 * bh, 0.22 + 0.45 * bh, edge); bPx = max(fwidth(bv), 1e-4); bCov = max(bCov, clamp((bw - abs(fract(bv) - 0.5)) / bPx + 0.5, 0.0, 1.0) * clamp(2.0 * bw / bPx, 0.0, 1.0)); }
+        pBrowA = front * step(0.0, t + 0.06) * smoothstep(1.06, 0.9, t) * mix(max(bCov, 0.66 * edge * edge), edge * mix(0.85, 1.0, hairs), smoothstep(0.35, 0.80, bPx)) * uBrow2.z; }
       // Dudaklar: üst dudağın yayı, alt dudağın dolgunluğu, köşelere doğru incelme.
       { float mx = R.x / uMouthP.x, m2 = min(1.0, mx * mx), ym = uMouthP.y + 0.010 * m2, cup = (0.72 + 0.28 * cos(min(1.0, abs(mx) * 1.0) * 3.1416 * 1.55 - 1.05)) * pow(1.0 - m2, 0.55), yT = ym + uMouthP.z * cup, yB = ym - uMouthP.w * pow(1.0 - pow(min(1.0, abs(mx)), 2.7), 0.80), /* alt dudak ortada geniş ve dolgun: sivri bir üçgen değil */ aa = max(fwidth(R.y), 0.0008) + 0.0025;
         pLipA = front * step(abs(mx), 1.0) * smoothstep(-aa, aa, yT - R.y) * smoothstep(-aa, aa, R.y - yB);
@@ -137,19 +144,19 @@ export function skinHeadMaterial(U, pose = null) {
       { float ek = mix(1.0, 0.15, uMarks.w) + 0.35 * uMarks.y, L = 0.0; /* çocuğun alnı kırışmaz: 4K'da kalkan kaşın üstünde üç çizgi yaşlı gösteriyordu */
         if (uExp.x > 0.02) L += uExp.x * 0.85 * exp(-pow((ax - 0.022 - 0.10 * max(0.0, R.y - uBrow.y)) / 0.0062, 2.0)) * smoothstep(uBrow.y - 0.055, uBrow.y - 0.015, R.y) * smoothstep(uBrow.y + 0.070, uBrow.y + 0.020, R.y);
         if (uExp.y > 0.02) { float u = (R.y - uBrow.y - 0.052 + 0.10 * ax * ax) / 0.034, q = fract(u) - 0.5; L += uExp.y * 0.60 * exp(-q * q * 90.0) * step(0.0, u) * step(u, 3.0) * smoothstep(0.20, 0.10, ax); }
-        if (uExp.z > 0.02) { float u = (R.y + 0.55 * ax - uFace.y - 0.022) / 0.019, q = fract(u) - 0.5; L += uExp.z * 0.75 * exp(-q * q * 60.0) * step(-1.6, u) * step(u, 1.4) * smoothstep(0.052, 0.030, ax); }
+        if (uExp.z > 0.02) { float u = (R.y + 0.55 * ax - uFace.y - 0.022) / 0.019, q = fract(u) - 0.5; L += uExp.z * 0.75 * exp(-q * q * 60.0) * step(-2.0, u) * step(u, 1.0) /* sınır, çizginin sıfır olduğu yerde: yarım kalan çizginin sert kenarı 4K'da noktalı açık bir V çiziyordu */ * smoothstep(0.052, 0.030, ax); }
         if (uExp.w > 0.02) L += uExp.w * 0.42 * (1.0 + 2.0 * uMarks.w) * (1.0 - 0.7 * uMarks.y) * exp(-pow((ax - (uMouthP.x * 0.62 + 0.42 * max(0.0, uFace.w - R.y))) / 0.012, 2.0)) * smoothstep(uFace.w + 0.005, uFace.w - 0.035, R.y) * smoothstep(uMouthP.y - 0.005, uMouthP.y + 0.045, R.y);
         L *= front * ek; pWr += L; C *= 1.0 - 0.15 * L; }
       // Sakal gölgesi
       if (uStubble > 0.0) { float b = smoothstep(-0.14, -0.27, R.y + 0.32 * max(0.0, ax - 0.2)) * smoothstep(-0.07, 0.06, R.z) * smoothstep(-0.62, -0.5, R.y), mu = exp(-pow((R.y - uMouthP.y - 0.05) / 0.024, 2.0)) * smoothstep(0.13, 0.09, ax) * front; C = mix(C, C * mix(vec3(0.42), uHairC * 2.0, 0.3), clamp(max(b, mu) * uStubble * (0.55 + 0.45 * pN(R * 260.0)), 0.0, 1.0) * (1.0 - pLipA)); }
       // Saç dibi: seyrek saçın altından ten değil saç rengi görünür.
-      pHairA = uScalp * smoothstep(-0.012, 0.03, hairEdge(R) + 0.022 * (pN(vec3(R.x * 60.0, R.y * 14.0, R.z * 60.0)) - 0.5)) * step(-0.29, R.y) * (1.0 - smoothstep(uCrown - 0.05, uCrown + 0.05, R.y + 0.03 * pN(R * 40.0))); C = mix(C, uHairC * (0.5 + 0.5 * pN(vec3(R.x * 150.0, R.y * 40.0, R.z * 150.0))), pHairA);
+      pHairA = uScalp * smoothstep(-0.012, 0.03, hairEdge(R) + 0.014 * (pN(vec3(R.x * 60.0, R.y * 14.0, R.z * 60.0)) - 0.5)) * step(-0.29, R.y) * (1.0 - smoothstep(uCrown - 0.05, uCrown + 0.05, R.y + 0.03 * pN(R * 40.0))); { vec3 hC = uHairC * (0.5 + 0.5 * pN(vec3(R.x * 150.0, R.y * 40.0, R.z * 150.0))); C = mix(C, mix(C * 0.62, hC, smoothstep(0.35, 0.95, pHairA)), pHairA); } /* saç çizgisinin kenarı kök gölgesidir (ten koyulaşır), içeri doğru saç rengine döner: açık saçta alında soluk bir leke kalmaz; tek tek teller geometridedir */
       C = mix(C, uBrowC * (0.75 + 0.5 * pN(R * 160.0)), pBrowA); C = mix(C, vec3(0.012, 0.008, 0.008), pLine);
-      C = mix(C, vec3(0.40, 0.095, 0.085), smoothstep(0.03, 0.30, vIn.x)); /* dudağın iç yüzü hemen ağız içi rengine döner: geniş açılan küçük ağzın köşesinde ten rengi bir üçgen kalıyordu */ /* dudağın iç yüzü derinde ağız boşluğunun rengine varır: kapkara kalınca köşede siyah bir diş gibi duruyordu */
+      /* ağız içinin rengi ve karanlığı ışıklandırmadan sonra verilir (aşağıda, IN_MOUTH) */ /* dudağın iç yüzü hemen ağız içi rengine döner: geniş açılan küçük ağzın köşesinde ten rengi bir üçgen kalıyordu */ /* dudağın iç yüzü derinde ağız boşluğunun rengine varır: kapkara kalınca köşede siyah bir diş gibi duruyordu */
       diffuseColor.rgb = C; diffuseColor.a = coverage; if (coverage < 0.02) discard;`,
-    rough: 'roughnessFactor = mix(roughnessFactor, 0.36, pLipA * 0.85); roughnessFactor += 0.07 * (pN(vR * 70.0) - 0.5) - 0.07 * ns + 0.25 * pHairA + 0.2 * pBrowA; if (vIn.x > 0.1) roughnessFactor = 0.6;',
-    normal: /* glsl */ `{ float far = clamp(1.0 - 22.0 * length(fwidth(vR)), 0.0, 1.0), h = 0.0005 * (pN(vR * 95.0) + 0.6 * pN(vR * 190.0)) * far - 0.0045 * pCrease - 0.0042 * pWr + 0.0032 * pBrowA + 0.0016 * pLipA * (1.0 - smoothstep(0.03, 0.30, vIn.x)) * pN(vec3(vR.x * 190.0, vR.y * 22.0, 4.0)) + 0.002 * pLine; normal = pBump(-vViewPosition, normal, h * vWu); }`,
-    direct: 'float inK = 1.0 - smoothstep(0.03, 0.30, vIn.x) * (0.94 - 0.55 * uOpen * vIn.y * vIn.y);' + SKIN_LIGHT.replaceAll('L.color', '(L.color * inK)'), ao: 'mix(mix(1.0, vIn.y, 0.85), 0.20 + (0.16 + 0.95 * uOpen) * vIn.y * sqrt(vIn.y), smoothstep(0.03, 0.30, vIn.x))', // ağzın içi: ışık açıklıktan girer, derinlikle söner (vIn.y iç yüzde derinliktir); kapalı ağza güneş girmez
+    rough: 'roughnessFactor = mix(roughnessFactor, 0.36, pLipA * 0.85); roughnessFactor = mix(roughnessFactor, 0.12, 0.8 * pWet); roughnessFactor += 0.07 * (pN(vR * 70.0) - 0.5) - 0.07 * ns + 0.25 * pHairA + 0.2 * pBrowA; if (vIn.x > 0.1) roughnessFactor = 0.6;',
+    normal: /* glsl */ `{ float far = clamp(1.0 - 22.0 * length(fwidth(vR)), 0.0, 1.0), h = 0.0005 * (pN(vR * 95.0) + 0.6 * pN(vR * 190.0)) * far - 0.0045 * pCrease - 0.0042 * pWr + 0.0015 * pBrowA + 0.0016 * pLipA * (1.0 - smoothstep(0.03, 0.30, vIn.x)) * pN(vec3(vR.x * 190.0, vR.y * 22.0, 4.0)) + 0.002 * pLine; normal = pBump(-vViewPosition, normal, h * vWu); }`,
+    direct: SKIN_LIGHT, ao: 'mix(mix(1.0, mix(vIn.y, 1.0, 0.9 * max(uOpen, uExp.w) * smoothstep(uMouthP.y - 0.005, uMouthP.y + 0.02, vR.y) * smoothstep(uNose.y + 0.05, uNose.y + 0.01, vR.y) * smoothstep(uMouthP.x * 1.6, uMouthP.x * 0.9, abs(vR.x)) * step(0.1, vR.z)), 0.85), 1.0, smoothstep(0.03, 0.30, vIn.x))', /* üst dudağın üstündeki pişmiş gölge (burun altı, kapalı dudak) dinlenen yüz içindir: ağız açılıp dudak kalkınca orada bıyık gibi koyu bir bant olarak kalıyordu, açıklık ve gülüşle söner */ // ağzın içi: ışık açıklıktan girer, derinlikle söner (vIn.y iç yüzde derinliktir); kapalı ağza güneş girmez
   });
 }
 /** Gövde, kol ve kulak teni (boyasız). uSkin ortak; knuckle: parmak boğumları ve uçları daha sıcak. */
@@ -206,29 +213,58 @@ export const teethMaterial = () => hook(new THREE.MeshStandardMaterial({ color: 
   key: 'teeth', vPars: 'attribute vec2 aT; varying vec2 vT;', vMain: 'vT = aT;', pars: 'varying vec2 vT;',
   color: 'float gp = abs(fract(vT.x) - 0.5) * 2.0; diffuseColor.rgb = vT.y < 0.0 ? vec3(0.42, 0.11, 0.11) * -vT.y : diffuseColor.rgb * mix(1.0, 0.66, smoothstep(0.78, 1.0, gp)) * vT.y;',
   direct: 'r.directDiffuse += L.color * 0.30 * (0.5 + 0.5 * saturate(ndl)) * BRDF_Lambert(m.diffuseContribution);', // dudağın gölgesi: güneş dişe tam vurmaz
+  end: ' if (vT.y > 0.0) { float tl = dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722)); outgoingLight = mix(outgoingLight, tl * vec3(1.12, 1.01, 0.84) * 1.12, 0.65); }', // diş dudağın gölgesinde yalnız gök ışığını alır: mavi gölgeli setlerde gri-mavi bir bant oluyordu. Fildişi tonu ışığın renginden bağımsız korunur.
 });
 // Dil: ıslak ve parlak; ucu ağız açıklığından giren ışıkla aydınlanır, köküne doğru söner. userData.open: ağız açıklığı (0–1), her karede yazılır.
 export const tongueMaterial = () => { const u = { uOpen: { value: 0 } }, m = hook(new THREE.MeshStandardMaterial({ color: '#b4525c', roughness: 0.30, envMapIntensity: 0.30 }), { key: 'tongue', uniforms: u, vPars: 'varying float vTz;', vMain: 'vTz = position.z;', pars: 'varying float vTz; uniform float uOpen;',
   color: 'float tDeep = exp(-(1.0 - vTz) * 1.25) * (0.30 + 0.70 * uOpen); diffuseColor.rgb *= mix(0.16, 1.0, tDeep);',
-  direct: 'float tk = exp(-(1.0 - vTz) * 1.25) * uOpen; r.directDiffuse += L.color * (0.10 + 0.34 * tk) * (0.5 + 0.5 * saturate(ndl)) * BRDF_Lambert(m.diffuseContribution); r.directSpecular += L.color * 0.10 * tk * pow(saturate(dot(N, normalize(L.direction + V))), 48.0);' }); m.userData.open = u.uOpen; return m; };
+  direct: 'float tk = exp(-(1.0 - vTz) * 1.25) * uOpen; r.directDiffuse += L.color * (0.06 + 0.24 * tk) * (0.5 + 0.5 * saturate(ndl)) * BRDF_Lambert(m.diffuseContribution); r.directSpecular += L.color * 0.10 * tk * pow(saturate(dot(N, normalize(L.direction + V))), 48.0);' }); m.userData.open = u.uOpen; return m; };
 export const cavityMaterial = (pose = null) => hook(new THREE.MeshStandardMaterial({ color: '#2e0a0c', roughness: 0.8, envMapIntensity: 0.03, side: THREE.BackSide }), { key: 'cavity', pose, direct: 'r.directDiffuse += L.color * 0.05 * BRDF_Lambert(m.diffuseContribution);' }); /* ağız artık kapalı bir kese: boşluk yalnız kesenin aralıklarından görünür, oradan kırmızı çizgi olarak parlamasın diye kesenin dibinden koyu değil */
 
 /** Saç ve kirpik: tel boyunca yön (aTan) ile iki kademeli parlama; renk telden tele değişir. */
+// Saç şeridinin lifleri: her biri kendi eninde, kendi boyunda biter (şeridin ucu dikdörtgen kalmaz), boyunca hafifçe gezinir. gFc: lifin enindeki yer, gFk: lif görünürlüğü, fTone: lifin tonu.
+const FIBRE = /* glsl */ `gFc = 0.0; gFk = 0.0; float fTone = 1.0;
+      { float nf = abs(vF.z); if (nf > 0.5) { // lifler: her biri kendi eninde, kendi boyunda biter (şeridin ucu dikdörtgen kalmaz), boyunca hafifçe gezinir
+        float f = (vF.x * 0.5 + 0.5) * nf, px = max(fwidth(f), 1e-4), far = smoothstep(0.30, 0.70, px); // lif pikselden inceyse kart dolu çizilir: orta ve uzak çekim eskisi gibidir, kaynamaz, lif hesabı da yapılmaz
+        if (far < 1.0) { float id = min(floor(f), nf - 1.0), c = f - id - 0.5, h1 = hF(id * 3.1 + vS.z * 91.7), h2 = hF(id * 7.3 + vS.z * 37.3 + 5.0);
+          c += 0.13 * sin(vF.y * (7.0 + 12.0 * h2) + 6.2832 * h1); float end = mix(0.70, 1.02, h2), st = vF.z < 0.0 ? 0.30 * h1 : -1.0;
+          float w = mix(0.24, 0.36, h1) * smoothstep(end, end - 0.30, vF.y) * smoothstep(st, st + 0.08, vF.y);
+          float a = mix(clamp((w - abs(c)) / px + 0.5, 0.0, 1.0) * clamp(2.0 * w / px, 0.0, 1.0), 1.0, far); 
+#ifndef HAIR_EQ
+          if (a < 0.02) discard; diffuseColor.a = a;
+#endif
+          gFk = 1.0 - far; gFc = clamp(c / max(w, 0.05), -1.0, 1.0) * gFk; fTone = mix(1.0, (0.84 + 0.32 * h1) * (1.0 - 0.22 * gFc * gFc), gFk); }
+      } }`;
+
 export function hairMaterial(color, { tip = null, gloss = 1, key = 'hair', side = THREE.DoubleSide, pose = null } = {}) {
   const c = col(color), t = col(tip ?? color); if (!tip) { const h = t.getHSL({}); t.lerp(col('#c79a62'), 0.14 * Math.min(1, h.s * 2.5)).multiplyScalar(1.18); } // kır saç sararmaz
-  return hook(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.62, metalness: 0, envMapIntensity: 0.55, side }), {
-    key, pose, uniforms: { uC: { value: c }, uT: { value: t }, uGl: { value: gloss } },
-    vPars: 'attribute vec3 aTan; attribute vec4 aS; varying vec3 vTan; varying vec4 vS;', vMain: 'vTan = normalize(normalMatrix * aTan); vS = aS;',
-    pars: 'varying vec3 vTan; varying vec4 vS; uniform vec3 uC, uT; uniform float uGl; vec3 gTan; float gSt;',
-    color: /* glsl */ `gTan = normalize(vTan); float fine = pN(vec3(vS.x * 17.0 + vS.z * 71.0, vS.y * 2.2, vS.z * 13.0)), mid = pN(vec3(vS.x * 5.0 + vS.z * 31.0, vS.y * 1.3, 4.0)); gSt = 0.6 * fine + 0.4 * mid;
-      diffuseColor.rgb = mix(uC, uT, clamp(smoothstep(0.35, 1.0, vS.y) * 0.75 + 0.35 * (vS.z - 0.5), 0.0, 1.0)) * (0.66 + 0.78 * gSt) * (0.92 + 0.16 * vS.z); diffuseColor.rgb *= 1.0 - 0.24 * smoothstep(0.3, 0.7, dot(uC, vec3(0.3, 0.6, 0.1)));`, // kır saç güneşte yanıp düz beyaza dönmez
-    normal: 'normal *= faceDirection; normal = normalize(normal + normalize(cross(gTan, normal)) * (gSt - 0.5) * 1.0);',
+  // Saç şeridi bir lif kartıdır: şeridin eni boyunca ince teller çizilir, araları ve uçları saydamdır. Saydamlık MSAA örneklerine dağıtılır (alphaToCoverage): sıralama gerekmez, derinlik yazılır, gürültü yoktur.
+  // Renk olduğu gibi yazılır, alfa üstüne bindirilir (ten ile aynı karışım).
+  const card = key === 'hair' ? { alphaToCoverage: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor /* alfa üstüne bindirilir: dolu arka planda 1 kalır, saydam arka planda örtülen yer dolar (eskiden hedefin alfası korunuyordu: saydam filmde yüz görünmüyordu) */ } : {};
+  const vPars = 'attribute vec3 aTan; attribute vec4 aS; attribute vec3 aF; varying vec3 vTan; varying vec4 vS; varying vec3 vF;' + (key === 'hair' ? ' invariant gl_Position;' : ''), vMain = 'vTan = normalize(normalMatrix * aTan); vS = aS; vF = aF;', pars = 'varying vec3 vTan; varying vec4 vS; varying vec3 vF; uniform vec3 uC, uT; uniform float uGl; vec3 gTan; float gSt, gFc, gFk; float hF(float x) { return fract(sin(x * 127.1) * 43758.5453); }';
+  const main = hook(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.62, metalness: 0, envMapIntensity: 0.55, side, ...card }), {
+    key, pose, uniforms: { uC: { value: c }, uT: { value: t }, uGl: { value: gloss } }, vPars, vMain, pars,
+    color: /* glsl */ `${FIBRE}
+      gTan = normalize(vTan); float fine = pN(vec3(vS.x * 17.0 + vS.z * 71.0, vS.y * 2.2, vS.z * 13.0)), mid = pN(vec3(vS.x * 5.0 + vS.z * 31.0, vS.y * 1.3, 4.0)); float fib = pN(vec3(vS.x * 53.0 + vS.z * 197.0, vS.y * 0.9, vS.z * 41.0)), pale0 = smoothstep(0.3, 0.7, dot(uC, vec3(0.3, 0.6, 0.1))); gSt = 0.45 * fine + 0.30 * mid + 0.25 * fib; /* şeridin içinde ince teller: açık (sarı, kır) saçta geniş şerit düz plastik bir levha gibi durmaz */
+      diffuseColor.rgb = mix(uC, uT, clamp(smoothstep(0.35, 1.0, vS.y) * 0.75 + 0.35 * (vS.z - 0.5), 0.0, 1.0)) * (0.66 - 0.10 * pale0 + (0.78 + 0.30 * pale0) * gSt) * (0.92 + 0.16 * vS.z + 0.22 * pale0 * (vS.z - 0.5)) * mix(0.72, 1.0, smoothstep(0.0, 0.16, vS.y)) * mix(0.58, 1.0, smoothstep(0.08, 0.60, vS.w)) * mix(0.70, 1.0, smoothstep(0.03, 0.09, vS.w)); /* kütlenin içi doğrudan ışıkta da koyu: açık saçta alttaki dolgu şeritleri düz, parlak bir yelpaze gibi görünüyordu */ /* kök koyu: saç dibi gölgede kalır, tel uca doğru açılır */ diffuseColor.rgb *= (1.0 - 0.24 * smoothstep(0.3, 0.7, dot(uC, vec3(0.3, 0.6, 0.1)))) * fTone;`, // kır saç güneşte yanıp düz beyaza dönmez
+    normal: 'normal *= faceDirection; normal = normalize(normal + normalize(cross(gTan, normal)) * ((gSt - 0.5) * 1.0 + 0.55 * gFc));', // lif yuvarlaktır: parlama telden tele kırılır
     direct: /* glsl */ `r.directDiffuse += L.color * clamp((ndl + 0.32) / 1.5, 0.0, 1.0) * BRDF_Lambert(m.diffuseContribution);
       vec3 H = normalize(L.direction + V); vec3 T1 = normalize(gTan + N * (0.10 + 0.32 * (gSt - 0.5))), T2 = normalize(gTan - N * (0.10 - 0.32 * (gSt - 0.5))); float d1 = dot(T1, H), d2 = dot(T2, H), s1 = pow(max(0.0, 1.0 - d1 * d1), 70.0), s2 = pow(max(0.0, 1.0 - d2 * d2), 20.0);
-      float g = smoothstep(-0.1, 0.6, ndl) * mix(0.55, 1.0, vS.w), pale = dot(m.diffuseContribution, vec3(0.3, 0.6, 0.1)); r.directSpecular += L.color * g * uGl * (0.040 * s1 * (0.3 + 1.2 * gSt) + 0.27 * s2 * m.diffuseContribution) * (1.0 - 0.75 * smoothstep(0.1, 0.6, pale)) * (1.0 - 0.55 * smoothstep(0.3, 0.65, vS.y));
+      float g = smoothstep(-0.1, 0.6, ndl) * mix(0.55, 1.0, vS.w), pale = dot(m.diffuseContribution, vec3(0.3, 0.6, 0.1)); r.directSpecular += L.color * g * uGl * (0.075 * s1 * (0.3 + 1.2 * gSt) + 0.30 * s2 * m.diffuseContribution) /* R: dar, beyaz, köke kayık; TRT: geniş, saç renginde, uca kayık */ * (1.0 - 0.75 * smoothstep(0.1, 0.6, pale)) * (1.0 - 0.55 * smoothstep(0.3, 0.65, vS.y));
       r.directSpecular += L.color * m.diffuseContribution * 0.3 * pow(saturate(-dot(V, L.direction)), 4.0) * (1.0 - saturate(dot(N, V)));`,
     ao: 'mix(0.30, 1.0, vS.w)',
   });
+  // Derinlik ön geçişi (PosedMesh çağırır): saç önce yalnız derinliğe çizilir (ucuz gölgelendirici, lif saydamlığı MSAA örneklerine dağılır), sonra renk yalnız
+  // derinliği eşit olan örneklere yazılır. Renk geçişinde discard kalmaz: üst üste binen katmanlar gölgelendirilmez (4K yakın çekimde kare maliyeti eskisinin altında kalır),
+  // alfa da 1 yazılır (saydam arka planda kenar doğru karışır). Ön geçiş yoksa malzeme kendi başına alphaToCoverage ile çalışır.
+  if (key === 'hair') main.userData.prepass = () => {
+    if (!main.userData.pre) {
+      main.userData.pre = hook(new THREE.MeshStandardMaterial({ side, colorWrite: false, alphaToCoverage: true }), { key: 'hair-pre', pose, vPars, vMain, pars, color: FIBRE + '\n gl_FragColor = vec4(0.0, 0.0, 0.0, diffuseColor.a); return;' });
+      main.defines = { ...main.defines, HAIR_EQ: 1 }; main.alphaToCoverage = false; main.blending = THREE.NormalBlending; main.depthFunc = THREE.EqualDepth; main.depthWrite = false; main.needsUpdate = true;
+    }
+    return main.userData.pre;
+  };
+  return main;
 }
 
 export const FABRICS = ['cotton', 'knit', 'denim', 'wool', 'puffer', 'leather', 'fleece', 'vinyl'];

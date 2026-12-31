@@ -174,7 +174,10 @@ export function depthOf(kind, uniforms) {
  */
 export class PosedMesh extends THREE.Mesh {
   constructor(geometry, material, bake) {
-    super(geometry, material); this.bake = () => { bake(); this.geometry.boundingBox = null; /* saklı kutu ilk pozdan kalmasın: okuyan o anki pozu görür */ }; let m = material;
+    super(geometry, material);
+    // Derinlik ön geçişi isteyen malzeme (saç: person-mat.js → hairMaterial): aynı geometri önce yalnız derinliğe çizilir. Çizim aralığı ortaktır (uzak çekim ve gölge aralığı ikisine de geçer).
+    if (material?.userData?.prepass) { const pre = new THREE.Mesh(geometry, material.userData.prepass()); pre.renderOrder = -1; pre.frustumCulled = false; pre.castShadow = false; pre.receiveShadow = false; pre.raycast = () => {}; pre.userData.noOutline = true; pre.userData.prepass = true; this.add(pre); }
+    this.bake = () => { bake(); this.geometry.boundingBox = null; /* saklı kutu ilk pozdan kalmasın: okuyan o anki pozu görür */ }; let m = material;
     Object.defineProperty(this, 'material', { configurable: true, enumerable: true, get: () => m, set: (v) => { m = v; if (v && !v.userData.posed) this.bake(); } });
   }
 }

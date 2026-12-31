@@ -453,6 +453,7 @@ const set = {
           items: { type: 'object', required: ['type', 'at'], properties: { type: { enum: SET_PROPS }, at: { $ref: '#/$defs/point' }, scale: { type: 'number' } }, additionalProperties: false },
         },
         weather,
+        foreground: { type: 'boolean', description: 'meadow, night, beach and world: dark grass in the lower corners of a wide shot. false turns it off.' },
         light: { enum: ['morning', 'noon', 'sunset'], description: 'water-lilies only: time of day.' },
         floor: { $ref: '#/$defs/pattern', description: 'A patterned floor.' },
         wall: { $ref: '#/$defs/pattern', description: 'A patterned back wall and side walls: the set becomes a room.' },

@@ -592,6 +592,8 @@ export interface SetOptions extends Omit<WorldOptions, 'time'> {
   furnish?: boolean | Seed | FurnishOptions;
   /** Weather goes on any set. */
   weather?: Weather | WeatherOptions;
+  /** Dark grass in the lower corners of a wide shot on the outdoor cartoon sets. Default `true`. */
+  foreground?: boolean;
   /** `forest` and `lake`: where in the world `[0, 0]` of the script lies. */
   at?: GroundPoint;
   /** Realistic worlds: a fixed exposure instead of the measured one. */

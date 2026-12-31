@@ -3751,6 +3751,10 @@
                 }
               ]
             },
+            "foreground": {
+              "type": "boolean",
+              "description": "meadow, night, beach and world: dark grass in the lower corners of a wide shot. false turns it off."
+            },
             "light": {
               "enum": [
                 "morning",

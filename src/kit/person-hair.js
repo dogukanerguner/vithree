@@ -8,7 +8,7 @@ import { HAIRLINE } from './person-head.js';
 
 // n: şerit sayısı, w: şerit eni, off: kütlenin baştan uzaklığı, len: boy, seg: boğum, clump: öbeklenme (0–1), guides: öbek sayısı, part: ayrım yeri (x),
 // hem: uçların kesildiği yükseklik [ön, arka], bangs: kâkül, tie: toplandığı yer, wave / curl: dalga ve bukle yarıçapı, jag: uçların düzensizliği.
-const FALL = { flow: 'fall', clump: 0.42, guides: 150 }, SHORT = { flow: 'crown', seg: 8 }, TIED = { flow: 'tie', len: 1.3, n: 1250, w: 0.026, off: 0.030, seg: 13, clump: 0.25, guides: 120 };
+const FALL = { flow: 'fall', clump: 0.42, guides: 150 }, SHORT = { flow: 'crown', seg: 8 }, TIED = { flow: 'tie', len: 1.3, n: 1500, w: 0.022, off: 0.030, seg: 13, clump: 0.25, guides: 120 };
 const S = {
   bald: null, buzz: null,
   short: { ...SHORT, len: 0.27, off: 0.040, n: 1150, w: 0.026, clump: 0.42, guides: 130, sweep: 1, lift: 0.040, taper: 0.42 },
@@ -21,12 +21,12 @@ const S = {
   bun: { ...TIED, tie: [0, 0.34, -0.47], bun: 0.15 },
   braids: { ...TIED, part: 0, tie: [0.300, -0.33, -0.10], braid: 1, bangs: 0.4, off: 0.036 },
   braid: { ...TIED, part: 0.08, tie: [0, -0.30, -0.40], braid: 1, off: 0.036, wisps: 1 },
-  curly: { ...FALL, len: 1.0, off: 0.115, part: 0, n: 580, w: 0.0265, seg: 54, hem: [-0.31, -0.44], jag: 0.16, curl: 0.024, clump: 0.0, soft: 1 },
-  afro: { flow: 'round', n: 1350, w: 0.021, off: 0.20, seg: 14, curl: 0.017 },
+  curly: { ...FALL, len: 1.0, off: 0.115, part: 0, n: 580, w: 0.0265, seg: 76, hem: [-0.31, -0.44], jag: 0.16, curl: 0.024, clump: 0.0, soft: 1 },
+  afro: { flow: 'round', n: 1500, w: 0.025, off: 0.20, seg: 18, curl: 0.017 },
 };
 export const HAIR_STYLES = Object.keys(S);
 const FRINGE = { ...SHORT, len: 0.12, off: 0.020, n: 2300, w: 0.014, clump: 0.15, guides: 120, below: 0.17, taper: 0.5 }; // yaşlı kelin yan ve arka saçı: kendi seçer, senaryoda yazılmaz
-const GA = Math.PI * (3 - Math.sqrt(5)), UPV = [0, 1, 0];
+const GA = Math.PI * (3 - Math.sqrt(5)), UPV = [0, 1, 0], FIBRE = 0.0042; // bir lifin kapladığı en (baş boyu): 4K yakın çekimde iki üç piksel
 export const hairEdge = (line, x, z) => { const a = Math.atan2(Math.abs(x), z + 0.05) * 2.2281692, i = clamp(Math.floor(a), 0, 6), t = a - i; return lerp(line[i], line[i + 1], t * t * (3 - 2 * t)); };
 
 /** Alanın tembel ızgarası: düğüm ilk soruluşta hesaplanır, arası doğrusal harmanlanır. Binlerce şerit aynı yüzeyi sorar. */
@@ -135,17 +135,19 @@ export function createHair(o) {
     const cy = 0.10, R0 = P.off * lerp(0.7, 1, clamp(L)) * Math.max(1, L), shell = (r, k) => { const v = norm([r[0], r[1] - cy, r[2] + 0.05]), up = ss(-0.45, 0.5, v[1]); return [v, k * R0 * lerp(0.72, 1.0, up) * (v[2] > 0.3 ? lerp(1, 0.72, ss(0.3, 0.8, v[2])) : 1)]; };
     const NA = 60, NR = 18; // iç kütle
     for (let i = 0; i < NA; i++) { const pts = []; for (let k = 0; k <= NR; k++) { const el = lerp(Math.PI / 2, -0.62, k / NR), az = (i / NA) * 2 * Math.PI - Math.PI, r = o.scalpAt(az, el), y0 = edge(r[0], r[2]) + 0.02; if (r[1] < Math.max(y0 + 0.03, -0.20)) break; const [v, l] = shell(r, 0.62), q = add(r, v, capped(r) ? 0.006 : l * ss(y0, y0 + 0.14, r[1])); pts.push(q); } lock(pts, 0.12, { core: 1, ao: 0.08, tip: 1, root: 1 }); }
-    for (const r of [...roots(P.n), ...hairlineRoots(low ? 90 : 170, 0.004)]) { const [v, l] = shell(r, rnd(0.86, 1.08)), h = r[1] - edge(r[0], r[2]), len = capped(r) ? 0.02 : l * lerp(0.55, 1, ss(0, 0.13, h)), a = 0.0, pts = [], tilt = norm(add(add(v, [0, -0.25 * (1 - v[1]), 0]), [rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)], 0.22)); for (let k = 0; k <= P.seg; k++) pts.push(add(r, tilt, len * lerp(a, 1, k / P.seg))); const [cp] = curl(pts, P.curl * rnd(0.7, 1.35), Math.max(1.2, len * 13), rnd(0, 6.28)); lock(PRESS ? cp.map((p) => pressDown(p)) : cp, P.w * rnd(0.8, 1.2), { tip: 0.5, depth: l, tube: 1 }); }
+    for (const r of [...roots(P.n), ...hairlineRoots(low ? 90 : 170, 0.004)]) { const [v, l] = shell(r, rnd(0.86, 1.08)), h = r[1] - edge(r[0], r[2]), len = capped(r) ? 0.02 : l * lerp(0.55, 1, ss(0, 0.13, h)), a = 0.0, pts = [], tilt = norm(add(add(v, [0, -0.25 * (1 - v[1]), 0]), [rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)], 0.22)); for (let k = 0; k <= P.seg; k++) pts.push(add(r, tilt, len * lerp(a, 1, k / P.seg))); const [cp, co] = curl(pts, P.curl * rnd(0.7, 1.35), Math.max(1.2, len * 13), rnd(0, 6.28)); lock(PRESS ? cp.map((p) => pressDown(p)) : cp, P.w * rnd(0.8, 1.2), { tip: 0.3, depth: l, out: co }); }
+    // Silüetin tüyü: kabuğun biraz dışına taşan tek tük ince kıvrık teller; dış çizgi kesilmiş gibi durmaz.
+    if (!low) for (const r of roots(220)) { if (capped(r)) continue; const [v, l] = shell(r, rnd(1.02, 1.20)), pts = [], tilt = norm(add(v, [rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)], 0.30)); for (let k = 0; k <= P.seg; k++) pts.push(add(r, tilt, l * (k / P.seg))); const [cp, co] = curl(pts, P.curl * rnd(0.6, 1.2), Math.max(1.2, l * 11), rnd(0, 6.28)); lock(PRESS ? cp.map((p) => pressDown(p)) : cp, 0.0045, { tip: 0.3, depth: l, out: co, fine: 1, wisp: 1 }); }
   } else {
     // Öbeklerin orta yolları, sonra şeritler: her şerit kendi yürür, ucuna doğru öbeğine yaklaşır.
     const guides = P.clump ? roots(P.guides, keep).map((r) => { const R = rootOf(r); R.layer = P.off * (0.30 + 0.80 * ss(-0.10, 0.44, r[1])) + 0.007; if (isBang(r)) return null; return { r, s: Math.sign(R.s), pts: smooth(walk(R)), ph: rnd(0, 6.28), k: rnd(0.7, 1.15) }; }).filter(Boolean) : [];
     const grow = (r, w, o2 = {}) => {
-      const R = rootOf(r, o2.len ?? 1), bang = !o2.line && isBang(r); if (o2.layer != null) R.layer = o2.layer; if (bang) { const u = clamp((r[0] + 0.23) / 0.46), sw = P.tie ? 0 : 0.45 * sd; R.bang = [sw + 0.55 * (r[0] * 2) + (P.tie ? 0.5 * R.s : 0), 0, 0]; R.hem = 0.125 + 0.05 * Math.abs(u - 0.5) * 2 * (P.tie ? -1.4 : -0.6) + rnd(-0.022, 0.022) * (P.tie ? 1 : 0.45) /* kesik kâkül: uçlar tarak dişi gibi basamaklanmaz */; R.len = 0.62; R.N = 11; }
-      let pts = smooth(walk(R)), ph = 0, best = null;
+      const R = rootOf(r, o2.len ?? 1), bang = !o2.line && isBang(r); if (o2.layer != null) R.layer = o2.layer; if (o2.cross) R.s = -R.s; if (o2.fine) R.N = 5; /* bebek tüyü kısadır: beş boğum yeter */ if (bang) { const u = clamp((r[0] + 0.23) / 0.46), sw = P.tie ? 0 : 0.45 * sd; R.bang = [sw + 0.55 * (r[0] * 2) + (P.tie ? 0.5 * R.s : 0), 0, 0]; R.hem = 0.125 + 0.05 * Math.abs(u - 0.5) * 2 * (P.tie ? -1.4 : -0.6) + rnd(-0.022, 0.022) * (P.tie ? 1 : 0.45) /* kesik kâkül: uçlar tarak dişi gibi basamaklanmaz */; R.len = 0.62; R.N = 11; }
+      let pts = smooth(walk(R)), ph = 0, best = null, co = null;
       if (guides.length && !bang) { let bd = 1e9; for (const g of guides) { if (P.part != null && g.s !== Math.sign(R.s)) continue; const d = (g.r[0] - r[0]) ** 2 + (g.r[1] - r[1]) ** 2 + (g.r[2] - r[2]) ** 2; if (d < bd) { bd = d; best = g; } }
         if (best) { ph = best.ph; const m = [rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)], M = pts.length - 1; pts = pts.map((p, k) => { const t = k / M, q = best.pts[Math.min(k, best.pts.length - 1)], dd = Math.hypot(...sub(q, p)), a = P.clump * best.k * (P.spike ? lerp(0.45, 1, ss(0.05, 0.3, r[1])) : 1) * t ** 1.25 * ss(0.30, 0.10, dd) * (P.hang ? 0.7 : 1); return a > 0 ? add(mix3(p, q, a), m, 0.010 * a * (1 - 0.6 * t)) : p; }); } }
       if (P.wave && !bang) pts = wave(pts, ph + r[1] * 2);
-      if (P.curl && !bang) { let s = 0; for (let k = 1; k < pts.length; k++) s += Math.hypot(...sub(pts[k], pts[k - 1])); const lo = rnd(0, 1) * lerp(1, 0.45, ss(0.20, 0.42, r[1])), c = curl(pts, P.curl * lerp(0.75, 1.75, lo * lo), Math.max(1, s * lerp(8.2, 3.6, lo) * rnd(0.85, 1.15)), rnd(0, 6.28)), top = P.off * 1.38; pts = c[0].map((p) => { const g = G(p), k = Math.max(0, g[3] - top) * ss(0.12, 0.44, p[1]); return pressDown(k > 0 ? add(p, [g[0], g[1], g[2]], -0.75 * k) : p); }); /* tepede hiçbir bukle kütlenin üstüne halka olup kalkmaz */ if (hat != null) { const k = pts.findIndex((p) => !capped(p)); if (k < 0 || k > pts.length - 4) return; pts = pts.slice(k); } /* şapkanın altındaki bukle örülmez: kalınlığı kumaştan taşar */ o2 = { ...o2, tube: 1 }; }
+      if (P.curl && !bang) { let s = 0; for (let k = 1; k < pts.length; k++) s += Math.hypot(...sub(pts[k], pts[k - 1])); const lo = rnd(0, 1) * lerp(1, 0.45, ss(0.20, 0.42, r[1])), c = curl(pts, P.curl * lerp(0.75, 1.75, lo * lo), Math.max(1, s * lerp(8.2, 3.6, lo) * rnd(0.85, 1.15)), rnd(0, 6.28)), top = P.off * 1.08 - P.w * 0.6 /* kartın dik duran yarı eni de sınırın altında kalır */; co = c[1]; pts = c[0].map((p) => { const g = G(p), k = Math.max(0, g[3] - top) * ss(0.12, 0.44, p[1]); return pressDown(k > 0 ? add(p, [g[0], g[1], g[2]], -0.88 * k) : p); }); /* tepede hiçbir bukle kütlenin üstüne halka olup kalkmaz */ if (hat != null) { const k = pts.findIndex((p) => !capped(p)); if (k < 0 || k > pts.length - 4) return; pts = pts.slice(k); co = co.slice(k); } /* şapkanın altındaki bukle örülmez: kalınlığı kumaştan taşar */ o2 = { ...o2, out: co }; }
       lock(pts, w * rnd(0.75, 1.25) * (bang && R.T ? 0.6 : 1), { tip: bang ? (R.T ? 0.08 : 0.12) : R.T ? 0.55 : P.curl ? 0.6 : 0.10, depth: P.off + (P.lift ?? 0), hem: P.hang, bang, ...o2 });
       // Kâkülün kenarı: her tutam yuvarlak bir uca incelir; aralarına farklı boylarda ince teller düşer. Kenar ne kare bloklar ne de tarak dişi olur.
       // Teller kökün yerinden türeyen sayılarla dizilir (rnd tüketmez: saçın geri kalanı aynı kalır).
@@ -153,12 +155,15 @@ export function createHair(o) {
         locks.push({ pts: pts.slice(0, n).map((c, k) => [c[0] + dx * Math.min(1, k / 3), c[1], c[2] + dz * Math.min(1, k / 3)]), w: w * lerp(0.16, 0.34, h(4)), rnd: h(5), tip: 0.05, depth: P.off + (P.lift ?? 0), hem: P.hang, bang, thin: 1, ...o2 }); }
     };
     if (P.curl && hat == null) for (let i = 0; i < 48; i++) { // buklelerin altında koyu kütle: tepede aralardan deri ve gökyüzü görünmez
-      const az = (i / 48) * 2 * Math.PI - Math.PI, pts = []; for (let k = 0; k <= 12; k++) { const r = o.scalpAt(az, lerp(Math.PI / 2, 0.05, k / 12)), y0 = edge(r[0], r[2]) + 0.05; if (r[1] < y0) break; const g = nrm(r); pts.push(add(r, g, 0.56 * P.off * ss(y0, y0 + 0.16, r[1]) * (1 - 0.9 * pressAt(r)))); }
-      if (pts.length > 3) lock(pts, 0.11, { core: 1, ao: 0.10, tip: 1, root: 1 });
+      const az = (i / 48) * 2 * Math.PI - Math.PI, pts = []; for (let k = 0; k <= 12; k++) { const r = o.scalpAt(az, lerp(Math.PI / 2, 0.05, k / 12)), y0 = edge(r[0], r[2]) + 0.05; if (r[1] < y0) break; const g = nrm(r); pts.push(add(r, g, 0.56 * P.off * ss(y0, y0 + 0.16, r[1]) * (1 - 0.9 * pressAt(r)) * lerp(0.40, 1, ss(0.03, 0.14, Math.abs(r[0]))))); } // orta çizgide alçak: tepede bukleler dolgunun üstünde kalır, dolgu açıkta düz bir yelpaze olmaz
+      if (pts.length > 3) lock(pts, 0.11, { core: 1, ao: 0.04, tip: 1, root: 1 });
     }
     for (const r of roots(P.n, keep)) grow(r, P.w);
+    if (P.curl && P.soft && hat == null) { const n = low ? 40 : 110; for (let i = 0; i < n; i++) { const e = lerp(0.55, 2.3, (i + rnd(0, 1)) / n), sgn = i % 2 ? 1 : -1, el = e < Math.PI / 2 ? e : Math.PI - e, b = o.scalpAt(e < Math.PI / 2 ? 0 : Math.PI, el), r = outTo([sgn * rnd(0.004, 0.05), b[1] + 0.02, b[2]], 0.001, 0.002); if (r[1] > edge(r[0], r[2]) + 0.006) grow(r, P.w, i % 4 < 2 ? { cross: 1, layer: layerOf(r) * 1.1 } : {}); } } // kıvırcığın tepesi: orta çizgide iki yana dökülen bukleler alttaki dolguyu örter
     // Saç çizgisi: alçak ve ince ön sıra; ayrım çizgisi: iki yana dökülen kökler. İkisi de deriyi kapatır, basamak bırakmaz.
     if (!P.below) for (const r of hairlineRoots(low ? 120 : 300, 0.010)) grow(r, P.w * 0.62, { line: 1, layer: 0.012 + 0.4 * P.off * rnd(0.2, 1) });
+    // Bebek tüyleri: saç çizgisinin hemen üstünden çıkan kısa, tek lifli teller. Sınır bir boya lekesi değil, seyrelen kıllardır.
+    if (!P.below && !low && !P.curl) for (const r of hairlineRoots(420, -0.014)) grow(r, 0.0050, { line: 1, fine: 1, len: rnd(0.05, 0.13) / P.len, layer: 0.004 + rnd(0, 0.007) });
     if (P.part != null && !P.soft) { const e0 = Math.asin(clamp((edge(part, 0.34) + 0.004 - 0.118) / 0.375, 0, 0.9)), n = low ? 50 : 130; for (let i = 0; i < n; i++) { const e = lerp(e0, tieAt && tieAt.length > 1 ? 2.9 : 2.0, (i + rnd(0, 1)) / n), s = i % 2 ? 1 : -1, el = e < Math.PI / 2 ? e : Math.PI - e, b = o.scalpAt(e < Math.PI / 2 ? 0 : Math.PI, el), r = outTo([part + s * rnd(0.003, 0.012), b[1] + 0.02, b[2]], 0.001, 0.002); if (r[1] > edge(r[0], r[2])) grow(r, P.w * 0.8, { line: 1 }); } }
     // Kütleden ayrılan tek tük teller: dış çizgi kabuk gibi durmaz.
     if (!P.below && !low && !P.curl) for (const r of roots(P.flow === 'tie' ? 26 : 70)) grow(r, P.flow === 'tie' ? 0.0045 : 0.0055, { layer: P.flow === 'tie' ? P.off + 0.004 + rnd(0, 0.005) : P.off * 1.25 + 0.016 + rnd(0, 0.012), wisp: 1 });
@@ -200,26 +205,26 @@ export function createHair(o) {
 
   // ── Geometri: şerit başına üç sütun (ortası hafif kabarık); örgü kolu altı kenarlı boru ──
   let nv = 0, ni = 0; for (const l of locks) { if (l.tube === 1) { l.tube = l.w; l.R = 4; } else l.R = l.tube ? 8 : 3; nv += l.pts.length * l.R; ni += (l.pts.length - 1) * (l.tube ? l.R : 2) * 6; }
-  const rest = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), tan = new Float32Array(nv * 3), aS = new Float32Array(nv * 4), hang = new Float32Array(nv * 2), index = new Uint32Array(ni); let v = 0, q = 0; const lowIx = [];
+  const rest = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), tan = new Float32Array(nv * 3), aS = new Float32Array(nv * 4), aF = new Float32Array(nv * 3), hang = new Float32Array(nv * 2), index = new Uint32Array(ni); let v = 0, q = 0; const lowIx = [];
   const freeAt = P.tail || P.braid || P.bun ? () => 0 : P.hang ? (p, t, k) => k * clamp((-0.24 - p[1]) / 0.9, 0, 1.4) : P.flow === 'crown' ? (p, t) => 0.11 * t * t * ss(0.15, 0.4, p[1]) : P.flow === 'round' ? (p, t) => 0.10 * t : (p, t, k) => 0.42 * ss(-0.02, -0.46, p[1]) * k;
   locks.forEach((l, li) => {
-    const M = l.pts.length - 1, v0 = v, TR = l.R; let Xp = null;
+    const M = l.pts.length - 1, v0 = v, TR = l.R, nf = l.core || l.root || l.tube ? 0 : (l.line ? -1 : 1) * (l.wisp || l.thin || l.fine ? 1 : clamp(Math.round(l.w / FIBRE), 2, 9)); let Xp = null; // şerit bir lif kartıdır: eni kadar ince tel taşır (gölgelendirici çizer), dolgu ve boru dolu kalır
     for (let k = 0; k <= M; k++) {
-      const p = l.pts[k], t = k / M, T = norm(sub(l.pts[Math.min(M, k + 1)], l.pts[Math.max(0, k - 1)])), sn = l.c ? norm(sub(p, l.c)) : l.out ? l.out[k] : null, g = G(p), fn = sn ?? (P.curl && P.flow === 'round' ? norm([p[0], p[1] - 0.1, p[2] + 0.05]) : [g[0], g[1], g[2]]), sm = sn ?? mass(p), N0 = norm(mix3(fn, sm, P.hang && p[1] < -0.25 ? 0.75 : 0.5));
+      const p = l.pts[k], t = k / M, T = norm(sub(l.pts[Math.min(M, k + 1)], l.pts[Math.max(0, k - 1)])), sn = l.c ? norm(sub(p, l.c)) : l.out ? l.out[k] : null, g = G(p), fn = sn ?? (P.curl && P.flow === 'round' ? norm([p[0], p[1] - 0.1, p[2] + 0.05]) : [g[0], g[1], g[2]]), sm = sn ?? mass(p), N0 = norm(mix3(fn, l.out && P.curl ? (P.flow === 'round' ? norm([p[0], p[1] - 0.1, p[2] + 0.05]) : mass(p)) : sm, l.out && P.curl ? 0.35 : P.hang && p[1] < -0.25 ? 0.75 : 0.5));
       const n = norm(add(N0, T, -dot(N0, T))); let X = cross(T, n); if (Xp && dot(X, Xp) < 0.6) X = norm(add(mix3(Xp, X, 0.5), T, -dot(mix3(Xp, X, 0.5), T))); Xp = X;
-      const wd = l.w * 0.5 * (l.root ? 1 : lerp(l.line ? 0.35 : 0.6, 1, ss(0, 0.22, t))) * lerp(1, l.tip, l.hem ? ss(0.66, 1, t) ** 1.3 : l.bang && l.tip > 0.09 ? ss(0.56, 1, t) ** 1.7 : ss(0.42, 1, t) ** 1.2), bodyD = P.hang && p[1] < -0.30, ao = l.core ? (l.c ? 0.6 : l.ao ?? 0.22) : l.ao ?? (l.wisp ? 0.95 : l.bang ? 0.72 + 0.28 * t : tieAt ? lerp(0.80, 1, l.rnd) : clamp(bodyD ? lerp(0.72, 0.95, l.rnd) : 0.34 + 0.66 * ss(0, l.depth * 0.95, g[3])));
+      const wd = l.w * 0.5 * (l.root ? 1 : lerp(l.line ? 0.35 : 0.3, 1, ss(0, 0.22, t))) * lerp(1, l.tip, l.hem ? ss(0.66, 1, t) ** 1.3 : l.bang && l.tip > 0.09 ? ss(0.56, 1, t) ** 1.7 : ss(0.42, 1, t) ** 1.2), bodyD = P.hang && p[1] < -0.30, ao = l.core ? (l.c ? 0.6 : l.ao ?? 0.22) : l.ao ?? (l.wisp ? 0.95 : l.bang ? 0.72 + 0.28 * t : tieAt ? lerp(0.80, 1, l.rnd) : clamp(bodyD ? lerp(0.72, 0.95, l.rnd) : 0.34 + 0.66 * ss(0, l.depth * 0.95, g[3])));
       const yk = ss(-0.34, -0.80, p[1]), fr = (l.free ? l.free(t) : freeAt(p, t, 0.85 + 0.3 * l.rnd)), tc = l.tube ? 0.5 * t : P.tail || P.braid ? 0.25 + 0.6 * t : t * (P.hang ? 0.8 : 0.65);
-      const put = (pp, nn, x, a) => { rest.set(pp, v * 3); nor.set(nn, v * 3); tan.set(T, v * 3); aS.set([x, tc, l.rnd, a], v * 4); hang[v * 2] = yk; hang[v * 2 + 1] = fr; v++; };
+      const put = (pp, nn, x, a, u = 0) => { rest.set(pp, v * 3); nor.set(nn, v * 3); tan.set(T, v * 3); aS.set([x, tc, l.rnd, a], v * 4); aF[v * 3] = u; aF[v * 3 + 1] = t; aF[v * 3 + 2] = nf; hang[v * 2] = yk; hang[v * 2 + 1] = fr; v++; };
       if (l.tube) for (let c = 0; c < TR; c++) { const an = (c / TR) * 6.2832, ca = Math.cos(an), sa = Math.sin(an), k0 = lerp(1, l.tip, t); put(add(add(p, X, ca * l.w * 0.5 * k0), n, sa * l.tube * 0.5 * k0), norm(add(add([0, 0, 0], X, ca), n, sa * 1.3)), 2 * Math.abs(c / TR - 0.5) * 2.2, ao * (P.curl ? 0.8 + 0.2 * sa : 0.55 + 0.45 * Math.max(0, sa))); }
-      else for (const c of [-1, 0, 1]) put(add(add(p, X, c * wd), n, c ? -wd * 0.30 : 0), norm(add(N0, X, c * 0.42)), (c + 1) * 0.5 * Math.min(1, wd / (P.w * 0.5) + 0.15), ao);
+      else for (const c of [-1, 0, 1]) put(add(add(p, X, c * wd), n, c ? -wd * 0.30 : 0), norm(add(N0, X, c * 0.42)), (c + 1) * 0.5 * Math.min(1, wd / (P.w * 0.5) + 0.15), ao, c);
       if (k < M) { const R = l.R; if (l.tube) for (let c = 0; c < R; c++) { const a = v - R + c, b = v - R + ((c + 1) % R); index.set([a, a + R, b, b, a + R, b + R], q); q += 6; } else for (let c = 0; c < 2; c++) { const a = v - 3 + c, b = a + 1; index.set([a, b, a + 3, b, b + 3, a + 3], q); q += 6; } }
     }
     // Seyrek dizin (gölge ve uzak çekim): her üçüncü boğum, iki kenar; bukleli ve ince tellerde şeridin yarısı atlanır.
-    if (l.wisp || (li % 2 && !l.core && !l.tube && !l.c && P.n > 500 && (l.R === 3 ? li % 4 === 1 : P.curl))) return;
+    if (l.wisp || l.fine || (li % 2 && !l.core && !l.tube && !l.c && P.n > 500 && (l.R === 3 ? li % 4 === 1 : P.curl))) return;
     const stp = P.curl ? 2 : l.tube ? 4 : 3; for (let k = 0; k < M; k += stp) { const e = Math.min(M, k + stp), a = v0 + k * l.R, b = v0 + e * l.R; if (l.tube) for (let c = 0; c < TR; c += 2) { const d = (c + 2) % TR; lowIx.push(a + c, b + c, a + d, a + d, b + c, b + d); } else lowIx.push(a, a + 2, b, a + 2, b + 2, b); }
   });
   const geo = new THREE.BufferGeometry(), pos = new Float32Array(rest), att = (a, n) => new THREE.BufferAttribute(a, n), all = new Uint32Array(ni + lowIx.length); all.set(index); all.set(lowIx, ni);
-  geo.setAttribute('position', att(pos, 3)); geo.setAttribute('normal', att(nor, 3)); geo.setAttribute('aTan', att(tan, 3)); geo.setAttribute('aS', att(aS, 4)); geo.setAttribute('aRest', att(rest, 3)); geo.setAttribute('aHang', att(hang, 2)); geo.setIndex(att(all, 1)); geo.setDrawRange(0, ni);
+  geo.setAttribute('position', att(pos, 3)); geo.setAttribute('normal', att(nor, 3)); geo.setAttribute('aTan', att(tan, 3)); geo.setAttribute('aS', att(aS, 4)); geo.setAttribute('aF', att(aF, 3)); geo.setAttribute('aRest', att(rest, 3)); geo.setAttribute('aHang', att(hang, 2)); geo.setIndex(att(all, 1)); geo.setDrawRange(0, ni);
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, -0.3, 0), 1.7);
   /** neckXf: baş uzayındaki noktanın göğsü izleyen yeri; sway: [yana, yukarı, öne] savrulma (baş birimi). HAIR_VERT ile aynı hesap. */
   const at = (x, y, z, h, free, neckXf, sway) => { const c = neckXf(x, y, z), fz = sway[2] * (z * sway[2] < 0 && h > 0 ? 0.35 : 1), sq = (sway[0] * sway[0] + sway[2] * sway[2]) * 0.8; return [lerp(x, c[0], h) + sway[0] * free, lerp(y, c[1], h) + (sway[1] + sq) * free, lerp(z, c[2], h) + fz * free]; };

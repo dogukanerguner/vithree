@@ -373,7 +373,7 @@ reflectedLight.indirectDiffuse += diffuseColor.rgb * uAFill * (uAKey.w > 0.0 ? a
       const f = [focus.x, focus.y, focus.z];
       if (fall) { const d = Math.max(1.5, camera.position.distanceTo(focus)); fall.update(time, camera, { amount: Math.min(1, 0.7 * (wx.amount ?? 1)), focus: d, near: d < 4 || !wx.type.match(/leaves|petals/) ? [0.85 * d, 0.4] : [Math.min(3, 0.4 * d), 0.6] }); }
       let lap = null; if (at.lap) { W.toWorld(focus.set(at.lap[0], 0, at.lap[1])); lap = [focus.x, focus.z, at.lap[2], at.lap[3]]; } // gölden içenin ağzı: sahne → dünya
-      keyDir.set(0, 0, 0); raw.update?.(time, camera, { focus: f, shadow: { focus: f }, naps: at.naps, doors: at.doors, lap, exposure: metered ? uE.value : null, fillDir: keyDir }); // null: pozlama daha ölçülmedi
+      keyDir.set(0, 0, 0); raw.update?.(time, camera, { focus: f, shadow: { focus: f }, naps: at.naps, doors: at.doors, brollies: at.brollies, lap, exposure: metered ? uE.value : null, fillDir: keyDir }); // null: pozlama daha ölçülmedi
       // Yönlü dolgu (raw.fillKey: aydınlık yan / gölge yan oranı; oda): dünya, kameranın yanındaki yumuşak ana ışığın yönünü fillDir'e yazar. Dolgunun yüzdeki
       // ortalaması eskisiyle aynı kalır (0,81): yüz kararmaz, yalnızca bir yanı öbüründen aydınlık olur. Pozlamadan bağımsızdır (dolgu pozlanmış ışığa eklenir).
       /* Dünya yön yazmadıysa (dış mekân) kaynak güneştir (gece ay): yumuşak ana ışık onun yanında, kamera ekseninden 29°–52° açıkta, en çok 34° yukarıda durur. Güneşi olmayan ya da tepede duran dünyada kameranın solundadır. */

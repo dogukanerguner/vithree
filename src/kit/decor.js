@@ -269,11 +269,12 @@ export function worldPreset(seed = 0, o = {}) {
   const horizon = o.horizon ?? T.pick(['hills', 'mountains', 'dunes', 'mesas', 'none', 'hills']);
   const density = o.density ?? T.r(0.5, 1.3), houses = o.houses ?? (T.chance(0.45) ? T.int(1, 3) : 0), pond = T.chance(0.3), fence = T.chance(0.3), path = T.chance(0.35);
   const sunX = T.pick([-1, 1]) * T.r(3, 7), far = mix(g0, hx(SKY[1]), 0.45);
+  const info = { time, climate, trees: treeKinds, horizon, houses }; /* build yolun ve göletin yerini buraya yazar (zemin öbekleri oraya dikilmez) */
   return {
     skyTop: SKY[0], skyBottom: SKY[1], glow: SKY[2], stars: SKY[3], ground,
     hemi: [SKY[4][0], mix(g0, '#000000', 0.3), HEMI * calm], sun: [SKY[5][0], SUN * calm, [sunX, sunY, 7]], rim: [T.night ? '#b48cff' : '#9ec5ff', 0.5],
     trees: [], props: 0, clouds: T.night ? 0 : T.int(0, 9), hills: null, moon: T.night || (time === 'dusk' && T.chance(0.4)), fireflies: T.night ? T.int(30, 80) : 0,
-    world: { time, climate, trees: treeKinds, horizon, houses },
+    world: info,
     build({ scene, decor }) {
       const C = () => T.pick(P ? pc : ['#ff5d73', '#ffd23f', '#ffffff', '#ff8fb3', '#7b5cff', '#ff8a3d', '#5ee6c4']);
       const trunk = T.mat(T.pick(['#8a5a3c', '#6a4a3a', '#a36c43']));
@@ -297,8 +298,8 @@ export function worldPreset(seed = 0, o = {}) {
         if (!free(x, z) || !clear(x, z, 0.9) || (o.sea && z < -6.6)) continue;
         const ck = T.pick(coverKinds); place(COVER[ck] ?? SHORE[ck], x, z, T.r(0.8, 1.5), C);
       }
-      if (pond) { const m = put(scene, new THREE.CircleGeometry(1, 40), new THREE.MeshBasicMaterial({ color: mix(hx(SKY[1]), '#3f8fd0', 0.4), toneMapped: false }), T.pick([-1, 1]) * T.r(5, 7), 0.015, T.r(-4.5, -3), T.r(1.8, 2.8), T.r(1.2, 1.8), 1); m.rotation.x = -Math.PI / 2; m.castShadow = false; m.userData.noOutline = true; }
-      if (path) { const pat = createPattern({ use: T.pick(['bricks', 'cells', 'herringbone', 'basket']), seed: T.int(0, 1e6), colors: [mix(g0, '#6b5a4a', 0.5), mix(g0, '#d9c7a8', 0.6), mix(g0, '#b8a888', 0.6)] }); const m = put(scene, new THREE.PlaneGeometry(2.2, 40), toon('#ffffff', { map: pat.cover(2.2, 40, 1.6) }), 0, 0.012, -14, 1, 1, 1); m.rotation.x = -Math.PI / 2; m.rotation.z = T.r(-0.25, 0.25); m.castShadow = false; m.receiveShadow = true; m.userData.noOutline = true; }
+      if (pond) { const m = put(scene, new THREE.CircleGeometry(1, 40), new THREE.MeshBasicMaterial({ color: mix(hx(SKY[1]), '#3f8fd0', 0.4), toneMapped: false }), T.pick([-1, 1]) * T.r(5, 7), 0.015, T.r(-4.5, -3), T.r(1.8, 2.8), T.r(1.2, 1.8), 1); m.rotation.x = -Math.PI / 2; m.castShadow = false; m.userData.noOutline = true; info.pond = [m.position.x, m.position.z, m.scale.x, m.scale.y]; }
+      if (path) { const pat = createPattern({ use: T.pick(['bricks', 'cells', 'herringbone', 'basket']), seed: T.int(0, 1e6), colors: [mix(g0, '#6b5a4a', 0.5), mix(g0, '#d9c7a8', 0.6), mix(g0, '#b8a888', 0.6)] }); const m = put(scene, new THREE.PlaneGeometry(2.2, 40), toon('#ffffff', { map: pat.cover(2.2, 40, 1.6) }), 0, 0.012, -14, 1, 1, 1); m.rotation.x = -Math.PI / 2; m.rotation.z = T.r(-0.25, 0.25); m.castShadow = false; m.receiveShadow = true; m.userData.noOutline = true; info.path = [0, -14, m.rotation.z]; }
       if (fence) { const wood = T.mat(T.pick(['#f6f2ea', '#c98b5a', '#8a5a3c'])), z = T.r(-6.2, -5.2), g = new THREE.Group(); for (let x = -12; x <= 12; x += 0.8) if (Math.abs(x) > 1.6 || !path) { put(g, G.box, wood, x, 0.4, z, 0.14, 0.8, 0.08); } for (const y of [0.3, 0.6]) put(g, G.box, wood, 0, y, z - 0.05, 24, 0.08, 0.04).userData.noOutline = true; decor.add(g); }
       // Ufuk
       const fm = toon(far), sm = toon('#f4f8fc');
@@ -311,6 +312,17 @@ export function worldPreset(seed = 0, o = {}) {
         if (horizon === 'mountains') { const h = T.r(12, 22), w = T.r(8, 13); m = put(scene, G.cone6, fm, x, h / 2 - 1, z, w, h, w); const cap = put(scene, G.cone6, sm, x, h - 1 - h * 0.11, z, w * 0.23, h * 0.22, w * 0.23); cap.castShadow = false; cap.userData.noOutline = true; }
         if (m) { m.castShadow = false; m.userData.noOutline = true; }
       }
+      /* Atmosferik perspektif: ufuk sırasının arkasında bir sıra daha; rengi göğe yarı erimiştir (uzak olan açılır ve soğur). Kendi sayı üreteci: kalan dekor oynamaz. */
+      if (horizon !== 'none') {
+        const hr = tools(seed + 7717), am = toon(mix(far, hx(SKY[1]), 0.55), { rim: false, fog: false, steps: 2 });
+        for (let i = 0; i < 6; i++) {
+          const x = (i - 2.5) * 19 + hr.r(-5, 5), z = hr.r(-74, -62); let m;
+          if (horizon === 'mountains') { const h = hr.r(20, 34), w = hr.r(14, 22); m = put(scene, G.cone6, am, x, h / 2 - 2, z, w, h, w); }
+          else if (horizon === 'mesas') m = put(scene, G.cyl, am, x, hr.r(3, 7), z, hr.r(8, 14), hr.r(12, 18), 6);
+          else m = put(scene, G.sphere, am, x, -2, z, hr.r(18, 28), horizon === 'dunes' ? hr.r(4, 7) : hr.r(8, 13), 10);
+          m.castShadow = false; m.receiveShadow = false; m.userData.noOutline = true;
+        }
+      }
       if (!o.sea) return null;
       // Deniz: arkada kıyı. Kapalı biçimli dalga: su çizgisi gelgitle ileri geri gider, köpük şeritleri kıyıya yürür.
       const Z0 = -8.6, water = mix(hx(SKY[1]), T.night ? '#16306a' : '#1f9bd1', 0.62), deep = mix(water, T.night ? '#0a1440' : '#0f5fae', 0.6);
@@ -318,6 +330,10 @@ export function worldPreset(seed = 0, o = {}) {
       const wet = flat(260, 3.2, mix(g0, '#6b5a3a', 0.3)); wet.position.set(0, 0.012, Z0 + 1.2);
       const sea = flat(260, 90, water); sea.position.set(0, 0.03, Z0 - 45);
       const far2 = flat(260, 60, deep); far2.position.set(0, 0.035, Z0 - 50);
+      /* Deniz derinliği: açıkta bir ara ton şeridi ve ufukta ince bir parlama (göğün ışığı suda); deniz iki düz bant olmaktan çıkar. */
+      const mid = flat(260, 14, mix(water, deep, 0.5), 0.75); mid.position.set(0, 0.033, Z0 - 17);
+      const glint = flat(260, 5, mix(hx(SKY[1]), '#ffffff', T.night ? 0.25 : 0.7), T.night ? 0.3 : 0.55); glint.position.set(0, 0.04, Z0 - 77);
+      const glint2 = flat(260, 1.2, '#ffffff', T.night ? 0.2 : 0.5); glint2.position.set(0, 0.042, Z0 - 79.2);
       const foam = Array.from({ length: 5 }, (_, k) => { const m = flat(260, k ? 0.28 : 0.5, '#ffffff', 0.9); m.userData.k = k; return m; });
       // Uzakta bir ada ve bir yelkenli.
       const isle = put(scene, G.sphere, toon(mix(far, '#2f7f5a', 0.35)), T.r(-26, 26), -0.6, Z0 - 44, T.r(7, 11), T.r(2.2, 3.6), 4); isle.castShadow = false; isle.userData.noOutline = true;

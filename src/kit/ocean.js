@@ -120,7 +120,7 @@ const FRAG = /* glsl */ `
     float n2 = mix(fbm(vP0 * 4.3 - vec2(uTime * 0.11, 0.0)), 0.5, smoothstep(0.05, 0.2, px));
     float n3 = mix(fbm(vP0 * 13.0 + vec2(uTime * 0.07, uTime * 0.05)), 0.5, smoothstep(0.02, 0.07, px));
     float lace = n1 * 0.5 + n2 * 0.3 + n3 * 0.2;
-    float foam = smoothstep(0.0, 0.18, comp + fine * 0.3 - (1.0 - uFoam) + (n1 - 0.5) * 0.3 + (n2 * 0.6 + n3 * 0.4 - 0.5) * 0.5) * step(0.001, uFoam);
+    float foam = smoothstep(0.0, 0.18, comp + fine * 0.3 - (1.0 - uFoam) * 0.72 + (n1 - 0.5) * 0.3 + (n2 * 0.6 + n3 * 0.4 - 0.5) * 0.5) * step(0.001, uFoam);
     for (int i = 0; i < NF; i++) {
       vec4 f = uFoamAt[i]; float d = length(vW.xz - f.xy) / max(f.z, 1e-3);
       float ring = smoothstep(1.0, 0.5, d + (n1 - 0.5) * 0.5);

@@ -225,10 +225,18 @@ export function createPerson(spec = {}, { bubble = null } = {}) {
   };
 
   const low = D.chair ? D.hipY - D.chair.seat - 0.060 * H * D.w : 0; // sandalyede baş alçalır
+  let probeBones = null; const _fa = new THREE.Vector3(), _fy = new THREE.Vector3(0, 1, 0);
   const actor = {
     root, kind: 'person', height: (height - low) * scale, radius: (D.chair ? 0.24 : 0.19) * H * scale,
     // Kadraj ve bakış için: göz yüksekliği, çene ve baş boyu (dünya birimi).
     portrait: { eye: (D.headY + F.eyeY * hh - low) * scale, chin: (H - hh - low) * scale, head: hh * scale },
+    /** Pozdaki yüzün dünyadaki yeri: { eye, mouth, c: başın ekseni } ([x, y, z]). Görüntüye dokunmaz (ayrı kemiklerle çözer): kadraj, tepki veren kişinin yüzünü bununla izler. Tekerlekli sandalyede null. */
+    faceAt(p) {
+      if (D.chair) return null;
+      probeBones ??= skeleton(D); const s = solve(D, p.seat != null && scale !== 1 ? { ...p, seat: p.seat / scale, desk: p.desk && { y: p.desk.y / scale, z: p.desk.z / scale } } : p, probeBones), st = 1 + 0.32 * clamp((p.squash ?? 1) - 1, 0, 0.3), sx = 1 / Math.sqrt(st), e = new THREE.Euler(s.rigX, 0, s.rigZ, 'ZXY'), ry = p.rotY ?? 0;
+      const w = (v) => { _fa.set(v[0] * sx, v[1] * st, v[2] * sx).applyEuler(e); _fa.y += s.raise; _fa.multiplyScalar(scale).applyAxisAngle(_fy, ry); return [_fa.x + (p.x ?? 0), _fa.y + (p.y ?? 0) + 0.3 * (p.sit ?? 0), _fa.z + (p.z ?? 0)]; }, hq = (v) => { const r = qrot(s.head.q, v); return [s.head.p[0] + r[0], s.head.p[1] + r[1], s.head.p[2] + r[2]]; };
+      return { eye: w(hq([0, F.eyeY * hh, 0.42 * hh])), mouth: w(hq([0, (F.eyeY - 0.52) * hh, 0.42 * hh])), c: w(s.head.p) };
+    },
     /** Poz → görüntü. Saf: yalnız p'ye bağlıdır. */
     apply(p0) {
       let p = p0; if (D.chair) { const w = p0.walk ?? {}; p = { ...p0, y: -0.3, sit: 1, seat: D.chair.seat * scale, lie: 0, crouch: 0, tuck: 0, toes: 0, squash: 1, walk: { ...w, amount: 0, turn: null, run: false }, wheel: { w: w.amount ?? 0, ph: w.phase ?? 0 } }; } // oturarak gider: adımın evresi tekerleği ve itişi sürer

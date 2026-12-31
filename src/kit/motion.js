@@ -215,7 +215,7 @@ export function bipedGait(phase, W, out = { L: {}, R: {} }) {
 //         sol ön, sol arkadan çeyrek döngü SONRA basacaksa at = 0,75'tir. Eskiden 0,25 idi: sıra çapraz çıkıyordu (sol arka → sağ ön), kedi, köpek, geyik öyle yürümez.
 //   trot: tırıs, çapraz çiftler birlikte.  gallop: dörtnal, önce arka çift sonra ön çift, ardından dört ayak havada.
 export const QUAD_GAITS = {
-  walk: { at: [0, 0.75, 0.5, 0.25], duty: 0.64, A: 0.42, lift: 0.07, bob: 0.02, pitch: 0.015 },
+  walk: { at: [0, 0.75, 0.5, 0.25], duty: 0.64, A: 0.56 /* 0,42 idi: döngü bacak boyunun 1,27 katıydı, insanın yanındaki kedi saniyede 2,7 döngüyle (0,31 m) tıpış tıpış yürüyordu. Kedi ve köpek yürürken döngü bacak boyunun 1,6–2 katıdır (kedi ≈ 0,46 m, saniyede 1,8 döngü); arka pati ön patinin izine yaklaşır */, lift: 0.07, bob: 0.02, pitch: 0.015 },
   trot: { at: [0, 0.5, 0.5, 0], duty: 0.5, A: 0.56, lift: 0.1, bob: 0.05, pitch: 0.02 },
   gallop: { at: [0, 0.5, 0.1, 0.6], duty: 0.32, A: 0.8, lift: 0.16, bob: 0.13, pitch: 0.15 },
 };

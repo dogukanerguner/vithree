@@ -563,6 +563,7 @@ set: { preset: 'night', seed: 4, props: [{ type: 'tree', at: [3, -2], scale: 1.4
 - `props` adds decor at fixed places: `type` is `tree`, `rock`, `mushroom`, `flower` or `bush`, with `at: [x, z]`, `scale` and `color`.
 - `weather` goes on any set: `{ preset: 'meadow', weather: 'rain' }`. The kinds are `rain` (also dims the light), `snow`,
   `leaves` and `petals`; or `{ type: 'snow', amount: 2, wind: 1.5, color: '#fff', size: 1.2, dim: 0.8 }`.
+- `foreground: false` takes away the dark grass that `meadow`, `night`, `beach` and `world` put in the lower corners of a `wide` shot.
 - `time` (`day`, `dusk`, `night`, `dawn`), `climate`, `trees`, `cover`, `horizon`, `houses`, `density`, `sea` and `palette`
   shape a `world` or a `beach`; `wall`, `floor`, `backdrop` and `furnish` make a room of a `studio`. Both are described in
   [patterns.md → Rooms and worlds](patterns.md#rooms-and-worlds-from-a-seed).
