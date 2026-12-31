@@ -552,10 +552,10 @@ const near = nearest(cmd, Object.keys(HELP));
     // "Navigation timeout" diye düşürüyordu. Sınır 3 dakikadır; aşılırsa ne olduğu söylenir.
     await page.goto(`${urlOf(id, size, shared)}${width ? `&width=${width}` : ''}${brief ? '&audio=brief' : silent ? '&audio=off' : ''}`, { waitUntil: 'load', timeout: PAGE_LOAD_MS })
       .catch((e) => { throw /timeout/i.test(e.message) ? new Error(`${id}: the page did not load in ${PAGE_LOAD_MS / 1000} s (the machine may be out of memory or very busy)`) : e; });
-    /* Yük altında sayfa "load" dediği hâlde giriş modülü gelmemiş olabilir (window.__vithree yok): "reading 'ready'" diye düşmek yerine
-       modül beklenir, gelmezse sayfa bir kez yeniden yüklenir. */
-    const booted = () => page.waitForFunction(() => !!window.__vithree, { timeout: 15000 }).then(() => true, () => false);
-    if (!(await booted()) && !page.vithreeGone) { await page.reload({ waitUntil: 'load', timeout: PAGE_LOAD_MS }).catch(() => {}); await booted(); }
+    /* Yük altında sayfa "load" dediği hâlde giriş modülü gelmemiş olabilir (window.__vithree yok): "reading 'ready'" diye düşmek yerine kısa süre
+       beklenir, gelmezse sayfa bir kez yeniden yüklenir. evaluate meşgul sayfayı bekler: uzun kurulum (yazılım GL) süreyi doldurup yeniden yükletmez. */
+    const booted = async () => { for (let i = 0; i < 20; i++) { if (await Promise.race([page.evaluate(() => !!window.__vithree), page.vithreeCrash])) return true; await new Promise((r) => setTimeout(r, 250)); } return false; };
+    if (!(await booted().catch(() => true))) { await page.reload({ waitUntil: 'load', timeout: PAGE_LOAD_MS }).catch(() => {}); await booted().catch(() => {}); }
     const info = await Promise.race([page.evaluate(() => window.__vithree.ready), page.vithreeCrash]).catch(async (e) => {
       if (page.vithreeGone) throw e;
       const p = await page.evaluate(() => window.__vithree?.problem ?? null).catch(() => null); // film yok ya da hatalı: yalnız kendi iletisi yazılır

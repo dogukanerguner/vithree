@@ -1787,7 +1787,7 @@ block('hareket: insan sıçramasız oynar', 18, async () => {
       if (id === 'seated') { const A = M.actors.a, n = A.names.length * 3, y = []; for (let f = Math.round(2.4 * comp.fps); f < M.frames - 6; f++) y.push(A.P[f * n + 4]); out.bounce = Math.max(...y) - Math.min(...y); } // gövde oturaktan havalanmaz
       const R = inst.renderer; inst.dispose(); R.forceContextLoss();
     }
-    { // Yürüyüş döngüsünde diz eğrisi (bir bacağın basışından sonraki basışına): yük binerken az kırılır, duruş ortasında düze yakındır, arkada kalırken itişin sonuna dek uzun kalır, salınımda ~60–70° bükülür. Uygun adımda diz kalça hizasına kalkar.
+    { // Yürüyüş döngüsünde diz eğrisi (bir bacağın basışından sonraki basışına): yük binerken az kırılır, duruş ortasında düze yakındır, arkada kalırken itişin sonuna dek uzun kalır, salınımda ~60° bükülür. Uygun adımda diz kalça hizasına kalkar, baldır altında sarkar.
       const { poseOf } = await import('/src/kit/index.js'); out.knee = {};
       for (const g of ['walk', 'march']) {
         let S = null; const comp = film({ id: 'knee' + g, music: false, voices: false, size: [320, 180], set: 'studio', cast: { a: { kind: 'person', age: 'adult', sex: 'female', seed: 'ada', at: [-5, 0.3] } }, script: [{ a: ['walk', { to: [5, 0.3], ...(g === 'march' ? { gait: 'march' } : {}) }] }, { for: 1 }], setup(c) { S = c; } }), inst = await mount(comp, { canvas: document.createElement('canvas'), scale: 0.25 }), C = comp.screenplay.scenes[0], mv = C.actors.a.moves[0];
@@ -1802,7 +1802,7 @@ block('hareket: insan sıçramasız oynar', 18, async () => {
   });
   await p.close();
   check('hareket: konuşma hareketi, alıp bırakma, verme, oturarak gülme, sekme ve sarılmalar sıçramasız', r.pops, []);
-  { const w = r.knee.walk, m = r.knee.march; if (process.env.VITHREE_GAIT) console.log('  diz eğrisi %0,10,15,20,30,40,50,60,70,73,80,90:', w.curve.join(' '), '· tepe %' + w.peakAt, '· adım', w.stride, 'm · hız', w.speed, 'm/sn (1,68 m boya göre) · F', w.F, 'duty', w.duty, '10 birim', w.len, 'sn', '· march', m.curve.join(' ')); check(`hareket: yürüyen yetişkinin dizi (basış ${w.strike}°, yük ${w.load}°, duruş ortası ${w.mid}°, itişten önce ${w.late}°, salınım ${w.swing}° (tepe %${w.peakAt}), ${w.stepsPerMin} adım/dk; uygun adım: duruş ortası ${m.mid}°, salınım ${m.swing}°, ${m.stepsPerMin} adım/dk)`, [w.strike <= 14, w.load <= 24, w.mid <= 18, w.late <= 26, w.swing >= 60 && w.swing <= 76, w.stepsPerMin >= 108 && w.stepsPerMin <= 120, w.peakAt >= 68 && w.peakAt <= 78, w.curve[6] <= 18, m.mid <= 16, m.swing >= 110, m.stepsPerMin >= 105 && m.stepsPerMin <= 132], [true, true, true, true, true, true, true, true, true, true, true]); }
+  { const w = r.knee.walk, m = r.knee.march; if (process.env.VITHREE_GAIT) console.log('  diz eğrisi %0,10,15,20,30,40,50,60,70,73,80,90:', w.curve.join(' '), '· tepe %' + w.peakAt, '· adım', w.stride, 'm · hız', w.speed, 'm/sn (1,68 m boya göre) · F', w.F, 'duty', w.duty, '10 birim', w.len, 'sn', '· march', m.curve.join(' ')); check(`hareket: yürüyen yetişkinin dizi (basış ${w.strike}°, yük ${w.load}°, duruş ortası ${w.mid}°, itişten önce ${w.late}°, salınım ${w.swing}° (tepe %${w.peakAt}), ${w.stepsPerMin} adım/dk; uygun adım: duruş ortası ${m.mid}°, salınım ${m.swing}°, ${m.stepsPerMin} adım/dk)`, [w.strike <= 9, w.load <= 22, w.mid <= 16, w.late <= 20, w.swing >= 55 && w.swing <= 66, w.stepsPerMin >= 108 && w.stepsPerMin <= 120, w.peakAt >= 68 && w.peakAt <= 78, w.curve[6] <= 18, m.mid <= 16, m.swing >= 85 && m.swing <= 120 /* baldır dizin altında sarkar: 137° iken topuk kalçaya vuruyordu */, m.stepsPerMin >= 105 && m.stepsPerMin <= 132], [true, true, true, true, true, true, true, true, true, true, true]); }
   check(`hareket: oturan kişi gülerken oturaktan havalanmaz (${r.bounce.toFixed(3)})`, r.bounce < 0.12, true);
 });
 
@@ -1961,8 +1961,12 @@ block('kalıcı bellek: kapalı, soğuk ve sıcak aynı kare', 250, async () => 
     const off = shot('off', { VITHREE_CACHE: 'off' }), cold = shot('cold', {}), warm = shot('warm', {});
     if (off.code || cold.code || warm.code) console.log(off.text, cold.text, warm.text);
     check('bellek: üç koşu da kare üretir', [off, cold, warm].map((r) => r.code === 0 && r.bytes.every(Boolean)), [true, true, true]);
-    check('bellek: soğuk koşu kapalı koşuyla aynı baytları çizer', cold.bytes, off.bytes);
-    check('bellek: sıcak koşu kapalı koşuyla aynı baytları çizer', warm.bytes, off.bytes);
+    // GPU'da kareler bit bit aynıdır. Yazılım GL (CI) aynı kareyi bellek kapalıyken bile arada bir tek pikselde 1/255 farklı yuvarlar: orada yalnız bu kadarı
+    // hoş görülür (en çok 10 bileşen, en çok 1 basamak); bellekten yanlış gelen bir ağ ya da ışık bunun binlerce katını değiştirir.
+    const raw = (name, f) => spawnSync('ffmpeg', ['-v', 'error', '-i', join(dir, `${name}-${f}.png`), '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], { maxBuffer: 1 << 28 }).stdout;
+    const drift = (name, bytes) => [25, 70].map((f, i) => { if (bytes[i] && bytes[i] === off.bytes[i]) return 'aynı'; const p = raw(name, f), q = raw('off', f); if (!p?.length || p.length !== q?.length) return 'boyut farklı'; let n = 0, m = 0; for (let j = 0; j < p.length; j++) { const d = Math.abs(p[j] - q[j]); if (d) { n++; m = Math.max(m, d); } } return process.env.VITHREE_GL === 'software' && n <= 10 && m <= 1 ? 'aynı' : `${n} bileşen, en çok ${m}/255`; });
+    check('bellek: soğuk koşu kapalı koşuyla aynı kareyi çizer', drift('cold', cold.bytes), ['aynı', 'aynı']);
+    check('bellek: sıcak koşu kapalı koşuyla aynı kareyi çizer', drift('warm', warm.bytes), ['aynı', 'aynı']);
     check('bellek: kapalıyken hiçbir şey saklanmaz, soğukta kurulur, sıcakta okunur', [/build cache/.test(off.text), /meshes 0 read, \d+ built/.test(cold.text) && /shots 0 read, 2 built/.test(cold.text), /meshes \d+ read ·/.test(warm.text) && /shots 2 read/.test(warm.text) && !/built/.test(warm.text.split('build cache')[1] ?? 'built')], [false, true, true]);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }, { heavy: true });

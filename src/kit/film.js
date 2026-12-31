@@ -1271,6 +1271,15 @@ const weightShift = (seed, t) => {
   const q = t / 3.9 + seed * 0.61, k = Math.floor(q), v = (j) => (j % 2 ? -1 : 1) * (0.5 + 0.5 * hash2(seed, j * 1.9)); // 3,9 sn'de bir (5,3 idi): 4-6 sn dinleyen biri en az bir kez ağırlık değiştirir
   return lerp(v(k - 1), v(k), smoothstep(0, 0.9, (q - k) * 3.9 - 1.7 * hash2(seed + 1, k * 0.7)));
 };
+const ownBeat = (seed) => (((seed * 0.3637) % 1) + 1) % 1; // kadrodaki sıradan [0, 1): altın oranla dağılır, art arda gelenler birbirine yakın düşmez
+/**
+ * İnsanın ağırlık değiştirmesi: süresi kişiye ve sıraya göre değişir (4,3–6,6 sn), her zaman öteki bacağa geçmez (bazen aynı bacakta kalıp yerini düzeltir).
+ * Hepsi aynı 3,9 sn'lik vuruşla ve tam sırayla değiştirirken yan yana duranlar birlikte sallanıyordu (ilinti ±0,5–0,8).
+ */
+const personShift = (seed, t) => {
+  const T = 4.3 + 2.3 * ownBeat(seed + 0.7), q = t / T + 7 * hash2(seed, 2.9), k = Math.floor(q), v = (j) => ((j + (hash2(seed, 11 + Math.floor(j / 3) * 1.3) < 0.5 ? 1 : 0)) % 2 ? -1 : 1) * (0.42 + 0.58 * hash2(seed, j * 1.9 + 0.7)), d = 0.9 + 0.5 * hash2(seed + 2, k * 0.9);
+  return lerp(v(k - 1), v(k), smoothstep(0, d, (q - k) * T - (T - 1.6) * hash2(seed + 1, k * 0.7)));
+};
 // Eylem bittikten sonraki yaylanma (boyda): iniş, sıçrama ve irkilmenin ardından gövde bir kez fazla uzar, sonra yerine oturur.
 const AFTER = { jump: 0.07, hop: 0.04, cheer: 0.04, surprise: 0.03, spin: 0.04, catch: 0.03, stretch: -0.03, laugh: 0.02 };
 
@@ -1339,9 +1348,9 @@ function poseBase(C, n, t, bpm, cam, lite) {
   if (actor) {
     let pant = 0;
     for (const m of a.moves) if (m.run && t > m.t1 && t < m.t1 + 3) pant = Math.max(pant, 1 - (t - m.t1) / 3);
-    const quadReal = a.leg?.quad && a.spec.style === 'real', rate = (mood === 'scared' ? (quadReal ? 6.2 : 3.6) : mood === 'angry' ? 3.3 : mood === 'sad' || mood === 'sleepy' ? 1.5 : mood === 'happy' ? 2.5 : 2.1) + 3.2 * pant, b0 = Math.sin(t * rate + a.seed * 2);
+    const quadReal = a.leg?.quad && a.spec.style === 'real', rate = (mood === 'scared' ? (quadReal ? 6.2 : 3.6) : mood === 'angry' ? 3.3 : mood === 'sad' || mood === 'sleepy' ? 1.5 : mood === 'happy' ? 2.5 : 2.1) + 3.2 * pant, b0 = Math.sin(t * rate * (a.spec.kind === 'person' ? 0.80 + 0.28 * ownBeat(a.seed) : 1) /* herkesin soluğu kendi hızında: aynı hızda soluyanlar kilitleniyordu */ + a.seed * 2);
     p.breath = (mood === 'sad' ? 1.5 : mood === 'wow' ? 0.5 : mood === 'scared' && quadReal ? 0.75 /* korkan hayvan sık ve sığ solur */ : 1) * (1 + 1.6 * pant) * (mood === 'sad' ? b0 * (0.6 + 0.4 * b0) : b0); // üzgün: uzun iç çekiş
-    p.weight = weightShift(a.seed, t) * (1 - L.amount);
+    p.weight = (a.spec.kind === 'person' ? personShift : weightShift)(a.seed, t) * (1 - L.amount);
     if (a.spec.kind === 'person') { // dururken baş da taş gibi kalmaz: iki yavaş salınımla azıcık gezer, arada bir (3,1 sn'lik dilimlerin ~%45'inde) kısa bir an yana ve aşağı kaçar, döner
       const st = 1 - L.amount, q = t / 3.1 + a.seed * 0.37, k = Math.floor(q), d = (q - k) * 3.1 - 1.2 * hash2(a.seed + 7, k), gl = hash2(a.seed + 3, k * 1.3) < 0.45 ? smoothstep(0, 0.28, d) * (1 - smoothstep(0.62, 1.05, d)) : 0, sg = hash2(a.seed + 5, k) < 0.5 ? -1 : 1;
       p.headYaw = (p.headYaw ?? 0) + st * (0.028 * Math.sin(t * 0.71 + a.seed * 1.7) + 0.016 * Math.sin(t * 1.63 + s3) + sg * 0.13 * gl);
@@ -1359,7 +1368,7 @@ function poseBase(C, n, t, bpm, cam, lite) {
   }
   if (mv && !mv.legacy) {
     const G = GAITS[mv.gait] ?? GAITS.walk, len = mv.t1 - mv.t0, tau = t - mv.t0, Tr = Math.max(0.05, mv.ramp * len), Th = mv.hold * len, Tw = mv.wind * len;
-    Object.assign(p.walk, { gait: mv.gait, F: mv.F * strideScale(L.phase - L.from, mv), span: [L.from, L.from + mv.turns] /* yürüyüşün ilk ve son fazı: ayak, duruş genişliğinden yürüyüş izine havadayken geçer (person-body.js) */, duty: mv.duty, pace: mv.turns / Math.max(0.2, len * (1 - (mv.hold ?? 0))) /* yerinde dönüşe giden süre adımlara kalmaz */, /* adımın hızı (radyan/sn): aceleci adımda bacak bir karede açılıp kapanmasın diye poz bunu bilir */ dir: pathHeading(mv.path, L.along), quadGait: mv.quadGait, ...(a.spec.kind === 'person' && !mv.path.straight && { curve: wrap(pathHeading(mv.path, L.along + 0.02) - pathHeading(mv.path, L.along - 0.02)) / (0.04 * Math.max(0.1, mv.path.len)) * (a.spec.scale ?? 1) }), /* insan: yolun eğriliği, basan ayak dönüşte de yerinde kalır */ ...(quadMe && { plan: { from: L.from, turns: mv.turns } }) });
+    Object.assign(p.walk, { gait: mv.gait, F: mv.F * strideScale(L.phase - L.from, mv), span: [L.from, L.from + mv.turns] /* yürüyüşün ilk ve son fazı: ayak, duruş genişliğinden yürüyüş izine havadayken geçer (person-body.js) */, duty: mv.duty, pace: mv.turns / Math.max(0.2, len * (1 - (mv.hold ?? 0))) /* yerinde dönüşe giden süre adımlara kalmaz */, /* adımın hızı (radyan/sn): aceleci adımda bacak bir karede açılıp kapanmasın diye poz bunu bilir */ dir: pathHeading(mv.path, L.along), quadGait: mv.quadGait, ...(a.spec.kind === 'person' && !mv.path.straight && { curve: wrap(pathHeading(mv.path, L.along + 0.12 / Math.max(0.1, mv.path.len)) - pathHeading(mv.path, L.along - 0.12 / Math.max(0.1, mv.path.len))) / 0.24 /* ±0,12 birimlik yaydan: dar aralıkta (yolun ±%2'si) son yayın ucunda bir karede sıfırlanıyor, kalkan ayak yana 10 cm atlıyordu */ * (a.spec.scale ?? 1) }), /* insan: yolun eğriliği, basan ayak dönüşte de yerinde kalır */ ...(quadMe && { plan: { from: L.from, turns: mv.turns } }) });
     wl = G.lean * L.amount * (a.spec.kind === 'person' && a.leg?.speed && !mv.run ? 0.4 + 0.6 * clamp(mv.dist / Math.max(0.2, len * (1 - (mv.hold ?? 0))) / a.leg.speed, 0.3, 1.8) : 1) /* insan hızına göre eğilir: ağır yürüyen dik, acele eden öne eğik */ + (mv.run ? 0.15 : 0.07) * bump(clamp((tau - Th) / Tr)) - (mv.run ? 0.17 : 0.08) * bump(clamp((mv.t1 - t) / Tr));
     if (Tw > 0 && tau > Th - Tw && tau < Th + 0.1) { const k = bump((tau - Th + Tw) / (Tw + 0.1)); wl -= 0.2 * k; p.squash *= 1 - 0.08 * k; if (biped) p.swingL = p.swingR = 0.55 * k; } // koşu hazırlığı: çök, geri çekil
     p.walk.bank = clamp(-0.05 * turn, -0.13, 0.13) * L.amount;
