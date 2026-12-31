@@ -1,6 +1,7 @@
 // Generates docs/screenplay.schema.json and docs/promo.schema.json. node gen-schemas.mjs <repo>
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { SKILLS, SKILL_IDS, SKILL_COMMON } from '../src/kit/skills/catalog.js';
 
 const repo = process.argv[2];
 const DRAFT = 'https://json-schema.org/draft/2020-12/schema';
@@ -127,6 +128,17 @@ const subtitlesLook = {
       },
       additionalProperties: false,
     },
+  ],
+};
+const SKILL_TYPES = { n: { type: 'number' }, s: { type: 'string' }, c: { type: 'string' }, b: { type: 'boolean' }, p: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 3 }, l: { type: 'array' }, o: { type: ['string', 'array'] }, m: { type: ['string', 'array', 'object'] } };
+const skillType = (t) => (Array.isArray(t) ? { enum: t } : SKILL_TYPES[t]);
+const skillsField = {
+  description: 'Rendering skills (docs/skills.md): "auto" turns on the ones that suit any set, "all" every one, a list picks some, and an object gives each its options.',
+  oneOf: [
+    { type: 'boolean' },
+    { enum: ['auto', 'all', ...SKILL_IDS] },
+    { type: 'array', items: { enum: SKILL_IDS } },
+    { type: 'object', properties: Object.fromEntries(SKILLS.map((s) => [s.id, { description: `${s.label}: ${s.about}. A plain value sets "${s.main}".`, oneOf: [{ type: 'boolean' }, ...(typeof s.options[s.main] === 'string' && ['p', 'l', 'm', 'o'].includes(s.options[s.main]) ? [] : [skillType(s.options[s.main])]), { type: 'object', properties: { ...Object.fromEntries(Object.entries(s.options).map(([k, t]) => [k, skillType(t)])), ...Object.fromEntries(Object.keys(SKILL_COMMON).map((k) => [k, k === 'from' || k === 'to' ? { type: ['number', 'string'], description: 'Seconds, or the "mark" of a step.' } : { type: 'number' }])) }, additionalProperties: false }] }])), additionalProperties: false },
   ],
 };
 const exposure = {
@@ -664,6 +676,7 @@ const screenplay = {
     subtitles: subtitlesLook,
     background: { enum: ['transparent'], description: 'Leaves the set out: the cast is lit as in the studio, keeps its shadows on the ground, and everything else is see-through. The film is rendered as webm (VP9 with alpha) or, with --as mov, ProRes 4444, to lay over other footage. Not with a set other than studio.' },
     exposure,
+    skills: skillsField,
     gaze: bool('Automatic gaze (default true): a speaker turns to whoever they are talking to, listeners turn to the speaker, and a line with nobody to talk to is said to the camera, following it as it moves. false keeps only explicit look, point and hug.'),
     dof: { description: 'Depth of field: in close, medium, track and over-the-shoulder shots the background goes soft. true, or a number to scale the blur (1 = default).', type: ['boolean', 'number'] },
     grade: { description: 'The colour of the finished picture. "rich" (the default: deeper shadows, fuller colour), "vivid" (stronger still), "natural" (as rendered) or "soft" (pastel); false is "natural"; or { saturation, contrast }, each 0.2 to 2.5 where 1 changes nothing. A film with a "look" keeps its own colour unless you write one.', anyOf: [{ enum: ['natural', 'soft', 'rich', 'vivid'] }, { const: false }, { type: 'object', additionalProperties: false, properties: { saturation: { type: 'number', minimum: 0.2, maximum: 2.5 }, contrast: { type: 'number', minimum: 0.2, maximum: 2.5 } } }] },
@@ -965,6 +978,7 @@ const promo = {
     box: boxField,
     us: vsSide('our', 'brand.name'), them: vsSide('the other', '"Others"'), rows: vsRows,
     claim: str('comparison: the line that replaces the headline when the winning column lifts forward, e.g. "Five out of five."'),
+    skills: skillsField,
     ...priceFields,
     before: { $ref: '#/$defs/before' },
     after: { $ref: '#/$defs/after' },

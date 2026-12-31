@@ -458,6 +458,22 @@ const r = await page.evaluate(async () => {
 check('okuma: yuv420p düzlemleri üstten alta, BT.709 sınırlı aralık; 4\'ün katı olmayan genişlik RGBA', [r.format, r.bytes, r.close, r.odd], ['yuv420p', true, true, 'rgba']);
 });
 
+// Beceriler: "skills" alanı her senaryoya takılır; kareler sıradan bağımsızdır, zamanı gelmemiş beceri görüntüyü değiştirmez, yanlış ad açık hatadır.
+block('beceriler', 20, async () => {
+  const r = await page.evaluate(async () => {
+    const { film } = await import('/src/kit/film.js'), { mount } = await import('/src/core/runtime.js'), { createReader } = await import('/src/core/readback.js');
+    const spec = (skills) => ({ id: 'sk', size: [160, 90], set: 'studio', cast: { bolt: { kind: 'robot', at: [-1, 0] }, ball: { kind: 'ball', at: [1, 0.6] } }, script: [{ shot: 'wide', for: 1 }, { mark: 'go', for: 1.5 }], ...(skills && { skills }) });
+    const shoot = async (skills, frames) => { const inst = await mount(film(spec(skills)), { canvas: document.createElement('canvas') }), reader = createReader(inst.renderer, inst.width, inst.height, { alpha: false }), out = []; for (const f of frames) { inst.renderFrame(f); out.push((await reader.finish(reader.start())).slice()); } inst.dispose(); return out; };
+    const diff = (a, b) => { let n = 0; for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > 2) n++; return n / a.length; }, bad = (s) => { try { film(spec(s)); return ''; } catch (e) { return e.message; } };
+    const all = await shoot('all', [50, 20, 50]), late = await shoot({ planarReflection: { from: 'go' }, lighting: { rig: 'neon', from: 'go' } }, [15, 60]), none = await shoot(null, [15, 60]);
+    return { same: diff(all[0], all[2]), all: diff(all[2], (await shoot(null, [50]))[0]), before: diff(late[0], none[0]), after: diff(late[1], none[1]), bad: [bad({ blom: 1 }), bad({ rain: { from: 'nope' } }), bad({ materials: { on: { bal: 'gold' } } })] };
+  });
+  check('beceriler: kare, önce hangi karenin çizildiğine bakmaz', r.same < 0.001, true);
+  check('beceriler: "all" görüntüyü değiştirir', r.all > 0.5, true);
+  check('beceriler: "from" gelmeden görüntü aynıdır, gelince değişir', [r.before < 0.02, r.after > 0.15], [true, true]);
+  check('beceriler: yanlış ad, işaret ve hedef açık hatadır', r.bad.map((m) => /did you mean "bloom"|no step has "mark": "nope"|did you mean "ball"/.test(m)), [true, true, true]);
+});
+
 // Saydam arka plan (kompozisyonda alpha: true): tuval ön çarpımlı RGBA tutar, okuyucu düz alfalı ve üstten alta verir; Stage hattı
 // (bloom, rötuş, çıkış eğrisi) saydamlığı taşır. Dosyada: webm (VP9) ve mov (ProRes 4444) alfa düzlemiyle yazılır, mp4 açık hatadır.
 block('saydam arka plan', 26, async () => {

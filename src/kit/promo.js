@@ -12,6 +12,7 @@
 // zemin, alan derinliği, film rengi; ürünler gerçek cam, sıvı ve metal olur. Yazılar aynı kalır (yazılımsal çizilir, keskin).
 // `scenes` ile bloklar elle de yazılabilir.
 // Aynı içerik her formatta (wide 16:9, square 1:1, portrait 4:5, reel/story 9:16) yeniden yerleşir.
+import { skillOptions, createSkills } from './skills/apply.js';
 import { digestSpec } from '../core/cache.js';
 import interBlack from '@fontsource/inter/files/inter-latin-900-normal.woff?url';
 import interBold from '@fontsource/inter/files/inter-latin-700-normal.woff?url';
@@ -429,6 +430,7 @@ export function promo(spec) {
     (bc.shapes ?? []).forEach((c) => checkColor(c, at, 'colors.shapes'));
   }
   if (isObj(spec.brand?.pattern)) checkColor(spec.brand.pattern.color, 'Promo, brand', 'pattern.color', true);
+  const skills = skillOptions(spec.skills, { names: ['product', 'ground', 'sculpture', 'model'] });
   const music = spec.music === false ? null : typeof spec.music === 'string' ? { style: spec.music } : spec.music ?? { style: 'upbeat' };
   // Müzik erkenden denetlenir: bilinmeyen tarz sessizce varsayılana düşmesin, eksik dosya render'ı beklemesin.
   if (music?.file != null) { if (typeof music.file !== 'string' || !byTail(MUSIC_FILES, `/films/music/${music.file}`)) throw new Error(`Promo: films/music/${music.file} not found`); }
@@ -1812,7 +1814,14 @@ export function promo(spec) {
       // Ürün yerinde durur, kamera gezer. Her sahnenin bir "çekimi" vardır: neye bakıldığı (ürünün tamamı, bir yeri ya da damlanın
       // düştüğü yer), kameranın açısı ve yaklaşması, odağın nerede başlayıp nerede bittiği, ışığın dönüşü. Ürünün tamamını gösteren
       // ardışık çekimler arasında kamera kayarak geçer; ötekiler vuruşta keser. Hepsi kare numarasının saf işlevidir.
-      const stageFilm = () => {
+      // Görüntü becerileri (docs/skills.md): filmin kendi güncellemesinden sonra yazılır.
+      const skilled = async (stage, entry) => {
+        if (!skills) return entry;
+        const s = await createSkills(skills, { renderer, stage, width: RW, height: RH }).attach({ scene: entry.scene, targets: product?.root ? { product: product.root } : {} });
+        if (product?.root) product.root.userData.skillProp = true;
+        return { ...entry, update: (ctx) => { entry.update(ctx); s.update(ctx.globalFrame / fps, entry.camera); }, ...(s.screen && { screen: s.screen }) };
+      };
+      const stageFilm = async () => {
         const R = product?.real ?? { height: Math.max(...gadgets.map((d) => d.height)), width: Math.max(...gadgets.map((d) => d.width)) * (gadgets.length > 1 ? 1.5 : 1), depth: Math.max(...gadgets.map((d) => d.depth)) }, H = R.height, big = Math.max(H, R.width), tanH = Math.tan(THREE.MathUtils.degToRad(FOV / 2)), RAD = Math.PI / 180, dark = ST.rig !== 'bright', tall = aspect < 0.9;
         const stage = new Stage({ renderer, width: RW, height: RH, base: { width, height }, bloom: { strength: 0.2, radius: 0.7, threshold: 1.0 } });
         const lens = lensBlur(stage, { taps: Q.name === 'draft' ? 32 : 96 }), grade = filmGrade(stage, { tone: ['perfume', 'flacon'].includes(prod.kind) ? 'film' : 'true', vignette: 0.55, rolloff: dark ? [0.8, 2.1] : [1.1, 2.6], ...ST.grade }), hard = ST.rig === 'strips', exposure = (ST.grade.exposure ?? 1) * (hard ? 0.74 : dark ? 1 : 0.8), BL = hard ? 0.3 : dark ? 1 : 0.15; // aydınlık düzende parlama (bloom) beyaz ürünü fona eritir // aydınlık düzende açık renkli ürün yanmasın
@@ -1966,7 +1975,7 @@ export function promo(spec) {
           stage.fx.bloom = p.bloom * BL;
           animate(time, frame, b, DV ? spotOnPivot : spot);
         };
-        stage.add({ scene, camera, update }, { from: 0, duration: durationInFrames });
+        stage.add(await skilled(stage, { scene, camera, update }), { from: 0, duration: durationInFrames });
         stage.overlay = overlay;
         return {
           ...(gadgets.some((d) => d.clips.length) ? { prepare: seekClips } : {}),
@@ -2087,7 +2096,7 @@ export function promo(spec) {
         if (b.type === 'compare' && time >= b.tw) flash = Math.max(flash, 0.06 * Math.exp(-(time - b.tw) * 9));
         stage.fx.flash = Math.max(flash, boost);
       };
-      stage.add({ scene, camera, update }, { from: 0, duration: durationInFrames });
+      stage.add(await skilled(stage, { scene, camera, update }), { from: 0, duration: durationInFrames });
       stage.overlay = overlay;
 
       const api = {

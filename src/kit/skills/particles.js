@@ -1,0 +1,31 @@
+// Beceri 18 · Parçacık sistemi: her tanenin yeri zamanın kapalı işlevidir (birikme yok, kareler her sırada çizilebilir).
+import * as THREE from 'three';
+import { PERLIN } from './noise.js';
+const KINDS = {
+  embers: { count: 2600, box: [16, 7, 16], rise: 0.55, swirl: 0.9, size: 0.022, colors: ['#ff8a2a', '#ffd27a', '#ff4d2e'], glow: 7, twinkle: 0.6 }, fireflies: { count: 700, box: [18, 4, 18], rise: 0.03, swirl: 1.1, size: 0.03, colors: ['#d6ff6a', '#8dffb0'], glow: 8, twinkle: 1 },
+  dust: { count: 5000, box: [20, 8, 20], rise: 0.04, swirl: 0.35, size: 0.008, colors: ['#fff1d8'], glow: 1.4, twinkle: 0.4 }, magic: { count: 4200, box: [9, 6, 9], rise: 0.4, swirl: 1.7, size: 0.018, colors: ['#5ad8ff', '#b78bff', '#ff6fd0', '#ffffff'], glow: 7, twinkle: 0.8 },
+  confetti: { count: 1800, box: [14, 9, 14], rise: -0.9, swirl: 0.6, size: 0.05, colors: ['#ff3b6b', '#ffd23b', '#2ec7ff', '#50e08a', '#a06bff'], glow: 1.1, twinkle: 0, flat: 1 },
+};
+export const PARTICLE_KINDS = Object.keys(KINDS);
+export function createParticles({ kind = 'embers', center = [0, 0, 0], ...over } = {}) {
+  if (!KINDS[kind]) throw new Error(`particles: unknown kind "${kind}" (allowed: ${PARTICLE_KINDS.join(', ')})`);
+  const K = { ...KINDS[kind], ...over }, g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.instanceCount = K.count;
+  const u = { uT: { value: 0 }, uAmount: { value: 1 }, uBox: { value: new THREE.Vector3(...K.box) }, uC: { value: new THREE.Vector3(...center) }, uPal: { value: Array.from({ length: 5 }, (_, i) => new THREE.Color(K.colors[i % K.colors.length])) } }, f = (v) => Number(v).toFixed(4);
+  const m = new THREE.ShaderMaterial({ uniforms: u, transparent: true, depthWrite: !!K.flat, blending: K.flat ? THREE.NormalBlending : THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, side: THREE.DoubleSide,
+    vertexShader: `${PERLIN} uniform float uT, uAmount; uniform vec3 uBox, uC, uPal[5]; varying vec2 vQ; varying vec3 vCol;
+      void main() { vec3 h = hash33(vec3(float(gl_InstanceID), 1.0, 2.0)), k = hash33(vec3(float(gl_InstanceID), 5.0, 9.0)); float sp = 0.6 + 0.8 * k.x; vec3 b = h * uBox; b.y = mod(b.y + uT * ${f(K.rise)} * sp, uBox.y); vec3 p = b - vec3(uBox.x, 0.0, uBox.z) * 0.5;
+        vec3 q = p * 0.32 + vec3(0.0, -uT * 0.12, uT * 0.05); p += ${f(K.swirl)} * vec3(perlin(q), 0.5 * perlin(q + 11.0), perlin(q + 23.0)) * (0.5 + 0.5 * p.y / uBox.y + 0.3);
+        float life = smoothstep(0.0, 0.12, b.y / uBox.y) * smoothstep(1.0, 0.75, b.y / uBox.y), tw = mix(1.0, pow(0.5 + 0.5 * sin(uT * (2.0 + 5.0 * k.y) + k.z * 6.283), 2.0), ${f(K.twinkle)}), on = step(h.x * 0.999, uAmount); vQ = position.xy; vCol = uPal[int(k.z * 4.999)] * ${f(K.glow)} * tw * life;
+        vec4 v = viewMatrix * vec4(p + uC, 1.0); float s = ${f(K.size)} * (0.5 + k.y) * on; ${K.flat ? 'float a = uT * (2.0 + 4.0 * k.x) + k.y * 6.0; vec2 r = vec2(position.x * cos(a), position.y * (0.6 + 0.4 * sin(a * 1.3))); v.xy += r * s;' : 'vCol *= smoothstep(0.9, 3.0, -v.z); float px = -v.z * 0.0011; vCol *= min(1.0, (s * s) / (px * px)); s = max(s, px * step(0.5, on)); v.xy += position.xy * s * 2.2;'} gl_Position = projectionMatrix * v; }`,
+    fragmentShader: `varying vec2 vQ; varying vec3 vCol; void main() { ${K.flat ? 'gl_FragColor = vec4(vCol, 1.0);' : 'float r = dot(vQ, vQ), a = exp(-r * 5.0) - 0.0067; if (a <= 0.0) discard; gl_FragColor = vec4(vCol * a, 1.0);'} }` });
+  const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 20; mesh.update = (t, amount = 1) => { u.uT.value = t; u.uAmount.value = amount; mesh.visible = amount > 0; }; return mesh;
+}
+/** Beceri 21 · Yağmur: kameranın çevresindeki hacimde düşen çizgiler (GPU, saf). Zemindeki halkalar surface(…, { amounts: { wet, rain } })'dadır. */
+export function createRainfall({ count = 15000, box = [26, 14, 26], speed = 9, length = 0.42, width = 0.0035, color = '#cfe0ff', slant = [0.9, -0.3] } = {}) {
+  const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.instanceCount = count;
+  const u = { uT: { value: 0 }, uAmount: { value: 1 }, uBox: { value: new THREE.Vector3(...box) }, uCol: { value: new THREE.Color(color) }, uV: { value: new THREE.Vector3(slant[0], -speed, slant[1]) }, uSun: { value: new THREE.Vector3(0, 0, -1) }, uWarm: { value: new THREE.Color('#ffb27a') } };
+  const m = new THREE.ShaderMaterial({ uniforms: u, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, side: THREE.DoubleSide,
+    vertexShader: `${PERLIN} uniform float uT, uAmount; uniform vec3 uBox, uV, uSun; varying vec2 vQ; varying float vA, vS; void main() { vec3 h = hash33(vec3(float(gl_InstanceID), 3.0, 4.0)), v = uV * (0.85 + 0.3 * h.y), c = cameraPosition; vec3 p = h * uBox + v * uT; vec3 o = vec3(c.x, 0.0, c.z) - uBox * vec3(0.5, 0.0, 0.5); p = o + mod(p - o, uBox); vec3 d = normalize(v); vec4 a = viewMatrix * vec4(p, 1.0), dv = viewMatrix * vec4(d, 0.0); vec2 side = normalize(vec2(-dv.y, dv.x) + 1e-5); float px = -a.z * 0.00075, w = max(${width.toFixed(5)}, px); vec4 q = a - dv * position.y * ${length.toFixed(3)}; q.xy += side * position.x * w; vQ = position.xy; vA = step(h.z * 0.999, uAmount) * min(1.0, ${width.toFixed(5)} / px) * smoothstep(0.5, 2.0, -a.z) * smoothstep(${(box[0] / 2).toFixed(2)}, ${(box[0] / 3).toFixed(2)}, -a.z); vec3 e = normalize(p - cameraPosition); vS = pow(max(dot(e, uSun), 0.0), 8.0); gl_Position = projectionMatrix * q; }`,
+    fragmentShader: 'uniform vec3 uCol, uWarm; varying vec2 vQ; varying float vA, vS; void main() { float a = vA * (1.0 - vQ.x * vQ.x) * smoothstep(0.0, 0.2, vQ.y) * smoothstep(1.0, 0.4, vQ.y); if (a <= 0.001) discard; gl_FragColor = vec4((uCol * 0.34 + uWarm * vS * 2.4) * a, 1.0); }' });
+  const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 21; mesh.update = (t, amount = 1) => { u.uT.value = t; u.uAmount.value = amount; mesh.visible = amount > 0; }; return mesh;
+}

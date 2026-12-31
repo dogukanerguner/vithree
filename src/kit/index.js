@@ -24,4 +24,5 @@ export * from './worlds.js';
 export * from './precipitation.js';
 export * from './lightstage.js';
 export * from './planet.js';
+export * from './skills/index.js';
 export { createPerson, personVariant, PERSON_AGES, PERSON_BUILDS, PERSON_HAIR, PERSON_WEAR, PERSON_STANCES, PERSON_BEARDS, PERSON_AIDS } from './person.js';

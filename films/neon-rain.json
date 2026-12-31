@@ -1,0 +1,30 @@
+{
+  "$schema": "../docs/screenplay.schema.json",
+  "set": "studio",
+  "music": "electronic",
+  "skills": {
+    "environmentMap": { "sky": "dusk", "visible": true },
+    "lighting": "neon",
+    "proceduralGeneration": { "seed": 12 },
+    "interiorMapping": { "lit": 0.55 },
+    "emissive": { "power": 1.2 },
+    "proceduralTexture": "tiles",
+    "softShadows": 1,
+    "dynamicLight": { "count": 3, "from": "lights", "ramp": 0.8 },
+    "planarReflection": 1,
+    "rain": { "from": "rain", "ramp": 1.5 },
+    "materials": { "on": { "ball": "gold" } },
+    "globalIllumination": 1
+  },
+  "cast": {
+    "bolt": { "kind": "robot", "at": [-1.3, 0] },
+    "mia": { "kind": "kid", "at": [1.3, 0] },
+    "ball": { "kind": "ball", "at": [0, 0.8] }
+  },
+  "script": [
+    { "shot": "wide", "title": "NEON RAIN", "sub": "one line in the file, a new world", "for": 2.4 },
+    { "mark": "lights", "shot": "two", "mia": ["say", "Lights, please!"] },
+    { "mark": "rain", "bolt": ["say", "And a little rain."] },
+    { "shot": "wide", "mia": "cheer", "bolt": "spin", "for": 1.8 }
+  ]
+}

@@ -1276,6 +1276,8 @@ export interface Screenplay<C extends string = string> {
   background?: 'transparent';
   /** Brightness: `'auto'`, a fixed gain, or a tuned auto exposure. Titles and subtitles keep their colours. */
   exposure?: Exposure;
+  /** Rendering skills: `'auto'`, `'all'`, a list, or `{ skill: options }` (docs/skills.md). */
+  skills?: SkillsSpec;
   cast: { [K in C]: CastMember<Fixed<C>> };
   /** The steps, played one after another. Use `scenes` instead for several locations. */
   script?: readonly Step<Fixed<C>>[];
@@ -1889,6 +1891,8 @@ export interface Promo {
   product?: Product;
   /** Shoot the ad on a photographic light stage (needs a `product`). `detail`, `splash`, `spray` and `reveal` scenes turn it on. */
   stage?: boolean | StageRig | PromoStage;
+  /** Rendering skills (docs/skills.md). */
+  skills?: SkillsSpec;
   /** `premium`: one macro shot each. */
   details?: readonly PromoDetail[];
   /** `premium`: a drop falls beside the product; `true`, or the words shown with it. */
@@ -2899,3 +2903,61 @@ export function createPlanet(options: PlanetWorldOptions & {
   flare?: number; airglow?: number; night?: number; lightning?: number; relief?: number;
   recipe?: PlanetRecipe | null;
 }): Planet;
+
+// ── Skills (docs/skills.md) ──
+export type SkillId = 'modeling' | 'highPoly' | 'baseColor' | 'perlinNoise' | 'proceduralTexture' | 'textures' | 'normalMap' | 'materials' | 'pbr' | 'lighting' | 'environmentMap' | 'softShadows' | 'reflection' | 'globalIllumination' | 'dynamicLight' | 'furShells' | 'model3d' | 'proceduralGeneration' | 'instancing' | 'interiorMapping' | 'emissive' | 'emissiveMap' | 'planarReflection' | 'rain' | 'rayTracing' | 'volumetricClouds' | 'atmosphericFog' | 'particles' | 'volumetricLight' | 'bloom' | 'depthOfField' | 'toneMapping' | 'postProcessing';
+/** Options every skill takes. `from` and `to` are seconds or the `mark` of a step; `ramp` is how long it takes to come in. */
+export interface SkillCommon { amount?: number; from?: number | string; to?: number | string; ramp?: number; [option: string]: unknown; }
+export type SkillsSpec = boolean | 'auto' | 'all' | SkillId | SkillId[] | Partial<Record<SkillId, boolean | number | string | SkillCommon>>;
+export interface SkillInfo { id: SkillId; label: string; group: 'model' | 'surface' | 'light' | 'air' | 'camera'; about: string; auto: string; main: string; options: Record<string, string | string[]>; sample: unknown; }
+export const SKILLS: SkillInfo[];
+export const SKILL_IDS: SkillId[];
+export const AUTO_SKILLS: SkillId[];
+export const SKILL_COMMON: Record<string, string>;
+export type SkillLevels = Partial<Record<SkillId, SkillCommon & { amount: number; from: number; to: number; ramp: number }>>;
+/** Checks and opens the value of `"skills"`. */
+export function skillOptions(value: SkillsSpec | null | undefined, options?: { marks?: Record<string, number>; names?: string[] | null }): SkillLevels | null;
+/** Strength of one skill at a time in seconds. */
+export function skillLevel(option: SkillCommon | undefined, time: number): number;
+/** Puts skills on any scene. Give `update` and `screen` of `attach()` to `stage.add`. */
+export function createSkills(options: SkillLevels, context: { renderer: THREE.WebGLRenderer; stage: import('./index').Stage; width: number; height: number; realistic?: boolean }): {
+  options: SkillLevels;
+  attach(where: { scene: THREE.Scene; group?: THREE.Object3D; sun?: THREE.Light | null; heightAt?(x: number, z: number): number; targets?: Record<string, THREE.Object3D> }): Promise<{ root: THREE.Group; screen?: ScreenSkills['screen']; update(time: number, camera: THREE.Camera): void }>;
+};
+export function perlin3(x: number, y: number, z: number): number;
+export function perlinFbm(x: number, y: number, z: number, octaves?: number): number;
+/** GLSL: `perlin(p)`, `perlinFbm(p, octaves)`, `hash13`, `hash33`. */
+export const PERLIN: string;
+export type ModelPart = { shape: string; at?: number[]; r?: number | number[]; from?: number[]; to?: number[]; blend?: number; [key: string]: unknown };
+export const MODEL_SHAPES: string[];
+/** Signed distance of soft-blended parts. */
+export function modelField(parts: ModelPart[]): (x: number, y: number, z: number) => number;
+export function modelGeometry(parts: ModelPart[] | ((x: number, y: number, z: number) => number), options?: { cell?: number; box?: number[] }): THREE.BufferGeometry;
+export function highPoly(geometry: THREE.BufferGeometry, options?: { levels?: number; smooth?: boolean; displace?: ((...args: number[]) => number) | null }): THREE.BufferGeometry;
+export function scatter(geometry: THREE.BufferGeometry, material: THREE.Material, options?: { count?: number; seed?: number; area?: [number, number]; place?: ((index: number, random: () => number) => { at: number[]; turn?: number; scale?: number | number[]; color?: string }) | null; shadows?: boolean }): THREE.InstancedMesh;
+export const TEXTURES: string[];
+export const MATERIALS: Record<string, Record<string, unknown>>;
+export function material(name: string, over?: Record<string, unknown>): THREE.MeshPhysicalMaterial;
+/** Adds procedural texture, relief, wetness and interior mapping to a standard material. */
+export function surface<M extends THREE.MeshStandardMaterial>(material: M, options?: { texture?: string; tint?: THREE.ColorRepresentation; scale?: number; space?: 'object' | 'world'; facade?: { bay?: number; floor?: number; lit?: number } | null; amounts?: Record<string, number>; roughness?: number | null; metalness?: number | null }): M;
+export function tune<M extends THREE.Material>(material: M, values: Record<string, unknown>): M;
+export function emissiveScreen(draw: (g: CanvasRenderingContext2D, width: number, height: number, time: number) => void, options?: { width?: number; height?: number; glow?: number }): { material: THREE.MeshStandardMaterial; map: THREE.CanvasTexture; update(time: number, amount?: number): void };
+export const SKY_GLSL: string;
+export type SkyColors = Record<string, unknown>;
+export const SKIES: Record<string, SkyColors>;
+export function skyUniforms(name?: string | SkyColors): Record<string, THREE.IUniform>;
+export function createSky(name?: string | SkyColors): { mesh: THREE.Mesh; uniforms: Record<string, THREE.IUniform>; bake(renderer: THREE.WebGLRenderer): THREE.Texture; dispose(): void };
+export const SKILL_RIGS: Record<string, unknown>;
+export function createLightRig(name?: string, options?: { shadow?: number; reach?: number; target?: number[] }): { group: THREE.Group; hemi: THREE.HemisphereLight; lights: THREE.DirectionalLight[]; key: THREE.DirectionalLight; set(amount: number): void };
+export function createDynamicLights(options?: { count?: number; colors?: string[]; radius?: number; height?: number; wave?: number; speed?: number; power?: number; reach?: number; center?: number[]; bulbs?: boolean }): { group: THREE.Group; list: { l: THREE.PointLight }[]; update(time: number, amount?: number): void };
+/** Shadows that blur with distance (PCSS). `light.shadow.radius` is the size of the light. */
+export function softShadows(renderer: THREE.WebGLRenderer): void;
+export function createPlanarReflection(options: { width: number; height: number; y?: number; scale?: number }): { rt: THREE.WebGLRenderTarget; matrix: THREE.Matrix4; connect(...materials: THREE.Material[]): void; render(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, hide?: THREE.Object3D[]): void };
+export function createFur(geometry: THREE.BufferGeometry, options?: { length?: number; layers?: number; density?: number; color?: string; tip?: string; root?: string; curl?: number; droop?: number; wind?: number; coat?: string | null; mask?: string | null }): THREE.Mesh & { update(time: number, amount?: number): void };
+export const PARTICLE_KINDS: string[];
+export function createParticles(options?: { kind?: string; center?: number[]; count?: number; [key: string]: unknown }): THREE.Mesh & { update(time: number, amount?: number): void };
+export function createRainfall(options?: { count?: number; box?: number[]; speed?: number; length?: number; width?: number; color?: string; slant?: number[] }): THREE.Mesh & { update(time: number, amount?: number): void };
+export interface ScreenSkills { params: Record<string, unknown>; screen(renderer: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget, camera: THREE.Camera): THREE.Texture | null; dispose(): void; }
+/** Global illumination, reflections, fog, light shafts and clouds, from the drawn frame and its depth. */
+export function createScreenSkills(options: { width: number; height: number; sky?: Record<string, THREE.IUniform>; sun?: THREE.Light | null }): ScreenSkills;
+export function createRayTracer(options?: { cube?: number }): { uniforms: Record<string, THREE.IUniform>; update(meshes: THREE.Mesh[], balls?: number[][]): void; capture(renderer: THREE.WebGLRenderer, scene: THREE.Scene, position: THREE.Vector3, hide?: THREE.Object3D[]): void; material(options?: { mode?: 'glass' | 'mirror'; tint?: string; ior?: number; dispersion?: number; bounces?: number }): THREE.ShaderMaterial };

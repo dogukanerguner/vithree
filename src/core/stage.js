@@ -423,15 +423,16 @@ export class Stage {
     renderer.setRenderTarget(target);
     renderer.clear();
     renderer.render(entry.scene.scene, entry.scene.camera);
+    /* Sahnenin kendi ekran geçişleri (kit/skills/screen.js): çizilen kareyi ve derinliğini okur, yerine geçecek dokuyu verir. Yoksa kare olduğu gibi kullanılır. */
+    return entry.scene.screen?.(renderer, target, entry.scene.camera) ?? target.texture;
   }
 
   _renderScenes(renderer, target) {
     const { a, b, mix, t } = this._active;
     const u = this.mixQuad.material.uniforms;
-    this._draw(renderer, a, this.rtA);
-    if (b) this._draw(renderer, b, this.rtB);
-    u.tA.value = this.rtA.texture;
-    u.tB.value = (b ? this.rtB : this.rtA).texture;
+    const texA = this._draw(renderer, a, this.rtA), texB = b ? this._draw(renderer, b, this.rtB) : texA;
+    u.tA.value = texA;
+    u.tB.value = texB;
     u.uMix.value = b ? mix : 0;
     u.uType.value = t ? TYPES[t.type] ?? 0 : 0;
     u.uDir.value = t?.dir ?? 1;
@@ -445,7 +446,7 @@ export class Stage {
       this.gainQuad.render(renderer);
       renderer.autoClear = auto;
     }
-    if (this.overlay && !this.paint && !this._dof && !this.metering) {
+    if (this.overlay && !this.overlay.crisp && !this.paint && !this._dof && !this.metering) {
       // Üst katman (altyazı, başlık): geçişlerden etkilenmez, bloom ve rötuştan geçer.
       const auto = renderer.autoClear;
       renderer.autoClear = false;
@@ -483,7 +484,7 @@ export class Stage {
       d.uFocus.value = D.focus ?? 10; d.uSharp.value = D.sharp ?? 0; d.uRange.value = Math.max(1e-3, D.range ?? D.focus ?? 10); d.uMax.value = (D.max ?? 10) * (Math.min(this.rtA.width, this.rtA.height) / 1080);
     }
     this.paintPass.enabled = !!this.paint;
-    this.overlayPass.enabled = !!this.paint || !!this._dof;
+    this.overlayPass.enabled = !!this.paint || !!this._dof || !!this.overlay?.crisp; // crisp: yazılar parlamadan sonra, hep net çizilir
     if (this.paint) {
       const P = this.paint, u = this.paintPass.uniforms;
       u.uStroke.value = P.stroke ?? 0; u.uSize.value = P.size ?? 14; u.uStretch.value = P.stretch ?? 2.5;
