@@ -47,6 +47,16 @@ function gridOf(f, cell = 0.028) {
  *   line: saç çizgisi, thin: seyrelme (0–1), ear: [x, y, z] kulağın yeri }.
  * Döner: { geometry, ranges, dynamic, bake, ties: [{ p, r, n, h, free }] } ya da null (kel, sıfır numara).
  */
+/**
+ * Baştaki aksesuarın saçı bastırdığı yollar: gözlük sapı ve kulaklık bandı (person-wear.js → buildHeadWear ile aynı ölçüler).
+ * list: aksesuar adları, F: yüz ölçüleri (eyeX, eyeY, eyeZ, eyeR, eyeW). Dönen: [{ pts, r }] baş uzayında; createHair'e `press` olarak verilir.
+ */
+export function hairPress(list = [], F = null) {
+  const out = [];
+  if (F && list.includes('glasses')) { const r = F.eyeW * 1.22, x = F.eyeX + 0.006, z = F.eyeZ + F.eyeR + 0.052, y = F.eyeY - 0.006, ox = x + r * 1.10, oz = z - 0.55 * (ox - 0.10) ** 2 * 3.2; for (const s of [1, -1]) out.push({ pts: [[s * (ox + 0.045), y + 0.024, oz - 0.05], [s * 0.362, y + 0.020, 0.04], [s * 0.372, y + 0.008, -0.06], [s * 0.352, y - 0.06, -0.125]], r: 0.030 }); }
+  if (list.includes('headphones')) { const pts = []; for (let i = 0; i <= 16; i++) { const t = (i / 16) * Math.PI; pts.push([Math.cos(t) * 0.425, 0.02 + Math.sin(t) * 0.56, -0.05]); } out.push({ pts, r: 0.085, band: true }); }
+  return out.length ? out : null;
+}
 export function createHair(o) {
   const base = o.style === 'fringe' ? FRINGE : S[o.style]; if (!base) return null;
   const { rnd, hat = null, line = HAIRLINE, thin = 0 } = o, low = o.lod === 'low', P = { ...base }, L = clamp(o.length ?? 1, 0.4, 1.8), sd = o.side ?? 1, part = (P.part ?? 0) * sd, cov = low ? 0.5 : 1;
@@ -61,6 +71,8 @@ export function createHair(o) {
   const tieAt = P.tie && (P.tie[0] ? [1, -1].map((s) => [P.tie[0] * s, P.tie[1], P.tie[2]]) : [[0, hat != null ? Math.min(P.tie[1], hat - 0.20) : P.tie[1], P.tie[2]]]);
   if (tieAt) tieAt.forEach((T, i) => { tieAt[i] = outTo(T, 0.03, 0.05); });
   const sideOf = (x) => (x >= part ? 1 : -1), capped = (p) => hat != null && p[1] > hat - 0.03;
+  // Aksesuarın altında saç bastırılır (şapkanın altındaki gibi): tutamlar gözlük sapını kesmez, dikenler kulaklık bandının içinden geçmez.
+  const PRESS = o.press ?? (o.wear ? hairPress(o.wear, o.face) : null), pressDown = (p, keep = 0.014) => { const pk = pressAt(p); if (pk < 0.01) return p; const g = G(p), k = Math.max(0, g[3] - keep) * pk; return k > 0 ? add(p, [g[0], g[1], g[2]], -k) : p; } /* bukleler düz yoldan sonra sarılır: bastırma buklenin kendisine de uygulanır, bant ve sap saçın içinden geçmez */, pressAt = (p) => { if (!PRESS) return 0; let k = 0; for (const c of PRESS) { if (c.band ? Math.abs(p[2] + 0.05) > c.r * 1.8 || p[1] < 0.02 : p[0] * c.pts[0][0] < 0) continue; if (c.band) { k = Math.max(k, 1 - ss(c.r * 0.5, c.r * 1.6, Math.abs(p[2] + 0.05))); continue; } for (let i = 0; i < c.pts.length - 1; i++) { const a = c.pts[i], b = c.pts[i + 1], ex = b[0] - a[0], ey = b[1] - a[1], ez = b[2] - a[2], px = p[0] - a[0], py = p[1] - a[1], pz = p[2] - a[2], t = clamp((px * ex + py * ey + pz * ez) / (ex * ex + ey * ey + ez * ez), 0, 1), d = Math.hypot(px - ex * t, py - ey * t, pz - ez * t); k = Math.max(k, 1 - ss(c.r, c.r * 2.2, d)); } } return k; };
 
   // ── Tarama alanları: (yer, yüzey normali, oran, kök) → yön ──
   const C0 = [0.03 * sd, 0.47, -0.17]; // tepe: kısa saç buradan dışa döner
@@ -95,9 +107,9 @@ export function createHair(o) {
       }
       if (R.bang) d = [R.bang[0], -1, 0.35 * (1 - t)]; else d = FLOW[P.flow](p, n, t, R);
       if (R.T && Math.hypot(...sub(R.T, p)) < st * 1.2) { pts.push(R.T); break; }
-      d = norm(d); const free = P.spike ? 0.70 * ss(0.02, 0.36, R.r[1]) : 0; d = norm(add(d, n, -dot(d, n) * (0.94 - free))); if (dir) d = norm(mix3(dir, d, R.T ? 0.55 : P.hang ? 0.40 : 0.5)); dir = d; p = add(p, d, st);
+      const pk = pressAt(p); d = norm(d); const free = P.spike ? 0.70 * ss(0.02, 0.36, R.r[1]) * (1 - pk) : 0; d = norm(add(d, n, -dot(d, n) * (0.94 - free))); if (dir) d = norm(mix3(dir, d, R.T ? 0.55 : P.hang ? 0.40 : 0.5)); dir = d; p = add(p, d, st);
       const cap = capped(p), off = cap ? 0.010 : R.bang ? 0.016 + 0.030 * Math.sin(Math.PI * Math.min(1, t * 0.8)) + R.layer * 0.25 : Math.max(0.015, R.layer * (hat != null ? lerp(P.curl ? 0.12 : 0.35, 1, ss(0, P.curl ? 0.42 : 0.20, hat - 0.03 - p[1])) : 1) * ss(0, R.T ? 0.16 : 0.26, t) * (R.T ? 0.8 + 0.5 * Math.sin(Math.PI * t) : 1) + (P.lift ?? 0) * Math.sin(Math.PI * Math.min(1, t * 0.8)) * ss(0.12, 0.40, R.r[1]));
-      p = outTo(p, off, cap ? 0.018 : free ? 1e9 : off + 0.012); pts.push(p);
+      p = pk > 0.01 ? outTo(p, lerp(off, 0.006, pk), lerp(free ? 0.5 : off + 0.012, 0.012, pk)) : outTo(p, off, cap ? 0.018 : free ? 1e9 : off + 0.012); pts.push(p);
       if (R.hem != null && p[1] < R.hem) break;
       if (P.flow === 'crown' && k > 1 && Math.abs(Math.atan2(p[0], p[2] + 0.05)) > 0.95 && p[1] < edge(p[0], p[2]) - 0.030 - 0.03 * R.u) break; // kısa saç kulağın ve ensenin altına sarkmaz
     }
@@ -123,7 +135,7 @@ export function createHair(o) {
     const cy = 0.10, R0 = P.off * lerp(0.7, 1, clamp(L)) * Math.max(1, L), shell = (r, k) => { const v = norm([r[0], r[1] - cy, r[2] + 0.05]), up = ss(-0.45, 0.5, v[1]); return [v, k * R0 * lerp(0.72, 1.0, up) * (v[2] > 0.3 ? lerp(1, 0.72, ss(0.3, 0.8, v[2])) : 1)]; };
     const NA = 60, NR = 18; // iç kütle
     for (let i = 0; i < NA; i++) { const pts = []; for (let k = 0; k <= NR; k++) { const el = lerp(Math.PI / 2, -0.62, k / NR), az = (i / NA) * 2 * Math.PI - Math.PI, r = o.scalpAt(az, el), y0 = edge(r[0], r[2]) + 0.02; if (r[1] < Math.max(y0 + 0.03, -0.20)) break; const [v, l] = shell(r, 0.62), q = add(r, v, capped(r) ? 0.006 : l * ss(y0, y0 + 0.14, r[1])); pts.push(q); } lock(pts, 0.12, { core: 1, ao: 0.08, tip: 1, root: 1 }); }
-    for (const r of [...roots(P.n), ...hairlineRoots(low ? 90 : 170, 0.004)]) { const [v, l] = shell(r, rnd(0.86, 1.08)), h = r[1] - edge(r[0], r[2]), len = capped(r) ? 0.02 : l * lerp(0.55, 1, ss(0, 0.13, h)), a = 0.0, pts = [], tilt = norm(add(add(v, [0, -0.25 * (1 - v[1]), 0]), [rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)], 0.22)); for (let k = 0; k <= P.seg; k++) pts.push(add(r, tilt, len * lerp(a, 1, k / P.seg))); const [cp] = curl(pts, P.curl * rnd(0.7, 1.35), Math.max(1.2, len * 13), rnd(0, 6.28)); lock(cp, P.w * rnd(0.8, 1.2), { tip: 0.5, depth: l, tube: 1 }); }
+    for (const r of [...roots(P.n), ...hairlineRoots(low ? 90 : 170, 0.004)]) { const [v, l] = shell(r, rnd(0.86, 1.08)), h = r[1] - edge(r[0], r[2]), len = capped(r) ? 0.02 : l * lerp(0.55, 1, ss(0, 0.13, h)), a = 0.0, pts = [], tilt = norm(add(add(v, [0, -0.25 * (1 - v[1]), 0]), [rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)], 0.22)); for (let k = 0; k <= P.seg; k++) pts.push(add(r, tilt, len * lerp(a, 1, k / P.seg))); const [cp] = curl(pts, P.curl * rnd(0.7, 1.35), Math.max(1.2, len * 13), rnd(0, 6.28)); lock(PRESS ? cp.map((p) => pressDown(p)) : cp, P.w * rnd(0.8, 1.2), { tip: 0.5, depth: l, tube: 1 }); }
   } else {
     // Öbeklerin orta yolları, sonra şeritler: her şerit kendi yürür, ucuna doğru öbeğine yaklaşır.
     const guides = P.clump ? roots(P.guides, keep).map((r) => { const R = rootOf(r); R.layer = P.off * (0.30 + 0.80 * ss(-0.10, 0.44, r[1])) + 0.007; if (isBang(r)) return null; return { r, s: Math.sign(R.s), pts: smooth(walk(R)), ph: rnd(0, 6.28), k: rnd(0.7, 1.15) }; }).filter(Boolean) : [];
@@ -133,7 +145,7 @@ export function createHair(o) {
       if (guides.length && !bang) { let bd = 1e9; for (const g of guides) { if (P.part != null && g.s !== Math.sign(R.s)) continue; const d = (g.r[0] - r[0]) ** 2 + (g.r[1] - r[1]) ** 2 + (g.r[2] - r[2]) ** 2; if (d < bd) { bd = d; best = g; } }
         if (best) { ph = best.ph; const m = [rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)], M = pts.length - 1; pts = pts.map((p, k) => { const t = k / M, q = best.pts[Math.min(k, best.pts.length - 1)], dd = Math.hypot(...sub(q, p)), a = P.clump * best.k * (P.spike ? lerp(0.45, 1, ss(0.05, 0.3, r[1])) : 1) * t ** 1.25 * ss(0.30, 0.10, dd) * (P.hang ? 0.7 : 1); return a > 0 ? add(mix3(p, q, a), m, 0.010 * a * (1 - 0.6 * t)) : p; }); } }
       if (P.wave && !bang) pts = wave(pts, ph + r[1] * 2);
-      if (P.curl && !bang) { let s = 0; for (let k = 1; k < pts.length; k++) s += Math.hypot(...sub(pts[k], pts[k - 1])); const lo = rnd(0, 1) * lerp(1, 0.45, ss(0.20, 0.42, r[1])), c = curl(pts, P.curl * lerp(0.75, 1.75, lo * lo), Math.max(1, s * lerp(8.2, 3.6, lo) * rnd(0.85, 1.15)), rnd(0, 6.28)), top = P.off * 1.38; pts = c[0].map((p) => { const g = G(p), k = Math.max(0, g[3] - top) * ss(0.12, 0.44, p[1]); return k > 0 ? add(p, [g[0], g[1], g[2]], -0.75 * k) : p; }); /* tepede hiçbir bukle kütlenin üstüne halka olup kalkmaz */ if (hat != null) { const k = pts.findIndex((p) => !capped(p)); if (k < 0 || k > pts.length - 4) return; pts = pts.slice(k); } /* şapkanın altındaki bukle örülmez: kalınlığı kumaştan taşar */ o2 = { ...o2, tube: 1 }; }
+      if (P.curl && !bang) { let s = 0; for (let k = 1; k < pts.length; k++) s += Math.hypot(...sub(pts[k], pts[k - 1])); const lo = rnd(0, 1) * lerp(1, 0.45, ss(0.20, 0.42, r[1])), c = curl(pts, P.curl * lerp(0.75, 1.75, lo * lo), Math.max(1, s * lerp(8.2, 3.6, lo) * rnd(0.85, 1.15)), rnd(0, 6.28)), top = P.off * 1.38; pts = c[0].map((p) => { const g = G(p), k = Math.max(0, g[3] - top) * ss(0.12, 0.44, p[1]); return pressDown(k > 0 ? add(p, [g[0], g[1], g[2]], -0.75 * k) : p); }); /* tepede hiçbir bukle kütlenin üstüne halka olup kalkmaz */ if (hat != null) { const k = pts.findIndex((p) => !capped(p)); if (k < 0 || k > pts.length - 4) return; pts = pts.slice(k); } /* şapkanın altındaki bukle örülmez: kalınlığı kumaştan taşar */ o2 = { ...o2, tube: 1 }; }
       lock(pts, w * rnd(0.75, 1.25) * (bang && R.T ? 0.6 : 1), { tip: bang ? (R.T ? 0.08 : 0.12) : R.T ? 0.55 : P.curl ? 0.6 : 0.10, depth: P.off + (P.lift ?? 0), hem: P.hang, bang, ...o2 });
       // Kâkülün kenarı: her tutam yuvarlak bir uca incelir; aralarına farklı boylarda ince teller düşer. Kenar ne kare bloklar ne de tarak dişi olur.
       // Teller kökün yerinden türeyen sayılarla dizilir (rnd tüketmez: saçın geri kalanı aynı kalır).
@@ -141,7 +153,7 @@ export function createHair(o) {
         locks.push({ pts: pts.slice(0, n).map((c, k) => [c[0] + dx * Math.min(1, k / 3), c[1], c[2] + dz * Math.min(1, k / 3)]), w: w * lerp(0.16, 0.34, h(4)), rnd: h(5), tip: 0.05, depth: P.off + (P.lift ?? 0), hem: P.hang, bang, thin: 1, ...o2 }); }
     };
     if (P.curl && hat == null) for (let i = 0; i < 48; i++) { // buklelerin altında koyu kütle: tepede aralardan deri ve gökyüzü görünmez
-      const az = (i / 48) * 2 * Math.PI - Math.PI, pts = []; for (let k = 0; k <= 12; k++) { const r = o.scalpAt(az, lerp(Math.PI / 2, 0.05, k / 12)), y0 = edge(r[0], r[2]) + 0.05; if (r[1] < y0) break; const g = nrm(r); pts.push(add(r, g, 0.56 * P.off * ss(y0, y0 + 0.16, r[1]))); }
+      const az = (i / 48) * 2 * Math.PI - Math.PI, pts = []; for (let k = 0; k <= 12; k++) { const r = o.scalpAt(az, lerp(Math.PI / 2, 0.05, k / 12)), y0 = edge(r[0], r[2]) + 0.05; if (r[1] < y0) break; const g = nrm(r); pts.push(add(r, g, 0.56 * P.off * ss(y0, y0 + 0.16, r[1]) * (1 - 0.9 * pressAt(r)))); }
       if (pts.length > 3) lock(pts, 0.11, { core: 1, ao: 0.10, tip: 1, root: 1 });
     }
     for (const r of roots(P.n, keep)) grow(r, P.w);

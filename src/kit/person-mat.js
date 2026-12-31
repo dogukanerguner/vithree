@@ -78,7 +78,7 @@ export function skinHeadMaterial(U, pose = null) {
     key: 'head', pose, uniforms: U, end: SKIN_FILL,
     vPars: 'attribute vec3 aRest; attribute vec2 aIn; varying vec3 vR, vH; varying vec2 vIn;', vMain: 'vR = aRest; vH = transformed; vIn = aIn;',
     pars: /* glsl */ `varying vec3 vR, vH; varying vec2 vIn;
-      uniform vec3 uSkin, uLip, uBrowC, uHairC, uEyeC; uniform vec4 uLid[2], uFace, uMouthP, uBrow, uBrow2, uMarks, uExp; uniform float uHairline[8], uScalp, uCrown, uHH, uLashK, uMakeup, uStubble; uniform vec3 uCheek, uNose;
+      uniform vec3 uSkin, uLip, uBrowC, uHairC, uEyeC; uniform vec4 uLid[2], uFace, uMouthP, uBrow, uBrow2, uMarks, uExp; uniform float uHairline[8], uScalp, uCrown, uHH, uLashK, uMakeup, uStubble, uOpen; uniform vec3 uCheek, uNose;
       ${LID}
       float pWr; float pLine; float pBrowA; float pLipA; float pHairA; float pLidA; float pCrease;
       float hairEdge(vec3 p) { float a = atan(abs(p.x), p.z + 0.05) * 2.2281692; int i = int(clamp(floor(a), 0.0, 6.0)); float t = a - float(i); t = t * t * (3.0 - 2.0 * t); float h0 = uHairline[i], h1 = uHairline[i + 1]; return p.y - mix(h0, h1, t); }`,
@@ -97,7 +97,7 @@ export function skinHeadMaterial(U, pose = null) {
       vec3 E = vec3(uFace.x, uFace.y, 0.0); vec2 e2 = vec2((abs(vH.x) - E.x), vH.y - E.y);
       vec4 Ld = sd > 0.0 ? uLid[0] : uLid[1]; float X = e2.x / uFace.z, coverage = 1.0;
       float sock = exp(-pow(length(e2 * vec2(0.8, 1.15) - vec2(0.0, -0.012)) / 0.092, 2.0)) * front;
-      C = mix(C, C * vec3(0.86, 0.68, 0.66), sock * (0.42 - 0.20 * uMarks.y + uMakeup * 0.25));
+      sock *= mix(0.40, 1.0, smoothstep(-0.050, -0.005, e2.y)); /* göz altı: çukurun gölgesi kapağın üstünde kalır; altta serin ışıkta mor-gri halka oluyordu */ C = mix(C, C * vec3(0.90, 0.70, 0.64), sock * (0.42 - 0.20 * uMarks.y + uMakeup * 0.25));
       float bag = exp(-pow((e2.y + 0.062) / 0.014, 2.0)) * smoothstep(1.2, 0.3, abs(X)) * front; C *= 1.0 - bag * (0.05 + 0.03 * uMarks.y);
       if (abs(X) < 1.32 && vH.z > 0.12) {
         float Xc = clamp(X, -1.0, 1.0), yU = lidCurve(Xc, Ld.x, Ld.z, Ld.w), yL = lidCurve(Xc, -Ld.y, -Ld.z, Ld.w), open = min(yU - e2.y, e2.y - yL), aa = max(fwidth(e2.y), 1e-5) * 1.1;
@@ -121,7 +121,7 @@ export function skinHeadMaterial(U, pose = null) {
       // Dudaklar: üst dudağın yayı, alt dudağın dolgunluğu, köşelere doğru incelme.
       { float mx = R.x / uMouthP.x, m2 = min(1.0, mx * mx), ym = uMouthP.y + 0.010 * m2, cup = (0.72 + 0.28 * cos(min(1.0, abs(mx) * 1.0) * 3.1416 * 1.55 - 1.05)) * pow(1.0 - m2, 0.55), yT = ym + uMouthP.z * cup, yB = ym - uMouthP.w * pow(1.0 - pow(min(1.0, abs(mx)), 2.7), 0.80), /* alt dudak ortada geniş ve dolgun: sivri bir üçgen değil */ aa = max(fwidth(R.y), 0.0008) + 0.0025;
         pLipA = front * step(abs(mx), 1.0) * smoothstep(-aa, aa, yT - R.y) * smoothstep(-aa, aa, R.y - yB);
-        float ridges = pN(vec3(R.x * 190.0, R.y * 22.0, 4.0)); vec3 lip = uLip * (0.9 + 0.2 * ridges) * mix(0.86, 1.06, smoothstep(yT, yB, R.y));
+        float ridges = pN(vec3(R.x * 190.0, R.y * 22.0, 4.0)); vec3 lip = uLip * (0.9 + 0.2 * ridges) * mix(0.95, 1.04, smoothstep(yT, yB, R.y)); /* üst dudak zaten aşağı bakar ve gölgede kalır: boyası da koyu olunca koyu tenli çocukta bant gibi okunuyordu */
         C = mix(C, lip, pLipA * 0.92);
         float seam = front * smoothstep(1.04, 0.90, abs(mx)) * exp(-pow((R.y - ym) / 0.0035, 2.0)); /* çizgi köşede söner: dudağın dışına kıl gibi bir çatlak uzamaz */ C *= 1.0 - 0.5 * seam;
         float cr = exp(-pow(length(vec2((ax - uMouthP.x) * 1.0, R.y - ym - 0.008)) / 0.013, 2.0)) * front; C *= 1.0 - 0.28 * cr; }
@@ -145,11 +145,11 @@ export function skinHeadMaterial(U, pose = null) {
       // Saç dibi: seyrek saçın altından ten değil saç rengi görünür.
       pHairA = uScalp * smoothstep(-0.012, 0.03, hairEdge(R) + 0.022 * (pN(vec3(R.x * 60.0, R.y * 14.0, R.z * 60.0)) - 0.5)) * step(-0.29, R.y) * (1.0 - smoothstep(uCrown - 0.05, uCrown + 0.05, R.y + 0.03 * pN(R * 40.0))); C = mix(C, uHairC * (0.5 + 0.5 * pN(vec3(R.x * 150.0, R.y * 40.0, R.z * 150.0))), pHairA);
       C = mix(C, uBrowC * (0.75 + 0.5 * pN(R * 160.0)), pBrowA); C = mix(C, vec3(0.012, 0.008, 0.008), pLine);
-      C = mix(C, vec3(0.16, 0.022, 0.024), smoothstep(0.03, 0.30, vIn.x)); /* dudağın iç yüzü hemen ağız içi rengine döner: geniş açılan küçük ağzın köşesinde ten rengi bir üçgen kalıyordu */ /* dudağın iç yüzü derinde ağız boşluğunun rengine varır: kapkara kalınca köşede siyah bir diş gibi duruyordu */
+      C = mix(C, vec3(0.40, 0.095, 0.085), smoothstep(0.03, 0.30, vIn.x)); /* dudağın iç yüzü hemen ağız içi rengine döner: geniş açılan küçük ağzın köşesinde ten rengi bir üçgen kalıyordu */ /* dudağın iç yüzü derinde ağız boşluğunun rengine varır: kapkara kalınca köşede siyah bir diş gibi duruyordu */
       diffuseColor.rgb = C; diffuseColor.a = coverage; if (coverage < 0.02) discard;`,
     rough: 'roughnessFactor = mix(roughnessFactor, 0.36, pLipA * 0.85); roughnessFactor += 0.07 * (pN(vR * 70.0) - 0.5) - 0.07 * ns + 0.25 * pHairA + 0.2 * pBrowA; if (vIn.x > 0.1) roughnessFactor = 0.6;',
-    normal: /* glsl */ `{ float far = clamp(1.0 - 22.0 * length(fwidth(vR)), 0.0, 1.0), h = 0.0005 * (pN(vR * 95.0) + 0.6 * pN(vR * 190.0)) * far - 0.0045 * pCrease - 0.0042 * pWr + 0.0032 * pBrowA + 0.0016 * pLipA * pN(vec3(vR.x * 190.0, vR.y * 22.0, 4.0)) + 0.002 * pLine; normal = pBump(-vViewPosition, normal, h * vWu); }`,
-    direct: 'float inK = 1.0 - 0.94 * smoothstep(0.03, 0.30, vIn.x);' + SKIN_LIGHT.replaceAll('L.color', '(L.color * inK)'), ao: 'mix(1.0, vIn.y, 0.85 * (1.0 - smoothstep(0.03, 0.3, vIn.x))) * mix(1.0, 0.45, smoothstep(0.03, 0.30, vIn.x))', // ağzın içine güneş girmez
+    normal: /* glsl */ `{ float far = clamp(1.0 - 22.0 * length(fwidth(vR)), 0.0, 1.0), h = 0.0005 * (pN(vR * 95.0) + 0.6 * pN(vR * 190.0)) * far - 0.0045 * pCrease - 0.0042 * pWr + 0.0032 * pBrowA + 0.0016 * pLipA * (1.0 - smoothstep(0.03, 0.30, vIn.x)) * pN(vec3(vR.x * 190.0, vR.y * 22.0, 4.0)) + 0.002 * pLine; normal = pBump(-vViewPosition, normal, h * vWu); }`,
+    direct: 'float inK = 1.0 - smoothstep(0.03, 0.30, vIn.x) * (0.94 - 0.55 * uOpen * vIn.y * vIn.y);' + SKIN_LIGHT.replaceAll('L.color', '(L.color * inK)'), ao: 'mix(mix(1.0, vIn.y, 0.85), 0.20 + (0.16 + 0.95 * uOpen) * vIn.y * sqrt(vIn.y), smoothstep(0.03, 0.30, vIn.x))', // ağzın içi: ışık açıklıktan girer, derinlikle söner (vIn.y iç yüzde derinliktir); kapalı ağza güneş girmez
   });
 }
 /** Gövde, kol ve kulak teni (boyasız). uSkin ortak; knuckle: parmak boğumları ve uçları daha sıcak. */
@@ -207,8 +207,11 @@ export const teethMaterial = () => hook(new THREE.MeshStandardMaterial({ color: 
   color: 'float gp = abs(fract(vT.x) - 0.5) * 2.0; diffuseColor.rgb = vT.y < 0.0 ? vec3(0.42, 0.11, 0.11) * -vT.y : diffuseColor.rgb * mix(1.0, 0.66, smoothstep(0.78, 1.0, gp)) * vT.y;',
   direct: 'r.directDiffuse += L.color * 0.30 * (0.5 + 0.5 * saturate(ndl)) * BRDF_Lambert(m.diffuseContribution);', // dudağın gölgesi: güneş dişe tam vurmaz
 });
-export const tongueMaterial = () => hook(new THREE.MeshStandardMaterial({ color: '#8c4047', roughness: 0.6, envMapIntensity: 0.12 }), { key: 'tongue', direct: 'r.directDiffuse += L.color * 0.17 * (0.5 + 0.5 * saturate(ndl)) * BRDF_Lambert(m.diffuseContribution);' });
-export const cavityMaterial = (pose = null) => hook(new THREE.MeshStandardMaterial({ color: '#4a1114', roughness: 0.8, envMapIntensity: 0.05, side: THREE.BackSide }), { key: 'cavity', pose, direct: 'r.directDiffuse += L.color * 0.12 * BRDF_Lambert(m.diffuseContribution);' });
+// Dil: ıslak ve parlak; ucu ağız açıklığından giren ışıkla aydınlanır, köküne doğru söner. userData.open: ağız açıklığı (0–1), her karede yazılır.
+export const tongueMaterial = () => { const u = { uOpen: { value: 0 } }, m = hook(new THREE.MeshStandardMaterial({ color: '#b4525c', roughness: 0.30, envMapIntensity: 0.30 }), { key: 'tongue', uniforms: u, vPars: 'varying float vTz;', vMain: 'vTz = position.z;', pars: 'varying float vTz; uniform float uOpen;',
+  color: 'float tDeep = exp(-(1.0 - vTz) * 1.25) * (0.30 + 0.70 * uOpen); diffuseColor.rgb *= mix(0.16, 1.0, tDeep);',
+  direct: 'float tk = exp(-(1.0 - vTz) * 1.25) * uOpen; r.directDiffuse += L.color * (0.10 + 0.34 * tk) * (0.5 + 0.5 * saturate(ndl)) * BRDF_Lambert(m.diffuseContribution); r.directSpecular += L.color * 0.10 * tk * pow(saturate(dot(N, normalize(L.direction + V))), 48.0);' }); m.userData.open = u.uOpen; return m; };
+export const cavityMaterial = (pose = null) => hook(new THREE.MeshStandardMaterial({ color: '#2e0a0c', roughness: 0.8, envMapIntensity: 0.03, side: THREE.BackSide }), { key: 'cavity', pose, direct: 'r.directDiffuse += L.color * 0.05 * BRDF_Lambert(m.diffuseContribution);' }); /* ağız artık kapalı bir kese: boşluk yalnız kesenin aralıklarından görünür, oradan kırmızı çizgi olarak parlamasın diye kesenin dibinden koyu değil */
 
 /** Saç ve kirpik: tel boyunca yön (aTan) ile iki kademeli parlama; renk telden tele değişir. */
 export function hairMaterial(color, { tip = null, gloss = 1, key = 'hair', side = THREE.DoubleSide, pose = null } = {}) {

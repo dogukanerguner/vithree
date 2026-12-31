@@ -116,7 +116,7 @@ export function createHead(F, { hh, neck, colors, scalp = 1, line = HAIRLINE, cr
     uLid: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uFace: { value: new THREE.Vector4(F.eyeX, F.eyeY, F.eyeW, F.noseY + 0.02) }, uMouthP: { value: new THREE.Vector4(F.mouthW, F.mouthY, F.lipU * 1.12, F.lipL * 1.12) },
     uBrow: { value: new THREE.Vector4(0.058, F.browY, F.browArch, F.browT) }, uBrow2: { value: new THREE.Vector4(0.176, 0.020, brow, 0) }, uMarks: { value: new THREE.Vector4(freckles, wrinkles, 0.0225, F.child) }, uCheek: { value: new THREE.Vector3(0.172, F.cheekY + 0.012, lerp(0.26, 0.55, F.child) * (1 - 0.5 * dark)) },
     uHairline: { value: line }, uCrown: { value: crown }, uScalp: { value: scalp }, uHH: { value: hh }, uLashK: { value: 0.55 + 0.5 * lashes }, uMakeup: { value: makeup }, uStubble: { value: stubble },
-    uExp: { value: new THREE.Vector4() }, uGaze: { value: [new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, 1)] }, uIris: { value: new THREE.Vector2(lerp(0.44, 0.475, F.child), 0.4) }, uGlint: { value: 1.15 }, uNose: { value: new THREE.Vector3(0.0205, F.noseY - 0.0315, F.noseZ - F.noseR - 0.031) },
+    uExp: { value: new THREE.Vector4() }, uOpen: { value: 0 }, uGaze: { value: [new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, 1)] }, uIris: { value: new THREE.Vector2(lerp(0.44, 0.475, F.child), 0.4) }, uGlint: { value: 1.15 }, uNose: { value: new THREE.Vector3(0.0205, F.noseY - 0.0315, F.noseZ - F.noseR - 0.031) },
   };
 
   // ── Yüz ağı: başın ortasından (boyunda eksenden) atılan ışınların yüzeye değdiği noktalar. Bir satır ağız çizgisine oturur ve orada yarılır. ──
@@ -163,7 +163,7 @@ export function createHead(F, { hh, neck, colors, scalp = 1, line = HAIRLINE, cr
   const mouthCols = []; for (let i = 0; i < COLS; i++) if (Math.abs(rest[(UP * COLS + i) * 3]) < F.mouthW * 1.02 && Math.cos(azs[i]) > 0) mouthCols.push(i);
   const INR = 4, nIn = mouthCols.length * INR * 2, nV = nMain + nIn, R = new Float32Array(nV * 3), aIn = new Float32Array(nV * 2), inner = [];
   R.set(rest);
-  mouthCols.forEach((i, a) => { for (const s of [0, 1]) for (let k = 0; k < INR; k++) { const v = nMain + (a * 2 + s) * INR + k, e = (UP + s) * COLS + i, u = (k + 1) / INR; R.set([rest[e * 3] * (1 - 0.06 * u), rest[e * 3 + 1] + (s ? -1 : 1) * (0.026 * u * u + 0.040 * u ** 4), rest[e * 3 + 2] - 0.078 * u - 0.080 * u ** 4], v * 3); inner.push([v, e, u, s]); aIn[v * 2] = 0.10 + 0.9 * ss(0.1, 0.8, u); aIn[v * 2 + 1] = 1 - 0.7 * u; } });
+  mouthCols.forEach((i, a) => { for (const s of [0, 1]) for (let k = 0; k < INR; k++) { const v = nMain + (a * 2 + s) * INR + k, e = (UP + s) * COLS + i, u = ((k + 1) / INR) ** 1.6 /* halkalar önde sık: dudağın iç yüzü birkaç milimetrede ağız içi rengine döner, açık ağızda dil gibi parlak bir lob kalmaz */; R.set([rest[e * 3] * (1 - 0.06 * u), rest[e * 3 + 1] + (s ? -0.11 * u ** 1.2 /* alt yüz dudağın hemen ardında dik iner: ağız tabanı (dil, alt dişler) açıkta kalır */ : 0.026 * u * u + 0.040 * u ** 4), rest[e * 3 + 2] - 0.078 * u - 0.080 * u ** 4], v * 3); inner.push([v, e, u, s]); aIn[v * 2] = a === 0 || a === mouthCols.length - 1 ? 1 : 0.10 + 0.9 * ss(0.02, 0.3, u) /* köşe sütunu baştan koyu: yan kapağın kenarı kırmızı bir çizgi olarak görünüyordu */; aIn[v * 2 + 1] = a === 0 || a === mouthCols.length - 1 ? 0.2 : 1 - 0.8 * u ** 0.6; /* derine doğru kararır: kesenin dibi ve yanları ışık almaz */ } });
   const I = [], quad = (a, b, d, e) => I.push(a, d, b, b, d, e);
   for (let j = 0; j < rows - 1; j++) { if (j === UP) continue; for (let i = 0; i < COLS; i++) { const n = (i + 1) % COLS; quad(j * COLS + i, j * COLS + n, (j + 1) * COLS + i, (j + 1) * COLS + n); } }
   for (let a = 0; a < mouthCols.length - 1; a++) for (const s of [0, 1]) for (let k = 0; k < INR; k++) {
@@ -177,7 +177,7 @@ export function createHead(F, { hh, neck, colors, scalp = 1, line = HAIRLINE, cr
   const g3 = [0, 0, 0];
   { const [shade] = scoped('face-ao', () => { const A = new Float32Array(nMain);
   for (let v = 0; v < nMain; v++) { const x = R[v * 3], y = R[v * 3 + 1], z = R[v * 3 + 2]; grad(f, x, y, z, 0.004, g3); const o = occlusion(f, x, y, z, g3, 0.03); A[v] = lerp(o, 1, 0.62 * gauss(x, 0.05) * ss(F.mouthY, F.mouthY + 0.02, y) * ss(F.noseY + 0.01, F.noseY - 0.03, y) * ss(0.2, 0.3, z)); }
-    return [A]; }); for (let v = 0; v < nMain; v++) { const x = R[v * 3], y = R[v * 3 + 1]; aIn[v * 2 + 1] = lerp(shade[v], 1, R[v * 3 + 2] > 0 ? 0.8 * gauss(y - F.mouthY, 0.012) * ss(1.15, 0.9, Math.abs(x) / F.mouthW) : 0); } /* dudakların birbirine değdiği çizgi kapalı ağızla ölçülür: ağız açılınca o gölge üst dudağın alt kenarında kirli bir bant olarak kalıyordu (çocukta bıyık gibi) */ }
+    return [A]; }); for (let v = 0; v < nMain; v++) { const x = R[v * 3], y = R[v * 3 + 1]; aIn[v * 2 + 1] = lerp(shade[v], 1, R[v * 3 + 2] > 0 ? 0.97 * gauss(y - F.mouthY, 0.022) * ss(1.2, 0.95, Math.abs(x) / F.mouthW) : 0); } /* dudakların birbirine değdiği çizgi kapalı ağızla ölçülür: ağız açılınca o gölge üst dudağın alt kenarında kirli bir bant olarak kalıyordu (çocukta bıyık gibi) */ }
   const geo = new THREE.BufferGeometry(), pos = new Float32Array(nV * 3), nor = new Float32Array(nV * 3), index = new Uint32Array(I);
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   geo.setAttribute('aRest', new THREE.BufferAttribute(R, 3)); geo.setAttribute('aIn', new THREE.BufferAttribute(aIn, 2)); geo.setIndex(new THREE.BufferAttribute(index, 1));
@@ -212,7 +212,7 @@ export function createHead(F, { hh, neck, colors, scalp = 1, line = HAIRLINE, cr
   const tex = new Float32Array(nMain * 16), grid = new Float32Array(nV * 4);
   for (let v = 0; v < nMain; v++) { const w = v * 12, j = Math.floor(v / COLS), i = v % COLS, a = (j === UP || j === UP + 1) && (Math.abs(R[(UP * COLS + i) * 3]) >= F.mouthW || Math.cos(azs[i]) < 0) ? 1 : 0; tex.set([R[v * 3], R[v * 3 + 1], R[v * 3 + 2], W[w + 10], ...W.subarray(w, w + 10), N9[v], RD[v]], v * 16); grid.set([i, j, j > UP ? 1 : 0, a], v * 4); } // a: ağız çizgisinin dışında iki satır aynı noktadadır, normalleri kaynaşır
   mouthCols.forEach((i, a) => { for (const s of [0, 1]) for (let k = 0; k < INR; k++) grid.set([i, s ? UP - k : UP + 1 + k, s, 0], (nMain + (a * 2 + s) * INR + k) * 4); });
-  const rig = createHeadRig(tex, COLS, rows, UP, [mouthCols[0], mouthCols[mouthCols.length - 1]]), pose = { kind: 'head', uniforms: rig.uniforms }; let now = null;
+  const rig = createHeadRig(tex, COLS, rows, UP, [mouthCols[0], mouthCols[mouthCols.length - 1]], [F.noseW + 0.022, F.noseY + 0.004, F.mouthW + 0.030, F.mouthY - 0.016, 1 - 0.4 * F.child]), pose = { kind: 'head', uniforms: rig.uniforms }; let now = null;
   geo.setAttribute('aGrid', new THREE.BufferAttribute(grid, 4)); const bake = () => { if (now) bend(...now); }, skinMesh = put(geo, skinHeadMaterial(U, pose), true, bake); skinMesh.userData.skin = true; skinMesh.customDepthMaterial = depthOf('head', rig.uniforms);
 
   // ── Gözler, dişler, dil, kirpikler, kulaklar ──
@@ -221,15 +221,16 @@ export function createHead(F, { hh, neck, colors, scalp = 1, line = HAIRLINE, cr
   const glint = put(eyeG(F.eyeR + 0.0012), glintMaterial(U), false); glint.receiveShadow = false; glint.renderOrder = 1;
 
   const lipLine = mouthCols.map((i) => [rest[(UP * COLS + i) * 3], rest[(UP * COLS + i) * 3 + 2]]).sort((a, b) => a[0] - b[0]), lipAt = (x) => { let k = 1; while (k < lipLine.length - 1 && lipLine[k][0] < x) k++; const [a, b] = [lipLine[k - 1], lipLine[k]]; return lerp(a[1], b[1], clamp((x - a[0]) / Math.max(1e-6, b[0] - a[0]))); }, lip0 = lipAt(0);
-  const arch = (y0, yEdge, w, z0, curve, thick, rise) => { // diş kavsi: önde yuvarlanan kesintisiz şerit; aT: [diş sırası, parlaklık]. rise: kesen kenar yanlarda dudağın ardına çekilir (yoksa yan dişler köpek dişi gibi sırıtır)
-    const N = 40, P = [], T = [], X = []; for (let i = 0; i <= N; i++) { const u = (i / N) * 2 - 1, x = Math.sin(u * 1.25) / Math.sin(1.25) * w, z = z0 + (lipAt(x) - lip0) * 0.80 - curve * u ** 4, y1 = yEdge + rise * u * u; const gm = lerp(y1, y0, 0.52) + 0.0035 * Math.abs(Math.sin(u * 5 * Math.PI)) * Math.sign(y1 - y0); for (const [y, dz, b] of [[y0, -0.004, -0.55], [gm, 0.002, -1], [gm, 0.001, 0.62], [lerp(gm, y1, 0.55), 0.004, 0.90], [y1, 0, 1], [y1, -thick, 0.5]]) { P.push(x, y, z + dz); T.push((u * 5) + 100.0, b * lerp(1, 0.30, Math.abs(u) ** 2.2)); } if (i < N) for (let k = 0; k < 5; k++) { const a = i * 6 + k, b = a + 6; X.push(...(yEdge < y0 ? [a, a + 1, b, b, a + 1, b + 1] : [a, b, a + 1, b, b + 1, a + 1])); } }
+  const arch = (y0, yEdge, w, z0, curve, thick, rise, milk = 0) => { // diş kavsi: önde yuvarlanan kesintisiz şerit; aT: [diş sırası, parlaklık]. rise: kesen kenar yanlarda dudağın ardına çekilir (yoksa yan dişler köpek dişi gibi sırıtır)
+    const N = milk ? 120 : 40, P = [], T = [], X = []; for (let i = 0; i <= N; i++) { const u = (i / N) * 2 - 1, x = Math.sin(u * 1.25) / Math.sin(1.25) * w, z = z0 + (lipAt(x) - lip0) * 0.80 - curve * u ** 4, gp = Math.abs((((u * 5) % 1) + 1) % 1 - 0.5) * 2, y1 = yEdge + rise * u * u + milk * Math.sign(y0 - yEdge) * (0.0030 * ss(0.25, 1, gp) ** 2 + 0.012 * ss(0.80, 1, gp)) /* süt dişi: kesen kenarı yuvarlak, aralarında boşluk (kenar diş arasında diş etine doğru çekilir) */; const gm = lerp(y1, y0, 0.52) + 0.0035 * Math.abs(Math.sin(u * 5 * Math.PI)) * Math.sign(y1 - y0); for (const [y, dz, b] of [[y0, -0.004, -0.55], [gm, 0.002, -1], [gm, 0.001, 0.62], [lerp(gm, y1, 0.55), 0.004, 0.90], [y1, 0, 1], [y1, -thick, 0.5]]) { P.push(x, y, z + dz); T.push((u * 5) + 100.0, b * lerp(1, 0.30, Math.abs(u) ** 2.2) * (1 - 0.94 * ss(b < 0 ? 0.50 : 0.78, b < 0 ? 0.85 : 1, Math.abs(u))) /* kavsin ucu karanlıkta kaybolur: geniş açık ağızda diş etinin ucu köşede kırmızı bir çizgi olarak görünüyordu */); } if (i < N) for (let k = 0; k < 5; k++) { const a = i * 6 + k, b = a + 6; X.push(...(yEdge < y0 ? [a, a + 1, b, b, a + 1, b + 1] : [a, b, a + 1, b, b + 1, a + 1])); } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aT', new THREE.Float32BufferAttribute(T, 2)); g.setIndex(X); g.computeVertexNormals(); return g; };
   const mTeeth = teethMaterial(), my = F.mouthY, tz = F.lipZ - 0.036;
-  const upT = put(arch(my + 0.050, my - 0.012 + 0.006 * F.child /* süt dişi kısadır */, F.mouthW * 0.90, tz - 0.004, 0.046, 0.018, 0.015) /* uçlar köşeden içeride ve geride: yandan-alttan bakışta dişin ucu dudak köşesinin önüne çıkıyordu */, mTeeth, false);
+  const upT = put(arch(my + 0.050, my - 0.012 + 0.006 * F.child /* süt dişi kısadır */, F.mouthW * 0.90, tz - 0.004, 0.046, 0.018, 0.015, F.child > 0.5 ? 1 : 0) /* uçlar köşeden içeride ve geride: yandan-alttan bakışta dişin ucu dudak köşesinin önüne çıkıyordu */, mTeeth, false);
   const jaw = new THREE.Group(); jaw.position.set(0, HX[0], HX[1]); face.add(jaw);
-  const low = put(arch(my - 0.085, my - 0.017, F.mouthW * 0.80, tz - 0.020, 0.018, 0.016, -0.026) /* kesen kenar alt dudağın hemen ardında: dudak inince (E, İ, geniş A) görünür */, mTeeth, false); jaw.add(low); low.position.set(0, -HX[0], -HX[1]);
-  const tongue = put(new THREE.SphereGeometry(1, 24, 16), tongueMaterial(), false); tongue.name = 'tongue'; tongue.scale.set(F.mouthW * 0.50, 0.021, 0.074);
-  const cavity = put(new THREE.SphereGeometry(1, 28, 20), cavityMaterial(), false); cavity.receiveShadow = false;
+  const low = put(arch(my - 0.085, my - 0.017, F.mouthW * 0.80, tz - 0.020, 0.018, 0.016, -0.026, F.child > 0.5 ? 1 : 0) /* kesen kenar alt dudağın hemen ardında: dudak inince (E, İ, geniş A) görünür */, mTeeth, false); jaw.add(low); low.position.set(0, -HX[0], -HX[1]);
+  const tongueG = new THREE.SphereGeometry(1, 32, 20); { const a = tongueG.attributes.position; for (let i = 0; i < a.count; i++) { const z = a.getZ(i), f = z > 0 && z < 0.999 ? (1 - z ** 4) ** 0.25 / Math.sqrt(1 - z * z) : 1 /* ucu küt: sırt uca kadar yüksek kalır */, x = a.getX(i) * f, y = a.getY(i) * f; a.setX(i, x); a.setY(i, y > 0 ? y * (1 - 0.20 * Math.exp(-((x / 0.20) ** 2)) * ss(-0.9, 0.2, z)) : y * 0.55); } tongueG.computeVertexNormals(); } /* dilin ortasında boyuna hafif oluk, altı yassı */
+  const tongue = put(tongueG, tongueMaterial(), false); tongue.name = 'tongue'; tongue.scale.set(F.mouthW * 0.60, 0.024, 0.085);
+  const cavity = put(new THREE.SphereGeometry(1, 28, 20), cavityMaterial(), false); cavity.receiveShadow = false; cavity.visible = false; /* ağız kapalı bir kese olduğundan beri boşluk küresi gereksiz: kesenin içinde kalan yüzü kesenin duvarından farklı parlıyor, köşede çizgi ve yıldız gibi lekeler bırakıyordu */
   { // yüzün iç yüzü: ağız köşesinden dışarısı görünmez. Alttan bakan kamerada (kahkaha) bakış ağızdan girip elmacıktan ve şakaktan çıkar: iç yüz tepeye kadar örtülür
     const g = new THREE.BufferGeometry(), low = 0.40, ix = []; for (const k of ['position', 'normal', 'aGrid']) g.setAttribute(k, geo.attributes[k]);
     for (let i = 0; i < I.length; i += 3) if (I[i] < nMain && R[I[i] * 3 + 1] < low && R[I[i + 1] * 3 + 1] < low && R[I[i + 2] * 3 + 1] < low) ix.push /* çene altı ve boyun da: alttan bakan kamerada bakış ağız köşesinden girip boyundan çıkıyor, köşede giysinin rengi beneklerle görünüyordu */(I[i], I[i + 1], I[i + 2]);
@@ -264,11 +265,24 @@ export function createHead(F, { hh, neck, colors, scalp = 1, line = HAIRLINE, cr
   const lidS = [[0, 0], [0, 0]], blush0 = U.uCheek.value.z;
   function lid(sd, X, v) { const k = sd > 0 ? 0 : 1, L = U.uLid.value[k]; return lidCurve(X, v ? -L.y : L.x, v ? -L.z : L.z, L.w); }
   /** Yüzü işlemcide büker: yalnız köşeleri okuyanlar için (çekim yerleştirme, denetim). HEAD_VERT ile aynı hesap; normal hesaplanmaz. */
+  // Kıvrımın çizgisi: burun kanadının dışından ağız köşesinin dışına; çene açılınca alt ucu aşağı uzar. HWARP'taki hFold ile aynı hesap.
+  const FOLD = [F.noseW + 0.022, F.noseY + 0.004, F.mouthW + 0.030, F.mouthY - 0.016], FOLDK = 1 - 0.4 * F.child; /* çocuğun yanağı dolgundur: kıvrımı sığ */
+  function foldAt(ax, y, z, J) { const ex = FOLD[2] - FOLD[0], ey = FOLD[3] - 0.10 * J - FOLD[1], px = ax - FOLD[0], py = y - FOLD[1], l2 = ex * ex + ey * ey, t = clamp((px * ex + py * ey) / l2), dx = px - ex * t, dy = py - ey * t, d = (py * ex - px * ey) / Math.sqrt(l2), fm = ss(0.12, 0.20, z), tp = 0.45 + 0.55 * Math.sin(Math.PI * t), e = (d - 0.026) / 0.022; return [Math.exp(-(dx * dx + dy * dy) / (0.012 * 0.012)) * tp * fm, Math.exp(-e * e) * tp * fm * Math.exp(-((dx * dx + dy * dy) - d * d) / (0.03 * 0.03))]; }
+  // Alt dudağın orta noktası (üst kenarı) verilen ifadede nerede: dil ve alt dişler ona göre yerleşir. bend() ile aynı hesabın tek köşelik, orta çizgideki hâli.
+  const LM = (UP + 1) * COLS + mouthCols.reduce((b, i) => Math.abs(R[((UP + 1) * COLS + i) * 3]) < Math.abs(R[((UP + 1) * COLS + b) * 3]) ? i : b, mouthCols[0]);
+  function lipLow(s, J) {
+    const w = LM * 12, pucker = Math.max(0, -s.wide), wide = Math.max(0, s.wide), wm = W[w + 1], wl = W[w + 5], wc = W[w + 2], up = Math.max(0, s.smile), dn = Math.max(0, -s.smile); let y = R[LM * 3 + 1], z = R[LM * 3 + 2];
+    z += wm * (0.038 * pucker - 0.010 * wide) + wm * 0.012 * s.pout; y += wl * (0.008 * s.fv + 0.007 * s.press + 0.006 * s.pout - 0.024 * s.lower); z += wl * (-0.028 * s.fv - 0.007 * s.press + 0.012 * s.pout + 0.008 * pucker);
+    y += wc * (0.031 * up - 0.036 * dn); z -= wc * (0.016 * up + 0.004 * dn);
+    const wj = W[w] * J, c1 = Math.cos(wj), s1 = Math.sin(wj), dy = y - HX[0], dz = z - HX[1];
+    return [HX[0] + dy * c1 - dz * s1 - JS[0] * wj, HX[1] + dz * c1 + dy * s1 + JS[1] * wj];
+  }
   function bend(s, neckXf) {
-    const J = s.jaw * 0.40, cj = Math.cos(J), sj = Math.sin(J), pucker = Math.max(0, -s.wide), wide = Math.max(0, s.wide), nose = s.nose ?? 0, ab = s.askewBrow ?? 0, jx = s.jawX ?? 0;
+    const J = s.jaw * 0.40, cj = Math.cos(J), sj = Math.sin(J), pucker = Math.max(0, -s.wide), wide = Math.max(0, s.wide), nose = s.nose ?? 0, ab = s.askewBrow ?? 0, jx = s.jawX ?? 0, fold = (s.fold ?? 0) * FOLDK;
     for (let v = 0; v < nMain; v++) {
       const w = v * 12, i = v * 3, sx = W[w + 10];
       let x = R[i], y = R[i + 1], z = R[i + 2];
+      if (fold > 1e-3 && z > 0.12) { const [gz, bl] = foldAt(Math.abs(x), y, z, J); z += fold * (0.008 * bl - 0.008 * gz); y += fold * 0.004 * bl; } /* burun-dudak kıvrımı: oluk içeri, yanak tarafı dışarı */
       const wm = W[w + 1], wc = W[w + 2], wk = W[w + 3], wu = W[w + 4], wl = W[w + 5];
       if (wm > 1e-3) { const q = wm * (0.24 * wide - 0.40 * pucker); x += x * q; z += wm * (0.038 * pucker - 0.010 * wide) + wm * 0.012 * s.pout; }
       if (wu > 1e-3) { y += wu * (0.017 * s.upper - 0.006 * s.press + 0.006 * s.fv); z += wu * (-0.006 * s.press + 0.010 * pucker); }
@@ -276,7 +290,7 @@ export function createHead(F, { hh, neck, colors, scalp = 1, line = HAIRLINE, cr
       if (RD[v] !== 0) y += RD[v] * 0.006 * pucker;
       const sm = s.smile + sx * (s.askew ?? 0), up = Math.max(0, sm), dn = Math.max(0, -sm);
       if (wc > 1e-3) { x += sx * wc * (0.029 * up - 0.002 * dn); y += wc * (0.031 * up - 0.036 * dn); z -= wc * (0.016 * up + 0.004 * dn); }
-      if (wk > 1e-3) { y += wk * (0.022 * s.cheek - 0.020 * J); z += wk * (0.014 * s.cheek - 0.024 * J); x += sx * wk * 0.006 * s.cheek; } /* açılan çene yanağı aşağı çeker ve içeri çökertir */
+      if (wk > 1e-3) { y += wk * (0.032 * s.cheek - 0.020 * J); z += wk * (0.021 * s.cheek - 0.024 * J); x += sx * wk * 0.008 * s.cheek; } /* açılan çene yanağı aşağı çeker ve içeri çökertir */
       const bi = W[w + 6], bo = W[w + 7];
       if (bi > 1e-3 || bo > 1e-3) { y += bi * 0.027 * (s.browIn + sx * ab * 0.5) + bo * 0.029 * (s.browOut + sx * ab); x -= sx * bi * 0.012 * s.frown * Math.min(1, Math.abs(x) * 22); z += bi * 0.007 * s.frown; }
       if (W[w + 9] > 1e-3) x += x * W[w + 9] * (0.22 * up + 0.16 * nose);
@@ -287,7 +301,7 @@ export function createHead(F, { hh, neck, colors, scalp = 1, line = HAIRLINE, cr
       if (W[w + 8] > 1e-4 && neckXf) { const k = W[w + 8], t = neckXf(x, y, z); x = lerp(x, t[0], k); y = lerp(y, t[1], k); z = lerp(z, t[2], k); }
       pos[i] = x; pos[i + 1] = y; pos[i + 2] = z;
     }
-    for (const [v, e, u, sd] of inner) { const i = v * 3, j = e * 3; pos[i] = pos[j] * (1 - 0.06 * u); pos[i + 1] = pos[j + 1] + (sd ? -1 : 1) * (0.026 * u * u + 0.040 * u ** 4); pos[i + 2] = pos[j + 2] - 0.078 * u - 0.080 * u ** 4; }
+    for (const [v, e, u, sd] of inner) { const i = v * 3, j = e * 3; pos[i] = pos[j] * (1 - 0.06 * u); pos[i + 1] = pos[j + 1] + (sd ? -0.11 * u ** 1.2 : 0.026 * u * u + 0.040 * u ** 4); pos[i + 2] = pos[j + 2] - 0.078 * u - 0.080 * u ** 4; }
     geo.attributes.position.needsUpdate = true; geo.boundingBox = null;
   }
   /**
@@ -297,9 +311,9 @@ export function createHead(F, { hh, neck, colors, scalp = 1, line = HAIRLINE, cr
   function apply(s, neckXf, baked = false) {
     const J = s.jaw * 0.40; now = [s, neckXf]; rig.set(s, J, neckXf); if (baked) bend(s, neckXf);
     // Çene, dil ve ağız boşluğu
-    jaw.rotation.x = J; jaw.position.set(0, HX[0] - JS[0] * J - 0.012 * Math.max(0, s.smile) * (1 - clamp(s.lower * 1.6)), HX[1] + JS[1] * J); /* gülümsemede alt dişler dudağın ardında kalır: iki sıra diş birden sırıtmaz; dudak inince (konuşma) görünür */ const part = clamp(s.jaw * 5 + (s.upper + s.lower) * 0.8); upT.position.set(0, 0.010 * Math.max(0, s.smile) + 0.010 * (1 - part), -0.022 * (1 - part)); mTeeth.color.set('#cfc5b5').multiplyScalar(lerp(0.55, 1, part)); // kapalı ağızda diş geri çekilir: dudağın içinden geçmez
+    jaw.rotation.x = J; jaw.position.set(0, HX[0] - JS[0] * J - 0.012 * Math.max(0, s.smile) * (1 - clamp(s.lower * 1.6)) * (1 - clamp(s.jaw * 2.2)) + 0.012 * clamp((s.jaw - 0.25) * 3) /* geniş açık ağızda (kahkaha) alt dişlerin kenarı dudağın üstünden görünür */, HX[1] + JS[1] * J); /* gülümsemede alt dişler dudağın ardında kalır: iki sıra diş birden sırıtmaz; dudak inince (konuşma) görünür */ const part = clamp(s.jaw * 5 + (s.upper + s.lower) * 0.8); upT.position.set(0, 0.010 * Math.max(0, s.smile) + 0.010 * (1 - part), -0.022 * (1 - part)); mTeeth.color.set('#cfc5b5').multiplyScalar(lerp(0.55, 1, part)); // kapalı ağızda diş geri çekilir: dudağın içinden geçmez
     const jy = Math.sin(J) * 0.40;
-    tongue.position.set(0, my - 0.064 - jy * 0.84 + s.tongue * (0.034 + 0.62 * jy) * Math.min(1, jy * 30) + 0.02 * s.jaw, tz - 0.150 + 0.062 * s.tongue); /* L ve TH: dilin ucu dişlerin arasına kadar kalkar ve öne gelir, görünür */ { const th = s.thrust ?? 0; tongue.position.y -= 0.010 * th; tongue.position.z += 0.045 * th; } /* TH: uç dişlerin arasından görünür; L: üst dişlerin ardına değer */ tongue.rotation.x = J * 0.55 - 0.5 * s.tongue; { const q = Math.max(0, -s.wide); tongue.scale.x = F.mouthW * 0.50 * (1 - 0.40 * q); tongue.position.z -= 0.020 * q; } // büzülen ağızda dil de daralır: yandan dudak kenarından taşmaz
+    tongue.position.set(0, my - 0.040 - jy * 0.70 + s.tongue * (0.018 + 0.62 * jy) * Math.min(1, jy * 30), tz - 0.112 + 0.020 * s.tongue); /* dil ağız tabanında yatar, ucu alt dişlerin hemen ardında, sırtı diş kenarının biraz üstünde: açık ağızda her zaman görünür */ const ll = lipLow(s, J), opn = clamp(jy * 14); tongue.position.y = Math.max(tongue.position.y, lerp(tongue.position.y, Math.min(ll[0] + 0.008 + 0.030 * clamp(s.smile) /* kahkahada dil kabarır */, my - 0.034 - jy * 0.42), opn)); tongue.position.z = lerp(tongue.position.z, ll[1] - 0.171 + 0.020 * s.tongue, opn); /* çene dönünce dudak ve alt dişler geri çekilir: dil de onlarla gider, ucu alt dişlerin ardında kalır */ /* kahkahada alt dudak dişleri örter: dilin sırtı dudağın üstünden görünecek kadar yüksekte durur, ama açıklığın ortasını geçmez */ { const op = clamp(s.jaw * 2.4 + (s.upper + s.lower) * 0.5); tongue.material.userData.open.value = op; U.uOpen.value = op; } /* L ve TH: dilin ucu dişlerin arasına kadar kalkar ve öne gelir, görünür */ const th = clamp(s.thrust ?? 0); tongue.position.y = lerp(tongue.position.y, my - 0.017 - jy * 0.40, th); tongue.position.z += 0.078 * th; tongue.scale.y = 0.024 * (1 - 0.35 * th); /* TH: dil düzleşir, ucu iki diş sırasının arasından dudağa kadar çıkar; L: üst dişlerin ardına değer */ tongue.rotation.x = lerp(0.22 * (1 - opn) + J * 0.3 - 0.5 * s.tongue, J * 0.3, th); { const q = Math.max(0, -s.wide); tongue.scale.x = F.mouthW * 0.60 * (1 - 0.45 * q); tongue.position.z -= 0.020 * q; } // büzülen ağızda dil de daralır: yandan dudak kenarından taşmaz
     cavity.position.set(0, my - 0.010 - jy * 0.5, tz - 0.115 - jy * 0.42); cavity.scale.set(F.mouthW * 1.18, 0.066 + jy * 0.58, 0.112); // çene geriye döner: boşluk da geri çekilir, yoksa çeneden taşar
     // Göz: bakış, kapaklar
     for (const k of [0, 1]) {
@@ -342,10 +356,10 @@ export function faceState(p, extra = {}) {
   const own = f.blink ?? 0, forced = SHUT.has(p.act?.type) || (p.act && own > 0.5), stare = forced ? 0 : ss(0.12, 0.28, lidU), lids = forced ? own : M ? M.blink : own;
   const jw = Math.max(jaw * lerp(1, 0.45, on), o * 0.80 + 0.10 * on * o) * lerp(1, shut, on);
   // Yanak ağzı izler: köşeler kalkınca (gülüş) ve ağız yana gerilince (E, İ) elmacık kalkar, alt kapak sıkışır. Ruh halinin kendi yanağı bundan azsa bu geçerli olur.
-  const wd = clamp(wide * mood + w * on * (w < 0 ? 1.75 : 0.85), -1.15, 1.1), sm = smile * lerp(1, smile > 0 ? 0.62 : 0.80, on) - on * (0.14 + 0.42 * o * (1 - 0.6 * clamp(smile))), ck = Math.max(cheek * lerp(1, 0.7, on), 0.55 * Math.max(0, sm) + 0.22 * Math.max(0, wd) * on);
+  const thr = g * on * clamp((t - 0.3) * 5) * clamp(1.6 - o * 3) /* TH: dil dişlerin arasına çıkar; ona yer açmak için dişler ve dudaklar aralanır */, wd = clamp(wide * mood + w * on * (w < 0 ? 1.75 : 0.85), -1.15, 1.1), sm = smile * lerp(1, smile > 0 ? 0.62 : 0.80, on) - on * (0.14 + 0.42 * o * (1 - 0.6 * clamp(smile))), ck = Math.max(cheek * lerp(1, 0.7, on), 0.55 * Math.max(0, sm) + 0.22 * Math.max(0, wd) * on);
   return {
-    jaw: clamp(jw), wide: wd, smile: sm, cheek: ck, thrust: g * on * clamp((t - 0.3) * 4) * clamp(1.6 - o * 3), nose, askew: askew * lerp(1, 0.6, on), askewBrow, blush, cant, jawX: askew * 0.35 * (1 - on),
-    upper: (upper * mood + 0.55 * t * on + 0.25 * o) * lerp(1, 1 - seal, on), lower: (0.40 * o + 0.45 * t * on * clamp(o * 3) + low * mood) * lerp(1, 1 - seal, on), fv, tongue: g * on, press: press * (1 - on) + 0.85 * seal, pout: pout * mood + 0.9 * on * Math.max(0, -w),
+    jaw: clamp(Math.max(jw, 0.20 * thr)), wide: wd, smile: sm, cheek: ck, fold: clamp((0.95 * Math.max(0, sm) + 0.25 * ck + 0.45 * clamp(jw) - 0.15) / 0.85) /* dinlenen yüzde (hafif gülümseme dahil) kıvrım yok: ağız köşesinin yanında topak kalmaz */, thrust: thr, nose, askew: askew * lerp(1, 0.6, on), askewBrow, blush, cant, jawX: askew * 0.35 * (1 - on),
+    upper: (upper * mood + 0.55 * t * on + 0.25 * o) * lerp(1, 1 - seal, on) + 0.25 * thr, lower: (0.40 * o + 0.45 * t * on * clamp(o * 3) + low * mood) * lerp(1, 1 - seal, on) + 0.35 * thr, fv, tongue: g * on, press: press * (1 - on) + 0.85 * seal, pout: pout * mood + 0.9 * on * Math.max(0, -w),
     browIn: bIn, browOut: bOut, frown, lidU: [lidU, lidU], lidL: clamp(Math.max(lidL, 0.55 * ck + Math.min(0, lidL)) + 0.08 * o, -0.4, 0.85), blink: [clamp(lids) * (1 - stare), clamp(lids) * (1 - stare)],
     gaze: [clamp((f.lookX ?? 0) + (M?.gaze[0] ?? 0), -1, 1) * 0.42, -clamp((f.lookY ?? 0) + (M?.gaze[1] ?? 0), -1, 1) * 0.30], conv: 0.025, pupil: f.pupil ?? 1, ...extra,
   };

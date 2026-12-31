@@ -69,15 +69,16 @@ const HAIR_VERT = /* glsl */ `
   void pHair() { vec3 a = 2.0 * cross(uNq.xyz, aRest), c = aRest + uNq.w * a + cross(uNq.xyz, a) + uNt, s = uSway; if (aHang.x > 0.0 && aRest.z * s.z < 0.0) s.z *= 0.35; s.y += 0.8 * (uSway.x * uSway.x + uSway.z * uSway.z); pPos = mix(aRest, c, aHang.x) + s * aHang.y; }`;
 
 // Yüzün bir noktasını büker: p duruştaki yer, sx yan, W0–W2 ağırlıklar. Yüz ağı (HEAD_VERT) ve sakal (BEARD_VERT) aynı hesabı kullanır.
-const HWARP = /* glsl */ `uniform vec4 uNq, uH0, uH1, uH2, uH3, uH4; uniform vec3 uNt;
+const HWARP = /* glsl */ `uniform vec4 uNq, uH0, uH1, uH2, uH3, uH4, uH5; uniform vec3 uNt;
   vec3 hWarp(vec3 p, float sx, vec4 W0, vec4 W1, vec4 W2) {
+    if (uH2.y > 1e-3 && p.z > 0.12) { vec2 e = vec2(uH5.z - uH5.x, uH5.w - 0.10 * uH0.x - uH5.y), q = vec2(abs(p.x), p.y) - uH5.xy; float l2 = dot(e, e), t = clamp(dot(q, e) / l2, 0.0, 1.0), r2 = dot(q - e * t, q - e * t), d = (q.y * e.x - q.x * e.y) / sqrt(l2), fm = smoothstep(0.12, 0.20, p.z), tp = 0.45 + 0.55 * sin(3.14159265 * t), eb = (d - 0.026) / 0.022, gz = exp(-r2 / 0.000144) * tp * fm, bl = exp(-eb * eb) * tp * fm * exp(-(r2 - d * d) / 0.0009); p.z += uH2.y * (0.008 * bl - 0.008 * gz); p.y += uH2.y * 0.004 * bl; } // burun-dudak kıvrımı (person-head.js → foldAt ile aynı)
     if (W0.y > 1e-3) { p.x += p.x * W0.y * (0.24 * uH0.y - 0.40 * uH0.z); p.z += W0.y * (0.038 * uH0.z - 0.010 * uH0.y + 0.012 * uH0.w); }
     if (W1.x > 1e-3) { p.y += W1.x * (0.017 * uH1.x - 0.006 * uH1.y + 0.006 * uH1.z); p.z += W1.x * (-0.006 * uH1.y + 0.010 * uH0.z); }
     if (W1.y > 1e-3) { p.y += W1.y * (0.008 * uH1.z + 0.007 * uH1.y + 0.006 * uH0.w - 0.024 * uH1.w); p.z += W1.y * (-0.028 * uH1.z - 0.007 * uH1.y + 0.012 * uH0.w + 0.008 * uH0.z); }
     p.y += W2.w * 0.006 * uH0.z; // büzülen ağız yuvarlanır (W2.w: person-head.js → RD)
     float sm = uH2.x + sx * uH4.x, su = max(0.0, sm), sn = max(0.0, -sm);
     if (W0.z > 1e-3) { p.x += sx * W0.z * (0.029 * su - 0.002 * sn); p.y += W0.z * (0.031 * su - 0.036 * sn); p.z -= W0.z * (0.016 * su + 0.004 * sn); }
-    if (W0.w > 1e-3) { p.y += W0.w * (0.022 * uH2.z - 0.020 * uH0.x); p.z += W0.w * (0.014 * uH2.z - 0.024 * uH0.x); p.x += sx * W0.w * 0.006 * uH2.z; }
+    if (W0.w > 1e-3) { p.y += W0.w * (0.032 * uH2.z - 0.020 * uH0.x); p.z += W0.w * (0.021 * uH2.z - 0.024 * uH0.x); p.x += sx * W0.w * 0.008 * uH2.z; }
     if (W1.z > 1e-3 || W1.w > 1e-3) { p.y += W1.z * 0.027 * (uH3.x + sx * uH4.y * 0.5) + W1.w * 0.029 * (uH3.y + sx * uH4.y); p.x -= sx * W1.z * 0.012 * uH2.w * min(1.0, abs(p.x) * 22.0); p.z += W1.z * 0.007 * uH2.w; }
     if (W2.y > 1e-3) p.x += p.x * W2.y * (0.22 * su + 0.16 * uH3.z);
     if (W2.z > 1e-3) { p.y += W2.z * 0.017 * uH3.z; p.z += W2.z * 0.006 * uH3.z; }
@@ -97,7 +98,7 @@ const BEARD_VERT = /* glsl */ `attribute vec3 aRest; attribute vec4 aW0, aW1, aW
 // aGrid: [sütun, satır, yaprak (0 üst, 1 alt), kaynaşma]. Ağız yarığının iki yaprağı içeride birbirinden ayrı iç dudak satırlarıyla sürer.
 const HEAD_VERT = /* glsl */ `
   attribute vec4 aGrid; uniform highp sampler2D uHT; uniform vec4 uHG; vec3 pPos, pNor;
-  // uHG: sütun, dudak satırı, son satır, – · uHM: ağzın ilk ve son sütunu · uH0: çene açısı, genişleme, büzülme, büzme(pout) · uH1: üst dudak, sıkma, fv, alt dudak · uH2: gülme (− asılma), –, yanak, çatma · uH3: kaş iç, kaş dış, burun kırıştırma, – · uH4: ağız eğriliği, kaş eğriliği, çenenin yana kayması, –
+  // uHG: sütun, dudak satırı, son satır, – · uHM: ağzın ilk ve son sütunu · uH0: çene açısı, genişleme, büzülme, büzme(pout) · uH1: üst dudak, sıkma, fv, alt dudak · uH2: gülme (− asılma), burun-dudak kıvrımı, yanak, çatma · uH3: kaş iç, kaş dış, burun kırıştırma, – · uH4: ağız eğriliği, kaş eğriliği, çenenin yana kayması, –
   uniform vec2 uHM;
   ${HWARP}
   vec3 hBend(int c, int r) { vec4 A = texelFetch(uHT, ivec2(c * 4, r), 0); return hWarp(A.xyz, A.w, texelFetch(uHT, ivec2(c * 4 + 1, r), 0), texelFetch(uHT, ivec2(c * 4 + 2, r), 0), texelFetch(uHT, ivec2(c * 4 + 3, r), 0)); }
@@ -105,7 +106,7 @@ const HEAD_VERT = /* glsl */ `
   bool hAt(int sh, int c, int r, out vec3 p) { // yaprağın (sütun, satır) köşesi; yoksa false
     int UP = int(uHG.y), k = sh == 0 ? r - UP : UP + 1 - r; int n = int(uHG.x); c = c < 0 ? c + n : c >= n ? c - n : c; p = vec3(0.0);
     if (r < 0 || r > int(uHG.z) || k > 4 || (k > 0 && (float(c) < uHM.x || float(c) > uHM.y))) return false;
-    p = hBend(c, k > 0 ? UP + sh : r); if (k > 0) { float u = float(k) * 0.25; float u4 = u * u * u * u; p = vec3(p.x * (1.0 - 0.06 * u), p.y + (sh == 1 ? -1.0 : 1.0) * (0.026 * u * u + 0.040 * u4), p.z - 0.078 * u - 0.080 * u4); } return true;
+    p = hBend(c, k > 0 ? UP + sh : r); if (k > 0) { float u = pow(float(k) * 0.25, 1.6); float u4 = u * u * u * u; p = vec3(p.x * (1.0 - 0.06 * u), p.y + (sh == 1 ? -0.11 * pow(u, 1.2) : 0.026 * u * u + 0.040 * u4), p.z - 0.078 * u - 0.080 * u4); } return true;
   }
   // Köşeye değen altı üçgenin alan ağırlıklı normali. Dudak kenarında (aGrid.w) üst ve alt yaprağın yelpazeleri toplanır.
   void pHead(bool lit) {
@@ -147,11 +148,11 @@ export function createShoulder(D) {
   } };
 }
 /** Yüzün sayıları. tex: köşe dokusu (Float32Array), cols × rows; lip: üst dudak satırı; mouth: ağzın [ilk, son] sütunu. set(ifade, boyun dönüşümü). */
-export function createHeadRig(data, cols, rows, lip, mouth) {
+export function createHeadRig(data, cols, rows, lip, mouth, fold = [0.07, -0.19, 0.13, -0.32, 1]) {
   const t = new THREE.DataTexture(data, cols * 4, rows, THREE.RGBAFormat, THREE.FloatType), v4 = () => ({ value: new THREE.Vector4() }); t.needsUpdate = true;
-  const U = { uHT: { value: t }, uHG: { value: new THREE.Vector4(cols, lip, rows - 1, 0) }, uHM: { value: new THREE.Vector2(...mouth) }, uNq: { value: new THREE.Vector4(0, 0, 0, 1) }, uNt: { value: new THREE.Vector3() }, uH0: v4(), uH1: v4(), uH2: v4(), uH3: v4(), uH4: v4() };
+  const U = { uHT: { value: t }, uHG: { value: new THREE.Vector4(cols, lip, rows - 1, 0) }, uHM: { value: new THREE.Vector2(...mouth) }, uNq: { value: new THREE.Vector4(0, 0, 0, 1) }, uNt: { value: new THREE.Vector3() }, uH0: v4(), uH1: v4(), uH2: v4(), uH3: v4(), uH4: v4(), uH5: { value: new THREE.Vector4(fold[0], fold[1], fold[2], fold[3]) } };
   return { uniforms: U, set(s, J, neck) {
-    U.uH0.value.set(J, Math.max(0, s.wide), Math.max(0, -s.wide), s.pout); U.uH1.value.set(s.upper, s.press, s.fv, s.lower); U.uH2.value.set(s.smile, 0, s.cheek, s.frown); U.uH3.value.set(s.browIn, s.browOut, s.nose ?? 0, 0); U.uH4.value.set(s.askew ?? 0, s.askewBrow ?? 0, s.jawX ?? 0, 0);
+    U.uH0.value.set(J, Math.max(0, s.wide), Math.max(0, -s.wide), s.pout); U.uH1.value.set(s.upper, s.press, s.fv, s.lower); U.uH2.value.set(s.smile, (s.fold ?? 0) * fold[4], s.cheek, s.frown); U.uH3.value.set(s.browIn, s.browOut, s.nose ?? 0, 0); U.uH4.value.set(s.askew ?? 0, s.askewBrow ?? 0, s.jawX ?? 0, 0);
     if (neck) { U.uNq.value.set(...neck.q); U.uNt.value.set(...neck.t); }
   } };
 }
