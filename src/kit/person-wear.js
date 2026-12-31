@@ -30,7 +30,7 @@ export function buildHat(kind, F, scalpAt, { color, accent }, addTo) {
   } else if (kind === 'cap') {
     const line = (a) => 0.075 + 0.16 * (0.5 + 0.5 * Math.cos(a)), m = clothMaterial({ color, color2: accent, fabric: 'cotton', unit: 1, side: THREE.DoubleSide });
     mesh(vn(dome(0.045, line, Math.PI / 2, (t, a) => 0.022 * Math.sin(Math.PI * t) - 0.0035 * Math.exp(-((Math.sin(a * 3) / 0.06) ** 2)))), m);
-    const y0 = line(0) + 0.012, V = flat(surfaceNets((x, y, z) => { const zz = z - 0.30, k = Math.hypot(x / 0.30, Math.max(0, zz) / 0.30), top = y0 - 0.62 * x * x - 0.26 * Math.max(0, z - 0.34); return smax(smax(Math.abs(y - top) - 0.0085, (k - 1) * 0.29, 0.012), 0.30 - z, 0.01); }, [-0.34, y0 - 0.2, 0.24, 0.34, y0 + 0.06, 0.66], 0.011));
+    const y0 = line(0) + 0.032, V = flat(surfaceNets((x, y, z) => { const zz = z - 0.30, k = Math.hypot(x / 0.30, Math.max(0, zz) / 0.30), top = y0 - (0.44 + 1.0 * Math.max(0, zz)) * x * x - 0.26 * Math.max(0, z - 0.34) /* siperliğin kökü kubbenin kenarını izler (aralarından alın görünmesin), öne doğru kıvrılır */; return smax(smax(Math.abs(y - top) - 0.0085 - 0.009 * clamp((0.315 - z) / 0.04, 0, 1), (k - 1) * 0.29, 0.012), 0.25 - z, 0.01); }, [-0.34, y0 - 0.2, 0.19, 0.34, y0 + 0.06, 0.66], 0.011));
     mesh(V, m); const b = mesh(new THREE.SphereGeometry(0.018, 14, 10), plainMaterial(color)); b.position.set(0, 0.118 + 0.375 + 0.048, -0.045);
   } else if (kind === 'top') {
     const m = plainMaterial(color, { roughness: 0.42 }), b = plainMaterial(accent, { roughness: 0.6 }), L = (p) => new THREE.LatheGeometry(p.map(([x, y]) => new THREE.Vector2(x, y)), 56);

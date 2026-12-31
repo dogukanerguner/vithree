@@ -171,20 +171,24 @@ export function createLandscape({ renderer, aspect = 16 / 9 }) {
              Katman: eğik bir düzleme dik tek boyutlu okuma (iki kalınlık), büyük gürültüyle kıvrılır. Oluk: yamaçtan aşağı uzayan gürültü (düşeyde sekiz kat seyrek).
              Orta ölçek (6 m): 50 m ile 500 m arasında, çakılın söndüğü ve yamanın yetmediği uzaklıkta kayaya doku verir. Hepsi dünya konumundan okunur: dik yüzde uzamaz. */
           float sy = vTriP.y + vTriP.x * 0.13 - vTriP.z * 0.08 + (nB - 0.5) * 11.0 + (nA - 0.5) * 2.6, midK = 1.0 - smoothstep(150.0, 520.0, dist);
-          vec4 kS = texture(tRock, vec3(0.37, sy * 0.023, 0.11)), kS2 = texture(tRock, vec3(0.81, sy * 0.089 + 0.4, 0.53)), kG = rockTex(vec3(tq.x * 0.13, tq.y * 0.016, tq.z * 0.13) + 0.23), kM = rockTex(tq * 0.17 + 0.71);
+          vec4 kS = texture(tRock, vec3(0.37, sy * 0.023, 0.11)), kS2 = texture(tRock, vec3(0.81, sy * 0.089 + 0.4, 0.53)), kG = rockTex(tq * 0.034 + 0.23) /* döküntü yelpazeleri: yamaçla uzamayan, her yönde aynı ölçekli (30 m) leke */, kM = rockTex(tq * 0.17 + 0.71);
           float strata = smoothstep(0.3, 0.7, kS.a * 0.6 + kS2.a * 0.4 * midK + 0.2 * (1.0 - midK)), gully = smoothstep(0.34, 0.66, kG.a), rockK = 1.0 - smoothstep(0.66, 0.86, slope + (kM.a - 0.5) * 0.14 * midK + (strata - 0.5) * 0.05);
           vec3 stone = mix(vec3(0.13, 0.122, 0.112), vec3(0.33, 0.305, 0.265), nB * 0.6 + nC * 0.4) * (0.62 + 0.38 * fissure) * mix(0.75, 1.25, nA);
-          stone *= mix(0.72, 1.24, strata) * mix(0.78, 1.12, gully) * mix(1.0, mix(0.74, 1.24, kM.a), midK); stone = mix(stone, stone * vec3(1.10, 0.98, 0.86), smoothstep(0.55, 0.8, kS2.a) * 0.7); /* bazı katmanlar paslı */
+          stone *= mix(0.72, 1.24, strata) * mix(1.0, mix(0.74, 1.24, kM.a), midK); stone = mix(stone, stone * vec3(1.10, 0.98, 0.86), smoothstep(0.55, 0.8, kS2.a) * 0.7); /* bazı katmanlar paslı */
+          /* Sert katman sarp bir kuşaktır (koyu, kabartması güçlü); yumuşak katman sekidir: üstünde açık renk döküntü, yüksekte kar tutar. Döküntü yelpazeleri sarp kuşakların altına yayılır. */
+          float ledge = smoothstep(0.52, 0.74, kS.a) * (1.0 - sand), scree = max(ledge * 0.8, gully * (1.0 - smoothstep(0.62, 0.8, strata)) * 0.7) * rockK;
+          stone = mix(stone * mix(1.0, 0.8, (1.0 - ledge) * 0.6), vec3(0.36, 0.34, 0.31) * mix(0.85, 1.15, kM.a), scree);
           tN = normalize(mix(tN, normalize(vBaseN), 0.85 * rockK * (1.0 - sand)));                    /* kaya yüzünde iri biçimin normali (bkz. terrainBase) */
           diffuseColor.rgb *= 1.35 * mix(1.0, mix(0.72, 1.2, nF), near) * mix(mix(0.6, 1.3, nA), mix(0.86, 1.1, nA), sand) * mix(0.75, 1.2, nB) * mix(0.8, 1.15, nC);
           diffuseColor.rgb = mix(diffuseColor.rgb, stone * mix(1.0, mix(0.7, 1.25, nF), near), rockK * (1.0 - sand));
           diffuseColor.rgb *= 1.0 - 0.5 * (1.0 - smoothstep(0.02, 0.35, vTriP.y));                   // suyun ıslattığı kıyı
           // Kar: yüksekte, rüzgârın süpürmediği düzlüklerde; kenarı kayanın pürüzünü izler.
           float snowK = smoothstep(0.34, 0.5, smoothstep(42.0, 74.0, vTriP.y + (nC - 0.5) * 26.0 + (nB - 0.5) * 14.0) * 0.8 + (slope - 0.62) * 1.1 + (nA - 0.5) * 0.35) * smoothstep(34.0, 48.0, vTriP.y);
+          snowK = max(snowK, ledge * rockK * smoothstep(0.45, 0.6, nA + (kM.a - 0.5) * 0.5) * smoothstep(26.0, 44.0, vTriP.y + (nB - 0.5) * 10.0));   /* sekilerde kalan kar */
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.85, 0.92), snowK);`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
           { vec3 g = (kB.xyz - 0.5) * mix(0.5, 1.7, steep) * (1.0 - sand) + (kA.xyz - 0.5) * mix(0.7, 1.6, steep) * (1.0 - 0.6 * sand) * (1.0 - 0.6 * smoothstep(80.0, 300.0, dist)) + (kF.xyz - 0.5) * 0.8 * near;
-            g += ((kM.xyz - 0.5) * 1.3 * midK + vec3(kG.x - 0.5, 0.0, kG.z - 0.5) * 1.1) * rockK * (1.0 - sand);                        /* orta ölçeğin ve olukların kabartması */
+            g += ((kM.xyz - 0.5) * 1.3 * midK * (1.0 - 0.7 * scree)) * rockK * (1.0 - sand);                        /* orta ölçeğin ve olukların kabartması */
             g = -vec3(g.x * 0.8 + g.z * 0.6, g.y, -g.x * 0.6 + g.z * 0.8);
             g += vec3(0.13, 1.0, -0.08) * ((kS.y - 0.5) * 1.5 + (kS2.y - 0.5) * 0.9 * midK) * rockK * (1.0 - sand);                        /* katmanların basamağı: eğim katman düzlemine diktir */
             g *= 1.0 - 0.7 * snowK; normal = normalize((viewMatrix * vec4(normalize(tN + g - tN * dot(g, tN)), 0.0)).xyz); }`);

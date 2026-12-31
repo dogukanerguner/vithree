@@ -30,5 +30,7 @@ export default defineConfig({
   server: { port: 5199, strictPort: false, fs: { allow: [here, project, deps] } },
   // Bağımlılık keşfi kapalı: render sırasında "deps optimized → reload" olmasın.
   optimizeDeps: { noDiscovery: true, include: ['opentype.js', 'geopattern'] },
+  // VITHREE_DEPS_DIR: ön paketlenen bağımlılıkların yeri (yoksa node_modules/.vite). CI'da saklanan klasör, salt okunur kurulum, sınamalar.
+  ...(process.env.VITHREE_DEPS_DIR && { cacheDir: resolve(process.env.VITHREE_DEPS_DIR) }),
   build: { target: 'esnext' },
 });

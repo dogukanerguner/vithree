@@ -17,6 +17,7 @@ import { createServer as createTcpServer } from 'node:net';
 import { WebSocketServer } from 'ws';
 import { createServer } from 'vite';
 import { buildCachePlugin } from './cache.js';
+import { withDepsLock } from './deps-lock.js';
 import { captionKinds, writeCaptions } from './captions.js';
 import { checkFrames, checkOptions } from './options.js';
 import { openBatch, treeStamp } from './batch.js';
@@ -111,14 +112,16 @@ function tabsFor({ cpu, gpu }, frames, warmup, ENCODE = 8) {
 
 /** Render sunucusu: Vite ve kalıcı kurulum belleği (cli/cache.js). */
 async function startServer(opt) {
-  const server = await createServer({
-    root,
-    logLevel: 'silent',
-    server: { port: 0, host: '127.0.0.1', hmr: false, watch: null },
-    plugins: [buildCachePlugin({ root, project, off: opt.cache === 'false' || opt['no-cache'] === true || process.env.VITHREE_CACHE === 'off' })], // kurulumun pahalı sonuçları diskte (cli/cache.js)
+  return withDepsLock(root, async () => { // aynı anda başlayan süreçler bağımlılıkları sırayla paketler (cli/deps-lock.js)
+    const server = await createServer({
+      root,
+      logLevel: 'silent',
+      server: { port: 0, host: '127.0.0.1', hmr: false, watch: null },
+      plugins: [buildCachePlugin({ root, project, off: opt.cache === 'false' || opt['no-cache'] === true || process.env.VITHREE_CACHE === 'off' })], // kurulumun pahalı sonuçları diskte (cli/cache.js)
+    });
+    await server.listen();
+    return server;
   });
-  await server.listen();
-  return server;
 }
 /** Render'ın Chrome'u. */
 const PAGE_LOAD_MS = 180000; // bir sekmenin sayfayı yüklemesi için en uzun bekleme
@@ -475,8 +478,7 @@ async function main() {
     process.exit(0);
   }
   if (cmd === 'dev') { // stüdyo: tarayıcıda önizleme
-    const server = await createServer({ root, server: { open: opt.open !== 'false' } });
-    await server.listen();
+    const server = await withDepsLock(root, async () => { const v = await createServer({ root, server: { open: opt.open !== 'false' } }); await v.listen(); return v; });
     server.printUrls();
     await new Promise(() => {});
   }

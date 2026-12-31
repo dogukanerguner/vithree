@@ -207,7 +207,7 @@ export const teethMaterial = () => hook(new THREE.MeshStandardMaterial({ color: 
   color: 'float gp = abs(fract(vT.x) - 0.5) * 2.0; diffuseColor.rgb = vT.y < 0.0 ? vec3(0.42, 0.11, 0.11) * -vT.y : diffuseColor.rgb * mix(1.0, 0.66, smoothstep(0.78, 1.0, gp)) * vT.y;',
   direct: 'r.directDiffuse += L.color * 0.30 * (0.5 + 0.5 * saturate(ndl)) * BRDF_Lambert(m.diffuseContribution);', // dudağın gölgesi: güneş dişe tam vurmaz
 });
-export const tongueMaterial = () => hook(new THREE.MeshStandardMaterial({ color: '#6a2c31', roughness: 0.6, envMapIntensity: 0.12 }), { key: 'tongue', direct: 'r.directDiffuse += L.color * 0.17 * (0.5 + 0.5 * saturate(ndl)) * BRDF_Lambert(m.diffuseContribution);' });
+export const tongueMaterial = () => hook(new THREE.MeshStandardMaterial({ color: '#8c4047', roughness: 0.6, envMapIntensity: 0.12 }), { key: 'tongue', direct: 'r.directDiffuse += L.color * 0.17 * (0.5 + 0.5 * saturate(ndl)) * BRDF_Lambert(m.diffuseContribution);' });
 export const cavityMaterial = (pose = null) => hook(new THREE.MeshStandardMaterial({ color: '#4a1114', roughness: 0.8, envMapIntensity: 0.05, side: THREE.BackSide }), { key: 'cavity', pose, direct: 'r.directDiffuse += L.color * 0.12 * BRDF_Lambert(m.diffuseContribution);' });
 
 /** Saç ve kirpik: tel boyunca yön (aTan) ile iki kademeli parlama; renk telden tele değişir. */

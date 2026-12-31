@@ -26,8 +26,8 @@ export function loudnessFilter(audioPath, opt = {}, log = console.log) {
 export async function withPage(root, fn) {
   const { createServer } = await import('vite');
   const puppeteer = (await import('puppeteer-core')).default;
-  const server = await createServer({ root, logLevel: 'silent', server: { port: 0, host: '127.0.0.1', hmr: false, watch: null } }); // yüklenemeyen modülü sayfa söyler; sebebini explainModule bulur (cli/compositions.js)
-  await server.listen();
+  const { withDepsLock } = await import('./deps-lock.js');
+  const server = await withDepsLock(root, async () => { const v = await createServer({ root, logLevel: 'silent', server: { port: 0, host: '127.0.0.1', hmr: false, watch: null } }); await v.listen(); return v; }); // yüklenemeyen modülü sayfa söyler; sebebini explainModule bulur (cli/compositions.js)
   const browser = await puppeteer.launch({ executablePath: findChrome(), headless: true, protocolTimeout: 0 });
   try {
     const page = await browser.newPage();

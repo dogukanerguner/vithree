@@ -46,7 +46,7 @@ const FOREST_TIME = {
   dawn: { sun: [16, 126], sunColor: '#ffca8c', fog: { mist: 0.012, falloff: 0.07, haze: 0.0006, tint: [0.48, 0.61, 0.82], tintSun: [1.05, 0.68, 0.42] }, shadow: { thin: 0.2 }, bounce: { color: '#d8a878', gain: 0.35, sky: 0.85, glow: 1.3 }, rays: { gain: 2.6, far: 170 }, dapple: { amount: 0.55, cover: 0.45, shade: 0.12 }, fill: ['#fbe9dc', 0.5], key: 0.19, face: 0.62, soft: [0.3, 0.8] },
   day: { sun: [47, 118], sunColor: '#fff0cc', fog: { mist: 0.0024, falloff: 0.05, haze: 0.0009, tint: [0.92, 1.0, 0.9], tintSun: [1.3, 1.2, 0.92] }, shadow: { thin: 1 }, bounce: { color: '#ecd690', gain: 0.95, sky: 0.62, glow: 3 }, rays: { gain: 1.9, far: 140 }, dapple: { amount: 0.8, cover: 0.42, shade: 0.08 }, fill: ['#fff4e6', 0.4], key: 0.225, face: 0.64, soft: [0.15, 0.85] },
   dusk: { sun: [9, 236], sunColor: '#ffa566', fog: { mist: 0.008, falloff: 0.06, haze: 0.0004, tint: [0.7, 0.5, 0.42] }, rays: { gain: 2.2, far: 170 }, dapple: { amount: 0.4, cover: 0.42, shade: 0.15 }, fill: ['#efdcdc', 0.46], key: 0.14, face: 0.54, soft: [0.45, 0.6] },
-  night: { sun: [34, 142], sunColor: '#a9c2ff', sky: { rayleigh: 0.25, mie: 0.0006, disc: 0 }, clouds: 0, fog: { mist: 0.006, falloff: 0.06, tint: [0.25, 0.32, 0.5] }, rays: { gain: 0.7, far: 150 }, dapple: { amount: 0.5, cover: 0.45, shade: 0.15 }, fill: ['#ece2ea', 0.34], key: 0.05, face: 0.36, motes: 0, soft: [0.2, 0.9] },
+  night: { sun: [34, 142], sunColor: '#a9c2ff', sky: { rayleigh: 0.25, mie: 0.0006, disc: 0 }, clouds: 0, fog: { mist: 0.006, falloff: 0.06, tint: [0.25, 0.32, 0.5] }, rays: { gain: 0.7, far: 150 }, dapple: { amount: 0.5, cover: 0.45, shade: 0.15 }, fill: ['#ece2ea', 0.34], key: 0.05, face: 0.31, motes: 0, soft: [0.2, 0.9] },
 };
 export const WORLD_TIMES = Object.keys(FOREST_TIME);
 
@@ -102,13 +102,13 @@ function forestWorld({ preset, seed, time = 'dawn', quality = 'high', at, weathe
     flora: 1, inner: Math.round(230 + Math.hypot(...origin)), onShade: WARM_BARK, ...TT, ...rest, trees: mix, path: way ? { x: origin[0] + 1.5 - (n % 4), z: origin[1] - 2.2, deg: 180 + ((n * 37) % 70) - 35, phase: (n % 63) / 10, ...(typeof way === 'object' && way) } : null, quality, renderer: ctx.renderer, width: ctx.width, height: ctx.height, seed: n, sun: sunAt, clearings: shift(origin), sky: { ...T.sky, ...sky },
     fog: { near: FOG_NEAR, ...T.fog, base: forestHeight(origin[0], origin[1], n), ...fog }, rays: { ...T.rays, ...rays }, shadow: { ...T.shadow, ...shadow }, bounce: { ...T.bounce, ...bounce },
   });
-  return { ...forest, raw: forest, origin, waterLevel: 0.1, exposure, key: key ?? tKey, fill: fill ?? tFill, face: fill ? null : face, soft, fillKey: keyRatio(time, weather), keyAmbient: true, outline, weather, seed: n, lowSun: time !== 'night' && (weather?.type ?? weather) !== 'rain' ? sunAt : null };
+  return { ...forest, raw: forest, origin, waterLevel: 0.1, exposure, key: key ?? tKey, fill: fill ?? tFill, face: fill ? null : face, soft, fillKey: keyRatio(time, weather), keyAmbient: true, ambKnee: time === 'night' ? 0.45 * FOREST_TIME.night.face : 0, fillTint: time === 'night' && !fill ? [FOREST_TIME.night.sunColor, 0.35] : null, outline, weather, seed: n, lowSun: time !== 'night' && (weather?.type ?? weather) !== 'rain' ? sunAt : null };
 }
 
 /** Göl kıyısı (lake.js): createLake + oyuncu ışığı. [0, 0] hep kıyıdadır, göl −z yönündedir. */
 function lakeWorld({ preset, seed, time = 'day', at, weather, exposure, key, fill, props, outline = false, ...rest }, ctx) {
   const n = worldSeed(seed), wet = (weather?.type ?? weather) === 'rain' ? Math.min(1, 0.7 * (weather.amount ?? 1)) : 0, lake = createLake({ rain: wet, ...(wet && RAIN(time)), ...rest, fog: { near: FOG_NEAR, ...rest.fog }, renderer: ctx.renderer, width: ctx.width, height: ctx.height, seed: n, time }), T = lake.preset;
-  return { ...lake, raw: lake, origin: at ?? lake.origin, exposure, key: key ?? T.key, fill: fill ?? T.fill, face: fill ? null : T.face, soft: T.soft, fillKey: keyRatio(time, weather), keyAmbient: true, outline, weather, seed: n, lowSun: time !== 'night' && !wet ? rest.sun ?? T.sun : null };
+  return { ...lake, raw: lake, origin: at ?? lake.origin, exposure, key: key ?? T.key, fill: fill ?? T.fill, face: fill ? null : T.face, soft: T.soft, fillKey: keyRatio(time, weather), keyAmbient: true, ambKnee: time === 'night' ? 0.45 * (T.face ?? 0.34) : 0, fillTint: time === 'night' && !fill ? [T.sunColor ?? '#b4c8ff', 0.25] : null, outline, weather, seed: n, lowSun: time !== 'night' && !wet ? rest.sun ?? T.sun : null };
 }
 
 // Yağmurda güneş bulutun arkasındadır: ışığı kısılır ve soğur, gök kapanır.
@@ -252,7 +252,13 @@ export function prepareWorld(raw, ctx) {
   // Pozlama sahnenin içinde uygulanır: son çizilen tam ekran levha her pikseli E ile çarpar. Böylece başlıklar ve kartlar etkilenmez,
   // pozlaması farklı iki sahne arasındaki geçiş doğru karışır ve bloom eşiği parlayanı değil, gerçekten parlak kalanı yakalar.
   const uE = { value: 1 }, uFill = { value: new THREE.Color(0, 0, 0) }, uUnlit = { value: 1 }, uKey = { value: new THREE.Vector4(0, 0, 1, 0) }, uKeyA = { value: 0.7 }, uKeyB = { value: 0 }, keyDir = new THREE.Vector3();
+  /* Gece dizi (raw.ambKnee, beyaz yüzeyin pozlanmış parlaklığı): oyuncuya gelen yönsüz ışık (gök, lamba, pişmiş ortam) bu düzeyin üstünde yumuşakça sınırlanır (en çok 1,5 katı).
+     Gece sahnesi karanlık zemine göre pozlanır; açık tenli yüz o pozlamada yönsüz ışıkla gündüz gibi, dümdüz parlıyordu. Eksik kalan parlaklığı yönlü dolgu tamamlar (fillFor):
+     yüz aynı hedefe çıkar ama biçimlenerek. */
+  const uAmb = { value: raw.ambKnee ?? 0 }, ambKnee = (x) => (uAmb.value > 0 && x > uAmb.value ? uAmb.value * (1.5 - 0.5 * Math.exp(-(x - uAmb.value) / (0.5 * uAmb.value))) : x);
   const [fillC, fillK] = raw.fill ?? (fogU ? ['#eaf0ff', 0.45] : ['#ffffff', 0]), fill = new THREE.Color(fillC);
+  /* Gece dolgusu ayın rengini taşır (raw.fillTint: [renk, pay]): yüzü hedefe çıkaran ışık beyaz kalırsa yüz mavi gecenin ortasında gün ışığındaymış gibi durur. */
+  if (raw.fillTint) fill.lerp(new THREE.Color(raw.fillTint[0]), raw.fillTint[1]);
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
     transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
     uniforms: { uE: { value: 1 } }, vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: 'uniform float uE; void main() { gl_FragColor = vec4(vec3(uE), 1.0); }',
@@ -276,7 +282,7 @@ export function prepareWorld(raw, ctx) {
     const lit = !m.isMeshBasicMaterial, fog = fogU && !inst, prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey?.() ?? '';
     m.onBeforeCompile = (sh, r) => {
       prev?.call(m, sh, r);
-      Object.assign(sh.uniforms, { uAFill: uFill, uAUnlit: uUnlit, uAE: uE, uAKey: uKey, uAKeyA: uKeyA, uAKeyB: uKeyB });
+      Object.assign(sh.uniforms, { uAFill: uFill, uAUnlit: uUnlit, uAE: uE, uAKey: uKey, uAKeyA: uKeyA, uAKeyB: uKeyB, uAAmb: uAmb });
       if (fog) for (const u of FOG_KEYS) sh.uniforms[u] = fogU[u];
       if (fog) sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAW;').replace('#include <project_vertex>', '#include <project_vertex>\nvAW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
       if (lit && lampU) { /* güneşin yamasından önce: o da aynı parçayı açar */
@@ -291,14 +297,14 @@ export function prepareWorld(raw, ctx) {
           .replaceAll('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color = aSun(directLight.color, vAW);')
           .replace('#include <common>', `#include <common>\n${plainSun ? SUN_ON_ACTOR_PLAIN : SUN_ON_ACTOR}`);
       }
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec3 uAFill; uniform vec4 uAKey; uniform float uAUnlit, uAE, uAKeyA, uAKeyB;${fog ? `varying vec3 vAW;${ACTOR_FOG}` : lit && plainSun ? 'varying vec3 vAW;' : ''}`)
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec3 uAFill; uniform vec4 uAKey; uniform float uAUnlit, uAE, uAKeyA, uAKeyB, uAAmb;${fog ? `varying vec3 vAW;${ACTOR_FOG}` : lit && plainSun ? 'varying vec3 vAW;' : ''}`)
         // Işıklı malzemede ışık önce pozlanır, sonra dolgu eklenir; tenin parlaklık sınırı (person-mat.js) ekranda görünecek değere uygulansın. Pozlama sonda geri alınır (levha çarpar).
-        .replace(lit ? /vec3 (totalDiffuse|outgoingLight) = reflectedLight/ : /$^/, `float aKeyS = uAKey.w > 0.0 ? uAKeyA + uAKey.w * clamp((dot(normal, uAKey.xyz) + 0.35) / 1.35, 0.0, 1.0) : 0.81; reflectedLight.directDiffuse *= uAE; reflectedLight.indirectDiffuse *= uAE * mix(1.0, aKeyS / 0.81, uAKeyB); reflectedLight.directSpecular *= uAE; reflectedLight.indirectSpecular *= uAE; totalEmissiveRadiance *= uAE;
+        .replace(lit ? /vec3 (totalDiffuse|outgoingLight) = reflectedLight/ : /$^/, `float aKeyS = uAKey.w > 0.0 ? uAKeyA + uAKey.w * clamp((dot(normal, uAKey.xyz) + 0.35) / 1.35, 0.0, 1.0) : 0.81; reflectedLight.directDiffuse *= uAE; reflectedLight.indirectDiffuse *= uAE * mix(1.0, aKeyS / 0.81, uAKeyB); if (uAAmb > 0.0) { float aIr = dot(reflectedLight.indirectDiffuse, vec3(0.2126, 0.7152, 0.0722)) / max(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)) * RECIPROCAL_PI, 0.012); if (aIr > uAAmb * PI) reflectedLight.indirectDiffuse *= uAAmb * PI * (1.5 - 0.5 * exp(-(aIr - uAAmb * PI) / (0.5 * uAAmb * PI))) / aIr; } reflectedLight.directSpecular *= uAE; reflectedLight.indirectSpecular *= uAE; totalEmissiveRadiance *= uAE;
 reflectedLight.indirectDiffuse += diffuseColor.rgb * uAFill * (uAKey.w > 0.0 ? aKeyS + 0.08 * dot(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz) : 0.70 + 0.14 * dot(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz) + 0.20 * dot(normal, vec3(-0.48, 0.36, 0.80)));\nvec3 $1 = reflectedLight`)
         .replace('#include <opaque_fragment>', `${lit ? ACTOR_KNEE + ' outgoingLight /= uAE;' : 'outgoingLight *= uAUnlit;'}\n#include <opaque_fragment>`)
         .replace('#include <tonemapping_fragment>', `${fog ? 'gl_FragColor.rgb = aFog(gl_FragColor.rgb, vAW);' : ''}\n#include <tonemapping_fragment>`);
     };
-    m.customProgramCacheKey = () => `${prevKey}|vithree-actor5|${lit}|${!!fog}${sunU ? (plainSun ? '|sun0k' : '|sun') : ''}${lampU ? '|lamp' : ''}`;
+    m.customProgramCacheKey = () => `${prevKey}|vithree-actor6|${lit}|${!!fog}${sunU ? (plainSun ? '|sun0k' : '|sun') : ''}${lampU ? '|lamp' : ''}`;
     m.needsUpdate = true;
     return m;
   };
@@ -350,7 +356,7 @@ reflectedLight.indirectDiffuse += diffuseColor.rgb * uAFill * (uAKey.w > 0.0 ? a
   if (!sunLight) scene.traverse((o) => { if (o.isDirectionalLight && o.castShadow) sunLight ??= o; });
   // Işık küresi: oyuncunun başının yerine konan beyaz, mat bir top. Ona düşen ışık (güneş, gök, gölge) yüzün ne kadar aydınlık çıkacağını söyler.
   const ball = new THREE.Mesh(new THREE.SphereGeometry(0.16, 24, 16), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, metalness: 0, envMapIntensity: 0.4 })), ballCam = new THREE.PerspectiveCamera(30, 1, 0.01 * unit, 50 * unit);
-  ball.visible = false; ball.castShadow = false; ball.receiveShadow = true; ball.userData.noOutline = true; if (raw.face != null) stage.add(sunU && !(raw.soft?.[2] > 0) ? dress(ball) : ball); /* sarma varken küre sert ışığı ölçer: pozlama ve dolgu yayılmadan önceki gibi kalır, yayılan pay yüzü yalnızca açar */
+  ball.visible = false; ball.castShadow = false; ball.receiveShadow = true; ball.userData.noOutline = true; if (raw.face != null) stage.add(sunU && !(raw.soft?.[2] > 0) ? dress(ball) : ball); /* gece dizi küreye uygulanmaz: ölçüm doğrusal kalır, diz fillFor'da hesaba katılır */ /* sarma varken küre sert ışığı ölçer: pozlama ve dolgu yayılmadan önceki gibi kalır, yayılan pay yüzü yalnızca açar */
   const W = {
     raw, rest: raw.surfaces ? (x, z) => raw.surfaces.reduce((y, s) => { const dx = ox + x * unit - s.x, dz = oz + z * unit - s.z, c = Math.cos(s.yaw), q = Math.sin(s.yaw); return Math.abs(dx * c - dz * q) < s.w / 2 && Math.abs(dx * q + dz * c) < s.d / 2 ? Math.max(y, s.y / unit) : y; }, ground(x, z)) : null, scene, stage, unit, origin, flat, ground, normal, wet: raw.waterLevel != null && !flat ? (x, z) => H(ox + x * unit, oz + z * unit) < raw.waterLevel : null, quat, trunks, contact, dress, trample, zone, near: raw.near ?? 0.25 * unit, far: raw.far ?? (trees ? 40000 : 1000 * Math.max(1, unit)),
     exposure: raw.exposure ?? null, key: raw.key ?? 0.15, setExposure: setE,
@@ -409,7 +415,7 @@ reflectedLight.indirectDiffuse += diffuseColor.rgb * uAFill * (uAKey.w > 0.0 ? a
       return { mean, peak };
     },
     /** Pozlama E iken yüzü hedef parlaklığa (raw.face) tamamlayan dolgu gücü. */
-    fillFor: (face, E) => (face ? Math.round(clamp((raw.face - face.mean * E) / 0.86, 0.06, 0.62) * 128) / 128 : fillK),
+    fillFor: (face, E) => (face ? Math.round(clamp((raw.face - ambKnee(face.mean * E)) / 0.86, 0.06, 0.62) * 128) / 128 : fillK),
     meter(renderer, camera, face = null) {
       const w = 80, h = 45, rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.FloatType }), px = new Float32Array(w * h * 4), target = renderer.getRenderTarget();
       setE(1, fillK, false); uUnlit.value = 0.5; uKey.value.w = 0; /* bkz. faceLight: ölçüm yönsüz ışıkla */

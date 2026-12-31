@@ -25,8 +25,8 @@ export const SURFACE = /* glsl */ `
     float w = vn(vec3(p.x * 0.9 + sd, p.yz * 3.0 + sd)) * 2.0, ring = vn(vec3(p.x * 0.7, (p.yz + w * 0.12) * 17.0) + sd); fine = vn(vec3(p.x * 5.0, p.yz * 120.0) + sd);
     return ring; }
   void surface(vec4 M, vec3 L, vec3 P, vec3 N, float px, inout vec3 k, inout float rg, out float hb, out float mt, out float gl, out float tr, out float wt, inout float fl) {
-    hb = 0.0; mt = 0.0; gl = 0.0; tr = 0.0; wt = 0.0; fl = 0.0; float id = M.x, sd = M.w * 3.17, near = 1.0 - smoothstep(0.004, 0.012, px), mid = 1.0 - smoothstep(0.012, 0.05, px);
-    if (id < 0.5) { float n = vn(L * 9.0 + sd); k *= 0.96 + 0.08 * n; rg += 0.10 * (vn(L * 26.0 + sd) - 0.5); }
+    hb = 0.0; mt = 0.0; gl = 0.0; tr = 0.0; wt = 0.0; fl = 0.0; float id = M.x, sd = M.w * 3.17, near = 1.0 - smoothstep(0.004, 0.012, px), mid = 1.0 - smoothstep(0.012, 0.05, px), fin = 1.0 - smoothstep(0.0008, 0.002, px) /* en ince katman: piksel 1–2 mm'nin altına inince açılır (4K, yakın çekim); 1080 geniş çekimde yoktur, ortalaması 1'dir */;
+    if (id < 0.5) { float n = vn(L * 9.0 + sd); k *= 0.96 + 0.08 * n; rg += 0.10 * (vn(L * 26.0 + sd) - 0.5); if (fin > 0.0) { float pf = vn(L * 210.0 + sd); k *= 1.0 + 0.10 * (pf - 0.5) * fin; hb = 0.0003 * pf * fin; } /* boyanın portakal kabuğu */ }
     else if (id < 1.5) { float f, g = gwood(L, sd, f); k *= mix(1.0, mix(0.62, 1.16, g) * (0.90 + 0.20 * f), 0.45 + 0.4 * mid); k *= 0.92 + 0.16 * h21(vec2(sd, 1.7)); rg += 0.16 * (f - 0.5) + 0.10 * (g - 0.5); hb = 0.0006 * f * near; }
     else if (id < 2.5 || id > 17.5) { // kumaş; 18: rüzgârda oynayan ince kumaş (ışığı geçirir)
       tr = id > 17.5 ? 0.75 : 0.0;
@@ -35,11 +35,12 @@ export const SURFACE = /* glsl */ `
       else if (M.z > 1.5 && M.z < 2.5) { vec2 c = smoothstep(vec2(0.46), vec2(0.5), abs(fract(q * 3.6) - 0.5) * 1.0 + 0.24); k *= mix(1.0, 0.66, 0.5 * (c.x + c.y)); }
       else if (M.z > 2.5 && M.z < 3.5) { vec2 c = fract(q * 4.4 + vec2(0.5 * mod(floor(q.y * 4.4), 2.0), 0.0)) - 0.5; k = mix(k, k * 0.4 + 0.5, 1.0 - smoothstep(0.14, 0.17, length(c))); }
       else if (M.z > 3.5 && M.z < 4.5) { float r = abs(fract(L.y * 26.0) - 0.5) * 2.0; hb += 0.006 * r * mid; k *= 0.80 + 0.24 * r; }
-      k *= (0.90 + 0.14 * big) * (0.88 + 0.20 * nap); k *= mix(1.0, 0.84 + 0.24 * weave, fine); hb += (0.0006 * weave) * fine + 0.0022 * nap * mid; fl = 1.0; }
+      k *= (0.90 + 0.14 * big) * (0.88 + 0.20 * nap); k *= mix(1.0, 0.84 + 0.24 * weave, fine); if (fin > 0.0) { float fz = vn(L * 330.0 + sd); k *= 1.0 + 0.16 * (fz - 0.5) * fin; hb += 0.0004 * fz * fin; } /* ipliğin tüyü */ hb += (0.0006 * weave) * fine + 0.0022 * nap * mid; fl = 1.0; }
     else if (id < 3.5) { k *= 0.97 + 0.05 * vn(L * 7.0 + sd); rg += 0.05 * vn(L * 14.0 + sd); }
     else if (id < 4.5) { mt = 1.0; rg += 0.12 * (vn(vec3(L.x * 3.0, L.yz * 60.0) + sd) - 0.5) + 0.10 * (vn(L * 6.0 + sd) - 0.4); }
     else if (id < 5.5) { // sıva ya da duvar kâğıdı: L.xy duvar üzerinde
       vec2 q = L.xy; float n = fbm2(q * 1.3 + sd), g = vn2(q * 42.0); k *= 0.95 + 0.09 * n; hb = 0.0016 * g * near + 0.004 * vn2(q * 7.0);
+      if (fin > 0.0) { float pf = vn2(q * 260.0) * 0.6 + vn2(q * 95.0 + 2.3) * 0.4, tw = vn2(vec2(q.x * 14.0, q.y * 150.0) + sd); k *= 1.0 + (0.14 * (pf - 0.5) + 0.05 * (tw - 0.5)) * fin; hb += (0.0005 * pf + 0.0004 * tw) * fin; rg += 0.10 * (pf - 0.5) * fin; } /* sıvanın kumu ve rulonun izi */
       if (M.z > 0.5 && M.z < 1.5) { float s = abs(fract(q.x * 2.6) - 0.5) * 2.0; k *= mix(0.90, 1.05, smoothstep(0.47, 0.53, s)); float t = abs(s - 0.5); k *= 1.0 - 0.10 * (1.0 - smoothstep(0.02, 0.05, abs(t - 0.09))); }
       else if (M.z > 1.5 && M.z < 2.5) { // dallı yaprak
         vec2 c = q * 2.1; c.x += 0.5 * mod(floor(c.y), 2.0); vec2 id2 = floor(c); c = fract(c) - 0.5; float a = 0.0; for (int i = 0; i < 5; i++) { float t = float(i) * 1.2566 + 0.3 + 6.28 * h21(id2) * 0.12, ca = cos(t), sa = sin(t); vec2 d = mat2(ca, -sa, sa, ca) * c - vec2(0.19, 0.0); a = max(a, 1.0 - smoothstep(0.85, 1.0, length(d / vec2(0.15, 0.052)) * 1.0)); } a = max(a, 1.0 - smoothstep(0.035, 0.045, length(c))); k *= mix(1.0, 0.82, a); }
@@ -58,7 +59,7 @@ export const SURFACE = /* glsl */ `
       if (M.z < 0.5) { b = length(q); float s = abs(fract(b * 5.0) - 0.5) * 2.0; k = mix(k, k2, smoothstep(0.42, 0.5, s)); } // örgü yuvarlak
       else if (M.z < 1.5) { float edge = smoothstep(0.80, 0.81, b) * (1.0 - smoothstep(0.90, 0.91, b)); vec2 c = fract(q * vec2(4.0, 3.0)) - 0.5; float d = abs(c.x) + abs(c.y); float m = smoothstep(0.36, 0.38, d) * (1.0 - smoothstep(0.44, 0.46, d)) + (1.0 - smoothstep(0.13, 0.15, d)); k = mix(k, k2, max(edge, m * (1.0 - step(0.80, b)))); k = mix(k, k3, (1.0 - smoothstep(0.05, 0.07, d)) * (1.0 - step(0.8, b))); }
       else { float s = fract(q.x * 6.0); k = mix(k, k2, smoothstep(0.62, 0.64, s) * (1.0 - smoothstep(0.90, 0.92, s))); }
-      k *= 0.72 + 0.46 * n; hb = 0.010 * n * mid; fl = 1.0; }
+      k *= 0.72 + 0.46 * n; hb = 0.010 * n * mid; if (fin > 0.0) { float tf = vn2(q * 420.0); k *= 1.0 + 0.24 * (tf - 0.5) * fin; hb += 0.0012 * tf * fin; } /* halının tek tek ilmekleri */ fl = 1.0; }
     else if (id < 9.5) { k *= 1.0; }
     else if (id < 10.5) { k *= 0.80 + 0.4 * vn(P * 4.0 + sd); float v = abs(L.x - 0.5); k *= 1.0 + 0.35 * (1.0 - smoothstep(0.0, 0.05, v)) * near; tr = 0.55; }
     else if (id < 11.5) { gl = M.z; k *= 1.0; }

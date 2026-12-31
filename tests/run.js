@@ -1861,6 +1861,25 @@ block('başlık: uzun başlık satırlara bölünür', 1, async () => {
 // Vite öyle bir yoldaki film dosyasını sunamaz. out/ git'e girmez.
 const scratchProject = (name) => { mkdirSync(resolve(root, 'out'), { recursive: true }); return mkdtempSync(resolve(root, 'out', `test-${name}-`)); };
 
+// Aynı anda başlayan süreçler bağımlılıkları sırayla paketler (cli/deps-lock.js): boş bir bağımlılık klasöründe sekiz still, hiçbiri ENOTEMPTY ile düşmez. Eski bir çöküşten kalan deps_temp klasörü kilidi bekletmez.
+block('bağımlılık kilidi: aynı anda başlayan sekiz süreç', 240, async () => {
+  const dir = scratchProject('deps-lock');
+  try {
+    mkdirSync(join(dir, 'films')); writeFileSync(join(dir, 'films', 'hello.json'), JSON.stringify({ id: 'hello', music: false, voices: false, cast: { bo: { kind: 'blob', at: [0, 0] } }, script: [{ shot: 'wide', bo: ['say', 'Hi.'], for: 1 }] }));
+    mkdirSync(join(dir, 'deps', 'deps_temp_old'), { recursive: true });
+    const env = { ...process.env, VITHREE_PROJECT: dir, VITHREE_DEPS_DIR: join(dir, 'deps'), VITHREE_CACHE: 'off' };
+    const one = (i) => new Promise((done) => { let text = ''; const c = spawn(process.execPath, [resolve(root, 'cli/vithree.js'), 'still', 'hello', '--frame', '10', '--scale', '0.25', '--out', join(dir, `o-${i}.png`)], { env }); c.stdout.on('data', (d) => { text += d; }); c.stderr.on('data', (d) => { text += d; }); c.on('close', (code) => done({ code, text })); });
+    const t0 = Date.now();
+    const runs = await Promise.all([0, 1, 2, 3, 4, 5, 6, 7].map(one));
+    const took = (Date.now() - t0) / 1000;
+    if (runs.some((r) => r.code)) console.log(runs.map((r) => r.text).join('\n'));
+    check('kilit: sekiz süreç de kare üretir', runs.map((r) => r.code), [0, 0, 0, 0, 0, 0, 0, 0]);
+    check('kilit: hiçbiri ENOTEMPTY demez', runs.some((r) => /ENOTEMPTY/.test(r.text)), false);
+    check('kilit: paket yazıldı', existsSync(join(dir, 'deps', 'deps', '_metadata.json')), true);
+    check(`kilit: eski geçici klasör bekletmez (${took.toFixed(0)} sn)`, took < 150, true);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
 // Kalıcı bellek: sürüm sunucu kurulurken okunur; çalışma sırasında kaynak değişirse hesaplananlar saklanmaz.
 block('kalıcı bellek: kaynak değişince bayat kayıt kalmaz', 5, async () => {
   const dir = scratchProject('cache-version'), pkg = join(dir, 'pkg'), cache = join(dir, 'cache'), was = process.env.VITHREE_CACHE_DIR;

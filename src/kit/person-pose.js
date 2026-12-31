@@ -71,9 +71,10 @@ const HAIR_VERT = /* glsl */ `
 // Yüzün bir noktasını büker: p duruştaki yer, sx yan, W0–W2 ağırlıklar. Yüz ağı (HEAD_VERT) ve sakal (BEARD_VERT) aynı hesabı kullanır.
 const HWARP = /* glsl */ `uniform vec4 uNq, uH0, uH1, uH2, uH3, uH4; uniform vec3 uNt;
   vec3 hWarp(vec3 p, float sx, vec4 W0, vec4 W1, vec4 W2) {
-    if (W0.y > 1e-3) { p.x += p.x * W0.y * (0.24 * uH0.y - 0.40 * uH0.z); p.z += W0.y * (0.030 * uH0.z - 0.010 * uH0.y + 0.012 * uH0.w); }
-    if (W1.x > 1e-3) { p.y += W1.x * (0.017 * uH1.x - 0.006 * uH1.y); p.z += W1.x * (-0.006 * uH1.y + 0.010 * uH0.z); }
-    if (W1.y > 1e-3) { p.y += W1.y * (0.013 * uH1.z + 0.007 * uH1.y + 0.006 * uH0.w - 0.012 * uH1.w); p.z += W1.y * (-0.022 * uH1.z - 0.007 * uH1.y + 0.012 * uH0.w + 0.008 * uH0.z); }
+    if (W0.y > 1e-3) { p.x += p.x * W0.y * (0.24 * uH0.y - 0.40 * uH0.z); p.z += W0.y * (0.038 * uH0.z - 0.010 * uH0.y + 0.012 * uH0.w); }
+    if (W1.x > 1e-3) { p.y += W1.x * (0.017 * uH1.x - 0.006 * uH1.y + 0.006 * uH1.z); p.z += W1.x * (-0.006 * uH1.y + 0.010 * uH0.z); }
+    if (W1.y > 1e-3) { p.y += W1.y * (0.008 * uH1.z + 0.007 * uH1.y + 0.006 * uH0.w - 0.024 * uH1.w); p.z += W1.y * (-0.028 * uH1.z - 0.007 * uH1.y + 0.012 * uH0.w + 0.008 * uH0.z); }
+    p.y += W2.w * 0.006 * uH0.z; // büzülen ağız yuvarlanır (W2.w: person-head.js → RD)
     float sm = uH2.x + sx * uH4.x, su = max(0.0, sm), sn = max(0.0, -sm);
     if (W0.z > 1e-3) { p.x += sx * W0.z * (0.029 * su - 0.002 * sn); p.y += W0.z * (0.031 * su - 0.036 * sn); p.z -= W0.z * (0.016 * su + 0.004 * sn); }
     if (W0.w > 1e-3) { p.y += W0.w * 0.022 * uH2.z; p.z += W0.w * 0.014 * uH2.z; p.x += sx * W0.w * 0.006 * uH2.z; }
@@ -81,7 +82,7 @@ const HWARP = /* glsl */ `uniform vec4 uNq, uH0, uH1, uH2, uH3, uH4; uniform vec
     if (W2.y > 1e-3) p.x += p.x * W2.y * (0.22 * su + 0.16 * uH3.z);
     if (W2.z > 1e-3) { p.y += W2.z * 0.017 * uH3.z; p.z += W2.z * 0.006 * uH3.z; }
     float wj = W0.x * uH0.x;
-    if (abs(wj) > 1e-5) { float c1 = cos(wj), s1 = sin(wj), dy = p.y + 0.135, dz = p.z + 0.055; p.y = -0.135 + dy * c1 - dz * s1; p.z = -0.055 + dz * c1 + dy * s1; p.x *= 1.0 - 0.10 * abs(wj) * (1.0 - W0.y); }
+    if (abs(wj) > 1e-5) { float c1 = cos(wj), s1 = sin(wj), dy = p.y + 0.135, dz = p.z + 0.055; p.y = -0.135 + dy * c1 - dz * s1 - 0.020 * wj; p.z = -0.055 + dz * c1 + dy * s1 + 0.034 * wj; /* çene eklemi kayar: person-head.js → JS */ p.x *= 1.0 - 0.10 * abs(wj) * (1.0 - W0.y); }
     p.x += W0.x * 0.022 * uH4.z;
     if (W2.x > 1e-4) { vec3 a = 2.0 * cross(uNq.xyz, p); p = mix(p, p + uNq.w * a + cross(uNq.xyz, a) + uNt, W2.x); }
     return p;

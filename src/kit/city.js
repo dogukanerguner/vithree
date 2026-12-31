@@ -5,7 +5,7 @@
 //   const cones = createLightCones([{ position, direction, length, radius, color, intensity }]);
 // Hiçbir parça durum tutmaz: her şey verilen zamandan (ve kameranın o anki konumundan) türetilir.
 import * as THREE from 'three';
-import { outputDensity } from '../core/text.js';
+import { outputDensity, targetDensity } from '../core/text.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry32 } from 'vithree';
@@ -228,7 +228,7 @@ const FACADE = /* glsl */ `
       else if (kind > 0.5) { cell.x = 3.0 + 2.2 * s4; mk = vec4(0.012, 0.988, 0.36, 0.8); }
       float nx = max(1.0, floor(vDim.z / cell.x + 0.5));                                   // pencereler cepheye tam sığar
       vec2 g = vec2((vLoc.x / vDim.z + 0.5) * nx, vWp.y / cell.y), id = floor(g), f = fract(g), fw = fwidth(g);
-      float far = smoothstep(0.3, 1.0, max(fw.x, fw.y));                                   // uzakta pencereler ortalamaya söner: kıpırtı yapmaz
+      float far = smoothstep(0.3, 1.0, max(fw.x, fw.y) * uFootK);                                   // uzakta pencereler ortalamaya söner: kıpırtı yapmaz
       vec2 wid = id + vec2((vOn.x + vOn.z * 2.0) * 13.0 + vSeed * 71.0, vSeed * 29.0);
       float r = h21(wid), blob = vnoise(id * vec2(0.2, 0.28) + vSeed * 40.0);
       float frac = clamp(fracB * (0.3 + 1.5 * blob), 0.02, 0.95);                          // ışıklar kümelenir: dolu katlar, boş kanatlar
@@ -262,7 +262,7 @@ const FACADE = /* glsl */ `
       float seam = max(smoothstep(0.05, 0.0, min(f.x, 1.0 - f.x) * cell.x), smoothstep(0.06, 0.0, min(f.y, 1.0 - f.y) * cell.y)) * (1.0 - far) * (1.0 - glass);
       diffuseColor.rgb *= 1.0 - 0.5 * seam;
       // Yakın duvar: tuğla, taş levha ya da sıva; yağmurun pencere altlarından sızdırdığı koyu izler. Uzakta söner.
-      float wpx = max(fwidth(vLoc.x), fwidth(vWp.y)), wn = 1.0 - smoothstep(0.012, 0.06, wpx);
+      float wpx = max(fwidth(vLoc.x), fwidth(vWp.y)) * uFootK, wn = 1.0 - smoothstep(0.012, 0.06, wpx);
       if (wn > 0.0) {
         bool brick = s5 < 0.45; vec2 bs = brick ? vec2(0.25, 0.085) : vec2(1.1, 0.62), bq = vec2(vLoc.x, vWp.y) / bs; bq.x += 0.5 * mod(floor(bq.y), 2.0); vec2 bi = floor(bq), bf = (0.5 - abs(fract(bq) - 0.5)) * bs;
         float jn = smoothstep(0.0, brick ? 0.012 : 0.02, min(bf.x, bf.y)), tone = 0.7 + 0.6 * h21(bi + vSeed * 13.0), gr = vnoise(vec2(vLoc.x, vWp.y) * 9.0), run = vnoise(vec2(vLoc.x * 2.6 + vSeed * 50.0, vWp.y * 0.16));
@@ -290,7 +290,7 @@ const FACADE = /* glsl */ `
       float glassM = step(0.07, sf) * step(sf, 0.93) * step(0.4, vWp.y) * step(vWp.y, 2.45) * (1.0 - 0.85 * step(abs(fract(sf * 3.0 + 0.5) - 0.5), 0.02));
       // Vitrinin ardı gerçek bir derinliktir: bakış ışını dükkânın kutusuyla kesişir (arka duvarda raflar, tavanda armatürler, parlak zemin),
       // önde camın hemen ardında mankenler ve sergi kaideleri durur. Uzakta hepsi ortalama bir ışığa söner.
-      float W = vDim.z / ns, spx = max(fwidth(su) * W, fwidth(vWp.y)), sfar = smoothstep(0.03, 0.12, spx); vec3 shopC = sc * 0.75;
+      float W = vDim.z / ns, spx = max(fwidth(su) * W, fwidth(vWp.y)) * uFootK, sfar = smoothstep(0.03, 0.12, spx); vec3 shopC = sc * 0.75;
       if (shop > 0.0 && sfar < 1.0) {
         vec3 sd = vec3(-dot(Vw, Tg), -Vw.y, max(dot(Vw, vOn), 0.03)); sd.xy = (step(0.0, sd.xy) * 2.0 - 1.0) * max(abs(sd.xy), vec2(1e-4));
         vec3 so = vec3(sf * W, vWp.y, 0.0), bx = vec3(W, 3.0, 3.2 + 2.5 * fract(sr * 43.0)), t3 = (vec3(step(0.0, sd.x) * W, mix(0.18, bx.y, step(0.0, sd.y)), bx.z) - so) / sd; float ts = min(t3.x, min(t3.y, t3.z)); vec3 h = so + sd * ts;
@@ -396,7 +396,7 @@ function buildingMesh(parts, U) {
           vWp = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz; vOn = normal; vWn = objectNormal; vSeed = aSeed; vInfo = aInfo; vSize = aSize; }`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform float uTime, uSpan, uFlash; uniform vec3 uHaze, uGrid;
+        uniform float uTime, uSpan, uFlash, uFootK; uniform vec3 uHaze, uGrid;
         varying vec3 vWp; varying vec3 vOn; varying vec3 vWn; varying float vSeed; varying vec4 vInfo; varying vec4 vDim; varying vec3 vLoc; varying vec3 vSize;
         ${NOISE}
         vec3 pal(float t) { vec3 c = 0.5 + 0.5 * cos(6.28318 * (t + vec3(0.0, 0.33, 0.67))); return c * c * 1.25 + 0.04; }`)
@@ -432,7 +432,7 @@ function streetShader({ cell, road, lampX, lampZ }, U) {
       uniform mat4 textureMatrix; varying vec4 vUv; varying vec3 vW;
       void main() { vUv = textureMatrix * vec4(position, 1.0); vW = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: /* glsl */ `
-      uniform vec3 color; uniform sampler2D tDiffuse; uniform float uTime, uWet, uRain, uFlash, uDensity; uniform vec3 uFog, uHaze;
+      uniform vec3 color; uniform sampler2D tDiffuse; uniform float uTime, uWet, uRain, uFlash, uDensity, uFootK; uniform vec3 uFog, uHaze;
       varying vec4 vUv; varying vec3 vW;
       ${NOISE}
       // Damla halkası: her hücrede, her çevrimde yeni bir yere düşen bir damla. Yaş yalnızca zamandan gelir.
@@ -447,7 +447,7 @@ function streetShader({ cell, road, lampX, lampZ }, U) {
         vec2 p = vW.xz;
         float cx = abs(mod(p.x + ${H}, ${C}) - ${H}), cz = abs(mod(p.y + ${H}, ${C}) - ${H});
         float road = 1.0 - step(${R}, cx) * step(${R}, cz);                                  // yol mu, kaldırım mı
-        float lod = 1.0 - smoothstep(0.04, 0.3, max(fwidth(p.x), fwidth(p.y)));               // uzakta ayrıntı söner
+        float lod = 1.0 - smoothstep(0.04, 0.3, max(fwidth(p.x), fwidth(p.y)) * uFootK);               // uzakta ayrıntı söner
         float pn = vnoise(p * 0.3) * 0.65 + vnoise(p * 1.4) * 0.35;
         float gutter = smoothstep(${(road - 1.3).toFixed(2)}, ${(road - 0.15).toFixed(2)}, min(cx, cz)) * step(min(cx, cz), ${R}) * step(${R}, max(cx, cz));
         float puddle = max(smoothstep(0.62 - 0.12 * uWet, 0.68 - 0.06 * uWet, pn) * mix(0.5, 1.0, road), gutter * smoothstep(0.25, 0.5, vnoise(p * 0.8 + 3.0)) * 0.9);
@@ -689,14 +689,17 @@ export function createCity({ seed = 1, cols = [-14, 14], rows = [-42, 5], cell =
   density = 0.0026, wet = 1, rain = 1, span = 30, cones = true, signs = 1, reflection = 0.75 } = {}) {
   const layout = cityLayout({ seed, cols, rows, cell, road, avenue, signs });
   const G = layout.grid, group = new THREE.Group(), O = new THREE.Object3D();
-  const U = { uTime: { value: 0 }, uSpan: { value: span }, uFlash: { value: 0 }, uHaze: { value: new THREE.Color(haze) }, uGrid: { value: new THREE.Vector3(cell, G.lampZ, G.lampY) } };
+  const U = { uTime: { value: 0 }, uSpan: { value: span }, uFlash: { value: 0 }, uHaze: { value: new THREE.Color(haze) }, uGrid: { value: new THREE.Vector3(cell, G.lampZ, G.lampY) },
+    /* uFootK: çizilen hedefte bir pikselin kompozisyonun kaç pikseli ettiği (--scale 2 karede 2). Ayrıntının uzakta ortalamaya sönmesi (pencereler, duvar örgüsü, vitrin içi)
+       bununla ölçülür: 4K kare 1080 karenin gösterdiği ayrıntıyı gösterir, yalnız kenarları keskindir. Kenar yumuşatması gerçek pikselle kalır. */
+    uFootK: { value: 1 } };
 
-  const mesh = buildingMesh(layout.parts, U);
+  const mesh = buildingMesh(layout.parts, U); mesh.onBeforeRender = (r) => { U.uFootK.value = targetDensity(r); };
   group.add(mesh);
 
   const ground = new Reflector(new THREE.PlaneGeometry((cols[1] - cols[0]) * cell * 6, (rows[1] - rows[0]) * cell * 6), {
     textureWidth: Math.round(width * reflection), textureHeight: Math.round(height * reflection), color: new THREE.Color(1, 1, 1), clipBias: 0.02,
-    shader: streetShader(G, { uTime: U.uTime, uFlash: U.uFlash, uHaze: U.uHaze, uWet: { value: wet }, uRain: { value: rain }, uFog: { value: new THREE.Color(fog) }, uDensity: { value: density } }),
+    shader: streetShader(G, { uTime: U.uTime, uFlash: U.uFlash, uHaze: U.uHaze, uFootK: U.uFootK, uWet: { value: wet }, uRain: { value: rain }, uFog: { value: new THREE.Color(fog) }, uDensity: { value: density } }),
   });
   ground.rotation.x = -Math.PI / 2;
   ground.position.set((cols[0] + cols[1]) * cell / 2, 0, (rows[0] + rows[1]) * cell / 2);
