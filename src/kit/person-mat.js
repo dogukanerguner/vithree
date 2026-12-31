@@ -134,22 +134,22 @@ export function skinHeadMaterial(U, pose = null) {
         float sp = smoothstep(0.76, 0.88, pN(R * 27.0 + 4.0)) * smoothstep(-0.28, -0.05, R.y) * smoothstep(0.12, 0.22, ax + 0.4 * max(0.0, R.y)); C = mix(C, C * vec3(0.78, 0.66, 0.56), 0.30 * uMarks.y * sp); // yaşlılık lekesi
         C *= 1.0 - uMarks.y * (front * (0.05 * a + 0.04 * cf + 0.03 * fw) + 0.03 * nk); }
       // İfade çizgileri: çatık kaş arası, kalkık kaşın alın çizgileri, kırışan burun sırtı, gülerken burundan ağza inen oluk. Çocukta silik, yaşlıda derin.
-      { float ek = mix(1.0, 0.45, uMarks.w) + 0.35 * uMarks.y, L = 0.0;
+      { float ek = mix(1.0, 0.15, uMarks.w) + 0.35 * uMarks.y, L = 0.0; /* çocuğun alnı kırışmaz: 4K'da kalkan kaşın üstünde üç çizgi yaşlı gösteriyordu */
         if (uExp.x > 0.02) L += uExp.x * 0.85 * exp(-pow((ax - 0.022 - 0.10 * max(0.0, R.y - uBrow.y)) / 0.0062, 2.0)) * smoothstep(uBrow.y - 0.055, uBrow.y - 0.015, R.y) * smoothstep(uBrow.y + 0.070, uBrow.y + 0.020, R.y);
         if (uExp.y > 0.02) { float u = (R.y - uBrow.y - 0.052 + 0.10 * ax * ax) / 0.034, q = fract(u) - 0.5; L += uExp.y * 0.60 * exp(-q * q * 90.0) * step(0.0, u) * step(u, 3.0) * smoothstep(0.20, 0.10, ax); }
         if (uExp.z > 0.02) { float u = (R.y + 0.55 * ax - uFace.y - 0.022) / 0.019, q = fract(u) - 0.5; L += uExp.z * 0.75 * exp(-q * q * 60.0) * step(-1.6, u) * step(u, 1.4) * smoothstep(0.052, 0.030, ax); }
-        if (uExp.w > 0.02) L += uExp.w * 0.42 * (1.0 - 0.7 * uMarks.y) * exp(-pow((ax - (uMouthP.x * 0.62 + 0.42 * max(0.0, uFace.w - R.y))) / 0.012, 2.0)) * smoothstep(uFace.w + 0.005, uFace.w - 0.035, R.y) * smoothstep(uMouthP.y - 0.005, uMouthP.y + 0.045, R.y);
+        if (uExp.w > 0.02) L += uExp.w * 0.42 * (1.0 + 2.0 * uMarks.w) * (1.0 - 0.7 * uMarks.y) * exp(-pow((ax - (uMouthP.x * 0.62 + 0.42 * max(0.0, uFace.w - R.y))) / 0.012, 2.0)) * smoothstep(uFace.w + 0.005, uFace.w - 0.035, R.y) * smoothstep(uMouthP.y - 0.005, uMouthP.y + 0.045, R.y);
         L *= front * ek; pWr += L; C *= 1.0 - 0.15 * L; }
       // Sakal gölgesi
       if (uStubble > 0.0) { float b = smoothstep(-0.14, -0.27, R.y + 0.32 * max(0.0, ax - 0.2)) * smoothstep(-0.07, 0.06, R.z) * smoothstep(-0.62, -0.5, R.y), mu = exp(-pow((R.y - uMouthP.y - 0.05) / 0.024, 2.0)) * smoothstep(0.13, 0.09, ax) * front; C = mix(C, C * mix(vec3(0.42), uHairC * 2.0, 0.3), clamp(max(b, mu) * uStubble * (0.55 + 0.45 * pN(R * 260.0)), 0.0, 1.0) * (1.0 - pLipA)); }
       // Saç dibi: seyrek saçın altından ten değil saç rengi görünür.
       pHairA = uScalp * smoothstep(-0.012, 0.03, hairEdge(R) + 0.022 * (pN(vec3(R.x * 60.0, R.y * 14.0, R.z * 60.0)) - 0.5)) * step(-0.29, R.y) * (1.0 - smoothstep(uCrown - 0.05, uCrown + 0.05, R.y + 0.03 * pN(R * 40.0))); C = mix(C, uHairC * (0.5 + 0.5 * pN(vec3(R.x * 150.0, R.y * 40.0, R.z * 150.0))), pHairA);
       C = mix(C, uBrowC * (0.75 + 0.5 * pN(R * 160.0)), pBrowA); C = mix(C, vec3(0.012, 0.008, 0.008), pLine);
-      C = mix(C, vec3(0.16, 0.022, 0.024) * (1.0 - 0.75 * vIn.x), smoothstep(0.08, 0.6, vIn.x));
+      C = mix(C, vec3(0.16, 0.022, 0.024), smoothstep(0.03, 0.30, vIn.x)); /* dudağın iç yüzü hemen ağız içi rengine döner: geniş açılan küçük ağzın köşesinde ten rengi bir üçgen kalıyordu */ /* dudağın iç yüzü derinde ağız boşluğunun rengine varır: kapkara kalınca köşede siyah bir diş gibi duruyordu */
       diffuseColor.rgb = C; diffuseColor.a = coverage; if (coverage < 0.02) discard;`,
     rough: 'roughnessFactor = mix(roughnessFactor, 0.36, pLipA * 0.85); roughnessFactor += 0.07 * (pN(vR * 70.0) - 0.5) - 0.07 * ns + 0.25 * pHairA + 0.2 * pBrowA; if (vIn.x > 0.1) roughnessFactor = 0.6;',
     normal: /* glsl */ `{ float far = clamp(1.0 - 22.0 * length(fwidth(vR)), 0.0, 1.0), h = 0.0005 * (pN(vR * 95.0) + 0.6 * pN(vR * 190.0)) * far - 0.0045 * pCrease - 0.0042 * pWr + 0.0032 * pBrowA + 0.0016 * pLipA * pN(vec3(vR.x * 190.0, vR.y * 22.0, 4.0)) + 0.002 * pLine; normal = pBump(-vViewPosition, normal, h * vWu); }`,
-    direct: 'float inK = 1.0 - 0.94 * smoothstep(0.08, 0.45, vIn.x);' + SKIN_LIGHT.replaceAll('L.color', '(L.color * inK)'), ao: 'mix(1.0, vIn.y, 0.85) * (1.0 - 0.75 * smoothstep(0.08, 0.5, vIn.x))', // ağzın içine güneş girmez
+    direct: 'float inK = 1.0 - 0.94 * smoothstep(0.03, 0.30, vIn.x);' + SKIN_LIGHT.replaceAll('L.color', '(L.color * inK)'), ao: 'mix(1.0, vIn.y, 0.85 * (1.0 - smoothstep(0.03, 0.3, vIn.x))) * mix(1.0, 0.45, smoothstep(0.03, 0.30, vIn.x))', // ağzın içine güneş girmez
   });
 }
 /** Gövde, kol ve kulak teni (boyasız). uSkin ortak; knuckle: parmak boğumları ve uçları daha sıcak. */

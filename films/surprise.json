@@ -48,8 +48,8 @@
     { "shot": "two:mo,liv,june,cat", "liv": ["look", "june"], "mo": ["whisper", { "text": "…Surprise.", "to": "june" }], "gap": 0.6 },
     { "mark": "laugh", "shot": "medium:june", "june": [["mood", "happy"], ["laugh", { "for": 1.2 }]], "mo": [["mood", "happy"], ["look", "june"], ["drop", "cake"]] },
     { "shot": "two:mo,liv,june,cat", "liv": [["mood", "happy"], "laugh"], "mo": [["look", 0.9], "laugh"], "june": "laugh" },
-    { "cat": ["walk", { "to": [-0.35, 0.95], "for": 1.1, "then": "cake" }] },
-    { "shot": { "type": "medium", "on": "cat", "zoom": 1.5, "az": -55 }, "cat": ["eat", { "for": 1.4 }] },
+    { "cat": ["walk", { "to": [-1.5, 0.62], "for": 1.1, "then": "cake" }] },
+    { "shot": { "type": "medium", "on": "cat", "zoom": 1.3 }, "cat": ["eat", { "for": 2.4 }] },
     { "shot": { "type": "medium", "on": "mo", "az": 30, "zoom": 0.8 }, "mo": [["mood", "normal"], ["say", { "text": "That is the cat.", "to": "camera" }]], "gap": 0.2 }
   ]
 }

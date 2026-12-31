@@ -20,7 +20,7 @@ const TIMES = {
   morning: { sun: [27, 40, '#ffd49a', 7.4], zenith: '#6a9ad2', low: '#f8dcb8', e: 1.75, lit: 0, key: 0.245, face: 0.63, fill: ['#fff0df', 0.4], ratio: 2.4, soft: [0.3, 0.8], haze: 0.011 },
   day: { sun: [44, 48, '#ffe6bc', 8.6], zenith: '#4a8ad2', low: '#dbe8ee', e: 1.8, lit: 0, key: 0.277, face: 0.67, fill: ['#fff4e6', 0.4], ratio: 2.0, soft: [0.15, 0.9], haze: 0.005 },
   evening: { sun: [13, 26, '#ffae6c', 5.8], zenith: '#6f88b8', low: '#ffcda0', e: 1.4, lit: 0.4, key: 0.170, face: 0.56, fill: ['#ffe6cf', 0.4], ratio: 3.0, side: 1, soft: [0.5, 0.58], haze: 0.010 },
-  night: { sun: null, zenith: '#0c1a44', low: '#28447e', e: 0.17, lit: 0.55, key: 0.0905, face: 0.48, fill: ['#ffe4c8', 0.36], ratio: 2.4, haze: 0.006 },
+  night: { sun: null, zenith: '#0c1a44', low: '#28447e', e: 0.17, lit: 0.55, key: 0.0905, face: 0.48, fill: ['#ffe4c8', 0.36], ratio: 3.4, haze: 0.006 },
 };
 const HOUR = { morning: 8, day: 1, evening: 6, night: 9 };
 
@@ -111,7 +111,7 @@ export function createStreet({ seed = 1, time = 'day', weather = null, quality =
   const out = (c) => ({ front: c.z > BACK - 1 || (c.z > NEAR && Math.abs(c.x) > SIDE - 0.5), left: c.z > NEAR - 0.3 && c.x < -SIDE, right: c.z > NEAR - 0.3 && c.x > SIDE, back: c.z < FRONT && Math.abs(c.x - lx) > lw / 2 });
   const wall = Array.from({ length: 25 }, (_, i) => ({ x: (i - 12) * 1.5, z: FRONT - 0.75, r: 0.95, h: 9, name: 'the house front' })).filter((q) => Math.abs(q.x - lx) > lw / 2 + 0.6);
   return {
-    scene, sun: lights.key, origin: [0, 0], unit: 1, heightAt: lift, exposure, key: key ?? T.key * (wet ? (time === 'evening' ? 0.68 : 0.85) : 1), fill: fill ?? T.fill, face: fill ? null : T.face, soft: wet ? null : T.soft, fillKey: wet ? 1.25 : cold ? 1.35 : T.ratio, keyAmbient: true, ambKnee: time === 'night' ? 0.45 * T.face : 0, outline, weather: null, seed, near: 0.15, far: 700,
+    scene, sun: lights.key, origin: [0, 0], unit: 1, heightAt: lift, exposure, key: key ?? T.key * (wet ? (time === 'evening' ? 0.68 : 0.85) : 1), fill: fill ?? T.fill, face: fill ? null : T.face, soft: wet ? null : T.soft, fillKey: wet ? 1.25 : cold ? 1.35 : T.ratio, keyAmbient: true, ambKnee: time === 'night' ? 0.45 * T.face : 0, fillTint: time === 'night' && on && !fill ? ['#ffd29a', 0.4] : null /* gece dolgusu lambanın rengini taşır */, outline, weather: null, seed, near: 0.15, far: 700,
     obstacles: [...K.obstacles.map((q) => ({ ...q, gone: null })), ...wall], seats: K.seats.map((s) => ({ ...s, h: s.h - lift(s.x, s.z) })), surfaces: K.surfaces, crewLayers: [3, 4], looseKind: 'bench',
     placeSeat(s, parent) { const Q = new Kit(seed + 61); Q.at([s.x, lift(s.x, s.z), s.z], s.yaw, () => { if (s.kind === 'chair') F.chair(Q, { wood: '#7a4a2c' }, { h: s.h, slim: true }); else if (s.kind === 'stool') F.stoolTall(Q, { wood: '#8a5a38' }); else F.bench(Q, {}, { w: 1.3 }); }); const g = new THREE.Group(); g.name = `the ${s.kind}`; for (const q of Object.values(Q.geometries())) { bake.paint(q); const m = new THREE.Mesh(q, material); m.castShadow = m.receiveShadow = true; m.layers.enable(3); m.layers.enable(4); m.userData.noOutline = true; g.add(m); } parent.add(g); return g; },
     update(t, camera, view) {
@@ -129,6 +129,12 @@ export function createStreet({ seed = 1, time = 'day', weather = null, quality =
           kd.lerp(ks.set(Math.sin(a) * 0.82, 0.57, Math.cos(a) * 0.82), near).normalize();
         }
       } kd.normalize();
+      /* Gece yüzün yumuşak ana ışığı (yönlü dolgu) gerçek ana ışıkla aynı yandan gelir: en yakın sokak lambası. Yazılmazsa dolgu hep kameranın solundan gelir ve lamba
+         sağdaysa ikisi birbirini siler (düz, çamurlu yüz). Yönü kameraya göre 34°–63° açıkta tutulur: yüzün bir yanı aydınlık kalır; kaynak tam arkadaysa eksene iner. */
+      if (view.fillDir && on && !T.sun && bulbs.length) {
+        const cx = camera.position.x - f[0], cz = camera.position.z - f[2];
+        if (Math.hypot(kd.x, kd.z) > 1e-4 && Math.hypot(cx, cz) > 1e-3) { const ac = Math.atan2(cx, cz), d0 = Math.atan2(kd.x, kd.z) - ac, d = Math.atan2(Math.sin(d0), Math.cos(d0)), a = ac + (d < 0 ? -1 : 1) * clamp(Math.abs(d), 0.6, 1.1) * (1 - clamp((Math.abs(d) - 2.6) / 0.54)); view.fillDir.set(Math.sin(a) * 0.84, 0.54, Math.cos(a) * 0.84); }
+      }
       const e = bake.at(clamp(f[0], -12, 12), 1.7, clamp(f[2], FRONT + 1, 10), kd.x, kd.y, kd.z), q = Math.max(...e, 1e-4); lights.key.color.setRGB(e[0] / q, e[1] / q, e[2] / q); lights.key.intensity = q * Math.PI * 0.6; lights.key.target.position.set(f[0], 0.9, f[2]); lights.key.position.copy(kd).multiplyScalar(11).add(lights.key.target.position); lights.key.target.updateMatrixWorld(); lights.key.updateMatrixWorld();
     },
     dispose() { drop(); rt?.dispose(); atlas.dispose(); roofs?.dispose(); crowd?.dispose(); }, stats: { ...bake.stats, mean, vertices: Object.values(meshes).reduce((s, m) => s + m.geometry.attributes.position.count, 0) }, bakeAt: bake.at,

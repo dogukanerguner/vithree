@@ -114,7 +114,7 @@ export const GAITS = {
   shuffle: { A: 0.42, duty: 0.62, lift: 0.02, bounce: 0.22, hop: 0, arm: 0.12, lean: 0.2, sway: 0.05, roll: 0.15, head: 0.3, crouch: 0.03, armOut: -0.06 },
   tired: { A: 0.5, duty: 0.64, lift: 0.03, bounce: 0.3, hop: 0, arm: 0.22, lean: 0.16, sway: 0.08, roll: 0.3, head: 0.2, crouch: 0.04, armOut: -0.04 },
   sneak: { A: 0.72, duty: 0.56, lift: 0.2, bounce: 0.35, hop: 0, arm: 0.1, lean: 0.24, sway: 0.03, roll: -1, head: -0.12, crouch: 0.07, armOut: 0, paws: 1 },
-  march: { A: 0.8, duty: 0.5, lift: 0.26, bounce: 0.4, hop: 0, arm: 1.2, lean: 0, sway: 0.02, roll: 0.5, head: -0.05, crouch: 0, armOut: 0 },
+  march: { short: 0.74, A: 0.8, duty: 0.5, lift: 0.26, bounce: 0.4, hop: 0, arm: 1.2, lean: 0, sway: 0.02, roll: 0.5, head: -0.05, crouch: 0, armOut: 0 },
   stomp: { A: 0.7, duty: 0.54, lift: 0.17, bounce: 0.75, hop: 0, arm: 0.5, lean: 0.14, sway: 0.05, roll: 0.2, head: 0.14, crouch: 0.02, armOut: 0.22 },
   run: { A: 1.0, duty: 0.34, lift: 0.2, bounce: 0.8, hop: 0.09, arm: 1.25, lean: 0.24, sway: 0.03, roll: 0.5, head: -0.04, crouch: 0.02, armOut: 0.12 },
 };
@@ -134,8 +134,8 @@ const A_MAX = 0.84; // sin(en büyük salınım açısı)
  * Döner: { turns: toplam faz (radyan), F: ayağın yarım adımı (karakter birimi), duty, steps }.
  * Faz mesafeyle orantılıdır: yerdeki ayak gövdeyle aynı hızda geriye gider, yani dünyada yerinde durur.
  */
-export function planStride(dist, { A, duty, hop }, leg, scale = 1, steps = null) {
-  const fly = leg.fly && (duty < 0.4 || hop) ? leg.fly : 1, /* insan koşarken ve sekerek yürürken bacağını yürüyüşteki kadar açmaz: adım kısalır, sıklaşır */ reach = leg.len * Math.min(A_MAX, Math.sin(A)) * fly + (leg.hip ?? 0), per = leg.quad ? 2 : 1; // dört ayaklılar tam döngüyle (2π) başlar ve biter
+export function planStride(dist, { A, duty, hop, short }, leg, scale = 1, steps = null) {
+  const fly = leg.fly && (duty < 0.4 || hop) ? leg.fly : 1, /* insan koşarken ve sekerek yürürken bacağını yürüyüşteki kadar açmaz: adım kısalır, sıklaşır */ reach = leg.len * Math.min(A_MAX, Math.sin(A)) * fly * (leg.ground ? short ?? 1 : 1) /* insanın uygun adımı kısadır: diz kalça hizasına kalkar, basan bacak düz kalır (yürüyüş boyunda adımla kalça 8 cm inip çıkıyor, basan diz 46° bükülüyordu) */ + (leg.hip ?? 0), per = leg.quad ? 2 : 1; // dört ayaklılar tam döngüyle (2π) başlar ve biter
   // leg.ground (insan): yürürken iki ayağın birlikte yerde kaldığı pay eklenir (her yanda ~%10); sıçrayan tarzlarda (hop) eklenmez.
   if (!leg.quad) duty = leg.ground && !hop ? clamp(duty + leg.ground * clamp((duty - 0.4) / 0.08), 0.3, 0.7) : clamp(duty - Math.max(0, 0.47 - leg.len) * 0.42, 0.3, 0.7); // kısa bacak: adımlar arasında biraz havada kalır
   const step0 = (reach / duty) * scale * per;
@@ -143,7 +143,7 @@ export function planStride(dist, { A, duty, hop }, leg, scale = 1, steps = null)
   if (leg.fly && !leg.quad && !steps && duty < 0.4 && dist / step0 >= 3.85) { const x = dist / step0, k = Math.ceil(x - 0.15); return { turns: k * Math.PI, F: (step0 * duty) / scale, duty, steps: k, edge: (x - (k - 3)) / 3 }; }
   const n = steps ? Math.max(1, steps / per) : Math.max(1, Math.round(dist / step0)), step = dist / n / per;
   let F = (step * duty) / scale;
-  const Fmax = (leg.maxF != null ? leg.maxF * A_MAX * (fly < 1 ? leg.fly0 ?? fly : 1) : leg.len * A_MAX * fly) + (leg.hip ?? 0); // maxF (insan): tek adımın en çoğu bacağın gerçek açılabildiği kadardır; olağan adım boyu (len) ondan bağımsız uzar
+  const Fmax = (leg.maxF != null ? leg.maxF * (n > 1 && fly === 1 ? leg.long ?? 1 : 1) /* art arda adımlarda bacak daha çok açılır; tek adımda (yakındaki hedef) açılmaz: kalça çöküp fırlamasın */ * A_MAX * (fly < 1 ? leg.fly0 ?? fly : 1) : leg.len * A_MAX * fly) + (leg.hip ?? 0); // maxF (insan): tek adımın en çoğu bacağın gerçek açılabildiği kadardır; olağan adım boyu (len) ondan bağımsız uzar
   if (F > Fmax) { duty = Math.max(leg.quad ? 0.06 : 0.22 /* dört ayaklı çok hızlıysa uzun sıçrar: ayak yerde bir an kalır */, (Fmax * scale) / step); F = Math.min(Fmax, (step * duty) / scale); } // adım bacağa sığmıyorsa havada kalma uzar
   return { turns: n * per * Math.PI, F, duty, steps: n * per };
 }
@@ -244,9 +244,11 @@ export function quadLeg(phase, i, Q, F, out = {}, plan = null) {
     }
     const s = on ? 0 : clamp((u - up) / Math.max(1e-6, down - up));
     out.d = (lerpN(x0, x1, sstep(0, 1, s)) - u) * L; out.h = on ? 0 : Q.lift * Math.pow(Math.sin(Math.PI * s), 1.3) * Math.min(1, 0.4 + 0.8 * (x1 - x0)); out.stance = on;
+    out.pu = x0 <= 0 ? -1 : x0 >= n ? land : x0 - b / 2; out.sw = s; // pu: yerdeki (ya da az önce kalkan) patinin bastığı an (döngü; −1: yürüyüşten önce de yerdeydi), sw: havadaki yolun payı (beast.js: dönerken basan pati yerinde kalır)
     return out;
   }
   const c = frac(phase / (2 * Math.PI) + Q.at[i] + Q.duty / 2), b = Q.duty;
+  out.pu = -2; out.sw = 0;
   if (c < b) { out.d = F * (1 - 2 * c / b); out.h = 0; out.stance = true; }
   else { const s = (c - b) / (1 - b); out.d = swingPath(s, F, (-2 * F / b) * (1 - b)); out.h = Q.lift * Math.pow(Math.sin(Math.PI * s), 1.3); out.stance = false; }
   return out;
@@ -274,6 +276,17 @@ export function turnSteps(yawAt, t, yaw = yawAt(t), cheatAt = null, stepT = null
     out.d[g] = v; if (Math.abs(v) > 1e-3 || out.k[g] > 1e-3) any = true;
   }
   return any ? out : null;
+}
+
+/**
+ * Yürürken basan patinin gövdedeki yeri: gövde, pati bastıktan sonra dönmüşse (yol kıvrılır, dönüş yolda biter, gövde başın altında üç çeyreğe geçer) pati dünyada yerinde kalır.
+ * rx, rz: duruştaki yeri (gövdenin döndüğü noktaya göre), tz: o noktanın köke uzaklığı, d: adımın şimdiki payı, dp: bastığı andaki payı, dl: gidiş yönü − gövde yönü,
+ * dy: bastığı andaki kök yönü − şimdiki, c, c1: gövdenin köke göre şimdiki ve bastığı andaki açısı. Dönüş yoksa (dy = 0, c1 = c) duruş + adım payını verir. Saf. Döner: out = [x, z].
+ */
+export function plantHold(rx, rz, tz, d, dp, dl, dy, c, c1, out = [0, 0]) {
+  const s1 = Math.sin(c1), k1 = Math.cos(c1), qx = rx + dp * Math.sin(dl), qz = rz + dp * Math.cos(dl), px = qx * k1 + qz * s1, pz = -qx * s1 + qz * k1 + tz; // bastığı an: kök ekseninde
+  const sy = Math.sin(dy), ky = Math.cos(dy), a = dl + dy / 2 + c, nx = px * ky + pz * sy - (dp - d) * Math.sin(a), nz = -px * sy + pz * ky - (dp - d) * Math.cos(a) - tz, s = Math.sin(-c), k = Math.cos(-c); // şimdi: kök dönmüş, gövde yol almış
+  out[0] = nx * k + nz * s; out[1] = -nx * s + nz * k; return out;
 }
 
 // ───────────────────────── Yol alma ─────────────────────────

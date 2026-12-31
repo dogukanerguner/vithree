@@ -172,14 +172,28 @@ export function createLandscape({ renderer, aspect = 16 / 9 }) {
              Orta ölçek (6 m): 50 m ile 500 m arasında, çakılın söndüğü ve yamanın yetmediği uzaklıkta kayaya doku verir. Hepsi dünya konumundan okunur: dik yüzde uzamaz. */
           float sy = vTriP.y + vTriP.x * 0.13 - vTriP.z * 0.08 + (nB - 0.5) * 11.0 + (nA - 0.5) * 2.6, midK = 1.0 - smoothstep(150.0, 520.0, dist);
           vec4 kS = texture(tRock, vec3(0.37, sy * 0.023, 0.11)), kS2 = texture(tRock, vec3(0.81, sy * 0.089 + 0.4, 0.53)), kG = rockTex(tq * 0.034 + 0.23) /* döküntü yelpazeleri: yamaçla uzamayan, her yönde aynı ölçekli (30 m) leke */, kM = rockTex(tq * 0.17 + 0.71);
-          float strata = smoothstep(0.3, 0.7, kS.a * 0.6 + kS2.a * 0.4 * midK + 0.2 * (1.0 - midK)), gully = smoothstep(0.34, 0.66, kG.a), rockK = 1.0 - smoothstep(0.66, 0.86, slope + (kM.a - 0.5) * 0.14 * midK + (strata - 0.5) * 0.05);
+          float strata = smoothstep(0.3, 0.7, kS.a * 0.6 + kS2.a * 0.4 * midK + 0.2 * (1.0 - midK)), gully = smoothstep(0.34, 0.66, kG.a), rockK = 1.0 - smoothstep(0.70, 0.88, slope + (kM.a - 0.5) * 0.14 * midK + (strata - 0.5) * 0.05);
           vec3 stone = mix(vec3(0.13, 0.122, 0.112), vec3(0.33, 0.305, 0.265), nB * 0.6 + nC * 0.4) * (0.62 + 0.38 * fissure) * mix(0.75, 1.25, nA);
           stone *= mix(0.72, 1.24, strata) * mix(1.0, mix(0.74, 1.24, kM.a), midK); stone = mix(stone, stone * vec3(1.10, 0.98, 0.86), smoothstep(0.55, 0.8, kS2.a) * 0.7); /* bazı katmanlar paslı */
           /* Sert katman sarp bir kuşaktır (koyu, kabartması güçlü); yumuşak katman sekidir: üstünde açık renk döküntü, yüksekte kar tutar. Döküntü yelpazeleri sarp kuşakların altına yayılır. */
           float ledge = smoothstep(0.52, 0.74, kS.a) * (1.0 - sand), scree = max(ledge * 0.8, gully * (1.0 - smoothstep(0.62, 0.8, strata)) * 0.7) * rockK;
           stone = mix(stone * mix(1.0, 0.8, (1.0 - ledge) * 0.6), vec3(0.36, 0.34, 0.31) * mix(0.85, 1.15, kM.a), scree);
+          /* Keskin ayrıntı. Yumuşak gürültünün değeri boyanınca kaya macun gibi durur; kayayı kaya yapan kenarlardır. Gürültünün eş değer çizgileri çatlak olur (ince, koyu),
+             katmanlar tek tek yataklara bölünür: her yatağın kendi tonu, altında koyu bir derz, yüzünde yatağa dik yatan bir eğim (aşağıda normal). Hepsi dünya konumundan
+             hesaplanır (yamaçla uzamaz) ve piksel ayak izi yatağı geçince ortalamasına söner: uzakta kıpırdamaz. */
+          float sl = (vTriP.y + vTriP.x * 0.13 - vTriP.z * 0.08) * 0.62 + (nB - 0.5) * 3.0 + (kM.a - 0.5) * 0.3 * midK + (nA - 0.5) * 0.45 /* yataklar düzleme yakın kalır: çizgiler yamacı boydan boya keser, halka halka kıvrılmaz */, slw = fwidth(sl), slf = (1.0 - smoothstep(0.22, 0.65, slw)) * rockK * (1.0 - sand), bed = fract(sl), bedTone = fract(sin(floor(sl) * 12.9898) * 43758.5453);
+          /* Üç eksenli izdüşüm (triplanar): yüzün baktığı eksene göre üç düzlemden okunur ve dünya normaliyle karıştırılır. Yan yüzlerde düşey ölçek beş kat sıktır:
+             kaya yatay ince katmanlar gösterir; üstten bakan yüzde desen her yönde aynıdır. Doku yamaç boyunca esnemez, çünkü hiçbir izdüşüm yüzüne sıyırarak bakmaz. */
+          vec3 tw = pow(abs(normalize(vTriN)), vec3(4.0)); tw /= tw.x + tw.y + tw.z;
+          vec4 kLx = rockTex(vec3(0.21, tq.y * 0.36, tq.z * 0.07)), kLz = rockTex(vec3(tq.x * 0.07, tq.y * 0.36, 0.63)), kLy = rockTex(vec3(tq.x * 0.12, 0.47, tq.z * 0.12));
+          float lay = kLx.a * tw.x + kLy.a * tw.y + kLz.a * tw.z, layK = rockK * (1.0 - sand) * (1.0 - 0.7 * scree);
+          stone *= mix(1.0, mix(0.6, 1.36, smoothstep(0.32, 0.68, lay)), layK);
+          sl += 0.3 * sin(sl * 1.7) + 0.2 * sin(sl * 0.53 + 1.0); slw = fwidth(sl); slf = (1.0 - smoothstep(0.22, 0.65, slw)) * rockK * (1.0 - sand); bed = fract(sl); bedTone = fract(sin(floor(sl) * 12.9898) * 43758.5453);   /* yataklar eşit kalınlıkta değildir */
+          float bedLine = (1.0 - smoothstep(0.0, 0.05 + slw, min(bed, 1.0 - bed))) * slf * smoothstep(0.42, 0.58, nA * 0.6 + fract(bedTone * 7.31) * 0.4 + (kM.a - 0.5) * 0.3) /* derz yer yer açılır, yamacı cetvelle çizilmiş gibi kesmez */, aw = fwidth(kM.a) + fwidth(kA.a);
+          float crack = (1.0 - smoothstep(0.0, 0.022 + aw, abs(kM.a - 0.5))) * midK * smoothstep(0.52, 0.66, nA) * (1.0 - smoothstep(0.02, 0.12, aw)) * rockK; /* çatlak yalnız yer yer açılır: kısa parçalar, kapalı halkalar değil */
+          stone *= mix(1.0, mix(0.78, 1.22, bedTone), 0.75 * slf) * (1.0 - 0.5 * bedLine * (1.0 - scree)) * (1.0 - 0.4 * min(crack, 1.0) * (1.0 - 0.6 * scree));
           tN = normalize(mix(tN, normalize(vBaseN), 0.85 * rockK * (1.0 - sand)));                    /* kaya yüzünde iri biçimin normali (bkz. terrainBase) */
-          diffuseColor.rgb *= 1.35 * mix(1.0, mix(0.72, 1.2, nF), near) * mix(mix(0.6, 1.3, nA), mix(0.86, 1.1, nA), sand) * mix(0.75, 1.2, nB) * mix(0.8, 1.15, nC);
+          diffuseColor.rgb *= 1.35 * mix(1.0, mix(0.72, 1.2, nF), near) * mix(mix(0.6, 1.3, nA), mix(0.86, 1.1, nA), max(sand, 0.55 * layK)) * mix(0.75, 1.2, mix(nB, 0.5, 0.5 * layK)) /* kayada yuvarlak lekeler çekilir, yerini katman alır: sıyırarak görülen yamaçta yuvarlak leke yamaç boyunca uzar (macun), katman uzamaz */ * mix(0.8, 1.15, nC);
           diffuseColor.rgb = mix(diffuseColor.rgb, stone * mix(1.0, mix(0.7, 1.25, nF), near), rockK * (1.0 - sand));
           diffuseColor.rgb *= 1.0 - 0.5 * (1.0 - smoothstep(0.02, 0.35, vTriP.y));                   // suyun ıslattığı kıyı
           // Kar: yüksekte, rüzgârın süpürmediği düzlüklerde; kenarı kayanın pürüzünü izler.
@@ -187,10 +201,12 @@ export function createLandscape({ renderer, aspect = 16 / 9 }) {
           snowK = max(snowK, ledge * rockK * smoothstep(0.45, 0.6, nA + (kM.a - 0.5) * 0.5) * smoothstep(26.0, 44.0, vTriP.y + (nB - 0.5) * 10.0));   /* sekilerde kalan kar */
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.85, 0.92), snowK);`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-          { vec3 g = (kB.xyz - 0.5) * mix(0.5, 1.7, steep) * (1.0 - sand) + (kA.xyz - 0.5) * mix(0.7, 1.6, steep) * (1.0 - 0.6 * sand) * (1.0 - 0.6 * smoothstep(80.0, 300.0, dist)) + (kF.xyz - 0.5) * 0.8 * near;
+          { vec3 g = (kB.xyz - 0.5) * mix(0.5, 1.7, steep) * (1.0 - sand) * (1.0 - 0.45 * layK) + (kA.xyz - 0.5) * mix(0.7, 1.6, steep) * (1.0 - 0.6 * sand) * (1.0 - 0.45 * layK) * (1.0 - 0.6 * smoothstep(80.0, 300.0, dist)) + (kF.xyz - 0.5) * 0.8 * near;
             g += ((kM.xyz - 0.5) * 1.3 * midK * (1.0 - 0.7 * scree)) * rockK * (1.0 - sand);                        /* orta ölçeğin ve olukların kabartması */
+            g += (vec3(0.0, kLx.y - 0.5, (kLx.z - 0.5) * 0.3) * tw.x + vec3((kLz.x - 0.5) * 0.3, kLz.y - 0.5, 0.0) * tw.z + vec3(kLy.x - 0.5, 0.0, kLy.z - 0.5) * 0.6 * tw.y) * 3.4 * layK;   /* üç eksenli ayrıntı normali: ince katmanların gölgeli çıkıntıları */
             g = -vec3(g.x * 0.8 + g.z * 0.6, g.y, -g.x * 0.6 + g.z * 0.8);
             g += vec3(0.13, 1.0, -0.08) * ((kS.y - 0.5) * 1.5 + (kS2.y - 0.5) * 0.9 * midK) * rockK * (1.0 - sand);                        /* katmanların basamağı: eğim katman düzlemine diktir */
+            g += vec3(0.13, 1.0, -0.08) * (bed - 0.5) * 1.1 * slf * (1.0 - scree) + (kM.xyz - 0.5) * 2.2 * min(crack, 1.0) * rockK;   /* yatağın yüzü basamak basamak yatar; çatlağın iki yakası ayrı ışık alır */
             g *= 1.0 - 0.7 * snowK; normal = normalize((viewMatrix * vec4(normalize(tN + g - tN * dot(g, tN)), 0.0)).xyz); }`);
     };
     const terrain = new THREE.Mesh(geo, terrainMat);

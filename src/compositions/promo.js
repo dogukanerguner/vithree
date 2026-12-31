@@ -423,14 +423,14 @@ export default defineComposition({
       // 7 — Gerçek yerler: oda, orman, mutfak, sokak.
       [S(7) - 0.15, (tl, t) => {
         const P = [[S(7) - 0.15, 'come-in', 24.3, '"set": { "preset": "home" }'], [S(8) - 0.12, 'apple-thief', 21.4, '"preset": "forest", "time": "dawn"'],
-          [S(9) - 0.12, 'midnight-snack', 12.2, '"room": "kitchen", "time": "night"'], [S(10) - 0.12, 'the-guest', 0.9, '"preset": "street", "weather": "rain"']];
+          [S(9) - 0.12, 'midnight-snack', 13.4, '"room": "kitchen", "time": "night"'], [S(10) - 0.12, 'the-guest', 0.9, '"preset": "street", "weather": "rain"']];
         let k = 0; while (k + 1 < P.length && t >= P[k + 1][0]) k++;
         cutTo(P[k][1], P[k][2], P[k][0], t);
         hud.push(() => tag(P[k][3], (t - P[k][0]) / 0.22));
       }],
       // 11 — Eylemler: kapı, oturmak, bir şeyi almak.
       [S(11) - 0.15, (tl, t) => {
-        const P = [[S(11) - 0.15, 'come-in', 6.5, '["door", "open"]'], [at(11, 'sit') - 0.08, 'the-guest', 22.1, '["sit", "sofa"]'], [at(11, 'and') - 0.08, 'midnight-snack', 14.2, '["pick", "cake"]']];
+        const P = [[S(11) - 0.15, 'come-in', 6.5, '["door", "open"]'], [at(11, 'sit') - 0.08, 'the-guest', 22.1, '["sit", "sofa"]'], [at(11, 'and') - 0.08, 'midnight-snack', 15.4, '["pick", "cake"]']];
         let k = 0; while (k + 1 < P.length && t >= P[k + 1][0]) k++;
         cutTo(P[k][1], P[k][2], P[k][0], t);
         hud.push(() => tag(P[k][3], (t - P[k][0]) / 0.2));

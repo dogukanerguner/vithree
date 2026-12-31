@@ -77,7 +77,7 @@ const HWARP = /* glsl */ `uniform vec4 uNq, uH0, uH1, uH2, uH3, uH4; uniform vec
     p.y += W2.w * 0.006 * uH0.z; // büzülen ağız yuvarlanır (W2.w: person-head.js → RD)
     float sm = uH2.x + sx * uH4.x, su = max(0.0, sm), sn = max(0.0, -sm);
     if (W0.z > 1e-3) { p.x += sx * W0.z * (0.029 * su - 0.002 * sn); p.y += W0.z * (0.031 * su - 0.036 * sn); p.z -= W0.z * (0.016 * su + 0.004 * sn); }
-    if (W0.w > 1e-3) { p.y += W0.w * 0.022 * uH2.z; p.z += W0.w * 0.014 * uH2.z; p.x += sx * W0.w * 0.006 * uH2.z; }
+    if (W0.w > 1e-3) { p.y += W0.w * (0.022 * uH2.z - 0.020 * uH0.x); p.z += W0.w * (0.014 * uH2.z - 0.024 * uH0.x); p.x += sx * W0.w * 0.006 * uH2.z; }
     if (W1.z > 1e-3 || W1.w > 1e-3) { p.y += W1.z * 0.027 * (uH3.x + sx * uH4.y * 0.5) + W1.w * 0.029 * (uH3.y + sx * uH4.y); p.x -= sx * W1.z * 0.012 * uH2.w * min(1.0, abs(p.x) * 22.0); p.z += W1.z * 0.007 * uH2.w; }
     if (W2.y > 1e-3) p.x += p.x * W2.y * (0.22 * su + 0.16 * uH3.z);
     if (W2.z > 1e-3) { p.y += W2.z * 0.017 * uH3.z; p.z += W2.z * 0.006 * uH3.z; }
@@ -105,7 +105,7 @@ const HEAD_VERT = /* glsl */ `
   bool hAt(int sh, int c, int r, out vec3 p) { // yaprağın (sütun, satır) köşesi; yoksa false
     int UP = int(uHG.y), k = sh == 0 ? r - UP : UP + 1 - r; int n = int(uHG.x); c = c < 0 ? c + n : c >= n ? c - n : c; p = vec3(0.0);
     if (r < 0 || r > int(uHG.z) || k > 4 || (k > 0 && (float(c) < uHM.x || float(c) > uHM.y))) return false;
-    p = hBend(c, k > 0 ? UP + sh : r); if (k > 0) { float u = float(k) * 0.25; p = vec3(p.x * (1.0 - 0.06 * u), p.y + (sh == 1 ? -1.0 : 1.0) * 0.026 * u * u, p.z - 0.078 * u); } return true;
+    p = hBend(c, k > 0 ? UP + sh : r); if (k > 0) { float u = float(k) * 0.25; float u4 = u * u * u * u; p = vec3(p.x * (1.0 - 0.06 * u), p.y + (sh == 1 ? -1.0 : 1.0) * (0.026 * u * u + 0.040 * u4), p.z - 0.078 * u - 0.080 * u4); } return true;
   }
   // Köşeye değen altı üçgenin alan ağırlıklı normali. Dudak kenarında (aGrid.w) üst ve alt yaprağın yelpazeleri toplanır.
   void pHead(bool lit) {

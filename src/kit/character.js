@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { createPattern } from './patterns.js';
 import { toon, outline, mulberry32, clamp, smoothstep } from 'vithree';
-import { GAITS, QUAD_GAITS, bipedGait, quadLeg, quadCheat, plantShift, squashScale } from './motion.js';
+import { GAITS, QUAD_GAITS, bipedGait, quadLeg, quadCheat, plantShift, plantHold, squashScale } from './motion.js';
 import { createPerson, personStride, personVariant } from './person.js';
 import { meshCache } from './person-sdf.js';
 import { createBeast, beastLeg, beastShape } from './beast.js';
@@ -953,12 +953,17 @@ function createQuadruped(spec) {
       // Bacaklar: dünya açısı hesaplanır, gövdenin eğimi geri alınır. Pati gidiş yönünde basar (dl); kalça ekseni, pati yere değecek kadar iner ya da kalkar.
       const fold = (d) => -Math.acos(clamp((H - d) / H, 0.05, 1));
       const da = w > 0 && wk.dir != null ? Math.atan2(Math.sin(wk.dir - yw), Math.cos(wk.dir - yw)) : 0, bk = Math.abs(da) > Math.PI / 2 ? -1 : 1 /* geri adım: bacak arkaya dönmez, adım ters işaretle atılır. Yarım tur dönen bacak adımın başında ve sonunda patiyi yana savuruyordu */, dl = (bk < 0 ? da - Math.sign(da) * Math.PI : da) * Math.min(1, w * 3), dth = Math.sin(th) - Math.sin(th0);
+      const trail = plan && w > 0 && wk.trail?.length ? wk.trail : null /* film.js: [faz, gövde yönü − şimdiki yön, gövdenin köke göre açısı, …] geriye doğru */, PH = [0, 0], BK = [0, 0], back = (q) => { let p0 = wk.phase ?? 0, y0 = 0, c0 = wk.cheat ?? 0; BK[0] = 0; BK[1] = c0; if (q >= p0) return BK; for (let j = 0; j < trail.length; j += 3) { const p1 = trail[j], f = p1 <= q ? (p0 - p1 > 1e-6 ? (p0 - q) / (p0 - p1) : 1) : -1; if (f >= 0) { BK[0] = y0 + (trail[j + 1] - y0) * f; BK[1] = c0 + (trail[j + 2] - c0) * f; return BK; } p0 = p1; y0 = trail[j + 1]; c0 = trail[j + 2]; } BK[0] = y0; BK[1] = c0; return BK; };
       const set = (pivot, side, hind, lift, G) => {
-        let gd = G.d * bk, side1 = 0, up = 0;
-        if (tn) { // basan pati, gövde dönerken yerinde kalır
-          const g = (side > 0) === !!hind ? 0 : 1, d = tn.d[g], z0 = pivot.position.z + bodyG.position.z, [ox, oz] = plantShift(pivot.position.x, z0, turn.position.z, d, cheat, tn.c[g] * (1 - down));
-          side1 = Math.asin(clamp((ox * Math.cos(dl) - oz * Math.sin(dl)) / H, -0.9, 0.9)); gd = (G.d * bk + ox * Math.sin(dl) + oz * Math.cos(dl)) / Math.cos(side1); up = tn.k[g] * 0.07;
+        let gd = G.d * bk, side1 = 0, up = 0, ox = 0, oz = 0;
+        if (trail && G.pu > -2) { // yol kıvrılırken, dönüş yürürken biterken ya da gövde üç çeyreğe geçerken: basan pati, bastığı andaki gövde yönüne göre yerinde kalır (her pati kendi basışına bakar; bkz. motion.js → plantHold)
+          const k = (1 - smoothstep(0, 1, G.sw)) * (tn ? smoothstep(0, 0.5, w) : 1), T = k > 0 ? back(plan.from + 2 * Math.PI * Math.max(0, G.pu)) : null;
+          if (T && (T[0] || T[1] !== cheat)) { const rx = pivot.position.x, rz = pivot.position.z + bodyG.position.z, o = plantHold(rx, rz, turn.position.z, gd, G.pu < 0 ? 0 : F * bk, dl, T[0] * k, cheat, cheat + (T[1] * (1 - down) - cheat) * k, PH); ox = o[0] - rx - gd * Math.sin(dl); oz = o[1] - rz - gd * Math.cos(dl); }
         }
+        if (tn) { // basan pati, gövde dönerken yerinde kalır
+          const g = (side > 0) === !!hind ? 0 : 1, d = tn.d[g], z0 = pivot.position.z + bodyG.position.z, o = plantShift(pivot.position.x, z0, turn.position.z, d, cheat, tn.c[g] * (1 - down)); ox += o[0]; oz += o[1]; up = tn.k[g] * 0.07;
+        }
+        if (ox || oz) { side1 = Math.asin(clamp((ox * Math.cos(dl) - oz * Math.sin(dl)) / H, -0.9, 0.9)); gd = (G.d * bk + ox * Math.sin(dl) + oz * Math.cos(dl)) / Math.cos(side1); }
         // Çökük bacağın (yerken ön, otururken arka) patisi omzun önündedir; adımın payı bu uzaklığa eklenir, açıya değil. Açılar toplanınca çökükken yürüyen hayvanın (yemekten kalkıp yerine dönerken) patisi yerden kopup geriye savruluyor, basan pati kayıyordu.
         const fa = hind ? fold(dH) : fold(dF) * (1 - clamp(lift)), sf = -H * Math.sin(fa);
         let dq = dl; if (sf > 1e-4) { dq = dl * (1 - clamp(sf / (0.25 * H))); /* çökük bacak gidiş yönüne dönmez: öne uzanmış pati geri adımda arkaya savrulmaz, adımın payı gövde eksenlerinde eklenir */ const l0 = Math.sin(side1) * H, a0 = gd * Math.cos(side1), bx = l0 * Math.cos(dl) + a0 * Math.sin(dl), bz = -l0 * Math.sin(dl) + a0 * Math.cos(dl) + sf; side1 = Math.asin(clamp((bx * Math.cos(dq) - bz * Math.sin(dq)) / H, -0.9, 0.9)); gd = (bx * Math.sin(dq) + bz * Math.cos(dq)) / Math.cos(side1); }

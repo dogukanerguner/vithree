@@ -1352,6 +1352,13 @@ block('sahneleme ve kesme figür', 17, async () => {
       for (const [t, who] of asks) { const s = await probe.frame(Math.round(t * 30), { subjects: [who] }), F = s.actors?.[who] ?? s.facts?.[who]; R.push(F ? [Math.round(F.turned ?? 999), +(F.headSeen ?? 0).toFixed(2), +(F.headIn ?? 0).toFixed(2)] : Object.keys(s)); }
       probe.dispose(); inst.dispose(); inst.renderer.forceContextLoss(); return R;
     };
+    // Hayvanın orta ve yakın çekimi: kameraya sırtı dönük dursa da yüzü görünür, baş kadrajın içinde ve (orta çekimde) üst yarısındadır; fareden ineğe her boyda.
+    out.beasts = [];
+    for (const [n, a] of Object.entries({ mouse: { kind: 'animal', species: 'mouse' }, cat: { kind: 'cat', breed: 'tabby' }, dog: { kind: 'dog', breed: 'retriever' }, deer: { kind: 'animal', species: 'deer' }, cow: { kind: 'animal', species: 'cow' } })) for (const fc of [1.57, 3.14]) for (const sh of ['medium', 'close']) {
+      const inst = await mount(film({ id: 's', music: false, voices: false, set: 'studio', size: [640, 360], cast: { a: { ...a, style: 'real', at: [0, 0], facing: fc } }, script: [{ shot: `${sh}:a`, for: 2 }] }), { canvas: document.createElement('canvas'), scale: 0.4 }), probe = createProbe(inst), s = await probe.frame(30, { subjects: ['a'] }), F = s.actors?.a ?? s.facts?.a ?? {}, b = F.headBox ?? [0, 0, 0, 0];
+      if (!(F.turned < 75 && F.headIn > 0.95 && F.headSize >= (sh === 'close' ? 0.22 : 0.15) && b[0] > 0.04 && b[2] < 0.96 && (sh === 'close' || (b[1] + b[3]) / 2 > 0.5))) out.beasts.push(`${n} ${fc} ${sh}: turned ${Math.round(F.turned)} in ${F.headIn} size ${(F.headSize ?? 0).toFixed(2)} box ${b.map((v) => v.toFixed(2))}`);
+      probe.dispose(); inst.dispose(); inst.renderer.forceContextLoss();
+    }
     // Arkasındakine dönen oyuncunun yakın çekimi yüzünü gösterir; omuz üstünde araya giren üçüncü kişi yüzü kapatmaz; zıplayış kadrajda kalır.
     out.close = await look({ cast: { a: { kind: 'kid', at: [0, 1] }, b: { kind: 'kid', at: [0.4, -3] } }, script: [{ shot: 'close:a', a: ['say', { text: 'Ten spirals and ten wishes.', to: 'b' }] }] }, [[1.4, 'a']]);
     out.over = await look({ cast: { a: { kind: 'kid', at: [2.6, 0] }, b: { kind: 'kid', at: [-2.4, 0] }, c: { kind: 'kid', at: [-0.8, 0] } }, script: [{ shot: 'over:a,b', b: ['say', 'Are you okay over there?'] }] }, [[1.2, 'b']]);
@@ -1389,6 +1396,7 @@ block('sahneleme ve kesme figür', 17, async () => {
   const cut = [Object.keys(c1).every((k) => c1[k] === c2[k]), Object.keys(c3).every((k) => c1[k] === c3[k]), new Set(Object.values(c1)).size];
   await other.close(); await p.close();
   check(`kadraj: orta çekim, içen hayvanın yere inen başını izler (baş kadrajda: ${st.lap.map((v) => v[2]).join(' ')})`, st.lap.map((v) => v[2] > 0.95), [true, true, true]);
+  check('sahneleme: hayvanın orta ve yakın çekimi yüzünü gösterir (yandan ve arkadan duran fare, kedi, köpek, geyik, inek: yüz kameradan en çok 75° dönük, baş kadrajda, orta çekimde üst yarıda ve karenin en az yüzde 15 kadarı)', st.beasts, []);
   check('sahneleme: yakın çekim yüzü bulur, omuz üstü yüzü açar, zıplayış kadrajda kalır', [st.close[0][0] < 60, st.over[0][1] > 0.75, st.jump[0][2] > 0.95], [true, true, true]);
   check('sahneleme: lead 0 ve eylemden hemen sonra yürüyüşte ayak yana kaymaz', st.slide, [true, true, true]);
   check('sahneleme: yürüyen engelin çevresinden dolaşır, dolu hedef yakına alınır, süre yolun boyunu izler', [st.avoid, st.warn], [[true, true, true, 0, 1, true, true], 'Screenplay, step 1: a cannot stand at [3, 0]: the rock is there. ']);
@@ -1756,10 +1764,22 @@ block('hareket: insan sıçramasız oynar', 18, async () => {
       if (id === 'seated') { const A = M.actors.a, n = A.names.length * 3, y = []; for (let f = Math.round(2.4 * comp.fps); f < M.frames - 6; f++) y.push(A.P[f * n + 4]); out.bounce = Math.max(...y) - Math.min(...y); } // gövde oturaktan havalanmaz
       const R = inst.renderer; inst.dispose(); R.forceContextLoss();
     }
+    { // Yürüyüş döngüsünde diz eğrisi (bir bacağın basışından sonraki basışına): yük binerken az kırılır, duruş ortasında düze yakındır, arkada kalırken itişin sonuna dek uzun kalır, salınımda ~60–70° bükülür. Uygun adımda diz kalça hizasına kalkar.
+      const { poseOf } = await import('/src/kit/index.js'); out.knee = {};
+      for (const g of ['walk', 'march']) {
+        let S = null; const comp = film({ id: 'knee' + g, music: false, voices: false, size: [320, 180], set: 'studio', cast: { a: { kind: 'person', age: 'adult', sex: 'female', seed: 'ada', at: [-5, 0.3] } }, script: [{ a: ['walk', { to: [5, 0.3], ...(g === 'march' ? { gait: 'march' } : {}) }] }, { for: 1 }], setup(c) { S = c; } }), inst = await mount(comp, { canvas: document.createElement('canvas'), scale: 0.25 }), C = comp.screenplay.scenes[0], mv = C.actors.a.moves[0];
+        const at = (t) => { const q = poseOf(C, 'a', t, 112, null); S.chars.a.apply(q); return q; }, tm = (mv.t0 + mv.t1) / 2, T = (2 * Math.PI * 0.1) / (at(tm + 0.1).walk.phase - at(tm).walk.phase), N = 120, K = []; for (let i = 0; i < 2 * N; i++) K.push(at(tm + (i / N) * T).knees[1] * 57.3);
+        let pk = 0; for (let i = 0; i < N; i++) if (K[i] > K[pk]) pk = i; let hs = pk; for (let i = pk; i < pk + N * 0.45; i++) if (K[i] < K[hs]) hs = i; hs %= N;
+        const k = (u) => K[hs + Math.round((u / 100) * N)], mx = (a, b) => { let m = 0; for (let u = a; u <= b; u++) m = Math.max(m, k(u)); return Math.round(m); };
+        out.knee[g] = { strike: Math.round(k(0)), load: mx(4, 20), mid: mx(24, 44), late: mx(44, 50), swing: mx(60, 90), stepsPerMin: Math.round(120 / T) };
+        const R = inst.renderer; inst.dispose(); R.forceContextLoss();
+      }
+    }
     return out;
   });
   await p.close();
   check('hareket: konuşma hareketi, alıp bırakma, verme, oturarak gülme, sekme ve sarılmalar sıçramasız', r.pops, []);
+  { const w = r.knee.walk, m = r.knee.march; check(`hareket: yürüyen yetişkinin dizi (basış ${w.strike}°, yük ${w.load}°, duruş ortası ${w.mid}°, itişten önce ${w.late}°, salınım ${w.swing}°, ${w.stepsPerMin} adım/dk; uygun adım: duruş ortası ${m.mid}°, salınım ${m.swing}°, ${m.stepsPerMin} adım/dk)`, [w.strike <= 16, w.load <= 27, w.mid <= 19, w.late <= 38, w.swing >= 58 && w.swing <= 76, w.stepsPerMin >= 108 && w.stepsPerMin <= 126, m.mid <= 22, m.swing >= 110, m.stepsPerMin >= 105 && m.stepsPerMin <= 132], [true, true, true, true, true, true, true, true, true]); }
   check(`hareket: oturan kişi gülerken oturaktan havalanmaz (${r.bounce.toFixed(3)})`, r.bounce < 0.12, true);
 });
 

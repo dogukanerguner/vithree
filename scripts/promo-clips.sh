@@ -61,7 +61,7 @@ clip product-launch-reel 1 14 1080:1920
 clip app-promo 1 12 1080:1920
 # İngilizce tanıtım (promo) için ek klipler
 clip forest-friends 0 23 $W
-clip midnight-snack 0 22 $W
+clip midnight-snack 0 23.5 $W
 clip the-guest 0 28 $W
 clip come-in 0 27 $W
 clip asli 0 13.5 $W
@@ -111,7 +111,7 @@ big apple-thief 219-239 642-682
 big open-water 120-171
 big the-guest 27-70 126-136 663-677 771-823
 big come-in 195-219 729-775
-big midnight-snack 366-406 426-465
+big midnight-snack 402-442 462-501
 big starry-night 192-216
 big great-wave 126-147
 big golden-tree 240-277
