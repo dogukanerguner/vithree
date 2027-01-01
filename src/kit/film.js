@@ -2045,7 +2045,9 @@ function reachTo(C, n, act, p, t) {
   const h = Math.hypot(v[0], v[2]), r = v[1] / H, low = 0.30 * H * sat, shY = 0.80 * H - (sat ? spot(C, n, t).low / s : 0), arm = 0.34 * H, dy = shY - v[1];
   const table = sat < 0.5 && r >= 0.21 && r < 0.42 && (C.restAt?.(W.x, W.z) ?? 0) > 0.12 * H * s; // masanın, sehpanın üstündeki eşya: çömelmeden, kalçadan öne eğilerek alınır (dizler az kırılır, yana açılmaz)
   if (table) { p.lean += clamp(0.42 + 0.9 * smoothstep(0.42, 0.21, r), 0, 0.95) * e; p.stoop = 0.22 * smoothstep(0.42, 0.21, r) * e; }
-  else if (sat < 0.5 && r < 0.42) { const kn = r < 0.21 ? 1 : 0; p.kneel = kn * e; p.stoop = (kn ? 0.35 + 1.15 * smoothstep(0.21, 0.03, r) : smoothstep(0.44, 0.22, r)) * e; }
+  else if (sat < 0.5 && r < 0.42) { const kn = r < 0.21 ? 1 : 0; p.kneel = kn * e; /* yerdeki eşyaya tek dizinin üstüne iner: önce bir ayak öne basar, ağırlık ona geçer, arkadaki diz yere gelir (iki diz birden düşmez). Öne basan ayak kameradan uzak olandır, eşyanın yanına basar; çok geniş eşyada yer kalmaz, iki diz iner */
+    if (kn && act.at) { const R = (C.propR?.[act.prop] ?? 0.1) / s, L = bodyAt(a, act.t0), yw = Math.atan2(W.x - L.x, W.z - L.z), room = R + 0.045 * H; if (room < 0.19 * H) { p.kneelHalf = 1; p.kneelFoot = Math.sin(yw) > 0.25 ? 1 : Math.sin(yw) < -0.25 ? -1 : 1; p.kneelOut = room / H; } }
+     p.stoop = (kn ? 0.35 + 1.15 * smoothstep(0.21, 0.03, r) : smoothstep(0.44, 0.22, r)) * e; }
   else { const far = h - Math.sqrt(Math.max(0.01 * H * H, arm * arm - dy * dy)); if (far > 0) p.lean += clamp(far / ((sat ? 0.27 : 0.42) * H), 0, sat ? 0.85 : 0.62) * e; if (dy > arm) p.stoop = clamp((dy - arm) / (0.2 * H), 0, 1) * e; } void low;
   p.act.reach = { p: v, k: before || (tau < tc && p.hold && !p.hold.soon) ? go : 1 - smoothstep(tc + 0.03, tc + 0.5, tau), down: !!W.down, loose: before ? smoothstep(tc, tc + 0.16, tau) : 0 };
   p.headPitch += 0.5 * smoothstep(0.5, 0.1, r) * e;
