@@ -2048,7 +2048,7 @@ function contactOf(C, n, act) {
 /** İki ayaklı çizgi karakter mi (kolu kısa, dirseksiz; gövdesi ayaktan ve kalçadan eğilir)? */
 const isToon = (a) => !a.isProp && !a.shape && a.spec.kind !== 'person' && CHARACTER_KINDS.includes(a.spec.kind ?? 'robot') && !QUAD_KINDS.includes(a.spec.kind);
 /** Çizgi karakterin kolu (dünya birimi, ölçek dahil): omzun yeri (sx yana, sy yukarı, sz öne), kalça ekseninin yüksekliği (hy), omuzdan el ortasına boy (L), elin yarıçapı (r). Kurulumda ölçülür (armGeo); ölçülmeden önce türün ölçüleri. */
-function toonArm(a) { const sc = a.spec.scale ?? 1, k = a.spec.kind ?? 'robot', blob = k === 'blob'; return a.armGeo ?? { sx: (blob ? 0.41 : k === 'kid' ? 0.377 : k === 'bird' ? 0.37 : k === 'robot' ? 0.5 : 0.456) * sc, sy: (blob ? 0.813 : k === 'kid' ? 1.243 : k === 'bird' ? 0.952 : k === 'robot' ? 1.216 : 1.144) * sc, sz: 0, hy: (blob ? 0.42 : k === 'kid' ? 0.64 : k === 'bird' ? 0.46 : 0.5) * sc, L: (blob ? 0.33 : k === 'bird' ? 0.37 : k === 'kid' ? 0.51 : 0.47) * sc, r: (k === 'bird' ? 0.05 : 0.135) * sc }; }
+function toonArm(a) { const sc = a.spec.scale ?? 1, k = a.spec.kind ?? 'robot', blob = k === 'blob'; return a.armGeo ?? { sx: (blob ? 0.41 : k === 'kid' ? 0.377 : k === 'bird' ? 0.37 : k === 'robot' ? 0.5 : 0.456) * sc, sy: (blob ? 0.813 : k === 'kid' ? 1.243 : k === 'bird' ? 0.952 : k === 'robot' ? 1.216 : 1.144) * sc, sz: 0, hy: (blob ? 0.42 : k === 'kid' ? 0.64 : k === 'bird' ? 0.46 : 0.5) * sc, L: (blob ? 0.58 : k === 'bird' ? 0.37 : k === 'kid' ? 0.51 : 0.47) * sc, r: (k === 'bird' ? 0.05 : 0.135) * sc }; }
 /** th kadar öne eğilen çizgi karakterin omzu (gövde uzayı): eğimin ilk payı ayaktan (tf: ayak yere gömülmesin diye küçük), kalanı kalçadan. */
 /** Çizgi karakterin başının yarı eni (dünya birimi): damlanın gövdesi başıdır, robotun başı köşeli bir kutudur. */
 export const toonHead = (a) => a.headR ?? (a.spec.kind === 'blob' ? 0.64 : a.spec.kind === 'robot' ? 0.66 : 0.52) * (a.spec.scale ?? 1);
@@ -2298,7 +2298,7 @@ function hugWant(C, a, b, act) {
   const A = C.actors[a], B = C.actors[b], h = (n) => C.heights?.[n] ?? 2, person = (x) => x.spec.kind === 'person', sits = (x) => seated(x.spec) || x.sits.some(([s, v]) => v && s < act.t0) && resting(x, act.t0).sit > 0.5;
   if (person(A) && person(B) && (sits(A) || sits(B))) return 0.30 * (sits(A) ? tall(C, a) : tall(C, b)); // oturanın dizleri aradadır: ayaktaki eğilerek uzanır
   if (person(A) !== person(B)) { const [m, o] = person(A) ? [a, b] : [b, a], O = C.actors[o]; return O.shape ? O.shape.head * 0.62 + 0.10 * h(m) : 0.086 * h(m) + (O.spec.kind === 'bird' ? 0.76 : 0.86) * (O.spec.scale ?? 1); }
-  const one = (x, n) => (x.spec.kind === 'person' ? 0.078 * h(n) : x.shape ? x.shape.nose * 0.62 : (x.spec.kind === 'bird' ? 0.56 : 0.5) * (x.spec.scale ?? 1));
+  const one = (x, n) => (x.spec.kind === 'person' ? 0.078 * h(n) : x.shape ? x.shape.nose * 0.62 : (x.spec.kind === 'bird' ? 0.56 : x.spec.kind === 'blob' && !A.shape && !B.shape ? 0.6 /* gövdesi başıdır: iki iri baş iç içe girmesin, uzanan kolu yetişir */ : 0.5) * (x.spec.scale ?? 1));
   return A.spec.kind === 'person' && B.spec.kind === 'person' ? hugGap(h(a), h(b)) : one(A, a) + one(B, b);
 }
 /** Gövdenin yeri: oturan kişide oturağın üstü. */

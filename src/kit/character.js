@@ -440,7 +440,7 @@ export function createCharacter(spec = {}) {
   const armLen = K.armLen ?? 0.3, shoulderY = bodyY + K.bodyH / 2 + K.bodyR * 0.3;
   const mArm = K.sleeves || K.wings ? mBody : mLimb;
   // Kol: omuz → dirsek → el. ARM: film.js'in eşyayı ve okşamayı hesapladığı omuz–el uzaklığı; kemikler ondan biraz uzundur, eli o uzaklıktayken dirsek hafif kırıktır.
-  const ARM = armLen + 0.17, ARM_T = ARM * 1.07, UP_L = ARM_T * 0.52, FORE_L = ARM_T * 0.48;
+  const ARM = armLen + 0.17, LONG = K.wings ? 1 : ARM < 0.4 ? 0.58 / ARM : 1 /* kısa kol (damla), uzanırken ötekilerin kolu kadar uzar: yoksa el iri başın altında kalıyor, kimseye değmiyordu */, ARM_T = ARM * 1.07, UP_L = ARM_T * 0.52, FORE_L = ARM_T * 0.48;
   const arm = (s) => {
     const S0 = [s * K.shoulder, shoulderY, 0], tube = K.wings
       ? bendyLimb([S0, add3(S0, [0, -UP_L, 0]), add3(S0, [0, -ARM_T, 0])], [0.066, 0.09, 0.05], mArm, { wide: 2.6, thin: 0.75, normal: [0, 0, 1] })
@@ -472,7 +472,7 @@ export function createCharacter(spec = {}) {
   // Hareket ölçümünün okuduğu noktalar (bkz. motionprobe.js): [ad, nesne, yerel nokta, ayak adı?].
   root.userData.joints = [['head', head, [0, 0.46, 0]], ['body', torso, [0, 0, 0]], ['left hand', armL.hand, [0, 0, 0]], ['right hand', armR.hand, [0, 0, 0]], ['left elbow', armL.elbow, [0, 0, 0]], ['right elbow', armR.elbow, [0, 0, 0]], ...[['left', legL], ['right', legR]].flatMap(([s, l]) => [[`${s} heel`, l.ankle, [0, -0.17, -0.13], s], [`${s} toe`, l.ankle, [0, -0.17, 0.27], s], [`${s} knee`, l.knee, [0, 0, 0]]]), ...earsLive.map((E) => [`${E.s > 0 ? 'left' : 'right'} ear`, E.g, [0, E.hang ? -0.4 : 0.4, 0]])];
 
-  root.userData.arm = { shoulder: armR.shoulder, hip: hipG, L: ARM, r: K.wings ? 0.05 : 0.135 }; // film.js → armGeo: okşayan elin ölçüleri
+  root.userData.arm = { shoulder: armR.shoulder, hip: hipG, L: ARM * LONG, r: K.wings ? 0.05 : 0.135 }; // film.js → armGeo: okşayan elin ölçüleri
 
   outline(root, { aspect });
   const paint = K.face === 'screen' ? (c, e) => drawScreenFace(c, 512, 320, e, eye, faceStyle) : (c, e) => drawSkinFace(c, 512, 320, e, faceStyle);
@@ -625,7 +625,7 @@ export function createCharacter(spec = {}) {
         const eb = p.elbow?.[i] ?? 0; if (eb > 0 && free > 0 && !K.wings /* kanat kırılmaz, çırpılır */) { const u = armDir(s, sw, ab), f = unit3([-0.35 * s, Math.max(0, Math.sin(ab)) + Math.max(0, -Math.sin(sw)) * 0.6, Math.cos(sw)]), d = unit3(add3(mix3([0, 0, 0], u, Math.cos(eb)), f, Math.sin(eb))), k = Math.min(1, eb / 0.6) * free; bent = { H: add3(add3(S0, u, UP_L), d, FORE_L), pole: mix3([0, 0, 0], f, -1), k }; } // dansta ve dönüşte dirsek kırıktır: kol çubuk gibi durmaz
         const h = 1 - hang, d0 = armDir(s, sw, ab), hi = (a) => (a > 2.15 ? 2.15 + (a - 2.15) * 0.35 : a) /* iri başın yanından kalkan kollar açık bir V olur */, d1 = armDir(s, sw + 0.6 * r1, free < 1 ? ab + 0.6 * r2 : hi(ab + 0.6 * r2));
         if (h > 0) {
-          let R = add3(S0, d1, ARM * (1 + 0.06 * free * Math.max(type === 'point' ? act.env : 0, smoothstep(1.2, 2.2, ab))));
+          let R = add3(S0, d1, ARM * (1 + (LONG - 1) * pat) * (1 + 0.06 * free * Math.max(type === 'point' ? act.env : 0, smoothstep(1.2, 2.2, ab))));
           if (lock > 0) { // eşya film.js'te gövdenin salınımından bağımsız yerleştirilir: el eşyanın üstünde kalır
             const c = Math.cos(root.rotation.y), k = Math.sin(root.rotation.y), g = S ? (sw < -1.05 ? 0.5 : 0.25) / scale : 0, lx = S ? c1((S.wx * c - S.wz * k) * g, 0.2) : 0, lz = S ? c1((S.wx * k + S.wz * c) * g, 0.2) : 0;
             const bob = w * (wk.F != null ? (wk.run ? 0.05 : 0.035) * Math.sin(2 * Math.PI * (ph / Math.PI + (wk.duty ?? 0.5) - 0.37)) - 0.03 : 0), Y = [S0[0] + d0[0] * ARM + lx, ((S0[1] + d0[1] * ARM) * (p.squash ?? 1) + bob + (S ? c1(S.y[1] * 0.3, 0.12) / scale : 0)) / sy, S0[2] + d0[2] * ARM + lz];
@@ -644,8 +644,8 @@ export function createCharacter(spec = {}) {
         if (out > 0) for (const [cx, cy, rx, ry, rz] of [[0, HC, HW + 0.13, HH + 0.13, HD + 0.13], [0, bodyY, CW + 0.1, K.bodyH / 2 + K.bodyR + 0.1, CH + 0.1]]) { const q = [(H[0] - cx) / rx, (H[1] - cy) / ry, H[2] / rz], l = Math.hypot(...q); if (l < 1.2 && l > 1e-4) { const m = Math.max(0, 0.2 - Math.abs(l - 1)) / 0.2, k = 1 + ((Math.max(l, 1) + m * m * 0.05) / l - 1) * out /* sınır yumuşaktır: el başın yanından dolanırken dirsek atlamaz */; H = [cx + q[0] * rx * k, cy + q[1] * ry * k, q[2] * rz * k]; } }
         // Köprücük kemiği: el yukarı ya da öne giderken omuz da gider.
         const v = sub3(H, S0), SH = [S0[0], S0[1] + 0.008 * br + 0.06 * Math.max(0, v[1] / ARM) + (type === 'shrug' ? 0.09 * Math.sin(Math.PI * act.u) : 0), S0[2] + 0.05 * c1(v[2] / ARM, 1)];
-        { const q = sub3(H, SH), l = Math.hypot(...q), m = ARM_T * 0.995; if (l > m) H = add3(SH, q, Math.min(1, (m * (1 + 0.05 * Math.max(lock, pat) + 0.22 * tk1 + 1.4 * far) /* yüze giden el yerine varana dek kol lastik gibi uzar */) / l)); } // kol boyundan öteye uzanmaz
-        const far1 = Math.max(far, tk1) > 0 ? Math.max(1, Math.hypot(...sub3(H, SH)) / (ARM_T * 0.94)) : 1, sl = 1 + (far1 - 1) * Math.min(1, Math.max(far, tk1) * 3); /* uzayan kolun dirseği yine kırıktır */ const E = twoBone(SH, H, UP_L * sl, FORE_L * sl, pole), fore = unit3(sub3(H, E.joint));
+        { const q = sub3(H, SH), l = Math.hypot(...q), m = ARM_T * 0.995; if (l > m) H = add3(SH, q, Math.min(1, (m * (1 + 0.05 * Math.max(lock, pat) + (LONG - 1) * Math.max(pat, tk1) + 0.22 * LONG * tk1 + 1.4 * far) /* yüze giden el yerine varana dek kol lastik gibi uzar */) / l)); } // kol boyundan öteye uzanmaz
+        const long = Math.max(far, tk1, LONG > 1 ? pat : 0), far1 = long > 0 ? Math.max(1, Math.hypot(...sub3(H, SH)) / (ARM_T * 0.94)) : 1, sl = 1 + (far1 - 1) * Math.min(1, long * 3); /* uzayan kolun dirseği yine kırıktır */ const E = twoBone(SH, H, UP_L * sl, FORE_L * sl, pole), fore = unit3(sub3(H, E.joint));
         const lagD = sub3(armDir(s, sw + r1 * 1.4, ab + r2 * 1.4), armDir(s, sw, ab)), hd = unit3(add3(add3(add3(fore, lagD), drag, 0.5), fw, -0.22 * s * Math.cos(ph - 0.85) * G.arm * w * free * hang)); // bilek: el, önkolun ardından sürüklenir
         A.tube.userData.bend([SH, E.joint, add3(H, fore, K.wings ? -0.04 : -0.07)], K.wings ? unit3([0, -Math.sin(sw + r1), Math.cos(sw + r1)]) : E.normal);
         A.elbow.position.set(...E.joint); A.hand.position.set(...H);
