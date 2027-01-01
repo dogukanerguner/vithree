@@ -2425,8 +2425,8 @@ block('kalıcı bellek: kapalı, soğuk ve sıcak aynı kare', 250, async () => 
   const dir = scratchProject('cache'), film = { set: { preset: 'home', room: 'living', seed: 'plum', time: 'evening' }, cast: { ada: { kind: 'person', age: 'elder', sex: 'male', hair: { style: 'crop', color: '#dcd8d2' }, at: [-1.5, 0.6] }, rex: { kind: 'dog', at: [1.6, 0.9] } }, script: [{ shot: 'wide', ada: ['walk', { to: [0.4, 0.6] }] }, { shot: { type: 'close', on: 'ada', az: 80 }, ada: ['say', 'Hello there.'] }] }; // kısa saç ve yandan yakın çekim: kulak (işlemcide pozlanan parça) görünür
   try {
     mkdirSync(join(dir, 'films')); writeFileSync(join(dir, 'films', 'cache-check.json'), JSON.stringify(film));
-    const shot = (name, env) => { const r = spawnSync(process.execPath, [resolve(root, 'cli/vithree.js'), 'still', 'cache-check', '--frame', '25,70', '--scale', '0.5', '--debug', '--out', join(dir, `${name}-%d.png`)], { encoding: 'utf8', env: { ...process.env, VITHREE_PROJECT: dir, VITHREE_CACHE_DIR: join(dir, 'cache'), ...env } }); return { text: r.stdout + r.stderr, code: r.status, bytes: [25, 70].map((f) => { try { return createHash('sha1').update(readFileSync(join(dir, `${name}-${f}.png`))).digest('hex'); } catch { return null; } }) }; };
-    const off = shot('off', { VITHREE_CACHE: 'off' }), cold = shot('cold', {}), warm = shot('warm', {});
+    const shot = (name, env, scale = '0.5') => { const r = spawnSync(process.execPath, [resolve(root, 'cli/vithree.js'), 'still', 'cache-check', '--frame', '25,70', '--scale', scale, '--debug', '--out', join(dir, `${name}-%d.png`)], { encoding: 'utf8', env: { ...process.env, VITHREE_PROJECT: dir, VITHREE_CACHE_DIR: join(dir, 'cache'), ...env } }); return { text: r.stdout + r.stderr, code: r.status, bytes: [25, 70].map((f) => { try { return createHash('sha1').update(readFileSync(join(dir, `${name}-${f}.png`))).digest('hex'); } catch { return null; } }) }; };
+    const off = shot('off', { VITHREE_CACHE: 'off' }), cold = shot('cold', {}), warm = shot('warm', {}), other = shot('other', {}, '0.25');
     if (off.code || cold.code || warm.code) console.log(off.text, cold.text, warm.text);
     check('bellek: üç koşu da kare üretir', [off, cold, warm].map((r) => r.code === 0 && r.bytes.every(Boolean)), [true, true, true]);
     // GPU'da kareler bit bit aynıdır. Yazılım GL (CI) aynı kareyi bellek kapalıyken bile arada bir tek pikselde 1/255 farklı yuvarlar: orada yalnız bu kadarı
@@ -2436,6 +2436,7 @@ block('kalıcı bellek: kapalı, soğuk ve sıcak aynı kare', 250, async () => 
     check('bellek: soğuk koşu kapalı koşuyla aynı kareyi çizer', drift('cold', cold.bytes), ['aynı', 'aynı']);
     check('bellek: sıcak koşu kapalı koşuyla aynı kareyi çizer', drift('warm', warm.bytes), ['aynı', 'aynı']);
     check('bellek: kapalıyken hiçbir şey saklanmaz, soğukta kurulur, sıcakta okunur', [/build cache/.test(off.text), /meshes 0 read, \d+ built/.test(cold.text) && /shots 0 read, 2 built/.test(cold.text), /meshes \d+ read ·/.test(warm.text) && /shots 2 read/.test(warm.text) && !/built/.test(warm.text.split('build cache')[1] ?? 'built')], [false, true, true]);
+    check('bellek: başka boyda çizen komut pozlamayı okumaz, kendi ölçer (yoksa önce lint açılan film başka ışıkla çizilir)', [/exposures 2 read/.test(warm.text), /exposures 0 read, 2 built/.test(other.text), /shots 2 read/.test(other.text)], [true, true, true]);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }, { heavy: true });
 

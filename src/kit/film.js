@@ -3651,6 +3651,9 @@ export function film(spec) {
         // Yüzlere düşen ışık da ölçülür: güneşte kalan saç beyaza yanmaz, gölgede kalan yüz dolgu ışığıyla okunur (bkz. worlds.js → faceLight).
         // Ölçüm çekim başına iki küçük çizim ister; çekimin saf işlevidir, kalıcı bellek açıksa (CLI) diskten gelir (çekim başına bir kayıt:
         // bir sahne değişince ötekilerin ölçümü yerinde kalır).
+        // Kaydın adında karenin boyu da vardır: yansıma gibi kareyle büyüyen hedefler ölçümü bir basamak oynatabilir; yarım boy açan bir komut
+        // (lint) tam boy karenin ışığını değiştirmemelidir.
+        const frameSize = renderer.getDrawingBufferSize(new THREE.Vector2()).toArray().join('x');
         const F = [], E = W.shots.map(([shot, camera, C], i) => {
           const measure = () => {
             const t = lerp(shot.t, shot.t1, 0.5); camera.userData.prepare(t);
@@ -3658,7 +3661,7 @@ export function film(spec) {
             const f = W.faceLight(renderer, camera, heads), e = W.meter(renderer, camera, f);
             return [Float64Array.from([e, f ? 1 : 0, f?.mean ?? 0, f?.peak ?? 0])];
           };
-          const [m] = C.sig ? cachedArrays(`expo:${C.sig}:${digest(JSON.stringify([shot.t, shot.t1, shot.fix, shot.on, shot.type]))}`, measure) : measure();
+          const [m] = C.sig ? cachedArrays(`expo:${C.sig}:${frameSize}:${digest(JSON.stringify([shot.t, shot.t1, shot.fix, shot.on, shot.type]))}`, measure) : measure();
           F[i] = m[1] ? { mean: m[2], peak: m[3] } : null; return m[0];
         });
         const G = Math.exp(E.reduce((s, e) => s + Math.log(e), 0) / E.length);
