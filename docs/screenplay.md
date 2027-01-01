@@ -332,6 +332,9 @@ actions, each a name or a `[name, argument]` pair.
 { "mia": [["mood", "sad"], ["look", "bolt"], ["say", "I lost it."]] }
 ```
 
+When several characters do the same thing in one step (`cheer`, `jump`, `look`, `walk`, …), the second and later ones start
+a few frames after the first and finish with it, so they do not move like copies. `dance` stays on the beat.
+
 `look`, `mood`, `show` and `hide` take no time and all count; next to them goes at most one timed action (`say`, `walk`, `wave` …). For two
 timed actions of the same character, write two steps. A step with only a `mood` or a `look` has no length: it takes effect and the next step
 starts at the same frame (`vithree info` shows it as `at 236`).
