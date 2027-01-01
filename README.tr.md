@@ -58,7 +58,7 @@ npx vithree render my-film                   # out/my-film.mp4, sesli
 ```bash
 npx vithree info my-film                     # ne zaman ne oluyor, dosyadaki bütün yanlışlar
 npx vithree sheet my-film                    # filmin tamamı tek görselde: out/my-film-sheet.png
-npx vithree render my-film --changed         # yalnızca değişeni çizer
+npx vithree render my-film --scale 0.5       # hızlı taslak
 npx vithree dev                              # ya da tarayıcıda, film yazının yanındayken düzenleyin
 ```
 

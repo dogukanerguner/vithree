@@ -58,7 +58,7 @@ Open `films/my-film.json`, change a line, and look before you render again:
 ```bash
 npx vithree info my-film                     # what happens when, and every mistake in the file
 npx vithree sheet my-film                    # the whole film in one picture: out/my-film-sheet.png
-npx vithree render my-film --changed         # draws only what is different
+npx vithree render my-film --scale 0.5       # a quick draft
 npx vithree dev                              # or edit in the browser, with the film beside the text
 ```
 

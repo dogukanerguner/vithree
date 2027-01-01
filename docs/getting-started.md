@@ -33,7 +33,8 @@ npm run dev
 2. `npx vithree info my-film` lists what happens when. A mistake is named with its step and the word that works.
 3. `npx vithree still my-film` draws one frame from the middle, `npx vithree sheet my-film` the whole film in one picture.
 4. `npx vithree lint my-film` looks for what you missed: a hidden face, text that is hard to read, a walk that slides.
-5. `npx vithree render my-film` makes the video. After an edit, `render my-film --changed` draws only the frames that differ.
+5. `npx vithree render my-film` makes the video (`--scale 0.5` for a quick draft). Use `render my-film --changed` from the start on a long film: from the second time on
+   it draws only the frames that differ, as long as the film keeps its length.
 
 Write things the way they come to you: `"mia": "Hello there!"`, `"kind": "bear"` and `"set": "cafe"` are understood, and `info` shows
 how each was read. `npx vithree info my-film --fix` writes the full forms into the file
