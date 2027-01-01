@@ -653,6 +653,20 @@ block('sayı olmayan piksel', 30, async () => {
   check('parlak malzeme, oda ve ışın izlenen cam: görüntüde ve ortam ışığında sayı olmayan piksel yok, hiçbir ışık eksi değil', [r.parlak, r.oda, r.cam], [clean, clean, clean]);
 });
 
+// Pencerenin ardındaki ağaç: taç, havada asılı birkaç iri parça değil, dolu bir kümedir. Yalnız yapraklar çizilir; tacın ortasındaki dairede yaprakla örtülü pay ölçülür.
+block('pencere bahçesi', 2, async () => {
+  const r = await page.evaluate(async () => {
+    const THREE = await import('/node_modules/three/build/three.module.js').catch(() => import('three')), { outsideMesh } = await import('/src/kit/interior-outside.js'), N = 160, R = new THREE.WebGLRenderer({ preserveDrawingBuffer: true }), out = []; R.setSize(N, N, false); R.setClearColor('#000000');
+    for (const view of ['garden', 'street']) for (const draft of [false, true]) {
+      const mesh = outsideMesh({ S: { hx: 4, zb: -3, zf: 3 }, view, time: 'day', wx: null, seed: 4, sides: [{ side: 'back', u: 0 }], panes: [{ p: [-20, -5, -3], U: [1, 0, 0], V: [0, 1, 0], n: [0, 0, 1], w: 40, h: 20 }], dir: [0.3, 0.7, 0.5], draft }), g = mesh.geometry, I = g.index.array, M = g.attributes.aMat.array, P = g.attributes.position.array, leaf = []; let x = 0, y = 0, n = 0;
+      const near = view === 'garden' ? -7.2 : -12.9; for (let i = 0; i < I.length; i += 3) if (Math.round(M[I[i] * 4]) === 10) { leaf.push(I[i], I[i + 1], I[i + 2]); const [a, b, c] = P.subarray(I[i] * 3, I[i] * 3 + 3); if (b > 2.2 && Math.abs(c - near) < 2 && (view === 'garden' || Math.abs(a - 1.2) < 2.2)) { x += a; y += b; n++; } }
+      g.setIndex(leaf); const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(114 / (2.3 - near), 1, 0.1, 100); scene.add(mesh); cam.position.set(x / n, y / n, 2.3); R.setRenderTarget(null); R.render(scene, cam); const gl = R.getContext(), px = new Uint8Array(N * N * 4); gl.readPixels(0, 0, N, N, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      let on = 0, all = 0, green = 0; for (let j = 0; j < N * N; j++) { if (Math.hypot(j % N - N / 2, Math.floor(j / N) - N / 2) > N * 0.45) continue; all++; const [a, b, c] = px.subarray(j * 4, j * 4 + 3); if (a + b + c) { on++; if (b > a && b > c) green++; } } out.push([Math.round(100 * on / all), on ? Math.round(100 * green / on) : 0]); g.dispose(); }
+    const err = R.getContext().getError(); R.dispose(); R.forceContextLoss(); return [out, err];
+  });
+  check('pencere: bahçede ve sokakta ağacın tacı dolu ve yeşildir, kırık parçalar gibi durmaz', [r[0].map(([on, green]) => on > 70 && green > 80), r[1]], [[true, true, true, true], 0]);
+});
+
 // Kartın reddettiği çizim: güneşsiz odada pencerenin ardı hiç çizilmiyordu (yüklenmemiş gölge dokusu). Her hava ve saatte kartın hatası sorulur.
 block('reddedilen çizim', 8, async () => {
   const r = await page.evaluate(async () => {
