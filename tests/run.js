@@ -2439,6 +2439,23 @@ block('kalıcı bellek: kapalı, soğuk ve sıcak aynı kare', 250, async () => 
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }, { heavy: true });
 
+// Yüzü örten var mı? Çekim yerleştirme yalnız evet/hayır sorar (any) ve çok örnekli ağlarda ışının değmediği örneği atlar: yanıt, bütün ağları sırayla sınayanla hep aynıdır.
+block('yüzü örten sınaması', 10, async () => {
+  const r = await page.evaluate(async () => {
+    const THREE = await import('/node_modules/three/build/three.module.js').catch(() => import('three')), { faceHit } = await import('/src/kit/lint.js'), { mulberry32 } = await import('/src/core/index.js');
+    const rnd = mulberry32(7), v = (k) => new THREE.Vector3((rnd() - 0.5) * k, (rnd() - 0.5) * k, (rnd() - 0.5) * k), root = new THREE.Group(), own = new THREE.Group(), mat = new THREE.MeshBasicMaterial(); root.add(own);
+    const crowd = new THREE.InstancedMesh(new THREE.ConeGeometry(0.5, 1.4, 7), mat, 60), m = new THREE.Matrix4(), scatter = () => { for (let i = 0; i < 60; i++) crowd.setMatrixAt(i, m.compose(v(9), new THREE.Quaternion().setFromEuler(new THREE.Euler(rnd() * 6, rnd() * 6, 0)), new THREE.Vector3(0.4 + rnd(), 0.4 + rnd(), 0.4 + rnd()))); crowd.instanceMatrix.needsUpdate = true; crowd.computeBoundingSphere(); };
+    const wall = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat), box = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat), face = new THREE.Mesh(new THREE.SphereGeometry(0.6), mat); scatter(); box.position.set(2, 1, 0); wall.position.set(-2, 0, 1); own.add(face); root.add(wall, box, crowd);
+    let wrong = 0, yes = 0;
+    for (let i = 0; i < 400; i++) {
+      if (i === 150) { crowd.position.set(0.7, 0.2, -0.4); crowd.rotation.y = 1; } if (i === 280) scatter(); // ağ ve örnekler yer değiştirir: saklanan küreler yenilenir
+      root.updateMatrixWorld(true); const eye = v(16), to = v(2), back = i % 2 === 0, list = [face, wall, box, crowd], a = !!faceHit(eye, to, list, own, back), b = !!faceHit(eye, to, list, own, back, true); if (a !== b) wrong++; if (a) yes++;
+    }
+    return [wrong, yes > 40 && yes < 360];
+  });
+  check('yüzü örten: kısa yol 400 ışında uzun yolla aynı yanıtı verir (ikisi de sık sık evet ve hayır der)', r, [0, true]);
+});
+
 // Çöken sekme: render durmaz. Elindeki kareler yeniden çizilir, yerine yeni sekme açılır; video çökmesiz render'la kare kare aynıdır.
 // Art arda çöküşte (bellek yetmiyor) açık bir hatayla durur, yarım dosya bırakmaz.
 block('render: çöken sekmeden sonra sürer; takılan sekmede durur', 240, async () => {

@@ -3117,7 +3117,7 @@ function composeShot(shot, C, { W, heights, aspect, chars, scene, crew, apply })
           eye.copy(view(c, t)); if (W) W.toWorld(eye);
           R.set(P.z - eye.z, 0, eye.x - P.x).normalize();
           let hit = 0;
-          for (const [x, y] of FACE_GRID) { Q.copy(P).addScaledVector(R, x * size); Q.y += y * size; if (faceHit(eye, Q, M, chars[n].root, x === 0)) hit += 1 / FACE_GRID.length; }
+          for (const [x, y] of FACE_GRID) { Q.copy(P).addScaledVector(R, x * size); Q.y += y * size; if (faceHit(eye, Q, M, chars[n].root, x === 0, true)) hit += 1 / FACE_GRID.length; }
           H[j][k][i] += hit / 5;
         });
       });

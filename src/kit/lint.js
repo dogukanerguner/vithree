@@ -125,12 +125,41 @@ const _ray = new THREE.Raycaster(), _hits = [];
 /**
  * Kamerayla (eye) bir nokta (yüz) arasındaki ilk katı: kendi gövdesi (own) sayılmaz. Döner: ağ ya da null. meshes: sınanacak ağlar.
  * back: noktadan kameraya da bakılır — yalnız o yönden görülen kapalı bir katı varsa kamera onun içinde ya da arkasındadır.
+ * any: hangisi olduğu değil, yalnız engel olup olmadığı sorulur: bulunan ilk katıda durulur (çekim yerleştirme binlerce kez sorar).
+ * Sayılmayacak ağlar ışın atılmadan elenir: ışın yüze gider, üçgeni en çok olan ağ da yüzün kendisidir.
  * Çekim yerleştirme (film.js → composeShot) ve denetim (blocker) aynı işlevi kullanır.
  */
-export function faceHit(eye, point, meshes, own, back = false) {
-  const mine = (o) => { for (let p = o; p; p = p.parent) if (p === own) return true; return false; }, d = eye.distanceTo(point);
-  const first = (from, to, flat) => { _ray.set(from, _w2.copy(to).sub(from).normalize()); _ray.near = 0.02; _ray.far = d; _hits.length = 0; for (const h of _ray.intersectObjects(meshes, false, _hits)) if (!mine(h.object) && (flat || h.object.geometry.type !== 'PlaneGeometry')) return h.object; return null; };
+export function faceHit(eye, point, meshes, own, back = false, any = false) {
+  const mine = (o) => { for (let p = o; p; p = p.parent) if (p === own) return true; return false; }, d = eye.distanceTo(point), list = meshes.filter((o) => !mine(o));
+  const first = (from, to, flat) => {
+    _ray.set(from, _w2.copy(to).sub(from).normalize()); _ray.near = 0.02; _ray.far = d; const L = flat ? list : list.filter((o) => o.geometry.type !== 'PlaneGeometry'); _hits.length = 0;
+    if (!any) return _ray.intersectObjects(L, false, _hits)[0]?.object ?? null;
+    for (const o of L) if (o.isInstancedMesh && o.raycast === THREE.InstancedMesh.prototype.raycast ? crowdHit(o) : _ray.intersectObject(o, false, _hits).length) return o;
+    return null;
+  };
   return first(eye, point, true) ?? (back ? first(point, eye, false) : null);
+}
+/* Çok örnekli ağ (ağaç, çiçek, taş) ışının yolunda mı? three her ışında her örneğin matrisini yeniden kurar. Burada örneklerin dünyadaki küreleri bir kez hesaplanıp saklanır
+   (ağ ya da örnekler yer değiştirince yenilenir); ışının değmediği örnek atlanır, kalanı three'nin kendi üçgen sınamasından geçer: sonuç aynıdır. */
+const _crowds = new WeakMap(), _one = new THREE.Mesh(), _ball = new THREE.Sphere();
+function crowdHit(o) {
+  if (!o.layers.test(_ray.layers)) return false;
+  if (o.boundingSphere === null) o.computeBoundingSphere();
+  if (!_ray.ray.intersectsSphere(_ball.copy(o.boundingSphere).applyMatrix4(o.matrixWorld))) return false;
+  const e = o.matrixWorld.elements, g = o.geometry; let c = _crowds.get(o);
+  if (!c || c.g !== g || c.n !== o.count || c.v !== o.instanceMatrix.version || c.e.some((x, i) => x !== e[i])) {
+    if (g.boundingSphere === null) g.computeBoundingSphere();
+    c = { g, n: o.count, v: o.instanceMatrix.version, e: e.slice(), s: new Float64Array(o.count * 4) }; _crowds.set(o, c);
+    for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, _one.matrix); _ball.copy(g.boundingSphere).applyMatrix4(_one.matrixWorld.multiplyMatrices(o.matrixWorld, _one.matrix)); c.s.set([_ball.center.x, _ball.center.y, _ball.center.z, _ball.radius * 1.001 + 1e-6], i * 4); }
+  }
+  const { origin: a, direction: d } = _ray.ray, S = c.s; _one.geometry = g; _one.material = o.material;
+  for (let i = 0; i < S.length; i += 4) {
+    const x = S[i] - a.x, y = S[i + 1] - a.y, z = S[i + 2] - a.z, r = S[i + 3], k = x * d.x + y * d.y + z * d.z;
+    if (k < -r || k - r > _ray.far || x * x + y * y + z * z - k * k > r * r) continue;
+    o.getMatrixAt(i / 4, _one.matrix); _one.matrixWorld.multiplyMatrices(o.matrixWorld, _one.matrix); _hits.length = 0; _one.raycast(_ray, _hits);
+    if (_hits.length) return true;
+  }
+  return false;
 }
 const _w2 = new THREE.Vector3();
 const visibleNow = (o) => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; };
