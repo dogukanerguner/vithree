@@ -22,7 +22,7 @@ import { cachedArrays, buildCacheOpen, digest, digestSpec } from '../core/cache.
 import { skillOptions, skillLevel, createSkills } from './skills/apply.js';
 import { defineComposition, Stage, gradeOptions, restyle, outline, loadFont, createOverlay, Subtitles, textLetters, textPlane, speech, recorded, loadAudio, spring, clamp, lerp, smoothstep, Easing, hash1 } from 'vithree';
 import { createCharacter, CHARACTER_KINDS, QUAD_KINDS, animalSpecies, legOf, quadShape, isBeast, naturalScale, realistic } from './character.js';
-import { GAITS, GAIT_NAMES, QUAD_GAITS, moodGait, quadGaitFor, planStride, stepGrid, HOP_A, HOP_B, strideScale, strideDist, stridePhase, travel, travelInv, turnSteps, quadCheat, quadCheatMean, BEAST_LEAP, settle, springKernel, springLag, visemeTrack, mouthShape, lineCues, saccade, glances, planBlinks, blinkAt, hash2 } from './motion.js';
+import { GAITS, GAIT_NAMES, QUAD_GAITS, moodGait, quadGaitFor, planStride, stepGrid, HOP_A, HOP_B, strideScale, strideDist, stridePhase, travel, travelInv, turnSteps, quadCheatMean, BEAST_LEAP, settle, springKernel, springLag, visemeTrack, mouthShape, lineCues, saccade, glances, planBlinks, blinkAt, hash2 } from './motion.js';
 import { createProp, PROP_KINDS, FOOD_KINDS } from './props.js';
 import { HELD_TIP } from './props-more.js';
 import { personSeat, personDims } from './person.js';
@@ -947,10 +947,10 @@ export function bodyCircles(C, n, t) {
   const p = standsAt(C, n, t), a = C.actors[n], r = girth(a);
   if (!p || !r) return [];
   if (!a.shape) return [{ x: p.x, z: p.z, r, name: n }];
-  const y = facing(C, a, n, locate(a, t), t, null).yaw, s = a.shape, still = !a.moves.some((m) => t > m.t0 + Math.max(0.05, (m.hold ?? 0) * (m.t1 - m.t0)) && t < m.t1 - 0.05) && !a.acts.some((x) => (x.type === 'eat' || x.type === 'sleep') && t > x.t0 && t < x.t1), c = y + (still ? quadCheat(y) : 0);
+  const y = facing(C, a, n, locate(a, t), t, null).yaw, s = a.shape, still = !a.moves.some((m) => t > m.t0 + Math.max(0.05, (m.hold ?? 0) * (m.t1 - m.t0)) && t < m.t1 - 0.05) && !a.acts.some((x) => (x.type === 'eat' || x.type === 'sleep') && t > x.t0 && t < x.t1), yw = (q) => facing(C, a, n, locate(a, q), q, null).yaw, c = y + (still ? ((u) => quadCheatMean(u, u + wrap(yw(t + 0.17) - u)))(yw(t - 0.17)) /* pozdaki gibi zamanda yumuşatılır: yön eşiği geçerken gövde tek anda öbür yana savrulmaz */ : 0);
   // Kameraya bakan hayvanın gövdesi, başı yerinde kalarak üç çeyreğe açılır (quadCheat): sağrısı yönünün arkasında değil, yandadır. Sayılmayınca inek, yanında duranın içinde duruyordu.
   const hx = p.x + (Math.sin(y) - Math.sin(c)) * s.head, hz = p.z + (Math.cos(y) - Math.cos(c)) * s.head, at = (d, q) => ({ x: hx + Math.sin(c) * d, z: hz + Math.cos(c) * d, r: q, name: n });
-  return [at(s.nose - s.headR * 0.75, s.headR * 0.75), at(s.head, s.headR), at((s.head - s.tail) / 2 - s.bodyR * 0.3, s.bodyR), at(-s.tail + s.bodyR * 0.8, s.bodyR)];
+  return [at(s.nose - s.headR * 0.75, s.headR * 0.75), at(s.head, s.headR), at((s.head - s.tail) / 2 - s.bodyR * 0.3, s.bodyR), at(-s.tail + s.bodyR * 0.8, s.bodyR), at((s.head + ((s.head - s.tail) / 2 - s.bodyR * 0.3)) / 2, s.bodyR * 0.85) /* göğüs: başla gövdenin arası boş değildir */];
 }
 /**
  * Yürüyüşlerin yolları: her yürüyen, başlangıç yönünden hedefe dönerek çıkar; öteki oyuncuların, yerde duran eşyanın, dekorun ve
