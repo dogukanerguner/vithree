@@ -482,7 +482,8 @@ block('beceriler', 20, async () => {
   check('beceriler: "from" gelmeden görüntü aynıdır, gelince değişir', [r.before < 0.02, r.after > 0.15], [true, true]);
   check('beceriler: yağmur her anda karenin üst ve alt yarısına düşer', r.spread.every((p) => p.every((v) => v > 0.01)), true);
   check('beceriler: doğa olayları ve çizim biçimleri görüntüye işler', Object.entries(r.fresh).filter(([, v]) => !(v > 0.004)).map(([k, v]) => `${k}: ${v}`), []);
-  check(`beceriler: kürkün altı siyah değildir (çene altı / başın tepesi ${r.belly})`, r.belly > 0.4, true);
+  // Ölçülen: düzeltmeyle kartta 0,47, yazılımsal GL 0,40; düzeltmesiz 0,34 ve 0,27. Sınır ikisinde de eskiyi yakalar.
+  check(`beceriler: kürkün altı siyah değildir (çene altı / başın tepesi ${r.belly})`, r.belly > 0.36, true);
   check('beceriler: yanlış ad, işaret ve hedef açık hatadır', r.bad.map((m) => /did you mean "bloom"|no step has "mark": "nope"|did you mean "ball"/.test(m)), [true, true, true]);
 });
 
