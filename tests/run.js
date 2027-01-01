@@ -2215,6 +2215,51 @@ block('temas: el, eşya, yemek ve dikey kadraj', 64, async () => {
 });
 
 // Uzun başlık (veriyle gelen ad, dik kadrajda uzun cümle) okunmayacak kadar küçülmez: dengeli satırlara bölünür. Kısa ve elle bölünmüş başlığa dokunulmaz.
+block('gündelik: yerden alma, koyma, verme, sarılma, oturma, okşama ve peşinden gitme', 24, async () => {
+  const p = await browser.newPage(); await p.goto(`http://127.0.0.1:${port}/render.html`);
+  const r = await p.evaluate(async () => {
+    const { film } = await import('/src/kit/index.js'), { mount } = await import('/src/core/index.js'), { sampleMotion } = await import('/src/kit/motionprobe.js'), { findPops, penetrations } = await import('/src/kit/motionlint.js'), { compileScript, poseOf, bodyCircles } = await import('/src/kit/film.js');
+    const out = { pick: {}, put: {}, take: {}, hug: {}, lean: {}, knee: {}, pat: {}, land: {}, apart: {}, spin: {}, pops: [] };
+    const run = async (id, cast, script, fn) => {
+      const comp = film({ id, music: false, voices: false, size: [320, 180], set: 'studio', cast, script }), inst = await mount(comp, { canvas: document.createElement('canvas'), scale: 0.25 }), C = comp.screenplay.scenes[0], M = sampleMotion(comp), at = (n, k, f) => { const A = M.actors[n], i = (f * A.names.length + Math.max(0, A.names.indexOf(k))) * 3; return [A.P[i], A.P[i + 1], A.P[i + 2]]; };
+      for (const x of findPops(M)) out.pops.push(`${id}: ${x.who} ${x.joint} f${x.frame}`); fn({ C, M, at }); const R = inst.renderer; inst.dispose(); R.forceContextLoss();
+    };
+    // İki elin eşyanın yüzeyine uzaklığı (uzak olanı), tutanın boyuna oranla
+    const reach = ({ C, M, at }, who, t) => { const f = Math.round(t * 30), q = poseOf(C, 'o', f / 30, 112, null), c = [q.x, q.y + C.grips.o, q.z]; return +Math.max(...['left hand', 'right hand'].map((k) => Math.max(0, Math.hypot(...at(who, k, f).map((v, i) => v - c[i])) - C.propR.o) / M.actors[who].h)).toFixed(3); };
+    for (const kind of ['kid', 'robot', 'bird']) await run(`pick-${kind}`, { a: { kind, at: [0, 0] }, o: { kind: 'toy', at: [0.1, 0.75] } }, [{ for: 0.4 }, { a: ['pick', 'o'] }, { for: 0.3 }, { a: ['put', { prop: 'o', at: [0.1, 0.75] }] }, { a: 'sit', for: 1 }, { for: 0.3 }], (x) => {
+      const [k, u] = ['pick', 'put'].map((y) => x.C.actors.a.acts.find((q) => q.type === y)); out.pick[kind] = Math.max(reach(x, 'a', k.tc), reach(x, 'a', k.tc + 0.1)); out.put[kind] = Math.max(reach(x, 'a', u.tc), reach(x, 'a', u.tc - 0.1));
+      const s = x.C.actors.a.sits[0][0]; let m = 0; for (let t = s; t < s + 0.7; t += 1 / 30) m = Math.max(m, poseOf(x.C, 'a', t, 112, null).lean); out.lean[kind] = [+m.toFixed(2), +poseOf(x.C, 'a', s + 0.9, 112, null).lean.toFixed(2)]; });
+    // Boyları farklı iki kişi: alanın elleri eşyaya değer; uzun olanın eli kısanın yüzünde değil gövdesindedir. İnsandan alınan eşya konurken sıçramaz.
+    for (const [x, sx, y, sy] of [['kid', 1, 'robot', 0.7], ['critter', 1.2, 'blob', 0.8], ['person', 1, 'kid', 1]]) { const d = 0.36 * (sx + sy) + 0.15; await run(`give-${x}-${y}`, { a: { kind: x, scale: sx, at: [-d, 0], ...(x === 'person' && { age: 'adult' }) }, b: { kind: y, scale: sy, at: [d, 0] }, o: { kind: 'toy', heldBy: 'a' } }, [{ for: 0.4 }, { a: ['give', { to: 'b', prop: 'o' }] }, { for: 0.4 }, { b: ['put', { prop: 'o', at: [d + 0.1, 0.8] }] }, { a: ['hug', 'b'], for: 1.4 }], (q) => {
+      const t = q.C.actors.b.acts.find((v) => v.type === 'take'), h = q.C.actors.a.acts.find((v) => v.type === 'hug'); if (x !== 'person') { out.take[`${x}-${y}`] = reach(q, 'b', t.tc); out.hug[`${x}-${y}`] = +(q.at('a', 'right hand', Math.round((h.t0 + h.t1) * 15))[1] / q.M.actors.b.h).toFixed(2); } }); }
+    out.pops = out.pops.filter((v) => / o /.test(v));
+    // İnsan yerdeki eşyaya tek dizinin üstüne iner
+    for (const age of ['adult', 'child']) await run(`knee-${age}`, { a: { kind: 'person', age, at: [0, 0] }, o: { kind: 'cup', at: [0.5, 0] } }, [{ a: ['pick', 'o'] }, { for: 0.3 }], (x) => { const f = Math.round(x.C.actors.a.acts[0].tc * 30), [u, v] = ['left knee', 'right knee'].map((k) => x.at('a', k, f)[1] / x.M.actors.a.h); out.knee[age] = [+Math.max(u, v).toFixed(2), +Math.min(u, v).toFixed(2)]; });
+    // Çocuk iri köpeği okşar: gövdesi köpeğinkinden ayrıdır, eli başının içinden geçmez
+    for (const age of ['toddler', 'child']) for (const sd of [1, -1]) await run(`pat-${age}`, { a: { kind: 'person', age, seed: 'lily', at: [-0.75 * sd, 0] }, d: { kind: 'dog', breed: 'retriever', style: 'real', at: [0.75 * sd, 0] } }, [{ a: ['pat', 'd'] }], ({ C, M }) => { const x = C.actors.a.acts.find((q) => q.type === 'pat'), t = (x.tc + x.tl) / 2, P = poseOf(C, 'a', t, 112, null), Q = poseOf(C, 'd', t, 112, null), S = C.actors.d.shape, s = Math.sin(Q.rotY), c = Math.cos(Q.rotY), dx = P.x - Q.x, dz = P.z - Q.z, u = Math.max(-S.tail, Math.min(S.head, dx * s + dz * c)); out.pat[`${age} ${sd}`] = [+(Math.hypot(dx - s * u, dz - c * u) - S.bodyR).toFixed(2), penetrations(M).length]; });
+    // Hızlı sekmede ayak yere yavaşlayarak değer (boy/kare)
+    for (const age of ['adult', 'child']) await run(`skip-${age}`, { a: { kind: 'person', age, seed: 'ada', at: [-2.25, 0] } }, [{ for: 0.6 }, { a: ['walk', { to: [2.25, 0], gait: 'skip', for: 1.3 }] }, { for: 0.8 }], ({ M }) => { const A = M.actors.a; let m = 0; for (const s of ['left', 'right']) { const low = (f) => Math.min(...A.feet[s].map((i) => A.P[(f * A.names.length + i) * 3 + 1])), g = Math.min(...Array.from({ length: M.frames }, (_, f) => low(f))); for (let f = 4; f < M.frames - 1; f++) if (low(f) - g < 0.008 * A.h && low(f - 1) - g > 0.008 * A.h) m = Math.max(m, (low(f - 1) - low(f)) / A.h); } out.land[age] = +m.toFixed(3); });
+    // Aynı liderin peşindeki iki hayvan ve inekler iç içe geçmez; kimse olduğu yerde tam tur dönmez (rad/kare)
+    { const B = (k, at) => ({ ...(k === 'person' ? { kind: k } : k === 'cow' ? { kind: 'animal', species: k, style: 'real' } : { kind: k, style: 'real' }), at }), F = (n) => ({ who: n, side: 'behind' }), T = {
+      two: [[['person', -2, 0], ['dog', -4.5, -0.8], ['cat', -4.5, 0.9]], [{ b: ['follow', F('a')], c: ['follow', F('a')] }, { a: ['walk', { to: [2, 0] }] }, { a: ['walk', { to: [-2, 0.5] }] }, { for: 1 }]],
+      cows: [[['cow', -2, 0], ['cow', -6, 0]], [{ b: ['follow', F('a')] }, { a: ['walk', { to: [2, 0] }] }, { a: ['walk', { to: [-2, 0.5] }] }, { for: 1 }]],
+      herd: [[['cow', -2, 0], ['person', -4.5, 1.5]], [{ b: ['follow', 'a'] }, { a: ['walk', { to: [2, 0] }] }, { a: ['walk', { to: [-2, 0.5] }] }, { for: 1 }]],
+      turn: [[['dog', -3, 0]], [{ a: ['run', { to: [3, 0] }] }, { a: ['run', { to: [-3, 0] }] }, { for: 0.6 }]] };
+      for (const [id, [who, script]] of Object.entries(T)) { const N = ['a', 'b', 'c'].slice(0, who.length), C = compileScript({ voices: false, music: false, set: 'studio', cast: Object.fromEntries(N.map((n, i) => [n, B(who[i][0], who[i].slice(1))])), script }); let m = 0, y = 0; for (let t = C.start; t < C.end; t += 1 / 15) for (const u of N) for (const v of N) if (u < v) for (const g of bodyCircles(C, u, t)) for (const q of bodyCircles(C, v, t)) m = Math.max(m, 1 - Math.hypot(g.x - q.x, g.z - q.z) / (g.r + q.r));
+        for (const n of N) { let b = null; for (let f = Math.ceil(C.start * 30); f < C.end * 30; f++) { const a = poseOf(C, n, f / 30, 112, null).rotY; if (b != null) y = Math.max(y, Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)))); b = a; } } out.apart[id] = +m.toFixed(2); out.spin[id] = +y.toFixed(2); } }
+    return out;
+  });
+  await p.close();
+  const bad = (o, ok) => Object.entries(o).filter(([, v]) => !ok(v)).map(([k, v]) => `${k}: ${v}`), list = (o) => Object.values(o).map((v) => [v].flat().join('/')).join(', ');
+  check(`gündelik: çizgi karakterin elleri yerden aldığı ve koyduğu eşyaya değer (${list(r.pick)}; ${list(r.put)} boy)`, [bad(r.pick, (v) => v < 0.08), bad(r.put, (v) => v < 0.09)], [[], []]);
+  check(`gündelik: çizgi karakter öne eğilerek oturur, oturunca doğrulur (${list(r.lean)} rad)`, bad(r.lean, ([m, e]) => m > 0.35 && Math.abs(e) < 0.15), []);
+  check(`gündelik: boyları farklıyken alanın elleri eşyaya yetişir, sarılan yüze değil gövdeye dokunur (${list(r.take)}; ${list(r.hug)} boy); eşya sıçramaz`, [r.take['kid-robot'] < 0.18, r.take['critter-blob'] < 0.32 /* kolu çok kısa: tam değmez */, r.hug['kid-robot'] < 0.60, r.hug['critter-blob'] < 0.66, r.pops], [true, true, true, true, []]);
+  check(`gündelik: insan yerdeki eşyaya tek dizinin üstüne iner (dizler ${list(r.knee)} boy)`, bad(r.knee, ([u, d]) => u - d > 0.1 && d < 0.09), []);
+  check(`okşama: çocuk iri köpeğin içine girmez, eli başından geçmez (gövde payı/geçme: ${list(r.pat)})`, bad(r.pat, ([d, n]) => d > 0.08 && n === 0), []);
+  check(`hareket: hızlı sekmede ayak yere çarpmaz (${list(r.land)} boy/kare)`, bad(r.land, (v) => v < 0.045), []);
+  check(`eşlik: aynı liderin peşindekiler ve inekler iç içe geçmez, kimse yerinde savrulmaz (${list(r.apart)}; ${list(r.spin)} rad/kare)`, [bad(r.apart, (v) => v < 0.2), bad(r.spin, (v) => v < 0.42)], [[], []]);
+});
+
 block('başlık: uzun başlık satırlara bölünür', 1, async () => {
   const got = await page.evaluate(async () => {
     const { film } = await import('/src/kit/index.js');
