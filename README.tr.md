@@ -41,6 +41,31 @@ Remotion ve Hyperframes gibi araçlar **videonun kod olabileceğini** gösterdi.
 taşır: kompozisyonunuz bir three.js sahnesidir; three.js'in çizebildiği her şey — shader'lar, PBR malzemeler,
 instancing, GPU parçacıkları, iskelet animasyonu, post-processing — videoya dönüşebilir.
 
+## İlk videonuz
+
+Node 20+, `ffmpeg` ve Chrome gerekir. Boş bir klasörde:
+
+```bash
+mkdir videolarim && cd videolarim
+npm init -y                                  # kurulum bu klasörde kalsın
+npm install github:dogukanerguner/vithree
+npx vithree new my-film                      # films/my-film.json: düzenlenecek kısa bir çizgi film
+npx vithree render my-film                   # out/my-film.mp4, sesli
+```
+
+`films/my-film.json` dosyasını açın, bir repliği değiştirin ve yeniden render etmeden önce bakın:
+
+```bash
+npx vithree info my-film                     # ne zaman ne oluyor, dosyadaki bütün yanlışlar
+npx vithree sheet my-film                    # filmin tamamı tek görselde: out/my-film-sheet.png
+npx vithree render my-film --changed         # yalnızca değişeni çizer
+npx vithree dev                              # ya da tarayıcıda, film yazının yanındayken düzenleyin
+```
+
+Reklam da böyle başlar: `npx vithree new my-ad --template product-launch`. Devamı: [Getting started](docs/getting-started.md).
+
+**Ya da önce örneklere bakın**, deponun bir kopyasında:
+
 ```bash
 git clone https://github.com/dogukanerguner/vithree && cd vithree
 npm install
@@ -135,7 +160,7 @@ export default film({
 <p align="center"><img src="docs/media/first-hello-stills.jpg" width="100%" alt="Aynı senaryo 16:9 ve 9:16 olarak" /></p>
 
 ```bash
-npm run new my-film        # bu şablondan src/compositions/my-film klasörünü oluşturur
+npm run new my-film -- --code     # bu şablondan src/compositions/my-film klasörünü oluşturur
 npm run render my-film
 ```
 
@@ -156,7 +181,7 @@ Senaryo düz veridir; elle yazılabilir, üretilebilir ya da bir dil modeline ya
 `size: [1080, 1920]` yapmak her çekimi dikey video için yeniden kadrajlar. Senaryo yetmediğinde
 bir kat aşağı inin: kullandığı her şey (`createCharacter`, `createSet`, `createBand`, `Stage`) dışa açıktır.
 
-Aynı şey hiç kod yazmadan da olur: örneklerin yanına bir `films/my-film.json` bırakın (`npm run new my-film -- --json`).
+Aynı şey hiç kod yazmadan da olur: örneklerin yanına bir `films/my-film.json` bırakın (`npm run new my-film`).
 
 <p align="center"><img src="docs/media/catch-stills.jpg" width="100%" alt="Bir JSON dosyasıyla tanımlanan Catch! filminden kareler" /></p>
 
@@ -544,9 +569,9 @@ yerleşimleri) filmin ilk çalıştırılmasından sonra diskte saklanır; ikinc
 vithree dev                                 # stüdyo
 vithree new    <name> [--template <name>] [--format reel]
 vithree new    <name> --template website-launch --from <url>      # kendi sitenizden doldurulur
-vithree new    <name> [--json | --blank]
+vithree new    <name> [--code | --blank]     # ikisi de yoksa JSON
 vithree capture <url> [--device phone] [--scroll] [--click "text=New"] [--dark] [--palette]
-vithree info   <composition> [--json]       # uzunluk ve, senaryolarda, her adımın zamanı ve kareleri
+vithree info   <composition> [--json] [--fix] # uzunluk ve, senaryolarda, her adımın zamanı ve kareleri
 vithree tempo  <audio file>                 # BPM ve ilk vuruş; tanıtımları vuruşa göre kesmek için
 vithree voice  <film> [--provider elevenlabs | say | import --from <dir>] [--script] [--force]
 vithree render <composition> [--out out/x.mp4] [--scale 0.5] [--concurrency 4] [--loudness -14|off]
@@ -554,7 +579,7 @@ vithree render <composition> [--out out/x.mp4] [--scale 0.5] [--concurrency 4] [
                              [--as mp4|webm|mov|gif] [--motion-blur 8] [--shutter 180]
 vithree render <composition> --captions [srt|vtt|both]            # konuşmalar ayrıca out/x.srt olarak (vtt, both)
 vithree render <composition> --data people.csv [--set name=value]  # satır başına bir video: filmdeki {{name}} yerleri
-vithree still  <composition> --frame 120 [--out frame.png]
+vithree still  <composition> [--frame 120] [--out frame.png]
 vithree still  <composition> --frame 0,60,120 --out "out/frame-%d.png"
 vithree lint   <composition…> [--json] [--every 1] [--strict] [--motion]   # görüntü, hareket, yazı ve zamanlama sorunları
 vithree render <composition> --changed                            # yalnızca değişen kareleri çizer
@@ -564,18 +589,14 @@ npm test                     # headless Chrome'da arama doğruluğu ve determini
 
 `"background": "transparent"` yazılan bir film (setsiz bir senaryo ya da bir reklam) ve `alpha: true` olan bir kompozisyon saydam arka planla çizilir; kendi görüntünüzün üstüne koyabilirsiniz: `render` webm (alfa kanallı VP9), `--as mov` ProRes 4444, `still` alfa kanallı PNG yazar ([kılavuz](docs/getting-started.md#a-transparent-background)).
 
-Bu deponun içinde aynı komutlar `npm run dev`, `npm run new <name> -- --json`, `npm run render <composition> -- --scale 0.5` biçimindedir.
+Bu deponun içinde aynı komutlar `npm run dev`, `npm run new <name>`, `npm run render <composition> -- --scale 0.5` biçimindedir.
 
 ## Kendi klasörünüzde kullanın
 
 Bu deponun içinde çalışmak zorunda değilsiniz. vithree'yi herhangi bir klasöre kurun ve filmlerinizi orada tutun:
 
-```bash
-npm install github:dogukanerguner/vithree
-npx vithree new my-film --json          # ya da --template product-launch
-npx vithree dev                         # stüdyoda önizleme
-npx vithree render my-film              # → out/my-film.mp4
-```
+Komutlar [İlk videonuz](#i̇lk-videonuz) bölümündedir. `package.json` olmayan bir klasörde önce `npm init -y` çalıştırın: yoksa npm,
+`package.json` bulunan en yakın üst klasöre kurar.
 
 Klasörünüzde `films/*.json` (`films/music`, `films/assets`, `films/voices` ile birlikte), isteğe bağlı olarak
 `compositions/*.js` içinde kod kompozisyonları ve `out/` bulunur. Motor, şablonlar, yazı karakterleri ve hazır müzikler paketten gelir.
