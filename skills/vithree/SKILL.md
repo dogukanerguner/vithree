@@ -18,7 +18,7 @@ vithree runs from its repository, or from any folder it is installed into. Use, 
 3. A project folder that already has vithree installed (`node_modules/vithree`): work there and use `npx vithree <command>` wherever this guide says `npm run <command>` (no `--` before options).
 4. Otherwise ask the person which they prefer, then either install it into their folder
    (`npm install github:dogukanerguner/vithree`, films go in `./films`, commands are `npx vithree …`) or clone it:
-   `git clone https://github.com/dogukanerguner/vithree ~/vithree && cd ~/vithree && npm install`
+   `git clone --depth 1 https://github.com/dogukanerguner/vithree ~/vithree && cd ~/vithree && npm install`
 
 It needs Node 20+, `ffmpeg` on the PATH, and Chrome or Chromium (`CHROME_PATH` if it is somewhere unusual).
 Check with `node -v` and `ffmpeg -version` before the first render, and say plainly what is missing.

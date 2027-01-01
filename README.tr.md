@@ -42,7 +42,7 @@ taşır: kompozisyonunuz bir three.js sahnesidir; three.js'in çizebildiği her 
 instancing, GPU parçacıkları, iskelet animasyonu, post-processing — videoya dönüşebilir.
 
 ```bash
-git clone https://github.com/dogukanerguner/vithree && cd vithree
+git clone --depth 1 https://github.com/dogukanerguner/vithree && cd vithree
 npm install
 npm run dev                    # stüdyo: zaman çizelgesinde gezin, sesli oynat
 npm run render little-bot      # → out/little-bot.mp4  (1920×1080, 60 fps, sesli)

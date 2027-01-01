@@ -3,7 +3,7 @@
 ## Install
 
 ```bash
-git clone https://github.com/dogukanerguner/vithree && cd vithree
+git clone --depth 1 https://github.com/dogukanerguner/vithree && cd vithree
 npm install
 ```
 

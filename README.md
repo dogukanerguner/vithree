@@ -42,7 +42,7 @@ your composition is a three.js scene, so anything three.js can draw — shaders,
 GPU particles, skeletal animation, post-processing — can become a video.
 
 ```bash
-git clone https://github.com/dogukanerguner/vithree && cd vithree
+git clone --depth 1 https://github.com/dogukanerguner/vithree && cd vithree
 npm install
 npm run dev                    # studio: scrub the timeline, play with audio
 npm run render little-bot      # → out/little-bot.mp4  (1920×1080, 60 fps, with sound)
