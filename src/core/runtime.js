@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { renderAudio } from './audio.js';
 import { createExposure } from './exposure.js';
 import { setPixelScale } from './text.js';
+import { readNow } from './readback.js';
 
 /**
  * Bir kompozisyon tanımlar.
@@ -80,7 +81,7 @@ export async function mount(comp, { canvas, scale = 1, sound = renderAudio } = {
   };
 
   const gl = renderer.getContext();
-  const read = (out) => { renderer.setRenderTarget(null); gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, out); return out; };
+  const read = (out) => { renderer.setRenderTarget(null); return readNow(gl, width, height, out); };
   const prepare = api.prepare ? (frame) => api.prepare(makeCtx(frame)) : null;
   let meter = null; // ölçüm tamponu: yalnızca otomatik pozlamada ayrılır
   const exposure = createExposure(comp.exposure, base, { renderer, prepare, draw: (f) => api.render(makeCtx(f)), read: () => read((meter ??= new Uint8Array(width * height * 4))) });

@@ -697,6 +697,12 @@ block('sayı olmayan piksel', 30, async () => {
       if (n === 'parlak') { // ölçünün kendisi: yarısı 0/0 olan bir hedef
         const t = new THREE.WebGLRenderTarget(8, 4, { type: THREE.HalfFloatType }), q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { z: { value: 0 } }, vertexShader: 'void main() { gl_Position = vec4(position, 1.0); }', fragmentShader: 'uniform float z; void main() { gl_FragColor = vec4(gl_FragCoord.x < 4.0 ? 1.0 / z : 0.5); }' }));
         R.setRenderTarget(t); R.render(q, new THREE.Camera()); R.setRenderTarget(null); out.olcu = [countBroken(R, t.texture), countBroken(R, null)];
+        // Sayım GPU'da yapılır (16 × 16'lık hücreler): kenarda yarım kalan hücreler de sayılır. Hedefin okunuşu gl.readPixels'le aynı baytları verir.
+        const { readNow } = await import('/src/core/readback.js'), odd = new THREE.WebGLRenderTarget(37, 21, { type: THREE.HalfFloatType }), bytes = new THREE.WebGLRenderTarget(37, 21), gl = R.getContext(), A = new Uint8Array(37 * 21 * 4), B = new Uint8Array(37 * 21 * 4);
+        q.material = new THREE.ShaderMaterial({ uniforms: { z: { value: 0 } }, vertexShader: q.material.vertexShader, fragmentShader: 'uniform float z; void main() { vec2 p = floor(gl_FragCoord.xy); gl_FragColor = vec4(p / 40.0, mod(p.x * 7.0 + p.y * 3.0, 11.0) / 11.0, 1.0); if (mod(p.x + p.y * 2.0, 5.0) < 0.5) gl_FragColor.g = 1.0 / z; }' });
+        R.setRenderTarget(odd); R.render(q, new THREE.Camera()); R.setRenderTarget(null); let want = 0; for (let y = 0; y < 21; y++) for (let x = 0; x < 37; x++) want += (x + y * 2) % 5 === 0 ? 1 : 0;
+        q.material.uniforms.z.value = 1; R.setRenderTarget(bytes); R.render(q, new THREE.Camera()); R.setRenderTarget(bytes); gl.readPixels(0, 0, 37, 21, gl.RGBA, gl.UNSIGNED_BYTE, A); readNow(gl, 37, 21, B); R.setRenderTarget(null);
+        out.hucre = [countBroken(R, odd.texture) === want, A.some(Boolean) && A.every((v, i) => v === B[i])];
         // Camın yansıtma payı her açıda 0 ile 1 arasındadır; siluette aradeğerlenen normal yüzünden açı eksiye de düşer.
         const { createRayTracer } = await import('/src/kit/skills/raytrace.js'), fres = createRayTracer({ cube: 8 }).material().fragmentShader.match(/float fres\(.*/)[0], wide = new THREE.WebGLRenderTarget(64, 2, { type: THREE.HalfFloatType }), px = new Uint16Array(512);
         q.material = new THREE.ShaderMaterial({ vertexShader: q.material.vertexShader, fragmentShader: `${fres} void main() { gl_FragColor = vec4(fres(gl_FragCoord.x / 32.0 - 1.0, gl_FragCoord.y < 1.0 ? 1.5 : 1.0 / 1.5)); }` });
@@ -708,6 +714,7 @@ block('sayı olmayan piksel', 30, async () => {
   });
   const clean = [{ picture: 0, light: 0 }, true];
   check('bozuk piksel ölçüsü: sonsuz yazan yarıyı sayar, dokusuz sorulunca null verir', r.olcu, [16, null]);
+  check('bozuk piksel ölçüsü: yarım hücreler de sayılır; okuma readPixels ile aynı baytları verir', r.hucre, [true, true]);
   check('ışın izleme: camın yansıtma payı ters açıda da 0 ile 1 arasında kalır', r.pay, true);
   check('parlak malzeme, oda ve ışın izlenen cam: görüntüde ve ortam ışığında sayı olmayan piksel yok, hiçbir ışık eksi değil', [r.parlak, r.oda, r.cam], [clean, clean, clean]);
 });

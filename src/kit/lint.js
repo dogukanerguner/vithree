@@ -5,6 +5,7 @@ import { flickerOf, MOTION } from './motionlint.js';
 import { SOLO } from './staging.js';
 import * as THREE from 'three';
 import { brokenPixels } from '../core/finite.js';
+import { readNow } from '../core/readback.js';
 
 // ───────────────────────── Saf ölçümler ─────────────────────────
 const LIN = Float32Array.from({ length: 256 }, (_, i) => { const c = i / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
@@ -153,7 +154,7 @@ export function createProbe(inst) {
     if (out.solo) scene.background = null;
     R.setRenderTarget(rt); R.autoClear = true; R.setClearColor(0x000000, 0); R.clear();
     draw.call(R, scene, camera);
-    R.readRenderTargetPixels(rt, 0, 0, W, H, out.buf);
+    R.setRenderTarget(rt); readNow(R.getContext(), W, H, out.buf);
     scene.background = bg; R.setClearColor(clear, alpha); R.autoClear = auto; R.setRenderTarget(prev);
   }
   async function shoot(f) {
