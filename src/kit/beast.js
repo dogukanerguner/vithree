@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { mulberry32, clamp, perMount } from 'vithree';
 import { targetDensity } from '../core/text.js';
-import { qmul, qinv, qrot, qx, qy, qz, qslerp, qbasis, place, dualQuats, skin, bindMesh } from './person-sdf.js';
+import { qmul, qinv, qrot, qx, qy, qz, qslerp, qbasis, place, dualQuats, skin, bindMesh, meshCache, scoped } from './person-sdf.js';
 import { B, NB, NT, GAPE, bowAt, LOWBOW, BREED_NAMES, beastDims, beastSpan, sculpt, meshes, earMesh, earFrame as earFrameOf, flow, lerp, ss, gauss, add, sub, dot, norm, cross, mix3 } from './beast-form.js';
 import { palette, coat, earCoat, lin } from './beast-coat.js';
 import { mouthMesh, lipRound } from './beast-mouth.js';
@@ -63,6 +63,14 @@ function build(D, P, S) {
   };
   return { body: join('body'), head: join('head'), mouth };
 }
+
+/* Kurulan postun kalıcı belleğe giden hâli: yalnız tipli diziler. Ağların köşelerini giydirmek (renk, tüy yönü, dudak kenarı) yüzey ağını okumaktan çok uzun sürer: hayvan başına
+   0,4–0,5 s. Son hâli saklanınca yüzey ağları ayrıca okunmaz. Değerler zaten bu dizilerde durur: bellekten gelen post bit bit aynıdır. */
+const PELT = ['pos', 'nor', 'idx', 'wgt', 'col', 'dir', 'face', 'index', 'rim'], flat = (M) => [...['body', 'head'].flatMap((k) => [...PELT.map((a) => M[k][a]), Uint32Array.from(M[k].lods.flat(2)), Float64Array.from(M[k].long)]), ...(M.mouth ? [...PELT.slice(0, 8).map((a) => M.mouth[a]), Float64Array.of(M.mouth.n, M.mouth.rings)] : [])];
+const unflat = (L) => {
+  const part = (i) => ({ ...Object.fromEntries(PELT.map((a, j) => [a, L[i + j]])), lods: [0, 1, 2].map((q) => [0, 1, 2].map((c) => [...L[i + 9].subarray((q * 3 + c) * 2, (q * 3 + c) * 2 + 2)])), long: [...L[i + 10]] });
+  return { body: part(0), head: part(11), mouth: L.length > 22 ? { ...Object.fromEntries(PELT.slice(0, 8).map((a, j) => [a, L[22 + j]])), n: L[30][0], rings: L[30][1] } : null };
+};
 
 function geometry(M) {
   const g = new THREE.InstancedBufferGeometry(), att = (n, a, k) => g.setAttribute(n, new THREE.BufferAttribute(a, k)); g.instanceCount = 1;
@@ -157,7 +165,7 @@ function reach(a, c, l1, l2, pole) { let d = sub(c, a), L = Math.hypot(...d); co
 export function createBeast(spec, { species, natural, bubble, addHat, addBow }) {
   const D = dimsOf(spec, species), P = palette(D, spec), H = D.head, hs = H.hs, E = H.eye, span = beastSpan(D), off = -span.root, unit = D.tall / natural, scale = spec.scale ?? 1, hop = !!D.gait.hop, R = seeded(spec) ? mulberry32(strSeed(spec.seed) * 2654435761 + 5) : null;
   const key = JSON.stringify([species, D.breed, !!D.young, seeded(spec) ? spec.seed : 0, ...['color', 'bellyColor', 'markColor', 'limbColor', 'pawColor', 'earColor', 'tailColor', 'snoutColor', 'headColor'].map((k) => spec[k])]);
-  const S = sculpt(D); let M = cache.get(key); if (!M) cache.set(key, (M = build(D, P, S)));
+  const S = sculpt(D); let M = cache.get(key); if (!M) cache.set(key, (M = meshCache(`pelt:${key}`, () => unflat(scoped('pelt', () => flat(build(D, P, S)))))));
 
   // ── Kemikler: duruştaki yerleri ──
   const jh = add(D.hc, [0, -0.30 * hs, -0.55 * hs]), mid = mix3(D.n0, jh, 0.5), rest = [D.hipM, mix3(D.hipM, D.shM, 0.5), D.shM, D.n0, mid, jh, add(D.hc, [0, H.hinge[0] * hs, H.hinge[1] * hs])], mx = (v) => [-v[0], v[1], v[2]], ea = add(D.hc, H.ear.at.map((v) => v * hs)); rest.push(ea, mx(ea));
