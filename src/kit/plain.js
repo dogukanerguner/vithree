@@ -3,6 +3,7 @@
 // Yalnız şemanın reddettiği yerlere dokunulur: geçerli bir film olduğu gibi (aynı nesne) geri döner. Her çeviri bir not bırakır
 // (`vithree info` gösterir, `--fix` dosyaya yazar). Anlamı tek olmayan yazıma dokunulmaz; onu validate.js açıklar.
 // Saf işlev: tarayıcıda (registry.js) ve Node'da (sınamalar, info --fix) aynı çalışır.
+import { HAIR_COLORS } from './color-words.js';
 import { placeOf, validate } from './validate.js';
 
 // ───────────────────────── Sözlük ─────────────────────────
@@ -37,7 +38,7 @@ const WORDS = {
 WORDS.formats = WORDS.format;
 /** Görüntü boyunun başka adları (vithree new --format vertical). */
 export const FORMAT_WORDS = WORDS.format;
-const HAIR = { red: '#a5482a', ginger: '#b5562c', blonde: '#d9b56c', blond: '#d9b56c', brown: '#5b3a24', black: '#1f1a18', grey: '#9a9a9a', gray: '#9a9a9a', white: '#ece8e0' };
+const HAIR = HAIR_COLORS;
 /** Nesne beklenen yerde düz yazı: hangi alanı doldurur? */
 const TEXT_IN = { features: 'title', points: 'title', cta: 'title', quotes: 'quote', product: 'kind', cast: 'kind' };
 const REAL = ['forest', 'lake', 'home', 'street'], SPEAKER = ['speaker', 'character', 'actor', 'who'], LINE = ['line', 'text', 'say', 'dialogue', 'dialog', 'speech'];

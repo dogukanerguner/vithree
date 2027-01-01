@@ -234,6 +234,7 @@ An `umbrella` and a `sign` keep their size. A person holds an apple, a carrot, a
 - Parts, all optional: `ears` (`floppy`, `cat`, `bunny`, `bear`, `round`, `horns`, `none`), `tail` (`long`, `fluffy`, `ball`,
   `stub`, `curl`, `none`), `snout` (`short`, `long`, `wide`, `pig`, `none`), `markings` (`socks`, `patch`, `mask`, `spots`,
   `wool`, `none`), `horns`, `whiskers`, `collar`, `hat`, `accessories` (`collar`, `scarf`, `bowtie`, `glasses`, `bow`), `pattern`, `scale`.
+- Colour words are read as they are meant on a coat or a shirt: `brown` is brown (CSS makes it brick red), and `ginger`, `golden`, `blonde`, `cream`, `rust` and `charcoal` work too. A hex colour is exact.
 - Colours: `color` (coat), `accent` (collar, scarf), `headColor`, `limbColor`, `bellyColor` (muzzle, chest, tail tip),
   `markColor`, `earColor`, `pawColor`, `snoutColor`, `tailColor`.
 - A `design` dresses people, not animals: they keep their own coat unless you give them a `color` or a `pattern`.
@@ -483,6 +484,9 @@ the same step as the `say`. `"gaze": false` at the top level turns the automatic
 | `low` | hero angle from below |
 | `over:a,b` | over the shoulder: the camera stands behind `a` and looks at the face of `b` — the classic dialogue shot. It slides aside when somebody stands in between |
 | `track`, `track:a,b` | the camera travels beside whoever walks, at their speed and always at the same size ([Moving the camera](#moving-the-camera)) |
+
+A step without a `shot` keeps the one before it. Only when that shot belongs to one character (`close`, `medium`, `over`, `track`) and somebody else acts does the
+camera cut by itself: to a `close` of a speaker, a `two` of a pair, the `full` figure of one actor, `wide` for more. `info` shows these cuts; write a `shot` to choose another.
 
 Every shot has a slow push-in, follows its subjects, and adapts its distance to the aspect ratio.
 Group shots (`wide`, `high`, `two`, `full`, `low`) fit the whole group: the camera backs away until every subject, measured by

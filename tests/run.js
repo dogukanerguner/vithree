@@ -77,6 +77,12 @@ check('actor: geriye atlama aynı pozu verir', actor.f15again, actor.f15);
 });
 
 block('senaryo', 1, async () => {
+// Yazılmamış çekim: tek kişilik çekim sürerken başkası oynarsa kamera ona geçer; yazılmış grup çekimi ve o kişinin kendi işi kesme getirmez.
+{ const r = await page.evaluate(async () => { const { compileScript } = await import('/src/kit/film.js'), base = { voices: false, music: false, cast: { a: { kind: 'kid' }, b: { kind: 'bird' }, c: { kind: 'robot' }, p: { kind: 'ball' } } };
+  const cuts = (...script) => compileScript({ ...base, script }).shots.map((s) => (typeof s.spec === 'string' ? s.spec : s.spec.type));
+  return [cuts({ shot: 'close:a', a: ['say', 'Hi.'] }, { b: ['say', 'Oh!'] }, { a: ['say', 'Yes.'] }), cuts({ shot: 'close:a', for: 1 }, { b: ['pat', 'a'] }, { c: 'cheer', b: 'cheer' }, { a: 'wave', b: 'wave', c: 'wave' }),
+    cuts({ shot: 'medium:a', for: 1 }, { b: 'jump' }), cuts({ shot: 'close:a', for: 1 }, { a: 'wave', b: 'wave' }, { b: ['mood', 'happy'], for: 1 }), cuts({ shot: 'two:a,b', for: 1 }, { c: 'jump' }), cuts({ shot: 'close:a', for: 1 }, { title: 'End', b: 'wave' })]; });
+check('çekim: yazılmayınca kamera oynayana geçer', r, [['close:a', 'close:b', 'close:a'], ['close:a', 'two:b,a', 'two:b,c', 'wide'], ['medium:a', 'full:b'], ['close:a'], ['two:a,b'], ['close:a', 'wide']]); }
 const sp = await page.evaluate(async () => (await import('/tests/screenplay.test.js')).run());
 check('screenplay: çekimler adım sürelerinden türetilir', sp.shots.slice(0, 1), [['wide', 0, 3]]);
 check('screenplay: yürüyüş kendi süresince sürer', sp.move, [[2, 3, [1.7, 0]]]);

@@ -6,6 +6,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { HAIR_COLORS, NATURE_COLORS, natureColors } from '../src/kit/color-words.js';
 import { crowded, plain, unusedFields } from '../src/kit/plain.js';
 import { compileChecked, isPromo, validate } from '../src/kit/validate.js';
 import { ffmpegHelp, filmArg, filmArgs, goodFrame, slug, unknownCommand } from '../cli/words.js';
@@ -103,4 +104,11 @@ test('vithree new ve info --fix', () => {
     mkdirSync(join(dir, 'films'), { recursive: true }); writeFileSync(join(dir, 'films/talk.json'), JSON.stringify({ cast, script: [{ mia: 'Hello there!' }] }));
     assert.match(run('info', 'films/talk.json', '--fix').text, /written out in full/); assert.deepEqual(JSON.parse(readFileSync(join(dir, 'films/talk.json'), 'utf8')).script[0].mia, ['say', 'Hello there!']);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('renk adları: "brown" kahverengidir, saçınki ayrıdır; adı geçmeyen renge ve nesneye dokunulmaz', () => {
+  const same = { kind: 'dog', color: '#a52a2a', accent: 'brown', at: [0, 0] };
+  assert.equal(natureColors(same), same);
+  const c = natureColors({ kind: 'person', color: 'Brown', coat: { style: 'coat', color: 'brown' }, hair: { style: 'bob', color: 'brown' }, hairColor: 'ginger', name: 'brown' });
+  assert.deepEqual([c.color, c.coat, c.hair.color, c.hairColor, c.name], [NATURE_COLORS.brown, { style: 'coat', color: NATURE_COLORS.brown }, HAIR_COLORS.brown, HAIR_COLORS.ginger, 'brown']);
 });

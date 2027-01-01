@@ -48,6 +48,7 @@ import { musicCues, sfxCues, sfxItem } from './soundcues.js';
 import { soundFile } from '../core/audio.js';
 import { design, patternsReady } from './patterns.js';
 import { mix, luma, contrast } from './palettes.js';
+import { natureColors } from './color-words.js';
 import { typeface, loadTypeface } from './typefaces.js';
 import { seededFace } from './titleface.js';
 import { subtitleOptions } from '../core/textlook.js';
@@ -207,6 +208,28 @@ function actionsOf(raw, fail = (m) => { throw new Error(m); }) {
   return [...raw.filter((v) => INSTANT.has(name(v))), ...timed];
 }
 
+/**
+ * Çekimi yazılmamış adımın çekimi; eskisi sürecekse null. Bir kişiye bağlı çekim (yakın, bel, izleme, omuz üstü) sürerken o kişi durur da başkası oynarsa kamera
+ * boşta kalan yüzde takılı kalıyordu: konuşanı, seveni, sevineni kimse görmüyordu. Kamera oynayana geçer: konuşan yakından, iki kişilik iş iki kişiyle,
+ * tek kişinin işi bütün gövdeyle, kalabalık geniş. Yazılmış grup çekimlerine dokunulmaz.
+ */
+function autoShot(step, held, A, names) {
+  if (!held || step.card != null) return null;
+  const now = parseShot(held.spec, names), on = [].concat(now.on); if (!held.auto && !['close', 'medium', 'track', 'over'].includes(now.type)) return null;
+  const busy = [];
+  for (const n of names) {
+    if (A[n].isProp || step[n] == null) continue;
+    const act = actionsOf(step[n], () => {}).map((v) => (Array.isArray(v) ? v : [v])).find(([name]) => !INSTANT.has(name));
+    if (act) busy.push([n, ...act]);
+  }
+  if (!busy.length || (held.auto ? busy.every(([n]) => on.includes(n)) : busy.some(([n]) => on.includes(n)))) return null; /* çekimi motor seçtiyse, kadroda olmayan biri de oynayınca yeniden seçer */
+  if (step.title) return 'wide';
+  const folk = new Set(busy.map(([n]) => n)), [who, name, arg] = busy[0];
+  if (busy.length === 1 && SAYS.has(name)) return `close:${who}`;
+  for (const [, , a] of busy) for (const m of [typeof a === 'string' ? a : null, a?.who, a?.to, a?.from]) if (typeof m === 'string' && A[m] && !A[m].isProp) folk.add(m);
+  return folk.size === 1 ? `full:${who}` : folk.size === 2 ? `two:${[...folk].join(',')}` : 'wide';
+}
+
 /** Bir adımın tek satırlık özeti: zaman çizelgesi ve `vithree info` için. */
 function describeStep(step, A) {
   const out = [];
@@ -257,6 +280,7 @@ function compileOnce(spec) {
   names.forEach((n, i) => {
     // `actor: (ctx) => oyuncum`: kendi oyuncun. Zaman çizelgesinde iskeletli model gibi işlenir (adımı kendi atar), pozun tamamını alır.
     let c = typeof spec.cast[n].actor === 'function' ? { ...spec.cast[n], kind: 'model' } : spec.cast[n];
+    c = natureColors(c); // "brown" kahverengidir (color-words.js)
     if (natural && c.scale == null) { const k = naturalScale(c); if (k !== 1) c = { ...c, scale: k, natural: true }; }
     if (c.actor != null && typeof c.actor !== 'function') throw new Error(`Screenplay: "actor" for ${n} must be a function (ctx) => actor; see "Your own character" in docs/screenplay.md`);
     if (c.kind != null && c.kind !== 'model' && c.kind !== 'cutout' && !PROP_KINDS.includes(c.kind) && !CHARACTER_KINDS.includes(c.kind)) throw new Error(`Screenplay: unknown kind "${c.kind}" for ${n} (known: ${[...CHARACTER_KINDS, 'model', 'cutout', ...PROP_KINDS].join(', ')})`);
@@ -304,9 +328,10 @@ function compileOnce(spec) {
     } else if (step.shot?.focusAt != null) fail(si, '"focusAt" needs "focus": ["mia", "bo"]');
     if (step.mark) marks[step.mark] = t;
     if (step.shake) shakes.push({ t, amp: step.shake === true ? 1 : +step.shake });
-    steps.push({ index: si + 1, t, label: describeStep(step, A), shot: step.shot ? (typeof step.shot === 'string' ? step.shot : step.shot.type ?? 'full') : null });
-    if (step.shot && step.via === 'whip' && shots.length) sfx.push({ t: Math.max(0, t - WHIP / 2), type: 'whoosh', len: WHIP });
-    if (step.shot) shots.push({ t, spec: step.shot, via: step.via ?? null, step: si });
+    const cut = step.shot || autoShot(step, shots.at(-1), A, names);
+    steps.push({ index: si + 1, t, label: describeStep(step, A), shot: cut ? (typeof cut === 'string' ? cut : cut.type ?? 'full') : null });
+    if (cut && step.via === 'whip' && shots.length) sfx.push({ t: Math.max(0, t - WHIP / 2), type: 'whoosh', len: WHIP });
+    if (cut) shots.push({ t, spec: cut, via: step.via ?? null, step: si, ...(!step.shot && { auto: true }) });
     if (step.title) { titles.push({ t, text: step.title, sub: step.sub ?? null, dur: step.for ?? 2.6 }); dur = Math.max(dur, step.for ?? 2.6); sfx.push({ t: t + 0.15, type: 'sparkle' }); }
     for (const v of step.sfx ? [].concat(step.sfx) : []) {
       let o; if (typeof v === 'string' && !STEP_SFX.includes(v)) fail(si, `unknown sfx "${v}" (known: ${STEP_SFX.join(', ')})`);
