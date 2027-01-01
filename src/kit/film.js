@@ -2298,7 +2298,7 @@ export function fitGroup(P, cx, cy, cz, az, el, dist, T) {
  * çekim, dur }). Kesilseydi görüntü yerinde sıçrardı.
  */
 /** Başlığın ekrandaki yeri: [x0, y0, x1, y1] (−1…1). sub: alt satır da içinde. */
-function titleBand(T, aspect, sub = false) { const size = titleSize(T.text, aspect), bases = titleBases(T.text, size), w = Math.min(1, (longest(titleRows(T.text)) * size * 0.36) / aspect); return [-w, bases.at(-1) - (sub && T.sub ? size * 0.8 : 0), w, bases[0] + size * 0.75]; }
+function titleBand(T, aspect, sub = false) { const size = titleSize(T.text, aspect), bases = titleBases(T.text, size, aspect), w = Math.min(1, (longest(titleRows(T.text)) * size * 0.36) / aspect); return [-w, bases.at(-1) - (sub && T.sub ? size * 0.8 : 0), w, bases[0] + size * 0.75]; }
 function aimCamera(cam, shot, C, heights, t, aspect) {
   const G = shot.glide, k = G ? clamp((t - shot.t) / G.dur) : 1;
   if (k >= 1) { aimSteady(cam, shot, C, heights, t, aspect); cam.userData.rack = shot.focus ? lensOf(cam, shot, C, heights, t) : null; shakeCamera(cam, C, t); cam.updateProjectionMatrix(); return; }
@@ -2697,7 +2697,7 @@ const titleRows = (text) => { const R = String(text).split(/\s*\n\s*/).filter(Bo
 const longest = (R) => R.reduce((m, r) => Math.max(m, r.length), 0);
 const titleSize = (text, aspect) => { const R = titleRows(text); return Math.min([0.3, 0.23, 0.17][R.length - 1] ?? 0.5 / R.length, (aspect * 1.7) / Math.max(4, longest(R))); };
 /** Başlığın satırlarının taban çizgileri (ekran birimi, yukarıdan aşağı): tek satır 0,6'dadır; fazlası çevresine dağılır, üst kenara değmez. */
-const titleBases = (text, size) => { const n = titleRows(text).length, top = Math.min(0.6 + (n - 1) * size * 0.6, 0.88 - size * 0.75); return Array.from({ length: n }, (_, i) => (n === 1 ? 0.6 : top - i * size * 1.06)); };
+const titleBases = (text, size, aspect = 1) => { const n = titleRows(text).length, top = Math.min(0.6 + (n - 1) * size * 0.6, (aspect < 0.7 ? 0.81 /* dikey video: en üstteki şeride uygulama kendi düğmelerini çizer (denetim: text-under-ui) */ : 0.88) - size * 0.75); return Array.from({ length: n }, (_, i) => (n === 1 ? 0.6 : top - i * size * 1.06)); };
 /**
  * Uzun başlık kendiliğinden satırlara bölünür: tek satırda okunmayacak kadar küçülecekse (veriyle gelen uzun bir ad, dik kadrajda uzun bir cümle)
  * sözcükler iki ya da üç dengeli satıra dağıtılır ve yazı büyür. Elle bölünmüş ("\n") ve zaten okunaklı başlığa dokunulmaz.
@@ -2753,7 +2753,7 @@ function titleFit(C, shot, fix, heights, aspect, tops) {
   if (!on.length) return fix;
   const cam = new THREE.PerspectiveCamera(50, aspect), feet = shot.on.filter((n) => C.actors[n]), S = [];
   for (const T of on) {
-    const size = titleSize(T.text, aspect), a = Math.max(shot.t, T.t), b = Math.min(shot.t1, T.t + T.dur), low = titleBases(T.text, size).at(-1), wide = Math.max(longest(titleRows(T.text)) * size * 0.38, (T.sub?.length ?? 0) * 0.026) / aspect + 0.04;
+    const size = titleSize(T.text, aspect), a = Math.max(shot.t, T.t), b = Math.min(shot.t1, T.t + T.dur), low = titleBases(T.text, size, aspect).at(-1), wide = Math.max(longest(titleRows(T.text)) * size * 0.38, (T.sub?.length ?? 0) * 0.026) / aspect + 0.04;
     for (const u of [0.1, 0.35, 0.6, 0.85]) { const t = lerp(a, b, u); S.push({ t, wide, floor: low - (T.sub ? size * 0.8 + 0.05 : size * 0.1) - 0.03, P: tops(t) }); }
   }
   const miss = (f) => { // en kötü taşma: başın banda girdiği ya da ayağın kadrajdan çıktığı miktar
@@ -3371,13 +3371,13 @@ export function film(spec) {
       for (const T of parts.flatMap((C) => C.titles)) {
         const f0 = T.t * fps, f1 = (T.t + T.dur) * fps;
         if (scrimOn) {
-          const sz = titleSize(T.text, aspect), rows = titleBases(T.text, sz), y1 = rows[0] + sz * 0.75, y0 = T.sub ? rows.at(-1) - sz * 0.8 - 0.02 * narrow : rows.at(-1); // yazıların gerçek yüksekliği (alt satır dahil)
+          const sz = titleSize(T.text, aspect), rows = titleBases(T.text, sz, aspect), y1 = rows[0] + sz * 0.75, y0 = T.sub ? rows.at(-1) - sz * 0.8 - 0.02 * narrow : rows.at(-1); // yazıların gerçek yüksekliği (alt satır dahil)
           const own = sz * (T.sub ? 3.3 : 1.7), need = (y1 - y0) / 0.5, hh = Math.max(own, need); // dik kadrajda alt satır başlığa göre büyüktür: bant ona göre açılır
           const band = new THREE.Mesh(new THREE.PlaneGeometry(aspect * 2.2, hh), new THREE.MeshBasicMaterial({ map: scrimTex, color: scrimC, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
           band.position.set(0, need > own + 1e-6 ? (y0 + y1) / 2 : 0.6 + sz * (T.sub ? -0.12 : 0.36), -2);
           overlay.add(band, ({ frame }) => { band.visible = frame >= f0 - 1 && frame <= f1; band.material.opacity = scrimK * smoothstep(f0, f0 + fps * 0.35, frame) * (1 - smoothstep(f1 - fps * 0.4, f1, frame)); });
         }
-        const size = titleSize(T.text, aspect), bases = titleBases(T.text, size);
+        const size = titleSize(T.text, aspect), bases = titleBases(T.text, size, aspect);
         T.band = titleBand(T, aspect); // vithree lint: başlığın ekrandaki yeri
         const ink = overlay.add(titleLetters(T.text, size, { font: TS.font, letterSpacing: TS.spacing, color: TS.ink, ...hud }), null);
         ink.position.set(size * 0.045, bases[0] - size * 0.06, -1);

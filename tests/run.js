@@ -1861,15 +1861,17 @@ block('kameraya yakın kol ve başlık bandı', 6, async () => {
     };
     const mid = (C, fps) => { const a = C.actors.a.acts[0]; return Math.round(((a.t0 + a.t1) / 2) * fps); };
     const arm = (az, act) => shot({ cast: { a: { kind: 'critter' } }, script: [{ shot: { type: 'medium', on: 'a', az }, a: act }] }, mid, (_, cam, C, t) => poseOf(C, 'a', t, 120, cam.userData.eye).act.arm);
+    const strip = await shot({ size: [270, 480], cast: { a: { kind: 'kid' } }, script: [{ shot: 'wide', title: 'LATE FOR TEA', for: 3 }] }, () => 45, (_s, _c, C) => +C.titles[0].band[3].toFixed(3));
     // Başların tepesi (ekranda, −1…1) başlık ekrandayken.
     const heads = (title) => shot({ cast: { a: { kind: 'kid', at: [-1, 0], hat: 'party' }, b: { kind: 'robot', at: [0, 0] }, c: { kind: 'kid', at: [1, 0] } }, script: [{ shot: 'wide', ...(title && { title: 'HELLO', sub: 'a small film' }), for: 3 }] }, () => 45, (stage, cam) => {
       const tops = []; stage.traverse((o) => { const h = o.userData.head; if (!h) return; const b = new THREE.Box3().setFromObject(h), v = b.getCenter(new THREE.Vector3()); v.y = b.max.y; tops.push(v.project(cam).y); }); return Math.max(...tops);
     });
-    return { arms: [await arm(70, 'facepalm'), await arm(-70, 'facepalm'), await arm(0, 'facepalm'), await arm(70, 'think'), await arm(-70, 'wave')], bare: await heads(false), titled: await heads(true) };
+    return { strip, arms: [await arm(70, 'facepalm'), await arm(-70, 'facepalm'), await arm(0, 'facepalm'), await arm(70, 'think'), await arm(-70, 'wave')], bare: await heads(false), titled: await heads(true) };
   });
   await p.close();
   // Kamera oyuncunun soluna (+x) geçince sol kol, sağına geçince sağ kol; önden alışılmış kol.
   check('hareket: tek kollu hareket kameraya yakın kolla yapılır', r.arms, ['L', 'R', 'R', 'L', 'R']);
+  check(`başlık: dikey videoda üç satırlık başlık, uygulamanın düğmelerinin durduğu üst şeride girmez (üst kenar ${r.strip})`, r.strip <= 0.84, true);
   check(`kadraj: başlık varken başlar başlık bandının altında (${r.bare.toFixed(2)} → ${r.titled.toFixed(2)})`, r.titled < 0.42, true);
 });
 
