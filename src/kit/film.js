@@ -3090,7 +3090,7 @@ function composeShot(shot, C, { W, heights, aspect, chars, scene, crew, apply })
   const others = Object.keys(C.actors).filter((n) => !who.includes(n) && !C.actors[n].isProp && chars[n]?.root.userData.head && !chars[n].root.userData.head.isBone);
   const sliced = (f, lim = 0.99) => { let cut = 0; for (const u of [0.2, 0.5, 0.8]) { const t = lerp(shot.t, shot.t1, u), T = tops(t, others); aimCamera(cam, { ...shot, fix: f }, C, heights, t, aspect); cam.updateMatrixWorld();
     for (const [x, y, z, r] of T) { const c = _v.set(x, y, z).project(cam); if (c.z > 1 || Math.abs(c.x) > 0.92) continue; const hi = c.y, lo = _v.set(x, y - r * 0.9, z).project(cam).y; if (lo < 0.9 && hi > lim) cut++; } } return cut; };
-  const whole = (f) => { if (!one || shot.zoom != null || !others.length || !sliced(f)) return f; for (const z of [1.1, 1.2, 1.3, 1.4]) { const g = { ...f, zoom: (f?.zoom ?? 1) * z }; if (!sliced(g, 0.965)) return g; } return f; };
+  const whole = (f) => { if (!one || shot.zoom != null || !others.length || !sliced(f)) return f; for (const z of [1.1, 1.2, 1.3, 1.4]) { const g = { ...f, zoom: (f?.zoom ?? 1) * z }; if (!sliced(g, 0.965)) return crumbs(null, g) > crumbs(null, f) + 0.15 ? f /* geri çekilince kenardan kesik bir baş giriyorsa olduğu gibi kalır */ : g; } return f; };
   // Dar kadrajda tek kişi: baş gövdenin üstünde değilse (oturan, öne eğilen, hayvan) kadraj gerçek başa ortalanır, yoksa yüz kenardan taşar.
   const centred = (f) => {
     if (!one || shot.pair || aspect >= 1.05 || !people.length) return f;
@@ -3143,18 +3143,33 @@ function composeShot(shot, C, { W, heights, aspect, chars, scene, crew, apply })
     for (const t of W2) { view(c, t); cam.updateMatrixWorld(); for (const n of [...own, ...rest]) if (visibleAt(C.actors[n], t)) { const L = locate(C.actors[n], t), S = C.actors[n].shape; let v = Math.max(...[0.9, 1.25].map((k) => cutBy(cam, L, groundAt(C, L.x, L.z), heights[n], (C.radii?.[n] ?? 0.5) * k, aspect))); if (S?.nose) { /* dört ayaklı uzundur: ortası kadrajın dışındayken başı kenardan içeri uzanır (tek başına bir kafa). Başının ve gövdesinin noktalarından kadraja girenlerin payı ölçülür: ya hepsi içeride ya hepsi dışarıda olmalı */ const key = `${n}|${t}`; let Q = quads.get(key); if (!Q) { const ps = poseOf(C, n, t), y = ps.rotY, g = groundAt(C, L.x, L.z), at = (k, h) => [L.x + Math.sin(y) * k, g + heights[n] * h, L.z + Math.cos(y) * k]; let head = null; try { head = C.snouts?.[n]?.at?.(ps) ?? null; } catch { head = null; } quads.set(key, (Q = [...(head ?? [at(S.nose, 0.6), at(S.head ?? S.nose * 0.6, 0.8)]), at(0, 0.5), at(-(S.tail ?? S.nose) * 0.8, 0.4)])); } let inside = 0; for (const q of Q) { _v.set(q[0], q[1], q[2]).project(cam); if (_v.z < 1 && _v.z > -1 && Math.abs(_v.x) < 0.98 && Math.abs(_v.y) < 1.02) inside++; } const seen = inside / Q.length; v = Math.max(v, seen > 0.93 || seen < 0.03 ? 0 : 1); } s += v; } }
     return W2.length ? s / W2.length : 0;
   };
+  // Tek kişilik çekimin kenarındaki komşu: kesik bir baş ya da başı kadrajın üstünde kalan bir gövde. Başı tümüyle içeride ya da gövdesi tümüyle dışarıda olmalıdır.
+  const near = one && !shot.pair && people.length === 1 ? rest.filter((n) => !QUAD_KINDS.includes(C.actors[n].spec.kind) && heights[who[0]] > heights[n] * 0.6 /* yerdeki hayvanın yanında yalnız bacakları görünen kişi olağandır */) : [];
+  const crumbs = (c, fix /* verilirse aday değil, bitmiş kadraj ölçülür */) => {
+    if (!near.length) return 0; let s = 0;
+    for (const t of W2) { if (fix !== undefined) aimCamera(cam, { ...shot, fix }, C, heights, t, aspect); else view(c, t); cam.updateMatrixWorld(); cam.getWorldDirection(_d);
+      for (const n of near) if (visibleAt(C.actors[n], t)) {
+        const q = spot(C, n, t), g = groundAt(C, q.x, q.z), top = g + heights[n] - (q.low ?? 0), hr = C.portraits?.[n] ? C.portraits[n].head / 2 : Math.min(toonHead(C.actors[n]), heights[n] * 0.3), H = plate(cam, q.x, q.z, hr, top - 2 * hr, top, aspect), B = plate(cam, q.x, q.z, (C.radii?.[n] ?? 0.5) * 0.7, g, top - 2 * hr, aspect);
+        const inside = (p) => (p ? Math.max(0, Math.min(1, p.x1) - Math.max(-1, p.x0)) * Math.max(0, Math.min(1, p.y1) - Math.max(-1, p.y0)) : 0), area = H ? (H.x1 - H.x0) * (H.y1 - H.y0) : 1, seen = inside(H) / area;
+        s += seen > 0.04 ? clamp((0.95 - seen) / 0.25) * clamp(area / 0.12) : clamp((inside(B) / 4 - 0.015) / 0.06);
+      } }
+    return s / W2.length;
+  };
   // Küçük bir örtülme çekimi yerinden oynatmaz; oynatılacaksa yüzün tamamını açan yer aranır.
   // Karton setlerde önde duran ağaç ya da mantar: resmin altını ya da bir gövdeyi kapatmaz (dünyalarda bunu viewCost görür).
   const front = (c) => { if (!C.decor?.length || one || over || shot.frame === 'track') return 0; let s = 0; for (const u of [0.06, 0.35, 0.65, 0.94]) { const t = lerp(shot.t, shot.t1, u); view(c, t); cam.updateMatrixWorld(); const F = foreground(cam, C.decor, standingOf(C, who, heights, t), aspect); s += Math.max(0, F.frame - 0.1) * 4 + Math.max(0, F.body - 0.15) * 3; } /* kenardan giren bir dal derinlik verir; ancak çoğu sayılır */ return s / 4; };
   const before = hidden()[0], behind = trunks(null) + front(null);
-  const half = strays(null), blocked = faces(before, over || one ? 0.17 : 0.5) + behind >= 0.01;
-  if (!blocked && half < 0.12) return titled(whole(centred(fit)));
-  const now = faces(before, 0) + behind + half * 0.9;
+  const half = strays(null), crumb = crumbs(null), blocked = faces(before, over || one ? 0.17 : 0.5) + behind >= 0.01;
+  if (!blocked && half < 0.12 && crumb < 0.3) return titled(whole(centred(fit)));
+  const now = faces(before, 0) + behind + half * 0.9 + crumb * 0.9;
   // Adaylar: [aday, değişikliğin bedeli]. Elle verilen açı (az) dekor yüzünden değiştirilmez; yalnız dünyada, gövdeden kaçmak için.
   const opts = [];
   if (over) for (const side of [1, -1]) for (const off of [1, 1.35, 1.7, 0.7, 0.45, 2.1, 2.6, 3.2, 4]) for (const zoom of [1, 0.85, 1.2, 1.7, 2.3, 3]) opts.push([{ side, off, zoom }, Math.abs(Math.log(off)) * 0.5 + Math.abs(Math.log(zoom)) * 0.45 + (side < 0 ? 0.6 : 0)]);
   else for (const el of [0, 7, 14, -6]) for (const zoom of [1, 0.88, 1.14]) for (const d of shot.az != null && !W ? [0] : [0, 7, -7, 14, -14, 22, -22, 32, -32, 44, -44, ...(one ? [58, -58] : [])]) if (type !== 'low' || el <= 0) opts.push([{ az: deg(d), zoom, el: deg(el) }, Math.abs(deg(d)) * 0.6 + Math.abs(1 - zoom) * 1.2 + Math.abs(el) * 0.02]);
   if (half >= 0.12) for (const pan of [0.12, -0.12, 0.22, -0.22, 0.32, -0.32]) if (!over) for (const [zoom, d] of one ? [[1, 0], [0.9, 0], [1.12, 0], [1, 12], [1, -12]] : [[1, 0], [1.14, 0]]) if (!d || shot.az == null) opts.push([{ pan, zoom, az: deg(d) }, Math.abs(pan) * 0.9 + Math.abs(1 - zoom) * 1.2 + Math.abs(deg(d)) * 0.6]);
+  // Kenarda kesik komşu kaldıysa kadraj biraz daha daralır (tek kişi) ya da komşuları da tümüyle alacak kadar açılır (boydan çekim).
+  if (crumb >= 0.3 && shot.zoom == null) for (const el of [0, 8]) for (const d of shot.az != null ? [0] : [0, 10, -10, 22, -22, 36, -36, 50, -50]) for (const pan of [0, 0.14, -0.14]) opts.push([{ az: deg(d), zoom: 0.8, el: deg(el), ...(pan && { pan }) }, Math.abs(deg(d)) * 0.6 + 0.24 + Math.abs(pan) * 0.9 + el * 0.02]);
+  if (half >= 0.5 && type === 'full' && who.length === 1 && shot.zoom == null) for (const zoom of [1.3, 1.5, 1.7]) for (const d of shot.az != null ? [0] : [0, 14, -14, 32, -32]) opts.push([{ az: deg(d), zoom }, Math.abs(deg(d)) * 0.6 + (zoom - 1) * 0.7]);
   // Omuz üstünde öndeki oyuncu kadrajda kalmalıdır; zaten sığmıyorduysa (iki kişi çok uzaktaysa) aranmaz, sığıyorken yitirmek pahalıdır.
   const mid = lerp(shot.t, shot.t1, 0.5), shoulder = (c) => { view(c, mid); cam.updateMatrixWorld(); const a = shot.on[0], L = locate(C.actors[a], mid); P.set(L.x, groundAt(C, L.x, L.z) + heights[a] * 0.8, L.z).project(cam); return Math.abs(P.x) < 1.1 && P.z < 1; };
   // Aday açı kamerayı alçak güneşe döndürüyorsa pahalıdır (bkz. glare); çekimin kendi açısı (yazarınki de) bundan etkilenmez.
@@ -3163,7 +3178,7 @@ function composeShot(shot, C, { W, heights, aspect, chars, scene, crew, apply })
   list = ok.map(([c]) => c);
   const H = hidden(), turned = one && shot.az == null && !C.actors[who[0]].isProp ? list.map((c) => { let s = 0; for (const [t] of times) { const e = view(c, t), p = poseBase(C, who[0], t, null, null, true); s += Math.max(0, Math.abs(wrap(p.rotY + p.headYaw - Math.atan2(e.x - p.x, e.z - p.z))) - 0.95); } return s / times.length; }) : null;
   let best = now, pick = null;
-  list.forEach((c, j) => { const v = faces(H[j], 0) + trunks(c) + front(c) + strays(c) * 0.9 + ok[j][1] * 0.5 + (turned ? turned[j] : 0); if (v < best - 1e-6) { best = v; pick = c; } });
+  list.forEach((c, j) => { const v = faces(H[j], 0) + trunks(c) + front(c) + strays(c) * 0.9 + crumbs(c) * 0.9 + ok[j][1] * 0.5 + (turned ? turned[j] : 0); if (v < best - 1e-6) { best = v; pick = c; } });
   return titled(whole(centred(mixed(pick))));
 }
 /** Kadraj kenarının bir oyuncuyu ne kadar kestiği (bkz. staging.js → edgeCut). */
