@@ -1743,7 +1743,7 @@ function poseBase(C, n, t, bpm, cam, lite) {
       case 'take': { // alan eşyaya bakar ve uzanır; eşyayı alınca kollar tutma pozuna geçer
         const k = smoothstep(0.08, 0.42, u) * (1 - smoothstep(0.58, 0.98, u)), look = smoothstep(0.02, 0.2, u) * (1 - smoothstep(0.75, 1, u));
         if (!quadMe) for (const s of ['L', 'R']) { p[`swing${s}`] = lerp(p[`swing${s}`] ?? 0, -1.4, k); p[`arm${s}`] = lerp(p[`arm${s}`] ?? 0.12, 0.3, k); }
-        p.lean += 0.10 * bump(clamp(u * 1.3)); p.headPitch += 0.2 * look; if (isToon(a) && !(p.sit > 0.5) && act.with) toonTake(C, n, act, p, t); if (full) p.face.lookY = clamp(p.face.lookY + 0.5 * look, -1, 1);
+        p.lean += 0.10 * bump(clamp(u * 1.3)); p.headPitch += 0.2 * look; if (isToon(a) && !(p.sit > 0.5) && act.with && !oneHand(C, act.prop)) toonTake(C, n, act, p, t); if (full) p.face.lookY = clamp(p.face.lookY + 0.5 * look, -1, 1);
         break;
       }
       case 'pick': case 'put': { // çizgi karakter ve hayvan: eğilir, eşya ağza ya da ele kısa bir yayla gelir (insan: reachTo)
@@ -1758,7 +1758,7 @@ function poseBase(C, n, t, bpm, cam, lite) {
       }
         p.face.blink = Math.max(p.face.blink, env); p.headTilt += 0.22 * env; p.headPitch += 0.12 * env; p.squash *= 1 + 0.03 * Math.sin(t * 2) * env; if (a.leg?.quad && a.spec.style === 'real') p.breath = lerp(p.breath ?? 0, 1.5 * Math.sin(t * 1.25 + a.seed * 2), env); /* uyuyan hayvan ağır ve derin solur (beş saniyede bir) */
         if (a.spec.kind !== 'person') p.emote = { char: 'z', k: env * (0.8 + 0.2 * Math.sin(t * 3)) }; break;
-      case 'give': if (isToon(a) && !(p.sit > 0.5) && act.with) { toonGive(C, n, act, p, t); break; } p.swingL = p.swingR = -1.15 - 0.35 * bump(u); p.armL = p.armR = 0.3; p.lean += 0.12 * bump(u); break;
+      case 'give': if (isToon(a) && !(p.sit > 0.5) && act.with && !oneHand(C, act.prop)) { toonGive(C, n, act, p, t); break; } p.swingL = p.swingR = -1.15 - 0.35 * bump(u); p.armL = p.armR = 0.3; p.lean += 0.12 * bump(u); break;
       case 'bow': p.lean += 0.32 * bump(u); p.headPitch += 0.5 * bump(u); p.armL = p.armR = 0.05; break;
       case 'clap': { // üç çırpış: eller önde buluşur (temas anları derleyicideki seslerle aynı)
         const open = 0.5 + 0.5 * Math.cos(u * Math.PI * 6);
@@ -2022,6 +2022,8 @@ function toonHug(C, n, near, p, env) {
   const y = (B ? lerp(B.hy, B.sy, 0.55) : 0.60 * him) / s, dy = clamp(y, ys - 0.85 * L, ys + 0.5 * L), g = clamp((B ? 0.72 * B.sx : 0.15 * him) / s, 0.12, 0.42);
   p.touch = { p: [0, dy, (near.d ?? 0) / s - 0.06], g: g + 0.14 * (1 - env), k: env }; p.lean += 0.22 * smoothstep(0.1, 0.9, ys - y) * env; p.headPitch += 0.16 * clamp(ys - y, -0.6, 0.9) * env;
 }
+/** Balon, şemsiye ve tabela tek elde, yukarıda taşınır: iki elin buluşacağı bir yeri yoktur. */
+const oneHand = (C, prop) => { const k = C.actors[prop]?.spec.kind; return k === 'balloon' || RAISED.has(k); };
 /** Veren çizgi karakter eşyayı iki elin buluşacağı yüksekliğe (contactOf) uzatır: kısaya indirir, uzuna kaldırır. Kolun açısı eşyayı da taşır (bkz. poseOf → sw). p'yi yazar. Saf. */
 function toonGive(C, n, act, p, t) {
   const tau = t - act.t0, tc = act.tc - act.t0, len = act.t1 - act.t0, e = smoothstep(0, tc * 0.9, tau) * (1 - smoothstep(tc + 0.06, len, tau)), off = 1 - smoothstep(tc + 0.1, len, tau), low = clamp(1 - giveLift(C, n, act), -0.6, 0.8);
