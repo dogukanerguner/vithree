@@ -653,6 +653,19 @@ block('sayı olmayan piksel', 30, async () => {
   check('parlak malzeme, oda ve ışın izlenen cam: görüntüde ve ortam ışığında sayı olmayan piksel yok, hiçbir ışık eksi değil', [r.parlak, r.oda, r.cam], [clean, clean, clean]);
 });
 
+// Serpilen ağaçlar (instancing) setin dilini konuşur: çizgi film çayırında cel malzeme, gövde ve o yerin yeşili; gündüz kara lekeler gibi durmaz, kullanıcının rengi geçerlidir.
+block('serpilen ağaçlar', 2, async () => {
+  const r = await page.evaluate(async () => {
+    const { film } = await import('/src/kit/index.js'), { mount } = await import('/src/core/index.js'), out = {};
+    const run = async (set, instancing) => { const inst = await mount(film({ id: 'w', music: false, voices: false, size: [320, 180], set, ...(instancing && { skills: { instancing } }), cast: { a: { kind: 'kid', at: [-6, 2] } }, script: [{ shot: 'wide', for: 1 }] }), { canvas: document.createElement('canvas') }), R = inst.renderer; await inst.prepareFrame(20); inst.renderFrame(20);
+      const c = document.createElement('canvas'); c.width = 320; c.height = 180; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(R.domElement, 0, 0); const px = x.getImageData(0, 0, 320, 180).data; let wood = null; R.vithreeStage._active.a.scene.scene.traverse((o) => { if (o.userData.skillPart === 'instancing' || (o.isInstancedMesh && o.count === 300 && !o.userData.isOutline)) wood ??= o; });
+      const info = wood && [!!wood.material.isMeshToonMaterial, wood.children.length]; inst.dispose(); R.forceContextLoss(); return { px, info }; };
+    for (const set of ['meadow', 'night']) { const A = await run(set, null), B = await run(set, { count: 300 }); let n = 0, s = 0, dark = 0; for (let i = 0; i < A.px.length; i += 4) { const d = Math.abs(A.px[i] - B.px[i]) + Math.abs(A.px[i + 1] - B.px[i + 1]) + Math.abs(A.px[i + 2] - B.px[i + 2]); if (d < 24) continue; const l = (B.px[i] + B.px[i + 1] + B.px[i + 2]) / 3; n++; s += l; if (l < 40) dark++; } out[set] = { info: B.info, n, mean: s / n, dark: dark / n }; }
+    return out;
+  });
+  check('serpilen ağaçlar: çayırda cel malzeme, gövde ve kontur; ortalama parlak, kara piksel az', [r.meadow.info, r.meadow.n > 800, r.meadow.mean > 90, r.meadow.dark < 0.12], [[true, 2], true, true, true]);
+});
+
 // Pencerenin ardındaki ağaç: taç, havada asılı birkaç iri parça değil, dolu bir kümedir. Yalnız yapraklar çizilir; tacın ortasındaki dairede yaprakla örtülü pay ölçülür.
 block('pencere bahçesi', 2, async () => {
   const r = await page.evaluate(async () => {

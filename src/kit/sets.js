@@ -269,6 +269,8 @@ export function createSet(spec = 'meadow', { aspect = 16 / 9, seed = 11 } = {}) 
   };
   const M = { trunk: toon('#8a5a3c'), rock: toon('#9aa0c0'), stem: toon('#fff3dc'), cap: toon('#ff4d6d'), green: toon('#3fa873'), cloud: toon('#ffffff', { emissive: '#ffffff', emissiveIntensity: 0.25 }) };
   const leaves = P.trees.map((c) => toon(c)), petals = ['#ffffff', '#ff8fb3', '#ffd23f'].map((c) => toon(c));
+  /* Sonradan eklenen koru (instancing becerisi) için bu yerin yeşili ve çizim dili: tepelerle zeminin arası. Yoksa gerçekçi bir malzeme çizgi filmin yanında koyu kalır. */
+  scene.userData.wood = { color: P.hills ? mix(P.hills, P.ground[2], 0.5) : '#58a850', outline: P.style?.outline === false || P.backdrop /* sonsuz fonda kontur sise karışmaz, boş çizgi kalır */ ? null : { aspect, ...P.style?.outline } };
   const builders = {
     tree(g, k) {
       const leaf = leaves[k % leaves.length] ?? M.green;

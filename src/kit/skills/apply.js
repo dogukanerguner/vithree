@@ -3,7 +3,8 @@
 // Durum tutulmaz: update(t) aynı t için hep aynı kareyi verir.
 import * as THREE from 'three';
 import { offGrid } from '../../core/finite.js';
-import { loadModel, gradeOptions, smoothstep, clamp } from 'vithree';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { loadModel, gradeOptions, smoothstep, clamp, toon, outline } from 'vithree';
 import { nearest } from '../validate.js';
 import { SKILLS, SKILL_IDS, SKILL_COMMON, AUTO_SKILLS } from './catalog.js';
 import { PERLIN, perlinFbm } from './noise.js';
@@ -139,8 +140,11 @@ export function createSkills(opts, { renderer, stage, width, height, realistic =
       add(city, 'proceduralGeneration'); const id = opts.proceduralGeneration ? 'proceduralGeneration' : 'interiorMapping'; steps.push((t) => { const k = clamp(lv(id, t)); city.visible = k > 0; city.scale.y = Math.max(1e-3, k); tune(mat, { uSkIn: lv('interiorMapping', t), uSkGlow: lv('emissive', t) * (opts.emissive?.power ?? 1.2), uSkTime: t, uSkNrm: 0.6 }); });
     }
     if (opts.instancing) {
-      const o = opts.instancing, g = new THREE.IcosahedronGeometry(1, 3), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const a = p.getX(i), b = p.getY(i), c = p.getZ(i), k = 1 + 0.42 * perlinFbm(a * 1.7, b * 1.7, c * 1.7, 4); p.setXYZ(i, a * k, b * k * 1.25 + 1.35, c * k); } g.computeVertexNormals();
-      const wood = scatter(g, new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.95 }), { count: clamp(Math.round(o.count ?? 600), 1, 20000), seed: o.seed ?? 4, place: (i, R) => { const a = R() * 6.283, r = 11 + 60 * Math.sqrt(R()), x = Math.cos(a) * r, z = -Math.abs(Math.sin(a)) * r - 7, s = 0.7 + R() * 1.1; return { at: [x, y(x, z), z], turn: R() * 6.28, scale: s, color: `#${new THREE.Color(o.color ?? '#5c8a3a').offsetHSL((R() - 0.5) * 0.05, 0, (R() - 0.5) * 0.1).getHexString()}` }; } });
+      // Çizgi film setinde ağaçlar setin kendi diliyle çizilir: cel malzeme, yumuşak yüzey, gövde, kontur ve o yerin yeşili. Başka yerde (reklam, kod) kayalık yüzlü standart malzeme kalır.
+      const o = opts.instancing, cel = scene.userData.wood, [w0, h0, y0] = cel ? [0.9, 1.05, 1.6] : [1, 1.25, 1.35]; let g = new THREE.IcosahedronGeometry(1, 3); if (cel) { g.deleteAttribute('normal'); g.deleteAttribute('uv'); g = mergeVertices(g, 1e-4); }
+      const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const a = p.getX(i), b = p.getY(i), c = p.getZ(i), k = 1 + 0.42 * perlinFbm(a * 1.7, b * 1.7, c * 1.7, 4); p.setXYZ(i, a * k * w0, b * k * h0 + y0, c * k * w0); } g.computeVertexNormals();
+      const wood = scatter(g, cel ? toon('#ffffff') : new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.95 }), { count: clamp(Math.round(o.count ?? 600), 1, 20000), seed: o.seed ?? 4, place: (i, R) => { const a = R() * 6.283, r = 11 + 60 * Math.sqrt(R()), x = Math.cos(a) * r, z = -Math.abs(Math.sin(a)) * r - 7, s = 0.7 + R() * 1.1; return { at: [x, y(x, z), z], turn: R() * 6.28, scale: s, color: `#${new THREE.Color(o.color ?? cel?.color ?? '#5c8a3a').offsetHSL((R() - 0.5) * 0.05, 0, (R() - 0.5) * 0.1).getHexString()}` }; } });
+      if (cel) { const L = wood.userData.list, trunk = scatter(new THREE.CylinderGeometry(0.1, 0.14, 1.1, 8).translate(0, 0.5, 0), toon('#8a5a3c'), { count: L.length, place: (i) => ({ at: L[i].at, scale: L[i].scale }) }); trunk.userData.noOutline = true; wood.add(trunk); if (cel.outline) outline(wood, cel.outline); }
       add(wood, 'instancing'); steps.push((t) => { const k = clamp(lv('instancing', t)); wood.visible = k > 0; wood.scale.y = Math.max(1e-3, k); });
     }
 
