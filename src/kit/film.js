@@ -3175,7 +3175,7 @@ function composeShot(shot, C, { W, heights, aspect, chars, scene, crew, apply })
   const az0 = shot.az != null ? deg(shot.az) : one ? shot.face ?? 0 : shot.track?.az ?? 0, sun0 = over ? 0 : glare(C, az0, shot.fov, aspect);
   const had = over && shoulder(null), ok = opts.map(([c, cost]) => [c, cost + (had && !shoulder(c) ? 1.2 : 0) + (c.az && C.sunAt ? Math.max(0, glare(C, az0 + c.az, shot.fov, aspect) - sun0) * 2 : 0)]);
   list = ok.map(([c]) => c);
-  const H = hidden(), turned = one && shot.az == null && !C.actors[who[0]].isProp ? list.map((c) => { let s = 0; for (const [t] of times) { const e = view(c, t), p = poseBase(C, who[0], t, null, null, true); s += Math.max(0, Math.abs(wrap(p.rotY + p.headYaw - Math.atan2(e.x - p.x, e.z - p.z))) - 0.95); } return s / times.length; }) : null;
+  const H = hidden(), turned = one && shot.az == null && !C.actors[who[0]].isProp ? list.map((c) => { let s = 0; for (const [t] of times) { const e = view(c, t), p = poseBase(C, who[0], t, null, null, true); const w = Math.abs(wrap(p.rotY + p.headYaw - Math.atan2(e.x - p.x, e.z - p.z))); s += Math.max(0, w - 0.95) + 4 * Math.max(0, w - 1.2); /* profilin ötesi yüz değildir: kenardaki komşudan kaçarken oraya dönülmez */ } return s / times.length; }) : null;
   let best = now, pick = null;
   list.forEach((c, j) => { const v = faces(H[j], 0) + trunks(c) + front(c) + strays(c) * 0.9 + crumbs(c) * 0.9 + ok[j][1] * 0.5 + (turned ? turned[j] : 0); if (v < best - 1e-6) { best = v; pick = c; } });
   return titled(whole(centred(mixed(pick))));
