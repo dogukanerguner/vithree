@@ -361,6 +361,9 @@ function compileOnce(spec, flaws = []) {
   const auto = cameraOf(spec) === 'auto'; // çekimleri motor seçer: plan bütün adımların süresi belli olunca çıkar (planShots)
   let cur = null; // derlenmekte olan eylem: { n: oyuncu, raw: yazılışı }
   const placed = (i, msg) => `Screenplay${spec.sceneLabel ?? ''}, step ${i + 1}: ${msg}`, fail = (i, msg) => { throw Object.assign(new Error(placed(i, msg)), { step: i, cur }); };
+  // Aynı anda aynı şeyi yapan oyuncular birbirinin kopyası gibi kıpırdamaz: ikincisi ve sonrakiler bir iki kare geç başlar (sn). Ritme bağlı (dans), tekrarsız ya da ikisinin birlikte yaptığı eylemler gecikmez.
+  const ECHO = new Set(['jump', 'hop', 'cheer', 'laugh', 'wave', 'surprise', 'shrug', 'nod', 'shake', 'think', 'facepalm', 'yawn', 'stretch', 'bow', 'shiver', 'clap', 'look', 'walk']);
+  const echo = (n, list, type, t) => { if (!ECHO.has(type) || A[n].isProp) return 0; const k = names.filter((b) => b !== n && !A[b].isProp && A[b][list].some((x) => x.type === type && Math.abs(x.base - t) < 0.02)).length; return k ? [0.10, 0.05, 0.14, 0.08][(k - 1) % 4] : 0; };
   for (const [si, step] of spec.script.entries()) {
     let dur = 0; cur = null;
     for (const k of Object.keys(step)) if (!STEP_KEYS.has(k) && !A[k]) fail(si, `"${k}" is neither a step option nor a cast member (cast: ${names.join(', ')})`);
@@ -468,6 +471,7 @@ function compileOnce(spec, flaws = []) {
           Object.assign(m, bipedStride(d, len, m.gait, a.leg));
         } else { m.turns = d * STRIDE; m.steps = Math.max(1, Math.round((d * STRIDE) / Math.PI)); m.ramp = 0; m.hold = m.wind = 0; m.legacy = true; }
         { const pm = a.moves.at(-1); if (pm && Math.hypot(pm.goal[0] - a.pos[0], pm.goal[1] - a.pos[1]) < 1e-6) m.after = pm; } // önceki yürüyüşün bittiği yerden başlar: o yer sonradan taşınırsa (kapı, buzdolabı: bindDoors) başlangıç da taşınır
+        m.base = t; m.type = 'walk'; if (!m.tail && !run && len > 0.9) m.t0 += echo(n, 'moves', 'walk', t);
         a.moves.push(m);
         // Yön: oyuncu yola çıkmadan hemen önce dönmeye başlar ve gittiği yere tam döner; yan yan yürümez. Art arda yürüyüşlerde arada kameraya dönmez.
         if (lead > TURN_LEAD) m.lead = lead; a.faces.push({ t: Math.max(start, t - Math.max(TURN_LEAD, lead), a.faces.at(-1)?.t ?? start), kind: 'angle', value: m.dir, body: 1, walk: true });
@@ -614,7 +618,7 @@ function compileOnce(spec, flaws = []) {
           if (!was) { at += 0.25; hand(0); } // döner, kapıyı ardından kapatır
         }
         dur = Math.max(dur, at - t);
-      } else if (type === 'look') { a.faces.push({ t, ...faceEvent(arg) }); looks.push({ who: n, t, step: si, to: lookTarget(arg) }); }
+      } else if (type === 'look') { const q = t + echo(n, 'faces', 'look', t); a.faces.push({ t: q, ...faceEvent(arg), type: 'look', base: t }); looks.push({ who: n, t: q, step: si, to: lookTarget(arg) }); }
       else if (type === 'mood') a.moods.push([t, feel.mood, feel.amount]);
       else if (type === 'hide' || type === 'show') a.vis.push([t, type === 'show' ? 1 : 0]);
       else if (type === 'hold' || type === 'carry') {
@@ -732,8 +736,9 @@ function compileOnce(spec, flaws = []) {
         }
         // Oturan dört ayaklı sıçramadan, dönmeden, gerinmeden önce ayağa kalkar: bu eylemler bacakların işidir (oturuşu bozmadan zıplayan köpek havada da oturuyordu).
         const tSit = t, up = QUAD_KINDS.includes(a.spec.kind) && ON_FEET.has(type) && sits(a) ? clamp(step.for == null ? SIT.other.stand : step.for - len, 0.3, SIT.other.stand) /* süresi yazılmış adımda kalkışın sonu sıçramanın çöküşüne karışır, eylem sonraki adıma taşmaz */ : 0; if (up) a.sits.push([t, 0, null]);
-        { const t = tSit + up;
-        a.acts.push({ t0: t, t1: t + len, type, arg: arg2, ...(type === 'fall' && arg2 !== arg && { auto: true }) });
+        const len0 = len, lag = Math.min(echo(n, 'acts', type, tSit), 0.14 * len0);
+        { const t = tSit + up + lag, len = len0 - lag /* bitişi aynı kalır: adımın süresi değişmez */;
+        a.acts.push({ t0: t, t1: t + len, base: tSit, type, arg: arg2, ...(type === 'fall' && arg2 !== arg && { auto: true }) });
         if (type === 'jump') sfx.push({ t: t + len * 0.2, type: 'boing' }, { t: t + len * 0.84, type: 'thud' });
         if (type === 'hop') sfx.push({ t: t + (isBeast(a.spec) ? BEAST_LEAP.load * len : 0.05), type: 'boing', hi: 1 });
         if (type === 'emote' || (type === 'surprise' && a.spec.kind !== 'person')) sfx.push({ t: t + 0.04, type: 'pop' });
@@ -745,7 +750,7 @@ function compileOnce(spec, flaws = []) {
         if (type === 'facepalm') sfx.push({ t: t + len * 0.16, type: 'step' });
         if (type === 'sad') sfx.push({ t: t + 0.1, type: 'slide', len: Math.min(len, 1.1) });
         if (type === 'yawn') sfx.push({ t: t + len * 0.12, type: 'whoosh', len: len * 0.45 }); // nefes
-        dur = Math.max(dur, up + len); }
+        dur = Math.max(dur, up + lag + len); }
       }
       }
       // Peşinden gitme: liderin bu adımdaki her yürüyüşüne aynı sürede, yanında ya da arkasında eşlik eder. Hız süreden çıkar: köpek tırısa kalkar,
@@ -1511,7 +1516,7 @@ function standing(C, a, n, L, t, cam, probe = null) {
     let r = 0;
     if (e === probe) return wrap(y - tgt);
     if (Math.abs(wrap(y - tgt)) > 1.5) { const S = (C.turnSides ??= new WeakMap()); r = S.get(e); if (r == null) S.set(e, (r = standing(C, a, n, locate(a, e.t), e.t, null, e))); }
-    { const d = r + wrap(y - tgt - r); if (isFace && a.leg?.quad && a.spec.style === 'real' && Math.abs(d) > 0.6) k = io((t - e.t) / (0.4 + 0.75 * clamp((Math.abs(d) - 0.6) / 2.2))); /* gerçekçi hayvan arkasına 0,4 saniyede dönmez: geniş dönüş bir saniyeyi bulur, baş önden gider */ else if (isFace && Math.abs(d) > 1 && isToon(a)) k = smoothstep(0, 1, (t - e.t) / (0.4 + 0.18 * (Math.abs(d) - 1))) /* çizgi karakter de arkasına tek sıçrayışta dönmez: 180° ~0,8 sn, iki üç adım */; else if (isFace && a.spec.kind === 'person' && Math.abs(d) > (a.spec.age === 'elder' ? 0.5 : 1.0)) k = smoothstep(0, 1, (t - e.t) / Math.max(0.4, (a.spec.age === 'elder' ? 0.98 /* yaşlı geniş dönüşü 6-7 küçük adıma böler */ : a.spec.age === 'child' || a.spec.age === 'toddler' ? 0.42 : 0.5) * Math.abs(d) / (Math.PI / 2))); /* insan yerinde bir fiskeyle dönmez: 90° yaklaşık yarım saniye (yaşlı ağır, çocuk çevik), ayaklar adımlayarak döner */ tgt += d; if (isFace) { const m = a.moves.find((m) => m.end === e); if (m?.path && m.path.len > 1e-3 && !m.keep) { const r0 = m.relEnd ?? 0; yaw = tgt + r0 + wrap(pathHeading(m.path, 1) - tgt - r0); } } /* yürüyüşün sonundaki dönüş, yürüyüşün bittiği yönden başlar (yürüyüşten önceki duruş yönünden değil): gövde önce geriye sapıp sonra dönmez */ } yaw += (tgt - yaw) * k; head += (h - head) * k; pitch += (pt - pitch) * k;
+    { const d = r + wrap(y - tgt - r); if (isFace && a.leg?.quad && a.spec.style === 'real' && Math.abs(d) > 0.6) k = io((t - e.t) / ((0.4 + 0.75 * clamp((Math.abs(d) - 0.6) / 2.2)) * (a.shape ? Math.min(1.7, Math.sqrt(turnSlow(a))) : 1))); /* gerçekçi hayvan arkasına 0,4 saniyede dönmez: geniş dönüş bir saniyeyi bulur, baş önden gider */ else if (isFace && Math.abs(d) > 1 && isToon(a)) k = smoothstep(0, 1, (t - e.t) / (0.4 + 0.18 * (Math.abs(d) - 1))) /* çizgi karakter de arkasına tek sıçrayışta dönmez: 180° ~0,8 sn, iki üç adım */; else if (isFace && a.spec.kind === 'person' && Math.abs(d) > (a.spec.age === 'elder' ? 0.5 : 1.0)) k = smoothstep(0, 1, (t - e.t) / Math.max(0.4, (a.spec.age === 'elder' ? 0.98 /* yaşlı geniş dönüşü 6-7 küçük adıma böler */ : a.spec.age === 'child' || a.spec.age === 'toddler' ? 0.42 : 0.5) * Math.abs(d) / (Math.PI / 2))); /* insan yerinde bir fiskeyle dönmez: 90° yaklaşık yarım saniye (yaşlı ağır, çocuk çevik), ayaklar adımlayarak döner */ tgt += d; if (isFace) { const m = a.moves.find((m) => m.end === e); if (m?.path && m.path.len > 1e-3 && !m.keep) { const r0 = m.relEnd ?? 0; yaw = tgt + r0 + wrap(pathHeading(m.path, 1) - tgt - r0); } } /* yürüyüşün sonundaki dönüş, yürüyüşün bittiği yönden başlar (yürüyüşten önceki duruş yönünden değil): gövde önce geriye sapıp sonra dönmez */ } yaw += (tgt - yaw) * k; head += (h - head) * k; pitch += (pt - pitch) * k;
     if (!isFace) { gw += ((g ? 1 : 0) - gw) * k; pair += ((g && g.to !== 'camera' ? 1 : 0) - pair) * k; }
   }
   return { yaw, head, pitch, pair, aim: gYaw, gw };
