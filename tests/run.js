@@ -89,6 +89,7 @@ const r = await page.evaluate(async () => {
   out.mixed = shots(make([{ for: 2 }, { shot: 'high', mia: 'jump', for: 2 }, { bolt: ['say', 'What a jump that was, my friend.'] }, { mia: ['say', 'Thank you, I practised all summer.'] }], { camera: 'auto' })).slice(0, 2);
   out.long = make([{ mia: ['walk', { to: [3, 0], for: 3 }], for: 1 }, { bolt: ['say', 'Wait for me, please!'] }, { bolt: 'wave' }]).shots.some((s) => Math.abs(s.t - 1.3) < 0.01); // süren yürüyüşün ortasında kesilmez
   const F = (o) => film({ id: 'x', music: false, cast, ...o }).screenplay.scenes.map((C) => C.shots.length > 1);
+  { const four = { ivo: { kind: 'robot' }, pia: { kind: 'kid' }, kiwi: { kind: 'bird' }, moss: { kind: 'blob' } }, C = compileScript({ cast: four, script: [{ title: 'FOUR', for: 2 }, { ivo: ['say', 'Who wants to play?'] }, { pia: ['say', 'Me!'] }, { kiwi: ['say', 'Me too!'] }, { moss: 'jump' }, { title: 'END', for: 2 }] }), on = (who, t) => { const s = name(C.shots.findLast((q) => q.t <= t + 1e-6)); return s === 'wide' || s.split(':')[1].split(',').includes(who); }; out.seen = ['ivo', 'pia', 'kiwi'].every((n) => on(n, C.actors[n].lines[0].start)); }
   out.scenes = [F({ scenes: [{ script: talk }, { script: talk }] }), F({ scenes: [{ script: talk }, { script: [{ shot: 'wide', for: 1 }] }] }), F({ scenes: [{ camera: 'auto', script: talk }, { script: [{ shot: 'wide', for: 1 }] }] }), F({ size: [1080, 1920], script: talk })];
   try { make(talk, { camera: 'robot' }); } catch (e) { out.bad = e.message; }
   // Yeri yazılmayanlar: iki ayaklılar 1,5 arayla; burunları değecek hayvanlar daha açık; sahnede olmayan komşu itmez.
@@ -107,6 +108,7 @@ const r = await page.evaluate(async () => {
 });
 check('yönetmen: geniş açılır ve kapanır, replikte yaklaşır, sarılma iki kişilik, kısa çekim ve ortadan kesme yok', r.talk, ['wide', 'wide', true, true, true, 'two', true, true]);
 check('yönetmen: plan saf; info motorun çekimlerini gösterir; bir şey değişmiyorsa çekim sürer; hareketin ortasında kesilmez', [r.pure, r.info, r.hold, r.long], [true, true, ['wide'], false]);
+check('yönetmen: kısa replikte de konuşan kadrajdadır', r.seen, true);
 check('yönetmen: "manual" ve yazılmış tek çekim motoru kapatır; "auto" yazılmış çekimi korur', [r.manual, r.mixed], [[['wide'], ['wide']], ['wide', 'high']]);
 check('yönetmen: karar film boyunca birdir, sahne kendi kararını verebilir, dikeyde de çalışır; bilinmeyen değer açık hata', [r.scenes, r.bad], [[[true, true], [false, false], [true, false], [true]], 'Screenplay: unknown camera "robot" (known: auto, manual)']);
 check('yerleşim: yeri yazılmayan iki ayaklılar 1,5 arayla; büyük hayvanların burnu değmez; yeri yazılan ve sahnede olmayan komşu itmez', [r.row, r.cows], [[[-1.5, 0, 1.5], [1, 0.75], [-0.75, 0.75]], true]);

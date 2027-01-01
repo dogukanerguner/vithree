@@ -46,14 +46,14 @@ function optionsOf(b) {
   return [...out.values()];
 }
 
-/** Çekimin bir vuruşa uygunluğu (0–1,3). Çekim vuruşun kimsesini göstermiyorsa değeri sıfıra yakındır. */
+/** Çekimin bir vuruşa uygunluğu (0–1,3). Çekim vuruşta oynayanı göstermiyorsa değeri sıfırın altındadır. */
 function fitOf(s, b) {
   if (b.title) return s.type === 'wide' ? 1.6 : s.type === 'two' || s.type === 'full' ? 0.5 : 0;
   if (!b.acts.length) return s.type === 'wide' && b.narrate ? 0.65 : 0.5; // bir şey olmuyorsa çekim sürer
   let sum = 0, all = 0;
   for (const x of b.acts) {
     const c = classOf(x), w = c === 'line' ? 2 : x.small ? 0.7 : 1, main = s.type === 'over' ? s.on[1] === x.who : s.on.includes(x.who);
-    let v = main ? FIT[c][s.type] : s.type === 'over' && s.on[0] === x.who ? 0.25 : x.to && s.on.includes(x.to) ? (b.folk.includes(x.who) ? 0.2 : 0.8) : 0.04;
+    let v = main ? FIT[c][s.type] : s.type === 'over' && s.on[0] === x.who ? 0.25 : !b.folk.includes(x.who) ? (s.on.includes(x.to) ? 0.8 : 0.3) : x.small ? 0.04 : c === 'line' ? -1.2 : x.to && s.on.includes(x.to) && s.type !== 'close' ? 0 : -0.3; // oynayan kadrajda değilse: kısa da olsa kaçırılmaz, hele konuşan
     if (main && x.quad && s.type === 'close') v -= 0.3; // çizgi hayvanın yakın çekiminde burnu kadrajın kenarına dayanır
     if (main && c === 'contact' && x.to && !s.on.includes(x.to)) v = 0.1;
     if (main && c === 'contact' && x.far && s.type === 'wide') v += 0.15;
