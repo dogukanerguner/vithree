@@ -1,0 +1,36 @@
+# Siteyi yayımlar: sayfa bu depodan (site/index.html), videolar ve resimler "site-media" sürümündeki site-media.tar dosyasından gelir.
+# Medya git'te durmaz: gh-pages dalında birikince `git clone` 4,3 GB indiriyordu. Güncelleme: scripts/publish-site.sh
+name: Site
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: site
+  cancel-in-progress: false
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Put the page and its media together
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir _site && cp site/index.html _site/ && touch _site/.nojekyll
+          gh release download site-media --pattern site-media.tar --output - | tar -x -C _site
+          node -e '
+            const fs = require("fs"), html = fs.readFileSync("_site/index.html", "utf8");
+            const used = [...new Set(html.match(/media\/[\w.-]+\.\w+/g))], missing = used.filter((f) => !fs.existsSync("_site/" + f));
+            console.log(used.length + " media files on the page, " + fs.readdirSync("_site/media").length + " in the archive");
+            if (missing.length) { console.error("missing: " + missing.join(", ")); process.exit(1); }'
+      - uses: actions/upload-pages-artifact@v5
+        with: { path: _site, retention-days: 1 }
+      - id: deploy
+        uses: actions/deploy-pages@v5
