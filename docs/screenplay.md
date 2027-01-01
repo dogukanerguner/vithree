@@ -949,6 +949,7 @@ Props join the cast with `kind: 'ball' | 'gift' | 'balloon' | 'umbrella' | 'sign
 
 `heldBy: 'pip'` in the prop's cast entry starts it in someone's hands.
 
+- Nobody keeps their back to the audience by accident. Whoever took a prop from a table behind them turns three-quarter towards the camera of the shot once it is in the hand, and eats, drinks, reads or laughs there; to `put` it back they turn to the table again. This is for the `wide`, `two`, `full`, `high` and `low` shots; in a `medium` or `close` the camera goes round to the face. Not while somebody is being spoken to. A `look`, a `face` or a `then` you wrote wins.
 - One prop at a time: `pick` and `take` with full hands are an error that names the prop, and `hold` or `give` print a warning. `put` the first one down before.
 - Give a hand-over its own step. If the two are far apart they walk towards each other first; when one is sitting, the other covers the whole way.
 - `then` on a `walk` says where to look on arrival: a name, or a place as `[x, z]`.

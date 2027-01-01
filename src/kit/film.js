@@ -420,7 +420,7 @@ function compileOnce(spec, flaws = []) {
     const pickUp = (n, prop, mode, t0 = t, lead = t0 - t) => { const t = t0; // t0: uzaktaki eşyaya yüründüyse varış anı (walkUp); lead: yürüyüşün süresi
       if (A[prop].inside != null && !doorOpen[A[prop].inside]) fail(si, `"${prop}" is in the fridge and the fridge is closed; open it first: "${n}": ["open", "fridge"]`);
       A[prop].inside = null; const a = A[n], at = A[prop].pos, [tc, len] = handTime(farOf(a, at)), act = { t0: t, t1: t + len, type: 'pick', at, tc: t + tc, prop };
-      a.acts.push(act); a.faces.push({ t, ...faceEvent(at) }); looks.push({ who: n, t, step: si, to: at });
+      a.acts.push(act); a.faces.push({ t, ...faceEvent(at), auto: 'hands' }); looks.push({ who: n, t, step: si, to: at });
       A[prop].attach.push({ t: t + tc, to: n, carry: mode === 'carry', act, ...(a.spec.kind === 'person' ? { glide: 0.1 } : isToon(a) && !sits(a) ? { glide: TOON_LIFT } /* eller eşyaya değer (toonPick): hoplamadan, doğrulan gövdeyle kalkar */ : { arc: 0.12 }) }); a.holds.push([t + tc, prop, mode]); sfx.push({ t: t + tc, type: 'pop' }); dur = Math.max(dur, lead + len);
     };
     const handOver = (from, to, prop) => {
@@ -428,7 +428,7 @@ function compileOnce(spec, flaws = []) {
       // Uzat (0,5 sn) → eşya karşıdakinin eline geçer. İkisi de birbirine sokulur (bkz. approach); biri oturuyorsa yolun tamamını öteki yürür ve süre uzar.
       const a = A[from], b = A[to], person = a.spec.kind === 'person' || b.spec.kind === 'person', movers = (sits(a) ? 0 : 1) + (sits(b) ? 0 : 1), d = Math.hypot(b.pos[0] - a.pos[0], b.pos[1] - a.pos[1]), lag = person && movers ? clamp(((d - armOf(a) - armOf(b)) / movers - 0.5) / 1.5, 0, 0.8) : 0, tc = t + 0.5 + lag;
       a.acts.push({ t0: t, t1: t + 1.0 + 2 * lag, type: 'give', with: to, tc, lag, prop }); b.acts.push({ t0: t, t1: t + 1.1 + 2 * lag, type: 'take', with: from, tc, lag, prop });
-      if (!a.isProp) { a.faces.push({ t, ...faceEvent(to) }); b.faces.push({ t, ...faceEvent(from) }); looks.push({ who: from, t, step: si, to }, { who: to, t, step: si, to: from }); }
+      if (!a.isProp) { a.faces.push({ t, ...faceEvent(to), auto: 'mate' }); b.faces.push({ t, ...faceEvent(from), auto: 'mate' }); looks.push({ who: from, t, step: si, to }, { who: to, t, step: si, to: from }); }
       A[prop].attach.push({ t: tc, to, ...(a.spec.kind === 'person' && b.spec.kind === 'person' && { glide: 0.12, turn: true }) }); a.holds.push([tc, null]); b.holds.push([tc, prop]);
       sfx.push({ t: tc, type: 'pop' }); dur = Math.max(dur, 1.1 + 2 * lag);
     };
@@ -594,7 +594,7 @@ function compileOnce(spec, flaws = []) {
         const go = (from, to, then) => { a.pos = [...P[from]]; const m = stroll({ to: [...P[to]], then: [...P[then]] }, false, at); m.door = di; ref(m, 'goal', to); ref(m, 'src', from); m.to = [...m.goal]; m.from = [...m.src]; ref(m.end, 'value', then); at += m.len; return m; };
         const near = (spot) => { if (Math.hypot(a.pos[0] - P[spot][0], a.pos[1] - P[spot][1]) > 0.3) { const m = stroll({ to: [...P[spot]], then: [...P.knob] }, false, at); m.door = di; ref(m, 'goal', spot); m.to = [...m.goal]; ref(m.end, 'value', 'knob'); at += m.len + 0.25; } }; // varınca kola döner, sonra uzanır
         // ts: kanadın dönmeye başladığı an (el o anda koldadır); back: açtıktan sonra eşikten yerine çekilme süresi (stay: eşikte kalır, oradan yürür)
-        const hand = (to, stay) => { const f = { t: at, ...faceEvent(P.knob), body: 1 }; ref(f, 'value', 'knob'); a.faces.push(f); const ts = at + (push(to) ? DOOR_REACH : cold ? FRIDGE_STEP : DOOR_STEP), back = push(to) && !stay ? DOOR_BACK : 0, free = cold && to ? FRIDGE_FREE : DOOR_FREE, t1 = ts + DOOR_SWING + free + back; a.acts.push({ t0: at, t1, type: 'door', arg: { to, door: di, ts, back, push: push(to), free } }); swing(to, ts); at = t1 + (stay ? 0 : 0.1); if (!to) a.faces.push({ t: at - 0.1, kind: 'angle', value: 0, body: 1 }); }; // kapattıktan sonra odaya döner
+        const hand = (to, stay) => { const f = { t: at, ...faceEvent(P.knob), body: 1, auto: 'door' }; ref(f, 'value', 'knob'); a.faces.push(f); const ts = at + (push(to) ? DOOR_REACH : cold ? FRIDGE_STEP : DOOR_STEP), back = push(to) && !stay ? DOOR_BACK : 0, free = cold && to ? FRIDGE_FREE : DOOR_FREE, t1 = ts + DOOR_SWING + free + back; a.acts.push({ t0: at, t1, type: 'door', arg: { to, door: di, ts, back, push: push(to), free } }); swing(to, ts); at = t1 + (stay ? 0 : 0.1); if (!to) a.faces.push({ t: at - 0.1, kind: 'angle', value: 0, body: 1 }); }; // kapattıktan sonra odaya döner
         if (o.do === 'open' || o.do === 'close') {
           const to = o.do === 'open' ? 1 : 0;
           if (a.out != null) fail(si, `${n} is outside the room and cannot ${o.do} the door from there; use ["door", "enter"]`);
@@ -636,7 +636,7 @@ function compileOnce(spec, flaws = []) {
           const last = a.faces.at(-1), to = last?.kind === 'actor' ? A[last.value]?.pos : last?.kind === 'point' ? last.value : null, yaw = to ? Math.atan2(to[0] - a.pos[0], to[1] - a.pos[1]) : lastAngle(a), r = armOf(a), far = o.at && sits(a) ? Math.hypot(o.at[0] - a.pos[0], o.at[1] - a.pos[1]) : 0, max = r * 1.6, at = far > max ? [lerp(a.pos[0], o.at[0], max / far), lerp(a.pos[1], o.at[1], max / far)] : o.at ?? [a.pos[0] + Math.sin(yaw) * r, a.pos[1] + Math.cos(yaw) * r]; // oturan yürümez: kolunun yettiği yere koyar
           if (far > max) early.push(`step ${si + 1}: ${n} is sitting and cannot reach [${o.at.join(', ')}]; "${prop}" is put down ${(far - max).toFixed(1)} units nearer. Let them stand first, or choose a nearer place`);
           const t0 = o.at ? walkUp(at, t) : t, [tc, len] = handTime(farOf(a, at)), act = { t0, t1: t0 + len, type: 'put', at, tc: t0 + tc, prop, auto: !o.at };
-          a.acts.push(act); if (o.at) { a.faces.push({ t: Math.max(t0, a.faces.at(-1)?.t ?? t0), ...faceEvent(at) }); looks.push({ who: n, t: t0, step: si, to: at }); }
+          a.acts.push(act); if (o.at) { a.faces.push({ t: Math.max(t0, a.faces.at(-1)?.t ?? t0), ...faceEvent(at), auto: 'hands' }); looks.push({ who: n, t: t0, step: si, to: at }); }
           A[prop].attach.push({ t: t0 + tc, to: null, at, act, ...(sits(a) ? { fall: 0.3 } : { glide: a.shape ? 0.24 : 0.1 }) }); A[prop].pos = at; a.holds.push([t0 + tc, null]); sfx.push({ t: t0 + tc, type: 'step' }); dur = Math.max(dur, t0 - t + len);
         } else {
           if (o.from != null && who !== o.from) fail(si, `${o.from} does not hold "${prop}", so ${n} cannot take it from them`);
@@ -885,7 +885,48 @@ function planStage(C, opts = {}) {
     if (now === seen) break;
     seen = now; planWalks(C, opts); planFalls(C); planSeats(C);
   }
+  for (let k = 0; k < 2 && planOpen(C); k++) { planWalks(C, opts); planFalls(C); planSeats(C); } // açılan gövde sonraki yürüyüşün ilk yönünü değiştirir
   C.turnSides = null; // plan sırasında yarım yollarla bulunan taraflar atılır
+}
+const OPEN = { back: 1.6, turned: 0.6, hold: 1.1, act: 0.7 }; // sırt sayılan açı, açılınca kameraya kalan açı (radyan: üç çeyrek), boş duruşun ve eylemin en az süresi (sn)
+const SOLO = new Set(['eat', 'laugh', 'clap', 'think', 'shrug', 'cheer', 'facepalm', 'yawn', 'stretch', 'wave', 'bow', 'nod', 'shake', 'shiver', 'surprise', 'emote', 'sad', 'jump', 'hop']);
+/**
+ * Seyirciye açılma (sahne kuralı). Eşya alırken, koyarken, verirken ya da kapıyla uğraşırken motorun döndürdüğü oyuncu işi bitince oraya dönük kalır; masa
+ * derindeyse yediği, içtiği, güldüğü hep sırtından görünürdü. Kimseyle konuşmuyorsa ve grup çekiminde kameraya arkası dönükse, geldiği yandan çekimin kamerasına üç
+ * çeyrek açılır. Yazarın verdiği yöne (look, face, then, facing) dokunulmaz; tek kişilik çekimde kamera zaten yüzün önüne geçer. Kendiliğinden koyduğu eşya için yerine
+ * yeniden döner. Olayları a.faces'e `stage` imiyle yazar; yinelenen çağrıda öncekiler silinir. Döner: yeni bir şey eklendi mi.
+ */
+function planOpen(C) {
+  let changed = false;
+  for (const n of C.names) {
+    const a = C.actors[n]; if (a.isProp || a.spec.kind === 'cutout' || a.spec.aid === 'wheelchair') continue;
+    const old = a.faces.filter((e) => e.stage), base = a.faces.filter((e) => !e.stage); a.faces.splice(0, a.faces.length, ...base); if (old.length) C.turnSides = null;
+    const put = (e) => { const i = a.faces.findIndex((f) => f.t > e.t); a.faces.splice(i < 0 ? a.faces.length : i, 0, e); C.turnSides = null; }, made = [];
+    for (const [i, e] of base.entries()) {
+      if (!e.auto) continue;
+      // Oyuncunun bu yönde serbest kaldığı aralık: sıradaki yön olayına, yürüyüşe, oturmaya ya da birine dokunan eyleme kadar.
+      const end = Math.min(C.end, base[i + 1]?.t ?? Infinity, ...a.moves.filter((m) => m.t0 > e.t + 0.05).map((m) => m.t0 - (m.pre || TURN_LEAD)), ...a.sits.filter(([s, v]) => v && s > e.t).map(([s]) => s), ...a.acts.filter((x) => x.t0 > e.t + 0.05 && !SOLO.has(x.type) && !(x.type === 'put' && x.auto)).map((x) => x.t0));
+      const work = a.acts.find((x) => !SOLO.has(x.type) && x.t0 > e.t - 0.1 && x.t0 < e.t + 0.1), from = !work ? e.t + 0.5 : work.tc != null ? lerp(work.tc, work.t1, 0.7) : work.t1, back = a.acts.filter((x) => x.type === 'put' && x.auto && x.t0 > e.t + 0.05 && x.t0 < end);
+      let open = false;
+      for (let t = from; t < end - 0.5; t += 0.1) {
+        const p = back.find((x) => x.t0 > t - 0.1 && x.t0 - 0.15 <= t && !x.faced); // kendi koyduğu eşya: konacağı yere döner, sonra yeniden açılır
+        if (p) { p.faced = true; if (open) { const f = { t: p.t0 - 0.15, ...faceEvent(p.at), stage: true }; put(f); made.push(f); open = false; } t = lerp(p.tc, p.t1, 0.7); continue; }
+        const s = C.shots.findLast((q) => t >= q.t - 1e-6); if (!s) continue;
+        const S = parseShot(s.spec, C.names); if (S.frame !== 'all' && S.frame !== 'group') { t = Math.max(t, s.t1 - 0.1); continue; }
+        const g = (a.gaze ?? []).findLast((q) => q.t <= t + 0.05); if (g?.to != null) continue; // konuşuyor ya da dinliyor
+        if (!visibleAt(a, t) || asleepAt(a, t) || a.sits.findLast(([q]) => q <= t)?.[1]) continue;
+        const stop = Math.min(end, back.find((x) => x.t0 > t)?.t0 ?? Infinity, (a.gaze ?? []).find((q) => q.t > t + 0.05 && q.to != null)?.t ?? Infinity), act = a.acts.find((x) => SOLO.has(x.type) && x.t0 < t + 0.15 && Math.min(x.t1, stop) - t > OPEN.act && (e.auto !== 'door' || x.type === 'eat'));
+        if (!act && (e.auto !== 'hands' || Math.min(stop, s.t1) - t < OPEN.hold)) continue;
+        const L = locate(a, t), az = deg(S.az ?? 0), yaw = facing(C, a, n, L, t, null).yaw, off = wrap(yaw - az); if (Math.abs(off) < OPEN.back) continue;
+        // Aynı yandan en kısa dönüşle; önü mobilyaya gelecekse biraz daha ya da öteki yana.
+        const room = (v) => (C.statics ?? []).every((o) => Math.hypot(L.x + Math.sin(v) * 0.5 - o.x, L.z + Math.cos(v) * 0.5 - o.z) > o.r), k = Math.sign(off) * (a.shape ? 1.3 : 1), goal = [1, 0.4, -1].map((q) => az + k * q * OPEN.turned).find(room) ?? az + k * OPEN.turned, f = { t, kind: 'angle', value: goal, body: 1, stage: true };
+        put(f); made.push(f); open = true; t += 0.9;
+      }
+      for (const x of back) delete x.faced;
+    }
+    if (made.length !== old.length || made.some((f, i) => Math.abs(f.t - old[i].t) > 1e-6 || f.kind !== old[i].kind || (f.kind === 'angle' && Math.abs(f.value - old[i].value) > 1e-6))) changed = true;
+  }
+  return changed;
 }
 /** Oturağın yerde kapladığı daireler (birim). Kütük uzundur: yan yana daireler. Ölçüler createSeat ile aynıdır. */
 export function seatCircles(E) {
