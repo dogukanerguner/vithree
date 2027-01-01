@@ -150,8 +150,11 @@ export function buildBodyWear(list, D, field, neckR, { accent, accentPattern, se
     const mat = (pose) => clothMaterial({ color: accent, color2: second, fabric: 'knit', unit: u, pose });
     out.push({ M, mat });
     // Sarkan uç: göğsün önünden iner, gecikmeyle savrulur.
+    /* Kumaşı bulamayan ışın (üst giysi belde biter) gövdenin arkasına kaçar: o sıra, üstündeki sıranın hizasından sarkar. */
+    const hit = (x, y, off) => { const z = front(x, y, off); return z > 0 && Math.abs(field(x, y, z) - off) < 0.003 * H ? z : -Infinity; };
     const NX = 9, NY = 26, len = 0.215 * H, x0 = 0.026 * H, y0 = nb - 0.012 * H - drop, P = [], N = [], C = [], A = [], T = [], I = [];
-    for (const s of [1, -1]) for (let j = 0; j <= NY; j++) for (let i = 0; i <= NX; i++) { const t = j / NY, w = (i / NX - 0.5), x = x0 + 0.010 * H * t + w * 0.056 * H * lerp(0.72, 1, ss(0, 0.3, t)), y = y0 - len * t, z = Math.max(front(x0 + 0.01 * H * t, y, 0.010 * H), front(x, y, 0.007 * H)) + 0.003 * H * Math.cos(w * 9) + s * 0.0045 * H; P.push(x, y, z); N.push(0, 0, s); C.push(x, y, 0.5, t > 0.80 && t < 0.86 ? 1 : 0); A.push(s > 0 ? 1 : 0.4); T.push(t); }
+    const zs = []; let hang = 0.05 * H; for (let j = 0; j <= NY; j++) { const t = j / NY, c = hit(x0 + 0.01 * H * t, y0 - len * t, 0.010 * H); if (c > 0) hang = c; zs.push(hang); }
+    for (const s of [1, -1]) for (let j = 0; j <= NY; j++) for (let i = 0; i <= NX; i++) { const t = j / NY, w = (i / NX - 0.5), x = x0 + 0.010 * H * t + w * 0.056 * H * lerp(0.72, 1, ss(0, 0.3, t)), y = y0 - len * t, z = Math.max(zs[j], hit(x, y, 0.007 * H)) + 0.003 * H * Math.cos(w * 9) + s * 0.0045 * H; P.push(x, y, z); N.push(0, 0, s); C.push(x, y, 0.5, t > 0.80 && t < 0.86 ? 1 : 0); A.push(s > 0 ? 1 : 0.4); T.push(t); }
     const row = NX + 1, half = row * (NY + 1); for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) { const a = j * row + i; I.push(a, a + row, a + 1, a + 1, a + row, a + row + 1); const b = a + half; I.push(b, b + 1, b + row, b + 1, b + row + 1, b + row); }
     for (let j = 0; j < NY; j++) for (const [i, fl] of [[0, 0], [NX, 1]]) { const a = j * row + i, b = a + row, c = a + half, d = b + half; if (fl) I.push(a, b, c, b, d, c); else I.push(a, c, b, b, c, d); }
     for (let i = 0; i < NX; i++) { const a = NY * row + i; I.push(a, a + half, a + 1, a + 1, a + half, a + half + 1); }

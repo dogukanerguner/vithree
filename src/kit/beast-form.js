@@ -70,7 +70,7 @@ export const FORMS = {
     front: { x: 0.125, p: [[0.42, 0.32], [0.29, 0.21], [0.115, 0.30], [0.036, 0.335]], r: [0.080, 0.046, 0.030, 0.030], mass: [0.45, 0.24, 0.06, 0.12, 0.10] },
     hind: { x: 0.185, p: [[0.38, -0.52], [0.29, -0.25], [0.105, -0.56], [0.036, -0.31]], r: [0.140, 0.075, 0.034, 0.040], mass: [0.36, -0.43, 0.10, 0.19, 0.19] }, paw: { r: 0.046, len: 1.5 },
     tail: { base: [0.44, -0.80], len: 1.55, r: [0.036, 0.030, 0.025, 0.020, 0.015, 0.009], hang: [-0.55, -0.12, 0.25, 0.42, 0.35], bare: 1 },
-    head: { hs: 0.262, c: [0.905, 0.60], skull: [0.02, -0.10, 0.88, 0.80, 1.04], cheek: [0.42, -0.26, 0.26, 0.44], muzzle: [-0.16, 0.50, 0.42, -0.28, 1.30, 0.160], wide: 1.0, bridge: [0.28, 0.46, 0.34, -0.12, 1.32, 0.105], brow: [0.42, 0.32, 0.46, 0.14], nose: [-0.20, 1.47, 0.092, 0.080, 0.075], jaw: [-0.50, 0.14, 0.24, -0.52, 1.02, 0.100], hinge: [-0.32, 0.06], lip: [-0.435, 1.36], corner: 0.80, mw: 0.20,
+    head: { hs: 0.262, c: [0.905, 0.60], skull: [0.02, -0.10, 0.88, 0.80, 1.04], cheek: [0.42, -0.26, 0.26, 0.44], muzzle: [-0.16, 0.50, 0.42, -0.28, 1.30, 0.160], wide: 1.0, bridge: [0.28, 0.46, 0.34, -0.12, 1.32, 0.105], brow: [0.42, 0.32, 0.46, 0.14], nose: [-0.20, 1.47, 0.092, 0.080, 0.075], jaw: [-0.50, 0.14, 0.24, -0.52, 1.02, 0.100], hinge: [-0.32, 0.06], lip: [-0.395, 1.36] /* dudak çizgisi burnun altını keser; 4 yüzdelik aşağıdayken yalnız sıyırıyordu, ağzın kenarı oluşmuyordu */, corner: 0.80, mw: 0.20,
       eye: { p: [0.53, 0.14, 0.58], r: 0.240, dir: [0.72, 0.16, 0.68], w: 0.88, h: [0.80, 0.70], cant: 0.05, iris: 0.96, pupil: [0.70, 1], color: '#22130c', rim: '#17100c', ring: 1 }, ear: { type: 'round', at: [0.62, 0.62, -0.34], len: 1.12, w: 0.62, out: 0.62, back: 0.10, turn: 0.45 }, teeth: 'buck', pads: 0.5 },
     fur: { trunk: 0.060, belly: 0.06, neck: 0.06, chest: 0.065, tail: 0, leg: 0.022, face: 0.028, cheek: 0.045, crown: 0.036, ear: 0.006, muzzle: 0.014 }, gait: { scurry: true, nodA: 0.004, lift: 0.7, bob: 0.5, steady: 0.8 }, sit: 'bunny', dens: 44,
   }),
@@ -84,7 +84,7 @@ export const FORMS = {
     fur: { trunk: 0.075, belly: 0.09, neck: 0.085, chest: 0.09, tail: 0.05, leg: 0.052, face: 0.026, cheek: 0.080, crown: 0.045, ear: 0.032, muzzle: 0.010 }, dens: 60,
   }),
   pig: merge(UNGULATE, {
-    tall: 0.80, headK: 0.655, gait: { nodA: 0.014,  sway: 0.8, nod: 0.9, lift: 0.5, bob: 0.4, blade: 0.3, steady: 0.5 } /* domuz kısa, sert adımlarla yürür: toynak az kalkar, sırt düz kalır */, shape: { len: 1.12 }, chest: [0.575, 0.20, 0.250, 0.300, 0.32], belly: [0.560, -0.10, 0.275, 0.315, 0.38], rump: [0.605, -0.37, 0.245, 0.280, 0.255], back: [0.850, 0.16, 0.845, -0.32, 0.120], neck: [[0.66, 0.36], [0.72, 0.52], 0.255, 0.225],
+    tall: 0.80, headK: 0.655, gait: { flex: 0.13, nodA: 0.014,  sway: 0.8, nod: 0.9, lift: 0.5, bob: 0.4, blade: 0.3, steady: 0.5 } /* domuz kısa, sert adımlarla yürür: toynak az kalkar, sırt düz kalır */, shape: { len: 1.12 }, chest: [0.575, 0.20, 0.250, 0.300, 0.32], belly: [0.560, -0.10, 0.275, 0.315, 0.38], rump: [0.605, -0.37, 0.245, 0.280, 0.255], back: [0.850, 0.16, 0.845, -0.32, 0.120], neck: [[0.66, 0.36], [0.72, 0.52], 0.255, 0.225],
     front: { x: 0.140, p: [[0.45, 0.36], [0.325, 0.25], [0.155, 0.285], [0.060, 0.300]], r: [0.120, 0.080, 0.052, 0.046], mass: [0.50, 0.24, 0.09, 0.18, 0.14] }, hind: { x: 0.140, p: [[0.52, -0.40], [0.345, -0.300], [0.195, -0.475], [0.060, -0.435]], r: [0.160, 0.096, 0.052, 0.046], mass: [0.47, -0.37, 0.11, 0.20, 0.17] }, paw: { r: 0.052, h: 0.062 },
     tail: { base: [0.700, -0.600], len: 0.06, r: [0.020, 0.018, 0.016, 0.014, 0.012, 0.010], hang: [0.2, 0.2, 0.2, 0.2, 0.2], curl: 1, bare: 1, spiral: 1 },
     head: { hs: 0.215, c: [0.790, 0.700], skull: [0.10, -0.10, 0.98, 0.94, 0.98], cheek: [0.52, -0.38, 0.10, 0.60], muzzle: [-0.20, 0.50, 0.55, -0.20, 1.36, 0.315], wide: 1.0, bridge: [0.42, 0.40, 0.36, 0.02, 1.26, 0.18], brow: [0.42, 0.38, 0.52, 0.17], nose: [-0.14, 1.56, 0.345, 0.300, 0.085], jaw: [-0.64, 0.10, 0.38, -0.58, 1.31, 0.165] /* alt çene diskin hemen gerisinde biter: kısa çene burnun altında derin bir basamak bırakıyordu */, lip: [-0.50, 1.46], corner: 0.76, disc: 1,
@@ -92,7 +92,7 @@ export const FORMS = {
     fur: { trunk: 0.030, belly: 0.014, neck: 0.034, chest: 0.018, tail: 0, leg: 0.013, face: 0.010, cheek: 0.016, crown: 0.028, ear: 0.014, muzzle: 0.005 }, dens: 66, sparse: 0.62,
   }),
   sheep: merge(UNGULATE, {
-    tall: 0.92, headK: 0.86, gait: { nodA: 0.03,  sway: 0.7, nod: 1.3, lift: 0.6, bob: 0.5, blade: 0.3, steady: 0.4, sink: 1.3 }, chest: [0.67, 0.18, 0.235, 0.270, 0.33], belly: [0.66, -0.16, 0.265, 0.275, 0.38], rump: [0.69, -0.46, 0.235, 0.255, 0.27], back: [0.855, 0.18, 0.855, -0.42, 0.10], neck: [[0.80, 0.34], [0.98, 0.54], 0.180, 0.140],
+    tall: 0.92, headK: 0.86, gait: { flex: 0.13, nodA: 0.03,  sway: 0.7, nod: 1.3, lift: 0.6, bob: 0.5, blade: 0.3, steady: 0.4, sink: 1.3 }, chest: [0.67, 0.18, 0.235, 0.270, 0.33], belly: [0.66, -0.16, 0.265, 0.275, 0.38], rump: [0.69, -0.46, 0.235, 0.255, 0.27], back: [0.855, 0.18, 0.855, -0.42, 0.10], neck: [[0.80, 0.34], [0.98, 0.54], 0.180, 0.140],
     front: { x: 0.115, r: [0.095, 0.056, 0.036, 0.030] }, hind: { x: 0.120, r: [0.120, 0.070, 0.034, 0.030] },
     tail: { base: [0.76, -0.70], len: 0.20, r: [0.045, 0.055, 0.055, 0.05, 0.04, 0.02], hang: [-1.0, -1.2, -1.3, -1.3, -1.3] },
     head: { hs: 0.150, c: [1.045, 0.64], skull: [0.12, -0.12, 0.90, 0.88, 1.0], cheek: [0.44, -0.24, 0.30, 0.46], muzzle: [-0.10, 0.62, 0.48, -0.34, 1.52, 0.280], wide: 0.92, bridge: [0.42, 0.52, 0.34, -0.08, 1.52, 0.19], nose: [-0.20, 1.735, 0.150, 0.085, 0.060], nosePad: 'cleft', jaw: [-0.52, 0.16, 0.28, -0.60, 1.38, 0.155], hinge: [-0.30, 0.06], lip: [-0.50, 1.66], corner: 0.98,
@@ -100,7 +100,7 @@ export const FORMS = {
     fur: { trunk: 0.105, belly: 0.09, neck: 0.10, chest: 0.10, tail: 0.08, leg: 0.012, face: 0.012, cheek: 0.016, crown: 0.085, ear: 0.012, muzzle: 0.005 }, dens: 34, wool: 1,
   }),
   cow: merge(UNGULATE, {
-    tall: 1.62, headK: 0.86, gait: { nodA: 0.05,  sway: 0.9, nod: 1.6, lift: 0.5, bob: 0.55, blade: 0.4, steady: 0.3, sink: 1.4 /* geyikteki gibi: ön toynak basışın uçlarında yere yetmiyor, geç basıp erken kalkıyordu */ } /* inek ağır yürür: toynak yerden az kalkar, baş her adımda öne arkaya gider */, chest: [0.645, 0.22, 0.225, 0.300, 0.38], belly: [0.610, -0.18, 0.275, 0.305, 0.46], rump: [0.715, -0.56, 0.225, 0.245, 0.26], back: [0.905, 0.24, 0.915, -0.62, 0.060], neck: [[0.76, 0.42], [0.92, 0.66], 0.205, 0.155],
+    tall: 1.62, headK: 0.86, gait: { flex: 0.09, nodA: 0.05,  sway: 0.9, nod: 1.6, lift: 0.5, bob: 0.55, blade: 0.4, steady: 0.3, sink: 1.4 /* geyikteki gibi: ön toynak basışın uçlarında yere yetmiyor, geç basıp erken kalkıyordu */ } /* inek ağır yürür: toynak yerden az kalkar, baş her adımda öne arkaya gider */, chest: [0.645, 0.22, 0.225, 0.300, 0.38], belly: [0.610, -0.18, 0.275, 0.305, 0.46], rump: [0.715, -0.56, 0.225, 0.245, 0.26], back: [0.905, 0.24, 0.915, -0.62, 0.060], neck: [[0.76, 0.42], [0.92, 0.66], 0.205, 0.155],
     front: { x: 0.115, p: [[0.585, 0.42], [0.47, 0.30], [0.255, 0.33], [0.075, 0.34]], r: [0.100, 0.066, 0.040, 0.034], mass: [0.66, 0.30, 0.08, 0.20, 0.14] }, hind: { x: 0.125, p: [[0.75, -0.58], [0.535, -0.475], [0.325, -0.665], [0.075, -0.630]], r: [0.130, 0.082, 0.038, 0.034], mass: [0.66, -0.53, 0.08, 0.19, 0.16] }, paw: { r: 0.046, h: 0.075 },
     tail: { base: [0.885, -0.795], len: 0.66, r: [0.026, 0.020, 0.016, 0.015, 0.020, 0.012], hang: [-0.9, -1.5, -1.55, -1.55, -1.55], tuft: 1 },
     head: { hs: 0.138, c: [0.995, 0.810], skull: [0.14, -0.12, 0.96, 0.88, 0.98], cheek: [0.48, -0.24, 0.32, 0.50], muzzle: [-0.06, 0.68, 0.56, -0.34, 1.86, 0.375], wide: 1.05, bridge: [0.44, 0.56, 0.40, -0.02, 1.84, 0.27], brow: [0.50, 0.38, 0.50, 0.18], nose: [-0.24, 2.185, 0.300, 0.190, 0.095], nosePad: 'wide', jaw: [-0.54, 0.18, 0.32, -0.70, 1.72, 0.215], hinge: [-0.30, 0.06], lip: [-0.58, 2.10], corner: 1.24,
@@ -326,7 +326,7 @@ export function sculpt(D) {
     Q.rim = rimAt(x, y, z); if (Q.rim < 8 && (Q.in >= 0 || j.u > 0.5)) Q.in = Q.rim < 0.007 ? 1 : 0; /* eşik, köşelerin oturduğu çizginin (0.015) içindedir: kenardaki köşelerin hepsi dış sayılır, sınır bir içeri bir dışarı oynamaz */ /* dudakların değen düz yüzünde rim ≈ 0'dır: işareti köşe köşe oynar, o yüz içeri sayılır */ /* köşe derisi (−1) yalnız köşededir: geniş ağızlı domuzda alt dudak boyunca serpilip kenarı testere dişi yapmaz */ // dudak kenarı tek bir düzgün eğridir (rim = 0): içi ve dışı ona göre ayrılır, köşe köşe değil
     return Q;
   };
-  return { field, torso, legF, legH, bind, where, nd, NM, rim: (x, y, z) => { const r = rimAt(x, y, z); return r < 8 && JR.u > 0.15 ? (r - 0.015) * hs : 9; } }; /* köşeler iç-dış sınırının (where: rim = 0.015) üstüne oturur */ // köşede iki dudak kenarı birleşir: orada köşeler kenara çekilmez (çekilirse üçgenler büzülür, ışınsı çizgiler çıkar)
+  return { field, torso, legF, legH, bind, where, rimAt, nd, NM, rim: (x, y, z) => { const r = rimAt(x, y, z); return r < 8 && JR.u > 0.15 ? (r - 0.015) * hs : 9; } }; /* köşeler iç-dış sınırının (where: rim = 0.015) üstüne oturur */ // köşede iki dudak kenarı birleşir: orada köşeler kenara çekilmez (çekilirse üçgenler büzülür, ışınsı çizgiler çıkar)
 }
 
 /** Gövde ve baş ağları. cell: [gövde, baş] hücre boyu (omuz birimi). Boyunda iki ağ aynı yüzeyde biraz üst üste biner. */
@@ -378,3 +378,21 @@ export function flow(D, Q, n) {
   const k = dot(o, n), t = [o[0] - n[0] * k, o[1] - n[1] * k, o[2] - n[2] * k], l = Math.hypot(...t); return l < 1e-4 ? [0, 0, 0] : t.map((v) => v / Math.max(l, 0.45));
 }
 export { clamp, lerp, ss, gauss, dot, add, sub, norm, cross, mix3, grad };
+
+// ───────────────────────── Ağzın kenarı ─────────────────────────
+/** Ağız kenarının iki alanı (baş birimi, x ≥ 0): [dış yüze uzaklık, aralığa uzaklık]; kenar ikisinin de sıfır olduğu eğridir. */
+const JL = { f: 0, r: 0, q: 0, u: 0, w: 0 }, lipAt = (H, x, y, z, o = [0, 0]) => { const ax = Math.abs(x), j = jawAt(H, ax, y, z, JL), c = toClosed(H, y, z, j, [0, 0, 0]); o[0] = headClosed(H, ax, c[1], c[2]); if (j.f < -GAPE * 0.5 && j.u > 0) o[0] = Math.max(o[0], chinCut(H, ax, c[2], j.r, j.u, j.f)); o[1] = gapAt(H, j); return o; };
+/**
+ * Açık yontulmuş ağzın dudak kenarı: üst dudağın ortasından sol köşeyi dolanıp alt dudağın ortasına varan eğri (baş birimi), eşit aralıklı n + 1 nokta. Döner: [{ p, out: dışarı yön, w: çene payı }].
+ * Alanların kesişimi adım adım izlenir: kenar ağın gözlerinden bağımsız, pürüzsüz bir çizgidir.
+ */
+export function lipCurve(H, n = 40) {
+  const e = 0.004, grads = (p) => { const g = [[0, 0, 0], [0, 0, 0]]; for (let i = 0; i < 3; i++) { const a = [...p], b = [...p]; a[i] += e; b[i] -= e; const A = lipAt(H, ...a, [0, 0]), C = lipAt(H, ...b, [0, 0]); for (const k of [0, 1]) g[k][i] = (A[k] - C[k]) / (2 * e); } return g; };
+  const fix = (p, x0 = null) => { for (let it = 0; it < 8; it++) { const v = lipAt(H, ...p, [0, 0]), g = grads(p); if (x0 != null) g[0][0] = g[1][0] = 0; const a = dot(g[0], g[0]), b = dot(g[0], g[1]), c = dot(g[1], g[1]), det = a * c - b * b; if (Math.abs(det) < 1e-6) break; const s = clamp((c * v[0] - b * v[1]) / det, -0.05, 0.05), t = clamp((a * v[1] - b * v[0]) / det, -0.05, 0.05); p = p.map((q, i) => q - g[0][i] * s - g[1][i] * t); if (x0 != null) p[0] = x0; } return p; };
+  const at = (f, r) => [0, H.hinge[0] + r * Math.sin(H.alpha + f), H.hinge[1] + r * Math.cos(H.alpha + f)], front = (f) => { let r = H.reach * 1.3; while (r > H.corner + 0.2 && lipAt(H, ...at(f, r))[0] > 0) r -= 0.01; /* dıştan içe: bıyık yastıklarının arasındaki çukur ön sanılmaz (fare) */ return fix(at(f, r), 0); };
+  const start = front(-0.03), end = front(-GAPE + 0.03), pts = [start]; let p = start, d = [1, 0, 0];
+  for (let i = 0; i < 600; i++) { const g = grads(p); let t = norm(cross(g[0], g[1])); if (dot(t, d) < 0) t = t.map((v) => -v); d = norm(add(d, sub(t, d), 0.6)); const q = fix(add(p, d, 0.02)), m = sub(q, p); if (Math.hypot(...m) > 1e-4) d = norm(add(d, norm(m), 0.5)); p = q; if (p[0] <= 0.012 && i > 12) break; pts.push(p); }
+  pts.push(end); const L = [0]; for (let i = 1; i < pts.length; i++) L.push(L[i - 1] + Math.hypot(...sub(pts[i], pts[i - 1]))); const out = []; let k = 0;
+  for (let i = 0; i <= n; i++) { const s = (i / n) * L.at(-1); while (k < L.length - 2 && L[k + 1] < s) k++; const q = mix3(pts[k], pts[k + 1], (s - L[k]) / Math.max(1e-6, L[k + 1] - L[k])); out.push({ p: q, out: norm(grads(q)[0]), w: jawAt(H, q[0], q[1], q[2], JL).w }); }
+  /* düzgün bir kenar üst dudaktan köşeye, oradan alt dudağa varır; burnun altında kendi üstüne kapanan eğri ağız değildir */ const side = out[Math.round(n / 2)]; return side.p[0] < 0.12 ? null : out;
+}

@@ -846,6 +846,8 @@ export interface SkyDomeOptions {
   glowPow?: number;
   /** Brightness of the stars; 0 for none. */
   stars?: number;
+  /** A Milky Way: a cloudy band through the direction `at`, running towards `along`. */
+  milky?: { at?: readonly [number, number, number]; along?: readonly [number, number, number]; strength?: number; seed?: number } | null;
 }
 
 /** A gradient sky with stars. */

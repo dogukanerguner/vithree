@@ -318,13 +318,25 @@ export function impure(first, redo, T) {
     ...(bad.length > 1 && { also: bad.slice(1).map((b) => `frame ${b.s.frame}`) }) }];
 }
 
+/** Ekran kartının reddettiği çizim: konsola yazılır, kare ise eksik parçayla sessizce çıkar. */
+export const GL_REFUSED = /GL_INVALID_|GL ERROR/;
+/** Reddedilen çizim varsa tek bulgu: ilk görüldüğü kare ve kartın sözü. */
+export function refused(texts, frame, T) {
+  if (!texts?.length) return [];
+  const time = Math.round((frame / T.fps) * 100) / 100;
+  return [{ level: 'error', code: 'gpu', frame, time, where: T.segments.find((g) => time >= g.t0 - 1e-6 && time < g.t1 - 1e-6)?.name ?? null,
+    message: `the graphics card refused to draw part of the picture: ${texts[0].replace(/^\[\.WebGL-\w+\]\s*/, '').slice(0, 160)}`,
+    fix: T.kind === 'code' ? 'something in this frame is missing: check the textures and uniforms of your own shaders' : 'this is a fault in vithree, not in the film: something in this frame is missing; report it with the film' }];
+}
+
 /** Açık bir render sayfasında (render.html?comp=…) denetimi çalıştırır. Döner: { id, frames, issues, errors, warnings }. */
 export async function lintPage(page, { every = null, motion: dense = false, onStrip = null, onProgress, guard = (p) => p, crash = null } = {}) { // guard(söz, ne): dönmeyen kareyi bekletmez (bkz. vithree.js → within)
   const alive = (p) => (crash ? Promise.race([p, crash]) : p); // çöken sekmenin çağrısı hiç dönmez
   const t0 = Date.now(), { T, subs, motion = [], cuts = [] } = await alive(page.evaluate(() => window.__vithree.lintStart())), t1 = Date.now();
-  const frames = plan(T, every), S = [];
+  const frames = plan(T, every), S = []; let glAt = null;
   for (const f of frames) {
     S.push(await guard(page.evaluate((f, subjects) => window.__vithree.lintFrame(f, subjects), f, subjectsAt(T, f / T.fps)), `frame ${f}`));
+    if (glAt == null && page.vithreeGL?.length) glAt = f;
     onProgress?.(S.length, frames.length);
   }
   const t2 = Date.now();
@@ -333,7 +345,7 @@ export async function lintPage(page, { every = null, motion: dense = false, onSt
   // Saflık: en çok on iki örnek kare, başka bir karenin ardından yeniden çizilir; pikseller ilk çizimdekiyle aynı olmalı.
   const again = pureFrames(S), redo = again.length > 1 ? await alive(page.evaluate((f) => window.__vithree.lintPure(f), again.map((s) => [s.before, s.frame]))) : [];
   const t4 = Date.now();
-  const issues = merge([...judge(S, T, subs), ...impure(again, redo, T)], [...motion, ...flickers(flick)], S, T);
+  const issues = merge([...judge(S, T, subs), ...impure(again, redo, T), ...refused(page.vithreeGL, glAt ?? frames[0] ?? 0, T)], [...motion, ...flickers(flick)], S, T);
   if (dense && onStrip) { // her bulgunun art arda kareleri tek görselde
     let n = 0; for (const i of issues) if (MOVING.has(i.code) && n++ < 24) i.strip = await onStrip(i, await page.evaluate((o) => window.__vithree.strip(o), { frame: i.frame, label: `${T.id} · ${i.code} · ${sec(i.time)} · ${i.message}` }));
   }

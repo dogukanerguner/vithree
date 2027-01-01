@@ -18,10 +18,12 @@ import { parseArgs } from 'node:util';
 import { createServer } from 'vite';
 import puppeteer from 'puppeteer-core';
 import { findChrome, softwareGL, SOFTWARE_GL_ARGS } from '../cli/chrome.js';
+import { GL_REFUSED } from '../cli/lint.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..'), soft = softwareGL();
 const { values: opt } = parseArgs({ options: { fast: { type: 'boolean' }, node: { type: 'boolean' }, only: { type: 'string' }, shard: { type: 'string' }, list: { type: 'boolean' } } });
 
+const glBad = [];
 let server, browser, page, port; // ilk tarayıcılı bölümden önce açılır (aşağıda, "Çalıştırma")
 const blocks = [];
 /**
@@ -81,7 +83,7 @@ check('screenplay: yürüyüş kendi süresince sürer', sp.move, [[2, 3, [1.7, 
 check('screenplay: replik önceki adım bitince başlar', sp.lineStartsAfterWalk, true);
 check('screenplay: altyazı konuşmacı etiketiyle üretilir', sp.subtitle, ['B', 'Hi!']);
 check('screenplay: adım en uzun eylem kadar sürer', [sp.lastStep, sp.waveLongerThanJump, sp.durationMatches], [0.85, true, true]);
-check('screenplay: adım sesleri yürüyüşten üretilir', sp.steps, 3); // dizli bacakla adım %20 kısaldı
+check('screenplay: adım sesleri yürüyüşten üretilir', sp.steps, 4); // kısa yürüyüş: üç adım ve ayağı yanına getiren kapanış adımı
 check('screenplay: hatalar adım numarasıyla bildirilir', sp.errors, ['Screenplay, step 2: unknown action "fl', 'Screenplay, step 1: "bob" is neither a', 'Screenplay, step 1: unknown shot "dron', 'Screenplay, step 1: "hat" is not in th']);
 check('screenplay: kapı açılır, çıkan görünmez olur, giren dışarıda başlar; kapısız sette açık hata; açık başlayan kapı, hayvan, eli kolda', sp.door, { start: [[1, 0], [0, 0], true, [[0, 0]]], grip: true, pets: ['Screenplay, step 1: rex is an animal and the door is', 'Screenplay, step 1: rex is an animal and cannot clos', 'Screenplay: set.door: unknown state "ajar" (known: o', 'Screenplay: set.door: this set has no door that open', 'Screenplay: set.door: this room has no "back" door ('], moves: [[0, 1], [1, 1], [1, 0]], sfx: ['door', 'door', 'shut'], vis: [[1, 0], [0, 1]], starts: [false, true], errors: ['Screenplay, step 1: a finds no door to open:', 'Screenplay, step 1: a finds no door to open:', 'Screenplay, step 1: door needs what to do: [', 'Screenplay, step 1: door: this room has no "', 'Screenplay, step 2: a is in the room; "enter', 'Screenplay, step 2: a went out of the door a'] });
 check('screenplay: buzdolabı açılır ve kapanır, el kulpta kalır, içindeki eşya alınır; dolapsız yerde açık hata', sp.fridge, { moves: [1, 0], kind: 'fridge', sfx: ['fridge', 'shut'], order: true, grip: true, swings: true, pure: true, mirror: [false, true, false], errors: ['Screenplay, step 1: unknown thing to open "frige" for a (known: fridge)', 'Screenplay, step 1: open needs what to open: ["open", "fridge"] (known: fridge)', 'Screenplay, step 1: to open a door write ["door", "open"]', 'Screenplay, step 1: a finds no fridge to open: only these rooms of the "home" set have one: kitchen, e.g. "set": { "preset": "home", "room": "kitchen" }', 'Screenplay, step 1: a finds no fridge to open: only these rooms of the "home" set have one: kitchen, e.g. "set": { "preset": "home", "room": "kitchen" }', 'Screenplay, step 1: rex is an animal and cannot open the fridge (no hand for the handle); let a person do it', 'Screenplay, step 1: "cake" is in the fridge and the fridge is closed; open it first: "a": ["open", "fridge"]', 'Screenplay: cake starts in the fridge, but this set has none; only these rooms of the "home" set have one: kitchen'] });
@@ -600,6 +602,37 @@ block('oda ışığı', 4, async () => {
     inst.dispose(); inst.renderer.forceContextLoss(); return out;
   });
   check('oda ışığı: oyuncu malzemeleri lamba ve güneş yamasıyla derlenir, hiçbir program bağlanmadan kalmaz', [g.n > 0, g.lamp === g.n || g.lamp > 0, g.sun > 0, g.ok], [true, true, true, true]);
+});
+
+// Ayın yeri çekime göre seçilir; kameranın dışına çıktığı duvarın ardında oda sürer.
+block('ay ve odanın ucu', 3, async () => {
+  const r = await page.evaluate(async () => {
+    const THREE = await import('/node_modules/three/build/three.module.js').catch(() => import('three')), { createSet } = await import('/src/kit/sets.js'), { createHome } = await import('/src/kit/interior.js');
+    const cam = (x, y, z, tx, ty, fov = 34) => { const c = new THREE.PerspectiveCamera(fov, 16 / 9, 0.1, 1000); c.position.set(x, y, z); c.lookAt(tx, ty, 0); c.updateMatrixWorld(); return c; }, band = [-0.5, 0.55, 0.5, 0.85], cut = [], title = []; let inside = 0;
+    for (const seed of ['plum', 'cobalt', 'harbour', 'moss', 'ember', 'fern', 'dune', 'slate']) for (const c of [cam(0, 2.6, 10, 0, 1.1), cam(3, 1.6, 7, 0, 1.2)]) {
+      const set = createSet({ preset: 'world', seed, time: 'night' }, { aspect: 16 / 9 }), at = set.moonFor([c], [band]), again = set.moonFor([c], [band]), D = 89, p = new THREE.Vector3(Math.sin(at[0]) * Math.cos(at[1]), Math.sin(at[1]), -Math.cos(at[0]) * Math.cos(at[1])).multiplyScalar(D);
+      const v = p.clone().applyMatrix4(c.matrixWorldInverse), ry = (3.6 / -v.z) * c.projectionMatrix.elements[5], rx = ry / c.aspect; v.applyMatrix4(c.projectionMatrix); const out = Math.abs(v.x) > 1 + rx || Math.abs(v.y) > 1 + ry, whole = Math.abs(v.x) < 1 - rx && Math.abs(v.y) < 1 - ry;
+      if (!(out || whole) || at.join() !== again.join()) cut.push(seed); if (whole && v.x > band[0] - rx && v.x < band[2] + rx && v.y > band[1] - ry && v.y < band[3] + ry) title.push(seed); if (whole) inside++;
+    }
+    const w = createHome({ room: 'living', seed: 3, time: 'evening', quality: 'draft' }, { width: 320, height: 180 }), seen = () => { const L = []; w.scene.traverse((o) => { if (o.visible && / beyond /.test(o.name)) L.push(o.name); }); return L.sort(); }, S = w.size, go = (x, z) => { const c = cam(x, 1.5, z, 0, 1.2); w.update(0, c, { focus: [0, 0, 0] }); return seen(); };
+    return { cut, title, inside, room: [go(0, S.zf - 2), go(0, S.zf + 2), go(0, S.zf - 2)] };
+  });
+  check('ay: bütünüyle kadrajda ya da bütünüyle dışındadır, başlığa değmez, sonucu saftır', [r.cut, r.title, r.inside > 3], [[], [], true]);
+  check('oda: kamera ön duvarın dışındayken yan duvarlar ve tavan sürer, içerideyken çizilmez', r.room, [[], ['room ceil beyond front', 'room left beyond front', 'room right beyond front'], []]);
+});
+
+// Kartın reddettiği çizim: güneşsiz odada pencerenin ardı hiç çizilmiyordu (yüklenmemiş gölge dokusu). Her hava ve saatte kartın hatası sorulur.
+block('reddedilen çizim', 8, async () => {
+  const r = await page.evaluate(async () => {
+    const { film } = await import('/src/kit/index.js'), { mount } = await import('/src/core/index.js'), out = {};
+    for (const [n, set] of Object.entries({ day: { preset: 'home', time: 'day' }, rain: { preset: 'home', time: 'day', weather: 'rain' }, snow: { preset: 'home', room: 'cafe', time: 'evening', weather: 'snow' }, night: { preset: 'home', room: 'kitchen', time: 'night' }, street: { preset: 'street', time: 'evening', weather: 'rain' } })) {
+      const inst = await mount(film({ id: 'red', music: false, voices: false, size: [320, 180], set: { ...set, quality: 'draft' }, cast: { a: { kind: 'kid' } }, script: [{ shot: 'wide', for: 1 }] }), { canvas: document.createElement('canvas') }), gl = inst.renderer.getContext();
+      while (gl.getError()); let bad = 0; for (const f of [12, 24]) { await inst.prepareFrame(f); inst.renderFrame(f); while (gl.getError()) bad++; }
+      out[n] = bad; inst.dispose(); gl.getExtension('WEBGL_lose_context')?.loseContext();
+    }
+    return out;
+  });
+  check('pencerenin ardı her hava ve saatte çizilir: kart hiçbir çizimi reddetmez', r, { day: 0, rain: 0, snow: 0, night: 0, street: 0 });
 });
 
 // Yüzün ışığı, çizilen karede ölçülür (yakın çekim; baş kutusu lint'in ölçtüğüdür): iki yanağın parlaklık oranı (aydınlık / gölge) saate göre bir bandın içinde kalır.
@@ -1582,7 +1615,9 @@ block('insan', 19, async () => {
       const h = a.anchor('hands', { kind: 'ball', size: 0.5 }); if (!ok || !Number.isFinite(h.x + h.y + h.z)) out.bad.push(act);
     } catch (e) { out.bad.push(`${act}: ${e.message}`); }
     const err = (o) => { try { createCharacter({ kind: 'person', quality: 'draft', ...o }); return null; } catch (e) { return e.message; } };
-    out.err = err({ hair: 'mohawk' });
+    out.err = err({ hair: 'mohawk' }); out.skin = [/unknown skin "light"/.test(err({ skin: 'light' }) ?? ''), /unknown hair colour/.test(err({ hair: { color: 'blondish' } }) ?? ''), err({ skin: 'tan', hairColor: 'black' })];
+    /* Atkının sarkan ucu 540 köşeli ağdır: her köşesi göğsün önünde, gövdeye yakın kalır. */
+    out.scarf = [{}, { dress: 'knee' }, { dress: 'short' }, { dress: 'long', build: 'sturdy' }, { coat: 'coat' }, { top: 'hoodie' }, { age: 'child', dress: 'knee' }, { age: 'elder', build: 'heavy' }].flatMap((w) => { let c; try { c = createCharacter({ kind: 'person', quality: 'draft', accessories: ['scarf'], ...w }); } catch (e) { return [e.message]; } c.apply({ ...poseOf(compileScript({ cast: { a: { kind: 'person' } }, script: [{ for: 1 }] }), 'a', 0.5), rotY: 0, x: 0, z: 0 }); let n = 0, far = 0; c.root.traverse((o) => { const P = o.geometry?.attributes.position; if (P?.count !== 540) return; n++; for (let i = 0; i < 540; i++) far = Math.max(far, Math.abs(P.getZ(i)), Math.abs(P.getX(i))); }); return n === 1 && far < 1 ? [] : [`${JSON.stringify(w)}: ${n} ${far.toFixed(2)}`]; });
     { // Yeni gardırop, yaş, yapı, sakal ve araçlar: hepsi kurulur, köşeleri sonludur; bilinmeyen sözcük bilinenleri sayar
       const words = [{ age: 'toddler' }, { build: 'thin' }, { build: 'large' }, { top: 'polo' }, { top: 'uniform' }, { top: { style: 'hoodie', hood: true } }, { coat: { style: 'raincoat', hood: true }, shoes: 'wellies' }, { dress: 'midi', shoes: 'sandals' }, { shoes: 'barefoot', bottom: 'shorts' }, { apron: 'bib' }, { apron: 'waist' }, { aid: 'cane' }, { aid: 'wheelchair' },
         ...['crossed', 'hips', 'clasped', 'behind'].map((stance) => ({ stance })), ...['stubble', 'moustache', 'goatee', 'short', 'full', 'long'].map((beard) => ({ sex: 'male', face: { beard } }))], tall = {};
@@ -1612,6 +1647,8 @@ block('insan', 19, async () => {
   check('insan: oturma yeri seçilir, bilinmeyeni bilinenleri sayarak hata verir; yeni ruh hâlleri sonlu poz verir', [r.seats, r.noSeat?.includes('unknown seat "throne" for a (known: stool, chair, log, rock, ground'), r.moods], [['stool', 'log', 'rock', ''], true, []]);
   check('insan: oturan ayaktakinden, uyuyan oturandan alçaktadır', [r.low[0] > r.low[1] + 0.2, r.low[1] > r.low[2] + 0.2], [true, true]);
   check('insan: yeni giysi, yaş, yapı, duruş, sakal ve araçlar kurulur; bilinmeyenler bilinenleri sayar; tekerlekli sandalye alçaktır ve adım sesi çıkarmaz', [r.wear, r.words, r.low2, r.steps], [[], [true, true, true, true], true, [true, 0]]);
+  check('insan: atkının ucu her giyside önde sarkar, hiçbir köşesi uzağa kaçmaz', r.scarf, []);
+  check('insan: tanınmayan ten rengi sessizce beyaz olmaz, açık hata verir; CSS renk adı geçer', r.skin, [true, true, null]);
   check('insan: bilinmeyen saç biçimi bilinenleri sayarak hata verir', r.err?.startsWith('Character: unknown hair style "mohawk" for person (known: bald, buzz, short'), true);
   check('insan: ayrı sayfa yüklemesi ve ters kare sırası aynı pikselleri verir', [s1[30] === s2[30], s1[80] === s2[80], s1[30] !== s1[80]], [true, true, true]);
 });
@@ -1641,9 +1678,35 @@ block('hayvan', 21, async () => {
       const run = (spec, script) => { const a = createCharacter(spec), C = compileScript({ voices: false, music: false, cast: { a: spec }, script }), J = a.root.userData.joints, F = []; for (let f = 0; f < C.end * 30; f++) { a.apply(poseOf(C, 'a', f / 30, 112, null)); a.root.updateMatrixWorld(true); F.push(Object.fromEntries(J.map((j) => { if (typeof j[2] === 'function') j[2](v); else v.set(...j[2]); v.applyMatrix4(j[1].matrixWorld); return [j[0], [v.x, v.y, v.z].map((q) => q / a.height)]; }))); } return F; };
       const real = (species, o) => ({ ...(species === 'dog' || species === 'cat' ? { kind: species } : { kind: 'animal', species }), style: 'real', facing: 1.57, ...o }), paws = ['left front paw', 'right front paw', 'left hind paw', 'right hind paw'], D3 = (p, q) => Math.hypot(...p.map((c, i) => c - q[i]));
       out.pops = []; for (const species of ['dog', 'cat', 'deer', 'cow', 'sheep']) { const F = run(real(species, { at: [-2, 0] }), [{ a: ['walk', { to: [2, 0], for: 3.2 }] }]); for (const k of paws) for (let f = 15; f < F.length - 25; f++) { const d = (g) => D3(F[g][k], F[g - 1][k]), n = Math.max(d(f - 1), d(f + 1)); if (d(f) > 0.045 && d(f) > n * 2.4) out.pops.push(`${species} ${k} ${f}`); } }
+      // Ön patiyle yapılan eylemlerde, şahlanırken ve yürüyüş ters yöne koşuya dönerken hiçbir pati tek karede fırlamaz (çizgi ve gerçekçi).
+      const snap = (F, f0, f1, lim) => paws.flatMap((k) => { const r = []; for (let f = Math.max(3, f0); f < Math.min(F.length - 3, f1); f++) { const d = (g) => D3(F[g][k], F[g - 1][k]), n = Math.max(d(f - 1), d(f + 1)); if (d(f) > lim && d(f) > n * 2) r.push(`${k} ${f} ${d(f).toFixed(2)}`); } return r; });
+      out.snaps = []; for (const species of ['dog', 'cat', 'deer', 'cow']) for (const style of ['toon', 'real']) { const spec = real(species, { style, facing: 1.2 });
+        for (const act of ['cheer', 'clap', 'wave', 'think', 'jump']) out.snaps.push(...snap(run(spec, [{ for: 0.4 }, { a: act }, { for: 0.8 }]), 3, 1e9, 0.07).map((x) => `${species} ${style} ${act}: ${x}`));
+        if (style === 'toon') out.snaps.push(...snap(run({ ...spec, at: [-3, 0], facing: 1.5 }, [{ a: ['walk', { to: [1.5, 0], for: 2.2 }] }, { a: ['run', { to: [-3, 0], for: 1.4 }] }]), 60, 100, 0.07).map((x) => `${species} ${style} turn: ${x}`)); }
+      // Yakalamanın bitişinde ön ayaklar yerde kalır: kolları yumuşatmak eylemin dışına taşıp kediyi iki kare şahlandırmaz.
+      out.caught = ['toon', 'real'].map((style) => { const spec = real('cat', { style, at: [2, 0], facing: -1.57 }), a = createCharacter(spec), C = compileScript({ voices: false, music: false, cast: { k: { kind: 'kid', at: [-2, 0] }, a: spec, ball: { kind: 'ball', heldBy: 'k' } }, script: [{ for: 0.3 }, { k: ['throw', { prop: 'ball', to: 'a' }] }, { for: 1 }] }), x = C.actors.a.acts.find((q) => q.type === 'catch'), J = a.root.userData.joints.filter((j) => / front paw/.test(j[0])); let y = 0;
+        for (let t = x.t1 - 0.02; t < x.t1 + 0.3; t += 1 / 60) { a.apply(poseOf(C, 'a', t, 112, null)); a.root.updateMatrixWorld(true); for (const j of J) { if (typeof j[2] === 'function') j[2](v); else v.set(...j[2]); y = Math.max(y, v.applyMatrix4(j[1].matrixWorld).y / a.height); } } return +y.toFixed(3); });
+      // Küçük sıçramada baş, kendi çevresinde dönerken ve yere çökerken kuyruk tek karede fırlamaz. Hızlı dönüşte gövdenin açısı örnek sayısına bağlı değildir.
+      const jolt = (F, k, lim) => { for (let f = 3; f < F.length - 3; f++) { const d = (g) => D3(F[g][k], F[g - 1][k]), n = Math.max(d(f - 1), d(f + 1)); if (d(f) > lim && d(f) > n * 2) return `${k} ${f} ${d(f).toFixed(2)}`; } return null; };
+      out.jolts = []; for (const [species, style, act, k, lim] of [['dog', 'real', 'hop', 'head', 0.1], ['cat', 'real', 'hop', 'head', 0.1], ['cow', 'real', 'hop', 'head', 0.1], ['mouse', 'real', 'hop', 'head', 0.1], ['cow', 'toon', 'spin', 'tail', 0.06], ['dog', 'toon', 'spin', 'tail', 0.06], ['dog', 'real', 'sleep', 'tail', 0.06], ['cow', 'real', 'sit', 'tail', 0.06]]) { const j = jolt(run(real(species, { style, facing: 1.2 }), [{ for: 0.4 }, { a: act }, { for: 0.8 }]), k, lim); if (j) out.jolts.push(`${species} ${style} ${act}: ${j}`); }
+      { const { quadCheat, quadCheatMean } = await import('/src/kit/motion.js'); let w = 0; for (const [a, b] of [[-0.6, 0.4], [1, 5], [-9, 4], [6.2, 6.21], [3, 3.4]]) { let m = 0; for (let i = 0; i < 4000; i++) m += quadCheat(a + ((b - a) * (i + 0.5)) / 4000) / 4000; w = Math.max(w, Math.abs(m - quadCheatMean(a, b))); } out.cheat = w < 2e-3; }
+      // Kısa bacaklı tavşan havadayken arka patisi kalçasının altında kalır (diz ters dönmez).
+      { const F = run(real('bunny', { facing: 1.57 }), [{ for: 0.4 }, { a: 'hop' }, { for: 0.4 }]); out.fold = Math.max(...F.map((q) => q['right hind paw'][1] - q.body[1])); }
+      // Adımı kısa kesilen gerinme sıradaki eylem başlarken biter; birine dönük duran iri köpek küçüğün yüzüne bakar.
+      { const C = compileScript({ voices: false, music: false, cast: { a: real('cat') }, script: [{ a: 'stretch', for: 1.5 }, { a: 'hop' }] }), [x, y] = C.actors.a.acts; out.cut = x.t1 <= y.t0 + 1e-6 && x.t1 > x.t0 + 1;
+        const D = compileScript({ voices: false, music: false, cast: { a: real('dog', { at: [-2.6, 0] }), b: real('dog', { breed: 'beagle', at: [1, 0] }) }, script: [{ a: ['walk', { to: [-0.9, 0], then: 'b' }] }, { for: 1 }] }); D.heights = { a: 2, b: 1.45 }; out.down = poseOf(D, 'a', D.end - 0.1, 112, null).headPitch; }
+      // Oturan hayvan sıçramadan önce ayağa kalkar.
+      { const C = compileScript({ voices: false, music: false, cast: { a: real('dog') }, script: [{ a: 'sit' }, { for: 0.5 }, { a: 'jump' }, { for: 0.5 }] }), x = C.actors.a.acts.find((q) => q.type === 'jump'); out.rise = [C.actors.a.sits.at(-1)[1], C.actors.a.sits.at(-1)[0] < x.t0, x.t1 <= C.end]; }
       out.jump = ['dog', 'cat', 'cow'].map((species) => { const F = run(real(species), [{ for: 0.5 }, { a: 'jump' }, { for: 0.5 }]), up = F.map((q) => [Math.min(q[paws[0]][1], q[paws[1]][1]), Math.min(q[paws[2]][1], q[paws[3]][1])]), air = (i) => up.flatMap((q, f) => (q[i] > 0.06 ? [f] : [])); return air(0)[0] <= air(1)[0] && air(0).at(-1) <= air(1).at(-1) && air(1).length > 6; });
       out.life = ANIMAL_SPECIES.concat('dog', 'cat').every((s) => { const a = JSON.stringify(beastLife(s, 0.37, 12.3)); for (let t = 0; t < 40; t += 0.31) { const q = beastLife(s, 0.37, t); if (!(Math.abs(q.yaw) < 0.55 && Math.abs(q.pitch) < 0.2 && [q.sniff, q.lick, q.paw, q.slow, ...q.ear].every((x) => x >= 0 && x <= 1))) return false; } return JSON.stringify(beastLife(s, 0.37, 12.3)) === a && a !== JSON.stringify(beastLife(s, 0.71, 12.3)); });
       const land = (i, q) => ((-q.at[i] - q.duty / 2) % 1 + 1) % 1; out.order = ['dog', 'cat', 'cow', 'deer'].map((s) => { const q = beastGait(s, 'walk', 1.3, 0.75), l = [0, 1, 2, 3].map((i) => (land(i, q) - land(0, q) + 1) % 1); return l[1] < l[2] && l[2] < l[3]; }); }
+    // Dudak çizgisi şekilden çıkar: kopuksuzdur ve geri dönmez (farede de).
+    { const { beastDims, lipCurve, sculpt } = await import('/src/kit/beast-form.js'), { mouthMesh } = await import('/src/kit/beast-mouth.js'), LIP = [1.3, 1.5]; /* en uzun adım / ortalama; iki adım arasında en büyük dönüş (radyan): ağız köşesi gerçek bir köşedir (tavşanda 1,36; ağ onu sonradan yuvarlar), ama çizgi geri dönmez */ out.lips = []; out.noLip = []; out.badLip = []; out.gap = [];
+      for (const s of ['dog', 'cat', ...ANIMAL_SPECIES]) { const L = lipCurve(beastDims(s).head); if (!L) { out.noLip.push(s); continue; }
+        { const D = beastDims(s), S = sculpt(D), hs = D.head.hs, c = [0.1, 0.06, 0.05], M = mouthMesh(D, { lip: c, mouth: c, nose: c }, (q) => S.torso(q[0] * hs, D.hc[1] + q[1] * hs, D.hc[2] + q[2] * hs) / hs); let n = 0, bare = 0; for (let v = 0; v < M.dir.length / 4; v++) if (M.dir[v * 4] === 1) { n++; if (!(S.torso(M.pos[v * 3], M.pos[v * 3 + 1], M.pos[v * 3 + 2]) < 0)) bare++; } if (!n || bare) (out.gap ??= []).push(`${s} ${bare}/${n}`); }
+        const P = L.map((q) => q.p), step = P.slice(1).map((q, k) => Math.hypot(...q.map((c, d) => c - P[k][d]))), mean = step.reduce((a, b) => a + b, 0) / step.length, turn = Math.max(...step.slice(1).map((d, k) => { const a = P[k + 1].map((c, i) => c - P[k][i]), b = P[k + 2].map((c, i) => c - P[k + 1][i]); return Math.acos(Math.min(1, (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / (d * step[k]))); }));
+        out.lips.push(`${s} ${(Math.max(...step) / mean).toFixed(2)} ${turn.toFixed(2)}`); if (!P.flat().every(Number.isFinite) || Math.max(...step) > mean * LIP[0] || !(turn < LIP[1])) out.badLip.push(out.lips.at(-1)); }
+    }
     // Gerçekçi eşya: her tür kurulur, ısırılır, ölçüsü çizgi film eşyasına yakındır.
     const { createProp, PROP_KINDS } = await import('/src/kit/index.js'); out.props = PROP_KINDS.filter((kind) => kind !== 'shape').filter((kind) => { const a = createProp({ kind }), b = createProp({ kind, style: 'real' }); for (const eaten of [0, 0.5, 1]) b.apply({ x: 0, z: 0, eaten }); return !(Math.abs(b.size / a.size - 1) < 0.25 && Math.abs(b.height / a.height - 1) < 0.3); });
     try { createProp({ kind: 'apple', style: 'photo' }); } catch (e) { out.propErr = e.message; }
@@ -1658,6 +1721,16 @@ block('hayvan', 21, async () => {
   check('hayvan: bilinmeyen cins bilinenleri sayarak hata verir', /poodle.*retriever/.test(r.err ?? ''), true);
   check('hayvan: yürürken ve koşarken pati zemine girmez', r.low, []);
   check('hayvan: yürürken pati yerden birden fırlamaz (tek karelik sıçrama yok)', r.pops, []);
+  check('hayvan: el sallarken, alkışlarken, şahlanırken, sıçrarken ve ters yöne koşuya dönerken pati tek karede fırlamaz', r.snaps, []);
+  check(`hayvan: yakalama bitince ön ayaklar yerde kalır (en yüksek pati ${r.caught.join(', ')} boy)`, r.caught.every((y) => y < 0.06), true);
+  check('hayvan: küçük sıçramada baş, dönerken ve çökerken kuyruk tek karede fırlamaz', r.jolts, []);
+  check('hayvan: dönen gövdenin açısı aralığın tam ortalamasıdır (örnekleme titremez)', r.cheat, true);
+  check(`hayvan: sıçrayan tavşanın arka patisi gövdesinin altında kalır (${r.fold.toFixed(2)} boy)`, r.fold < -0.15, true);
+  check('hayvan: kısa adımda kalan gerinme sıradaki eylemden önce biter', r.cut, true);
+  check(`hayvan: küçüğe dönük duran iri köpek başını eğer (${r.down.toFixed(2)} rad)`, r.down > 0.1, true);
+  check('hayvan: oturan hayvan sıçramadan önce kalkar, eylem adımın içinde biter', r.rise, [0, true, true]);
+  check(`hayvan: dudak çizgisi her türde bulunur, kopuksuzdur ve geri dönmez (en uzun adım / ortalama, en büyük dönüş: ${r.lips.join(', ')})`, [r.badLip, r.noLip], [[], []]);
+  check('hayvan: dudağın dış eteği her türde postun altına girer (arkası görünmez)', r.gap, []);
   check('hayvan: zıplarken önce ön ayaklar kalkar, önce ön ayaklar iner', r.jump, [true, true, true]);
   check('hayvan: boştaki davranış tohumun ve zamanın saf işlevidir, sınırları aşmaz', r.life, true);
   check('hayvan: yürüyüş yanal sıralıdır (sol arka, sol ön, sağ arka, sağ ön)', r.order, [true, true, true, true]);
@@ -1857,6 +1930,93 @@ block('hareket: insan sıçramasız oynar', 18, async () => {
   check('hareket: konuşma hareketi, alıp bırakma, verme, oturarak gülme, sekme ve sarılmalar sıçramasız', r.pops, []);
   { const w = r.knee.walk, m = r.knee.march; if (process.env.VITHREE_GAIT) console.log('  diz eğrisi %0,10,15,20,30,40,50,60,70,73,80,90:', w.curve.join(' '), '· tepe %' + w.peakAt, '· adım', w.stride, 'm · hız', w.speed, 'm/sn (1,68 m boya göre) · F', w.F, 'duty', w.duty, '10 birim', w.len, 'sn', '· march', m.curve.join(' ')); check(`hareket: yürüyen yetişkinin dizi (basış ${w.strike}°, yük ${w.load}°, duruş ortası ${w.mid}°, itişten önce ${w.late}°, salınım ${w.swing}° (tepe %${w.peakAt}), ${w.stepsPerMin} adım/dk; uygun adım: duruş ortası ${m.mid}°, salınım ${m.swing}°, ${m.stepsPerMin} adım/dk)`, [w.strike <= 9, w.load <= 22, w.mid <= 16, w.late <= 20, w.swing >= 55 && w.swing <= 66, w.stepsPerMin >= 108 && w.stepsPerMin <= 120, w.peakAt >= 68 && w.peakAt <= 78, w.curve[6] <= 18, m.mid <= 16, m.swing >= 85 && m.swing <= 120 /* baldır dizin altında sarkar: 137° iken topuk kalçaya vuruyordu */, m.stepsPerMin >= 105 && m.stepsPerMin <= 132], [true, true, true, true, true, true, true, true, true, true, true]); }
   check(`hareket: oturan kişi gülerken oturaktan havalanmaz (${r.bounce.toFixed(3)})`, r.bounce < 0.12, true);
+});
+
+block('hareket: kısa adım, uygun adım, sekme, duruş, dönüş, sıçrama ve dans', 22, async () => {
+  const p = await browser.newPage(); await p.goto(`http://127.0.0.1:${port}/render.html`);
+  const r = await p.evaluate(async () => {
+    const { compileScript, poseOf, createCharacter } = await import('/src/kit/index.js'), { jointsOf } = await import('/src/kit/motionprobe.js'), motion = await import('/src/kit/motion.js'), out = {}, PEOPLE = new Set(['adult', 'child', 'elder', 'teen', 'toddler']);
+    // Oyuncunun her karesi: eklemler (boya oranla), dizler (derece), poz
+    const play = (kind, script, { at = [0, 0], cast = {}, T } = {}) => {
+      const C = compileScript({ voices: false, music: false, set: 'studio', cast: { a: { ...(PEOPLE.has(kind) ? { kind: 'person', age: kind } : { kind }), seed: 'ada', at }, ...cast }, script: [{ for: 0.8 }, ...script, { for: 1 }] }), a = C.actors.a, ch = createCharacter({ ...a.spec, ...(a.spec.kind === 'person' && { quality: 'draft' }) }), J = jointsOf(ch, a.spec), v = ch.root.position.clone(), F = [], N = Math.round((T ?? C.steps.at(-1).t1) * 30);
+      for (let f = 0; f < N; f++) { const q = poseOf(C, 'a', f / 30, 112, null); ch.apply(q); ch.root.updateMatrixWorld(true); const o = { f, k: q.knees?.map((x) => x * 57.3), yaw: q.rotY, J: {} }; for (const [n, obj, l] of J) { if (typeof l === 'function') l(v); else v.set(...l); v.applyMatrix4(obj.matrixWorld); o.J[n] = [v.x / ch.height, v.y / ch.height, v.z / ch.height]; } { const h = J.find((q) => q[0] === 'head'), M = h && h[1].matrixWorld.clone().invert(); if (M && Array.isArray(h[2])) o.face = ['left hand', 'right hand'].map((n) => { v.set(...o.J[n]).multiplyScalar(ch.height).applyMatrix4(M); return (v.y - h[2][1]) / ch.height; }); } F.push(o); }
+      return { F, a, ch };
+    };
+    const jerk = (F) => { let m = 0; for (let i = 2; i < F.length; i++) for (const s of [0, 1]) m = Math.max(m, Math.abs(F[i].k[s] - 2 * F[i - 1].k[s] + F[i - 2].k[s])); return Math.round(m); }, air = (o, y = 0.012) => ['left', 'right'].every((s) => Math.min(o.J[`${s} heel`][1], (o.J[`${s} ball`] ?? o.J[`${s} toe`])[1]) > y), dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    // 1. Yarım adımlık yer değiştirme: dizde tek karelik sıçrama yok, geriye yarım adım atan arkasını dönmez
+    out.few = {}; for (const k of ['adult', 'child', 'elder']) out.few[k] = Math.max(...[[0.25, 0], [0.5, 0], [-0.3, 0.3], [0, 0.5], [0, -0.4]].map((to) => jerk(play(k, [{ a: ['walk', { to }] }]).F)));
+    out.back = Math.max(...play('adult', [{ a: ['walk', { to: [0, -0.35] }] }]).F.map((o) => Math.abs(Math.atan2(Math.sin(o.yaw), Math.cos(o.yaw)))));
+    { const G = motion.stepGrid?.([{ ts: 1, te: 1.5, n: 2, side: 0 }, { ts: 3.1, te: 3.5, n: 1, side: 1 }]); out.grid = G && [G.few.map((m) => Math.round(G.slot(m.ts)) === m.s && ((m.s % 2) + 2) % 2 === m.side && Math.abs(G.slot(m.te) - m.s - m.n) < 1e-6), [0.2, 1.2, 2, 3.3, 5].every((t) => Math.abs(G.time(G.slot(t)) - t) < 1e-9)]; }
+    // 2. Uygun adım ve tepinme
+    out.march = {}; for (const [k, g] of [['adult', 'march'], ['child', 'march'], ['elder', 'march'], ['adult', 'stomp']]) out.march[`${k} ${g}`] = jerk(play(k, [{ a: ['walk', { to: [3, 0], gait: g }] }], { at: [-1, 0] }).F);
+    // 3. Sekme: her adımda aynı ayak iki kez basar, arada iki ayak da havadadır
+    out.skip = {}; for (const k of ['adult', 'child', 'kid', 'creature']) { const { F, a } = play(k, [{ a: ['walk', { to: [4, 0], gait: 'skip' }] }], { at: [-1, 0] }), m = a.moves[0], W = F.filter((o) => o.f / 30 > m.t0 + 0.1 && o.f / 30 < m.t1 - 0.1); let flights = 0; for (let i = 1; i < W.length; i++) if (air(W[i]) && !air(W[i - 1])) flights++; out.skip[k] = [Math.abs(flights - m.steps) <= 1, +(W.filter((o) => air(o)).length / W.length).toFixed(2), m.steps / (m.t1 - m.t0) * 60 < 110]; }
+    { const q = motion.skipGait && [0, 1].map((n) => { const S = []; for (let i = 0; i < 60; i++) { const g = motion.skipGait((n + i / 60 - motion.HOP_A / 2) * Math.PI, { S: 1, len: 1, hop: 0.1, dip: 0.05 }, { L: {}, R: {} }); S.push(g.L.stance ? 'L' : g.R.stance ? 'R' : '-'); } return S.join('').replace(/(.)\1+/g, '$1'); }); out.hops = q; }
+    // 4. Yüzünü avuçlama: el gözlerin önündedir (başın ortasının hizası), çenede ya da göğüste değil
+    out.palm = {}; for (const k of ['blob', 'creature', 'bird', 'critter', 'kid', 'robot']) { const { F, a } = play(k, [{ a: 'facepalm' }]), x = a.acts[0], o = F[Math.round((x.t0 + x.t1) / 2 * 30)], y = Math.max(...o.face); out.palm[k] = +(-y).toFixed(3); } // başın kendi ekseninde: eğilen başla birlikte ölçülür
+    // 5. Ayakta duran: bir bacak düz, öteki dizi kırık ve ayağı önde; ağırlık değişince yer değiştirirler
+    out.idle = {}; for (const k of ['adult', 'child', 'teen']) { const { F } = play(k, [{ for: 12 }]), d = F.map((o) => o.k[0] - o.k[1]), z = F.map((o) => o.J['left ball'][2] - o.J['right ball'][2]); out.idle[k] = [F.filter((o, i) => Math.abs(d[i]) > 9).length / F.length > 0.75, Math.max(...d) > 9 && Math.min(...d) < -9, Math.max(...z) - Math.min(...z) > 0.03, jerk(F) < 12]; }
+    // 6. Yaşlının geniş dönüşü: tepe hızı düşük, dizi sıçramaz
+    { const turn = (k) => { const { F } = play(k, [{ a: ['look', 'b'], for: 2.4 }], { cast: { b: { kind: 'ball', at: [0.1, -3] } } }); let w = 0; for (let i = 1; i < F.length; i++) w = Math.max(w, Math.abs(Math.atan2(Math.sin(F[i].yaw - F[i - 1].yaw), Math.cos(F[i].yaw - F[i - 1].yaw)))); return [Math.round(w * 30 * 57.3), jerk(F)]; }; out.turn = { elder: turn('elder'), adult: turn('adult') }; }
+    // 7. Sıçrama: çökme eylemden önce başlar, diz tek karede kırılmaz, yükseklik insan ölçüsünde
+    out.leap = {}; for (const k of ['adult', 'child', 'elder']) for (const act of ['jump', 'hop']) { const { F, a } = play(k, [{ a: act }]), i0 = Math.round(a.acts[0].t0 * 30), hips = F.map((o) => o.J.hips[1]); let snap = 0; for (let i = 1; i <= i0 + 2; i++) snap = Math.max(snap, Math.abs(F[i].k[0] - F[i - 1].k[0])); out.leap[`${k} ${act}`] = [Math.round(snap), +(Math.max(...F.map((o) => Math.min(o.J['left heel'][1], o.J['right heel'][1])))).toFixed(2), +(hips[0] - Math.min(...hips.slice(0, i0 + 4))).toFixed(3)]; }
+    // 8. Dans yerdedir: her karede bir ayak basar; el sallarken el başın yanındadır
+    out.dance = {}; for (const k of ['adult', 'child', 'elder']) { const { F, a } = play(k, [{ a: ['dance', { for: 3 }] }]), x = a.acts[0], W = F.filter((o) => o.f / 30 > x.t0 && o.f / 30 < x.t1), e = W.map((o) => o.J['left ball'][1] > 0.006 ? 'R' : o.J['right ball'][1] > 0.006 ? 'L' : ''); out.dance[k] = [W.filter((o) => air(o, 0.02)).length, e.includes('L') && e.includes('R')]; }
+    // 9. Sekmenin itişi: basan diz kalkışta açılır, boştaki diz kalçaya çıkar, kalça duruştan yükseğe çıkar
+    out.push = {}; for (const k of ['adult', 'child']) { const { F, a } = play(k, [{ a: ['walk', { to: [4, 0], gait: 'skip' }] }], { at: [-1, 0] }), m = a.moves[0], W = F.filter((o) => o.f / 30 > m.t0 + 0.5 && o.f / 30 < m.t1 - 0.5), L = W.filter((o) => air(o)); out.push[k] = [Math.round(Math.min(...L.map((o) => Math.min(...o.k)))), +(Math.max(...W.map((o) => o.J.hips[1])) - F[0].J.hips[1]).toFixed(3)]; }
+    // 10. Çizgi karakterler: dansta bir ayak hep yerdedir ve ikisi de adım atar; dönüşte bir ayak çekilidir; sıçramaya eylemden önce çöker; kısa adımda arkasını dönmez
+    out.toon = {}; for (const k of ['kid', 'robot', 'critter', 'blob', 'bird', 'creature']) {
+      const low = (o, s) => Math.min(o.J[`${s} heel`][1], o.J[`${s} toe`][1]), rest = (F, s) => low(F[0], s), up = (F, o, s) => low(o, s) - rest(F, s), inAct = ({ F, a }, e = 0) => F.filter((o) => o.f / 30 > a.acts[0].t0 + e && o.f / 30 < a.acts[0].t1 - e);
+      const D = play(k, [{ a: ['dance', { for: 3 }] }]), W = inAct(D), S = play(k, [{ a: 'spin' }]), U = inAct(S, 0.3), H = play(k, [{ a: 'jump' }]), i0 = Math.round(H.a.acts[0].t0 * 30), B = play(k, [{ a: ['walk', { to: [0, -0.4] }] }]);
+      out.toon[k] = [W.filter((o) => Math.min(up(D.F, o, 'left'), up(D.F, o, 'right')) > 0.02).length, ['left', 'right'].every((s) => Math.max(...W.map((o) => up(D.F, o, s))) > 0.015), +Math.max(...U.map((o) => Math.abs(up(S.F, o, 'left') - up(S.F, o, 'right')))).toFixed(3), +(H.F[0].J.head[1] - Math.min(...H.F.slice(0, i0 + 5).map((o) => o.J.head[1]))).toFixed(3), +Math.max(...B.F.map((o) => Math.abs(Math.atan2(Math.sin(o.yaw), Math.cos(o.yaw))))).toFixed(2)];
+    }
+    // 11. Yan duran dansa adımlayarak döner (gövde tek karede dönmez), sonra eski yönüne bakar; yandan görünen el sallamada el başı örtmez
+    { const side = { b: { kind: 'ball', at: [6, 0] } }, { F, a } = play('adult', [{ a: ['look', 'b'], for: 1.2 }, { a: ['dance', { for: 3 }] }, { for: 1 }], { cast: side }), x = a.acts.find((q) => q.type === 'dance'), at = (t) => F[Math.round(t * 30)].yaw; let w = 0; for (let i = 1; i < F.length; i++) w = Math.max(w, Math.abs(F[i].yaw - F[i - 1].yaw)); const T = F.slice(Math.round(x.t0 * 30), Math.round((x.t0 + 1) * 30)); out.face = [+at(x.t0).toFixed(2), +at((x.t0 + x.t1) / 2).toFixed(2), +F.at(-1).yaw.toFixed(2), +w.toFixed(2), ['left', 'right'].every((s) => Math.max(...T.map((o) => o.J[`${s} ball`][1])) > 0.012)]; }
+    // Bir tam tur dönmüş (−2π) oyuncu el sallarken kameraya sırtını dönmez; konuşana bakan da dansta kameraya döner
+    { const C = compileScript({ voices: false, music: false, set: 'studio', cast: { a: { kind: 'robot', at: [0, 0] }, b: { kind: 'person', age: 'child', at: [2, 0.5] } }, script: [{ for: 0.5 }, ...[1.57, 3.1, 4.6, 6.28].map((v) => ({ a: ['look', v], for: 0.9 })), { a: 'wave' }, { b: ['say', 'Me too! Me too!'] }, { b: 'cheer' }, { a: ['dance', { for: 3 }] }, { for: 0.5 }] }), A = C.actors.a.acts, at = (x) => { const y = poseOf(C, 'a', (x.t0 + x.t1) / 2, 112, null).rotY; return +Math.abs(Math.atan2(Math.sin(y), Math.cos(y))).toFixed(2); }; poseOf(C, 'b', C.actors.b.acts[0].t0 + 0.6, 112, null) /* sevinen insan: kameraya döner, hata vermez */; out.front = [...A.map(at), +Math.abs(poseOf(C, 'a', A[0].t0 - 0.05, 112, null).rotY).toFixed(1)]; }
+    out.sideWave = {}; for (const k of ['child', 'elder']) { const { F, a } = play(k, [{ a: ['look', 'b'], for: 1.2 }, { a: 'wave' }], { cast: { b: { kind: 'ball', at: [6, 0] } } }), x = a.acts.find((q) => q.type === 'wave'), W = F.filter((o) => o.f / 30 > x.t0 + 0.5 && o.f / 30 < x.t1 - 0.4); out.sideWave[k] = +Math.min(...W.map((o) => { const h = o.J['left hand'][1] > o.J['right hand'][1] ? o.J['left hand'] : o.J['right hand']; return Math.abs(h[0] - o.J.head[0]); })).toFixed(3); }
+    // 12. Geriye adımda ayak parmak köküne iner, topuk bir karede kalkmaz; yürümeye yeni başlayanın dört adımlık yolu da sıçramaz
+    out.behind = { adult: jerk(play('adult', [{ a: ['walk', { to: [0, -1] }] }]).F), child: jerk(play('child', [{ a: ['walk', { to: [0, -0.6] }] }]).F), toddler: jerk(play('toddler', [{ a: ['walk', { to: [1, 0] }] }]).F) };
+    // 13. Sıçrarken diz ne kalkışta ne inişte tek karede kırılır
+    out.jumpKnee = {}; for (const k of ['adult', 'child', 'elder']) for (const act of ['jump', 'hop']) out.jumpKnee[`${k} ${act}`] = jerk(play(k, [{ a: act }]).F);
+    const accel = (F, n) => { let m = 0; for (let i = 2; i < F.length; i++) m = Math.max(m, Math.hypot(...[0, 1, 2].map((q) => F[i].J[n][q] - 2 * F[i - 1].J[n][q] + F[i - 2].J[n][q]))); return +m.toFixed(3); };
+    // 14. Çizgi karakter arkasına dönerken ayak ucu savrulmaz, uzun kısa-adımda dizi fırlamaz
+    out.whip = {}; for (const k of ['kid', 'blob', 'bird', 'creature']) { const T = play(k, [{ a: ['look', 'b'], for: 1.8 }, { a: ['look', 'camera'], for: 1.8 }], { cast: { b: { kind: 'ball', at: [0, -3] } } }).F, W = play(k, [{ a: ['walk', { to: [1.7, 0] }] }]).F; out.whip[k] = [Math.max(accel(T, 'left toe'), accel(T, 'right toe')), Math.max(accel(W, 'left knee'), accel(W, 'right knee'))]; }
+    // 15. Uzun yürüyüşün hemen ardından kısa yürüyüş: ağırlık bir karede öteki bacağa atlamaz; eşya verirken de
+    { const maxStep = (C, n) => { let m = 0; for (let f = 1; f < C.steps.at(-1).t1 * 30; f++) m = Math.max(m, Math.abs((poseOf(C, n, f / 30, 112, null).weight ?? 0) - (poseOf(C, n, (f - 1) / 30, 112, null).weight ?? 0))); return +m.toFixed(2); }; out.weight = [];
+      for (const seed of ['mia', 'ada', 'tom', 'bo']) { const P = (at) => ({ kind: 'person', age: 'adult', seed, at }), b = { voices: false, music: false, set: 'studio' };
+        out.weight.push(maxStep(compileScript({ ...b, cast: { a: P([-3.2, 0.4]) }, script: [{ for: 1 }, { a: ['walk', { to: [0.6, 0.4] }] }, { a: ['walk', { to: [2.6, 0.9] }] }, { for: 1 }] }), 'a'), maxStep(compileScript({ ...b, cast: { a: P([-0.8, 0]), c: P([0.8, 0]), bone: { kind: 'bone', heldBy: 'a' } }, script: [{ for: 2 }, { a: ['give', { prop: 'bone', to: 'c' }] }, { for: 1 }] }), 'a')); } }
+    // 16. Sekme, hızlı yolda da basan ayağı kaydırmaz: adım bacağa sığmıyorsa yere değme kısalır
+    out.planted = {}; { const { film } = await import('/src/kit/index.js'), { mount } = await import('/src/core/index.js'), { sampleMotion } = await import('/src/kit/motionprobe.js'), { footSlides } = await import('/src/kit/motionlint.js');
+      for (const o of [{ kind: 'person', age: 'child' }, { kind: 'person', age: 'toddler' }, { kind: 'kid' }]) { const comp = film({ id: 'x', music: false, voices: false, size: [640, 360], set: 'studio', cast: { a: { ...o, seed: 'ada', at: [-2.5, 0] } }, script: [{ shot: 'wide', for: 0.5 }, { a: ['walk', { to: [2.8, 0], gait: 'skip', for: 2.4 }] }, { for: 0.5 }] }); const inst = await mount(comp, { canvas: document.createElement('canvas'), scale: 0.25 }); out.planted[o.age ?? o.kind] = +Math.max(...footSlides(sampleMotion(comp)).filter((q) => q.gait === 'skip').map((q) => q.slide)).toFixed(3); inst.dispose?.(); } }
+    out.wave = {}; for (const k of ['adult', 'child']) { const { F, a } = play(k, [{ a: 'wave' }]), x = a.acts[0], W = F.filter((o) => o.f / 30 > x.t0 + 0.5 && o.f / 30 < x.t1 - 0.3); out.wave[k] = +Math.min(...W.map((o) => { const h = o.J['left hand'][1] > o.J['right hand'][1] ? o.J['left hand'] : o.J['right hand']; return Math.abs(h[0] - o.J.head[0]); })).toFixed(3); }
+    return out;
+  });
+  await p.close();
+  const all = (o, f) => Object.entries(o).filter(([, v]) => !f(v)).map(([k, v]) => `${k}: ${JSON.stringify(v)}`);
+  if (process.env.VITHREE_GAIT) console.log(JSON.stringify(r, null, 1));
+  check(`hareket: kısa yer değiştirmede diz sıçramaz (${Object.values(r.few).join(', ')}°)`, all(r.few, (v) => v <= 20), []);
+  check(`hareket: geriye yarım adım atan arkasını dönmez (${r.back.toFixed(2)} rad)`, r.back < 0.8, true);
+  check('hareket: adım takvimi kısa hareketlerin içine oturur, doğru ayakla başlar ve tersi alınır', r.grid, [[true, true], true]);
+  check(`hareket: uygun adımda ve tepinmede diz sıçramaz (${Object.values(r.march).join(', ')}°)`, all(r.march, (v) => v <= 24), []);
+  check('hareket: sekmede aynı ayak iki kez basar', r.hops, ['L-L', 'R-R']);
+  check(`hareket: sekme her adımda bir kez havalanır (${Object.values(r.skip).map((v) => v[1]).join(', ')})`, all(r.skip, (v) => v[0] && v[1] > 0.12 && v[1] < 0.6 && v[2]), []);
+  check(`hareket: yüzünü avuçlayan elini gözlerine götürür (baş ortasından aşağı ${Object.values(r.palm).join(', ')} boy)`, all(r.palm, (v) => v < 0.05), []);
+  check('hareket: duran kişi tek bacağa basar, boştaki ayak öndedir, ağırlık değişir', all(r.idle, (v) => v.every(Boolean)), []);
+  check(`hareket: yaşlının arkasına dönüşü ağırdır (tepe ${r.turn.elder[0]}°/sn, yetişkin ${r.turn.adult[0]}°/sn)`, [r.turn.elder[0] < 210, r.turn.adult[0] < 360, r.turn.elder[1] <= 12], [true, true, true]);
+  check(`hareket: insanın sıçraması (${Object.entries(r.leap).map(([k, v]) => `${k} ${v[1]}`).join(', ')} boy)`, all(r.leap, ([snap, up, dip]) => snap <= 24 && up > 0.02 && up < 0.55 && dip > 0.02), []);
+  check('hareket: insan dans ederken yerdedir ve ayak değiştirir', all(r.dance, (v) => v[0] === 0 && v[1]), []);
+  check(`hareket: el sallarken el yüzün önüne gelmez (${Object.values(r.wave).join(', ')} boy)`, all(r.wave, (v) => v > 0.115), []);
+  check(`hareket: sekmede itiş bacağı açılır, kalça duruştan yükselir (diz ${Object.values(r.push).map((v) => v[0]).join(', ')}°)`, all(r.push, (v) => v[0] <= 28 && v[1] > 0.03), []);
+  check('hareket: çizgi karakter dansta yerdedir ve adım atar, dönüşte bir ayağını çeker, sıçramaya önceden çöker, kısa adımda arkasını dönmez', all(r.toon, (v) => v[0] === 0 && v[1] && v[2] > 0.03 && v[3] > 0.05 && v[4] < 0.9), []);
+  check(`hareket: dansa adımlayarak döner, sonra eski yönüne bakar (${r.face.slice(0, 4).join(', ')} rad)`, [r.face[0] > 0.5, Math.abs(r.face[1]) < 0.25, r.face[2] > 0.5, r.face[3] < 0.2, r.face[4]], [true, true, true, true, true]);
+  check(`hareket: tam tur dönmüş olan da el sallarken ve dansta kameraya bakar (${r.front.join(', ')} rad)`, [r.front[0] < 0.4, r.front[1] < 0.25, r.front[2] > 5], [true, true, true]);
+  check(`hareket: yandan görünen el sallamada el başı örtmez (${Object.values(r.sideWave).join(', ')} boy)`, all(r.sideWave, (v) => v > 0.09), []);
+  check(`hareket: geriye adımda ve küçük çocuğun kısa yürüyüşünde diz sıçramaz (${Object.values(r.behind).join(', ')}°)`, all(r.behind, (v) => v <= 15), []);
+  check(`hareket: sıçrarken diz kalkışta ve inişte kırılmaz (${Object.values(r.jumpKnee).join(', ')}°)`, all(r.jumpKnee, (v) => v <= 17), []);
+  check(`hareket: çizgi karakter dönerken ayak ucu savrulmaz, uzun adımda dizi fırlamaz (${Object.values(r.whip).join(' · ')} boy)`, all(r.whip, (v) => v[0] < 0.08 && v[1] < 0.09), []);
+  check(`hareket: ağırlık bir karede bacak değiştirmez (${r.weight.join(', ')})`, r.weight.every((v) => v < 0.2), true);
+  check(`hareket: hızlı sekmede basan ayak kaymaz (${Object.values(r.planted).join(', ')} boy)`, all(r.planted, (v) => v < 0.055), []);
 });
 
 block('hareket: insanın alışkanlığı, kolun inişi, kalkarken ağırlık ve boştaki eller', 6, async () => {
@@ -2188,6 +2348,8 @@ if (todo.some((b) => !b.node)) {
   // GPU'suz makinelerde (CI) yazılımsal GL. protocolTimeout 0: puppeteer'ın 3 dakikalık sınırı yavaş makinede uzun süren tek bir evaluate'i
   // hata sayıyordu; takılan işi CI'nin kendi süre sınırı keser.
   browser = await puppeteer.launch({ executablePath: findChrome(), headless: true, protocolTimeout: 0, args: soft ? [...SOFTWARE_GL_ARGS, '--ignore-gpu-blocklist'] : [] });
+  // Kartın reddettiği çizim (GL_INVALID_…) karede eksik parça demektir ve hiçbir ölçü bunu söylemez: her sayfada dinlenir, bölümü düşürür.
+  const fresh = browser.newPage.bind(browser); browser.newPage = async (...a) => { const p = await fresh(...a); p.on('console', (m) => GL_REFUSED.test(m.text()) && glBad.push(m.text())); return p; };
   page = await browser.newPage();
   await page.goto(`http://127.0.0.1:${port}/render.html?comp=hello&scale=0.25`);
 }
@@ -2200,6 +2362,7 @@ for (const b of todo) {
   slowAt?.unref?.();
   try { await b.run(); } catch (e) { failed++; console.log(`✖ ${b.name}: ${e.stack ?? e}`); } // bir bölümün çökmesi ötekileri durdurmaz
   clearTimeout(slowAt);
+  if (glBad.length) { failed++; console.log(`✖ ${b.name}: ekran kartı ${glBad.length} çizimi reddetti: ${glBad[0].slice(0, 200)}`); glBad.length = 0; }
   times.push([(Date.now() - t) / 1000, b, failed > f]);
   console.log(`  ${times.at(-1)[0].toFixed(1)} s`);
 }

@@ -87,7 +87,7 @@ export function sampleMotion(comp, { from = 0, to = comp.durationInFrames - 1 } 
           for (let i = 0; i < J.length; i++) put(A.P, (f * J.length + i) * 3, J[i], C.probe.W);
           A.ground[f] = C.ground ? C.ground(p.x ?? 0, p.z ?? 0) : 0;
           if (a.isProp) { let e = null; for (const x of a.attach) if (t >= x.t) e = x; A.held[f] = e?.to ?? null; continue; }
-          A.walk[f] = p.walk?.amount ?? 0; A.gait[f] = p.walk?.amount > 0 ? p.walk.quadGait && a.leg?.quad ? p.walk.quadGait : p.walk.gait ?? 'walk' : null;
+          A.walk[f] = p.walk?.amount || p.walk?.few || 0; A.gait[f] = A.walk[f] > 0 ? p.walk.quadGait && a.leg?.quad ? p.walk.quadGait : p.walk.gait ?? 'walk' : null;
           A.mouth[f] = p.face?.mouth ?? 0; A.blink[f] = p.face?.blink ?? 0; A.gaze[f * 2] = (p.rotY ?? 0) + (p.headYaw ?? 0) + (p.face?.lookX ?? 0) * 0.4; A.gaze[f * 2 + 1] = (p.headPitch ?? 0) + (p.face?.lookY ?? 0) * 0.3;
           A.act[f] = p.act?.type ?? ((p.sit ?? 0) > 0 && p.sit < 1 ? 'sit' : null);
         }

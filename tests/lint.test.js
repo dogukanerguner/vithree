@@ -7,7 +7,7 @@ import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { exposureStats, lostDetail, signature, signatureDiff, markContrast, textContrast } from '../src/kit/lint.js';
-import { impure, judge, plan, pureFrames, report, stillWarning } from '../cli/lint.js';
+import { impure, refused, GL_REFUSED, judge, plan, pureFrames, report, stillWarning } from '../cli/lint.js';
 import { exposureOptions, gainPlan } from '../src/core/exposure.js';
 import { subtitleOptions, textLook, wrapWords } from '../src/core/textlook.js';
 import { checkSpliceable, probeVideo, readSidecar, spliceVideo, sameSound, toKeyframes, toRanges, writeSidecar } from '../cli/splice.js';
@@ -202,6 +202,13 @@ test('uzun film: bakılan kare sayısı sınırlı; --every verilirse sınır yo
   assert.ok(plan(T, 1).length > 350);
   const many = { ...T, segments: Array.from({ length: 700 }, (_, i) => ({ t0: i * 0.5, t1: i * 0.5 + 0.5 })) };
   assert.ok(plan(many).length <= 182, String(plan(many).length));
+});
+
+test('ekran kartının reddettiği çizim tek hatadır; olağan uyarı sayılmaz', () => {
+  const T = { id: 't', kind: 'screenplay', fps: 30, frames: 300, segments: [{ name: 'a', t0: 0, t1: 5 }, { name: 'b', t0: 5, t1: 10 }] }, line = '[.WebGL-0x114] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type.';
+  assert.ok(GL_REFUSED.test(line)); assert.ok(!GL_REFUSED.test('THREE.WebGLProgram: gradient instruction used in a loop')); assert.deepEqual(refused([], 0, T), []);
+  const [issue, ...rest] = refused([line, line], 180, T); assert.equal(rest.length, 0); assert.equal(issue.code, 'gpu'); assert.equal(issue.level, 'error'); assert.equal(issue.where, 'b');
+  assert.match(issue.message, /refused to draw part of the picture: GL_INVALID_OPERATION/); assert.match(issue.fix, /fault in vithree/);
 });
 
 test('saflık: yeniden çizilen kare farklıysa tek hata; aynıysa bulgu yok', () => {

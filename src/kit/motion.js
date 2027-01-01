@@ -145,7 +145,7 @@ export function planStride(dist, { A, duty, hop, short }, leg, scale = 1, steps 
   let F = (step * duty) / scale;
   const Fmax = (leg.maxF != null ? leg.maxF * (n > 1 && fly === 1 ? leg.long ?? 1 : 1) /* art arda adımlarda bacak daha çok açılır; tek adımda (yakındaki hedef) açılmaz: kalça çöküp fırlamasın */ * A_MAX * (fly < 1 ? leg.fly0 ?? fly : 1) : leg.len * A_MAX * fly) + (leg.hip ?? 0); // maxF (insan): tek adımın en çoğu bacağın gerçek açılabildiği kadardır; olağan adım boyu (len) ondan bağımsız uzar
   if (F > Fmax) { duty = Math.max(leg.quad ? 0.06 : 0.22 /* dört ayaklı çok hızlıysa uzun sıçrar: ayak yerde bir an kalır */, (Fmax * scale) / step); F = Math.min(Fmax, (step * duty) / scale); } // adım bacağa sığmıyorsa havada kalma uzar
-  return { turns: n * per * Math.PI, F, duty, steps: n * per };
+  return { turns: n * per * Math.PI, F, duty, steps: n * per, over: Math.max(1, (step * duty) / scale / F) }; // over: gerçek adımın, F ve duty'den çıkan adıma oranı (çok hızlı yolda 1'den büyük); sekme gerçek adımı ister (skipGait → S)
 }
 
 // Uç adımları kısalan koşu (m.edge: uç adımın orta adıma oranı). Adım boyu yalnız iki ayağın da havada olduğu anda değişir: yerdeki ayak kaymaz.
@@ -207,6 +207,38 @@ export function bipedGait(phase, W, out = { L: {}, R: {} }) {
   out.dy = -drop * 0.8 + (W.bounce ?? 0.5) * drop * 0.6 * Math.sin(2 * Math.PI * (sigma - 0.37)) - (W.crouch ?? 0) + (W.hop ?? 0) * air;
   out.sigma = sigma; out.air = air; out.drop = drop;
   if (air) { out.L.h += (W.hop ?? 0) * air; out.L.py += (W.hop ?? 0) * air; out.R.h += (W.hop ?? 0) * air; out.R.py += (W.hop ?? 0) * air; }
+  return out;
+}
+
+/**
+ * Sekme: adım ile aynı ayak üstünde sıçrama (sol-sol, sağ-sağ). Yarım döngüde (π) basan ayak iki kez yere değer: adım atar (0 – HOP_A), iter, havalanır, yine aynı ayağa iner
+ * (HOP_B – 1); öteki diz sıçrarken yukarı çekilir. Faz 0'da sol ayak ilk basışının ortasındadır ve gövdenin altındadır (ayakta duruşla aynı yer).
+ * S: yarım döngüde alınan yol, len: bacağın boyu, hop: sıçramanın yüksekliği, dip: basarken dizlerin emdiği iniş, ext: koparken duruştan ne kadar yukarıda olduğu (bacak kalçadan ayak ucuna düzdür), span: yürüyüşün [ilk, son] fazı. Uzunluklar karakter birimi.
+ * Döner: { L, R: { d, h, rho, stance }, dy: kalçanın duruştakine göre yüksekliği, air: havada kalma (0–1) }. Saf.
+ */
+export const HOP_A = 0.33, HOP_B = 0.70;
+const knots = (P, x) => { let i = 0; while (i < P.length - 2 && x > P[i + 1][0]) i++; const a = P[i], b = P[i + 1], w = b[0] - a[0], u = (x - a[0]) / w, u2 = u * u, u3 = u2 * u; return (2 * u3 - 3 * u2 + 1) * a[1] + (u3 - 2 * u2 + u) * a[2] * w + (3 * u2 - 2 * u3) * b[1] + (u3 - u2) * b[2] * w; }; // düğüm: [yer, değer, eğim]
+export function skipGait(phase, { S, len, hop, dip, ext = 0, span = null }, out = { L: {}, R: {} }) {
+  const rch = Math.min(1, (0.72 * len) / (HOP_A * S)) /* bacağın yerde süpürebildiği yol sınırlıdır: daha uzun adımda yere değme kısalır, havada kalma uzar */, A = HOP_A * rch, B = 1 - (1 - HOP_B) * rch, v = phase / Math.PI + A / 2, n = Math.floor(v), u = v - n, x2 = (B + 1 - A) / 2, fly = (u - A) / (B - A), air = fly > 0 && fly < 1 ? 4 * fly * (1 - fly) : 0;
+  const land = -0.25 * ext /* hafif kırık dizle iner */, fall = (land - ext) / (B - A), up = (4 * hop) / (B - A) + fall, down = (-4 * hop) / (B - A) + fall, y1 = -0.2 * dip, s1 = -1.5 * dip, q0 = span ? span[0] / Math.PI + A / 2 : 0, q1 = span ? span[1] / Math.PI + A / 2 : 0, first = span && n === Math.floor(q0 + 1e-6), last = span && n === Math.floor(q1 + 1e-6);
+  out.dy = air ? lerpN(ext, land, fly) + hop * air // kopuş ve iniş hızı basışınkiyle aynıdır: kalça tek karede yön değiştirmez
+    : u <= A ? knots(last ? [[0, y1, s1], [A / 2, 0, 0], [A, 0, 0]] : first ? [[0, 0, 0], [A * 0.5, 0, 0], [A * 0.68, -0.7 * dip, 0], [A, ext, up]] : [[0, y1, s1], [A * 0.34, -dip, 0], [A, ext, up]], u)
+    : knots([[B, land, down], [B + (1 - B) * 0.45, -0.9 * dip, 0], [1, y1, s1]], u);
+  out.air = air;
+  const fast = clamp(S - 1.1 * len, 0, len); /* uzun (hızlı) adım: ayak yeri sıyırarak değil, yukarıdan iner */
+  const s0 = (A / 2) * S, s2 = ((1 - B) / 2) * S, V = S; // V: yerdeki ayağın gövdeye göre hızı (yuva başına)
+  for (const [g, side] of [[out.L, 0], [out.R, 1]]) {
+    if ((((n + side) % 2) + 2) % 2 === 0) { // basan bacak
+      g.stance = !air; g.h = 0;
+      if (u <= A) { g.d = s0 - u * S; g.rho = -0.16 * (1 - sstep(0, 0.10, u)) + 0.74 * sstep(0.45 * A, A, u) ** 1.6; }
+      else if (u < B) { g.d = knots([[A, -s0, -V], [B, s2, -V]], u); g.h = hop * air /* bacak kalçayla birlikte yükselir: koparken açılan diz havada açık kalır */ + 0.035 * len * Math.sin(Math.PI * fly) ** 2; g.rho = 0.74 * (1 - sstep(0.35, 1, fly)) + 0.10 * sstep(0.3, 1, fly); }
+      else { g.d = x2 * S - (u - A / 2) * S; g.rho = 0.10 * (1 - sstep(B, B + 0.08, u)) + 0.5 * sstep((B + 1) / 2, 1, u) ** 2; }
+    } else { // salınan bacak: önce arkada katlanır, sıçrarken diz öne ve yukarı çekilir, sonra adımını atar
+      g.stance = false; g.d = knots([[0, -s2, -V], [0.17, -0.20 * len, 0.9 * len], [0.46, 0.34 * len, 0.5 * len], [0.84, s0 + Math.max(0.09 * len, 0.08 * S), 0], [1, s0, -V]], u); /* uzun adımda ayak daha önden geri çekilir: yere, yerin hızında değer */ // uyluk öne kalkar, baldır altında sarkar: diz yukarı sürülür
+      g.h = knots([[0, 0, 0.6 * len], [0.19, 0.19 * len, 0.7 * len], [0.48, 0.30 * len + ext + hop, 0], [0.86, 0.06 * len + 0.035 * fast, -0.5 * len], [1, 0, -0.55 * fast]], u); g.rho = knots([[0, 0.5, 2], [0.15, 0.75, 0], [0.5, 0.25, -1.6], [0.85, -0.2, 0], [1, -0.16, 0]], u);
+      if (span) { const q0 = span[0] / Math.PI + A / 2, q1 = span[1] / Math.PI + A / 2, k = (n === Math.floor(q0 + 1e-6) ? sstep(0, 0.85, (v - q0) / (n + 1 - q0)) : 1) * (n === Math.floor(q1 + 1e-6) ? 1 - sstep(0.25, 1, (v - n) / (q1 - n)) : 1); g.d *= k; g.h *= k; g.rho *= k; } // yola çıkarken ve dururken ayak duruştadır
+    }
+  }
   return out;
 }
 
@@ -327,6 +359,18 @@ export function quadLeg(phase, i, Q, F, out = {}, plan = null) {
 // ───────────────────────── Yerinde dönüş ─────────────────────────
 /** Sahne kuralı: yüzü kameraya dönük dört ayaklının gövdesi başın altında üç çeyrek durur. yaw: kökün yönü. Döner: gövdenin köke göre açısı. */
 export const quadCheat = (yaw, w = 0) => { const y = Math.atan2(Math.sin(yaw), Math.cos(yaw)); return 0.62 * Math.tanh((y + 0.22) / 0.13) * (1 - sstep(0.4, 1.1, Math.abs(y))) * (1 - w); };
+/** Gerçekçi dört ayaklının sıçraması: süreler (sn) ve küçük sıçramada çöküşün payı (film.js ve beast.js aynı değeri kullanır). İki ayaklının 0,45 sn'lik sekmesinde koca gövde bir karede çöküp fırlıyordu. */
+export const BEAST_LEAP = { hop: 0.72, jump: 1.0, load: 0.32 };
+/**
+ * quadCheat'in y0 → y1 aralığındaki tam ortalaması (yürüyüşsüz). Hızlı dönen hayvanda (kendi çevresinde dönme, ters yöne atılma) iki örneğin arasında dik eğri atlanıyor, gövde her karede
+ * başka bir açı alıp titriyordu; ortalama örnek sayısına bağlı değildir.
+ */
+const CHEAT_N = 720, CHEAT_I = (() => { const I = new Float64Array(CHEAT_N + 1), h = (2 * Math.PI) / CHEAT_N; for (let i = 0; i < CHEAT_N; i++) I[i + 1] = I[i] + quadCheat(-Math.PI + (i + 0.5) * h) * h; return I; })();
+export function quadCheatMean(y0, y1) {
+  if (Math.abs(y1 - y0) < 0.02) return quadCheat((y0 + y1) / 2);
+  const F = (y) => { const q = (y + Math.PI) / (2 * Math.PI), n = Math.floor(q), f = (q - n) * CHEAT_N, i = Math.min(CHEAT_N - 1, Math.floor(f)); return n * CHEAT_I[CHEAT_N] + CHEAT_I[i] + (CHEAT_I[i + 1] - CHEAT_I[i]) * (f - i); };
+  return (F(y1) - F(y0)) / (y1 - y0);
+}
 /** Yere basan patinin, gövde dönerken yerinde kalması için gövdeye göre kayması [x, z]. l: duruştaki yeri, tz: gövdenin döndüğü nokta, d: patinin kök yönü − kökünki, c, c1: gövdenin şimdiki ve basıştaki açısı. */
 export function plantShift(x, z, tz, d, c, c1) {
   const rot = (a, q) => [q[0] * Math.cos(a) + q[1] * Math.sin(a), -q[0] * Math.sin(a) + q[1] * Math.cos(a)], a = rot(c1, [x, z]), b = rot(d, [a[0], a[1] + tz]), e = rot(-c, [b[0], b[1] - tz]);
@@ -336,7 +380,8 @@ export function plantShift(x, z, tz, d, c, c1) {
  * Ayakta dönen oyuncunun ayakları: gövde dönerken ayak yerde kaymaz, sırayla kalkıp yeni yönde basar. yawAt(t): gövdenin yönü, cheatAt(t): dört ayaklıda gövdenin köke göre açısı (saf). Dönüş yoksa null.
  * Döner: { d: [ayağın yönü − gövdenin yönü, …], c: [basıştaki gövde açısı, …], k: [kalkma 0–1, …] } iki ayak takımı için (iki ayaklı: sol, sağ; dört ayaklı: çapraz çiftler). Saf.
  */
-export function turnSteps(yawAt, t, yaw = yawAt(t), cheatAt = null, stepT = null) {
+export function turnSteps(yawAt, t, yaw = yawAt(t), cheatAt = null, stepT = null, grid = null, placeAt = null) {
+  if (grid) return footfalls(yawAt, t, yaw, grid, placeAt);
   const STEP_T = stepT ?? (cheatAt ? 0.44 : 0.34); // ayakta dönerken iki adımın süresi (sn); dört ayaklının gövdesi uzundur, adımı büyür
   const q = t / STEP_T, k = Math.floor(q), fr = q - k, wrapPi = (a) => Math.atan2(Math.sin(a), Math.cos(a)), out = { d: [0, 0], c: [0, 0], k: [0, 0] }, c0 = cheatAt?.(t) ?? 0; let any = false;
   for (const g of [0, 1]) {
@@ -344,6 +389,35 @@ export function turnSteps(yawAt, t, yaw = yawAt(t), cheatAt = null, stepT = null
     if (cheatAt) { const e = sstep(0, 1, s), A = e < 1 ? cheatAt(T(k - 1)) : 0, B = e > 0 ? cheatAt(T(k)) : 0; out.c[g] = A * (1 - e) + B * e; if (s > 0 && s < 1) out.k[g] = Math.sin(Math.PI * s) ** 1.6 * Math.min(1, Math.abs(B - A) / 0.35); if (Math.abs(out.c[g] - c0) > 1e-3) any = true; }
     let v = a; if (s > 0) { const b = Y(k); v = s < 1 ? a + (b - a) * sstep(0, 1, s) : b; if (s < 1) out.k[g] = Math.max(out.k[g], Math.sin(Math.PI * s) ** 1.6 * Math.min(1, Math.abs(b - a) / 0.35)); }
     out.d[g] = v; if (Math.abs(v) > 1e-3 || out.k[g] > 1e-3) any = true;
+  }
+  return any ? out : null;
+}
+
+/**
+ * Ayakların adım takvimi: zaman eşit yuvalara bölünür, her yuvada bir ayak havadadır (çift: sol, tek: sağ). Kısa yer değiştirmelerin (few: [{ ts, te, n, side }], sıralı; side 0: önce sol)
+ * yuvaları tam o hareketin içine oturur, aradaki boşluk tam sayıda yuvaya bölünür: takvim süreklidir, dönüş adımı ile yer değiştirme adımı birbirine karışmaz.
+ * Döner: { slot(t): yuva (kesirli), time(s): yuvanın anı, few: [{ …, s: ilk yuvası }] }. Saf.
+ */
+export function stepGrid(few, slotT = 0.26) {
+  const K = [], out = []; let s = few[0]?.side ?? 0;
+  for (const m of few) {
+    if (K.length) { const gap = m.ts - K.at(-1)[0]; let n = Math.round(gap / slotT); if (((s + n) % 2 + 2) % 2 !== m.side) n = gap < slotT * 0.8 ? n : gap / slotT > n ? n + 1 : Math.max(0, n - 1); s += n; }
+    if (!K.length || m.ts > K.at(-1)[0] + 1e-6) K.push([m.ts, s]); out.push({ ...m, s }); s += m.n; K.push([m.te, s]);
+  }
+  const at = (x, i, j) => { if (!K.length) return i ? x * slotT : x / slotT; const k0 = K[0], k1 = K.at(-1), r = i ? slotT : 1 / slotT; if (x <= k0[i]) return k0[j] + (x - k0[i]) * r; if (x >= k1[i]) return k1[j] + (x - k1[i]) * r; let k = 1; while (x > K[k][i]) k++; const a = K[k - 1], b = K[k]; return a[j] + (b[j] - a[j]) * ((x - a[i]) / (b[i] - a[i] || 1)); };
+  return { slot: (t) => at(t, 0, 1), time: (q) => at(q, 1, 0), few: out };
+}
+/**
+ * İki ayağın bastığı yerler: ayak, yerde kalacağı yuvanın ortasındaki gövdeye göre basar (yönü ve yeri), o sırada gövde üstünden geçer. placeAt(i): i. yuvada kalkan ayağın basacağı
+ * yerin gövdenin şimdiki yerine uzaklığı, gövdenin eksenlerinde [yana, öne]. turnSteps'in kaydına eklenenler: s: [[x, z], …] ayağın duruştaki yerinden kayması, u: havadaki payı (yerde −1), m: o adımın boyu.
+ */
+function footfalls(yawAt, t, yaw, grid, placeAt) {
+  const q = grid.slot(t), wrapPi = (a) => Math.atan2(Math.sin(a), Math.cos(a)), out = { d: [0, 0], c: [0, 0], k: [0, 0], s: [[0, 0], [0, 0]], u: [-1, -1], m: [0, 0] }; let any = false;
+  for (const g of [0, 1]) {
+    const i = 2 * Math.floor((q - g) / 2) + g, s = clamp(q - i), Y = (j) => wrapPi(yawAt(grid.time(j + 1.5)) - yaw), e = sstep(0, 1, s), up = s > 0 && s < 1;
+    const y1 = s > 0 ? Y(i) : 0, y0 = s < 1 ? Y(i - 2) : y1, p1 = s > 0 ? placeAt(i) : [0, 0], p0 = s < 1 ? placeAt(i - 2) : p1, m = up ? Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) : 0;
+    out.d[g] = y0 + (y1 - y0) * e; out.s[g] = [p0[0] + (p1[0] - p0[0]) * e, p0[1] + (p1[1] - p0[1]) * e]; out.m[g] = m; if (up) { out.u[g] = s; out.k[g] = Math.sin(Math.PI * s) ** 1.6 * Math.min(1, Math.abs(y1 - y0) / 0.35); }
+    if (Math.abs(out.d[g]) > 1e-3 || out.k[g] > 1e-3 || m > 1e-4 || Math.hypot(...out.s[g]) > 1e-4) any = true;
   }
   return any ? out : null;
 }

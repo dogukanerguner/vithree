@@ -1359,6 +1359,20 @@ export function createForest({
         } else diffuseColor.rgb = vCol * (fKind == 3.0 ? vec3(0.74 + 0.36 * smoothstep(0.0, 0.7, abs(vCard.y - 0.5) * 2.0)) : fTex.rgb);                      // ot: orta damar koyu, kenarlar açık${seasonal ? PLANT_COLOR_SEASON : ''}${H.at(H.plants, 'color', 'diffuseColor.rgb', snowVar, wNormal)}`)
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
         normal = normalize(vNormal);
+        /* Uzak ağaç çapraz panolardır ama tacın bir hacmi vardır: ortası bakana, kenarları yana döner (ladinde koni, geniş yapraklıda yumru yumru bir kubbe); dal katları ve yaprak
+           kümeleri normali oynatır. Panonun kendi normaliyle bütün taç tek bir ton alıyor, yamaçtaki orman kesilmiş karton gibi duruyordu. */
+        float fCrown = 1.0;
+        if (fKind == 1.0 && vData.w > 2.5 && vData.w < 4.5) {
+          bool fCo = vData.w < 3.5; float fu = vCard.x * 2.0 - 1.0, fwd = fCo ? max(1.0 - vCard.y, 0.06) : max(sqrt(max(1.0 - pow(abs(vCard.y * 2.0 - 1.16) / 0.86, 2.0), 0.0)), 0.12), fq = clamp(fu / fwd, -1.0, 1.0);
+          float fkp = 1.0 - smoothstep(0.35, 1.6, (length(dFdx(vFW)) + length(dFdy(vFW))) * uFootK);
+          float fcl = (fNoise(vec2(vCard.x * 7.0 + vFW.x * 0.11, vCard.y * (fCo ? 15.0 : 7.0) + vFW.z * 0.11) + vData.z * 9.0) - 0.5) * fkp;
+          vec3 fVd = normalize(vViewPosition), fUpV = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), fRt = normalize(cross(fUpV, fVd)); float fsd = sign(dot(fRt, dFdx(vCard.x) * dFdx(-vViewPosition) + dFdy(vCard.x) * dFdy(-vViewPosition)) + 1e-9);
+          normal = normalize(fRt * fsd * (fq * 0.95 + fcl * 0.9) + cross(fRt, fUpV) * sqrt(max(1.0 - fq * fq, 0.0)) + fUpV * ((fCo ? 0.7 : (vCard.y - 0.5) * 1.7) + fcl * 1.3));
+          /* kendi gölgesi: tacın dibi ve kümelerin arası göğü az görür, tepe sürgünleri açıktır */
+          fCrown = mix(0.55, 2.5, smoothstep(0.1, 0.95, vCard.y + fcl * 0.5)) * (1.0 - 0.45 * fq * fq * fq * fq) * (1.0 + fcl * 1.3);
+          /* ladinin dalları yatay yelpazelerdir: her katın üstü göğü görür, altı koyudur; uçlarda sürgün açıktır. Geniş yapraklının kümeleri kadar ışık alır, yoksa gölgedeki yamaç kara bir kütle olur */
+          if (fCo) { float fTier = mix(0.5, fNoise(vec2(fq * 1.6 + vData.z * 7.0, vCard.y * 21.0 - abs(fq) * 2.2 + vData.z * 3.0)), fkp); fCrown *= mix(1.15, 2.5, smoothstep(0.3, 0.72, fTier)) * mix(1.0, 1.25, fq * fq); diffuseColor.rgb *= mix(vec3(1.0), vec3(1.30, 1.22, 0.95), 0.6 * smoothstep(0.45, 0.8, fTier)); }
+        }
         if (fKind == 0.0) normal = fTilt(normal, vec2(dFdx(fBump), dFdy(fBump)) * (1.0 - smoothstep(0.02, 0.08, length(dFdx(vFW)) * uFootK)));${seasonal ? PLANT_NORMAL_SEASON : ''}
         nonPerturbedNormal = normal;`)
       .replace('#include <lights_fragment_begin>', LIGHTS(`
@@ -1372,7 +1386,7 @@ export function createForest({
         { /* Ağaç altında ortam ışığı yönlüdür: gök yukarıdan, zemin sekmesi alttan gelir; yana ve aşağı bakan yüzey daha az alır. Gövdenin ve kayanın dibi kapanır (toprakla birleştiği yer koyudur). */
           float fUpA = inverseTransformDirection(normal, viewMatrix).y, fDirA = mix(0.5, 1.0, smoothstep(-0.6, 0.9, fUpA)) + 0.14 * smoothstep(-0.2, -0.95, fUpA);
           float fOccA = fKind == 0.0 ? (vData.w < 1.5 ? mix(0.3, 1.0, smoothstep(0.0, 1.5, vObj.y)) : mix(0.66, 1.0, smoothstep(0.0, 0.14, vObj.y)) /* taş: yalnız toprağa değen kuşak; çakıl bütünüyle kararmaz */) : 1.0;
-          reflectedLight.indirectDiffuse *= fDirA * fOccA; reflectedLight.indirectSpecular *= fOccA; }
+          reflectedLight.indirectDiffuse *= fDirA * fOccA * fCrown; reflectedLight.directDiffuse *= mix(1.0, fCrown, 0.45); reflectedLight.indirectSpecular *= fOccA; }
         reflectedLight.indirectDiffuse += irradiance * RECIPROCAL_PI * (fKind >= 1.0 ? 0.016 : 0.04);                       // mat yüzeyin göğü yansıtması: süzülmüş ortam ışığı yeter, ayrı doku okunmaz
         if (fKind >= 1.0) { reflectedLight.directSpecular *= 0.12; reflectedLight.indirectSpecular *= 0.3; }                 // yaprak ayna değildir: sıyıran ışıkta ağarmasın${seasonal ? SNOW_AMBIENT : ''}`)
       .replace('#include <fog_fragment>', `${H.at(H.plants, 'light', 'gl_FragColor.rgb', snowVar, wNormal)}gl_FragColor.rgb = fFog(gl_FragColor.rgb, vFW);`);

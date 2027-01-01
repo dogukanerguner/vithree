@@ -114,7 +114,7 @@ export function createHead(F, { hh, neck, colors, scalp = 1, line = HAIRLINE, cr
   const f = headField(F, neck), group = new THREE.Group(), C0 = [0, -0.08, -0.03], c = (s) => new THREE.Color(s);
   const skinC = skinTone(colors.skin), dark = 1 - clamp((skinC.r + skinC.g + skinC.b) / 1.5);
   const U = {
-    uSkin: { value: skinC }, uLip: { value: colors.lips ? c(colors.lips) : skinC.clone().multiply(new THREE.Color(0.86, 0.43, 0.44)).lerp(new THREE.Color(0.42, 0.10, 0.10), 0.18 * (1 - dark)) }, uBrowC: { value: c(colors.brow) }, uHairC: { value: c(colors.hair).multiplyScalar(0.72) }, uEyeC: { value: c(colors.eyes) },
+    uNightK: { value: 0 }, uSkin: { value: skinC }, uLip: { value: colors.lips ? c(colors.lips) : skinC.clone().multiply(new THREE.Color(0.86, 0.43, 0.44)).lerp(new THREE.Color(0.42, 0.10, 0.10), 0.18 * (1 - dark)) }, uBrowC: { value: c(colors.brow) }, uHairC: { value: c(colors.hair).multiplyScalar(0.72) }, uEyeC: { value: c(colors.eyes) },
     uLid: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uFace: { value: new THREE.Vector4(F.eyeX, F.eyeY, F.eyeW, F.noseY + 0.02) }, uMouthP: { value: new THREE.Vector4(F.mouthW, F.mouthY, F.lipU * 1.12, F.lipL * 1.12) },
     uBrow: { value: new THREE.Vector4(0.058, F.browY, F.browArch, F.browT) }, uBrow2: { value: new THREE.Vector4(0.176, 0.020, brow, 0) }, uMarks: { value: new THREE.Vector4(freckles, wrinkles, 0.0225, F.child) }, uCheek: { value: new THREE.Vector3(0.172, F.cheekY + 0.012, lerp(0.26, 0.55, F.child) * (1 - 0.5 * dark)) },
     uHairline: { value: line }, uCrown: { value: crown }, uScalp: { value: scalp }, uHH: { value: hh }, uLashK: { value: 0.55 + 0.5 * lashes }, uMakeup: { value: makeup }, uStubble: { value: stubble },

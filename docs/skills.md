@@ -23,6 +23,8 @@
 - Every skill takes `amount` (strength, 1 by default), `from` and `to` (seconds, or the `mark` of a step) and `ramp` (seconds to come in).
 - `on` names who it applies to: a cast member or prop, `ground`, `sculpture` (made by `modeling`), `model` (made by `model3d`), or `product` in an ad. Without it, surface skills apply to the props.
 - Pictures and `.glb` files are read from `films/assets/`. `model3d` also knows `fox` and `robot`.
+- Metal and other shiny materials (`materials`, `pbr`, `modeling`) mirror the set they stand in: its sky, ground and trees. With `environmentMap` they mirror that sky instead.
+- `highPoly` and `furShells` on a character leave the face alone: eyes, nose and mouth stay visible, and the fur ends around them.
 - The realistic sets (`forest`, `lake`, `home`, `street`) have their own soft shadows, so `softShadows` changes nothing there.
 
 `src/compositions/skills-show.js` is one scene that starts as a grey cube and gains them one per bar.

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { mulberry32 } from 'vithree';
 import { Kit, mat, clamp, lerp, ss } from './interior-kit.js';
 import { bakeLight } from './interior-bake.js';
-import { roomMaterial, paneMaterial, beamMaterial, beamDust, floorMirror } from './interior-mat.js';
+import { roomMaterial, paneMaterial, beamMaterial, beamGeometry, beamDust, floorMirror } from './interior-mat.js';
 import * as F from './interior-furniture.js';
 import { outsideMesh, glassMaterial } from './interior-outside.js';
 import { PALETTES2, ROOM_PALETTES, plan2, furnish2, livedIn } from './interior-rooms.js';
@@ -21,7 +21,7 @@ const LAMP_SOFT = [0.5, 0.6, 0.55];
 // ratio: yönlü dolgunun aydınlık yan / gölge yan oranı (gündüz düz, akşam ve gece belirgin; ortam ışığı eklenince yüzde ölçülen oran bundan düşüktür).
 const TIMES = {
   morning: { sun: [24, 16, '#ffd29a', 7.5], sky: [4.6, 5.0, 5.6], lamps: 0, key: 0.17, face: 0.60, fill: ['#fff0df', 0.4], ratio: 1.6, soft: [0.12, 0.6, 0.5, 1.1] },
-  day: { sun: [40, 24, '#fff0d8', 8], sky: [6.6, 7.2, 7.9], lamps: 0, key: 0.19, face: 0.62, fill: ['#fff6ec', 0.4], ratio: 1.6, soft: [0.08, 0.7, 0.4, 1.2] },
+  day: { sun: [33, 24, '#fff0d8', 10.5], sky: [5.9, 6.5, 7.2], /* güneş 33°: pencerenin lekesi duvar dibinde değil, oyuncuların durduğu döşemede biter */ lamps: 0, key: 0.19, face: 0.62, fill: ['#fff6ec', 0.4], ratio: 1.6, soft: [0.08, 0.7, 0.4, 1.2] },
   evening: { sun: [13, 12, '#ffb478', 5.2], sky: [2.5, 2.0, 1.95], lamps: 0.75, key: 0.135, face: 0.55, fill: ['#ffe6cf', 0.4], ratio: 3.7, soft: [0.18, 0.45, 0.7, 1.0] },
   night: { sun: null, sky: [0.42, 0.62, 1.15], lamps: 1, key: 0.10, face: 0.50, fill: ['#ffe4c8', 0.36], ratio: 4.5, soft: [0, 0.6, 0.5, 0.8] },
 };
@@ -99,6 +99,7 @@ function shell(K, C, S) {
   K.group('front', () => K.panel({ o: [hx, 0, zf], U: [-1, 0, 0], V: [0, 1, 0], w: hx * 2, h: top, holes: holes('front'), cut: cut('front'), m: W, step: 0.34 }));
   K.group('left', () => K.panel({ o: [-hx, 0, zf], U: [0, 0, -1], V: [0, 1, 0], w: D, h: wallH, holes: holes('left'), cut: cut('left'), m: W }));
   K.group('right', () => K.panel({ o: [hx, 0, zb], U: [0, 0, 1], V: [0, 1, 0], w: D, h: wallH, holes: holes('right'), cut: cut('right'), m: W }));
+  const seedOf = (n) => K.groups.get(n)?.mat.at(-1) ?? 1, tone = Object.fromEntries(['back', 'front', 'left', 'right'].map((n) => [n, { ...W, seed: seedOf(n) }]));
   if (S.gable) { // çatı: iki eğik düzlem, mertekler ve sırt kirişi
     const dy = S.gable.ridge - wallH, L = Math.hypot(hx, dy), c = hx / L, s = dy / L, B = wood(C.dark), sky = S.skylight;
     K.group('ceil', () => {
@@ -111,8 +112,8 @@ function shell(K, C, S) {
     if (sky) { const q = sky.s, rot = q < 0 ? Math.atan2(dy, hx) : -Math.atan2(dy, hx); K.group('ceil', () => K.at([q * (hx - (sky.u + sky.w / 2) * c), wallH + (sky.u + sky.w / 2) * s, sky.z + sky.d / 2], 0, () => K.at([0, 0, 0], 0, () => windowUnit(K, C, { y: -sky.d / 2, w: sky.w, h: sky.d, cols: 2, rows: 1, sill: false, snow: false }), 1, Math.PI / 2), 1, 0, rot)); }
   } else {
     K.group('ceil', () => K.panel({ o: [-hx, H, zb], U: [1, 0, 0], V: [0, 0, 1], w: hx * 2, h: D, m: ceil, step: 0.3 }));
-    const cm = wood(C.paint, { rough: 0.5 }), cr = (side, len, u) => wallAt(K, S, side, u, () => K.loose(() => { K.box([0, H - 0.10, 0.045], [len, 0.10, 0.09], cm, { r: 0.03, seg: 2, sub: 0.4, skip: 'z-y+' }); K.box([0, H - 0.14, 0.02], [len, 0.045, 0.04], cm, { r: 0.014, sub: 0.4, skip: 'z-' }); }));
-    cr('back', hx * 2, 0); cr('front', hx * 2, 0); cr('left', D, (zb + zf) / 2); cr('right', D, (zb + zf) / 2);
+    const cm = wood(C.paint, { rough: 0.5 }), cr = (side, len, u, K = S.kit) => wallAt(K, S, side, u, () => K.loose(() => { K.box([0, H - 0.10, 0.045], [len, 0.10, 0.09], cm, { r: 0.03, seg: 2, sub: 0.4, skip: 'z-y+' }); K.box([0, H - 0.14, 0.02], [len, 0.045, 0.04], cm, { r: 0.014, sub: 0.4, skip: 'z-' }); }));
+    S.kit = K; S.crown = cr; cr('back', hx * 2, 0); cr('front', hx * 2, 0); cr('left', D, (zb + zf) / 2); cr('right', D, (zb + zf) / 2);
   }
   { // Güneş sızmasın: duvarla tavanın ve iki duvarın birleştiği çizginin dışına, yalnız gölge atan şeritler (gölge payı yüzeyi levhanın öte yanına taşır)
     const q = (...p) => (K.casters ??= []).push([p.flat(), [0, 1, 2, 0, 2, 3]]), e = 0.14, w = 0.30, X = hx + e, a = zb - e, b = zf + e, y0 = wallH - 0.20, y1 = wallH + e;
@@ -120,10 +121,22 @@ function shell(K, C, S) {
     if (!S.gable) { for (const z of [a, b]) q([-X, y0, z], [X, y0, z], [X, y1, z], [-X, y1, z]); q([-X, y1, a], [X, y1, a], [X, y1, b], [-X, y1, b]); }
   }
   const fl = mat(C.floor[0], C.floor[1], { p: C.floor[2] ?? 0, seed: 7 }); K.group('floor', () => K.panel({ o: [-hx - 4, 0, zf + 9], U: [1, 0, 0], V: [0, 0, -1], w: hx * 2 + 8, h: D + 9, m: fl, step: S.fine ?? 0.11, caster: false }));
-  const sk = wood(C.paint, { rough: 0.45 }), run = (side, a, b) => { const doors = (S.doors ?? []).filter((d) => d.side === side).map((d) => [d.u - 0.67, d.u + 0.67]); let segs = [[a, b]]; for (const [p, q] of doors) segs = segs.flatMap(([s, e]) => (q <= s || p >= e ? [[s, e]] : [[s, p], [q, e]].filter(([x, y]) => y - x > 0.05)));
+  const sk = wood(C.paint, { rough: 0.45 }), run = (side, a, b, K = S.kit) => { const doors = (S.doors ?? []).filter((d) => d.side === side).map((d) => [d.u - 0.67, d.u + 0.67]); let segs = [[a, b]]; for (const [p, q] of doors) segs = segs.flatMap(([s, e]) => (q <= s || p >= e ? [[s, e]] : [[s, p], [q, e]].filter(([x, y]) => y - x > 0.05)));
     for (const [s, e] of segs) wallAt(K, S, side, (s + e) / 2, () => K.loose(() => { K.box([0, 0, 0.018], [e - s, 0.17, 0.036], sk, { r: 0.012, seg: 2, sub: 0.3, skip: 'z-y-' });
       if (C.low && !S.noLow) { const h = 1.12, n = Math.max(1, Math.round((e - s) / 0.62)), cut = S.windows.filter((w) => w.side === side && w.y < h); if (cut.length) return; const lw = wood(C.low, { rough: 0.5 }), l2 = wood(tint(C.low, 0.96), { rough: 0.5 }); K.box([0, 0.17, 0.006], [e - s, h - 0.17, 0.016], lw, { r: 0.002, sub: 0.25, skip: 'z-' }); K.box([0, h, 0.022], [e - s, 0.055, 0.05], lw, { r: 0.016, seg: 2, sub: 0.3, skip: 'z-' }); for (let i = 0; i < n; i++) { const w = (e - s) / n, x = s - (s + e) / 2 + w * (i + 0.5); K.box([x, 0.28, 0.016], [w - 0.12, h - 0.40, 0.014], l2, { r: 0.012, seg: 2, skip: 'z-', sub: 0.25 }); K.box([x, 0.335, 0.020], [w - 0.23, h - 0.51, 0.014], lw, { r: 0.010, seg: 2, skip: 'z-', sub: 0.25 }); } } })); };
-  run('back', -hx, hx); run('front', -hx, hx); run('left', zb, zf); run('right', zb, zf);
+  S.kit = K; run('back', -hx, hx); run('front', -hx, hx); run('left', zb, zf); run('right', zb, zf);
+  /* Odanın süren yanı. Kamera bir duvarın dışına çıkınca o duvar çizilmez; yan duvarların ve tavanın ucu orada biterse kadrajın kenarında karanlık bir boşluk görünür. Her köşeden dışarı
+     aynı duvar (kâğıdı, lambrisi, süpürgeliği, kartonpiyeriyle) sürer. Yalnız o duvar gizliyken çizilir; ışığı odanın aynadaki yerinden okunur (bkz. apron). */
+  S.more = (Q, side, to) => {
+    const far = to === 'front', E = far ? 8.6 : 3.9, s = to === 'left' ? -1 : 1, sheet = (o, U, V, w, h, u0, m, v0 = 0) => { const a = Math.round(w / 0.4), b = Math.round(h / 0.4), P = [], N = [], L = [], I = [], n = new THREE.Vector3(...U).cross(new THREE.Vector3(...V)).normalize().toArray(); for (let j = 0; j <= b; j++) for (let i = 0; i <= a; i++) { const u = (w * i) / a, v = (h * j) / b; P.push(...o.map((q, k) => q + U[k] * u + V[k] * v)); N.push(...n); L.push(u0 + u, v0 + v, 0); } for (let j = 0; j < b; j++) for (let i = 0; i < a; i++) { const k = j * (a + 1) + i; I.push(k, k + 1, k + a + 1, k + 1, k + a + 2, k + a + 1); } Q.raw(P, N, I, m, { L }); };
+    if (side === 'ceil') {
+      if (!S.gable) Q.group(side, () => (far ? sheet([-hx, H, zf], [1, 0, 0], [0, 0, 1], hx * 2, E, 0, { ...ceil, seed: 5 }, D) : sheet([s < 0 ? -hx - E : hx, H, zb], [1, 0, 0], [0, 0, 1], E, D, s < 0 ? -E : hx * 2, { ...ceil, seed: 5 })));
+      else if (far) Q.group(side, () => { const dy = S.gable.ridge - wallH, L = Math.hypot(hx, dy), c = hx / L, k = dy / L, m = { ...ceil, seed: 5 }; sheet([-hx, wallH, zf], [c, k, 0], [0, 0, 1], L, E, 0, m, D); sheet([hx, wallH, zf + E], [-c, k, 0], [0, 0, -1], L, E, 0, m, -E); /* mertek yok: yandan bakan kameranın önüne düşer */ });
+      return; }
+    const a = far ? zf : s < 0 ? -hx - E : hx, b = a + E;
+    Q.group(side, () => { if (side === 'left') sheet([-hx, 0, b], [0, 0, -1], [0, 1, 0], E, wallH, -E, tone.left); else if (side === 'right') sheet([hx, 0, a], [0, 0, 1], [0, 1, 0], E, wallH, D, tone.right); else if (side === 'back') sheet([a, 0, zb], [1, 0, 0], [0, 1, 0], E, wallH, a + hx, tone.back); else sheet([b, 0, zf], [-1, 0, 0], [0, 1, 0], E, wallH, hx - b, tone.front); });
+    run(side, a, b, Q); S.crown?.(side, E, (a + b) / 2, Q);
+  };
   for (const w of S.windows) wallAt(K, S, w.side, w.u, () => windowUnit(K, C, { ...w, snow: S.snow }));
   for (const d of S.doors ?? []) wallAt(K, S, d.side, d.u, () => (d.front ? F.door(K, C, 0, { w: 1.28, h: 2.7, color: C.accent, leaf: !S.live }) : F.door(K, C, 0, { leaf: !S.live })));
 }
@@ -283,15 +296,23 @@ export const looseSeat = (room) => LOOSE[room] ?? 'chair';
 function buildSeat(K, C, kind, h, room) { if (kind === 'sofa' || kind === 'armchair') K.at([0, 0, -0.02], 0, () => F.sofa(K, C, { n: kind === 'sofa' ? 2 : 1, kind, color: kind === 'sofa' ? C.fabric : C.fabric2, back: 0.68 }), h / 0.6); else if (kind === 'stool') F.stoolTall(K, C); else if (kind === 'bench' || kind === 'bed') F.bench(K, C, { w: 1.2 }); else if (room === 'office') F.officeChair(K, C); else F.chair(K, C, { h }); }
 
 /** Duran ağları kurar, ışığını pişirir. Ortak yol: oda ve sokak. Döner: { meshes, material, U, bake }. */
-export function assemble({ K, scene, material, bake, floor = 'floor' }) {
+/** Odanın dışına taşan köşelerin ışığı: nokta o duvarın aynasındaki yere taşınır, ışık oradan okunur, sonra yerine döner. Böylece duvar köşede kararmadan, kendi ışığıyla sürer. */
+function paintBeyond(g, S, bake, only = () => true) {
+  const P = g.attributes.position.array, N = g.attributes.normal.array, P0 = Float32Array.from(P), N0 = Float32Array.from(N), fold = (v, a, b) => { const w = (b - a) * 0.8; return v > b + 0.02 ? b - Math.min(v - b, w) : v < a - 0.02 ? a + Math.min(a - v, w) : v; };
+  for (let i = 0; i < P.length; i += 3) { if (!only(P, N, i)) continue; const x = fold(P[i], -S.hx, S.hx), z = P[i + 2] > S.zf ? fold(P[i + 2], S.zb, S.zf) : P[i + 2]; if (x !== P[i]) { P[i] = x; N[i] = -N[i]; } if (z !== P[i + 2]) { P[i + 2] = z; N[i + 2] = -N[i + 2]; } }
+  bake.paint(g); P.set(P0); N.set(N0);
+}
+export function assemble({ K, scene, material, bake, floor = 'floor', beyond = null }) {
   const G = K.geometries(), meshes = {};
-  for (const [name, g] of Object.entries(G)) { bake.paint(g); const m = new THREE.Mesh(g, material); m.castShadow = name !== floor; m.receiveShadow = true; m.frustumCulled = false; m.layers.enable(4); m.name = `room ${name}`; m.userData.noOutline = true; scene.add(m); meshes[name] = m; }
+  for (const [name, g] of Object.entries(G)) { if (beyond && name === floor) beyond(g); else bake.paint(g); const m = new THREE.Mesh(g, material); m.castShadow = name !== floor; m.receiveShadow = true; m.frustumCulled = false; m.layers.enable(4); m.name = `room ${name}`; m.userData.noOutline = true; scene.add(m); meshes[name] = m; }
   const c = K.casterGeometry(); if (c.index.count) { const m = new THREE.Mesh(c, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })); m.castShadow = true; m.frustumCulled = false; m.layers.set(4); m.userData.noOutline = true; scene.add(m); }
   return meshes;
 }
 /** Güneş (gölgesi: eşyalar ve oyuncular) ve ana ışık (gölgesi yalnız oyuncular; katman 3). */
-export function roomLights({ scene, sun, draft, reach = 8, keySize = 4.5, sunMap = 2048 }) { /* sunMap: güneşin gölge haritası (sokakta alan geniştir: aynı harita uzun gölgenin kenarında basamak bırakır) */
-  let S = null; if (sun) { S = new THREE.DirectionalLight(sun.color, sun.power); S.castShadow = true; S.shadow.mapSize.set(draft ? 1024 : sunMap, draft ? 1024 : sunMap); Object.assign(S.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 60 }); S.shadow.bias = -0.0006; S.shadow.normalBias = 0.02; S.shadow.radius = 2.2; S.shadow.camera.layers.set(4); S.position.set(...sun.dir).multiplyScalar(30); scene.add(S, S.target); }
+export function roomLights({ scene, sun, draft, reach = 8, keySize = 4.5, sunMap = 2048, box = null }) { /* box: kapalı yerin sınırları [[x, y, z], [x, y, z]]; güneşin haritası tam onu örter */ /* sunMap: güneşin gölge haritası (sokakta alan geniştir: aynı harita uzun gölgenin kenarında basamak bırakır) */
+  let S = null; if (sun) { S = new THREE.DirectionalLight(sun.color, sun.power); S.castShadow = true; S.shadow.mapSize.set(draft ? 1024 : sunMap, draft ? 1024 : sunMap); Object.assign(S.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 60 }); S.shadow.bias = -0.0006; S.shadow.normalBias = 0.02; S.shadow.radius = 2.2; S.shadow.camera.layers.set(4); S.position.set(...sun.dir).multiplyScalar(30); scene.add(S, S.target);
+    /* Haritanın dışında kalan yer güneşte sayılır: odanın tavan köşesi dışarıda kalınca orada parlak bir üçgen yanıyordu. Sınırlar kutunun ışık yönündeki izdüşümünden alınır (fazladan yer de harcanmaz). */
+    if (box) { const m = new THREE.Matrix4().lookAt(S.position, S.target.position, S.up).setPosition(S.position).invert(), v = new THREE.Vector3(), b = new THREE.Box3(); for (let i = 0; i < 8; i++) b.expandByPoint(v.set(box[i & 1][0], box[(i >> 1) & 1][1], box[i >> 2][2]).applyMatrix4(m)); Object.assign(S.shadow.camera, { left: b.min.x - 0.1, right: b.max.x + 0.1, bottom: b.min.y - 0.1, top: b.max.y + 0.1 }); } }
   const key = new THREE.DirectionalLight('#ffffff', 1); key.castShadow = true; key.shadow.mapSize.set(512, 512); /* yumuşaklık haritanın inceliğinden gelir, yarıçaptan değil: three'nin beş örnekli süzgeci geniş yarıçapta (4) gölgeyi benek benek bırakıyordu */ Object.assign(key.shadow.camera, { left: -keySize, right: keySize, top: keySize, bottom: -keySize, near: 0.5, far: 24 }); key.shadow.bias = -0.0012; key.shadow.normalBias = 0.05; key.shadow.radius = 2.2; key.shadow.camera.layers.set(3); scene.add(key, key.target);
   return { sun: S, key };
 }
@@ -323,9 +344,11 @@ export function createHome({ room = 'living', seed = 1, seedText = seed, time = 
   const mid = [0, 1.45, 0.3], around = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].map((n) => bake.at(...mid, ...n)), mean = around.reduce((s, e) => s + (0.2126 * e[0] + 0.7152 * e[1] + 0.0722 * e[2]) / 6, 0);
 
   const scene = new THREE.Scene(); scene.background = new THREE.Color(C.wall[0]).multiplyScalar(0.25 * mean + 0.02);
-  const atlas = drawAtlas(ROOM_ATLAS, seed), lights = roomLights({ scene, sun: sunny ? { color: T.sun[2], power: T.sun[3], dir } : null, draft, reach: Math.max(S.hx + (S.live ? 1.2 : 0), S.zf) + 1.5 });
+  const atlas = drawAtlas(ROOM_ATLAS, seed), lights = roomLights({ scene, sun: sunny ? { color: T.sun[2], power: T.sun[3], dir } : null, draft, reach: Math.max(S.hx + (S.live ? 1.2 : 0), S.zf) + 1.5, box: [[-S.hx - (S.live ? 1.4 : 0.4), -0.1, S.zb - (S.live ? 1.4 : 0.4)], [S.hx + (S.live ? 1.4 : 0.4), top + 0.3, S.zf + 0.4]] });
   const { material, uniforms: U } = roomMaterial({ atlas, sun: sunny, box: [[-S.hx, 0, S.zb], [S.hx, top, S.zf], mid], mean: mean * 1.1, wind: 0.35 }); material.userData.room = true;
-  U.uGlow.value = time === 'night' ? 1 : 1.5; const doors = S.live ? liveDoors({ S, C, seed, bake, material, scene, casters: (K.casters ??= []) }) : [], fridges = S.fridge ? fridgePlaces(room, S).map((d) => liveFridge({ d, C, seed, bake, material, scene, glow: (time === 'night' ? 2.1 : 1.3) * mean })) : [], meshes = assemble({ K, scene, material, bake });
+  U.uGlow.value = time === 'night' ? 1 : 1.5; const doors = S.live ? liveDoors({ S, C, seed, bake, material, scene, casters: (K.casters ??= []) }) : [], fridges = S.fridge ? fridgePlaces(room, S).map((d) => liveFridge({ d, C, seed, bake, material, scene, glow: (time === 'night' ? 2.1 : 1.3) * mean })) : [], meshes = assemble({ K, scene, material, bake, beyond: (g) => paintBeyond(g, S, bake, (P, N, i) => N[i + 1] > 0.9 && P[i + 1] < 0.03) });
+  const more = {}, moreOf = (side, to) => { // ilk gerektiğinde kurulur: kamerası odanın içinde kalan film bunun için beklemez
+    const Q = new Kit(seed + 53); S.more(Q, side, to); return Object.values(Q.geometries()).map((g) => { paintBeyond(g, S, bake); const m = new THREE.Mesh(g, material); m.receiveShadow = true; m.frustumCulled = false; m.userData.noOutline = true; m.name = `room ${side} beyond ${to}`; scene.add(m); return m; }); };
   const real = S.view !== 'city', kind = wet ? 'rain' : cold ? 'snow' : null, pane = paneMaterial({ time, far: real, view: S.view, weather: wx?.type === 'rain' || wx?.type === 'snow' ? wx.type : null, seed, amount: wx?.amount ?? 1 }), panes = {}, glow0 = pane.uniforms.uGlow.value, guess = clamp((T.key * 2.6) / Math.max(mean, 1e-3), 0.05, 6); pane.uniforms.uGlow.value = glow0 / guess; const glow1 = glow0 / guess; for (const g of new Set(K.panes.map((p) => p.group))) { const m = paneMesh(K.panes.filter((p) => p.group === g), pane); m.frustumCulled = false; m.userData.noOutline = true; scene.add(m); m.renderOrder = -1; if (real) m.material.depthWrite = false; panes[g] = m; }
   const big = {}; for (const w of S.windows) if (!big[w.side] || big[w.side].w < w.w) big[w.side] = w; const outer = real ? outsideMesh({ S, view: S.view, time, wx: kind, seed, sides: Object.values(big), panes: K.panes, dir: sunny ? dir : null, draft }) : null, wash = real ? glassMaterial({ wx: kind, amount: wx?.amount ?? 1, low: `#${pane.uniforms.uLow.value.getHexString()}`, seed }) : null, washes = {}; if (outer) { scene.add(outer); outer.material.uniforms.uGlow.value = wash.uniforms.uGlow.value = glow1; if (wet || cold) wash.uniforms.uLow.value.setScalar(pane.uniforms.uLow.value.getHSL({}).l * (time === 'night' ? 1 : 0.8)); if (kind) for (const [g, m] of Object.entries(panes)) { const q = new THREE.Mesh(m.geometry, wash); q.frustumCulled = false; q.renderOrder = 4; q.userData.noOutline = true; scene.add(q); washes[g] = q; } }
   // Lambalar: oyuncular için iki nokta ışık (duran geometriye ışığı pişmiştir).
@@ -333,9 +356,9 @@ export function createHome({ room = 'living', seed = 1, seedText = seed, time = 
   const main = K.panes.filter((p) => p.group !== 'front' && p.group !== 'back').sort((a, b) => b.w * b.h - a.w * a.h)[0] ?? K.panes[0], src = T.lamps >= 1 && bulbs.length ? [bulbs[0].p[0], Math.max(2.1, bulbs[0].p[1]), bulbs[0].p[2] + 1.6] : main.p.map((v, i) => v + main.U[i] * main.w / 2 + main.V[i] * main.h / 2);
 
   const beams = []; if (sunny) for (const w of K.panes.filter((p) => p.n[0] * -dir[0] + p.n[1] * -dir[1] + p.n[2] * -dir[2] > 0.25)) {
-    const e = 0.9 / Math.max(0.12, dir[1]) * (S.gable ? 3.2 : 2.1), A = w.U.map((v) => v * w.w), B = w.V.map((v) => v * w.h), D = dir.map((v) => -v * e), m = new THREE.Matrix4().set(A[0], B[0], D[0], w.p[0], A[1], B[1], D[1], w.p[1], A[2], B[2], D[2], w.p[2], 0, 0, 0, 1), g = new THREE.BoxGeometry(1, 1, 1).translate(0.5, 0.5, 0.5), flip = m.determinant() < 0;
-    const bm = beamMaterial({ color: T.sun[2], gain: (time === 'day' ? 0.028 : 0.042) * Math.min(1, 4.4 / (w.w * w.h)) }), mesh = new THREE.Mesh(g, bm); if (flip) bm.side = THREE.BackSide; g.applyMatrix4(m); bm.uniforms.uInv.value.copy(m).invert(); mesh.frustumCulled = false; mesh.renderOrder = 5; mesh.userData.noOutline = true; scene.add(mesh);
-    const dust = draft ? null : beamDust({ n: 110, color: T.sun[2], R: mulberry32(seed + beams.length * 17), at: (u, v, q) => [0, 1, 2].map((i) => w.p[i] + A[i] * u + B[i] * v + D[i] * q) }); if (dust) { dust.userData.noOutline = true; dust.renderOrder = 6; dust.material.uniforms.uH.value = height; scene.add(dust); } beams.push([mesh, dust, w.group]); }
+    const e = 0.9 / Math.max(0.12, dir[1]) * (S.gable ? 3.2 : 2.1), A = w.U.map((v) => v * w.w), B = w.V.map((v) => v * w.h), D = dir.map((v) => -v * e), m = new THREE.Matrix4().set(A[0], B[0], D[0], w.p[0], A[1], B[1], D[1], w.p[1], A[2], B[2], D[2], w.p[2], 0, 0, 0, 1), g = beamGeometry(), flip = m.determinant() < 0;
+    const bm = beamMaterial({ color: T.sun[2], gain: (time === 'day' ? 0.028 : 0.042) * Math.min(1, 4.4 / (w.w * w.h)), box: [[-S.hx, 0, S.zb], [S.hx, top, S.zf]] }), mesh = new THREE.Mesh(g, bm); if (flip) bm.side = THREE.BackSide; g.applyMatrix4(m); bm.uniforms.uInv.value.copy(m).invert(); mesh.frustumCulled = false; mesh.renderOrder = 5; mesh.userData.noOutline = true; scene.add(mesh);
+    const dust = draft ? null : beamDust({ n: 110, color: T.sun[2], R: mulberry32(seed + beams.length * 17), at: (u, v, q) => [0, 1, 2].map((i) => w.p[i] + A[i] * u + B[i] * v + D[i] * q) }); if (dust) { dust.userData.noOutline = true; dust.renderOrder = 6; dust.material.uniforms.uH.value = height; scene.add(dust); } beams.push([mesh, dust, w.group, bm.uniforms.uK.value]); }
   // Uyuyanın üstündeki örtü: her yatağın iki yanı için ayrı kubbe; yalnız biri yatınca görünür (bkz. seating.js → napsAt)
   const covers = []; for (const b of K.beds) for (const side of b.w < 1.4 ? [0] : [-1, 1]) { const Q = new Kit(seed + 71 + b.id), lane = side * b.w * 0.24, x0 = Math.max(-b.w / 2 - 0.03, lane - 0.98), x1 = Math.min(b.w / 2 + 0.03, lane + 0.46 + (b.w < 1.4 ? 0.08 : 0)); // sırt sağda, bükülü dizler solda
     Q.at([b.x, 0, b.z], b.yaw, () => Q.at([0, b.h, 0], 0, () => Q.loose(() => Q.sheet(40, 36, (u, v) => { const x = lerp(x0, x1, u), q = x - lane, z = lerp(-b.l / 2 + 0.90, b.l / 2 - 0.06, v), top = q > -0.05 ? Math.sqrt(Math.max(0, 1 - Math.min(1, (q + 0.05) / 0.51) ** 5)) : lerp(1, 0.72, clamp((-q - 0.05) / 0.60)) * Math.sqrt(Math.max(0, 1 - clamp((-q - 0.62) / 0.34) ** 2.2)), H = lerp(0.56, 0.37, clamp(v * 1.1)) * (0.94 + 0.06 * Math.cos(v * 9)) * Math.sqrt(Math.max(0, 1 - clamp((v - 0.80) / 0.19) ** 2.4)); return [x, 0.045 + H * top + 0.013 * Math.sin(z * 11 + q * 5) * Math.sin(q * 9 - z * 3), z + 0.05 * top * (1 - v)]; }, b.cover, { su: x1 - x0, sv: b.l, thick: 0.03 })))); const g = Object.values(Q.geometries())[0]; bake.paint(g); g.translate(0, -b.h, 0); const m = new THREE.Mesh(g, material); m.position.y = b.h; m.castShadow = m.receiveShadow = true; m.layers.enable(3); m.layers.enable(4); m.userData.noOutline = true; m.visible = false; scene.add(m); covers.push([m, b.id, side]); }
@@ -350,11 +373,13 @@ export function createHome({ room = 'living', seed = 1, seedText = seed, time = 
     /** Senaryonun istediği, odada olmayan oturak: aynı malzeme ve aynı ışıkla kurulur (bkz. film.js). */
     placeSeat(s, parent) { const Q = new Kit(seed + 31 + extra.length); Q.at([s.x, 0, s.z], s.yaw, () => buildSeat(Q, C, s.kind, s.h, room)); const g = new THREE.Group(); g.name = `the ${s.kind}`; for (const q of Object.values(Q.geometries())) { bake.paint(q); const m = new THREE.Mesh(q, material); m.castShadow = m.receiveShadow = true; m.layers.enable(3); m.layers.enable(4); m.userData.noOutline = true; g.add(m); } parent.add(g); extra.push(g); return g; },
     update(t, camera, view) {
-      const c = camera.position, f = view.focus; pane.uniforms.uTime.value = U.uTime.value = t; pane.uniforms.uGlow.value = glow0 / (view.exposure ?? guess); if (outer) { outer.material.uniforms.uTime.value = wash.uniforms.uTime.value = t; outer.material.uniforms.uGlow.value = wash.uniforms.uGlow.value = pane.uniforms.uGlow.value; } // dışarısı her pozlamada aynı parlaklıkta görünür
-      for (const [m, d] of beams) { m.material.uniforms.uTime.value = t; if (d) d.material.uniforms.uTime.value = t; }
+      const c = camera.position, f = view.focus; pane.uniforms.uTime.value = U.uTime.value = t; U.uKnee.value = 0.74 / (view.exposure ?? guess); pane.uniforms.uGlow.value = glow0 / (view.exposure ?? guess); if (outer) { outer.material.uniforms.uTime.value = wash.uniforms.uTime.value = t; outer.material.uniforms.uGlow.value = wash.uniforms.uGlow.value = pane.uniforms.uGlow.value; } // dışarısı her pozlamada aynı parlaklıkta görünür
+      { /* huzme ve toz ekranda her pozlamada aynı parlaklıktadır: loş odanın (kitaplık, çatı arası) yüksek pozlaması onları iki kat açıp resmi sütlüyordu */ const k = clamp(2.1 / (view.exposure ?? guess), 0.2, 1.6);
+        for (const [m, d, , gain] of beams) { m.material.uniforms.uTime.value = t; m.material.uniforms.uK.value = gain * k; if (d) { d.material.uniforms.uTime.value = t; d.material.uniforms.uGain.value = k; } } }
       for (const m of airs) { m.material.uniforms.uTime.value = t; if (m.userData.fire) m.material.uniforms.uK.value = 1 / (view.exposure ?? guess); }
       for (const [m, id, side] of covers) { const n = view.naps?.find((q) => q.id === id && q.side === side), k = n ? smooth(n.k) : 0; m.visible = k > 0.02; m.scale.y = Math.max(0.05, k * clamp((n?.len ?? 1.4) * 0.77, 0.7, 1.7)); }
       const out = outside(c); outer?.userData.closed(!Object.values(out).some(Boolean)); // alevin ışığı titrer
+      for (const [side, to] of [['left', 'front'], ['right', 'front'], ['ceil', 'front'], ['back', 'left'], ['front', 'left'], ['ceil', 'left'], ['back', 'right'], ['front', 'right'], ['ceil', 'right']]) { const k = side + to, v = out[to] && !out[side]; if (v) more[k] ??= moreOf(side, to); for (const m of more[k] ?? []) m.visible = v; }
       for (const [q, w] of flick) q.intensity = w * (1 + 0.16 * Math.sin(t * 9.1) * Math.sin(t * 5.3 + 1) + 0.09 * Math.sin(t * 17.7));
       for (const [g, v] of Object.entries(out)) { if (meshes[g]) meshes[g].visible = !v; if (panes[g]) panes[g].visible = !v; if (washes[g]) washes[g].visible = !v; } for (const [m, d, g] of beams) { m.visible = !out[g]; if (d) d.visible = !out[g]; }
       doors.forEach((d, i) => { d.leaf.visible = d.hall.visible = d.shell.visible = !out[d.side]; d.set(view.doors?.[i] ?? 0); }); // kanadın açısı zaman çizelgesinden gelir (film.js → doorsAt)

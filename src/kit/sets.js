@@ -104,6 +104,14 @@ export function createWeather(spec, { seed = 11 } = {}) {
   };
 }
 
+/** Ateş böceği: yuvarlak, parlak bir yürek ve çevresinde yumuşak hale (PointsMaterial tek başına kare çizer: kameraya yakın böcek kare bir pul gibi duruyordu). */
+function fireflyMaterial() {
+  const m = new THREE.PointsMaterial({ color: new THREE.Color(3, 2.6, 0.9), size: 0.17, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+  m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_particle_fragment>', 'float fr = length(gl_PointCoord - 0.5) * 2.0; diffuseColor.a *= min(1.0, smoothstep(0.42, 0.22, fr) + 0.22 * pow(max(1.0 - fr, 0.0), 2.0));'); };
+  m.customProgramCacheKey = () => 'vithree-firefly1';
+  return m;
+}
+
 export function createSet(spec = 'meadow', { aspect = 16 / 9, seed = 11 } = {}) {
   const o = typeof spec === 'string' ? { preset: spec } : spec;
   if (['forest', 'lake', 'home', 'street'].includes(o.preset)) throw new Error(`"${o.preset}" is a world and needs the renderer: use it as the set of a film, or call createWorld({ preset: "${o.preset}" }, { renderer, width, height })`);
@@ -125,7 +133,9 @@ export function createSet(spec = 'meadow', { aspect = 16 / 9, seed = 11 } = {}) 
   const seedN = (v) => { if (typeof v !== 'string') return v; let h = 2166136261; for (const ch of v) h = Math.imul(h ^ ch.codePointAt(0), 16777619); return h >>> 0; };
   const rand = mulberry32(seedN(P.seed ?? seed));
   const scene = new THREE.Scene();
-  const sky = P.sky ? paintedSky(P.sky) : skyDome({ top: P.skyTop, bottom: P.skyBottom, glow: P.glow, glowPow: 5, stars: P.stars });
+  /* Samanyolu: geniş çekimin gördüğü gökten (ufkun 5–20° üstü) geçer, ufka eğik iner. Yeri tohumdan; yıldız tozu (aşağıda) aynı kuşağa serpilir. */
+  const mwR = mulberry32((seedN(P.seed ?? seed) ^ 0x1b873593) >>> 0), mwSide = mwR() < 0.5 ? -1 : 1, mwAz = mwSide * (0.04 + mwR() * 0.16), mwTilt = 0.55 + mwR() * 0.4, mwAt = new THREE.Vector3(Math.sin(mwAz) * Math.cos(0.2), Math.sin(0.2), -Math.cos(mwAz) * Math.cos(0.2)), mwAlong = new THREE.Vector3(mwSide * Math.cos(mwTilt), Math.sin(mwTilt), 0).addScaledVector(mwAt, -mwAt.dot(new THREE.Vector3(mwSide * Math.cos(mwTilt), Math.sin(mwTilt), 0))).normalize(), milky = (P.stars ?? 0) >= 1 && (o.preset === 'world' || o.preset === 'night' || o.preset === 'beach' || o.preset == null) ? { at: mwAt.toArray(), along: mwAlong.toArray(), strength: 1, seed: mwR() * 40 } : null;
+  const sky = P.sky ? paintedSky(P.sky) : skyDome({ top: P.skyTop, bottom: P.skyBottom, glow: P.glow, glowPow: 5, stars: P.stars, milky });
   if (!P.transparent) scene.add(sky);
   if (P.fog) scene.fog = new THREE.Fog(P.fog[0], P.fog[1], P.fog[2]);
   if (P.backdrop) {
@@ -138,7 +148,7 @@ export function createSet(spec = 'meadow', { aspect = 16 / 9, seed = 11 } = {}) 
      her renk beyaza doğru sıkışır (pastel) ve karede hiç koyu kalmaz. Gök ışığı kısılır ve alttan gelen payı mor-laciverde çekilir (gölge dolgun ve soğuk, alt
      yüzler koyu), güneş hafif kısılır: aydınlık yüz albedo dolayında, biçim gölgesi yarısında, düşen gölge dörtte birinde kalır. Işığını kendi veren (o.hemi:
      tasarım, ressam setleri) dokunulmaz. */
-  const deep = o.hemi == null && !((o.preset === 'world' || o.preset === 'beach') && (o.palette != null || (P.stars ?? 0) >= 1)) && DEEP[o.preset ?? 'meadow'] /* paletini tasarımdan alan ya da gece olan üretilmiş dünya zaten dolgundur: olduğu gibi kalır */, hemiL = new THREE.HemisphereLight(P.hemi[0], deep ? mix(P.hemi[1], deep.shade, deep.tint) : P.hemi[1], P.hemi[2] * (deep ? deep.hemi : 1));
+  const deep = o.hemi == null && !((o.preset === 'world' || o.preset === 'beach') && o.palette != null) && ((P.stars ?? 0) >= 1 ? DEEP.night : DEEP[o.preset ?? 'meadow']) /* paletini tasarımdan alan üretilmiş dünya zaten dolgundur: olduğu gibi kalır; gece her dünyada gece dengesi geçerlidir */, hemiL = new THREE.HemisphereLight(P.hemi[0], deep ? mix(P.hemi[1], deep.shade, deep.tint) : P.hemi[1], P.hemi[2] * (deep ? deep.hemi : 1));
   scene.add(hemiL);
   const sun = new THREE.DirectionalLight(P.sun[0], P.sun[1] * (deep && o.sun == null ? deep.sun : 1));
   sun.position.set(...P.sun[2]);
@@ -328,7 +338,7 @@ export function createSet(spec = 'meadow', { aspect = 16 / 9, seed = 11 } = {}) 
           #endif
           vC = b * vec3(0.75 + 0.25 * aSeed.w, 0.86, 1.0 - 0.25 * aSeed.w); vX = step(0.02, aSize); gl_PointSize = max(aSize * uH, 1.5); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
       fragmentShader: `varying vec3 vC; varying float vX;
-        void main() { vec2 d = gl_PointCoord - 0.5; float r = length(d) * 2.0, core = mix(smoothstep(1.0, 0.1, r), smoothstep(0.28, 0.0, r), vX), ray = vX * max(smoothstep(0.06, 0.0, abs(d.x)), smoothstep(0.06, 0.0, abs(d.y))) * smoothstep(1.0, 0.0, r) * 0.6;
+        void main() { vec2 d = gl_PointCoord - 0.5; float r = length(d) * 2.0, core = mix(pow(max(1.0 - r, 0.0), 1.6) * 1.5, smoothstep(0.28, 0.0, r), vX) /* nokta ortada parlak, kenara doğru söner: düz bir pul değil */, ray = vX * max(smoothstep(0.06, 0.0, abs(d.x)), smoothstep(0.06, 0.0, abs(d.y))) * smoothstep(1.0, 0.0, r) * 0.6;
           gl_FragColor = vec4(vC * (core + ray), 1.0); }` });
     const p = new THREE.Points(g, m); p.frustumCulled = false; p.userData.noOutline = true; if (sky) p.renderOrder = -900; p.onBeforeRender = (renderer) => { m.uniforms.uH.value = renderer.getDrawingBufferSize(v2).y; }; return p; };
   if (natural) {
@@ -369,8 +379,8 @@ export function createSet(spec = 'meadow', { aspect = 16 / 9, seed = 11 } = {}) 
       const pos = [], size = [], sd = [], R = 300, dir = (az, el) => [Math.sin(az) * Math.cos(el) * R, Math.sin(el) * R, -Math.cos(az) * Math.cos(el) * R];
       for (let i = 0; i < 620; i++) { pos.push(...dir((dr() - 0.5) * 3.0, 0.06 + dr() * 0.95)); size.push(0.003 + dr() * dr() * dr() * 0.009); sd.push(dr() * 6.28, 0.7 + dr() * 1.6, 0.45 + dr() * 0.9, dr()); }
       for (let i = 0; i < 18; i++) { pos.push(...dir((dr() - 0.5) * 2.6, 0.14 + dr() * 0.6)); size.push(0.03 + dr() * 0.014); sd.push(dr() * 6.28, 0.5 + dr(), 1.5 + dr() * 0.8, dr()); }
-      const tilt = 0.5 + dr() * 0.5, off = (dr() - 0.5) * 0.8;
-      for (let i = 0; i < 2200; i++) { const u = (dr() - 0.5) * 3.4, w = (dr() + dr() + dr() - 1.5) * 0.16, az = u * Math.cos(tilt) - w * Math.sin(tilt) + off, el = 0.55 + u * Math.sin(tilt) * 0.55 + w * Math.cos(tilt); if (el < 0.05) continue; pos.push(...dir(az, el)); size.push(0.0022 + dr() * 0.0026); sd.push(0, 0, 0.3 + dr() * 0.55, dr()); }
+      const pole = mwAt.clone().cross(mwAlong), q = new THREE.Vector3();
+      for (let i = 0; i < 2600; i++) { const u = (dr() - 0.5) * 2.4, w = (dr() + dr() + dr() - 1.5) * 0.24; q.copy(mwAt).multiplyScalar(Math.cos(u)).addScaledVector(mwAlong, Math.sin(u)).addScaledVector(pole, w).normalize(); if (q.y < 0.03) { dr(); dr(); continue; } pos.push(q.x * R, q.y * R, q.z * R); size.push(0.0022 + dr() * 0.0026); sd.push(0, 0, 0.3 + dr() * 0.55, dr()); }
       twinkle = sparks(pos, size, sd, { sky: true }); scene.add(twinkle);
     }
     /* Kar: güneşte yanıp sönen ince parıltı benekleri (yerde, yakın alanda). */
@@ -404,17 +414,22 @@ export function createSet(spec = 'meadow', { aspect = 16 / 9, seed = 11 } = {}) 
     scene.add(g);
     clouds.push(g);
   }
+  let sky0 = null; // ay: { at(az, el), az, el, r, hide } (bkz. moonFor)
   if (P.moon) {
-    const moon = part(scene, sphere, toon('#fff6d8', { emissive: '#ffeeb0', emissiveIntensity: 0.9 }), -14, 17, -34, 3.2);
+    /* ay geniş çekimin gördüğü gökte durur (ufkun 11–12° üstü, samanyolunun karşı yanında), en uzak tepe sırasının ardında: kadrajın üstünde kalınca gece göğünün en güzel parçası hiç görünmüyordu */
+    const D0 = 89, az0 = -mwSide * (0.2 + mwR() * 0.1), el0 = Math.asin((13.2 + mwR() * 1.6) / D0), disc = [];
+    const moon = part(scene, sphere, toon('#fff6d8', { emissive: '#ffeeb0', emissiveIntensity: 0.55 }), 0, 0, 0, 3.6);
     moon.castShadow = false;
     moon.userData.noOutline = true;
     if (deep) for (const [r, a] of [[4.3, 0.16], [5.9, 0.09], [8.2, 0.05]]) { /* ay halesi: üç basamaklı, çizgi film işi */
-      const halo = new THREE.Mesh(sphere, new THREE.MeshBasicMaterial({ color: '#ffeeb0', transparent: true, opacity: a, depthWrite: false, fog: false })); halo.position.set(-14, 17, -34.5 - r * 0.2); halo.scale.setScalar(r); halo.userData.noOutline = true; halo.renderOrder = -1; scene.add(halo); }
+      const halo = new THREE.Mesh(sphere, new THREE.MeshBasicMaterial({ color: '#ffeeb0', transparent: true, opacity: a, depthWrite: false, fog: false })); halo.scale.setScalar(r * 1.15); halo.userData.noOutline = true; halo.renderOrder = -1; scene.add(halo); disc.push([halo, 4 + r * 0.2]); }
+    const dir = (az, el) => new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)).multiplyScalar(D0);
+    sky0 = { az: az0, el: el0, dir, put(az, el) { const p = dir(az, el); moon.position.copy(p); for (const [h, back] of disc) h.position.set(p.x, p.y, p.z - back); } }; sky0.put(az0, el0);
   }
   let flies = null;
   if (P.fireflies) {
     const n = P.fireflies, p = new Float32Array(n * 3);
-    flies = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(p, 3)), new THREE.PointsMaterial({ color: new THREE.Color(3, 2.6, 0.9), size: 0.07, transparent: true, depthWrite: false }));
+    flies = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(p, 3)), fireflyMaterial());
     flies.userData.seeds = Array.from({ length: n }, () => [rand() * 20 - 10, 0.4 + rand() * 2.4, rand() * 14 - 10, rand() * 6.28, 0.3 + rand() * 0.5]);
     flies.frustumCulled = false;
     scene.add(flies);
@@ -427,7 +442,36 @@ export function createSet(spec = 'meadow', { aspect = 16 / 9, seed = 11 } = {}) 
     if (weather.type === 'rain' && P.weather.dim !== false) { sun.intensity *= 0.6; scene.children.forEach((c) => { if (c.isHemisphereLight) c.intensity *= 0.85; }); }
   }
 
+  const still = sky0 ? scene.children.filter((c) => !clouds.includes(c) && !farClouds.includes(c) && c.visible && !c.isLight && !c.isPoints && c !== sky) : []; let tall = null;
+  const tallOf = () => { /* ışın sınaması pahalıdır: yalnız ufkun üstüne çıkabilen ağlara sorulur (ot, çiçek, taş ve zemin elenir) */ const L = [], b = new THREE.Box3(); for (const q of still) q.traverseVisible((m) => { if (m.isMesh && m.material && m.material.visible !== false && !m.material.transparent && b.setFromObject(m, false).max.y > 2.2) L.push(m); }); return L; };
+  /**
+   * Ayın bu çekimdeki yeri: [yön, yükseklik] (radyan). Ay kadrajın kenarında kesilmez, başlığın ardına girmez, ufuk sırasının arkasında kaybolmaz: kendi yerinden başlayıp en yakın uygun
+   * yer aranır; yoksa kadrajın bütünüyle dışına, tepeye çıkar. cams: çekimin başı, ortası ve sonu; bands: o sürede duran başlıklar ([x0, y0, x1, y1], ekran −1…1). Çekim boyunca sabittir
+   * (gerçek çekimde de her plan için gök yeniden seçilir). Yalnız duran dekora bakar: sonuç oyuncuların yerine ve çizim sırasına bağlı değildir.
+   */
+  const moonFor = sky0 && ((cams, bands = []) => {
+    scene.updateMatrixWorld(true); tall ??= tallOf(); cams = cams.filter((c, i) => !i || !c.matrixWorld.elements.every((v, k) => Math.abs(v - cams[i - 1].matrixWorld.elements[k]) < 1e-4)); /* duran kamera bir kez sorulur */
+    const ray = new THREE.Raycaster(), v = new THREE.Vector3(), up = new THREE.Vector3(), hit = [], D2 = 89, test = (az, el) => {
+      const p = sky0.dir(az, el); let cost = 0;
+      for (const cam of cams) {
+        v.copy(p).applyMatrix4(cam.matrixWorldInverse); if (v.z > -1) continue;
+        const ry = (4.5 / -v.z) * cam.projectionMatrix.elements[5], rx = ry / cam.aspect; v.applyMatrix4(cam.projectionMatrix);
+        if (Math.abs(v.x) > 1 + rx * 2.2 || Math.abs(v.y) > 1 + ry * 2.2) { cost += 3; continue; } // bütünüyle dışarıda: kabul, ama son çare
+        if (Math.abs(v.x) > 1 - rx || v.y > 1 - ry || v.y < -1 + ry) return Infinity;
+        if (bands.some(([x0, y0, x1, y1]) => v.x > x0 - rx * 1.1 && v.x < x1 + rx * 1.1 && v.y > y0 - ry * 1.1 && v.y < y1 + ry * 1.1)) return Infinity;
+        const eye = cam.getWorldPosition(new THREE.Vector3());
+        for (const [dx, dy, w] of [[0, -3.6, 1], [0, 0, 1.2], [-3, 0, 0.5], [3, 0, 0.5], [0, 3.2, 1.2]]) { up.copy(p); up.x += dx; up.y += dy; ray.set(eye, up.sub(eye).normalize()); ray.far = D2; if (tall.some((m) => (hit.length = 0, m.raycast(ray, hit), hit.some((h) => h.distance < D2)))) cost += w; }
+      }
+      return cost;
+    };
+    let best = [sky0.az, 1.1], low = 3.4 * cams.length; // hiçbir yer uymazsa tepede, kadrajın dışında
+    const side = Math.sign(sky0.az) || 1, list = [];
+    for (let i = -2; i < 12; i++) for (const s of i > 2 ? [side, -side] : [side]) for (let j = 0; j < 9; j++) { const az = s * (Math.abs(sky0.az) + i * 0.035); if (Math.abs(az) >= 0.05) list.push([(Math.abs(i) * 0.05 + j * 0.03 + (s !== side ? 0.35 : 0)) * cams.length, az, sky0.el - j * 0.016]); }
+    for (const [far, az, el] of list.sort((a, b) => a[0] - b[0])) { if (far >= low) break; const c = test(az, el) + far; if (c < low) { low = c; best = [az, el]; } } // en yakından başlar: ilk kusursuz yer bulununca aranmaz
+    return best;
+  });
   return {
+    moonFor, putMoon: sky0?.put ?? null,
     /** Ön plan çerçevesi: film her karede kamerayı kurduktan sonra çağırır. Yalnız geniş çekimde, kadrajın iki alt köşesine kameraya bağlı ot öbeği koyar. */
     frame(camera, type) {
       if (!fgs.length || type !== 'wide' || !camera?.isPerspectiveCamera) return;

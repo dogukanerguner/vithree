@@ -94,6 +94,8 @@ function resolve(spec) {
   const hs = spec.hair === false ? { style: 'bald' } : typeof spec.hair === 'string' ? (isColor(spec.hair) ? { color: spec.hair } : { style: spec.hair }) : spec.hair ?? {};
   const o = { ...V, ...Object.fromEntries(Object.entries(spec).filter(([, v]) => v !== undefined)) };
   o.hair = { ...V.hair, ...(spec.hairColor && { color: spec.hairColor }), ...hs }; if (o.hair.style === 'none') o.hair.style = 'bald';
+  /* Tanınmayan renk sözcüğünü three.js beyaza çevirir ve yalnız konsola yazar: burada açık hata olur. */
+  for (const [what, v] of [['skin', o.skin], ['hair colour', o.hair.color], ['eye colour', spec.face?.eyes]]) if (typeof v === 'string' && !isColor(v) && !(v.toLowerCase() in THREE.Color.NAMES)) throw new Error(`Character: unknown ${what} "${v}" for person (write a colour, e.g. "#c98f6b", or a CSS colour name such as "tan")`);
   o.face = { ...V.face, ...spec.face }; known('hair style', o.hair.style, HAIR_STYLES); known('nose', o.face.nose, NOSES); known('lips', LIPS.includes(o.face.lips) || !isColor(o.face.lips ?? '#') ? o.face.lips : null, LIPS); known('brows', o.face.brows, BROWS);
   if (o.hat != null && o.hat !== false) known('hat', o.hat, PERSON_WEAR.hat); else o.hat = null;
   if (!Array.isArray(o.accessories)) throw new Error(`Character: accessories for person must be a list, e.g. ["glasses", "scarf"] (known: ${PERSON_WEAR.accessories.join(', ')})`);
@@ -123,7 +125,7 @@ export function createPerson(spec = {}, { bubble = null } = {}) {
   const [o, D] = dimsOf(spec), { scale = 1 } = o, H = D.H, hh = D.hh, u = H / 2.2, lod = o.quality === 'draft' ? 'low' : 'high';
   const RN = mulberry32(seedOf(spec.seed ?? `${o.age}${o.sex}`) * 1597334677 + 5), rnd = (a, b) => a + (b - a) * RN();
   D.armOut = o.dress || o.bottom?.style === 'skirt' ? 0.20 : o.coat && COATS[o.coat.style].to ? 0.07 : 0; // eteğin dışında asılı duran kol
-  D.idle = { arm: [rnd(-0.07, 0.10), rnd(-0.07, 0.10)], step: rnd(0.004, 0.016) * (RN() < 0.5 ? -1 : 1), turn: rnd(-1, 1), ph: rnd(0, 6.28) }; // kişisel duruş: iki yanı aynı durmaz
+  D.idle = { arm: [rnd(-0.07, 0.10), rnd(-0.07, 0.10)], step: rnd(0.004, 0.016) * (RN() < 0.5 ? -1 : 1), turn: rnd(-1, 1), ph: rnd(0, 6.28) }; { const q = (k) => (D.idle.ph * k) % 1; D.idle.out = [0.022 + 0.030 * q(3.1), 0.004 + 0.018 * q(5.7), 0.10 + 0.22 * q(9.3)]; } // out: boştaki ayağın [öne, dışa, ucu dışa] payı (person-body.js → LO) // kişisel duruş: iki yanı aynı durmaz
   D.idle.lap = +((D.idle.ph * 7.3) % 1 < 0.4 || o.stance === 'clasped'); D.idle.stance = o.stance ?? null;
   D.who = personaOf(seedOf(spec.seed ?? `${o.age}${o.sex}`)); if (o.age === 'toddler' || o.age === 'child') D.who.chest = Math.max(0, D.who.chest); // kişiye özgü yürüyüş, duruş ve hareket büyüklüğü (person-move.js)
   D.aid = o.aid; if (o.aid === 'wheelchair') { const g = GAITS.walk, l = personLeg(D); D.chair = chairDims(D, (2 * (l.len * Math.sin(g.A) + l.hip)) / g.duty); } // teker, planlanan yürüyüş adımı kadar döner
@@ -174,7 +176,7 @@ export function createPerson(spec = {}, { bubble = null } = {}) {
   const inBoot = (b) => (o.shoes.style === 'boots' ? { ...b, to: Math.max(b.to, 0.112) } : o.shoes.style === 'wellies' ? { ...b, to: Math.max(b.to, 0.182) } : b), bot = o.dress || o.bottom?.style === 'skirt' ? null : inBoot(BOTTOMS[o.bottom.style]), tights = tightsOf(o);
   if (bot) posed(sculptLegs(D, { ...bot, under: hem }, lod), (pose) => cloth(o.bottom, bot, o.limbColor, second, { pose })); else if (tights) posed(sculptLegs(D, inBoot(BOTTOMS.leggings), lod), (pose) => clothMaterial({ color: tights === true ? shade(o.limbColor, 0.8) : tights, fabric: 'cotton', unit: u, pose })); else bareLegs = true;
   if (bot && bot.to > 0.2) bareLegs = true;
-  const skinU = { uSkin: H_.U.uSkin, uHH: { value: hh } }, bodySkin = (pose) => skinBodyMaterial(skinU, pose);
+  const skinU = { uSkin: H_.U.uSkin, uHH: { value: hh }, uNightK: H_.U.uNightK }, bodySkin = (pose) => skinBodyMaterial(skinU, pose);
   if (['tee', 'crew', 'shirt', 'coat'].includes(tTop.collar)) posed(sculptBust(D, neckR, lod, topM.torso, tTop.collar), bodySkin);
   if (bareArms) posed(sculptSkin(D, 'arms', lod, Math.max(0, T.sleeve * (D.ua + D.fa) / H - 0.022)), bodySkin);
   if (bareLegs) posed(sculptSkin(D, 'legs', lod), bodySkin);
@@ -231,6 +233,8 @@ export function createPerson(spec = {}, { bubble = null } = {}) {
   const actor = {
     root, kind: 'person', height: (height - low) * scale, radius: (D.chair ? 0.24 : 0.19) * H * scale,
     // Kadraj ve bakış için: göz yüksekliği, çene ve baş boyu (dünya birimi).
+    /** Setin ışık düzeyi (0 gece … 1 gündüz; film.js verir): gece koyu tene ayrı bir yüz ışığı düşer (person-mat.js → FACE_LIGHT). */
+    setLight(k) { const q = Math.min(1, Math.max(0, (0.5 - (k ?? 1)) / 0.4)); H_.U.uNightK.value = q * q * (3 - 2 * q); },
     portrait: { eye: (D.headY + F.eyeY * hh - low) * scale, chin: (H - hh - low) * scale, head: hh * scale },
     /** Pozdaki yüzün dünyadaki yeri: { eye, mouth, c: başın ekseni } ([x, y, z]). Görüntüye dokunmaz (ayrı kemiklerle çözer): kadraj, tepki veren kişinin yüzünü bununla izler. Tekerlekli sandalyede null. */
     faceAt(p) {

@@ -89,16 +89,16 @@ export const SURFACE = /* glsl */ `
  * uniforms: { uMirror, uMirrorM, uMirrorK, uShade, uTime, … } mirror ve güncelleme için dışarı verilir.
  */
 export function roomMaterial({ atlas, sun, box, wet = 0, mean = 0.3, spec = 1, rain = 0, snow = 0, wind = 0, zebra = null, haze = null }) {
-  const U = { uAtlas: { value: atlas }, uBoxA: { value: new THREE.Vector3(...box[0]) }, uBoxB: { value: new THREE.Vector3(...box[1]) }, uBoxC: { value: new THREE.Vector3(...box[2]) }, uMirror: { value: null }, uMirrorM: { value: new THREE.Matrix4() }, uMirrorK: { value: 0 }, uShade: { value: 0.8 }, uWet: { value: wet }, uMean: { value: mean }, uSpec: { value: spec }, uTime: { value: 0 }, uRain: { value: rain }, uSnow: { value: snow }, uGlow: { value: 1 }, uWind: { value: wind }, uZebra: { value: new THREE.Vector4(...(zebra ?? [0, 0, 0, 0])) }, uRoof: { value: null }, uRoofB: { value: new THREE.Vector4(0, 0, 0, 0) }, uHaze: { value: new THREE.Vector4(...(haze ?? [0, 0, 0, 0])) } };
+  const U = { uAtlas: { value: atlas }, uBoxA: { value: new THREE.Vector3(...box[0]) }, uBoxB: { value: new THREE.Vector3(...box[1]) }, uBoxC: { value: new THREE.Vector3(...box[2]) }, uMirror: { value: null }, uMirrorM: { value: new THREE.Matrix4() }, uKnee: { value: 0 }, uMirrorK: { value: 0 }, uShade: { value: 0.8 }, uWet: { value: wet }, uMean: { value: mean }, uSpec: { value: spec }, uTime: { value: 0 }, uRain: { value: rain }, uSnow: { value: snow }, uGlow: { value: 1 }, uWind: { value: wind }, uZebra: { value: new THREE.Vector4(...(zebra ?? [0, 0, 0, 0])) }, uRoof: { value: null }, uRoofB: { value: new THREE.Vector4(0, 0, 0, 0) }, uHaze: { value: new THREE.Vector4(...(haze ?? [0, 0, 0, 0])) } };
   const m = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, metalness: 0 });
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aCol, aLoc, aIrr; attribute vec4 aMat; uniform float uTime, uWind; varying vec3 vCol, vLoc, vIrr, vWP, vWN; varying vec4 vMat;')
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aCol, aLoc, aIrr; attribute vec4 aMat; uniform float uTime, uWind; varying vec3 vCol, vLoc, vWP, vWN; centroid varying vec3 vIrr; varying vec4 vMat;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${SWAY}`)
       .replace('#include <project_vertex>', '#include <project_vertex>\nvCol = aCol; vLoc = aLoc; vIrr = aIrr; vMat = aMat; vWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = normal;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vCol, vLoc, vIrr, vWP, vWN; varying vec4 vMat;
-      uniform sampler2D uAtlas, uMirror; uniform mat4 uMirrorM; uniform vec3 uBoxA, uBoxB, uBoxC; uniform float uMirrorK, uShade, uWet, uMean, uSpec, uTime, uRain, uSnow, uGlow; uniform sampler2D uRoof; uniform vec4 uRoofB, uZebra, uHaze;
+      varying vec3 vCol, vLoc, vWP, vWN; centroid varying vec3 vIrr; varying vec4 vMat; /* centroid: ince kıvrımın kenarında değer üçgenin dışına uzatılmaz (ışık eksiye düşüp perdede kara noktalar bırakıyordu) */
+      uniform sampler2D uAtlas, uMirror; uniform mat4 uMirrorM; uniform vec3 uBoxA, uBoxB, uBoxC; uniform float uKnee, uMirrorK, uShade, uWet, uMean, uSpec, uTime, uRain, uSnow, uGlow; uniform sampler2D uRoof; uniform vec4 uRoofB, uZebra, uHaze;
       ${NOISE}${SURFACE}`)
       .replace('#include <color_fragment>', `vec4 sM = vec4(floor(vMat.x + 0.5), vMat.yzw); vec3 sN = normalize(vWN); float sPx = length(fwidth(vWP)) * 0.7, sR = sM.y, sH, sMt, sGl, sTr, sWt, sFl; vec3 sK = vCol;
         if (abs(sM.x - 9.0) < 0.5) { vec4 tx = texture2D(uAtlas, vLoc.xy); if (tx.a < 0.5) discard; sK *= tx.rgb; }
@@ -114,7 +114,9 @@ export function roomMaterial({ atlas, sun, box, wet = 0, mean = 0.3, spec = 1, r
       .replace('#include <lights_fragment_begin>', /* glsl */ `
         vec3 geometryPosition = -vViewPosition, geometryNormal = normal, geometryViewDir = normalize(vViewPosition), geometryClearcoatNormal = vec3(0.0);
         float dotNVms = saturate(dot(normal, geometryViewDir)); material.dfg = textureLod(dfgLUT, vec2(material.roughness, dotNVms), 0.0).rg; material.multiScatteringCompensation = vec3(1.0);
-        float il = dot(vIrr, vec3(0.2126, 0.7152, 0.0722)) / uMean; vec3 irr = vIrr * (il > 2.2 ? (2.2 + (il - 2.2) / (1.0 + (il - 2.2) * 0.45)) / il : 1.0); /* lambanın ve pencerenin dibi beyaza boğulmasın */ IncidentLight directLight;
+        float il = dot(vIrr, vec3(0.2126, 0.7152, 0.0722)) / uMean; vec3 irr = vIrr * (il > 2.2 ? (2.2 + (il - 2.2) / (1.0 + (il - 2.2) * 0.45)) / il : 1.0); /* lambanın ve pencerenin dibi beyaza boğulmasın */
+        /* ışık almayan köşe de büsbütün kara değildir: gözün uyumu orada biçimi seçer (gece kitaplığın bir yanı simsiyah bir boşluktu). Pay yalnız ortalamanın çok altında işler. */
+        irr += uMean * vec3(0.11, 0.12, 0.17) * exp(-5.0 * il); IncidentLight directLight;
         #define KEY ${sun ? 1 : 0}
         { // ana ışık: yönü kabartmayı okutur, gölgesi yalnız oyuncularındır
           vec3 kd = directionalLights[KEY].direction; float a = dot(normal, kd) - dot(nonPerturbedNormal, kd); irr *= clamp(1.0 + 0.9 * a, 0.3, 1.9);
@@ -124,6 +126,10 @@ export function roomMaterial({ atlas, sun, box, wet = 0, mean = 0.3, spec = 1, r
             /* Temasta sertleşen gölge: gölgeyi düşüren şey yere yakınsa (ayakkabı, pati, bilek) yarı gölge dardır. Alıcı ışığa doğru 30 cm kaldırılıp yeniden sorulur: aydınlanan pay
                yakındaki engelin payıdır; o kadarı dar daireyle (2,5 cm) örneklenir. Baş ve gövdenin uzağa düşen gölgesi geniş kalır; ayağın dibinde gölge ayağa değer. */
             if (s < 0.995) { float sN = 0.0, sT = 0.0; for (int i = 0; i < 8; i++) { vec2 o = vogelDiskSample(i, 8, ph + 1.7); sN += texture(directionalShadowMap[KEY], vec3(sc.xy + o * 0.011, sc.z - 0.0143)); sT += texture(directionalShadowMap[KEY], vec3(sc.xy + o * 0.0028, sc.z - 0.0015)); } float nearK = saturate((sN / 8.0 - s) / max(1.0 - s, 0.02)); s = mix(s, sT / 8.0, nearK); }
+            /* Uzaktaki engelin gölgesi dağılır: oyuncunun arkadaki duvara düşen gölgesi kesilmiş bir siluet değil, geniş ve açık bir lekedir. Engel 1,2 metreden uzaktaysa payı 70 cm'lik
+               daireden okunur ve yarıya iner (ışık kaynağı o uzaklıkta noktadan çok bir yüzeydir). */
+            { float sA = 0.0, sB = 0.0; for (int i = 0; i < 16; i++) { vec2 o = vogelDiskSample(i, 16, ph + 0.9); sA += texture(directionalShadowMap[KEY], vec3(sc.xy + o * 0.036, sc.z - 0.05)); if (s < 0.995 && i < 8) sB += texture(directionalShadowMap[KEY], vec3(sc.xy + o * 1.41 * 0.011, sc.z - 0.05)); }
+              float far = s < 0.995 ? 1.0 - sB / 8.0 : 0.0; s = min(1.0, s + far) - 0.5 * (1.0 - sA / 16.0) * (1.0 - saturate(1.0 - s - far)); }
             irr *= mix(1.0, s, uShade * (0.35 + 0.65 * saturate(dot(nonPerturbedNormal, kd) + 0.25))); }
           #endif
 
@@ -133,6 +139,7 @@ export function roomMaterial({ atlas, sun, box, wet = 0, mean = 0.3, spec = 1, r
           #ifdef USE_SHADOWMAP
           float sh = getShadow(directionalShadowMap[0], directionalLightShadows[0].shadowMapSize, 1.0, directionalLightShadows[0].shadowBias, directionalLightShadows[0].shadowRadius, vDirectionalShadowCoord[0]); directLight.color *= sh;
           #endif
+          { vec2 od = max(vWP.xz - uBoxB.xz, uBoxA.xz - vWP.xz); directLight.color *= (1.0 - smoothstep(0.3, 0.5, max(od.x, od.y))) * (1.0 - smoothstep(-0.06, -0.03, vWP.z - uBoxB.z)); } /* duvarın dışına güneş düşmez (orada gölge haritası yoktur) */
 
           RE_Direct(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
           if (sTr > 0.0) reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * vec3(0.9, 1.1, 0.5) * sTr * saturate(-dot(normal, directLight.direction)) * RECIPROCAL_PI; }` : ''}
@@ -148,7 +155,8 @@ export function roomMaterial({ atlas, sun, box, wet = 0, mean = 0.3, spec = 1, r
         #endif
         totalEmissiveRadiance += diffuseColor.rgb * sGl * uGlow; if (sGl > 0.0) reflectedLight.indirectDiffuse *= 0.4;`)
       .replace('#include <lights_fragment_maps>', '').replace('#include <lights_fragment_end>', '')
-      .replace('#include <opaque_fragment>', 'if (uHaze.w > 0.0) outgoingLight = mix(uHaze.rgb, outgoingLight, exp(-uHaze.w * max(0.0, length(vViewPosition) - 9.0)));\n#include <opaque_fragment>');
+      .replace('#include <opaque_fragment>', `if (uKnee > 0.0 && sGl <= 0.0) { /* güneşteki ak örtü, perde ve duvar: dizin üstü yumuşakça bastırılır; kumaşın dokusu kalır, parlama (bloom) onu sise boğmaz */ float ol = dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722)) / uKnee; if (ol > 1.0) outgoingLight *= (1.0 + (ol - 1.0) / (1.0 + (ol - 1.0) * 1.4)) / ol; }
+` + 'if (uHaze.w > 0.0) outgoingLight = mix(uHaze.rgb, outgoingLight, exp(-uHaze.w * max(0.0, length(vViewPosition) - 9.0)));\n#include <opaque_fragment>');
   };
   m.customProgramCacheKey = () => `vithree-room|${!!sun}`;
   m.shadowSide = THREE.DoubleSide;
@@ -195,22 +203,28 @@ export function paneMaterial({ time = 'day', view = 'garden', weather = null, se
 }
 
 /** Güneş huzmesi: pencereden giren eğik prizma. Işının prizma içinde aldığı yol çözümlü bulunur; içinde tozlar ışıldar. */
-export function beamMaterial({ color = '#ffdca8', gain = 0.05 }) {
+/* Huzme derinlikte BEAM_SLABS dilime bölünür; her dilim kutunun bir kopyasıdır ve kendi derinliğini yazar. Böylece huzmenin içinde duran oyuncunun önüne yalnız kameraya kadar olan
+   havanın ışığı düşer. Eskiden kutunun ön yüzü bütün kalınlığı oyuncunun üstüne ekliyordu: koyu pantolon kahverengi bir pusa, doygun kazak soluk mora dönüyordu.
+   Döşeme ve duvar çözümlü kesilir (uA, uB odanın sınırları): dilim sınırları döşemede çizgi bırakmaz. */
+export const BEAM_SLABS = 5;
+export function beamGeometry() { const g = new THREE.InstancedBufferGeometry(), b = new THREE.BoxGeometry(1, 1, 1).translate(0.5, 0.5, 0.5); g.setIndex(b.index); g.setAttribute('position', b.attributes.position); g.instanceCount = BEAM_SLABS; return g; }
+export function beamMaterial({ color = '#ffdca8', gain = 0.05, box = [[-1e3, -1e3, -1e3], [1e3, 1e3, 1e3]] }) {
   return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.FrontSide,
-    uniforms: { uInv: { value: new THREE.Matrix4() }, uC: { value: new THREE.Color(color) }, uK: { value: gain }, uTime: { value: 0 } },
-    vertexShader: 'varying vec3 vP; void main() { vP = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0); }',
-    fragmentShader: /* glsl */ `varying vec3 vP; uniform mat4 uInv; uniform vec3 uC; uniform float uK, uTime; ${NOISE}
-      void main() { vec3 rd = vP - cameraPosition; float L = length(rd); rd /= L; vec3 o = (uInv * vec4(cameraPosition, 1.0)).xyz, d = (uInv * vec4(rd, 0.0)).xyz, a = -o / d, b = (1.0 - o) / d, lo = min(a, b), hi = max(a, b); float t0 = max(0.0, max(lo.x, max(lo.y, lo.z))), t1 = min(hi.x, min(hi.y, hi.z)); if (t1 <= t0) discard;
-        float s = 0.0; for (int i = 0; i < 4; i++) { float t = mix(t0, t1, (float(i) + 0.5) / 4.0); vec3 q = o + d * t, w = cameraPosition + rd * t; float e = smoothstep(0.0, 0.16, min(q.x, 1.0 - q.x)) * smoothstep(0.0, 0.16, min(q.y, 1.0 - q.y)) * (1.0 - 0.75 * q.z); s += e * (0.6 + 0.8 * vn(w * 1.3 + vec3(uTime * 0.05, -uTime * 0.03, 0.0))); }
-        gl_FragColor = vec4(uC * uK * (t1 - t0) * s * 0.25, 1.0); }` });
+    uniforms: { uInv: { value: new THREE.Matrix4() }, uC: { value: new THREE.Color(color) }, uK: { value: gain }, uTime: { value: 0 }, uA: { value: new THREE.Vector3(...box[0]) }, uB: { value: new THREE.Vector3(...box[1]) } },
+    vertexShader: 'varying vec3 vP; flat varying float vI; void main() { vI = float(gl_InstanceID); vP = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0); }',
+    fragmentShader: /* glsl */ `varying vec3 vP; flat varying float vI; uniform mat4 uInv, projectionMatrix; uniform vec3 uC, uA, uB; uniform float uK, uTime; ${NOISE}
+      void main() { vec3 rd = vP - cameraPosition; float L = length(rd); rd /= L; vec3 o = (uInv * vec4(cameraPosition, 1.0)).xyz, d = (uInv * vec4(rd, 0.0)).xyz, a = -o / d, b = (1.0 - o) / d, lo = min(a, b), hi = max(a, b); float t0 = max(0.0, max(lo.x, max(lo.y, lo.z))), t1 = min(hi.x, min(hi.y, hi.z)); vec3 rb = max((uA - cameraPosition) / rd, (uB - cameraPosition) / rd); t1 = min(t1, min(rb.x, min(rb.y, rb.z)) - 0.02); if (t1 <= t0) discard;
+        float t = mix(t0, t1, (vI + 0.5) / float(${BEAM_SLABS})); vec3 q = o + d * t, w = cameraPosition + rd * t; float e = smoothstep(0.0, 0.16, min(q.x, 1.0 - q.x)) * smoothstep(0.0, 0.16, min(q.y, 1.0 - q.y)) * (1.0 - 0.75 * q.z), s = e * (0.6 + 0.8 * vn(w * 1.3 + vec3(uTime * 0.05, -uTime * 0.03, 0.0)));
+        vec4 cl = projectionMatrix * viewMatrix * vec4(w, 1.0); gl_FragDepth = clamp(cl.z / cl.w * 0.5 + 0.5, 0.0, 1.0);
+        gl_FragColor = vec4(uC * uK * (t1 - t0) * s / float(${BEAM_SLABS}), 1.0); }` });
 }
 /** Huzmede yüzen tozlar: yeri zamanın kapalı biçimli işlevi. at(u, v, w) → huzmenin içindeki nokta. */
 export function beamDust({ at, n = 90, seed = 3, color = '#ffe6bf', R }) {
   const g = new THREE.BufferGeometry(), P = [], S = []; for (let i = 0; i < n; i++) { P.push(...at(0.08 + 0.84 * R(), 0.08 + 0.84 * R(), 0.04 + 0.9 * R())); S.push(R() * 6.28, 0.3 + R(), 0.4 + 0.8 * R()); }
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aS', new THREE.Float32BufferAttribute(S, 3));
-  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uTime: { value: 0 }, uC: { value: new THREE.Color(color) }, uH: { value: 1080 }, uOutK: { value: 1 }, uHK: { value: 1 } },
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uTime: { value: 0 }, uC: { value: new THREE.Color(color) }, uH: { value: 1080 }, uOutK: { value: 1 }, uHK: { value: 1 }, uGain: { value: 1 } },
     vertexShader: 'attribute vec3 aS; uniform float uTime, uH, uOutK, uHK; varying float vA; void main() { vec3 p = position + 0.10 * vec3(sin(uTime * 0.31 * aS.y + aS.x), 0.8 * sin(uTime * 0.23 * aS.y + aS.x * 2.0), cos(uTime * 0.27 * aS.y + aS.x * 1.3)); vec4 v = viewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * v; float s = 0.007 * aS.z * uH * uHK * projectionMatrix[1][1] * 0.5 / max(0.2, -v.z); vA = (0.35 + 0.65 * abs(sin(uTime * 0.9 * aS.y + aS.x * 3.0))) * min(1.0, s / (1.6 * uOutK)) * smoothstep(0.6, 1.6, -v.z); gl_PointSize = clamp(s, 1.6 * uOutK, 9.0 * uOutK); }',
-    fragmentShader: 'uniform vec3 uC; varying float vA; void main() { float d = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(uC * vA * 0.55 * (1.0 - smoothstep(0.2, 1.0, d)), 1.0); }' });
+    fragmentShader: 'uniform vec3 uC; uniform float uGain; varying float vA; void main() { float d = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(uC * uGain * vA * 0.55 * (1.0 - smoothstep(0.2, 1.0, d)), 1.0); }' });
   const p = new THREE.Points(g, m); p.frustumCulled = false;
   /* Nokta boyu pikseldir; uH karenin yüksekliğidir (oda kurar). Büyütülmüş karede (--scale 2) alt ve üst sınır da aynı oranda büyür ki toz kareye göre aynı boyda kalsın
      (üst sınır 9 pikselde kalınca 4K'da yakın tozlar yarıya iniyordu). Küçük sabit hedefte (pozlama ölçümü) toz 1080 karedeki boyuyla çizilir: ölçüm ölçekle değişmez

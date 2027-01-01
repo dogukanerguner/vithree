@@ -162,8 +162,11 @@ export function createLandscape({ renderer, aspect = 16 / 9 }) {
             return (textureLod(tRock, p - major, lod) + textureLod(tRock, p, lod) + textureLod(tRock, p + major, lod)) / 3.0; }`)
         .replace('#include <color_fragment>', `diffuseColor.rgb *= vColor.rgb;                          // köşe rengi zemindir; kaya ve kar onun yerine geçer
           vec3 tN = normalize(vTriN), tq = vec3(vTriP.x * 0.8 - vTriP.z * 0.6, vTriP.y, vTriP.x * 0.6 + vTriP.z * 0.8);
+          /* Yamaçta desen düşeyde sıkıdır (tr): her yönde aynı boydaki leke, sıyırarak bakılan yamaçta yokuş boyunca uzar ve bütün dağ verev fırça darbeleriyle boyanmış gibi durur.
+             Düşeyde üç kat sık okunan leke aynı bakışta yuvarlağa ya da yatay bir kaya kuşağına döner. Düz yerde yükseklik değişmez: çayırda ve kıyıda hiçbir şey fark etmez. */
+          vec3 tr = tq * vec3(1.0, 3.0, 1.0);
           float dist = length(vViewPosition), near = 1.0 - smoothstep(12.0, 50.0, dist);           // çakıl ölçeği uzakta söner: kıpırtı yapmaz
-          vec4 kF = mix(rockTex(tq * 0.45), texture(tRock, tq * 2.3 + 0.5), 0.65 * (1.0 - smoothstep(2.0, 9.0, dist))), kA = rockTex(tq * 0.055 + 0.31), kB = rockTex(tq * 0.0125 + 0.62), kC = texture(tRock, tq * 0.0031 + 0.17);   // dört ölçek: çakıl, kaya, yama, bölge
+          vec4 kF = mix(rockTex(tr * 0.45), texture(tRock, tr * 2.3 + 0.5), 0.65 * (1.0 - smoothstep(2.0, 9.0, dist))), kA = rockTex(tr * 0.055 + 0.31), kB = rockTex(tq * 0.0125 + 0.62), kC = texture(tRock, tq * 0.0031 + 0.17);   // dört ölçek: çakıl, kaya, yama, bölge
           float nF = kF.a, nA = kA.a, nB = kB.a, nC = kC.a;
           float slope = normalize(vBaseN).y + (nB - 0.5) * 0.16 + (nA - 0.5) * 0.1, steep = 1.0 - smoothstep(0.62, 0.78, slope), sand = 1.0 - smoothstep(1.0, 2.6, vTriP.y);
           float fissure = smoothstep(0.0, 0.16, abs(nA - 0.46)) * 0.55 + smoothstep(0.0, 0.12, abs(nB - 0.5)) * 0.45;                 // kayanın çatlakları
@@ -171,7 +174,7 @@ export function createLandscape({ renderer, aspect = 16 / 9 }) {
              Katman: eğik bir düzleme dik tek boyutlu okuma (iki kalınlık), büyük gürültüyle kıvrılır. Oluk: yamaçtan aşağı uzayan gürültü (düşeyde sekiz kat seyrek).
              Orta ölçek (6 m): 50 m ile 500 m arasında, çakılın söndüğü ve yamanın yetmediği uzaklıkta kayaya doku verir. Hepsi dünya konumundan okunur: dik yüzde uzamaz. */
           float sy = vTriP.y + vTriP.x * 0.13 - vTriP.z * 0.08 + (nB - 0.5) * 11.0 + (nA - 0.5) * 2.6, midK = 1.0 - smoothstep(150.0, 520.0, dist);
-          vec4 kS = texture(tRock, vec3(0.37, sy * 0.023, 0.11)), kS2 = texture(tRock, vec3(0.81, sy * 0.089 + 0.4, 0.53)), kG = rockTex(tq * 0.034 + 0.23) /* döküntü yelpazeleri: yamaçla uzamayan, her yönde aynı ölçekli (30 m) leke */, kM = rockTex(tq * 0.17 + 0.71);
+          vec4 kS = texture(tRock, vec3(0.37, sy * 0.023, 0.11)), kS2 = texture(tRock, vec3(0.81, sy * 0.089 + 0.4, 0.53)), kG = rockTex(tr * 0.034 + 0.23) /* döküntü yelpazeleri: yamaçla uzamayan, her yönde aynı ölçekli (30 m) leke */, kM = rockTex(tr * 0.17 + 0.71);
           float strata = smoothstep(0.3, 0.7, kS.a * 0.6 + kS2.a * 0.4 * midK + 0.2 * (1.0 - midK)), gully = smoothstep(0.34, 0.66, kG.a), rockK = 1.0 - smoothstep(0.70, 0.88, slope + (kM.a - 0.5) * 0.14 * midK + (strata - 0.5) * 0.05);
           vec3 stone = mix(vec3(0.13, 0.122, 0.112), vec3(0.33, 0.305, 0.265), nB * 0.6 + nC * 0.4) * (0.62 + 0.38 * fissure) * mix(0.75, 1.25, nA);
           stone *= mix(0.72, 1.24, strata) * mix(1.0, mix(0.74, 1.24, kM.a), midK); stone = mix(stone, stone * vec3(1.10, 0.98, 0.86), smoothstep(0.55, 0.8, kS2.a) * 0.7); /* bazı katmanlar paslı */
@@ -193,9 +196,13 @@ export function createLandscape({ renderer, aspect = 16 / 9 }) {
           float crack = (1.0 - smoothstep(0.0, 0.022 + aw, abs(kM.a - 0.5))) * midK * smoothstep(0.52, 0.66, nA) * (1.0 - smoothstep(0.02, 0.12, aw)) * rockK; /* çatlak yalnız yer yer açılır: kısa parçalar, kapalı halkalar değil */
           stone *= mix(1.0, mix(0.78, 1.22, bedTone), 0.75 * slf) * (1.0 - 0.5 * bedLine * (1.0 - scree)) * (1.0 - 0.4 * min(crack, 1.0) * (1.0 - 0.6 * scree));
           tN = normalize(mix(tN, normalize(vBaseN), 0.85 * rockK * (1.0 - sand)));                    /* kaya yüzünde iri biçimin normali (bkz. terrainBase) */
-          diffuseColor.rgb *= 1.35 * mix(1.0, mix(0.72, 1.2, nF), near) * mix(mix(0.6, 1.3, nA), mix(0.86, 1.1, nA), max(sand, 0.55 * layK)) * mix(0.75, 1.2, mix(nB, 0.5, 0.5 * layK)) /* kayada yuvarlak lekeler çekilir, yerini katman alır: sıyırarak görülen yamaçta yuvarlak leke yamaç boyunca uzar (macun), katman uzamaz */ * mix(0.8, 1.15, nC);
+          diffuseColor.rgb *= 1.35 * mix(1.0, mix(0.72, 1.2, nF), near) * mix(mix(0.6, 1.3, nA), mix(0.95, 1.04, nA), max(sand, 0.55 * layK)) * mix(0.75, 1.2, mix(nB, 0.5, max(0.5 * layK, 0.6 * sand))) /* kayada yuvarlak lekeler çekilir, yerini katman alır: sıyırarak görülen yamaçta yuvarlak leke yamaç boyunca uzar (macun), katman uzamaz */ * mix(0.8, 1.15, nC);
           diffuseColor.rgb = mix(diffuseColor.rgb, stone * mix(1.0, mix(0.7, 1.25, nF), near), rockK * (1.0 - sand));
           diffuseColor.rgb *= 1.0 - 0.5 * (1.0 - smoothstep(0.02, 0.35, vTriP.y));                   // suyun ıslattığı kıyı
+          /* Tanecik: gürültü her uzaklıkta iki piksellik dokuyla okunur (ölçek, piksel ayak izinin iki eksen ortalamasından ikinin kuvveti olarak seçilir; komşu iki ölçek arasında
+             yumuşakça geçilir). Desen dünyaya çakılıdır, yalnız ölçekleri el değiştirir; böylece hiçbir uzaklıkta yer yalnız iri, sürülmüş lekelerden ibaret kalmaz. */
+          { vec3 gx = dFdx(tr), gy = dFdy(tr); float gp = sqrt(max(length(gx) * length(gy), 1e-8)), gl = -log2(gp * 24.0), g0 = floor(gl), gf = gl - g0;
+            float gr = mix(textureLod(tRock, tr * exp2(g0) + 0.19, 0.0).a, textureLod(tRock, tr * exp2(g0 + 1.0) + 0.19, 0.0).a, gf); diffuseColor.rgb *= mix(1.0, mix(0.55, 1.45, smoothstep(0.2, 0.8, gr)), 0.75); }
           // Kar: yüksekte, rüzgârın süpürmediği düzlüklerde; kenarı kayanın pürüzünü izler.
           float snowK = smoothstep(0.34, 0.5, smoothstep(42.0, 74.0, vTriP.y + (nC - 0.5) * 26.0 + (nB - 0.5) * 14.0) * 0.8 + (slope - 0.62) * 1.1 + (nA - 0.5) * 0.35) * smoothstep(34.0, 48.0, vTriP.y);
           snowK = max(snowK, ledge * rockK * smoothstep(0.45, 0.6, nA + (kM.a - 0.5) * 0.5) * smoothstep(26.0, 44.0, vTriP.y + (nB - 0.5) * 10.0));   /* sekilerde kalan kar */
@@ -238,6 +245,31 @@ export function createLandscape({ renderer, aspect = 16 / 9 }) {
     trees.castShadow = trees.receiveShadow = true;
     scene.add(trees);
 
+    let pebbles = null;
+    // ── Taşlar: kıyı şeridinde çakıl ve iri taş ──
+    /* Düz yüzeye boyanan her leke sıyırarak bakınca bakışa dik yönde uzar ve yer sürülmüş boya gibi görünür. Gerçek bir kıyıyı okutan, yerden
+       yükselen ve her açıdan kendi biçiminde görünen taşlardır: boyları kuvvet yasasıyla dağılır (çok küçük, az iri), öbek öbek durur, yarıları toprağa gömülüdür. */
+    { const rs = mulberry32(41), hash = (x, y, z) => { const v = Math.sin(x * 12.9 + y * 78.2 + z * 37.7) * 43758.5453; return v - Math.floor(v); };
+      const shape = (detail) => { const sg = new THREE.IcosahedronGeometry(1, detail), sp = sg.attributes.position;
+      for (let i = 0; i < sp.count; i++) { const k = 0.72 + 0.42 * hash(Math.round(sp.getX(i) * 50), Math.round(sp.getY(i) * 50), Math.round(sp.getZ(i) * 50)); sp.setXYZ(i, sp.getX(i) * k, sp.getY(i) * k, sp.getZ(i) * k); }
+      sg.computeVertexNormals(); return sg; }; /* köşeler paylaşılmaz: yüzler düz, kenarlar keskin */
+      /* yerler arazi ızgarasının kıyı bandındaki köşelerinden seçilir: rastgele atıp bandı tutturmayı beklemek gerekmez */
+      const band = []; for (let i = 0; i < pos.count; i++) { const y = pos.getY(i), x = pos.getX(i), z = pos.getZ(i); if (y > -0.5 && y < 3.2 && Math.abs(x) < SIZE * 0.46 && Math.abs(z) < SIZE * 0.46) band.push(i); }
+      const put = [], cell = SIZE / SEG, want = Math.min(16000, band.length * 2);
+      for (let i = 0; i < want * 4 && put.length < want; i++) {
+        const k = band[Math.floor(rs() * band.length)], x = pos.getX(k) + (rs() - 0.5) * cell, z = pos.getZ(k) + (rs() - 0.5) * cell, a = rs(), b = rs(), q = rs(), y = terrainHeight(x, z);
+        if (y < -0.5 || fbm(x * 0.09 + 31, z * 0.09 + 9, 3) < 0.38 + a * 0.2 + sstep(1.0, 3.2, y) * 0.12) continue;
+        put.push([x, y, z, 0.07 + 0.22 * b * b + 0.8 * b ** 14, a, q]);
+      }
+      /* Çakıl birkaç pikseldir: dörtte bir üçgen yeter, gölgesi ve sudaki görüntüsü çizilmez. İri taş ikisini de alır. */
+      const mat = new THREE.MeshStandardMaterial({ roughness: 0.92, envMapIntensity: 0.7 });
+      for (const big of [true, false]) { const list = put.filter((p) => (p[3] > 0.2) === big); if (!list.length) continue; const stones = new THREE.InstancedMesh(shape(big ? 1 : 0), mat, list.length);
+      list.forEach(([x, y, z, r, a, q], i) => {
+        o.position.set(x, y - r * 0.12, z); o.rotation.set((q - 0.5) * 0.7, a * 44, (a - 0.5) * 0.7); o.scale.set(r * (0.85 + 0.5 * q), r * (0.5 + 0.4 * a), r * (0.8 + 0.4 * ((q * 7) % 1))); o.updateMatrix(); stones.setMatrixAt(i, o.matrix);
+        const v = (q * 13) % 1, wetK = sstep(0.5, 0.05, y); c.copy(rock1).lerp(rock2, v).lerp(sand, 0.3 * a).multiplyScalar((0.75 + 0.5 * v) * (1 - 0.5 * wetK)); stones.setColorAt(i, c);
+      });
+      stones.castShadow = big; stones.receiveShadow = true; scene.add(stones); if (!big) pebbles = stones; } }
+
     // ── Göl ──
     const wn = noiseTextures(512, 12, 9).normal, M = SEG + 1, depthData = new Uint16Array(M * M);
     for (let i = 0; i < M * M; i++) depthData[i] = THREE.DataUtils.toHalfFloat(pos.getY(i));
@@ -245,7 +277,7 @@ export function createLandscape({ renderer, aspect = 16 / 9 }) {
     const water = new Water(new THREE.PlaneGeometry(SIZE * 6, SIZE * 6), { textureWidth: 1024, textureHeight: 1024, waterNormals: wn, sunDirection: new THREE.Vector3(), sunColor: 0xffffff, waterColor: 0x0b2a33, distortionScale: 2.4, fog: true });
     water.rotation.x = -Math.PI / 2;
     const mirror = water.onBeforeRender; // ayna geçişi sürerken işaret bırakır (worlds.js pozlama levhası buna bakar)
-    water.onBeforeRender = (r, s, cam) => { s.userData.mirror = true; mirror(r, s, cam); s.userData.mirror = false; };
+    water.onBeforeRender = (r, s, cam) => { s.userData.mirror = true; if (pebbles) pebbles.visible = false; mirror(r, s, cam); if (pebbles) pebbles.visible = true; s.userData.mirror = false; };
     // Suyun kendi gölgelendiricisi: sığda dibi görünen turkuaz, derinde gök ışığıyla aydınlanan mavi-yeşil; üstünde Fresnel yansıma. Dalga eğimi
     // uzakta ve kıyının dibinde yatışır, yansıma düşeyde uzayarak yumuşar: kıyı çizgisi testere dişi gibi kırılmaz.
     Object.assign(water.material.uniforms, { tDepth: { value: depthTex }, uHalf: { value: SIZE / 2 }, uAmb: { value: new THREE.Color() } });

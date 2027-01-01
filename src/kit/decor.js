@@ -233,6 +233,15 @@ function house(g, T, C) {
 }
 
 /**
+ * Bir rengin ay ışığındaki hâli: parlaklığı dar bir aralığa (doğrusal 0,07–0,22) sıkışır ve tonu yarı yarıya mavi-laciverde çekilir. Siyahla karıştırmak koyu zeminleri (lav, güz)
+ * ton eşlemeden sonra kara bir lekeye çeviriyordu; göz geceyi karanlıktan değil, soğuk ve sıkışık tonlardan okur.
+ */
+function moonlit(c, k = 0.5) {
+  const q = new THREE.Color(c), l = 0.2126 * q.r + 0.7152 * q.g + 0.0722 * q.b, to = 0.07 + 0.15 * Math.sqrt(l), f = to / Math.max(l, 0.02);
+  return '#' + q.multiplyScalar(f).lerp(new THREE.Color(0.42, 0.98, 2.6).multiplyScalar(to), k).getHexString();
+}
+
+/**
  * Tohumdan dış mekân. createSet({ preset: 'world', seed }) bunu kullanır. Dönen nesne bir set ön ayarıdır (gökyüzü, ışık, zemin)
  * ve `build` ile bitkileri, ufku, evleri kurar. opts: { palette, time: 'day'|'dusk'|'night'|'dawn', trees: ['pine', …], houses, density }
  */
@@ -242,7 +251,7 @@ export function worldPreset(seed = 0, o = {}) {
   const SKY = {
     day: [T.pick([[0.1, 0.32, 0.85], [0.2, 0.5, 0.9], [0.05, 0.45, 0.75]]), T.pick([[0.62, 0.8, 0.95], [0.85, 0.92, 0.98], [0.75, 0.9, 0.85]]), [0.5, 0.42, 0.3], 0, ['#dcecff', 1.5], ['#fff1d6', 2.6]],
     dusk: [T.pick([[0.25, 0.12, 0.42], [0.16, 0.14, 0.4]]), T.pick([[1.0, 0.55, 0.3], [0.98, 0.45, 0.5], [1.0, 0.7, 0.4]]), [0.6, 0.25, 0.1], 0.4, ['#ffd2b0', 1.3], ['#ffb070', 2.4]],
-    night: [[0.012, 0.014, 0.08], T.pick([[0.07, 0.03, 0.14], [0.03, 0.08, 0.16]]), [0.1, 0.04, 0.16], 2.2, ['#b9ccff', 1.2], ['#cfe0ff', 2.2]],
+    night: [[0.010, 0.016, 0.085], T.pick([[0.085, 0.055, 0.25], [0.035, 0.11, 0.25]]), [0.09, 0.05, 0.19], 2.2, ['#b9ccff', 1.2], ['#cfe0ff', 2.2]],
     dawn: [T.pick([[0.3, 0.45, 0.75], [0.4, 0.4, 0.7]]), T.pick([[1.0, 0.8, 0.75], [0.98, 0.85, 0.6]]), [0.5, 0.3, 0.3], 0.2, ['#fbe9dc', 1.6], ['#ffe3c4', 2.0]],
   }[time];
   T.night = time === 'night';
@@ -251,7 +260,7 @@ export function worldPreset(seed = 0, o = {}) {
   const climate = o.climate ?? T.pick(Object.keys(CLIMATES));
   let ground = CLIMATES[climate] ?? CLIMATES.grass;
   if (P) { const base = T.pick(pc.filter((c) => luma(c) > 0.12 && luma(c) < 0.8).concat(pc).slice(0, 3)); ground = [base, mix(base, '#000000', 0.1), mix(base, '#ffffff', 0.14)]; }
-  if (T.night) ground = ground.map((c) => mix(c, '#101a3a', 0.55));
+  if (T.night) ground = ground.map((c) => moonlit(c)); /* ay ışığında zemin: hangi iklim olursa olsun okunur (bkz. moonlit) */
   // Parlak zemin (kar, açık renkli palet): güneş altındaki parlaklığı 1'i aşarsa bütün zemin ışıma (bloom) eşiğine girer ve kareyi süt gibi
   // bir sis kaplar. Fazlası zeminle ışık arasında paylaştırılır; eşiğin altındaki dünyalar olduğu gibi kalır. sunX önce çekilmez: en dik açı alınır.
   const [HEMI, SUN] = [SKY[4][1], SKY[5][1]], sunY = time === 'day' ? 10 : 6, lit = (Math.max(...ground.map(luma)) * (HEMI + (SUN * sunY) / Math.hypot(3, sunY, 7))) / Math.PI, calm = Math.sqrt(Math.min(1, 0.9 / lit));
@@ -268,11 +277,11 @@ export function worldPreset(seed = 0, o = {}) {
   const coverKinds = o.cover ?? Array.from({ length: T.int(2, 4) }, () => T.pick(Object.keys(COVER)));
   const horizon = o.horizon ?? T.pick(['hills', 'mountains', 'dunes', 'mesas', 'none', 'hills']);
   const density = o.density ?? T.r(0.5, 1.3), houses = o.houses ?? (T.chance(0.45) ? T.int(1, 3) : 0), pond = T.chance(0.3), fence = T.chance(0.3), path = T.chance(0.35);
-  const sunX = T.pick([-1, 1]) * T.r(3, 7), far = mix(g0, hx(SKY[1]), 0.45);
+  const sunX = T.pick([-1, 1]) * T.r(3, 7), skyC = T.night ? '#' + new THREE.Color(...SKY[1]).getHexString() : hx(SKY[1]) /* gece ufkun gerçek ekran rengi: uzak tepeler göğe doğru açılır */, far = mix(g0, skyC, 0.45);
   const info = { time, climate, trees: treeKinds, horizon, houses }; /* build yolun ve göletin yerini buraya yazar (zemin öbekleri oraya dikilmez) */
   return {
     skyTop: SKY[0], skyBottom: SKY[1], glow: SKY[2], stars: SKY[3], ground,
-    hemi: [SKY[4][0], mix(g0, '#000000', 0.3), HEMI * calm], sun: [SKY[5][0], SUN * calm, [sunX, sunY, 7]], rim: [T.night ? '#b48cff' : '#9ec5ff', 0.5],
+    hemi: [SKY[4][0], T.night ? '#3a2a6a' : mix(g0, '#000000', 0.3), HEMI * calm], sun: [SKY[5][0], SUN * calm, [sunX, sunY, 7]], rim: [T.night ? '#b48cff' : '#9ec5ff', 0.5],
     trees: [], props: 0, clouds: T.night ? 0 : T.int(0, 9), hills: null, moon: T.night || (time === 'dusk' && T.chance(0.4)), fireflies: T.night ? T.int(30, 80) : 0,
     world: info,
     build({ scene, decor }) {
@@ -299,26 +308,26 @@ export function worldPreset(seed = 0, o = {}) {
         const ck = T.pick(coverKinds); place(COVER[ck] ?? SHORE[ck], x, z, T.r(0.8, 1.5), C);
       }
       if (pond) { const m = put(scene, new THREE.CircleGeometry(1, 40), new THREE.MeshBasicMaterial({ color: mix(hx(SKY[1]), '#3f8fd0', 0.4), toneMapped: false }), T.pick([-1, 1]) * T.r(5, 7), 0.015, T.r(-4.5, -3), T.r(1.8, 2.8), T.r(1.2, 1.8), 1); m.rotation.x = -Math.PI / 2; m.castShadow = false; m.userData.noOutline = true; info.pond = [m.position.x, m.position.z, m.scale.x, m.scale.y]; }
-      if (path) { const pat = createPattern({ use: T.pick(['bricks', 'cells', 'herringbone', 'basket']), seed: T.int(0, 1e6), colors: [mix(g0, '#6b5a4a', 0.5), mix(g0, '#d9c7a8', 0.6), mix(g0, '#b8a888', 0.6)] }); const m = put(scene, new THREE.PlaneGeometry(2.2, 40), toon('#ffffff', { map: pat.cover(2.2, 40, 1.6) }), 0, 0.012, -14, 1, 1, 1); m.rotation.x = -Math.PI / 2; m.rotation.z = T.r(-0.25, 0.25); m.castShadow = false; m.receiveShadow = true; m.userData.noOutline = true; info.path = [0, -14, m.rotation.z]; }
+      if (path) { const pat = createPattern({ use: T.pick(['bricks', 'cells', 'herringbone', 'basket']), seed: T.int(0, 1e6), colors: [mix(g0, '#6b5a4a', 0.5), mix(g0, '#d9c7a8', 0.6), mix(g0, '#b8a888', 0.6)].map((c) => (T.night ? moonlit(c) : c)) }); const m = put(scene, new THREE.PlaneGeometry(2.2, 40), toon('#ffffff', { map: pat.cover(2.2, 40, 1.6) }), 0, 0.012, -14, 1, 1, 1); m.rotation.x = -Math.PI / 2; m.rotation.z = T.r(-0.25, 0.25); m.castShadow = false; m.receiveShadow = true; m.userData.noOutline = true; info.path = [0, -14, m.rotation.z]; }
       if (fence) { const wood = T.mat(T.pick(['#f6f2ea', '#c98b5a', '#8a5a3c'])), z = T.r(-6.2, -5.2), g = new THREE.Group(); for (let x = -12; x <= 12; x += 0.8) if (Math.abs(x) > 1.6 || !path) { put(g, G.box, wood, x, 0.4, z, 0.14, 0.8, 0.08); } for (const y of [0.3, 0.6]) put(g, G.box, wood, 0, y, z - 0.05, 24, 0.08, 0.04).userData.noOutline = true; decor.add(g); }
       // Ufuk
-      const fm = toon(far), sm = toon('#f4f8fc');
+      const fm = toon(far, { rim: !T.night }), sm = toon(T.night ? moonlit('#f4f8fc', 0.35) : '#f4f8fc', { rim: !T.night }); /* gece kenar ışığı uzaktaki dağın yan yüzünü mor bir şerit gibi yakmasın */
       for (let i = 0; i < 7 && horizon !== 'none'; i++) {
         const x = (i - 3) * 13 + T.r(-3, 3), z = T.r(-42, -30);
         let m;
         if (horizon === 'hills') m = put(scene, G.sphere, fm, x, -1.5, z, T.r(11, 17), T.r(5, 9), 9);
         if (horizon === 'dunes') m = put(scene, G.sphere, fm, x, -1, z, T.r(16, 24), T.r(2.5, 4.5), 9);
-        if (horizon === 'mesas') m = put(scene, G.cyl, fm, x, T.r(2, 5), z, T.r(4, 8), T.r(8, 12), 5);
-        if (horizon === 'mountains') { const h = T.r(12, 22), w = T.r(8, 13); m = put(scene, G.cone6, fm, x, h / 2 - 1, z, w, h, w); const cap = put(scene, G.cone6, sm, x, h - 1 - h * 0.11, z, w * 0.23, h * 0.22, w * 0.23); cap.castShadow = false; cap.userData.noOutline = true; }
+        if (horizon === 'mesas') m = put(scene, G.cyl, fm, x, T.r(2, 5) * 0.7, z, T.r(4, 8), T.r(8, 12) * 0.7, 5); /* geniş çekimde tepesi kadrajda kalır: üstünde gök görünür */
+        if (horizon === 'mountains') { const h = T.r(12, 22) * 0.62, w = T.r(8, 13); m = put(scene, G.cone6, fm, x, h / 2 - 1, z, w, h, w); const cap = put(scene, G.cone6, sm, x, h - 1 - h * 0.11, z, w * 0.23, h * 0.22, w * 0.23); cap.castShadow = false; cap.userData.noOutline = true; }
         if (m) { m.castShadow = false; m.userData.noOutline = true; }
       }
       /* Atmosferik perspektif: ufuk sırasının arkasında bir sıra daha; rengi göğe yarı erimiştir (uzak olan açılır ve soğur). Kendi sayı üreteci: kalan dekor oynamaz. */
       if (horizon !== 'none') {
-        const hr = tools(seed + 7717), am = toon(mix(far, hx(SKY[1]), 0.55), { rim: false, fog: false, steps: 2 });
+        const hr = tools(seed + 7717), am = T.night ? new THREE.MeshBasicMaterial({ color: mix(far, skyC, 0.6), fog: false }) /* gece en uzak sıra göğe karışan düz bir siluettir: ışıksız yüzü öndekinden koyu kalmasın */ : toon(mix(far, hx(SKY[1]), 0.55), { rim: false, fog: false, steps: 2 });
         for (let i = 0; i < 6; i++) {
           const x = (i - 2.5) * 19 + hr.r(-5, 5), z = hr.r(-74, -62); let m;
-          if (horizon === 'mountains') { const h = hr.r(20, 34), w = hr.r(14, 22); m = put(scene, G.cone6, am, x, h / 2 - 2, z, w, h, w); }
-          else if (horizon === 'mesas') m = put(scene, G.cyl, am, x, hr.r(3, 7), z, hr.r(8, 14), hr.r(12, 18), 6);
+          if (horizon === 'mountains') { const h = hr.r(20, 34) * 0.62, w = hr.r(14, 22); m = put(scene, G.cone6, am, x, h / 2 - 2, z, w, h, w); }
+          else if (horizon === 'mesas') m = put(scene, G.cyl, am, x, hr.r(3, 7) * 0.8, z, hr.r(8, 14), hr.r(12, 18) * 0.8, 6);
           else m = put(scene, G.sphere, am, x, -2, z, hr.r(18, 28), horizon === 'dunes' ? hr.r(4, 7) : hr.r(8, 13), 10);
           m.castShadow = false; m.receiveShadow = false; m.userData.noOutline = true;
         }

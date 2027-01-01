@@ -25,7 +25,7 @@ import { dataNote, filmFile, filmVars, readVars, readData, rowNames, setVarsQuer
 import puppeteer from 'puppeteer-core';
 import { findChrome, softwareGL, SOFTWARE_GL_ARGS } from './chrome.js';
 import { audioCommand, loudnessFilter, voiceNotes, withPage } from './audio.js';
-import { lintPage, report, stillWarning } from './lint.js';
+import { lintPage, report, stillWarning, GL_REFUSED } from './lint.js';
 import { HELP, helpAll, helpFor, nextSteps } from './help.js';
 import { explainModule, listCompositions, requireComposition } from './compositions.js';
 import { nearest } from '../src/kit/validate.js';
@@ -545,7 +545,8 @@ const near = nearest(cmd, Object.keys(HELP));
     // çağrıyı düşürür (within): Windows'ta iş bitip sekme kapanırken de "Page crashed!" gelir, o zararsızdır ve komutu düşürmemelidir.
     page.vithreeCrash = new Promise((_, rej) => page.on('error', (e) => { page.vithreeGone = true; rej(new Error(`${id}: the browser tab stopped (${e.message}). The film may need more memory than this machine has free: try a smaller --scale`)); }));
     page.vithreeCrash.catch(() => {});
-    page.on('console', (m) => ['error', 'warn'].includes(m.type()) && console.error(`\n[browser ${m.type()}]`, m.text()));
+    // Kartın reddettiği çizim (GL_INVALID_…) karede eksik parça demektir: sayılır, lint hata olarak bildirir; ekrana yalnız ilki yazılır.
+    page.vithreeGL = []; page.on('console', (m) => { if (!['error', 'warn'].includes(m.type())) return; const gl = GL_REFUSED.test(m.text()); if (gl) page.vithreeGL.push(m.text()); if (!gl || page.vithreeGL.length === 1) console.error(`\n[browser ${m.type()}]`, m.text()); });
     const prof = process.env.VITHREE_PROFILE ? await page.createCDPSession() : null; // kurulumun işlemci profili: VITHREE_PROFILE=dosya.cpuprofile (Chrome DevTools açar)
     if (prof) { await prof.send('Profiler.enable'); await prof.send('Profiler.setSamplingInterval', { interval: 500 }); await prof.send('Profiler.start'); }
     // Sayfanın yüklenmesi: puppeteer'ın 30 s'lik sınırı yavaş makinede (yazılım GL, çöken sekmenin yerine açılan yenisi) yetmiyor ve render'ı

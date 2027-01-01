@@ -19,12 +19,12 @@ function strandTexture() {
 }
 
 const VERT = /* glsl */ `
-  attribute vec3 aRest, aRestN; attribute vec4 aIdx, aWgt, aCol, aDir, aFace; uniform vec4 uB[${NB * 2}], uMo; uniform vec3 uHs; uniform float uShells, uLay;
+  attribute vec3 aRest, aRestN; attribute vec4 aIdx, aWgt, aCol, aDir, aFace; uniform vec4 uB[${NB * 2}], uMo, uMc; uniform vec3 uHs, uMd; uniform float uShells, uLay;
   vec3 bPos, bNor, bRoot, bD; float bT, bLen, bLayK;
   vec3 bAt(float t) { return bRoot + bLen * (bNor * t * (1.0 - 0.55 * bLayK * t) + bD * uLay * t * (0.45 + 0.65 * t)); }
   vec3 bRot(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
   void bSkin(float t) {
-    vec3 P = aRest; float s = P.x < 0.0 ? -1.0 : 1.0, k = uHs.x; bT = t;                                       // yüz: köşe, dudak, kaşlar (baş birimiyle)
+    vec3 P = aRest; float s = P.x < 0.0 ? -1.0 : 1.0, k = uHs.x; bT = t; { vec3 e = (vec3(abs(P.x), P.yz) - uMc.xyz) / uMc.w; P += vec3(P.x / uMc.x, 1.0, 1.0) * uMd * exp(-dot(e, e)); } /* wide mouth: lower corners are drawn in (beast-mouth.js, lipRound) */                                       // yüz: köşe, dudak, kaşlar (baş birimiyle)
     P += k * (aFace.x * uMo.x * vec3(0.09 * s, 0.15, -0.12) + aFace.y * uMo.y * vec3(0.0, 0.17, -0.03) + (aFace.z * uMo.z + aFace.w * uMo.w) * vec3(0.0, 0.15, 0.03));
     { vec4 w = aWgt * (step(0.5, aIdx) * step(aIdx, vec4(1.5)) + 0.55 * step(1.5, aIdx) * step(aIdx, vec4(2.5))); P += aRestN * uHs.y * (w.x + w.y + w.z + w.w) * (0.35 + 0.65 * abs(aRestN.x)); vec4 g = aWgt * step(2.5, aIdx) * step(aIdx, vec4(4.5)); P += aRestN * uHs.z * (g.x + g.y + g.z + g.w) * max(0.0, -aRestN.y); /* yutkunma: boynun altı içerken atar (uHs.z) */ } // soluk: bel ve göğüs kafesi yanlara açılır (uHs.y, gövde birimiyle)
     ivec4 I = ivec4(aIdx) * 2; vec4 q0 = uB[I.x], r = q0 * aWgt.x, d = uB[I.x + 1] * aWgt.x;
@@ -39,7 +39,7 @@ const EYE = /* glsl */ `
   vec2 bLid(vec2 e, vec4 L) { float q = min(1.0, abs(e.x) / L.z), a = pow(max(0.0, 1.0 - pow(q, 2.3)), 0.66); return vec2(L.w * e.x + L.x * a - e.y, e.y - L.w * e.x + L.y * a); } // üst ve alt kapağa uzaklık (+: açıklığın içinde)`;
 
 const FRAG = /* glsl */ `
-  varying vec3 vRoot, vEye, vLay; varying vec4 vCol; varying vec2 vTA, vStep; varying float vIn; varying float vSide, vClump; uniform float uDens, uWool, uSparse, uShells, uSleek, uOutK, uGape; uniform highp sampler3D uStrand; uniform vec3 uHs; ${EYE}
+  varying vec3 vRoot, vEye, vLay; varying vec4 vCol; varying vec2 vTA, vStep; varying float vIn, vRim; varying float vSide, vClump; uniform float uDens, uWool, uSparse, uShells, uSleek, uOutK, uGape; uniform highp sampler3D uStrand; uniform vec3 uHs; ${EYE}
   float bBare, bFur, bH, bFade, bFinU = 0.0; // bFinU: kenar kartında tel dipte de ince çizilir (kabukta dip doludur): kart dolu bir şerit olup ağın kenarlarını çit gibi göstermez
   vec4 bHash(vec3 p) { vec4 q = fract(vec4(p.xyzx) * vec4(0.1031, 0.1030, 0.0973, 0.1099)); q += dot(q, q.wzxy + 33.33); return fract((q.xxyz + q.yzzw) * q.zywx); }
   float bN(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(bHash(i).x, bHash(i + vec3(1, 0, 0)).x, f.x), mix(bHash(i + vec3(0, 1, 0)).x, bHash(i + vec3(1, 1, 0)).x, f.x), f.y), mix(mix(bHash(i + vec3(0, 0, 1)).x, bHash(i + vec3(1, 0, 1)).x, f.x), mix(bHash(i + vec3(0, 1, 1)).x, bHash(i + vec3(1, 1, 1)).x, f.x), f.y), f.z); }`;
@@ -50,14 +50,15 @@ export function furMaterial(U, fin = false) {
   const m = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.9, metalness: 0, envMapIntensity: 0.55, alphaToCoverage: true, side: fin ? THREE.DoubleSide : THREE.FrontSide }); m.userData.posed = true;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U, { uStrand: { value: strandTexture() } });
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${VERT}\n${fin ? 'attribute float aFin;' : ''}\nuniform vec3 uEyeC, uEyeX, uEyeY, uEyeZ; varying vec3 vRoot, vEye, vLay; varying vec4 vCol; varying vec2 vTA, vStep; varying float vIn; varying float vSide, vClump; uniform float uDens; uniform vec2 uRes;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${VERT}\n${fin ? 'attribute float aFin;' : ''}\nuniform vec3 uEyeC, uEyeX, uEyeY, uEyeZ; varying vec3 vRoot, vEye, vLay; varying vec4 vCol; varying vec2 vTA, vStep; varying float vIn, vRim; attribute float aRim; varying float vSide, vClump; uniform float uDens; uniform vec2 uRes;
         float cH(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); } float cN(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(cH(i), cH(i + vec3(1, 0, 0)), f.x), mix(cH(i + vec3(0, 1, 0)), cH(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(cH(i + vec3(0, 0, 1)), cH(i + vec3(1, 0, 1)), f.x), mix(cH(i + vec3(0, 1, 1)), cH(i + vec3(1, 1, 1)), f.x), f.y), f.z); }`)
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\nbSkin(${fin ? 'aFin' : '(uShells - 1.0 - float(gl_InstanceID)) / max(1.0, uShells - 1.0)'}); objectNormal = bNor;`)
-      .replace('#include <begin_vertex>', `vec3 transformed = bPos; vRoot = aRest; vLay = aDir.xyz; vCol = aCol; vIn = step(1.5, aDir.w); /* ağzın iç yüzü (beast.js: aDir.w + 2) */ vTA = vec2(bT, aDir.w - 2.0 * vIn); vSide = aRest.x; vClump = cN(aRest * uDens * 0.33 + 40.0);
+      .replace('#include <begin_vertex>', `vec3 transformed = bPos; vRoot = aRest; vLay = aDir.xyz; vCol = aCol; vRim = aRim; vIn = step(1.5, aDir.w); /* ağzın iç yüzü (beast.js: aDir.w + 2) */ vTA = vec2(bT, aDir.w - 2.0 * vIn); vSide = aRest.x; vClump = cN(aRest * uDens * 0.33 + 40.0);
         { /* bir alttaki kabuğa ekran adımı (piksel): parça gölgelendirici iki kabuğun arasını bununla doldurur */ float dt = 1.0 / max(1.0, uShells - 1.0); vec4 c1 = projectionMatrix * modelViewMatrix * vec4(bPos, 1.0), c0 = projectionMatrix * modelViewMatrix * vec4(bAt(max(0.0, bT - dt)), 1.0); vStep = ${fin ? 'vec2(0.0)' : '(c1.xy / c1.w - c0.xy / c0.w) * 0.5 * uRes'}; }
         { vec3 e = vec3(abs(aRest.x), aRest.yz) - uEyeC; vEye = vec3(dot(e, uEyeX), dot(e, uEyeY), dot(e, uEyeZ)); }`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${FRAG}`)
       .replace('#include <map_fragment>', /* glsl */ `#include <map_fragment>
+        if (vRim < -0.012) discard; /* inside of the lip line: drawn by beast-mouth.js */
         float t = vTA.x, len = vCol.a; bBare = smoothstep(-0.02, -0.12, len); bFur = smoothstep(0.003, 0.016, len);
         if (t > 0.0 && len < 0.0012) discard;
         bool bFill = ${fin ? 'false' : 'true'} && t > 0.0 && bFur > 0.0 && uWool < 0.5 && uSparse < 0.01 && dot(vStep, vStep) > uOutK * uOutK; /* adım film biriminde ölçülür: 1080'de ve 4K'da aynı yerde, aynı sayıda ara örnek */ /* kabuklar arası doldurulacak: boş piksel erken atılmaz */
@@ -110,6 +111,16 @@ export function furMaterial(U, fin = false) {
         #define RE_Direct bDirect`);
   };
   m.customProgramCacheKey = () => (fin ? 'beast-fin' : 'beast-fur'); return m;
+}
+/** Ağız içi ve dudak kıvrımı (beast-mouth.js): postla aynı kemikler ve yüz oynamaları. Kıvrım ağız açıldıkça dolgunlaşır; iç yüz kapalıyken karanlıktır. */
+export function mouthMaterial(U) {
+  const m = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.42, metalness: 0, envMapIntensity: 0.25, side: THREE.DoubleSide }); m.userData.posed = true;
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, U);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${VERT}\nvarying vec4 vCol; varying float vAo, vSk; uniform float uGape;`).replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nbSkin(mix(0.35, 1.0, min(1.0, uGape))); objectNormal = bNor;').replace('#include <begin_vertex>', 'vec3 transformed = bPos; vCol = vec4(aCol.rgb, step(aCol.a, 0.0)); vAo = aDir.w; vSk = aDir.x;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vCol; varying float vAo, vSk; uniform float uGape;').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.36, 0.40, vCol.a);').replace('#include <aomap_fragment>', '#include <aomap_fragment>\n{ reflectedLight.indirectDiffuse *= vAo; reflectedLight.indirectSpecular *= vAo * vAo * 0.35; reflectedLight.directDiffuse *= mix(0.25, 1.0, vAo); reflectedLight.directSpecular *= vAo; }').replace('#include <map_fragment>', '#include <map_fragment>\nif (vSk > 0.30 + 2.0 * uGape) discard;\ndiffuseColor.rgb = vCol.rgb * mix(1.0, mix(0.10, 0.70, min(uGape, 1.0)) + 0.35 * clamp(uGape - 1.0, 0.0, 1.0), vCol.a);');
+  };
+  m.customProgramCacheKey = () => 'beast-mouth'; return m;
 }
 /** Gölge geçişi: tek kabuk, derinin biraz altında (dış kabuk gölge verirse aralardan görünen deri lekeli kararır). */
 export function furDepth(U) {

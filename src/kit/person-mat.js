@@ -50,7 +50,21 @@ const SKIN_LIGHT = /* glsl */ `
   r.directDiffuse += L.color * m.diffuseContribution * 0.09 * pow(1.0 - saturate(dot(N, V)), 3.0) * saturate(ndl + 0.45);`;
 
 // Koyu ten gölgede kaybolmasın: dolaylı ışıktan payı artar (fotoğrafta koyu tene verilen dolgu ışığı gibi), en karanlıkta da biçim seçilir.
-const SKIN_FILL = '{ float dk = 1.0 - smoothstep(0.03, 0.26, dot(uSkin, vec3(0.299, 0.587, 0.114))), sh = dk * (1.0 - smoothstep(0.03, 0.14, dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722)))); outgoingLight += reflectedLight.indirectDiffuse * (1.1 * dk + 1.2 * sh) + diffuseColor.rgb * (0.02 + 0.06 * sh) + reflectedLight.indirectSpecular * 0.5 * sh; }'
+/* Gece yüz ışığı (uNightK; setin saatinden gelir, bkz. person.js → setLight): görüntü yönetmeninin koyu tenli oyuncuya ayırdığı ışık. Aynı ışık altında koyu ten açık tenin beşte biri kadar
+   ışık döndürür; gece pozlamasında yüzün ifadesi okunmaz olur. Ten rengi açılmaz, üstüne düşen ışık artar: ay yanından (sahnenin ilk yönlü ışığı) gelen, yüzü biçimlendiren geniş bir ana ışık;
+   tenin parlamasını okutan yumuşak bir ayna payı ve kenarı karanlıktan ayıran ince bir ay ışığı. Güç tenin yansıtma payına göre seçilir, açık tende sıfıra iner. */
+const FACE_LIGHT = `{ float sL = dot(uSkin, vec3(0.2126, 0.7152, 0.0722)), fk = uNightK * (1.0 - smoothstep(0.10, 0.34, sL));
+  if (fk > 0.0) {
+    vec3 mD = vec3(-0.6, 0.5, 0.6);
+    #if NUM_DIR_LIGHTS > 0
+      mD = directionalLights[0].direction;
+    #endif
+    float side = clamp(mD.x * 1.6, -0.62, 0.62); vec3 fd = normalize(vec3(side, 0.42, 0.80)), fv = normalize(vViewPosition), fh = normalize(fd + fv);
+    float fw = clamp((dot(normal, fd) + 0.22) / 1.22, 0.0, 1.0), fr = pow(1.0 - clamp(dot(normal, fv), 0.0, 1.0), 3.0) * smoothstep(-0.25, 0.7, dot(normal, normalize(vec3(side, 0.35, -0.35))));
+    fk *= mix(0.35, 1.25, 1.0 - smoothstep(0.02, 0.13, dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722)))); /* zaten aydınlık yüze az, karanlıkta kalana çok */
+    outgoingLight += fk * (diffuseColor.rgb * vec3(1.0, 0.98, 1.0) * ((0.062 + 0.30 * sL) / (sL + 0.022)) * pow(fw, 1.7) + vec3(0.82, 0.90, 1.0) * (0.022 * pow(max(dot(normal, fh), 0.0), 22.0) + 0.10 * fr) * clamp(dot(diffuseColor.rgb, vec3(0.333)) / max(dot(uSkin, vec3(0.333)), 1e-4), 0.0, 1.0));
+  } }`;
+const SKIN_FILL = FACE_LIGHT + '{ float dk = 1.0 - smoothstep(0.03, 0.26, dot(uSkin, vec3(0.299, 0.587, 0.114))), sh = dk * (1.0 - smoothstep(0.03, 0.14, dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722)))); outgoingLight += reflectedLight.indirectDiffuse * (1.1 * dk + 1.2 * sh) + diffuseColor.rgb * (0.02 + 0.06 * sh) + reflectedLight.indirectSpecular * 0.5 * sh; }'
   + ' { float mL = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)); if (mL > 0.58) outgoingLight *= (0.58 + 0.27 * (1.0 - exp((0.58 - mL) / 0.75))) / mL; outgoingLight = max(vec3(0.0), mix(vec3(dot(outgoingLight, vec3(0.299, 0.587, 0.114))), outgoingLight, 1.0 + 0.55 * smoothstep(0.5, 1.8, mL))); }' // alçak güneşte açık ten beyaza yanmasın: parlaklık yumuşakça sınırlanır, renk oranı korunur
   // Ten rengini ışığın rengine kaptırmaz. Ölçü yüzeyin kendi rengidir (diffuseColor); doygunluk 1 - kök(en küçük / en büyük kanal).
   // Üst sınır: ışık teni kendi doygunluğunun en çok 0,10 üstüne çıkarabilir; loş tende (film eğrisi orada kanal oranlarını zaten büyütür) pay sıfıra iner.
@@ -81,7 +95,7 @@ export function skinHeadMaterial(U, pose = null) {
     key: 'head', pose, uniforms: U, end: SKIN_FILL + IN_MOUTH,
     vPars: 'attribute vec3 aRest; attribute vec2 aIn; varying vec3 vR, vH; varying vec2 vIn;', vMain: 'vR = aRest; vH = transformed; vIn = aIn;',
     pars: /* glsl */ `varying vec3 vR, vH; varying vec2 vIn;
-      uniform vec3 uSkin, uLip, uBrowC, uHairC, uEyeC; uniform vec4 uLid[2], uFace, uMouthP, uBrow, uBrow2, uMarks, uExp; uniform float uHairline[8], uScalp, uCrown, uHH, uLashK, uMakeup, uStubble, uOpen; uniform vec3 uCheek, uNose;
+      uniform float uNightK; uniform vec3 uSkin, uLip, uBrowC, uHairC, uEyeC; uniform vec4 uLid[2], uFace, uMouthP, uBrow, uBrow2, uMarks, uExp; uniform float uHairline[8], uScalp, uCrown, uHH, uLashK, uMakeup, uStubble, uOpen; uniform vec3 uCheek, uNose;
       ${LID}
       float pWr; float pLine; float pBrowA; float pLipA; float pHairA; float pLidA; float pWet; float pCrease;
       float hairEdge(vec3 p) { float a = atan(abs(p.x), p.z + 0.05) * 2.2281692; int i = int(clamp(floor(a), 0.0, 6.0)); float t = a - float(i); t = t * t * (3.0 - 2.0 * t); float h0 = uHairline[i], h1 = uHairline[i + 1]; return p.y - mix(h0, h1, t); }`,
@@ -162,9 +176,9 @@ export function skinHeadMaterial(U, pose = null) {
 /** Gövde, kol ve kulak teni (boyasız). uSkin ortak; knuckle: parmak boğumları ve uçları daha sıcak. */
 export function skinBodyMaterial(U, pose = null) {
   return hook(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.6, metalness: 0, envMapIntensity: 0.65 }), {
-    key: 'skin', pose, uniforms: { uSkin: U.uSkin, uHH: U.uHH }, end: SKIN_FILL,
+    key: 'skin', pose, uniforms: { uSkin: U.uSkin, uHH: U.uHH, uNightK: U.uNightK ?? { value: 0 } }, end: SKIN_FILL,
     vPars: 'attribute vec3 aRest; attribute vec2 aIn; varying vec3 vR; varying vec2 vIn;', vMain: 'vR = aRest; vIn = aIn;',
-    pars: 'varying vec3 vR; varying vec2 vIn; uniform vec3 uSkin; uniform float uHH;',
+    pars: 'varying vec3 vR; varying vec2 vIn; uniform vec3 uSkin; uniform float uHH, uNightK;',
     color: 'vec3 C = uSkin * (1.0 + 0.09 * (pF(vR * 30.0) - 0.5)); C = mix(C, C * vec3(1.08, 0.7, 0.64), clamp(vIn.x, 0.0, 1.0) * 0.6); if (vIn.x > 1.0) C = mix(C, uSkin * vec3(1.12, 0.86, 0.84), clamp(vIn.x - 1.0, 0.0, 1.0)); diffuseColor.rgb = C;',
     rough: 'if (vIn.x > 1.0) roughnessFactor = mix(roughnessFactor, 0.32, clamp(vIn.x - 1.0, 0.0, 1.0));',
     normal: '{ float far = clamp(1.0 - 9.0 * length(fwidth(vR)) / uHH, 0.0, 1.0); normal = pBump(-vViewPosition, normal, 0.0005 * uHH * vWu * far * pN(vR * 70.0 / uHH)); }',

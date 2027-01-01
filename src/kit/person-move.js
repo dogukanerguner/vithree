@@ -53,6 +53,7 @@ export function joinBody(Q, q, s) {
     case 'stretch': { const w = Math.sin(Math.PI * clamp((t - 0.35) / Math.max(0.8, q.len - 0.7))); Q.r += 0.13 * s * w * k; Q.p -= 0.05 * k; Q.up[i] += 3.0 * k; Q.up[1 - i] += 1.3 * k; Q.hr += 0.07 * s * w * k; Q.y += 0.07 * s * w * k; break; }
     case 'yawn': both(Q.up, 0.9 * k - 0.8 * bell(q.len * 0.62, q.len * 0.85, q.len, t)); Q.p += -0.05 * k + 0.09 * bell(q.len * 0.62, q.len * 0.86, q.len, t); Q.x -= 0.6 * s * k; Q.fw[i] += 0.4 * k; break;
     case 'shiver': Q.p += 0.10 * k; Q.kn += 0.30 * k; both(Q.up, 1.1 * k + 0.15 * Math.sin(t * 37) * k); both(Q.fw, 0.8 * k); Q.hp += 0.04 * k; Q.hy += 0.02 * Math.sin(t * 31) * k; break;
+    case 'dance': { const b = q.act.beat ?? 0, c = Math.cos(Math.PI * (b - 0.14)), d = Math.cos(2 * Math.PI * b); Q.r -= 0.055 * c * k; Q.y += 0.20 * Math.cos(Math.PI * (b - 0.3)) * k; Q.p += (0.05 + 0.025 * d) * k; Q.up[0] += 0.5 * (0.5 - 0.5 * c) * k; Q.up[1] += 0.5 * (0.5 + 0.5 * c) * k; break; } // göğüs kalçanın ardından gelir, omuzlar sırayla kalkar
     case 'cheer': Q.p -= 0.05 * k; both(Q.up, 1.7 * k); Q.hp -= 0.08 * k; Q.r += 0.05 * Math.sin(t * 5.2) * k; break;
     default:
   }

@@ -460,18 +460,23 @@ function streetShader({ cell, road, lampX, lampZ }, U) {
         vec3 V = normalize(cameraPosition - vW);
         uv.xy += rip * (0.006 + 0.02 * puddle) * clamp(V.y * 5.0, 0.12, 1.0) * uv.w;
         // Islak asfalt ışığı kameraya doğru uzatır: yansıma dikey yönde yayılarak örneklenir.
-        float L = mix(0.085, 0.003, puddle) * (0.6 + 0.8 * vnoise(p * 2.3)), dz = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy / uOutK) + 0.5, vec2(0.06711056, 0.00583715)))) - 0.5; /* titreme film pikselinde: --scale 2 karede dört piksel aynı değeri alır, ıslak zeminin greni ölçekle değişmez */
+        float L = mix(0.085, 0.003, puddle) * (0.6 + 0.8 * vnoise(p * 2.3));
+        /* Yayılma, yansımanın küçültülmüş düzeylerinden (mip) okunur: örneklerin arası kaç dokuysa düzey odur, aralar boş kalmaz. Eskiden örnekler piksel piksel titretiliyordu;
+           farın yansıması ıslak asfaltta düzgün bir ışık yolu değil, nokta nokta bir elek oluyordu ve görünüşü kare boyuna bağlıydı. */
+        vec2 tsz = vec2(textureSize(tDiffuse, 0)); vec2 at = uv.xy / uv.w; float lodL = clamp(log2(max(L / 4.5, rough * 0.35) * tsz.y), 0.0, 6.0);
         vec3 refl = vec3(0.0); float ws = 0.0;
-        for (int i = 0; i < 10; i++) { float k = (float(i) + dz) / 4.5 - 1.0, w = exp(-k * k * 2.2), hx = fract(dz + 0.5 + float(i) * 0.618034) - 0.5;
-          refl += min(texture2DProj(tDiffuse, uv + vec4(hx * rough * uv.w, k * L * uv.w, 0.0, 0.0)).rgb, vec3(12.0)) * w; ws += w; }
+        for (int i = 0; i < 10; i++) { float k = float(i) / 4.5 - 1.0, w = exp(-k * k * 2.2), hx = fract(0.5 + float(i) * 0.618034) - 0.5;
+          refl += min(textureLod(tDiffuse, at + vec2(hx * rough, k * L), lodL).rgb, vec3(12.0)) * w; ws += w; }
         refl /= ws;
         float fres = 0.06 + 0.94 * pow(1.0 - clamp(V.y, 0.0, 1.0), 3.0);
         vec3 base = mix(vec3(0.03, 0.031, 0.038), vec3(0.009, 0.01, 0.014), road) * (1.0 + (0.8 * vnoise(p * 8.0) - 0.4) * lodN) * mix(1.0, 0.55, puddle);
         // Şerit çizgileri, bordür ve kavşak önlerinde yaya geçitleri.
         float inX = step(cx, ${R}) * step(${R}, cz), inZ = step(cz, ${R}) * step(${R}, cx);
-        float dash = step(0.5, fract(p.y / 4.0)) * (1.0 - smoothstep(0.07, 0.13, cx)) * inX + step(0.5, fract(p.x / 4.0)) * (1.0 - smoothstep(0.07, 0.13, cz)) * inZ;
-        float zeb = inX * step(${(road + 0.8).toFixed(2)}, cz) * step(cz, ${(road + 3.0).toFixed(2)}) * step(0.5, fract(p.x / 1.1)) * step(cx, ${(road - 0.5).toFixed(2)})
-          + inZ * step(${(road + 0.8).toFixed(2)}, cx) * step(cx, ${(road + 3.0).toFixed(2)}) * step(0.5, fract(p.y / 1.1)) * step(cz, ${(road - 0.5).toFixed(2)});
+        /* kenarlar piksel ayak izi kadar yumuşak: basamak işlevi dolgu içinde kenar yumuşatma almaz, çizgiler tırtıklı durup kayarken kırpışıyordu */
+        vec2 pw = fwidth(p) * 0.75 + 1e-4; float bx = ${(road - 0.5).toFixed(2)}, z0 = ${(road + 0.8).toFixed(2)}, z1 = ${(road + 3.0).toFixed(2)};
+        float dash = smoothstep(-pw.y, pw.y, 1.0 - abs(mod(p.y, 4.0) - 3.0)) * (1.0 - smoothstep(0.07, 0.13 + pw.x, cx)) * inX + smoothstep(-pw.x, pw.x, 1.0 - abs(mod(p.x, 4.0) - 3.0)) * (1.0 - smoothstep(0.07, 0.13 + pw.y, cz)) * inZ;
+        float zeb = inX * smoothstep(-pw.y, pw.y, min(cz - z0, z1 - cz)) * smoothstep(-pw.x, pw.x, 0.275 - abs(mod(p.x, 1.1) - 0.825)) * smoothstep(-pw.x, pw.x, bx - cx)
+          + inZ * smoothstep(-pw.x, pw.x, min(cx - z0, z1 - cx)) * smoothstep(-pw.y, pw.y, 0.275 - abs(mod(p.y, 1.1) - 0.825)) * smoothstep(-pw.y, pw.y, bx - cz);
         float wear = 0.725 + (0.55 * vnoise(p * 3.0) - 0.275) * lodM;
         base += (vec3(0.2, 0.17, 0.09) * dash + vec3(0.16, 0.16, 0.15) * zeb * wear) * (1.0 - 0.5 * puddle);
         base += vec3(0.05) * (1.0 - road) * smoothstep(0.25, 0.0, min(cx, cz) - ${R}) * lod;   // bordür taşı
@@ -573,7 +578,7 @@ export function createRain({ count = 16000, box = [70, 46, 70], speed = 30, wind
         vec3 base = aSeed.xyz * uBox + uVel * uTime * (0.8 + 0.4 * aSeed.w);
         vec3 p = mod(base - cameraPosition, uBox) - 0.5 * uBox + cameraPosition;              // kameranın çevresinde sarılır, dünyaya bağlı kalır
         vec3 dir = normalize(uVel), toCam = cameraPosition - p; float d = length(toCam);
-        float px = uWidth * projectionMatrix[1][1] * uPx * 0.5 / max(d, 0.01), wpx = max(px, 1.15 * uOutK);
+        float px = uWidth * projectionMatrix[1][1] * uPx * 0.5 / max(d, 0.01), wpx = max(px, 2.0 * uOutK); /* iki pikselden ince şerit kenar yumuşatmanın dört örneğinden kaçar: lambanın altındaki damla kesik kesik bir çizgi olur */
         vec3 sideV = normalize(cross(dir, toCam)) * (uWidth * wpx / px) * 0.5;
         vec3 w = p - dir * uLen * (0.6 + 0.8 * aSeed.w) * position.y + sideV * position.x;
         vec3 e = abs(p - cameraPosition) / (0.5 * uBox);
@@ -704,6 +709,7 @@ export function createCity({ seed = 1, cols = [-14, 14], rows = [-42, 5], cell =
     textureWidth: Math.round(width * reflection), textureHeight: Math.round(height * reflection), color: new THREE.Color(1, 1, 1), clipBias: 0.02,
     shader: streetShader(G, { uTime: U.uTime, uFlash: U.uFlash, uHaze: U.uHaze, uFootK: U.uFootK, uOutK: outputDensity, uWet: { value: wet }, uRain: { value: rain }, uFog: { value: new THREE.Color(fog) }, uDensity: { value: density } }),
   });
+  { const t = ground.getRenderTarget().texture; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; } // ıslak zemin yansımayı düzeylerinden okur (bkz. streetShader)
   ground.rotation.x = -Math.PI / 2;
   ground.position.set((cols[0] + cols[1]) * cell / 2, 0, (rows[0] + rows[1]) * cell / 2);
   group.add(ground);

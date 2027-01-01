@@ -217,7 +217,9 @@ const dofShader = (n = 63) => ({
     uniform sampler2D tDiffuse, tDepth; uniform float uNear, uFar, uFocus, uSharp, uRange, uMax; uniform vec2 uRes; varying vec2 vUv;
     const vec3 TAP[${n}] = vec3[${n}](${spiral(n)});
     float dist(vec2 uv) { float d = texture2D(tDepth, uv).x; return uNear * uFar / (uFar - d * (uFar - uNear)); }
-    float coc(float z) { return clamp(max(abs(z - uFocus) - uSharp, 0.0) / uRange, 0.0, 1.0) * uMax; }
+    /* Gerçek mercekte daire |1/z - 1/odak| ile büyür: öndeki nesne aynı uzaklıktaki arkadakinden çok daha çabuk bulanır. Yalnız uzaklık farkına bakınca (fark odaktan büyük olamaz)
+       kameranın dibindeki ot ve omuz hep neredeyse net kalıyordu. Odağın arkası eskisi gibidir; eğim odakta süreklidir. */
+    float coc(float z) { return clamp(max(abs(z - uFocus) - uSharp, 0.0) * (z < uFocus ? uFocus / max(z, 1e-3) : 1.0) / uRange, 0.0, 1.0) * uMax; }
     void main() {
       float z0 = dist(vUv), c0 = coc(z0);
       vec3 sum = texture2D(tDiffuse, vUv).rgb; float w = 1.0;

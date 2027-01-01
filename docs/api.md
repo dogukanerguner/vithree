@@ -70,7 +70,7 @@ Scene sequencer and post pipeline (HDR targets → transition mix → depth of f
 | `createOverlay(aspect)` | → `{ scene, camera, add(object, update?), update(ctx) }`; coordinates `y ∈ [-1, 1]`, `x ∈ [-aspect, aspect]` |
 | `new Subtitles(lines, { aspect, y, font, height, style, …look })` | `look`: `box`, `speaker`, `maxLines`, `size`, `position`, `color`, `background`, `stroke`, `shadow`, `uppercase` ([Subtitles](screenplay.md#subtitles)); `.layout(line)` tells whether a line fits. Lines: `{ from, to, text, speaker?, color?, italic?, textColor? }` with `from` and `to` in frames; add the mesh to an overlay and call `.update(ctx)` every frame. Lines that overlap in time are stacked in two rows, the earlier one below; a line that starts within half a second of the previous one's end waits for it and uses the same row |
 | `pageLines(lines, fits)` | splits every line for which `fits(line)` is false into pages at sentence and clause ends, timed over `from` … `end` (the end of the speech; default `to`). `Subtitles` calls it itself |
-| `skyDome({ top, bottom, glow, glowPow, stars })` | gradient sky with stars |
+| `skyDome({ top, bottom, glow, glowPow, stars, milky })` | gradient sky with stars; `milky: { at, along, strength, seed }` adds a Milky Way through the direction `at`, running towards `along` |
 
 ## Text
 
