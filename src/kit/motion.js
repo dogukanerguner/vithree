@@ -237,7 +237,7 @@ export function skipGait(phase, { S, len, hop, dip, ext = 0, span = null, soft =
     } else { // salınan bacak: önce arkada katlanır, sıçrarken diz öne ve yukarı çekilir, sonra adımını atar
       g.stance = false; g.d = knots([[0, -s2, -V], [0.17, -0.20 * len, 0.9 * len], [0.46, 0.34 * len, 0.5 * len], [0.84, s0 + Math.max(0.09 * len, 0.08 * S), 0], [1, s0, -V]], u); /* uzun adımda ayak daha önden geri çekilir: yere, yerin hızında değer */ // uyluk öne kalkar, baldır altında sarkar: diz yukarı sürülür
       g.h = knots([[0, 0, 0.6 * len], [0.19, 0.19 * len, 0.7 * len], [0.48, 0.30 * len + ext + hop, 0], [0.86, 0.06 * len + 0.035 * fast, -0.5 * len], [1, 0, -0.55 * fast]], u); g.rho = knots([[0, 0.5, 2], [0.15, 0.75, 0], [0.5, 0.25, -1.6], [0.85, -0.2, 0], [1, -0.16, 0]], u);
-      if (span) { const q0 = span[0] / Math.PI + A / 2, q1 = span[1] / Math.PI + A / 2, k = (n === Math.floor(q0 + 1e-6) ? sstep(0, 0.85, (v - q0) / (n + 1 - q0)) : 1) * (n === Math.floor(q1 + 1e-6) ? 1 - sstep(0.25, 1, (v - n) / (q1 - n)) : 1); g.d *= k; g.h *= k; g.rho *= k; } // yola çıkarken ve dururken ayak duruştadır
+      if (span) { const q0 = span[0] / Math.PI + A / 2, q1 = span[1] / Math.PI + A / 2, first = n === Math.floor(q0 + 1e-6), x = first ? (v - q0) / (n + 1 - q0) : 1, k = (first ? sstep(0, 0.6, x) : 1) * (n === Math.floor(q1 + 1e-6) ? 1 - sstep(0.25, 1, (v - n) / (q1 - n)) : 1); g.d *= k; g.h *= k; g.rho *= k; if (first && x < 0.6) { const up = Math.sin(Math.PI * clamp((x - 0.04) / 0.56)) ** 2; g.d = lerpN((q0 - v) * S, g.d, sstep(0.08, 0.6, x)); g.h += 0.10 * len * up; g.rho += 0.35 * up; } /* ilk adım: ayak gövdeyle sürüklenmez, bastığı yerde kalır, sonra kalkıp öne gelir */ } // yola çıkarken ve dururken ayak duruştadır
     }
   }
   return out;
