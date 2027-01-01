@@ -1223,6 +1223,8 @@ export interface FilmScene<C extends string = string> {
   lead?: number;
   /** Seconds after the last step. */
   tail?: number;
+  /** Who chooses this scene's shots. Default: the film's `camera`. */
+  camera?: 'auto' | 'manual';
 }
 
 /** Passed to a film's `setup` hook, once per scene. */
@@ -1287,6 +1289,8 @@ export interface Screenplay<C extends string = string> {
   look?: LookName;
   /** Soft backgrounds in `close`, `medium` and `over` shots. A number scales the blur. */
   dof?: boolean | number;
+  /** Who chooses the shots: `'auto'` (default when no step has a `shot`) or `'manual'`. */
+  camera?: 'auto' | 'manual';
   /** `false` turns the automatic gaze off. */
   gaze?: boolean;
   /** Any word or number: its own palette, room or world, typeface and cast outfits. */
@@ -1364,7 +1368,7 @@ export interface Timeline {
  * Compiles a single-scene screenplay (`cast` and `script`) into a timeline without rendering anything.
  * Mistakes throw with the step they are in: `Screenplay, step 4: unknown action "fly" for pip (known: …)`.
  */
-export function compileScript(spec: { cast: Record<string, CastMember>; script: readonly Step[]; gaze?: boolean; narrator?: Narrator; start?: number; lead?: number; tail?: number; [key: string]: unknown }): Timeline;
+export function compileScript(spec: { cast: Record<string, CastMember>; script: readonly Step[]; camera?: 'auto' | 'manual'; gaze?: boolean; narrator?: Narrator; start?: number; lead?: number; tail?: number; [key: string]: unknown }): Timeline;
 
 /** Tuning of the automatic gaze. Angles in radians, times in seconds. */
 export const GAZE: { head: number; neck: number; aside: number; cheat: number; in: number; out: number; delay: number; hold: number; bridge: number; link: number; reach: number };

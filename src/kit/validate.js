@@ -177,13 +177,13 @@ export const isPromo = (spec) => !!(spec?.template || spec?.scenes?.[0]?.type);
 const MOST = 16; // bir kerede gösterilen yanlış sayısı
 /** Bütün sorunlar, her biri kendi satırında (bilinmeyen alanlar başta). lead: derleyicinin kendi iletisi; aynı yanlışı anlatan şema iletisi yinelenmez. */
 function explainAll(found, kind, spec, lead = null, { all = false } = {}) {
-  const lines = lead ? [lead] : [];
+  const leads = lead == null ? [] : [].concat(lead), lines = [...leads], same = (line) => leads.some((l) => line.split(': ')[0] === l.split(': ')[0]);
   for (const e of [...found].sort((p, q) => (q.code === 'unknown') - (p.code === 'unknown'))) {
     const line = explain(e, kind, spec);
-    if (lines.includes(line) || (lead && (line.split(': ')[0] === lead.split(': ')[0] || (typeof e.value === 'string' && lead.includes(JSON.stringify(e.value)))))) continue;
+    if (lines.includes(line) || same(line) || (typeof e.value === 'string' && leads.some((l) => l.includes(JSON.stringify(e.value))))) continue;
     lines.push(line);
   }
-  if (all && kind !== 'promo') for (const line of strangers(spec)) if (!lines.includes(line) && !(lead && line.split(': ')[0] === lead.split(': ')[0])) lines.push(line);
+  if (all && kind !== 'promo') for (const line of strangers(spec)) if (!lines.includes(line) && !same(line)) lines.push(line);
   const told = new Set(); // aynı uzun liste ikinci kez yazılmaz
   for (const [i, line] of lines.entries()) lines[i] = line.replace(/(?<=\()((?:did you mean "[^"]*"\? )?)((?:known|cast): [^()\n;]{90,})/, (all, h, known) => (told.has(known) ? `${h}${known.slice(0, known.indexOf(':'))}: the same as above` : (told.add(known), all)));
   return lines.length > MOST ? [...lines.slice(0, MOST), `… and ${lines.length - MOST} more`].join('\n  ') : lines.join('\n  ');
@@ -232,7 +232,7 @@ export function compileChecked(spec, schema, kind, compile) {
   let out;
   try { out = compile(); } catch (e) {
     if (e.constructor !== Error && found.length) throw new Error(explainAll(found, kind, spec, null, { all: true }));
-    throw e.constructor === Error ? new Error(explainAll(found, kind, spec, suggestIn(e.message), { all: true })) : e;
+    throw e.constructor === Error ? new Error(explainAll(found, kind, spec, (e.lines ?? [e.message]).map(suggestIn), { all: true })) : e;
   }
   if (found.length) throw new Error(explainAll(found, kind, spec, null, { all: true }));
   return out;

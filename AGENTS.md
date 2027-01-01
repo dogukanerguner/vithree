@@ -81,7 +81,7 @@ npm run sheet <id>                               # → out/<id>-sheet.png; `-- -
 
 Every command checks the whole file first. A mistake names its place and the nearest word that works, e.g.
 `✖ films/ad.json: Promo, scene 3: unknown field "subtitle" (did you mean "title"? allowed: …)`. Fix and re-run.
-Misspelt fields, unknown words and names outside the cast are all listed at once; what only shows when the film is put together (a hand that is already full) comes after them. Forms that can only mean one thing (`"mia": "Hello there!"`, `"kind": "bear"`) are read, and `info` lists them;
+Misspelt fields, unknown words and names outside the cast are all listed at once; what only shows when the film is put together (a hand that is already full) comes after them, also as one list. Forms that can only mean one thing (`"mia": "Hello there!"`, `"kind": "bear"`) are read, and `info` lists them;
 `info <id> --fix` writes them out in full (docs/screenplay.md → Short forms). Write the full forms yourself when you know them.
 `npx vithree list` shows every film and template; `npx vithree <command> --help` shows the options of one command.
 
@@ -89,7 +89,7 @@ Misspelt fields, unknown words and names outside the cast are all listed at once
 
 - Positions are `[x, z]` on the ground. The camera looks from `+z`; keep actors within about `x ∈ [-6, 6]`, `z ∈ [-2, 2]`.
 - One idea per step, and one timed action per character in it; a mood or a look can join it: `"mia": [["mood", "sad"], ["say", "Oh no."]]`. A step lasts as long as its longest action; use `for` to hold a beat and `gap` to pause after it.
-- Change the `shot` when the subject changes: `wide` to establish, `two` or `over:<listener>,<speaker>` for dialogue, `close:<actor>` for a reaction. Without a `shot` the last one stays; only from a shot of one character does the camera cut by itself to whoever acts next.
+- Change the `shot` when the subject changes: `wide` to establish, `two` or `over:<listener>,<speaker>` for dialogue, `close:<actor>` for a reaction. Without a `shot` the last one stays; only from a shot of one character does the camera cut by itself to whoever acts next. A film with no `shot` at all is directed by the engine (`"camera": "auto"`; `info` lists its shots): a good first draft.
 - For a landing or a crash, add `"shake": true` and `"sfx": "impact"` to the step.
 - Keep lines short (under ~8 words). A long narration is shown in subtitle pages, but nothing cuts under it: split it into steps with their own shots (`info` warns). Let actions carry the story: `look`, `mood`, `emote`, `surprise`, `cheer`, `laugh`, `think`, `shrug`, `clap`, `facepalm`, `fall`, `shiver`, `yawn`, `stretch`. `whisper` is a quiet `say`.
 - Acting is automatic: mouths follow the letters of the line, a question tilts the head and lifts the brows, an exclamation makes a bigger pose, "no" shakes and "yes" nods, "you" points at the listener, and listeners nod and blink. Write the line the way it should be played (`?`, `!`, `…`).

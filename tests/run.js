@@ -76,6 +76,44 @@ check('actor: döngüsüz klip son pozda kalır', actor.f120, [0, 4, 0]);
 check('actor: geriye atlama aynı pozu verir', actor.f15again, actor.f15);
 });
 
+block('yönetmen', 1, async () => {
+// Çekimsiz film: çekimleri motor seçer (src/kit/direct.js). Tek bir çekim yazılınca eski kural geçerlidir.
+const r = await page.evaluate(async () => {
+  const { compileScript, film, poseOf, aside } = await import('/src/kit/film.js'), out = {}, name = (s) => (typeof s.spec === 'string' ? s.spec : `${s.spec.type}:${[s.spec.on ?? []].flat().join(',')}`);
+  const cast = { mia: { kind: 'kid' }, bolt: { kind: 'robot' } }, make = (script, o = {}) => compileScript({ cast, script, ...o }), shots = (C) => C.shots.map(name);
+  const talk = [{ title: 'HELLO', for: 2 }, { mia: ['say', 'Bolt, have you seen my kite?'] }, { bolt: ['say', 'It flew over the hill today.'] }, { mia: [['mood', 'sad'], ['say', 'Oh no! It was a present.']] }, { bolt: 'think' }, { mia: ['hug', 'bolt'], for: 2.4 }, { title: 'THE END', for: 2 }];
+  const T = make(talk), S = shots(T); out.talk = [S[0], S.at(-1), S.length >= 5, T.shots.every((s) => s.t1 - s.t >= 1.5), S.some((s) => s.startsWith('over:') || s.startsWith('close:')), T.shots.find((s) => T.actors.mia.acts.some((x) => x.type === 'hug' && x.t0 >= s.t - 1e-6 && x.t0 < s.t1)).spec.type, T.shots.every((s) => T.steps.some((q) => Math.abs(q.t - s.t) < 1e-6) || s === T.shots[0]), T.shots.every((s, i) => !i || name(s) !== S[i - 1])];
+  out.pure = JSON.stringify(make(talk).shots) === JSON.stringify(T.shots); out.info = T.steps.map((s) => s.shot).filter(Boolean).length === S.length;
+  out.hold = shots(make([{ for: 2 }, { for: 2 }, { for: 2 }])); // bir şey değişmiyorsa kesilmez
+  out.manual = [shots(make(talk, { camera: 'manual' })), shots(make([{ shot: 'wide', for: 1 }, ...talk.slice(1, 3)]))];
+  out.mixed = shots(make([{ for: 2 }, { shot: 'high', mia: 'jump', for: 2 }, { bolt: ['say', 'What a jump that was, my friend.'] }, { mia: ['say', 'Thank you, I practised all summer.'] }], { camera: 'auto' })).slice(0, 2);
+  out.long = make([{ mia: ['walk', { to: [3, 0], for: 3 }], for: 1 }, { bolt: ['say', 'Wait for me, please!'] }, { bolt: 'wave' }]).shots.some((s) => Math.abs(s.t - 1.3) < 0.01); // süren yürüyüşün ortasında kesilmez
+  const F = (o) => film({ id: 'x', music: false, cast, ...o }).screenplay.scenes.map((C) => C.shots.length > 1);
+  out.scenes = [F({ scenes: [{ script: talk }, { script: talk }] }), F({ scenes: [{ script: talk }, { script: [{ shot: 'wide', for: 1 }] }] }), F({ scenes: [{ camera: 'auto', script: talk }, { script: [{ shot: 'wide', for: 1 }] }] }), F({ size: [1080, 1920], script: talk })];
+  try { make(talk, { camera: 'robot' }); } catch (e) { out.bad = e.message; }
+  // Yeri yazılmayanlar: iki ayaklılar 1,5 arayla; burunları değecek hayvanlar daha açık; sahnede olmayan komşu itmez.
+  const X = (c, script = [{ for: 1 }]) => { const C = compileScript({ cast: c, script }); return Object.values(C.actors).map((a) => a.start[0]); }, cow = { kind: 'animal', species: 'cow', style: 'real' };
+  out.row = [X({ a: { kind: 'kid' }, b: { kind: 'blob' }, c: { kind: 'bird' } }), X({ a: { kind: 'kid', at: [1, 0] }, b: cow }), X({ a: { ...cow, hidden: true }, b: cow })];
+  { const C = compileScript({ cast: { a: cow, b: cow }, script: [{ for: 1 }] }), a = C.actors.a, b = C.actors.b; out.cows = b.start[0] - a.start[0] > a.shape.nose + b.shape.nose + 0.2 && Math.abs(a.start[0] + b.start[0]) < 1e-9; }
+  // Eli dolu sarılma: eşya iki başın çevresinden uzak, yanda.
+  const hug = (kind, holder) => { const C = compileScript({ cast: { a: { kind: 'kid', at: [-0.8, 0] }, b: { kind: 'robot', at: [0.8, 0] }, p: { kind, heldBy: holder } }, script: [{ shot: 'wide', a: ['hug', 'b'], for: 2.4 }] }); let near = 9; for (let t = 0.3; t < 2.7; t += 1 / 30) { const p = poseOf(C, 'p', t), tall = kind === 'umbrella' || kind === 'sign'; for (const n of ['a', 'b']) { const q = poseOf(C, n, t), top = tall ? 0 : Math.max(0, 0.75 - p.y); if (t > 1.1 && t < 2) near = Math.min(near, Math.hypot(p.x - q.x, p.z - q.z) + (tall ? 0 : top)); } } const p = poseOf(C, 'p', 1.5), a = poseOf(C, 'a', 1.5), b = poseOf(C, 'b', 1.5); return { near, front: p.z > 0.2 && p.x > Math.min(a.x, b.x) - 0.5 && p.x < Math.max(a.x, b.x) + 0.5 }; };
+  out.hug = ['ball', 'gift', 'umbrella', 'sign', 'balloon', 'book'].flatMap((k) => ['a', 'b'].map((w) => { const h = hug(k, w); return !h.front && h.near > 0.45 ? 'ok' : `${k}:${w}:${h.near.toFixed(2)}${h.front ? ' önde' : ''}`; }));
+  out.aside = [0, 0.25, 0.5, 0.75, 1].every((k) => Math.hypot(...aside([0.5, 0.42], [0.45, -0.72], k)) > 0.6);
+  // Derlenirken bulunan yanlışlar birlikte söylenir; birinin yol açtığı ikinci yanlış sayılmaz.
+  const C2 = { mia: { kind: 'kid' }, rex: { kind: 'dog' }, ball: { kind: 'ball', heldBy: 'rex' }, cup: { kind: 'cup', heldBy: 'mia' }, gift: { kind: 'gift', at: [2, 0] } };
+  const msg = (o) => { try { film({ id: 'x', music: false, cast: C2, ...o }); return []; } catch (e) { return e.message.split('\n  '); } };
+  out.errors = [msg({ script: [{ mia: ['give', { prop: 'cup', to: 'rex' }] }, { rex: ['put', 'ball'] }, { mia: ['pick', 'gift'] }, { mia: ['sit', 'sofa'] }, { mia: ['door', 'open'] }] }), msg({ scenes: [{ script: [{ rex: ['put', 'cup'] }] }, { script: [{ mia: ['pick', 'gift'] }] }] }), msg({ script: [{ mia: ['pick', 'gift'] }] })].map((L) => L.map((l) => l.slice(0, 48)));
+  return out;
+});
+check('yönetmen: geniş açılır ve kapanır, replikte yaklaşır, sarılma iki kişilik, kısa çekim ve ortadan kesme yok', r.talk, ['wide', 'wide', true, true, true, 'two', true, true]);
+check('yönetmen: plan saf; info motorun çekimlerini gösterir; bir şey değişmiyorsa çekim sürer; hareketin ortasında kesilmez', [r.pure, r.info, r.hold, r.long], [true, true, ['wide'], false]);
+check('yönetmen: "manual" ve yazılmış tek çekim motoru kapatır; "auto" yazılmış çekimi korur', [r.manual, r.mixed], [[['wide'], ['wide']], ['wide', 'high']]);
+check('yönetmen: karar film boyunca birdir, sahne kendi kararını verebilir, dikeyde de çalışır; bilinmeyen değer açık hata', [r.scenes, r.bad], [[[true, true], [false, false], [true, false], [true]], 'Screenplay: unknown camera "robot" (known: auto, manual)']);
+check('yerleşim: yeri yazılmayan iki ayaklılar 1,5 arayla; büyük hayvanların burnu değmez; yeri yazılan ve sahnede olmayan komşu itmez', [r.row, r.cows], [[[-1.5, 0, 1.5], [1, 0.75], [-0.75, 0.75]], true]);
+check('sarılma: eldeki eşya iki yüzün önünde ve başların içinde durmaz', [[...new Set(r.hug)], r.aside], [['ok'], true]);
+check('hatalar: derlemede bulunanlar bütün sahnelerden birlikte listelenir, zincirleme yanlış sayılmaz', r.errors, [['Screenplay, step 1: rex already holds "ball" whe', 'Screenplay, step 4: "sit" takes a seat only for ', 'Screenplay, step 5: mia finds no door to open: o'], ['Screenplay (scene 1), step 1: rex does not hold ', 'Screenplay (scene 2), step 1: mia already holds '], ['Screenplay, step 1: mia already holds "cup"; put']]);
+});
+
 block('senaryo', 1, async () => {
 // Yazılmamış çekim: tek kişilik çekim sürerken başkası oynarsa kamera ona geçer; yazılmış grup çekimi ve o kişinin kendi işi kesme getirmez.
 { const r = await page.evaluate(async () => { const { compileScript } = await import('/src/kit/film.js'), base = { voices: false, music: false, cast: { a: { kind: 'kid' }, b: { kind: 'bird' }, c: { kind: 'robot' }, p: { kind: 'ball' } } };

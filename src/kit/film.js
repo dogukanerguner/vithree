@@ -267,7 +267,7 @@ function quadStride(dist, len, qg, leg) { const Q = QUAD_GAITS[qg]; let pl = pla
 export function compileScript(spec) {
   // Engelin çevresinden dolanan yürüyüş: yol ancak bütün senaryo derlenince bilinir. Süre düz mesafeden kalırsa kişi hızlanır;
   // bu yüzden senaryo, dolanan yürüyüşlerin gerçek yol uzunluğuyla bir kez daha derlenir (süre, adımlar ve sonraki her şey ona göre kayar).
-  let C = compileOnce(spec), detour = null;
+  let C = compileAll(spec), detour = null;
   for (let pass = 0; pass < 2; pass++) {
     let more = false;
     for (const n of C.names) C.actors[n].moves.forEach((m, i) => { const k = `${n}:${i}`; if (m.path && !m.path.blocked && !m.legacy && !m.fixed && m.door == null && m.path.len > (m.timed ?? m.dist) * 1.04 + 0.08) { (detour ??= {})[k] = Math.max(detour[k] ?? 0, m.path.len); more = true; } });
@@ -276,7 +276,35 @@ export function compileScript(spec) {
   }
   return C;
 }
-function compileOnce(spec) {
+/** Yanlışların listesinden tek hata: her satır bir yanlış (`lines`: validate.js öneriyi ve şema iletilerini satır satır ekler). */
+const faultError = (lines) => Object.assign(new Error(lines.join('\n  ')), { lines });
+const HANDLING = Object.fromEntries([['hands', ['give', 'take', 'pick', 'put', 'hold', 'carry', 'drop', 'throw']], ['door', ['door', 'open', 'close']], ['seat', ['sit', 'stand']]].flatMap(([k, L]) => L.map((x) => [x, k]))); // sonraki adımların hâlini değiştiren eylemler
+/**
+ * Derler; yanlış varsa hepsini bir kerede söyler. Derleyici bir yanlışta durur: o eylem senaryonun kopyasından çıkarılır ve yeniden derlenir, ta ki başka yanlış kalmayana dek.
+ * Eli dolu olana eşya gelince derleme durmaz, eskisi bırakılmış sayılır (flaws). Çıkarılan eylemin yol açtığı yanlışlar (alınamayan eşyayı vermek) ayrıca sayılmaz (doubt).
+ */
+function compileAll(spec) {
+  const found = [], doubt = new Map(), doubtful = (i, ...who) => who.some((n) => doubt.get(n) < i), note = (i, n) => { if (typeof n === 'string' && !(doubt.get(n) <= i)) doubt.set(n, i); };
+  const propsOf = (arg) => [typeof arg === 'string' ? arg : null, arg?.prop].filter((v) => typeof v === 'string');
+  let now = spec, flaws = [];
+  for (let pass = 0; pass < 16; pass++) {
+    let err = null; flaws = [];
+    try { const C = compileOnce(now, flaws); if (!found.length && !flaws.length) return C; } catch (e) { err = e; }
+    for (const f of flaws) note(f.step, f.held);
+    if (!err) break;
+    if (err.step == null) { if (!found.length && !flaws.length) throw err; if (err.constructor === Error) found.push({ step: 1e9, text: err.message }); break; }
+    const { step: i, cur } = err, [type, arg] = cur?.raw === undefined ? [] : [cur.raw].flat(), moves = HANDLING[type];
+    if (!(moves && doubtful(i, `${cur.n}:${moves}`, ...propsOf(arg)))) found.push({ step: i, text: err.message });
+    if (moves) { if (type !== 'put') note(i, `${cur.n}:${moves}`); for (const p of propsOf(arg)) note(i, p); }
+    const step = { ...now.script[i] };
+    if (cur) { const rest = cur.raw !== undefined && Array.isArray(step[cur.n]?.[0]) ? step[cur.n].filter((v) => v !== cur.raw) : []; if (rest.length) step[cur.n] = rest; else delete step[cur.n]; }
+    else for (const k of Object.keys(step)) if (['shot', 'sfx', 'card', 'narrate'].includes(k) || (!STEP_KEYS.has(k) && !spec.cast[k])) delete step[k];
+    now = { ...now, script: now.script.map((v, k) => (k === i ? step : v)) };
+  }
+  for (const f of flaws) if (!doubtful(f.step, `${f.who}:hands`, f.prop)) found.push({ step: f.step, text: f.text });
+  throw faultError([...new Set(found.sort((p, q) => p.step - q.step).map((f) => f.text))]);
+}
+function compileOnce(spec, flaws = []) {
   const names = Object.keys(spec.cast);
   const A = {}, natural = names.some((n) => spec.cast[n].kind === 'person'); // insanın yanında hayvan ve yiyecek gerçeğe yakın boydadır
   names.forEach((n, i) => {
@@ -318,9 +346,10 @@ function compileOnce(spec) {
   }
 
   const auto = cameraOf(spec) === 'auto'; // çekimleri motor seçer: plan bütün adımların süresi belli olunca çıkar (planShots)
-  const fail = (i, msg) => { throw new Error(`Screenplay${spec.sceneLabel ?? ''}, step ${i + 1}: ${msg}`); };
+  let cur = null; // derlenmekte olan eylem: { n: oyuncu, raw: yazılışı }
+  const placed = (i, msg) => `Screenplay${spec.sceneLabel ?? ''}, step ${i + 1}: ${msg}`, fail = (i, msg) => { throw Object.assign(new Error(placed(i, msg)), { step: i, cur }); };
   for (const [si, step] of spec.script.entries()) {
-    let dur = 0;
+    let dur = 0; cur = null;
     for (const k of Object.keys(step)) if (!STEP_KEYS.has(k) && !A[k]) fail(si, `"${k}" is neither a step option nor a cast member (cast: ${names.join(', ')})`);
     if (step.shot && typeof step.shot === 'object' && step.shot.type != null && !SHOTS[step.shot.type]) fail(si, `unknown shot type "${step.shot.type}" (known: ${Object.keys(SHOTS).join(', ')})`);
     if (step.shot && typeof step.shot === 'string' && !SHOTS[step.shot.split(':')[0]]) fail(si, `unknown shot "${step.shot}" (known: ${Object.keys(SHOTS).join(', ')})`);
@@ -373,7 +402,7 @@ function compileOnce(spec) {
     // ── Elden ele, masadan ve yerden: eşya hep bir elin içinde ya da bir yerin üstündedir (değme anı act.tc; yer ve uzanış contactOf) ──
     const lies = (k) => !A[k].attach.at(-1)?.to && A[k].vis.at(-1)[1] === 1, near = (a, k) => Math.hypot(A[k].pos[0] - a.pos[0], A[k].pos[1] - a.pos[1]), sits = (a) => a.sits.at(-1)?.[1] === 1;
     const armOf = (a) => (a.spec.kind === 'person' ? (sits(a) ? 0.30 : 0.25) * (a.seatDims ??= personSeat(a.spec)).H : a.shape ? a.shape.nose * 1.05 : 0.72 * (a.spec.scale ?? 1)), low = !['home'].includes(typeof spec.set === 'string' ? spec.set : spec.set?.preset), handTime = (far = 0) => (low ? [0.75 + far, 1.65 + far * 1.7] : [0.6 + far, 1.35 + far * 1.7]); // odada masa vardır: yere çökmeye göre kısadır
-    const full = (m, prop) => { const h = A[m].holds.at(-1)?.[1]; return h && h !== prop && A[h]?.attach.at(-1)?.to === m ? h : null; }, hands = (m, prop) => { const h = full(m, prop); if (h) fail(si, `${m} already holds "${h}" when "${prop}" comes: a character holds one prop at a time. Let them put it down first: "${m}": ["put", "${h}"]`); }; // uyarıyla geçilince alan kişi elindeki eşyayı uzatıyor, sonra iki eşyayı birden tutuyordu
+    const full = (m, prop) => { const h = A[m].holds.at(-1)?.[1]; return h && h !== prop && A[h]?.attach.at(-1)?.to === m ? h : null; }, free = (m, prop, msg) => { const h = full(m, prop); if (!h) return; flaws.push({ step: si, who: m, prop, held: h, text: placed(si, msg(h)) }); A[m].holds.push([t, null]); A[h].attach.push({ t, to: null, at: [...A[m].pos] }); A[h].pos = [...A[m].pos]; } /* derleme sürer: eskisi bırakılmış sayılır, yanlış sonunda bildirilir */, hands = (m, prop) => free(m, prop, (h) => `${m} already holds "${h}" when "${prop}" comes: a character holds one prop at a time. Let them put it down first: "${m}": ["put", "${h}"]`); // uyarıyla geçilince alan kişi elindeki eşyayı uzatıyor, sonra iki eşyayı birden tutuyordu
     const farOf = (a, at) => (a.spec.kind === 'person' && !sits(a) ? clamp((Math.hypot(at[0] - a.pos[0], at[1] - a.pos[1]) - 0.75) / 2, 0, 0.6) : 0); // uzaktaki eşyaya yürünür: adımlar koşturmasın
     const pickUp = (n, prop, mode, t0 = t, lead = t0 - t) => { const t = t0; // t0: uzaktaki eşyaya yüründüyse varış anı (walkUp); lead: yürüyüşün süresi
       if (A[prop].inside != null && !doorOpen[A[prop].inside]) fail(si, `"${prop}" is in the fridge and the fridge is closed; open it first: "${n}": ["open", "fridge"]`);
@@ -447,7 +476,8 @@ function compileOnce(spec) {
         m.auto = [...at]; // yazarın yazmadığı yaklaşma: varacağı yer mobilyayı yerinden etmez (bkz. footprint), mobilya oradaysa sessizce önünde durur
         return m.t1 + 0.12;
       };
-      for (const raw of n in step ? actionsOf(step[n], (m) => fail(si, `${n}: ${m}`)) : []) {
+      cur = { n }; for (const raw of n in step ? actionsOf(step[n], (m) => fail(si, `${n}: ${m}`)) : []) {
+      cur = { n, raw };
       const [type, arg] = Array.isArray(raw) ? raw : [raw, undefined];
       if (ACTIONS.has(type) && (Array.isArray(arg) ? ACTIONS.has(arg[0]) : typeof arg === 'string' && ACTIONS.has(arg) && PLAIN.has(type))) fail(si, `${n}: write several actions as a list of lists: [["${type}"], ${JSON.stringify(arg)}] (one timed action per step)`);
       if (!ACTIONS.has(type)) fail(si, `unknown action "${type}" for ${n} (known: ${[...ACTIONS].join(', ')})`);
@@ -598,7 +628,7 @@ function compileOnce(spec) {
         } else {
           if (o.from != null && who !== o.from) fail(si, `${o.from} does not hold "${prop}", so ${n} cannot take it from them`);
           if (who === n) fail(si, `${n} already holds "${prop}"`);
-          if (full(n, prop)) fail(si, `${n} already holds "${full(n, prop)}"; put it down first: ["put", "${full(n, prop)}"]`);
+          free(n, prop, (h) => `${n} already holds "${h}"; put it down first: ["put", "${h}"]`);
           if (who && type === 'pick') fail(si, `${who} holds "${prop}"; use ["take", "${prop}"]`);
           if (who) handOver(who, n, prop); else pickUp(n, prop, 'hold', walkUp(A[prop].pos, t));
         }
@@ -3194,7 +3224,7 @@ export function film(spec) {
     if (typeof spec.narrator !== 'object' || Array.isArray(spec.narrator)) throw new Error('Screenplay: narrator must be an object: { pitch, rate, wave, gain, label }');
     for (const k of Object.keys(spec.narrator)) if (!NARRATOR_KEYS.includes(k)) throw new Error(`Screenplay: unknown narrator option "${k}" (known: ${NARRATOR_KEYS.join(', ')})`);
   }
-  const parts = [], camera = cameraOf(spec);
+  const parts = [], camera = cameraOf(spec), faults = [];
   let clock = 0;
   defs.forEach((sc, i) => {
     const cast = {}, Ds = designOf(sc.design ?? spec.design); // her sahne kendi tasarımını taşıyabilir
@@ -3202,7 +3232,7 @@ export function film(spec) {
       const o = sc.cast?.[n];
       cast[n] = o === false ? { ...dressed(n, Ds), hidden: true, heldBy: null } : { ...dressed(n, Ds), ...o };
     }
-    const C = compileScript({ cast, set: sc.set ?? spec.set, voiceBank: V.bank, lineIds: V.ids, gaze: spec.gaze, narrator: spec.narrator, script: sc.script, camera: sc.camera ?? camera, aspect: width / height, last: i === defs.length - 1, sceneLabel: defs.length > 1 ? ` (scene ${i + 1})` : '', start: clock, lead: sc.lead ?? (i ? 0.25 : spec.lead), tail: i === defs.length - 1 ? spec.tail ?? 1.2 : sc.tail ?? 0.3 });
+    let C; try { C = compileScript({ cast, set: sc.set ?? spec.set, voiceBank: V.bank, lineIds: V.ids, gaze: spec.gaze, narrator: spec.narrator, script: sc.script, camera: sc.camera ?? camera, aspect: width / height, last: i === defs.length - 1, sceneLabel: defs.length > 1 ? ` (scene ${i + 1})` : '', start: clock, lead: sc.lead ?? (i ? 0.25 : spec.lead), tail: i === defs.length - 1 ? spec.tail ?? 1.2 : sc.tail ?? 0.3 }); } catch (e) { if (!e.lines) { if (!faults.length) throw e; if (e.constructor !== Error) return; } faults.push(...(e.lines ?? [e.message])); return; } // öteki sahnelerin yanlışları da aynı anda söylenir
     C.set = dressSet(sc.set ?? spec.set ?? look?.set ?? (Ds || clear ? 'studio' : 'meadow'), Ds, !!(sc.set ?? spec.set ?? look?.set));
     if (clear) { /* saydam fon: yalnız stüdyo ışığı ve gölgeyi tutan zemin (sets.js) */
       const name = typeof C.set === 'string' ? C.set : C.set?.preset ?? 'studio';
@@ -3218,6 +3248,7 @@ export function film(spec) {
     parts.push(C);
     clock = C.end;
   });
+  if (faults.length) throw faultError(faults);
   const duration = clock;
   // Son adımın başlığı filmin son karesine kadar durur: kapanışta logo adsız kalmaz.
   { const Z = parts.at(-1), T = Z.titles.at(-1); if (T && T.t >= Z.steps.at(-1).t - 1e-6) T.dur = Z.end - T.t + 1; }

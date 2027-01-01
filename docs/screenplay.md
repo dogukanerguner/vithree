@@ -38,6 +38,7 @@ Every top-level field (only `cast` and one of `script` / `scenes` are required):
 | `exposure` | `'auto'`, a gain such as `0.7`, or `{ target, min, max, speed }`: see [Exposure](#exposure) |
 | `grade` | the colour of the finished picture: `'rich'` (default: deep shadows and full colour; tones two stops under middle grey go about a third darker, pale colours fill, faces and bright areas stay as they are), `'vivid'`, `'natural'` (as rendered), `'soft'` (pastel), or `{ saturation, contrast }` where 1 changes nothing. A film with a `look` keeps its own colour unless you write one |
 | `gaze` | `false` turns the automatic gaze off: see [Who looks at whom](#who-looks-at-whom) |
+| `camera` | who chooses the shots: `'auto'` (the default when no step has a `shot`) or `'manual'` (the default as soon as one has). A scene takes it too: see [A film without shots](#a-film-without-shots) |
 | `dof` | depth of field: see [Depth of field](#depth-of-field) |
 | `titleScrim` | `false` removes the soft band behind titles |
 | `lead`, `tail` | seconds of stillness before the first step (default 0.3) and after the last (default 1.2). `"tail": 0` ends the film on the last frame of its last card |
@@ -91,7 +92,7 @@ cast: {
     hat: 'cap',                 // any kind: 'cap' | 'party' | 'beanie' | 'crown' | 'top' (hatColor)
     accessories: ['glasses'],   // 'glasses' | 'scarf' | 'bowtie' | 'backpack' | 'bow' | 'headphones' (in the accent colour)
     scale: 1,
-    at: [-3, 0],                // [x, z] on the ground; the camera looks from +z
+    at: [-3, 0],                // [x, z] on the ground; the camera looks from +z. Without it the cast stands in a row, big animals further apart
     facing: 0,                  // radians; 0 faces the camera
     hidden: false,              // start off-stage; reveal with 'show'
     mood: 'happy',              // the mood they start in
@@ -484,6 +485,17 @@ the same step as the `say`. `"gaze": false` at the top level turns the automatic
 | `low` | hero angle from below |
 | `over:a,b` | over the shoulder: the camera stands behind `a` and looks at the face of `b` — the classic dialogue shot. It slides aside when somebody stands in between |
 | `track`, `track:a,b` | the camera travels beside whoever walks, at their speed and always at the same size ([Moving the camera](#moving-the-camera)) |
+
+#### A film without shots
+
+When no step of a film names a `shot`, the engine directs it: a `wide` to open, under titles and to close, `over` and `close` for lines, `two` for a hug
+or a hand-over, `full` or `track` for a walk, a closer shot for a reaction. It plans the whole scene at once, so it holds when nothing changes, never cuts in the middle
+of an action, avoids very short shots and keeps both speakers on their side of the picture. `info` lists the shots it chose; copy them into the script to change one.
+
+One `shot` anywhere switches it off and you direct the film, as described below. `"camera": "manual"` switches it off without writing one (the film stays `wide`);
+`"camera": "auto"`, on the film or on one scene, lets the engine fill in the steps between the shots you wrote.
+
+#### Shots you write
 
 A step without a `shot` keeps the one before it. Only when that shot belongs to one character (`close`, `medium`, `over`, `track`) and somebody else acts does the
 camera cut by itself: to a `close` of a speaker, a `two` of a pair, the `full` figure of one actor, `wide` for more. `info` shows these cuts; write a `shot` to choose another.
@@ -1156,7 +1168,7 @@ an unknown action, shot, kind or key: `"$schema": "../docs/screenplay.schema.jso
 films all have it), `"../node_modules/vithree/docs/screenplay.schema.json"` in a folder of your own (`vithree new` writes the
 right one). Or hand the schema to a language model together with this page and ask for a film. `films/catch.json` is a
 complete example. The loader ignores `$schema`.
-Mistakes are reported with the step they are in:
+Mistakes are reported with the step they are in, all at once:
 
 ```
 Screenplay, step 4: unknown action "fly" for pip (known: say, walk, run, …)
