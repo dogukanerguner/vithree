@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { openBatch, treeStamp } from '../cli/batch.js';
 import { checkFrames, checkOptions } from '../cli/options.js';
 import { frameRanges } from '../cli/splice.js';
+import { tabsFor } from '../cli/tabs.js';
 
 test('seçenekler: yanlış yazılan seçenek doğrusuyla birlikte söylenir; doğru olanlar geçer', () => {
   assert.throws(() => checkOptions('render', { sclae: '3' }), /render: there is no option --sclae \(did you mean --scale\?\)/);
@@ -91,4 +92,14 @@ test('renk ayarı: ad, false ve sayılar okunur; yanlış değer yerini ve geçe
   assert.throws(() => gradeOptions('vivd', 'rich', 'Screenplay: grade'), /Screenplay: grade: unknown grade "vivd" \(allowed: natural, soft, rich, vivid/);
   assert.throws(() => gradeOptions({ contrast: 9 }, 'rich', 'Screenplay: grade'), /grade\.contrast must be a number from 0\.2 to 2\.5/);
   assert.throws(() => gradeOptions({ gamma: 1 }), /unknown field "gamma"/);
+});
+
+test('sekme sayısı: GPU ya da kodlayıcı boğuyorsa tek sekme, JavaScript ağırsa artar, kısa işte artmaz', () => {
+  assert.equal(tabsFor({ cpu: 2, gpu: 4 }, 3000, 2000), 1);                    // çizgi film: kodlayıcı boğar
+  assert.equal(tabsFor({ cpu: 9, gpu: 23 }, 3000, 4000), 1);                   // gerçekçi oda: GPU boğar
+  assert.equal(tabsFor({ cpu: 9, gpu: 110 }, 3000, 4000, 3840 * 2160), 1);     // aynısı 4K'da
+  assert.equal(tabsFor({ cpu: 40, gpu: 400 }, 3000, 9000), 1);                 // yazılım GL
+  assert.equal(tabsFor({ cpu: 14, gpu: 5 }, 3000, 2000), 2);                   // JavaScript'i ağır film
+  assert.equal(tabsFor({ cpu: 90, gpu: 5 }, 3000, 2000), 4);                   // en çok dört
+  assert.equal(tabsFor({ cpu: 90, gpu: 5 }, 10, 2000), 1);                     // ikinci sekme ısınmadan iş biter
 });

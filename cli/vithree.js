@@ -23,6 +23,7 @@ import { checkFrames, checkOptions } from './options.js';
 import { openBatch, treeStamp } from './batch.js';
 import { dataNote, filmFile, filmVars, readVars, readData, rowNames, setVarsQuery, varsQuery, withoutOptions } from './vars.js';
 import puppeteer from 'puppeteer-core';
+import { tabsFor } from './tabs.js';
 import { findChrome, softwareGL, SOFTWARE_GL_ARGS } from './chrome.js';
 import { audioCommand, loudnessFilter, voiceNotes, withPage } from './audio.js';
 import { lintPage, report, stillWarning, GL_REFUSED } from './lint.js';
@@ -101,16 +102,6 @@ class OrderedSink {
   release() {
     this.waiting = this.waiting.filter((w) => (w.i < this.next + this.window ? (w.res(), false) : true));
   }
-}
-
-/**
- * Kaç sekme? Bütün sekmeler tek GPU sürecini paylaşır: GPU'nun boğduğu sahnede ikinci sekme yalnız JavaScript'in ve okumanın beklemesini
- * örter, fazlası yalnız ısınma ve bellek harcar; JavaScript ağırsa sekme arttıkça hız artar. Isınması, kalan işten uzun sürecek sekme hiç açılmaz.
- * cost: { cpu, gpu } bir karenin süreleri (ms) · frames: çizilecek kare · warmup: ilk sekmenin ısınması (ms). ENCODE: 1080p'de kodlayıcının bir karesi (ms).
- */
-function tabsFor({ cpu, gpu }, frames, warmup, ENCODE = 8) {
-  const slowest = Math.max(gpu, ENCODE), tabs = Math.min(4, Math.max(2, Math.ceil((cpu + gpu + 12) / slowest)));
-  return frames * (cpu + gpu + 12) < warmup ? 1 : tabs;
 }
 
 /** Render sunucusu: Vite ve kalıcı kurulum belleği (cli/cache.js). */
@@ -525,6 +516,7 @@ async function main() {
   const tcpFeed = cmd === 'render' ? ffmpegHasTcp() : null; // sekmeler ısınırken sorulur
 
   const session = process.env.VITHREE_SESSION ? JSON.parse(process.env.VITHREE_SESSION) : null; // toplu render: sunucu ve Chrome ana süreçte açık
+  const ownLaunch = session ? null : launchChrome(); ownLaunch?.catch(() => {}); // Chrome, sunucu kurulurken açılır (0,3 s); hatası aşağıda beklendiği yerde söylenir
   const server = session ? sharedServer(session, opt) : await startServer(opt);
   const { port } = server.httpServer.address();
 
@@ -557,7 +549,7 @@ async function main() {
   let browser = null, tabs = null;
   if (session) try { browser = await puppeteer.connect({ browserWSEndpoint: session.ws, protocolTimeout: 0 }); tabs = await browser.createBrowserContext(); } catch { browser = null; tabs = null; } // ortak Chrome gitmişse kendi Chrome'u
   const ownChrome = !browser;
-  if (ownChrome) { browser = await launchChrome(); tabs = browser; } // tabs: sekmelerin açıldığı yer. Ortak Chrome'da her video kendi bağlamındadır (sesi paylaşan kanal ötekilere karışmaz)
+  if (ownChrome) { browser = await (ownLaunch ?? launchChrome()); tabs = browser; } // tabs: sekmelerin açıldığı yer. Ortak Chrome'da her video kendi bağlamındadır (sesi paylaşan kanal ötekilere karışmaz)
 
   /** Sayfadan dönmeyen çağrı (kompozisyonda sonsuz döngü, yanıt vermeyen GPU) komutu sonsuza kadar bekletmez: `--stall` saniye (180; 0: sınırsız). */
   const within = (promise, what, page = null) => {
@@ -760,7 +752,7 @@ async function main() {
     if (patch) console.log(`▸ replacing ${patch.ranges.length ? `frames ${patch.ranges.map((r) => r.join('–')).join(', ')} (widened to the nearest keyframes)` : 'the sound'}; the rest is copied`);
 
     // Video klibi kullanan kompozisyonlar (loadClip) yalnızca öndeki sekmede kare çözebilir: tek sekmeyle render edilir.
-    concurrency = info.serial ? 1 : opt.concurrency ? concurrency : tabsFor(cost, total, tReady - t0);
+    concurrency = info.serial ? 1 : opt.concurrency ? concurrency : tabsFor(cost, total, tReady - t0, info.width * info.height);
     let finished = false, late = null, startOn = null; // startOn(sekme): süren işe katar
     for (let n = 1; n < concurrency; n++) openWorker(info.hasAudio).then((w) => { workers.push(w); startOn?.(w); }, (e) => { if (!finished) late?.(e); });
 
@@ -921,7 +913,7 @@ async function main() {
 /** --debug: kurulumun nereye gittiği ve kalıcı bellekten ne geldiği (still, lint, render). */
 function setupReport(I) {
   if (I.stages?.length) { const sum = new Map(); for (const [k, ms] of I.stages) sum.set(k, (sum.get(k) ?? 0) + ms); console.log(`  set-up: ${[...sum].filter(([, ms]) => ms >= 50).map(([k, ms]) => `${k} ${(ms / 1000).toFixed(1)} s`).join(' · ')}`); }
-  if (I.cache) { const NAMES = { nets: 'meshes', bake: 'room light', volume: 'light volumes', audio: 'sound', shot: 'shots', expo: 'exposures', face: 'faces', 'face-ao': 'face shading' }, L = Object.entries(I.cache).map(([k, [r, b]]) => `${NAMES[k] ?? k} ${r} read${b ? `, ${b} built` : ''}`); if (I.soundNote) L.push(`sound ${I.soundNote}`); if (L.length) console.log(`  build cache: ${L.join(' · ')}`); }
+  if (I.cache) { const NAMES = { nets: 'meshes', bake: 'room light', volume: 'light volumes', audio: 'sound', shot: 'shots', expo: 'exposures', face: 'faces', 'face-ao': 'face shading', pelt: 'coats' }, L = Object.entries(I.cache).map(([k, [r, b]]) => `${NAMES[k] ?? k} ${r} read${b ? `, ${b} built` : ''}`); if (I.soundNote) L.push(`sound ${I.soundNote}`); if (L.length) console.log(`  build cache: ${L.join(' · ')}`); }
 }
 /**
  * Bu makinede çalışan donanım H.264 kodlayıcısının ffmpeg argümanları ya da null. Listede görünmek yetmez (ekran kartı olmayan makinede

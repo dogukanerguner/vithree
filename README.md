@@ -465,7 +465,7 @@ between frames. `vithree lint` checks it: it draws a few frames a second time, e
 when the pixels differ. That single constraint buys you everything else:
 
 - **Seek anywhere** — drag the timeline in the studio, or render just `--frames 600-900`.
-- **Parallel rendering** — frames are drawn in several browser tabs at once and reassembled in order.
+- **Parallel rendering** — drawing, reading back and encoding overlap; a film with heavy JavaScript is drawn in several browser tabs at once and reassembled in order.
 - **Reproducible output** — the same code renders the same film.
 
 ```js
@@ -546,7 +546,7 @@ an endless tunnel, chrome 3D type extruded from a font outline, and 320,000 part
 composition (three.js)
       │  render(frame)
       ▼
-headless Chrome + GPU ───── N tabs in parallel
+headless Chrome + GPU ───── 1 to 4 tabs, as the film needs
       │  gl.readPixels → raw pixels (YUV 4:2:0, RGBA for alpha) over a binary WebSocket (lossless, no base64)
       ▼
 ordered sink (reorders frames, applies back-pressure)

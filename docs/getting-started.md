@@ -427,7 +427,7 @@ made again in full, so it stays in sync; `--audio keep` leaves the old track in 
 
 ### Render speed
 
-Frames are drawn in parallel tabs, read back as raw pixels and streamed to `ffmpeg` over a local socket; nothing is
+Frames are drawn in one or more browser tabs, read back as raw pixels and streamed to `ffmpeg` over a local socket; nothing is
 written to disk in between. `--debug` prints where the time went: start-up, tab warm-up, rendering, and how long the
 encoder kept the frame queue waiting.
 
@@ -453,8 +453,10 @@ encoder kept the frame queue waiting.
   `--preset` and `--crf` change the file; everything else leaves the pixels alone.
 - `--scale 0.5` is the quick draft: a quarter of the pixels and about twice the frame rate.
 - The number of tabs is chosen for you, 1 to 4: the first tab warms up, times two frames and starts drawing; the others join
-  when they are ready. One Chrome has one GPU process that serves all tabs in turn, so a scene that is heavy on the GPU gets
-  two. `--concurrency 3` sets the number by hand; above 4 mostly costs warm-up time.
+  when they are ready. One Chrome has one GPU process that serves all tabs in turn, and one tab already prepares the next frame while
+  the GPU draws this one. So most films get a single tab: a second one only helps when the JavaScript of a frame takes longer than its
+  drawing and its encoding. `--concurrency 3` sets the number by hand; on a film that is heavy on the GPU more tabs are slower
+  (`the-guest` in 4K: 11 frames a second with one tab, 8 with two).
 - The soundtrack is synthesized once, in the first tab, and handed to the others.
 - A forest is limited by the GPU and by the encoder (leaves are hard to compress). It draws only what the camera and the light see, at the
   same pixels; `"quality": "draft"` is the faster, coarser version for writing.
