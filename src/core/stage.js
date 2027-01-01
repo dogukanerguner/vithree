@@ -379,6 +379,7 @@ export class Stage {
     this.composer.addPass(this.finishPass);
     this.composer.addPass(alpha ? alphaOutput() : ditherOutput()); // rötuşla birleştirilmez: kazancı karede 0,05 ms, bedeli piksellerin %5'inde ±1 (aradaki yarım duyarlıklı dokunun yuvarlaması)
     this._active = null;
+    this._warm = new WeakSet(); // gölgelendiricileri derlemeye verilmiş sahneler
     this.overlay = null; // { scene, camera, update?(ctx) }
     this.gain = 1;         // pozlama kazancı (bkz. exposure.js): sahneye uygulanır, başlık ve altyazıya uygulanmaz
     this.metering = false; // ölçüm karesi: kararma, flaş ve üst katman yok
@@ -424,6 +425,8 @@ export class Stage {
   _draw(renderer, entry, target) {
     renderer.setRenderTarget(target);
     renderer.clear();
+    /* Sahnenin ilk çiziminde bütün gölgelendiriciler birlikte derlemeye verilir: çizim sırasında tek tek istenince her biri bir öncekinin bitmesini bekliyor (insanlı odada 0,3 s). */
+    if (!this._warm.has(entry.scene)) { this._warm.add(entry.scene); if (entry.scene.scene.isScene) { renderer.compile(entry.scene.scene, entry.scene.camera); renderer.setRenderTarget(target); } }
     renderer.render(entry.scene.scene, entry.scene.camera);
     /* Sahnenin kendi ekran geçişleri (kit/skills/screen.js): çizilen kareyi ve derinliğini okur, yerine geçecek dokuyu verir. Yoksa kare olduğu gibi kullanılır. */
     return entry.scene.screen?.(renderer, target, entry.scene.camera) ?? target.texture;
