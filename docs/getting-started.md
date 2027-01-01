@@ -324,7 +324,7 @@ an error, 0 when there are only warnings.
 | Ads | `text-over-product` (also on the light stage), `device-back` (a phone or laptop turns its blank back to the camera), `product-out-of-frame`, `screenshot-shape` (a picture that is cropped on its device, with the size to use), `label-cut` (the name on a bottle runs past its edge or the edge of the frame), `part-cut` (a `detail` scene shows less than 80 % of its part), `target-out-of-frame` (the place a cursor clicks, a highlight or a callout target of a `demo` is off the frame), `logo-contrast` (a logo that disappears into the background) |
 | Story | `uneaten` (somebody eats, but the food lies out of reach and stays whole) |
 | Timing and sound | `line-too-long`, `line-cut`, `missing-recording`, `stale-recording`, `dead-air`, `first-frame`, `silent`, `no-audio` (a note) |
-| Render | `impure` (a frame is drawn differently the second time: the picture depends on which frame was drawn before it), `gpu` (the graphics card refused a draw call, so a part of the picture is missing) |
+| Render | `impure` (a frame is drawn differently the second time: the picture depends on which frame was drawn before it), `gpu` (the graphics card refused a draw call, so a part of the picture is missing), `not-finite` (a shader divides by zero or takes the root of a negative number: single pixels turn white or black and the glow spreads them) |
 
 The motion checks read the pose of every character and the camera in **every** frame, without drawing: they cost well under a second
 and are always on. `flicker` and `shimmer` need pixels, so three frames of up to 14 shots are drawn. `--motion` draws all frames for

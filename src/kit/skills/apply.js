@@ -2,6 +2,7 @@
 //   "skills": "auto" | "all" | ["bloom", "softShadows"] | { "rain": true, "atmosphericFog": { "density": 0.01, "from": 4, "ramp": 2 } }
 // Durum tutulmaz: update(t) aynı t için hep aynı kareyi verir.
 import * as THREE from 'three';
+import { offGrid } from '../../core/finite.js';
 import { loadModel, gradeOptions, smoothstep, clamp } from 'vithree';
 import { nearest } from '../validate.js';
 import { SKILLS, SKILL_IDS, SKILL_COMMON, AUTO_SKILLS } from './catalog.js';
@@ -94,7 +95,7 @@ export function createSkills(opts, { renderer, stage, width, height, realistic =
       if (scene.environment && !opts.environmentMap || opts.environmentMap && !opts.environmentMap.visible || !mat?.isMeshStandardMaterial) return mat;
       if (!place0) {
         const was = Object.values(targets).map((o) => [o, o.visible]), skyWas = sky?.mesh.visible, old = renderer.getRenderTarget(), face = renderer.getActiveCubeFace(), mip = renderer.getActiveMipmapLevel(), env = scene.environment, pm = new THREE.PMREMGenerator(renderer), pos = at ? at.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(); pos.y = Math.max(pos.y, group.getWorldPosition(V).y + y(pos.x, pos.z)) + 0.45;
-        for (const [o] of was) o.visible = false; if (opts.environmentMap?.visible) sky.mesh.visible = true; scene.updateMatrixWorld(true); place0 = pm.fromScene(scene, 0, 0.1, 400, { size: 256, position: pos }).texture; pm.dispose(); for (const [o, v] of was) o.visible = v; if (sky) sky.mesh.visible = skyWas; scene.environment = env; renderer.setRenderTarget(old, face, mip); }
+        for (const [o] of was) o.visible = false; if (opts.environmentMap?.visible) sky.mesh.visible = true; scene.updateMatrixWorld(true); place0 = pm.fromScene(scene, 0, 0.1, 400, { size: 256, position: offGrid(pos) }).texture; pm.dispose(); for (const [o, v] of was) o.visible = v; if (sky) sky.mesh.visible = skyWas; scene.environment = env; renderer.setRenderTarget(old, face, mip); }
       mat.envMap = place0; mat.envMapIntensity = 1; return mat; };
     // ── Gök ve ışık ──
     const E = opts.environmentMap, skyName = E?.sky ?? 'golden', sky = E || has('volumetricClouds') ? createSky(skyName) : null, uni = sky?.uniforms ?? skyUniforms(skyName);

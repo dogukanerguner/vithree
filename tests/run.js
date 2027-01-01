@@ -622,6 +622,37 @@ block('ay ve odanın ucu', 3, async () => {
   check('oda: kamera ön duvarın dışındayken yan duvarlar ve tavan sürer, içerideyken çizilmez', r.room, [[], ['room ceil beyond front', 'room left beyond front', 'room right beyond front'], []]);
 });
 
+// Sayı olmayan piksel: kartta 0 çıkan normalize(0) yazılımsal GL'de NaN'dır; bir tek piksel parlama ve ortam ışığıyla bütün kareye yayılır. Ölçü bozuk bir gölgelendiricide
+// sınanır, sonra ortam küpü çıkaran her yol (beceri, oda, ışın izleme) çizilir. Işın izlenen camın silueti eksi binlerce değer veriyordu: ham görüntünün tabanı da sorulur.
+block('sayı olmayan piksel', 30, async () => {
+  const r = await page.evaluate(async () => {
+    const THREE = await import('/node_modules/three/build/three.module.js').catch(() => import('three')), { film } = await import('/src/kit/index.js'), { mount } = await import('/src/core/index.js'), { brokenPixels, countBroken } = await import('/src/core/finite.js'), out = {};
+    const base = { music: false, voices: false, size: [320, 180] }, films = {
+      parlak: { set: 'studio', skills: { materials: { on: { b: 'gold' } }, proceduralTexture: 'tiles', environmentMap: { sky: 'dusk', visible: true } }, cast: { b: { kind: 'ball', at: [0, 0.5] } } },
+      oda: { set: { preset: 'home', room: 'living', seed: 3, time: 'day', quality: 'draft' }, cast: { b: { kind: 'ball', at: [0, 0.5] } } },
+      cam: { set: 'studio', skills: { rayTracing: { balls: [{ at: [0, 1.6], r: 0.8 }, { at: [1.5, 1.2], r: 0.5 }] } }, size: [640, 360], cast: { b: { kind: 'ball', at: [0, 0.5] } } } };
+    for (const [n, f] of Object.entries(films)) {
+      const inst = await mount(film({ ...base, id: n, ...f, script: [{ shot: 'wide', for: 1 }] }), { canvas: document.createElement('canvas') }), R = inst.renderer; await inst.prepareFrame(15); inst.renderFrame(15);
+      const rt = R.vithreeStage.rtA, half = new Uint16Array(rt.width * rt.height * 4); R.readRenderTargetPixels(rt, 0, 0, rt.width, rt.height, half); let low = 0; for (let i = 0; i < half.length; i++) if (i % 4 < 3) low = Math.min(low, THREE.DataUtils.fromHalfFloat(half[i]));
+      out[n] = [brokenPixels(R), low > -2];
+      if (n === 'parlak') { // ölçünün kendisi: yarısı 0/0 olan bir hedef
+        const t = new THREE.WebGLRenderTarget(8, 4, { type: THREE.HalfFloatType }), q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { z: { value: 0 } }, vertexShader: 'void main() { gl_Position = vec4(position, 1.0); }', fragmentShader: 'uniform float z; void main() { gl_FragColor = vec4(gl_FragCoord.x < 4.0 ? 1.0 / z : 0.5); }' }));
+        R.setRenderTarget(t); R.render(q, new THREE.Camera()); R.setRenderTarget(null); out.olcu = [countBroken(R, t.texture), countBroken(R, null)];
+        // Camın yansıtma payı her açıda 0 ile 1 arasındadır; siluette aradeğerlenen normal yüzünden açı eksiye de düşer.
+        const { createRayTracer } = await import('/src/kit/skills/raytrace.js'), fres = createRayTracer({ cube: 8 }).material().fragmentShader.match(/float fres\(.*/)[0], wide = new THREE.WebGLRenderTarget(64, 2, { type: THREE.HalfFloatType }), px = new Uint16Array(512);
+        q.material = new THREE.ShaderMaterial({ vertexShader: q.material.vertexShader, fragmentShader: `${fres} void main() { gl_FragColor = vec4(fres(gl_FragCoord.x / 32.0 - 1.0, gl_FragCoord.y < 1.0 ? 1.5 : 1.0 / 1.5)); }` });
+        R.setRenderTarget(wide); R.render(q, new THREE.Camera()); R.readRenderTargetPixels(wide, 0, 0, 64, 2, px); R.setRenderTarget(null); const v = [...px].map(THREE.DataUtils.fromHalfFloat); out.pay = Math.min(...v) >= 0 && Math.max(...v) <= 1;
+      }
+      inst.dispose(); R.forceContextLoss();
+    }
+    return out;
+  });
+  const clean = [{ picture: 0, light: 0 }, true];
+  check('bozuk piksel ölçüsü: sonsuz yazan yarıyı sayar, dokusuz sorulunca null verir', r.olcu, [16, null]);
+  check('ışın izleme: camın yansıtma payı ters açıda da 0 ile 1 arasında kalır', r.pay, true);
+  check('parlak malzeme, oda ve ışın izlenen cam: görüntüde ve ortam ışığında sayı olmayan piksel yok, hiçbir ışık eksi değil', [r.parlak, r.oda, r.cam], [clean, clean, clean]);
+});
+
 // Kartın reddettiği çizim: güneşsiz odada pencerenin ardı hiç çizilmiyordu (yüklenmemiş gölge dokusu). Her hava ve saatte kartın hatası sorulur.
 block('reddedilen çizim', 8, async () => {
   const r = await page.evaluate(async () => {

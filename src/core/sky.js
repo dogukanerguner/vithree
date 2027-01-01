@@ -42,7 +42,7 @@ export function skyDome({ top = [0.02, 0.02, 0.07], bottom = [0, 0, 0.01], glow 
       void main(){
         vec3 d = normalize(vDir);
         vec3 col = mix(uBottom, uTop, smoothstep(-0.6, 0.9, d.y));
-        col += uGlow * pow(1.0 - abs(d.y), uGlowPow);
+        col += uGlow * pow(max(1.0 - abs(d.y), 0.0), uGlowPow);
         #ifdef MILKY
         col += milky(d) * smoothstep(-0.02, 0.16, d.y);
         #endif

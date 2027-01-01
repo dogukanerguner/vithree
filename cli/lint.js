@@ -318,6 +318,17 @@ export function impure(first, redo, T) {
     ...(bad.length > 1 && { also: bad.slice(1).map((b) => `frame ${b.s.frame}`) }) }];
 }
 
+/** Sayı olmayan ya da sonsuz pikseller (src/core/finite.js): tek bulgu; en bozuk kare, ötekiler `also`. Ortam ışığındaki bir tek piksel bile bütün oyuncuları ağartır. */
+export function broken(S, T) {
+  const bad = S.filter((s) => s.broken && s.broken.picture + s.broken.light > 0).sort((a, b) => b.broken.picture + b.broken.light - a.broken.picture - a.broken.light || a.frame - b.frame);
+  if (!bad.length) return [];
+  const { frame, broken: { picture, light } } = bad[0], time = Math.round((frame / T.fps) * 100) / 100, many = (n) => `${n} pixel${n === 1 ? '' : 's'}`;
+  return [{ level: 'error', code: 'not-finite', frame, time, where: T.segments.find((g) => time >= g.t0 - 1e-6 && time < g.t1 - 1e-6)?.name ?? null,
+    message: `a shader gives numbers that are not finite (${[picture && `${many(picture)} of the picture`, light && `${many(light)} of the light from the surroundings`].filter(Boolean).join(', ')}): they turn white or black, and the glow and the reflections spread them`,
+    fix: T.kind === 'code' ? 'look in your own shaders for a division by zero, normalize() of a zero vector, or sqrt, log and pow of a negative number; keep the value in range with max()' : 'this is a fault in vithree, not in the film; report it with the film',
+    ...(bad.length > 1 && { also: bad.slice(1).map((s) => `frame ${s.frame}`) }) }];
+}
+
 /** Ekran kartının reddettiği çizim: konsola yazılır, kare ise eksik parçayla sessizce çıkar. */
 export const GL_REFUSED = /GL_INVALID_|GL ERROR/;
 /** Reddedilen çizim varsa tek bulgu: ilk görüldüğü kare ve kartın sözü. */
@@ -345,7 +356,7 @@ export async function lintPage(page, { every = null, motion: dense = false, onSt
   // Saflık: en çok on iki örnek kare, başka bir karenin ardından yeniden çizilir; pikseller ilk çizimdekiyle aynı olmalı.
   const again = pureFrames(S), redo = again.length > 1 ? await alive(page.evaluate((f) => window.__vithree.lintPure(f), again.map((s) => [s.before, s.frame]))) : [];
   const t4 = Date.now();
-  const issues = merge([...judge(S, T, subs), ...impure(again, redo, T), ...refused(page.vithreeGL, glAt ?? frames[0] ?? 0, T)], [...motion, ...flickers(flick)], S, T);
+  const issues = merge([...judge(S, T, subs), ...impure(again, redo, T), ...broken(S, T), ...refused(page.vithreeGL, glAt ?? frames[0] ?? 0, T)], [...motion, ...flickers(flick)], S, T);
   if (dense && onStrip) { // her bulgunun art arda kareleri tek görselde
     let n = 0; for (const i of issues) if (MOVING.has(i.code) && n++ < 24) i.strip = await onStrip(i, await page.evaluate((o) => window.__vithree.strip(o), { frame: i.frame, label: `${T.id} · ${i.code} · ${sec(i.time)} · ${i.message}` }));
   }

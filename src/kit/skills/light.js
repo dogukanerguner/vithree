@@ -1,6 +1,7 @@
 // Işık becerileri: gökyüzü ve environment map, ışık takımları, hareketli ışıklar, yumuşak gölge (PCSS), düzlem yansıması.
 import * as THREE from 'three';
 import { PERLIN } from './noise.js';
+import { offGrid } from '../../core/finite.js';
 
 /** Gökyüzü: kubbe, environment map, sis ve ışın izleyici aynı işlevi kullanır; renkler her yerde tutar. */
 export const SKY_GLSL = /* glsl */ `
@@ -29,7 +30,7 @@ export function createSky(name) {
     fragmentShader: `varying vec3 vD; ${PERLIN}${SKY_GLSL} void main() { vec3 d = normalize(vD), c = skSky(d); if (uSkyStars * uSkyMix > 0.0 && d.y > 0.0) { vec3 q = d * 210.0, h = hash33(q); float r = length(fract(q) - 0.25 - 0.5 * h.yzx); c += vec3(0.8, 0.9, 1.0) * uSkyStars * uSkyMix * step(0.987, h.x) * smoothstep(0.22, 0.0, r) * 1.6 * smoothstep(0.05, 0.5, d.y); } gl_FragColor = vec4(c, 1.0); }` });
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(900, 48, 24), mat); mesh.frustumCulled = false; mesh.renderOrder = -10;
   let pm = null, rt = null;
-  return { mesh, uniforms, bake(renderer) { const s = new THREE.Scene(), m = new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), mat); s.add(m); pm ??= new THREE.PMREMGenerator(renderer); rt?.dispose(); rt = pm.fromScene(s, 0, 0.1, 100); return rt.texture; }, dispose() { rt?.dispose(); pm?.dispose(); } };
+  return { mesh, uniforms, bake(renderer) { const s = new THREE.Scene(), m = new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), mat); s.add(m); pm ??= new THREE.PMREMGenerator(renderer); rt?.dispose(); rt = pm.fromScene(s, 0, 0.1, 100, { position: offGrid(new THREE.Vector3()) }); return rt.texture; }, dispose() { rt?.dispose(); pm?.dispose(); } };
 }
 
 /** Işık takımları: [renk, güç, yön] listesi; ilki gölge düşürür. */

@@ -729,7 +729,7 @@ const SURFACE = /* glsl */ `
   // Yükseklik türevi (metre/piksel) → bükülmüş normal (view uzayı).
   vec3 fTilt(vec3 N, vec2 dh) {
     vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, N), r2 = cross(N, sx); float det = dot(sx, r1);
-    vec3 g = sign(det) * (dh.x * r1 + dh.y * r2); return normalize(abs(det) * N - g * min(1.0, 1.6 * abs(det) / max(length(g), 1e-9)));
+    vec3 g = sign(det) * (dh.x * r1 + dh.y * r2); vec3 n = abs(det) * N - g * min(1.0, 1.6 * abs(det) / max(length(g), 1e-9)); return dot(n, n) > 0.0 ? normalize(n) : N; /* kenardan gorulen yuzde det sifirdir */
   }
   // Çevre yönünde periyodik hücre deseni: x en yakın iki hücrenin uzaklık farkı (pulun kenarı 0), y pulun karması.
   vec2 fScales(vec2 p, float per) {

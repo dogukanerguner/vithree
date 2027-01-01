@@ -9,7 +9,7 @@ const NOISE = /* glsl */ `
   float pN(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     return mix(mix(mix(pH(i), pH(i + vec3(1, 0, 0)), f.x), mix(pH(i + vec3(0, 1, 0)), pH(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(pH(i + vec3(0, 0, 1)), pH(i + vec3(1, 0, 1)), f.x), mix(pH(i + vec3(0, 1, 1)), pH(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
   float pF(vec3 p) { return 0.55 * pN(p) + 0.3 * pN(p * 2.1 + 3.1) + 0.15 * pN(p * 4.3 + 7.7); }
-  vec3 pBump(vec3 P, vec3 N, float h) { vec3 dx = dFdx(P), dy = dFdy(P), r1 = cross(dy, N), r2 = cross(N, dx); float det = dot(dx, r1); return normalize(abs(det) * N - sign(det) * (dFdx(h) * r1 + dFdy(h) * r2)); }`;
+  vec3 pBump(vec3 P, vec3 N, float h) { vec3 dx = dFdx(P), dy = dFdy(P), r1 = cross(dy, N), r2 = cross(N, dx); float det = dot(dx, r1); vec3 n = abs(det) * N - sign(det) * (dFdx(h) * r1 + dFdy(h) * r2); return dot(n, n) > 0.0 ? normalize(n) : N; }`;
 
 /**
  * Standart malzemeye parça ekler. h: { key, uniforms, vPars, vMain, pars, color, normal, rough, direct, ao, end }.
