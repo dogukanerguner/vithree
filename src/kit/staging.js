@@ -207,3 +207,6 @@ export function edgeCut(x, y0, y1, rx) {
   const seen = clamp((1 - Math.abs(x) + rx) / (2 * rx)), side = seen > 0.93 || seen < 0.03 ? 0 : seen < 0.65 ? 1 : (0.93 - seen) / 0.28;
   return Math.max(side, seen > 0.03 && y1 > 1.03 && y1 + (y0 - y1) * 0.6 < 1 ? 0.8 : 0);
 }
+
+/** Oyuncunun tek başına, seyirciye oynadığı eylemler: sırtı dönük yapılırsa görünmezler (film.js → planOpen, denetim → facing-away). */
+export const SOLO = new Set(['eat', 'laugh', 'clap', 'think', 'shrug', 'cheer', 'facepalm', 'yawn', 'stretch', 'wave', 'bow', 'nod', 'shake', 'shiver', 'surprise', 'emote', 'sad', 'jump', 'hop']);

@@ -811,8 +811,24 @@ block('seyirci kamerası', 4, async () => {
     const jerk = async (size) => { const { C, done } = await make({ cast: { mia: { kind: 'kid', at: [-1, 0] }, rex: { kind: 'dog', at: [0.6, 0.4] } }, script: [{ shot: 'two:mia,rex', for: 1 }, { rex: ['run', { to: [3.5, 0.6] }] }, { for: 1 }, { rex: ['run', { to: [-3, 1] }] }, { for: 1 }] }, size); let worst = 0;
       C.shots.forEach((s, k) => { const c = []; for (let f = Math.ceil(s.t * 30); f < s.t1 * 30 - 1e-6; f++) { const q = C.probe.at(k, f / 30); c.push([...q.position.toArray(), q.userData.focus]); } for (let i = 2; i < c.length - 1; i++) worst = Math.max(worst, Math.hypot(...[0, 1, 2].map((j) => c[i + 1][j] - 2 * c[i][j] + c[i - 1][j])) / c[i][3] * 100); }); done(); return worst; };
     out.jerk = [await jerk([360, 640]), await jerk([640, 360])];
+    // Dikey genel çekim: dört kişi de (koşan da) kadrajda, önlerinde setin ağacı yok. Tek başına oynayan alınır: `full` duran bir kalabalıkta genişlemez.
+    const four = { a: { kind: 'robot', at: [-3, 0] }, b: { kind: 'critter', at: [-1, 0.6] }, c: { kind: 'kid', at: [1, 0] }, d: { kind: 'dog', at: [3, 0.6] } }, { poseOf } = await import('/src/kit/film.js');
+    const px = (C, k, t, n, h) => { const q = C.probe.at(k, t), P = poseOf(C, n, t); q.updateMatrixWorld(); return q.position.clone().set(P.x, h * C.heights[n], P.z).project(q); };
+    { const { C, done } = await make({ set: 'night', cast: four, script: [{ shot: 'wide', for: 1.5 }, { shot: 'full', d: ['run', { to: [-3.5, 1.4] }] }, { shot: 'full', a: 'cheer', for: 1.5 }] });
+      out.crowd = [0, 1].map((k) => { const s = C.shots[k]; return s.frame.on.length === 4 && [0.15, 0.5, 0.85].every((u) => Object.keys(four).every((n) => { const t = s.t + (s.t1 - s.t) * u; return Math.abs(px(C, k, t, n, 0.5).x) < 1; })); });
+      out.clear = C.shots.slice(0, 2).every((s) => (s.frame.front ?? 0) < 0.1); out.solo = C.shots.at(-1).frame.on.length < 4; done(); }
+    // Odanın öbür ucundaki eşya kişiyi kadrajdan atmaz; sığmayan genel çekim kimi bıraktığını denetime söyler.
+    { const { C, done } = await make({ set: { preset: 'home', room: 'kitchen', seed: 'plum', quality: 'draft' }, cast: { a: { kind: 'person', seed: 'ana', at: [-1.6, 1.2] }, p: { kind: 'apple' }, q: { kind: 'cup' } }, script: [{ shot: 'wide', for: 1 }] }); const t = C.shots[0].t + 0.5; out.room = Math.abs(px(C, 0, t, 'a', 0.9).x) < 0.8; done(); }
+    { const { C, done } = await make({ cast: { a: { kind: 'kid', at: [-9, 0] }, b: { kind: 'kid', at: [0, 0] }, c: { kind: 'kid', at: [9, 0] } }, script: [{ shot: 'wide', for: 1 }] }); out.left = C.shots[0].frame.left?.length > 0; done(); }
+    // Sıkı üçlü: komşunun başı kadrajın kenarında kesilmez (ya içeridedir ya dışarıda).
+    const trio = { a: { kind: 'robot', at: [-1, 0] }, b: { kind: 'critter', at: [0.1, 0.15] }, c: { kind: 'kid', at: [1.15, -0.05] } }, edge = (C, k, n, h) => { const s = C.shots[k]; return [0.2, 0.5, 0.8].filter((u) => { const x = Math.abs(px(C, k, s.t + (s.t1 - s.t) * u, n, h).x); return x > 0.86 && x < 1.1; }).length; };
+    { const { C, done } = await make({ cast: trio, script: [{ shot: 'close:c', c: ['say', 'Tell us now, please!'] }, { shot: 'full:b', b: 'think' }] }, [640, 360]); out.trio = edge(C, 0, 'a', 0.75) + edge(C, 1, 'a', 0.5) + edge(C, 1, 'c', 0.5); done(); }
+    { const { C, done } = await make({ cast: trio, script: [{ shot: 'full:b', b: 'think' }] }); out.tall = edge(C, 0, 'a', 0.5) + edge(C, 0, 'c', 0.5); done(); }
     return out;
   });
+  check('dikey genel çekim: herkes kadrajda, önde ağaç yok; duran kalabalıkta `full` oynayanda kalır', [r.crowd, r.clear, r.solo], [[true, true], true, true]);
+  check('dikey genel çekim: uzaktaki eşya kişiyi atmaz; sığmayan kişi denetime yazılır', [r.room, r.left], [true, true]);
+  check('sıkı üçlü: komşu kenarda kesilmez (yatay ve dikey)', [r.trio, r.tall], [0, 0]);
   check('kamera: gruptan koşup giden hayvanı sarsılmadan izler (sınır: uzaklığın %0,35\'i; denetim 0,7\'de uyarır)', r.jerk.every((v) => v < 0.35), true); console.log(`    ${r.jerk.map((v) => v.toFixed(2)).join(' · ')}`);
 });
 

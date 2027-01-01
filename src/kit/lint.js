@@ -2,6 +2,7 @@
 // İki bölüm: (1) yalnız piksel dizisi alan saf ölçümler (node'da da çalışır), (2) sahneyi inceleyen sonda (createProbe).
 // Sonda filmin çizimini değiştirmez: ölçüm geçişleri kendi hedefine çizilir, dokunulan her alan geri konur.
 import { flickerOf, MOTION } from './motionlint.js';
+import { SOLO } from './staging.js';
 import * as THREE from 'three';
 import { brokenPixels } from '../core/finite.js';
 
@@ -430,13 +431,13 @@ export function createProbe(inst) {
           boneBox = [_v.x - rx, _v.y - ry, _v.x + rx, _v.y + ry];
         }
         const tally = (b, k2) => { // k2: kameranın açı katsayısı (geniş geçişte 2)
-          const T = { all: 0, inside: 0, head: 0, headIn: 0, x0: 9, y0: 9, x1: -9, y1: -9 };
+          const T = { all: 0, inside: 0, head: 0, headIn: 0, bx0: 9, by0: 9, bx1: -9, by1: -9, x0: 9, y0: 9, x1: -9, y1: -9 };
           for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
             const k = (y * W + x) * 4;
             if (code(b, k) !== id) continue;
             const nx = ((x + 0.5) / W * 2 - 1) * k2, ny = ((y + 0.5) / H * 2 - 1) * k2, inside = Math.abs(nx) <= 1 && Math.abs(ny) <= 1;
             const head = a.bone ? nx >= boneBox[0] && nx <= boneBox[2] && ny >= boneBox[1] && ny <= boneBox[3] : b[k + 1] > 250;
-            T.all++; if (inside) T.inside++;
+            T.all++; if (inside) { T.inside++; T.bx0 = Math.min(T.bx0, nx); T.bx1 = Math.max(T.bx1, nx); T.by0 = Math.min(T.by0, ny); T.by1 = Math.max(T.by1, ny); }
             if (head) { T.head++; if (inside) T.headIn++; T.x0 = Math.min(T.x0, nx); T.x1 = Math.max(T.x1, nx); T.y0 = Math.min(T.y0, ny); T.y1 = Math.max(T.y1, ny); }
           }
           return T;
@@ -444,6 +445,11 @@ export function createProbe(inst) {
         const solo = tally(buf, 2), seen = tally(px2, 1), area = 4; // geniş geçişte bir piksel, dört kat alan demektir
         let own = 0, white = 0; for (let k = 0; k < px2.length; k += 4) if (code(px2, k) === id) { own++; if (px[k] > 240 && px[k + 1] > 240 && px[k + 2] > 240) white++; }
         const F = { inFrame: solo.all ? solo.inside / solo.all : 0, seen: solo.inside ? Math.min(1, seen.all / (solo.inside * area)) : 0, size: solo.inside * area / (W * H) };
+        if (solo.inside > 12 && F.seen < 0.5) { // gövdenin çoğu örtülü: kutusundaki en çok piksel kimin
+          const hit = new Map(), at = (v, n) => Math.max(0, Math.min(n, Math.round(((v + 1) / 2) * n)));
+          for (let y = at(solo.by0, H); y < at(solo.by1, H); y++) for (let x = at(solo.bx0, W); x < at(solo.bx1, W); x++) { const c = code(px2, (y * W + x) * 4); if (c >= 0 && c !== id) hit.set(c, (hit.get(c) ?? 0) + 1); }
+          const most = [...hit].sort((p, q) => q[1] - p[1])[0]; F.front = most && most[1] > (solo.inside * area - seen.all) * 0.5 ? list[most[0]].name : null;
+        }
         if (solo.head > 6) {
           F.headIn = solo.headIn / solo.head; F.headSeen = solo.headIn ? Math.min(1, seen.head / (solo.headIn * area)) : 0; F.headSize = (solo.y1 - solo.y0) / 2;
           const box = [(solo.x0 + 1) / 2, (solo.y0 + 1) / 2, (solo.x1 + 1) / 2, (solo.y1 + 1) / 2];
@@ -577,7 +583,7 @@ export function createProbe(inst) {
 /** Kompozisyonun denetim için düz veri özeti: bölümler (adım / sahne), çekimler, replikler, kartlar, ses. */
 export function timelineOf(comp, inst = {}) {
   const stale = (comp.screenplay?.voices?.changed ?? []).map((l) => ({ id: l.id, text: l.text, recorded: l.recorded }));
-  const T = { id: comp.id, stale, fps: comp.fps, frames: comp.durationInFrames, width: comp.width, height: comp.height, kind: 'code', segments: [], shots: [], lines: [], cards: [], moves: [], eats: [], props: [], clashes: [], audio: null };
+  const T = { id: comp.id, stale, fps: comp.fps, frames: comp.durationInFrames, width: comp.width, height: comp.height, kind: 'code', segments: [], shots: [], lines: [], cards: [], moves: [], acts: [], eats: [], props: [], clashes: [], audio: null };
   const sp = comp.screenplay;
   if (sp?.steps) {
     T.kind = 'screenplay';
@@ -585,12 +591,12 @@ export function timelineOf(comp, inst = {}) {
     T.segments = sp.steps.map((s) => ({ name: many ? `scene ${s.scene}, step ${s.index}` : `step ${s.index}`, t0: s.t, t1: s.t1, what: s.label }));
     T.props = Object.keys(sp.scenes[0].actors).filter((n) => sp.scenes[0].actors[n].isProp);
     for (const C of sp.scenes) {
-      for (const s of C.shots) T.shots.push({ t0: s.t, t1: s.t1, type: s.frame?.type ?? 'wide', on: s.frame?.on ?? [], named: typeof s.spec === 'string' ? s.spec.includes(':') : !!s.spec?.on });
+      for (const s of C.shots) T.shots.push({ t0: s.t, t1: s.t1, type: s.frame?.type ?? 'wide', on: s.frame?.on ?? [], named: typeof s.spec === 'string' ? s.spec.includes(':') : !!s.spec?.on, ...(s.frame?.left?.length && { left: s.frame.left }), ...(s.frame?.front > 0 && { front: s.frame.front }) });
       for (const c of C.titles ?? []) if (c.band) (T.titles ??= []).push({ t0: c.t, t1: c.t + c.dur, text: c.text, band: c.band });
       for (const c of C.cards) T.cards.push([c.t0 ?? c.t, c.t + c.dur + 0.4]);
       const step = (t) => C.steps.find((s) => t >= s.t - 1e-6 && t < s.t1 - 1e-6) ?? C.steps.at(-1);
       const add = (who, l, t) => { const s = step(t); T.lines.push({ who, text: l.text ?? '', start: l.start, end: l.end, stepEnd: s.t1, last: s === C.steps.at(-1), recorded: !!l.file }); };
-      for (const n of C.names) { const a = C.actors[n]; for (const l of a.lines) add(n, l, l.start - 0.05); for (const m of a.moves) T.moves.push({ who: n, t0: m.t0, t1: m.t1 }); for (const x of a.acts) if (x.type === 'eat') T.eats.push({ who: n, t0: x.t0, t1: x.t1, what: x.what ?? null, miss: x.miss ?? null }); }
+      for (const n of C.names) { const a = C.actors[n]; for (const l of a.lines) add(n, l, l.start - 0.05); for (const m of a.moves) T.moves.push({ who: n, t0: m.t0, t1: m.t1 }); for (const x of a.acts) if (SOLO.has(x.type) && x.type !== 'surprise' /* arkadaki bir şeye şaşırılır */ && x.t1 - x.t0 > 0.5) T.acts.push({ who: n, type: x.type === 'eat' && x.arg?.drink ? 'drink' : x.type, t0: x.t0, t1: x.t1 }); for (const x of a.acts) if (x.type === 'eat') T.eats.push({ who: n, t0: x.t0, t1: x.t1, what: x.what ?? null, miss: x.miss ?? null }); }
       for (const l of C.narration ?? []) add('narrator', l, l.start - 0.05);
     }
     T.clashes = sp.clashes?.() ?? [];

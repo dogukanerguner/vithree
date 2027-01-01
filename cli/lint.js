@@ -35,6 +35,7 @@ export const LIMITS = {
   labelRead: 70, partIn: 0.8,            // etiketin okunduğu en büyük açı (°); makronun konusunun kadrajda kalması gereken payı
   labelEdge: 84,                         // etiketin ucunun kameraya açısı (°): 90 silüettir
   shotKeep: 0.9,                         // ekran görüntüsünün eninden ekranda kalan pay
+  spine: 120, buried: 0.35, front: 0.16,  // grup çekimi: iş yapanın sırtı (°), iş yapanın görünen payı, öndeki ağacın kapattığı pay
   back: 110, backArea: 0.015,            // ekranlı aygıtın arkası: açı (°) ve kadrajdaki alanı
   goneIn: 0.5, goneArea: 0.06,           // kadrajdan çıkan ürün: içeride kalan payı ve alanı (yakın çekim kadrajı doldurur, sayılmaz)
   frames: 180,                           // `--every` verilmediyse bakılan karelerin üst sınırı (uzun filmde aralık açılır)
@@ -120,8 +121,21 @@ export function judge(S, T, subs = []) {
       const talking = (s) => T.lines.some((l) => l.who === n && time(s) >= l.start && time(s) <= l.end);
       const away = lasting(list, (s) => shot(s).on[0] === n && (shot(s).type === 'close' ? F(s).turned > (talking(s) ? 80 : 95) : shot(s).type === 'medium' && talking(s) && F(s).turned > 80), (s) => F(s).turned); // konuşan, medium'da da profilden öteye dönmemeli
       if (away) add('warning', 'facing-away', g, away.s.frame, `${n} is turned ${Math.round(F(away.s).turned)}° away from the camera in the ${shot(away.s).type} shot`, `add "${n}": ["look", "camera"], or turn the camera with "az"`);
+      // Grup çekiminde iş yapan oyuncu: seyirci yüzünü ve işini görmeli. Sırtı dönük yiyen, gülen ya da gövdesi bir ağacın arkasında kalan söylenir.
+      const doing = (s) => (T.acts ?? []).find((x) => x.who === n && time(s) > x.t0 + 0.2 && time(s) < x.t1 - 0.1), broad = (s) => ['wide', 'high', 'two', 'full', 'low'].includes(shot(s).type);
+      const spine = lasting(still, (s) => broad(s) && doing(s) && !talking(s) && F(s).inFrame > 0.5 && F(s).turned > LIMITS.spine, (s) => F(s).turned);
+      if (spine) add('warning', 'facing-away', g, spine.s.frame, `${n} does "${doing(spine.s).type}" with the back to the camera (turned ${Math.round(F(spine.s).turned)}°) in the ${label(spine.s)}`, `add "${n}": ["look", "camera"] before it, drop the "then" of the walk, or turn the camera with "az"`);
+      const buried = !hid && lasting(list, (s) => broad(s) && !off(s) && (doing(s) || talking(s) || moving(time(s))) && F(s).inFrame > 0.5 && F(s).seen < LIMITS.buried, (s) => -F(s).seen);
+      if (buried) { const f = F(buried.s); add('warning', 'occluded', g, buried.s.frame, `${pct(1 - f.seen)} of ${n} is hidden behind ${f.front ? `"${f.front}"` : 'the set'} in the ${label(buried.s)}`, `look from another side with "az", or move ${f.front ?? n}`); }
       const small = lasting(still, (s) => tight(s) && shot(s).on[0] === n && F(s).headIn > 0.6 && F(s).headSize < (shot(s).type === 'close' ? 0.22 : 0.13) * Math.min(1, Math.max(0.6, T.width / T.height)), (s) => -F(s).headSize);
       if (small) add('warning', 'too-small', g, small.s.frame, `${n}'s head is only ${pct(F(small.s).headSize)} of the frame height in the ${label(small.s)}`, 'use "zoom" below 1, or a "close" shot');
+    }
+
+    // ── Çekimin kendisi: kimi dışarıda bıraktı, önünde ne duruyor ──
+    for (const s of T.shots) if (s.t0 >= g.t0 - 1e-6 && s.t0 < g.t1 - 1e-6) {
+      const f = Math.round(((s.t0 + s.t1) / 2) * T.fps);
+      if (s.left?.length) add('warning', 'out-of-frame', g, f, `the ${s.type} shot has no room for everybody in this format: ${s.left.join(', ')} ${s.left.length > 1 ? 'are' : 'is'} left out`, 'put the characters closer together with "at", or show them in a shot of their own');
+      if (s.front > LIMITS.front) add('warning', 'foreground', g, f, `a piece of the set stands in front of the camera and covers about ${pct(s.front)} of the ${s.type} shot`, 'turn the camera with "az", or move the characters away from the trees');
     }
 
     // ── Reklam: ürün ve aygıt ──

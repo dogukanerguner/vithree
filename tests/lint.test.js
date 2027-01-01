@@ -92,6 +92,18 @@ test('kurallar: kadraj', () => {
   assert.deepEqual(close({ headSize: 0.08 }), ['warning too-small step 2']);
   assert.deepEqual(close({}, { inside: 'b' }), ['error camera-inside step 2']);
 });
+test('kurallar: grup çekiminde oyuncu ve işi görünür', () => {
+  const wide = (o, t = {}) => codes((_, c) => (c ? {} : { actors: { a: actor({ headSize: 0.1, seen: 1, ...o }), b: actor({ headSize: 0.1, seen: 1 }) } }), t), acts = [{ who: 'a', type: 'eat', t0: 0.5, t1: 3 }];
+  assert.deepEqual(wide({ turned: 170 }, { acts }), ['warning facing-away step 1']); // sırtı dönük yiyor
+  assert.deepEqual(wide({ turned: 170 }), []); // iş yapmıyorsa sırtı dönük durabilir
+  assert.deepEqual(wide({ turned: 95 }, { acts }), []); // profil görünür
+  assert.deepEqual(wide({ seen: 0.2, front: 'b' }, { acts }), ['warning occluded step 1']); // başı görünse de gövdesi örtülü
+  assert.deepEqual(wide({ seen: 0.2 }), []);
+  const shots = (o) => codes(() => ({}), { shots: [{ t0: 0, t1: 3, type: 'wide', on: ['a', 'b'], ...o }, { t0: 3, t1: 6, type: 'close', on: ['a'], named: true }] });
+  assert.deepEqual(shots({ left: ['c'] }), ['warning out-of-frame step 1']);
+  assert.deepEqual(shots({ front: 0.3 }), ['warning foreground step 1']);
+  assert.deepEqual(shots({ front: 0.1 }), []);
+});
 test('kurallar: reklamın yerleşimi', () => {
   const ad = { kind: 'promo', shots: [], width: 1080, height: 1920, segments: [{ name: 'scene 1', t0: 0, t1: 3, what: 'feature' }, { name: 'scene 2', t0: 3, t1: 6, what: 'cta' }] };
   const line = (text, base, o) => ({ kind: 'text', text, ratio: 9, weak: 0, size: 0.03, base, box: [0.2, base, 0.8, base + 0.025], ...o });

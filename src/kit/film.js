@@ -57,7 +57,7 @@ import { faceHit } from './lint.js';
 import { checkFields } from './validate.js';
 import SCHEMA from '../../docs/screenplay.schema.json';
 import { directShots } from './direct.js';
-import { walkPath, bowPath, pathAt, pathHeading, freeSpot, meanAngle, faceAzimuth, viewChange, nearlySame, edgeCut } from './staging.js';
+import { walkPath, bowPath, pathAt, pathHeading, freeSpot, meanAngle, faceAzimuth, viewChange, nearlySame, edgeCut, SOLO } from './staging.js';
 
 // Kayıtlı sesler ve müzik dosyaları: films/voices/<film>/ ve films/music/ altından otomatik bulunur.
 // Glob anahtarlarının öneki takma ada göre değişir (@project, @deps): dosyalar yolun sonuna göre bulunur.
@@ -889,7 +889,6 @@ function planStage(C, opts = {}) {
   C.turnSides = null; // plan sırasında yarım yollarla bulunan taraflar atılır
 }
 const OPEN = { back: 1.6, turned: 0.6, hold: 1.1, act: 0.7 }; // sırt sayılan açı, açılınca kameraya kalan açı (radyan: üç çeyrek), boş duruşun ve eylemin en az süresi (sn)
-const SOLO = new Set(['eat', 'laugh', 'clap', 'think', 'shrug', 'cheer', 'facepalm', 'yawn', 'stretch', 'wave', 'bow', 'nod', 'shake', 'shiver', 'surprise', 'emote', 'sad', 'jump', 'hop']);
 /**
  * Seyirciye açılma (sahne kuralı). Eşya alırken, koyarken, verirken ya da kapıyla uğraşırken motorun döndürdüğü oyuncu işi bitince oraya dönük kalır; masa
  * derindeyse yediği, içtiği, güldüğü hep sırtından görünürdü. Kimseyle konuşmuyorsa ve grup çekiminde kameraya arkası dönükse, geldiği yandan çekimin kamerasına üç
@@ -2860,7 +2859,7 @@ function recut(C, heights, aspect) {
     if (group.length === 1) b = { spec: { type: 'full', on: [main], ...(QUAD_KINDS.includes(C.actors[main].spec.kind) && { zoom: 1.45 }) } }; // dört ayaklının boyu eninden kısadır
     let last = { ...s, spec: { ...b.spec, on: group } }, rows = [last];
     for (const q of talks) { const t = Math.max(s.t, q.t0 - 0.12), who = last.spec.on; if (who.includes(q.who) && (who.length === 1 || mates.has(q.who) || (q.who === main && mates.size))) continue; const spec = { type: 'medium', on: [q.who] }; if (t - last.t < 0.9) { if (rows.length === 1) last.spec = spec; continue; } last.t1 = t; last = { ...s, t, via: null, spec }; rows.push(last); }
-    last.t1 = s.t1; out.push(...rows);
+    last.t1 = s.t1; if (base.frame === 'all' && base.az == null && !(typeof s.spec === 'object' ? s.spec.on : s.spec.includes(':')) && group.length < folk.length) rows[0].left = folk.filter((n) => !group.includes(n)); /* genel çekime sığmayanlar: denetim söyler */ out.push(...rows);
   }
   C.shots.splice(0, C.shots.length, ...out);
 }
@@ -3609,7 +3608,8 @@ export function film(spec) {
           const solve = () => composeShot(shot, C, { W, heights, aspect, chars, scene: set.scene, crew, apply });
           shot.fix = sceneSig ? JSON.parse(new TextDecoder().decode(cachedArrays(`shot:${sceneSig}:${k}`, () => [new TextEncoder().encode(JSON.stringify(solve() ?? null))])[0])) : solve();
           linkShots(takes[k - 1], shot, s, C, heights, aspect);
-          s.frame.glide = !!shot.glide;
+          s.frame.glide = !!shot.glide; if (s.left) s.frame.left = s.left.filter((n) => visibleAt(C.actors[n], lerp(shot.t, shot.t1, 0.5)));
+          if (C.decor?.length && (shot.frame === 'all' || shot.frame === 'group')) s.frame.front = [0.15, 0.5, 0.85].reduce((v, u) => { const t = lerp(shot.t, shot.t1, u); aimCamera(_far, shot, C, heights, t, aspect); _far.aspect = aspect; _far.updateProjectionMatrix(); _far.updateMatrixWorld(); return Math.min(v, foreground(_far, C.decor, standingOf(C, shot.on, heights, t), aspect).frame); }, 1); // önde duran ağacın çekim boyunca kapattığı pay (denetim)
           C.drafting = false; shot.far = new Set(C.names.filter((n) => C.portraits[n] && [0, 0.5, 1].every((u) => { const t = lerp(shot.t, shot.t1, u), e = (aimCamera(_far, shot, C, heights, t, aspect), _far.userData.eye), q = spot(C, n, t); return (C.portraits[n].head * 540) / (Math.hypot(e.x - q.x, e.z - q.z, e.y - heights[n] * 0.6) * Math.tan(THREE.MathUtils.degToRad(shot.fov) / 2)) < 64; }))); // başı 1080p'de 64 pikselden küçük kalan insan bu çekimde seyrek saçla çizilir
           if (shot.glide) { const both = new Set([...shot.far].filter((n) => shot.glide.from.far.has(n))); for (let q = shot; q; q = q.glide?.from) q.far = both; } // süzülürken kimsenin çizimi değişmez
           if (!W && set.moonFor) shot.moon = shot.glide ? shot.glide.from.moon : set.moonFor([0.02, 0.5, 0.98].map((u) => { const c = new THREE.PerspectiveCamera(shot.fov, aspect, 0.1, 1000); aimCamera(c, shot, C, heights, lerp(shot.t, shot.t1, u), aspect); c.updateMatrixWorld(); return c; }), C.titles.filter((T) => T.t < shot.t1 && T.t + T.dur > shot.t).map((T) => titleBand(T, aspect, true))); // ay kadrajda kesilmez, başlığa değmez (sets.js)
