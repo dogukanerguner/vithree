@@ -252,14 +252,19 @@ function headField(H, x, y, z) {
   return d;
 }
 
-/** Kulak (kulak birimi: t boyunca 0–1; kendi eksenlerinde u yana, v uca, n öne). */
-function earField(E, u, v, n, cell = 0) { // cell: ağ gözü; duvar ondan ince olursa delinir
-  const L = E.len, t = clamp(v / L, 0, 1), T = E.type; let w;
+/** Kulağın t yerindeki (0 dip, 1 uç) kesiti: yayın yarıçapı, yarı açısı, ortasının öne uzaklığı ve duvarın yarı kalınlığı. */
+function earArc(E, t) {
+  const T = E.type; let w;
   if (T === 'prick') w = E.w * (0.80 + 0.40 * Math.sin(Math.min(1, t * 1.6) * 1.9) * (1 - t)) * Math.pow(1 - t, 0.72) + 0.03; else if (T === 'round') w = E.w * Math.sqrt(Math.max(0.03, 1 - Math.pow(Math.max(0, t * 1.42 - 0.42), 2.2))) /* uçta genişlik sıfıra inmez: ağda çentik açılmaz */ * (0.62 + 0.38 * ss(0, 0.4, t)); else if (T === 'long') w = E.w * (0.62 + 0.38 * Math.sin(Math.PI * Math.min(1, t * 0.86 + 0.10))) * Math.pow(Math.max(0, 1 - t), 0.36) + 0.02; else w = E.w * Math.sin(Math.PI * Math.pow(clamp(t * 0.94 + 0.05), 0.62)) + 0.04;
   // Kesit: öne açık yay. Yay kapandıkça kulak külah gibi derinleşir.
   // Dik kulakta yay iki yanda eşit kapanmaz: dış kenar dipte kıvrılır, iç kenar düz kalır. İki kenar da yarım çemberi aşarsa iç kenar öne dolanıp kulağın yanında ayrı bir çubuk gibi durur.
-  const wide = T === 'prick' ? lerp(1.62, 1.12, t) : T === 'round' ? 1.15 : T === 'long' ? lerp(1.9, 1.35, t) : T === 'leaf' ? lerp(2.0, 0.95, t) : 0.75, open = T === 'prick' && u < 0 ? lerp(1.05, 0.90, t) : wide, R = w / Math.sin(Math.min(1.57, wide)) * (wide > 1.57 ? 0.9 : 1), th = Math.max(lerp(0.060, 0.034, t) * (T === 'flop' ? 1.45 : 1), cell * 1.05);
-  const cn = R * (T === 'flop' ? 0.72 : 0.55), a = Math.atan2(Math.abs(u), -(n - cn)), rr = Math.hypot(u, n - cn); // yayın ortası öndedir
+  const wide = T === 'prick' ? lerp(1.62, 1.12, t) : T === 'round' ? 1.15 : T === 'long' ? lerp(1.9, 1.35, t) : T === 'leaf' ? lerp(2.0, 0.95, t) : 0.75, R = w / Math.sin(Math.min(1.57, wide)) * (wide > 1.57 ? 0.9 : 1);
+  return { R, wide, cn: R * (T === 'flop' ? 0.72 : 0.55), th: lerp(0.060, 0.034, t) * (T === 'flop' ? 1.45 : 1) };
+}
+/** Kulak (kulak birimi: t boyunca 0–1; kendi eksenlerinde u yana, v uca, n öne). */
+function earField(E, u, v, n, cell = 0) { // cell: ağ gözü; duvar ondan ince olursa delinir
+  const L = E.len, t = clamp(v / L, 0, 1), T = E.type, { R, wide, cn, th: th0 } = earArc(E, t), open = T === 'prick' && u < 0 ? lerp(1.05, 0.90, t) : wide, th = Math.max(th0, cell * 1.05);
+  const a = Math.atan2(Math.abs(u), -(n - cn)), rr = Math.hypot(u, n - cn); // yayın ortası öndedir
   let d = a < open ? Math.abs(rr - R) - th : Math.hypot(Math.abs(u) - R * Math.sin(open), n - cn + R * Math.cos(open)) - th;
   d = Math.max(d * 0.85, (v - L) * 0.7, -v - (T === 'flop' ? 0.12 : 0.32));
   return d;
@@ -291,6 +296,7 @@ export function sculpt(D) {
   // Bacaklar ayrı kapalı kütlelerdir (torso'nun içine girer): but ve omuz katlanınca karnın derisini çekmez. field: hepsinin yumuşak birleşimi (normal ve oyuk için).
   const legF = (x, y, z) => limb(legParts(D.F, R[0], D.front.mass, D.paw, hoof, x, y, z, df)), hindPaw = hoof ? D.paw : D.gait.hop || D.gait.scurry ? { ...D.paw, len: D.paw.len * 1.35 } : D.paw, legH = (x, y, z) => limb(legParts(D.H, R[1], D.hind.mass, hindPaw, hoof, x, y, z, dh));
   const field = (x0, y, z) => { const x = Math.abs(x0); legs(x, y, z); return smin(smin(torso(x, y, z), limb(df), 0.07), limb(dh), 0.085); };
+  const rest = (x0, y, z) => { const x = Math.abs(x0); legs(x, y, z); return Math.min(trunk(x, y, z), limb(dh)); }; // kuyruğun dışında kalan gövde
   const torso = (x0, y, z) => {
     const x = Math.abs(x0);
     let d = trunk(x, y, z); d = smin(d, neck(x, y, z), 0.10); d = smin(d, tail(x, y, z), 0.035);
@@ -326,7 +332,7 @@ export function sculpt(D) {
     Q.rim = rimAt(x, y, z); if (Q.rim < 8 && (Q.in >= 0 || j.u > 0.5)) Q.in = Q.rim < 0.007 ? 1 : 0; /* eşik, köşelerin oturduğu çizginin (0.015) içindedir: kenardaki köşelerin hepsi dış sayılır, sınır bir içeri bir dışarı oynamaz */ /* dudakların değen düz yüzünde rim ≈ 0'dır: işareti köşe köşe oynar, o yüz içeri sayılır */ /* köşe derisi (−1) yalnız köşededir: geniş ağızlı domuzda alt dudak boyunca serpilip kenarı testere dişi yapmaz */ // dudak kenarı tek bir düzgün eğridir (rim = 0): içi ve dışı ona göre ayrılır, köşe köşe değil
     return Q;
   };
-  return { field, torso, legF, legH, bind, where, rimAt, nd, NM, rim: (x, y, z) => { const r = rimAt(x, y, z); return r < 8 && JR.u > 0.15 ? (r - 0.015) * hs : 9; } }; /* köşeler iç-dış sınırının (where: rim = 0.015) üstüne oturur */ // köşede iki dudak kenarı birleşir: orada köşeler kenara çekilmez (çekilirse üçgenler büzülür, ışınsı çizgiler çıkar)
+  return { field, torso, rest, legF, legH, bind, where, rimAt, nd, NM, rim: (x, y, z) => { const r = rimAt(x, y, z); return r < 8 && JR.u > 0.15 ? (r - 0.015) * hs : 9; } }; /* köşeler iç-dış sınırının (where: rim = 0.015) üstüne oturur */ // köşede iki dudak kenarı birleşir: orada köşeler kenara çekilmez (çekilirse üçgenler büzülür, ışınsı çizgiler çıkar)
 }
 
 /** Gövde ve baş ağları. cell: [gövde, baş] hücre boyu (omuz birimi). Boyunda iki ağ aynı yüzeyde biraz üst üste biner. */
@@ -335,7 +341,8 @@ export function meshes(D, S, [cb, ch]) {
   const keep = (M, test) => { const map = new Int32Array(M.ao.length).fill(-1), P = [], N = [], A = [], I = []; for (let i = 0; i < M.index.length; i += 3) { const t = [0, 1, 2].map((k) => M.index[i + k]); if (!t.every((v) => test(M.pos[v * 3], M.pos[v * 3 + 1], M.pos[v * 3 + 2]))) continue; for (const v of t) { if (map[v] < 0) { map[v] = A.length; P.push(M.pos[v * 3], M.pos[v * 3 + 1], M.pos[v * 3 + 2]); N.push(M.nor[v * 3], M.nor[v * 3 + 1], M.nor[v * 3 + 2]); A.push(M.ao[v]); } I.push(map[v]); } } return { pos: new Float32Array(P), nor: new Float32Array(N), ao: new Float32Array(A), index: new Uint32Array(I) }; };
   const tz = Math.min(...D.tj.map((p) => p[2])), ty = Math.max(...D.tj.map((p) => p[1])), rx = Math.max(D.chest[2], D.belly[2], D.rump[2], D.front.x + D.paw.r * 1.2, D.hind.x + D.hind.r[0]) + (D.wool ? 0.09 : 0.05), tm = Math.max(...D.tail.r) + 0.03;
   const zE = H.nose[1] * hs + D.hc[2], top = Math.max(D.back[0], D.back[2], ty + tm, D.hc[1]) + 0.08;
-  const body = keep(surfaceNets(S.torso, [-rx, -0.03, Math.min(tz - tm, D.H[2][2] - 0.1), rx, top, Math.max(D.chest[1] + D.chest[4], D.F[3][2] + 0.14, D.hc[2] + 1.0 * hs /* gövdenin ağı çenenin altında dikiş düzlemine kadar sürer: ızgara baş merkezinde bitince başı ileride taşıyan köpeğin boğazında iki ağın arasında yarık kalıyordu */) + 0.05], cb, { ao: 0.05 }), (x, y, z) => { const q = sideP(x, y, z); return q < band && !(q > Math.min(band, -band * 0.4 + ch + cb) /* çenenin altındaki kutuda gövde, başın ağının başladığı yerden bir göz ötede biter: kutunun tamamı atılınca dikiş düzleminin gövde yanında kalan boğaz parçasını iki ağ da örtmüyordu */ && y > D.hc[1] - 1.1 * hs && z > D.hc[2] + 0.4 * hs); });
+  const thin = thinTail(D, cb), onTail = (x, y, z) => { for (let i = NT - 1; i >= 0; i--) { const A = D.tj[i], v = sub(D.tj[i + 1], A), e = clamp(dot(sub([x, y, z], A), v) / dot(v, v)); if (Math.hypot(...sub(add(A, v, e), [x, y, z])) < D.tail.r[i] + cb * 1.2) return S.rest(x, y, z) > cb * 0.3; } return false; }; /* borudan örülecek kuyruğun yüzey ağındaki kırıntıları atılır */
+  const body = keep(surfaceNets(S.torso, [-rx, -0.03, Math.min(tz - tm, D.H[2][2] - 0.1), rx, top, Math.max(D.chest[1] + D.chest[4], D.F[3][2] + 0.14, D.hc[2] + 1.0 * hs /* gövdenin ağı çenenin altında dikiş düzlemine kadar sürer: ızgara baş merkezinde bitince başı ileride taşıyan köpeğin boğazında iki ağın arasında yarık kalıyordu */) + 0.05], cb, { ao: 0.05 }), (x, y, z) => { if (thin && onTail(x, y, z)) return false; const q = sideP(x, y, z); return q < band && !(q > Math.min(band, -band * 0.4 + ch + cb) /* çenenin altındaki kutuda gövde, başın ağının başladığı yerden bir göz ötede biter: kutunun tamamı atılınca dikiş düzleminin gövde yanında kalan boğaz parçasını iki ağ da örtmüyordu */ && y > D.hc[1] - 1.1 * hs && z > D.hc[2] + 0.4 * hs); });
   const hw = Math.max((H.skull[2] + 0.35) * hs, Math.max(D.neck[2], D.neck[3]) + 0.045 + (D.wool ? 0.03 : 0)); // kalın boyunlu hayvanda (domuz, ayı, inek) boyun baştan geniştir: ızgara başın eninde bitince yanağın arkasında, arkası görünen bir delik kalıyordu
   const hr = hw - 0.02, hb = [-hw, Math.min(D.hc[1] - 1.75 * hs, S.NM[1] - hr * S.nd[2]), Math.min(D.hc[2] - 1.6 * hs, S.NM[2] - hr * S.nd[1]), hw, D.hc[1] + 1.25 * hs, zE + 0.32 * hs];
   // Ağız çevresinde ağ sıklaşır: örnekleme ızgarası üç eksende ağza doğru büzülür (göz ağzın ortasında yarıdan küçük). Dudak kenarı ve rengi kaba gözle testere dişi yapar.
@@ -352,7 +359,7 @@ export function meshes(D, S, [cb, ch]) {
   }
   snap(head, S.torso, ch * 0.12, ch * 0.5, (x, y, z) => z > D.hc[2] + 0.15 * hs && y < D.hc[1] + 0.1 * hs); // ağız kenarı: ağ köşeleri alanın sıfırına oturur, dudak çizgisi zikzak yapmaz
   rimSnap(head, S, ch); // dudak kenarına yakın köşeler kenarın üstüne oturur: kenar bir köşe dizisidir
-  return { body, limbs, head };
+  return { body, limbs, head, tail: thin ? tailTube(D, S, cb) : null };
 }
 /** Ağ köşelerini alanın sıfır yüzeyine çeker (yüzey ağı köşeyi hücre içinde ortalar: keskin kenarda zikzak yapar). */
 function snap(M, f, e, max, test) { const g = [0, 0, 0]; for (let v = 0; v < M.ao.length; v++) { let x = M.pos[v * 3], y = M.pos[v * 3 + 1], z = M.pos[v * 3 + 2]; if (test && !test(x, y, z)) continue; let moved = 0; for (let it = 0; it < 3; it++) { const d = f(x, y, z); grad(f, x, y, z, e, g); const k = clamp(d, -max * 0.5, max * 0.5); x -= g[0] * k; y -= g[1] * k; z -= g[2] * k; moved += Math.abs(k); if (moved > max) break; } M.pos[v * 3] = x; M.pos[v * 3 + 1] = y; M.pos[v * 3 + 2] = z; grad(f, x, y, z, e, g); M.nor[v * 3] = g[0]; M.nor[v * 3 + 1] = g[1]; M.nor[v * 3 + 2] = g[2]; } return M; }
@@ -360,9 +367,41 @@ function snap(M, f, e, max, test) { const g = [0, 0, 0]; for (let v = 0; v < M.a
 function rimSnap(M, S, cell) { const n = [0, 0, 0], e = cell * 0.1, f = S.rim; for (let v = 0; v < M.ao.length; v++) { let x = M.pos[v * 3], y = M.pos[v * 3 + 1], z = M.pos[v * 3 + 2], s = f(x, y, z); if (s < 8) { const u = s / cell; if (u > -0.4 && u < 2.5) M.ao[v] = lerp(0.62, M.ao[v], ss(0.4, 2.5, u)); else if (u > -2 && u <= -0.4) M.ao[v] = Math.min(M.ao[v], 0.62); if (Math.abs(u) < 1.2) { grad(S.torso, x, y, z, cell * 0.7, n); const k = ss(1.2, 0.6, Math.abs(u)); for (let i = 0; i < 3; i++) n[i] = lerp(M.nor[v * 3 + i], n[i], k); const m = Math.hypot(n[0], n[1], n[2]) || 1; M.nor[v * 3] = n[0] / m; M.nor[v * 3 + 1] = n[1] / m; M.nor[v * 3 + 2] = n[2] / m; } /* kenarın iki yanında normal geniş adımla ölçülür: keskin kıvrımda bir köşe yukarı bir köşe içeri bakmaz */ } /* dudak kenarında köşe başına ölçülen oyuk gölgesi bir açık bir koyu çıkar (tüysüz domuzda testere dişi): kenar boyunca tek değer */ if (Math.abs(s) > cell * 0.48) continue; const x0 = x, y0 = y, z0 = z; let ok = true;
     for (let it = 0; it < 4 && ok; it++) { const a = f(x + e, y, z), b = f(x - e, y, z), c = f(x, y + e, z), d = f(x, y - e, z), g = f(x, y, z + e), h = f(x, y, z - e); if (Math.max(a, b, c, d, g, h) > 8) { ok = false; break; } let gx = (a - b) / (2 * e), gy = (c - d) / (2 * e), gz = (g - h) / (2 * e); grad(S.torso, x, y, z, e, n); const k = gx * n[0] + gy * n[1] + gz * n[2]; gx -= n[0] * k; gy -= n[1] * k; gz -= n[2] * k; const m = gx * gx + gy * gy + gz * gz; if (m < 0.05) break; const st = clamp(s / m, -cell * 0.4, cell * 0.4); x -= gx * st; y -= gy * st; z -= gz * st; const dd = S.torso(x, y, z); grad(S.torso, x, y, z, e, n); x -= n[0] * dd; y -= n[1] * dd; z -= n[2] * dd; s = f(x, y, z); if (s > 8) ok = false; }
     if (!ok || Math.hypot(x - x0, y - y0, z - z0) > cell * 0.8) continue; M.pos[v * 3] = x; M.pos[v * 3 + 1] = y; M.pos[v * 3 + 2] = z; grad(S.torso, x, y, z, cell * 0.7, n); M.nor[v * 3] = n[0]; M.nor[v * 3 + 1] = n[1]; M.nor[v * 3 + 2] = n[2]; } return M; }
+/** Halkalardan kapalı ağ: rows satır, her satır n nokta (P: düz dizi). Uçlar büzülür ya da gövdenin içinde kalır. Normaller üçgenlerden, oyuk gölgesi alandan (f) gelir. */
+function loft(P, rows, n, f, ao, { point = false, flip = false } = {}) {
+  const I = [], nor = new Float32Array(P.length), pos = new Float32Array(P), A = new Float32Array(rows * n), v = (i) => [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]];
+  for (let r = 0; r < rows - 1; r++) for (let i = 0; i < n; i++) { const a = r * n + i, b = r * n + ((i + 1) % n), c = a + n, d = b + n; if (flip) I.push(a, d, b, a, c, d); else I.push(a, b, d, a, d, c); }
+  for (let i = 0; i < I.length; i += 3) { const a = v(I[i]), q = cross(sub(v(I[i + 1]), a), sub(v(I[i + 2]), a)); for (let k = 0; k < 3; k++) for (let c = 0; c < 3; c++) nor[I[i + k] * 3 + c] += q[c]; }
+  if (point) { const last = (rows - 1) * n, tip = [0, 0, 0]; for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) tip[c] += nor[(last + i) * 3 + c]; for (let i = 0; i < n; i++) nor.set(tip, (last + i) * 3); } /* uçta bütün noktalar aynı yerdedir: tek normal */
+  for (let i = 0; i < rows * n; i++) { const q = norm([nor[i * 3], nor[i * 3 + 1], nor[i * 3 + 2]]); nor.set(q, i * 3); A[i] = f ? occlusion(f, P[i * 3], P[i * 3 + 1], P[i * 3 + 2], q, ao) : 1; }
+  return { pos, nor, ao: A, index: new Uint32Array(I) };
+}
+/**
+ * Çıplak ince kulak (fare): duvar ağın gözünden ince olduğu için yüzey ağı kenarını testere dişi gibi yontuyordu. Aynı kesit (earArc) burada satır satır doğrudan örülür: dış yüz, yuvarlak kenar, iç yüz, yuvarlak kenar.
+ */
+function earSheet(E, cell) {
+  const T = E.type, rows = Math.max(12, Math.round(E.len / cell * 1.2)), m = Math.max(10, Math.round(E.w * 3.6 / cell)), P = [];
+  for (let r = 0; r <= rows; r++) {
+    const q = r / rows, v = lerp(-(T === 'flop' ? 0.12 : 0.32), E.len, 1 - (1 - q) ** 1.7), t = clamp(v / E.len), { R, wide, cn, th } = earArc(E, t), oL = T === 'prick' ? lerp(1.05, 0.90, t) : wide, end = Math.sqrt(Math.max(0, 1 - clamp((q - 0.86) / 0.14) ** 2)), h = th * end, e0 = T === 'round' ? 1 - Math.pow(Math.max(0, t * 1.42 - 0.42), 2.2) : 1, sq = Math.sqrt(Math.max(1e-4, e0) / Math.max(0.03, e0)) /* earArc'ın tepede bıraktığı en küçük genişlik burada kapanır: tepe yuvarlaktır */, K = R * sq, at = (a, d) => P.push((K + d) * Math.sin(a), v, cn - R + K - (K + d) * Math.cos(a));
+    for (let i = 0; i <= m; i++) at(lerp(-oL, wide, i / m), h);
+    for (let i = 1; i < 4; i++) { const b = (Math.PI * i) / 4; at(wide + (h * Math.sin(b)) / Math.max(K, 0.05), h * Math.cos(b)); }
+    for (let i = m; i >= 0; i--) at(lerp(-oL, wide, i / m), -h);
+    for (let i = 3; i > 0; i--) { const b = (Math.PI * i) / 4; at(-oL - (h * Math.sin(b)) / Math.max(K, 0.05), h * Math.cos(b)); }
+  }
+  const n = 2 * (m + 1) + 6; return loft(P, rows + 1, n, (u, v, w) => earField(E, u, v, w), 0.14, { flip: true });
+}
+/** İnce kuyruk bu ağ gözüyle parçalanır mı (ucu dışında en ince yeri gözden ince)? Öyleyse yüzey ağından değil, kuyruğun eğrisi boyunca örülen borudan gelir. */
+export const thinTail = (D, cell) => !D.tail.spiral && Math.min(...D.tail.r.slice(1, -1)) < cell * 0.95;
+function tailTube(D, S, cell) {
+  const in0 = mix3(D.tj[0], [0, D.rump[0], D.rump[1]], 0.34) /* kök gövdenin içinden başlar */, C = (i) => (i < 0 ? in0 : D.tj[Math.min(i, NT)]), n = 10, rows = NT * 9, P = []; let X = [1, 0, 0];
+  const at = (s) => { if (s < 0) return mix3(D.tj[0], in0, Math.min(1, -s / 0.1)); const q = clamp(s, 0, 1) * NT, i = Math.min(NT - 1, Math.floor(q)), u = q - i, a = C(i - 1), b = C(i), c = C(i + 1), d = C(i + 2); return [0, 1, 2].map((k) => 0.5 * (2 * b[k] + (c[k] - a[k]) * u + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * u * u + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * u * u * u)); };
+  for (let r = 0; r <= rows; r++) { const s = lerp(-0.1, 1, r / rows), p = at(s), T = norm(sub(at(s + 0.01), at(s - 0.01))), q = Math.max(0, s) * NT, i = Math.min(NT - 1, Math.floor(q)), e = clamp((s - 0.97) / 0.03), R = lerp(D.tail.r[i], D.tail.r[i + 1], q - i) * Math.sqrt(1 - e * e); X = norm(sub(X, T.map((v) => v * dot(X, T)))); const Y = cross(T, X);
+    for (let k = 0; k < n; k++) { const a = (2 * Math.PI * k) / n, c = Math.cos(a) * R, d = Math.sin(a) * R; P.push(p[0] + X[0] * c + Y[0] * d, p[1] + X[1] * c + Y[1] * d, p[2] + X[2] * c + Y[2] * d); } }
+  return loft(P, rows + 1, n, S.torso, 0.05, { point: true });
+}
 /** Kulak ağı (sol), duruş uzayında. */
 export function earMesh(D, cell) {
-  const E = D.head.ear, f = earFrame(E), hs = D.head.hs, w = E.w * 1.5 + 0.1, M = surfaceNets((u, v, n) => earField(E, u, v, n, cell), [-w, -0.36, -0.75, w, E.len + 0.12, 0.8], cell, { ao: 0.14 }); snap(M, (u, v, n) => earField(E, u, v, n, cell), cell * 0.25, cell * 0.9);
+  const E = D.head.ear, f = earFrame(E), hs = D.head.hs, w = E.w * 1.5 + 0.1, bare = (D.fur.ear ?? 1) < 0.01, M = bare ? earSheet(E, cell) : surfaceNets((u, v, n) => earField(E, u, v, n, cell), [-w, -0.36, -0.75, w, E.len + 0.12, 0.8], cell, { ao: 0.14 }); if (!bare) snap(M, (u, v, n) => earField(E, u, v, n, cell), cell * 0.25, cell * 0.9);
   const n = M.ao.length, loc = new Float32Array(n * 3); loc.set(M.pos);
   for (let i = 0; i < n * 3; i += 3) { const [u, v, q] = [M.pos[i], M.pos[i + 1], M.pos[i + 2]], [a, b, c] = [M.nor[i], M.nor[i + 1], M.nor[i + 2]]; for (let k = 0; k < 3; k++) { M.pos[i + k] = (f.o[k] + f.X[k] * u + f.Y[k] * v + f.Z[k] * q) * hs + D.hc[k]; M.nor[i + k] = f.X[k] * a + f.Y[k] * b + f.Z[k] * c; } }
   return { ...M, loc };
