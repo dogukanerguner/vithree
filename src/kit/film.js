@@ -1728,7 +1728,7 @@ function poseBase(C, n, t, bpm, cam, lite) {
     const freeArm = act.type === 'wave' && biped && !!holding && (holdKind === 'balloon' || RAISED.has(holdKind)); if (freeArm) p.act.arm = 'R'; // sol eli balon, şemsiye ya da tabela tutan boş (sağ) eliyle sallar: dolu el sallanmaz, eşya yerinde kalır
     const other = (!!oneArm || freeArm) && p.act.arm !== usual && !a.spec.actor, arms0 = other ? [p.armL, p.armR, p.swingL, p.swingR] : null; // kendi oyuncun p.act.arm değerini kendisi okur; insan hem aynalanan kolları hem onu kullanır (person-body.js)
     const near = act.type === 'hug' || act.type === 'give' || act.type === 'take' || act.type === 'pat' || act.at ? approach(C, n, act, p, t) : null;
-    if (near && act.type === 'hug' && a.spec.kind === 'person') p.act.hug = hugOf(C, n, near, p, t, env); // insan: kollar karşıdakini sarar
+    if (near && act.type === 'hug' && a.spec.kind === 'person') { p.act.hug = hugOf(C, n, near, p, t, env); const q = heldAt(a, t); if (q && oneHand(C, q)) p.act.hug.spare = { back: leftNear(C, n, near.who, t) }; /* balon, şemsiye, tabela tutan kol sarılmaz: sap iki yüzün arasında kalmasın */ } // insan: kollar karşıdakini sarar
     const cuddled = near?.who && act.type === 'hug' && quadMe && C.actors[near.who].spec.kind === 'person'; // insanın sarıldığı hayvan dört ayak üstünde kalır
     if (act.type === 'pat') patTo(C, n, act, p, t); // okşama: el karşıdakinin başında
     if (near && act.type !== 'hug' && act.type !== 'pat' && a.spec.kind === 'person') reachTo(C, n, act, p, t); // insan: eller eşyada, eller buluşma noktasında
@@ -1815,7 +1815,7 @@ function poseBase(C, n, t, bpm, cam, lite) {
       case 'catch': p.swingL = p.swingR = -1.15 * io(u * 2); p.armL = p.armR = 0.3; p.squash *= 1 - 0.07 * bump(clamp((u - 0.7) / 0.3)); p.lean -= 0.07 * bump(clamp((u - 0.68) / 0.32)); break;
       case 'point': p.swingR = -1.5 * env; p.armR = 0.12 + 0.15 * env; p.lean += 0.06 * env; break;
       case 'door': doorHand(C, n, act, p, t, holding ? holdKind : null); break; // el kolda kalır: açarken iter ve ardından adım atar, kapatırken eşikten tutup geri çeker
-      case 'hug': if (cuddled) { p.headPitch -= 0.12 * env; break; } p.swingL = p.swingR = -1.3 * env; p.armL = p.armR = 0.12 + 0.2 * env; p.lean += 0.10 * env; p.headTilt += 0.18 * env; if (isToon(a) && near?.who && !(p.sit > 0.5)) toonHug(C, n, near, p, env); if (!quadMe && a.spec.kind !== 'person') p.headYaw = clamp(p.headYaw - 0.55 * env * clamp(wrap(p.rotY + p.headYaw), -1.6, 1.6), -1.2, 1.2); break; // yüzü seyirciye de dönük kalır: yanağını dayar
+      case 'hug': if (cuddled) { p.headPitch -= 0.12 * env; break; } p.swingL = p.swingR = -1.3 * env; p.armL = p.armR = 0.12 + 0.2 * env; p.lean += 0.10 * env; p.headTilt += 0.18 * env; if (isToon(a) && near?.who && !(p.sit > 0.5)) toonHug(C, n, { ...near, t }, p, env); if (!quadMe && a.spec.kind !== 'person') p.headYaw = clamp(p.headYaw - 0.55 * env * clamp(wrap(p.rotY + p.headYaw), -1.6, 1.6), -1.2, 1.2); break; // yüzü seyirciye de dönük kalır: yanağını dayar
       case 'take': { // alan eşyaya bakar ve uzanır; eşyayı alınca kollar tutma pozuna geçer
         const k = smoothstep(0.08, 0.42, u) * (1 - smoothstep(0.58, 0.98, u)), look = smoothstep(0.02, 0.2, u) * (1 - smoothstep(0.75, 1, u));
         if (!quadMe) for (const s of ['L', 'R']) { p[`swing${s}`] = lerp(p[`swing${s}`] ?? 0, -1.4, k); p[`arm${s}`] = lerp(p[`arm${s}`] ?? 0.12, 0.3, k); }
@@ -2097,6 +2097,21 @@ function toonHug(C, n, near, p, env) {
   const a = C.actors[n], b = C.actors[near.who], s = a.spec.scale ?? 1, G = toonArm(a), B = isToon(b) ? toonArm(b) : null, him = C.heights?.[near.who] ?? 2, ys = G.sy / s, L = G.L / s;
   const y = (B ? lerp(B.hy, B.sy, 0.55) : 0.60 * him) / s, dy = clamp(y, ys - 0.85 * L, ys + 0.5 * L), g = clamp((B ? 0.72 * B.sx : 0.15 * him) / s, 0.12, 0.42);
   p.touch = { p: [0, dy, (near.d ?? 0) / s - 0.06], g: g + 0.14 * (1 - env), k: env }; p.lean += 0.22 * smoothstep(0.1, 0.9, ys - y) * env; p.headPitch += 0.16 * clamp(ys - y, -0.6, 0.9) * env;
+  // Eli doluysa: eşyayı tutan kol yana açılır, sarılmayı öteki kol yapar. Sap ve ip iki başın da dışından geçer; öteki eşya aradaki boşluğun seyirciden uzak yanında, göğüs hizasında durur.
+  const prop = heldAt(a, near.t); if (!prop) return;
+  const d = (near.d ?? 0) / s, away = !leftNear(C, n, near.who, near.t), E = C.actors[prop], r = (C.propR?.[prop] ?? 0.2) / s; // away: sol el seyirciden uzak yanda
+  if (oneHand(C, prop)) { const ball = E.spec.kind === 'balloon', q = aside(ball ? [0.98, 0] : [0.5, 0.42], away ? [ball ? 0.95 : 0.78, 0.04] : [0.45, -0.72], env), yh = ball ? 1.3 : clamp(Math.max(0.7, ((C.heights?.[n] ?? 1.8) - (E.spec.kind === 'umbrella' ? 1.0 : 1.25)) / s) + 0.08, 0.7, 1.2) /* sapın ucu (bkz. poseOf → RAISED) */; p.tote = { x: q[0], z: q[1], k: env }; p.touch.side = [[clamp(q[0], -0.95, 0.95), yh, q[1]], null]; return; }
+  const k = away ? 1 : -1, bw = (B ? 0.36 : 0.10 * him) / s + 0.06, x = k * (bw + Math.min(r, 0.4)), z = 0.55 * d, near1 = clamp(Math.min(r, 0.4) * 0.8, 0.03, 0.3), hand = [x - k * near1 * 0.5, 0.76, z - near1];
+  p.tote = { x, z, k: env, low: true }; p.touch.side = away ? [hand, null] : [null, hand];
+}
+/** Karşıdakine dönük duran oyuncunun sol eli seyirciye (+z) yakın yanda mı. */
+const leftNear = (C, n, who, t) => { const p = bodyAt(C.actors[n], t), q = bodyAt(C.actors[who], t); return q.x - p.x < -0.15 * Math.hypot(q.x - p.x, q.z - p.z); };
+/** Oyuncunun t anında elinde tuttuğu eşya (yoksa null). */
+const heldAt = (a, t) => { let h = null; for (const [s, q] of a.holds) if (s <= t) h = q; return h; };
+/** Yandaki bir noktadan ötekine gövdenin çevresinden dolanarak geçiş ([yana, öne]): sap ya da ip başın içinden geçmez. Saf. */
+export function aside(from, to, k) {
+  const ra = Math.hypot(...from), rb = Math.hypot(...to), a = Math.atan2(from[1], from[0]), b = Math.atan2(to[1], to[0]), r = lerp(ra, rb, k) + 0.12 * ra * Math.sin(Math.PI * k), v = lerp(a, b, k);
+  return [Math.cos(v) * r, Math.sin(v) * r];
 }
 /** Balon, şemsiye ve tabela tek elde, yukarıda taşınır: iki elin buluşacağı bir yeri yoktur. */
 const oneHand = (C, prop) => { const k = C.actors[prop]?.spec.kind; return k === 'balloon' || RAISED.has(k); };
@@ -2327,8 +2342,8 @@ export function poseOf(C, n, t, bpm, cam) {
     if (e.to) {
       const h = poseOf(C, e.to, t, bpm, cam), hs = C.actors[e.to].spec, sc = hs.scale ?? 1, blob = hs.kind === 'blob';
       // Eller kolun ucundadır: eşya kolun açısını izler (fırlatmadan önce başın üstüne kalkar, uzatırken öne gider).
-      const hands = CHARACTER_KINDS.includes(hs.kind ?? 'robot') && !QUAD_KINDS.includes(hs.kind), sw = hands ? clamp(-((h.swingL ?? 0) + (h.swingR ?? 0)) / 2, 0.5, 2.7) : 1.15;
-      const Lr = blob ? 0.657 : 0.745, reach = Lr * Math.sin(sw) * sc, lift = (blob ? 0.69 : a.spec.kind === 'ball' ? 0.964 : 1.084) - Lr * Math.cos(sw);
+      const hands = CHARACTER_KINDS.includes(hs.kind ?? 'robot') && !QUAD_KINDS.includes(hs.kind), sw = hands ? clamp(-((h.swingL ?? 0) + (h.swingR ?? 0)) / 2, 0.5, 2.7) : 1.15, T = h.tote, sh = T ? lerp(sw, 1.15, T.k) : sw; // T: sarılırken eşya yana alınır (toonHug)
+      const Lr = blob ? 0.657 : 0.745, reach = Lr * Math.sin(sh) * sc, lift = (blob ? 0.69 : a.spec.kind === 'ball' ? 0.964 : 1.084) - Lr * Math.cos(sh);
       tx = h.x + Math.sin(h.rotY) * reach; tz = h.z + Math.cos(h.rotY) * reach;
       ty = h.y + lift * sc;
       if (h.act?.type === 'eat' && !QUAD_KINDS.includes(hs.kind)) { const hh = C.heights?.[e.to] ?? 2.2 * sc, r0 = (blob ? 0.6 : 0.68) * sc; ty = lerp(h.y + (blob ? 0.42 : a.spec.kind === 'ball' ? 0.66 : 0.78) * sc, h.y + hh * (FOOD_BITE[a.spec.kind] ? 0.6 : 0.56) - (FOOD_BITE[a.spec.kind] ?? 0) * (a.spec.scale ?? 1), h.act.env); tx = lerp(h.x + Math.sin(h.rotY) * r0, h.x + Math.sin(h.rotY) * r0 * 0.94, h.act.env); tz = lerp(h.z + Math.cos(h.rotY) * r0, h.z + Math.cos(h.rotY) * r0 * 0.94, h.act.env); } // yerken eşya ağza yaklaşır
@@ -2362,6 +2377,7 @@ export function poseOf(C, n, t, bpm, cam) {
         ty *= 1 - Math.min(1, Math.abs(h.tilt ?? 0) / 1.5 + Math.max(0, -(h.lean ?? 0)) / 1.45) * 0.85; // taşıyan düşerse eşya da iner
         p.rotY += wrap(h.rotY - p.rotY) * io((t - e.t) / 0.35);
       }
+      if (T && !by) { const c = Math.cos(h.rotY), q = Math.sin(h.rotY), x = h.x + (T.x * c + T.z * q) * sc, z = h.z + (T.z * c - T.x * q) * sc, k1 = T.low ? T.k : 1; tx = lerp(tx, x, k1); tz = lerp(tz, z, k1); }
       // Tutulan eşya gövdeyi gecikmeyle izler (ağır yay): hızlanınca geride kalır, durunca öne sallanıp oturur. Balon daha çok savrulur.
       if (h.sec && !by) { const g = a.spec.kind === 'balloon' ? 1.5 : e.carry ? 0.25 : 0.5; tx += h.sec.wx * g; tz += h.sec.wz * g; ty += clamp(h.sec.y[1] * g * 0.6, -0.12, 0.12); }
       if (!h.visible) p.visible = false;

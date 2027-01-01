@@ -631,7 +631,7 @@ export function createCharacter(spec = {}) {
           H = mix3(H, R, h); pole = mix3(pole, K.wings ? [s * Math.cos(ab), Math.sin(ab), 0] : [s * 0.7, -0.6, -0.5 + 0.4 * Math.max(0, d0[1])], h);
         }
         if (bent) { H = mix3(H, bent.H, bent.k); pole = mix3(pole, bent.pole, bent.k); }
-        const tch = p.touch, tk1 = tch && !(sit > 0.5) ? tch.k : 0; if (tk1 > 0) { H = mix3(H, at3(_n, [(tch.p[0] + s * tch.g) / sx, tch.p[1] / sy, tch.p[2] / sz]), tk1); pole = mix3(pole, [s * 0.8, 0.1, -0.5], tk1); } // yerden alınan ya da konan eşyanın iki yanı (film.js → toonPick)
+        const tch = p.touch, tk1 = tch && !(sit > 0.5) ? tch.k : 0; if (tk1 > 0) { const own = tch.side?.[s > 0 ? 0 : 1]; /* eşya tutan elin kendi yeri (film.js → toonHug) */ H = mix3(H, at3(_n, own ? [own[0] / sx, own[1] / sy, own[2] / sz] : [(tch.p[0] + s * tch.g) / sx, tch.p[1] / sy, tch.p[2] / sz]), tk1); pole = mix3(pole, [s * 0.8, 0.1, -0.5], tk1); } // yerden alınan ya da konan eşyanın iki yanı (film.js → toonPick)
         if (sit > 0 && hang > 0) { const k = sit * hang * 0.9; H = mix3(H, [s * 0.15, hip + 0.13, Math.min(0.34, CH + 0.08)], k); pole = mix3(pole, [s, -0.2, -0.7], k); } // oturanın elleri dizlerinde
         let touch = tk1, far = 0; const gs = act && free > 0 ? gesture(A, act, main === N) : null;
         if (gs) { const k = gs[2] * free; if (gs[2] > 0 && (gs[3] === 2 || (type === 'think' && main === N))) gs[0] = at3(head.matrix, add3(gs[0], [0, K.headY, 0], -1)); /* yüzdeki yer başla birlikte gider */ H = mix3(H, gs[0], k); pole = mix3(pole, gs[1], k); touch = Math.max(touch, Math.min(1, gs[3]) * k); far = gs[3] > 1 ? k : 0; if (gs[4]) drag = mix3(drag, gs[4], k); }

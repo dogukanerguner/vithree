@@ -9,7 +9,7 @@ import { createPattern } from './patterns.js';
 import { clamp, lerp, ss } from './person-sdf.js';
 import { faceShape, createHead, faceState, HAIRLINE } from './person-head.js';
 import { createHair, HAIR_STYLES } from './person-hair.js';
-import { bodyDims, personLeg, skeleton, solve, sculptTop, sculptLegs, sculptSkin, sculptBust, sculptCollar, sculptFur, sculptHand, curlHand, sculptShoe, sculptFoot, sculptSandal, SANDAL_UP, toRight, createSkirt, toGeometry, gripPoint, holdAt, meetAt, leftAt, AGES, BUILDS, SHOES, B, qmul, qrot, qslerp, qinv, sub } from './person-body.js';
+import { bodyDims, personLeg, skeleton, solve, sculptTop, sculptLegs, sculptSkin, sculptBust, sculptCollar, sculptFur, sculptHand, curlHand, sculptShoe, sculptFoot, sculptSandal, SANDAL_UP, toRight, createSkirt, toGeometry, gripPoint, holdAt, meetAt, leftAt, spareOf, AGES, BUILDS, SHOES, B, qmul, qrot, qslerp, qinv, sub } from './person-body.js';
 import { hairMaterial, clothMaterial, skinBodyMaterial, plainPosed, FABRICS } from './person-mat.js';
 import { PosedMesh, createRig, createShoulder, createHairRig, shoulderUniforms, posedGeometry, joinBound, bakeSkin, depthOf } from './person-pose.js';
 import { buildHat, buildHeadWear, buildBodyWear, buildButtons, buildApron, buildUniform, buildHood, APRONS, HAT_LINE } from './person-wear.js';
@@ -273,7 +273,7 @@ export function createPerson(spec = {}, { bubble = null } = {}) {
     /** Eşyanın oturacağı yer (apply'dan sonra, dünya uzayı): 'hands' iki el arası, 'left' sol el, 'carry' kucak. size: sığacak genişlik. */
     anchor(mode = 'hands', info = {}) {
       if (!last) return null;
-      const r = Math.min((info.size ?? 0.5) / 2 / scale, 0.19 * H), both = Math.max(0, Math.min(-(last.p?.swingL ?? -1.15), -(last.p?.swingR ?? -1.15))), eat = last.p?.act?.type === 'eat' ? last.p.act.eat?.r ?? last.p.act.env : 0, v = mode === 'left' ? meetAt(D, last.p?.act, leftAt(D, info.kind, last.cv)) : gripPoint(D, last, info, mode, both, eat, info.scale ?? last.p?.hold?.scale ?? 1) ?? meetAt(D, last.p?.act, holdAt(D, mode === 'carry' ? 'carry' : 'hands', both, r, eat, last.cv, last.hv, info.kind));
+      const r = Math.min((info.size ?? 0.5) / 2 / scale, 0.19 * H), both = Math.max(0, Math.min(-(last.p?.swingL ?? -1.15), -(last.p?.swingR ?? -1.15))), eat = last.p?.act?.type === 'eat' ? last.p.act.eat?.r ?? last.p.act.env : 0, v = mode === 'left' ? meetAt(D, last.p?.act, leftAt(D, info.kind, last.cv, spareOf(last.p?.act))) : gripPoint(D, last, info, mode, both, eat, info.scale ?? last.p?.hold?.scale ?? 1) ?? meetAt(D, last.p?.act, holdAt(D, mode === 'carry' ? 'carry' : 'hands', both, r, eat, last.cv, last.hv, info.kind));
       root.updateMatrixWorld(true); const w = rig.localToWorld(new THREE.Vector3(...v));
       return { x: w.x, y: w.y + (info.kind === 'umbrella' ? 0.32 * (1 - (last.p?.act?.reach?.down ? last.p.act.reach.k : 0)) : 0), z: w.z, rotY: root.rotation.y, tip: (HELD_TIP[info.kind] ?? 0) * (mode === 'carry' ? 0 : last.held?.k ?? 1) * (1 - (last.p?.act?.reach?.down ? last.p.act.reach.k : 0)) + (info.kind === 'cup' ? last.tip : 0), size: mode === 'left' ? Infinity : 0.38 * H * scale, exact: true }; // şemsiye sapının altından tutulur: örtüsü yüzü kapatmaz; büyük kutu çocuğun boyuna göre küçülür
     },

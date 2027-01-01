@@ -404,14 +404,14 @@ export function solve(D, p, bones) {
       if (plate < 1 && hold.kind === 'gift') { reach(add(c0, cd(m([r * 0.60, -r * 0.93 - 0.012 * U, -0.42 * D.hand]))), k, [0.75, -0.75, -0.35], cd(m([-0.22, 1, 0])), cd(m([-0.22, 0.05, 1]))); want('open', k * 0.45); want('rest', k * 0.55); } /* kutu iki avucun üstünde taşınır: eller altındadır, parmaklar öne uzanır */ else if (plate < 1) { reach(add(c0, cd(m([r * 0.97 + 0.012 * U, -r * 0.22, -0.60 * D.hand]))), k, [0.75, -0.75, -0.35], cd(m([-1, 0.25, 0])), cd(m([-0.15, 0.25, 1]))); if (hold.kind === 'gift') want('open', k * 0.9); else { want('wrap', k); wrapA = clamp(0.0535 * U / (r + 0.0085 * U), 0.4, 2.6); } }
       if (plate > 0) { reach(add(c0, cd(m([r * 0.62, -0.040 * H, -r * 0.42]))), k * plate, [0.75, -0.85, -0.2], cd(m([0.1, 1, 0])), cd(m([-0.35, 0.05, 1]))); want('open', k * plate * 0.75); } // tabak alttan, açık avuçla taşınır
     } else if (hold && !i) { // balon, şemsiye, tabela: sol elde
-      const t = add(meetAt(D, act, leftAt(D, hold.kind, cv)), cd([0.10 * D.hand, 0, -0.45 * D.hand])); reach(t, hk * letGo, [0.6, -0.9, -0.3], cd([-1, 0, -0.18]), cd([-0.18, 0.12, 1])); want('grip', hk * letGo); // sap yumruğun içinden geçer: başparmak üstte
+      const t = add(meetAt(D, act, leftAt(D, hold.kind, cv, spareOf(act))), cd([0.10 * D.hand, 0, -0.45 * D.hand])); reach(t, hk * letGo, [0.6, -0.9, -0.3], cd([-1, 0, -0.18]), cd([-0.18, 0.12, 1])); want('grip', hk * letGo); // sap yumruğun içinden geçer: başparmak üstte
     }
     for (const q of plays) perform(q); // önce biten hareketin inen kolu, sonra sürenin
     if (env > 0) switch (aT) {
       case 'eat': if (!hold) { reach(hv([s * 0.16, -0.46, 0.56]), env, [0.7, -0.8, 0.1], cd(m([-0.6, 0.2, -0.7])), cd(m([-0.4, 0.8, 0]))); want('grip', env); } break;
       case 'hug': { // karşıdakinin sırtına uzanır; boyu kısaysa kollar aşağı iner
         // Bir kol karşıdakinin omzunun üstünden, öteki altından dolanır; eller sırtın ortasında buluşur. act.hug: { d: aradaki uzaklık, h: karşıdakinin boyu, side } (person-act.js → hugGap)
-        const G = hg ?? { d: 0.16 * H, h: H }, over = (i ? 1 : -1) * hgS > 0;
+        const G = hg ?? { d: 0.16 * H, h: H }, over = (i ? 1 : -1) * hgS > 0; if (G.spare && !i) break; // balon, şemsiye ya da tabela tutan kol sarılmaz
         if (G.neck) { // hayvan: iki kol boyna dolanır, biri üstten öteki alttan
           const N = G.neck, l = Math.hypot(N[0], N[2]) || 1, v = [N[0] / l, 0, N[2] / l], w = [v[2], 0, -v[0]], hi = over ? 1 : -1, t0 = add(add([N[0], N[1] + hi * G.r * 0.35, N[2]], v, G.r * 0.75), w, s * G.r * 0.55); reach(t0, env, [0.9, -0.55, -0.2], add([-v[0] * 0.75, over ? -0.55 : 0.35, -v[2] * 0.75], w, -s * 0.35), add([v[0] * 0.55, over ? -0.10 : 0.10, v[2] * 0.55], w, -s * 0.80)); want('rest', env * 0.7); break; }
         if (G.toon) { reach([s * G.toon * 0.95, clamp(G.h * 0.36, 0.30 * H, D.shY - 0.05 * H), G.d - 0.02 * H], env, [1, -0.35, -0.1], [-s * 0.95, 0, 0.2], [-s * 0.35, over ? 0.12 : -0.05, 0.93]); want('open', env * 0.55); break; } // yuvarlak gövdeli çizgi karakter: eller yanlarından sarar
@@ -458,7 +458,13 @@ export function holdAt(D, mode, both, r, eat, cv, hv, kind) {
 }
 /** Uzanırken elin hedefi: act.reach = { p: nokta (gövde uzayı), k } (film.js → reachTo). Veren ile alan aynı noktada buluşur, eşya havada kaymaz. */
 export const meetAt = (D, act, c) => (act?.reach ? mix3(c, act.reach.p, act.reach.k) : c);
-export const leftAt = (D, kind, cv) => (kind === 'balloon' ? cv([D.shX + 0.075 * D.H, D.shY - 0.035 * D.H, 0.11 * D.H]) : cv([D.shX + 0.075 * D.H, D.cY - 0.03 * D.H, 0.125 * D.H]));
+export const leftAt = (D, kind, cv, spare = null) => {
+  let x = D.shX + 0.075 * D.H, z = (kind === 'balloon' ? 0.11 : 0.125) * D.H; const y = kind === 'balloon' ? D.shY - 0.035 * D.H : D.cY - 0.03 * D.H;
+  if (spare) { const to = spare.back ? [D.shX + 0.06 * D.H, -0.19 * D.H] : [D.shX + 0.15 * D.H, 0.02 * D.H], a = Math.atan2(z, x), b = Math.atan2(to[1], to[0]), r = Math.hypot(x, z) + (Math.hypot(...to) - Math.hypot(x, z)) * spare.k, v = a + (b - a) * spare.k; x = Math.cos(v) * r; z = Math.sin(v) * r; } // gövdenin yanından dolanır
+  return cv([x, y, z]);
+};
+/** Sarılırken tek elde taşınan eşyanın yana alınma payı: { back: arkaya mı, k: 0–1 } ya da null. */
+export const spareOf = (act) => (act?.type === 'hug' && act.hug?.spare ? { back: act.hug.spare.back, k: act.env ?? 0 } : null);
 
 // ───────────────────────── İskelet ve ağırlıklar ─────────────────────────
 export function skeleton(D) {
