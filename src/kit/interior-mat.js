@@ -115,8 +115,8 @@ export function roomMaterial({ atlas, sun, box, wet = 0, mean = 0.3, spec = 1, r
         vec3 geometryPosition = -vViewPosition, geometryNormal = normal, geometryViewDir = normalize(vViewPosition), geometryClearcoatNormal = vec3(0.0);
         float dotNVms = saturate(dot(normal, geometryViewDir)); material.dfg = textureLod(dfgLUT, vec2(material.roughness, dotNVms), 0.0).rg; material.multiScatteringCompensation = vec3(1.0);
         float il = dot(vIrr, vec3(0.2126, 0.7152, 0.0722)) / uMean; vec3 irr = vIrr * (il > 2.2 ? (2.2 + (il - 2.2) / (1.0 + (il - 2.2) * 0.45)) / il : 1.0); /* lambanın ve pencerenin dibi beyaza boğulmasın */
-        /* ışık almayan köşe de büsbütün kara değildir: gözün uyumu orada biçimi seçer (gece kitaplığın bir yanı simsiyah bir boşluktu). Pay yalnız ortalamanın çok altında işler. */
-        irr += uMean * vec3(0.11, 0.12, 0.17) * exp(-5.0 * il); IncidentLight directLight;
+        /* ışık almayan köşe de büsbütün kara değildir: gözün uyumu orada biçimi seçer (gece kitaplığın bir yanı simsiyah bir boşluktu). Pay yalnız ortalamanın çok altında işler. max: aradeğerlenen ışık üçgenin kenarında eksiye düşebilir; exp o zaman patlar ve tek piksel, ortam ışığı üzerinden oyuncuları bembeyaz yapar. */
+        irr += uMean * vec3(0.11, 0.12, 0.17) * exp(-5.0 * max(il, 0.0)); IncidentLight directLight;
         #define KEY ${sun ? 1 : 0}
         { // ana ışık: yönü kabartmayı okutur, gölgesi yalnız oyuncularındır
           vec3 kd = directionalLights[KEY].direction; float a = dot(normal, kd) - dot(nonPerturbedNormal, kd); irr *= clamp(1.0 + 0.9 * a, 0.3, 1.9);
