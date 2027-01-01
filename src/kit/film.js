@@ -1033,8 +1033,8 @@ function deskOf(C, s, H) {
 }
 /** Oturma (0–1), oturduğu yer ve yatma (0–1). Saf. */
 function resting(a, t) {
-  let sit = 0, seat = null, lie = 0, yaw = 0, bed = null, edge = false, down = 0, lean = 0; const man = a.spec.kind === 'person', beast = a.leg?.quad && a.spec.style === 'real' /* gerçek hayvan ağırdır: 0,45 sn'de oturmaz */;
-  for (const [st, v] of a.sits) if (t >= st) { const x = clamp((t - st) / (man ? (a.seats?.length ? 1.0 : 0.7) : beast ? (v ? 0.85 : 0.68) : a.seats?.length ? 0.7 : 0.45)), up = man && v < sit, k = beast ? smoothstep(0, 1, x) : io(up ? clamp((x - 0.16) / 0.84) : x); lean = x < 1 && Math.abs(v - sit) > 0.01 ? (up ? smoothstep(0, 0.36, x) * (1 - smoothstep(0.52, 0.95, x)) : smoothstep(0.06, 0.44, x) * (1 - smoothstep(0.58, 0.98, x))) : 0; /* kalkan önce öne eğilir, ağırlığı ayaklarına alır, sonra yükselir; oturan eğilerek iner, yerleşince doğrulur */ down = k < 1 && v > sit ? 1 : 0; /* oturuyor (kalkmıyor): gövde daha çok eğilir */ sit = lerp(sit, v, k); } // insan acele etmeden oturur ve kalkar: öne eğilir, elleri dizinde
+  let sit = 0, seat = null, lie = 0, yaw = 0, bed = null, edge = false, down = 0, lean = 0; const man = a.spec.kind === 'person', toon = isToon(a), beast = a.leg?.quad && a.spec.style === 'real' /* gerçek hayvan ağırdır: 0,45 sn'de oturmaz */;
+  for (const [st, v] of a.sits) if (t >= st) { const x = clamp((t - st) / (man ? (a.seats?.length ? 1.0 : 0.7) : beast ? (v ? 0.85 : 0.68) : a.seats?.length ? 0.7 : toon ? 0.62 : 0.45)), up = (man || toon) && v < sit, k = beast ? smoothstep(0, 1, x) : io(up ? clamp((x - 0.16) / 0.84) : x); lean = x < 1 && Math.abs(v - sit) > 0.01 ? (up ? smoothstep(0, 0.36, x) * (1 - smoothstep(0.52, 0.95, x)) : smoothstep(0.06, 0.44, x) * (1 - smoothstep(0.58, 0.98, x))) : 0; /* kalkan önce öne eğilir, ağırlığı ayaklarına alır, sonra yükselir; oturan eğilerek iner, yerleşince doğrulur */ down = k < 1 && v > sit ? 1 : 0; /* oturuyor (kalkmıyor): gövde daha çok eğilir */ sit = lerp(sit, v, k); } // insan acele etmeden oturur ve kalkar: öne eğilir, elleri dizinde
   if (a.seats?.length) for (const s of a.seats) if (t >= s.t0) seat = s;
   if (seat && a.sits.some(([st, v, on]) => v && on === 'ground' && st > seat.t0 && t >= st)) seat = null;
   for (const b of a.naps ?? []) if (t > b.t0 && t < b.t1) { yaw = b.yaw ?? 0; bed = b.bed ?? null; edge = !!b.edge; const r = Math.min(1.1, (b.t1 - b.t0) * 0.35); lie = Math.min(b.in ? io((t - b.t0) / r) : 1, b.out ? io((b.t1 - t) / r) : 1); }
@@ -1577,6 +1577,7 @@ function poseBase(C, n, t, bpm, cam, lite) {
     p.headYaw = clamp(p.headYaw + wrap(p.rotY - r), -1.05, 1.05); p.rotY = r; p.x += (chair.x - L.x) * sit; p.z += (chair.z - L.z) * sit; p.seat = chair.h; if (a.spec.kind === 'person') { p.desk = deskOf(C, chair, a.seatDims.H); if (chair.kind === 'armchair') p.armrest = { x: 0.50 * chair.h / 0.6, y: 0.19 * chair.h / 0.6 }; /* kolçağın üstü (interior-furniture.js → sofa: oturaktan 0,19 yukarıda, ortadan 0,55 yanda) */ }
   }
   if (flat > 0) { if (rest.bed) { const b = rest.bed; p.x = lerp(p.x, b.x, flat); p.z = lerp(p.z, b.z, flat); if (!b.side) p.narrow = 1; p.y += b.h * flat + (rest.edge ? 0.10 : 0.25) * Math.sin(flat * Math.PI); if (rest.edge) { p.seat = Math.max(0, chair.h - b.h * flat); p.bedded = flat; } } p.lie = flat; sit = Math.max(sit, flat); p.rotY += wrap(rest.yaw - p.rotY) * flat; }
+  if (rest.lean > 0 && isToon(a)) { p.lean += 0.55 * rest.lean; p.headPitch -= 0.18 * rest.lean; } // çizgi karakter de oturup kalkarken öne eğilir: ağırlık ayakların üstünde kalır, dümdüz inip fırlamaz
   if (sit > 0) { p.sit = sit; if (rest.down) p.sitDown = 1; if (chair && a.spec.kind === 'person') p.sitLean = rest.lean; p.y -= (quadMe || (model && !modelSits(a.spec)) ? 0 : a.leg?.sit ?? 0.3 /* çizgi karakter yere oturur (character.js → legOf) */) * sit; p.walk.amount *= 1 - sit; if (p.weight) p.weight *= 1 - sit; }
   let holding = null, holdT = 0, holdMode = null, held = null, gripT = 0; // gripT: eşyanın ele ilk geldiği an. Elindekini başka türlü tutmaya geçen (`hold`, `carry`) parmaklarını yeniden açmaz: tutuş bir karede sıçrıyordu
   for (const [ht, h, hm] of a.holds) if (t >= ht) { if (holding && !h) held = { n: holding, mode: holdMode }; if (h !== holding) gripT = ht; holding = h; holdT = ht; holdMode = hm; }
@@ -1738,11 +1739,11 @@ function poseBase(C, n, t, bpm, cam, lite) {
       case 'catch': p.swingL = p.swingR = -1.15 * io(u * 2); p.armL = p.armR = 0.3; p.squash *= 1 - 0.07 * bump(clamp((u - 0.7) / 0.3)); p.lean -= 0.07 * bump(clamp((u - 0.68) / 0.32)); break;
       case 'point': p.swingR = -1.5 * env; p.armR = 0.12 + 0.15 * env; p.lean += 0.06 * env; break;
       case 'door': doorHand(C, n, act, p, t, holding ? holdKind : null); break; // el kolda kalır: açarken iter ve ardından adım atar, kapatırken eşikten tutup geri çeker
-      case 'hug': if (cuddled) { p.headPitch -= 0.12 * env; break; } p.swingL = p.swingR = -1.3 * env; p.armL = p.armR = 0.12 + 0.2 * env; p.lean += 0.10 * env; p.headTilt += 0.18 * env; if (!quadMe && a.spec.kind !== 'person') p.headYaw = clamp(p.headYaw - 0.55 * env * clamp(wrap(p.rotY + p.headYaw), -1.6, 1.6), -1.2, 1.2); break; // yüzü seyirciye de dönük kalır: yanağını dayar
+      case 'hug': if (cuddled) { p.headPitch -= 0.12 * env; break; } p.swingL = p.swingR = -1.3 * env; p.armL = p.armR = 0.12 + 0.2 * env; p.lean += 0.10 * env; p.headTilt += 0.18 * env; if (isToon(a) && near?.who && !(p.sit > 0.5)) toonHug(C, n, near, p, env); if (!quadMe && a.spec.kind !== 'person') p.headYaw = clamp(p.headYaw - 0.55 * env * clamp(wrap(p.rotY + p.headYaw), -1.6, 1.6), -1.2, 1.2); break; // yüzü seyirciye de dönük kalır: yanağını dayar
       case 'take': { // alan eşyaya bakar ve uzanır; eşyayı alınca kollar tutma pozuna geçer
         const k = smoothstep(0.08, 0.42, u) * (1 - smoothstep(0.58, 0.98, u)), look = smoothstep(0.02, 0.2, u) * (1 - smoothstep(0.75, 1, u));
         if (!quadMe) for (const s of ['L', 'R']) { p[`swing${s}`] = lerp(p[`swing${s}`] ?? 0, -1.4, k); p[`arm${s}`] = lerp(p[`arm${s}`] ?? 0.12, 0.3, k); }
-        p.lean += 0.10 * bump(clamp(u * 1.3)); p.headPitch += 0.2 * look; if (full) p.face.lookY = clamp(p.face.lookY + 0.5 * look, -1, 1);
+        p.lean += 0.10 * bump(clamp(u * 1.3)); p.headPitch += 0.2 * look; if (isToon(a) && !(p.sit > 0.5) && act.with) toonTake(C, n, act, p, t); if (full) p.face.lookY = clamp(p.face.lookY + 0.5 * look, -1, 1);
         break;
       }
       case 'pick': case 'put': { // çizgi karakter ve hayvan: eğilir, eşya ağza ya da ele kısa bir yayla gelir (insan: reachTo)
@@ -1757,7 +1758,7 @@ function poseBase(C, n, t, bpm, cam, lite) {
       }
         p.face.blink = Math.max(p.face.blink, env); p.headTilt += 0.22 * env; p.headPitch += 0.12 * env; p.squash *= 1 + 0.03 * Math.sin(t * 2) * env; if (a.leg?.quad && a.spec.style === 'real') p.breath = lerp(p.breath ?? 0, 1.5 * Math.sin(t * 1.25 + a.seed * 2), env); /* uyuyan hayvan ağır ve derin solur (beş saniyede bir) */
         if (a.spec.kind !== 'person') p.emote = { char: 'z', k: env * (0.8 + 0.2 * Math.sin(t * 3)) }; break;
-      case 'give': p.swingL = p.swingR = -1.15 - 0.35 * bump(u); p.armL = p.armR = 0.3; p.lean += 0.12 * bump(u); break;
+      case 'give': if (isToon(a) && !(p.sit > 0.5) && act.with) { toonGive(C, n, act, p, t); break; } p.swingL = p.swingR = -1.15 - 0.35 * bump(u); p.armL = p.armR = 0.3; p.lean += 0.12 * bump(u); break;
       case 'bow': p.lean += 0.32 * bump(u); p.headPitch += 0.5 * bump(u); p.armL = p.armR = 0.05; break;
       case 'clap': { // üç çırpış: eller önde buluşur (temas anları derleyicideki seslerle aynı)
         const open = 0.5 + 0.5 * Math.cos(u * Math.PI * 6);
@@ -2014,6 +2015,27 @@ function toonPick(C, n, act, p, t) {
   const e = smoothstep(0, tc * 0.92, tau) * (pick ? 1 - smoothstep(tc, tc + 0.66, tau) /* eşyayla birlikte doğrulur: eşya eğik başın içinden geçmez */ : 1 - smoothstep(tc + 0.1, tc + 0.8, tau));
   p.lean += ln(u) * e; p.crouch = Math.max(p.crouch ?? 0, cr(u) * e); p.squat = e; p.headPitch += (0.2 - 0.38 * u) * e;
   p.touch = { p: v, k, g: r + 0.10 * (pick ? (tau < tc ? 1 - smoothstep(tc * 0.55, tc, tau) : 0) : smoothstep(0, 0.2, tau - tc)) }; // eller açık gelir, değince kapanır; koyunca açılır
+}
+/** Sarılan çizgi karakter: eller karşıdakinin gövdesinin iki yanına, onun göğüs hizasına gider (boyları farklıysa yüzüne değil); kısa olan yukarı, uzun olan aşağı uzanır. p'yi yazar. Saf. */
+function toonHug(C, n, near, p, env) {
+  const a = C.actors[n], b = C.actors[near.who], s = a.spec.scale ?? 1, G = toonArm(a), B = isToon(b) ? toonArm(b) : null, him = C.heights?.[near.who] ?? 2, ys = G.sy / s, L = G.L / s;
+  const y = (B ? lerp(B.hy, B.sy, 0.55) : 0.60 * him) / s, dy = clamp(y, ys - 0.85 * L, ys + 0.5 * L), g = clamp((B ? 0.72 * B.sx : 0.15 * him) / s, 0.12, 0.42);
+  p.touch = { p: [0, dy, (near.d ?? 0) / s - 0.06], g: g + 0.14 * (1 - env), k: env }; p.lean += 0.22 * smoothstep(0.1, 0.9, ys - y) * env; p.headPitch += 0.16 * clamp(ys - y, -0.6, 0.9) * env;
+}
+/** Veren çizgi karakter eşyayı iki elin buluşacağı yüksekliğe (contactOf) uzatır: kısaya indirir, uzuna kaldırır. Kolun açısı eşyayı da taşır (bkz. poseOf → sw). p'yi yazar. Saf. */
+function toonGive(C, n, act, p, t) {
+  const tau = t - act.t0, tc = act.tc - act.t0, len = act.t1 - act.t0, e = smoothstep(0, tc * 0.9, tau) * (1 - smoothstep(tc + 0.06, len, tau)), off = 1 - smoothstep(tc + 0.1, len, tau), low = clamp(1 - giveLift(C, n, act), -0.6, 0.8);
+  p.swingL = p.swingR = lerp(-1.15, -giveAim(C, n, act), e) * off; p.armL = p.armR = 0.3; p.lean += (0.12 + 0.30 * Math.max(0, low)) * e; p.crouch = Math.max(p.crouch ?? 0, 0.9 * Math.max(0, low) * e); p.headPitch += 0.3 * low * e;
+}
+/** Verenin eşyayı uzatacağı yükseklik (1: kendi göğüs hizası) ve kolun ona göre açısı (aşağıdan öne, radyan). */
+const giveLift = (C, n, act) => { const W = contactOf(C, n, act); return (W.y - (C.ground?.(W.x, W.z) ?? 0)) / (0.92 * (C.actors[n].spec.scale ?? 1)); };
+const giveAim = (C, n, act) => clamp(Math.acos(clamp((1.084 - 1.03 * giveLift(C, n, act)) / 0.745, -0.8, 0.8)), 0.65, 2.3);
+/** Alan çizgi karakter: eller, verenin uzattığı eşyanın iki yanına değme anında varır, onunla birlikte göğsüne çekilir. Veren de çizgi karakterse eşyanın o andaki yeri kolunun açısından bilinir; değilse buluşma noktasıdır. p'yi yazar. Saf. */
+function toonTake(C, n, act, p, t) {
+  const a = C.actors[n], b = C.actors[act.with], s = a.spec.scale ?? 1, W = contactOf(C, n, act), c = Math.cos(p.rotY), q = Math.sin(p.rotY), tau = t - act.t0, tc = act.tc - act.t0, grip = C.grips?.[act.prop] ?? 0.15, sb = b.spec.scale ?? 1;
+  const y = isToon(b) ? (1.084 - 0.745 * Math.cos(giveAim(C, act.with, { ...act, with: n }))) * sb + grip : W.y - (C.ground?.(W.x, W.z) ?? 0), dx = W.x - p.x, dz = W.z - p.z, ys = toonArm(a).sy / s;
+  const k = tau < tc ? smoothstep(tc * 0.25, tc * 0.96, tau) : 1 - io((tau - tc) / 0.35), r = clamp((C.propR?.[act.prop] ?? 0.2) / s + 0.05, 0.1, 0.36);
+  p.touch = { p: [(dx * c - dz * q) / s, y / s - p.y, (dx * q + dz * c) / s], k, g: r + 0.10 * (tau < tc ? 1 - smoothstep(tc * 0.5, tc, tau) : 0) }; p.headPitch += 0.3 * clamp(ys - y / s, -0.8, 0.6) * k; p.toes = Math.max(p.toes ?? 0, 0.5 * smoothstep(0.25, 0.7, y / s - ys) * k);
 }
 /** İnsan eşyaya uzanır: noktanın gövde uzayındaki yeri (act.reach.p), payı (k); uzak nokta için eğilir, alçak nokta için çömelir. p'yi yazar. */
 function reachTo(C, n, act, p, t) {
@@ -2278,9 +2300,9 @@ export function poseOf(C, n, t, bpm, cam) {
   }
   // Çizgi karakter eşyayı bırakırken eğilir ama eli yere inmez: eşya, değme anına kadar tutulduğu yerden konacağı yere kendisi iner.
   // Değme anında tam yerindedir: bırakılırken tek karede sıçramaz (insan elini oraya uzatır: reachTo; ağızda taşıyan burnunu indirir).
-  if (was && !carried && !p.carry) {
+  if (was && !carried && (!p.carry || !p.carry.to && p.carry.k >= 1)) { // (insandan ya da hayvandan alınmış eşyanın eski kaydı bitmişse engel değildir: eşya konurken tek karede yere sıçrıyordu)
     const put = a.attach.find((e) => e.t > t && !e.to && e.glide && e.act?.type === 'put' && t > e.act.t0);
-    if (put && C.actors[was]?.spec.kind !== 'person') { const k = smoothstep(lerp(put.act.t0, put.t, 0.2), put.t, t); p.x = lerp(p.x, put.at[0], k); p.y = lerp(p.y, 0, k); p.z = lerp(p.z, put.at[1], k); if (p.tip) p.tip.a *= 1 - k; if (p.rig) p.rig.put = { x: put.at[0], z: put.at[1], k }; }
+    if (put && C.actors[was]?.spec.kind !== 'person') { p.carry = null; const k = smoothstep(lerp(put.act.t0, put.t, 0.2), put.t, t); p.x = lerp(p.x, put.at[0], k); p.y = lerp(p.y, 0, k); p.z = lerp(p.z, put.at[1], k); if (p.tip) p.tip.a *= 1 - k; if (p.rig) p.rig.put = { x: put.at[0], z: put.at[1], k }; }
   }
   return p;
 }
