@@ -22,7 +22,7 @@ import { cachedArrays, buildCacheOpen, digest, digestSpec } from '../core/cache.
 import { skillOptions, skillLevel, createSkills } from './skills/apply.js';
 import { defineComposition, Stage, gradeOptions, restyle, outline, loadFont, createOverlay, Subtitles, textLetters, textPlane, speech, recorded, loadAudio, spring, clamp, lerp, smoothstep, Easing, hash1 } from 'vithree';
 import { createCharacter, CHARACTER_KINDS, QUAD_KINDS, animalSpecies, legOf, quadShape, isBeast, naturalScale, realistic } from './character.js';
-import { GAITS, GAIT_NAMES, QUAD_GAITS, moodGait, quadGaitFor, planStride, stepGrid, HOP_A, HOP_B, strideScale, strideDist, stridePhase, travel, travelInv, turnSteps, quadCheatMean, BEAST_LEAP, settle, springKernel, springLag, visemeTrack, mouthShape, lineCues, saccade, glances, planBlinks, blinkAt, hash2 } from './motion.js';
+import { GAITS, GAIT_NAMES, QUAD_GAITS, moodGait, quadGaitFor, planStride, stepGrid, HOP_A, HOP_B, strideScale, strideDist, stridePhase, travel, travelInv, turnSteps, quadCheat, quadCheatMean, BEAST_LEAP, settle, springKernel, springLag, visemeTrack, mouthShape, lineCues, saccade, glances, planBlinks, blinkAt, hash2 } from './motion.js';
 import { createProp, PROP_KINDS, FOOD_KINDS } from './props.js';
 import { HELD_TIP } from './props-more.js';
 import { personSeat, personDims } from './person.js';
@@ -942,7 +942,9 @@ export function bodyCircles(C, n, t) {
   const p = standsAt(C, n, t), a = C.actors[n], r = girth(a);
   if (!p || !r) return [];
   if (!a.shape) return [{ x: p.x, z: p.z, r, name: n }];
-  const y = facing(C, a, n, locate(a, t), t, null).yaw, s = a.shape, at = (d, q) => ({ x: p.x + Math.sin(y) * d, z: p.z + Math.cos(y) * d, r: q, name: n });
+  const y = facing(C, a, n, locate(a, t), t, null).yaw, s = a.shape, still = !a.moves.some((m) => t > m.t0 + Math.max(0.05, (m.hold ?? 0) * (m.t1 - m.t0)) && t < m.t1 - 0.05) && !a.acts.some((x) => (x.type === 'eat' || x.type === 'sleep') && t > x.t0 && t < x.t1), c = y + (still ? quadCheat(y) : 0);
+  // Kameraya bakan hayvanın gövdesi, başı yerinde kalarak üç çeyreğe açılır (quadCheat): sağrısı yönünün arkasında değil, yandadır. Sayılmayınca inek, yanında duranın içinde duruyordu.
+  const hx = p.x + (Math.sin(y) - Math.sin(c)) * s.head, hz = p.z + (Math.cos(y) - Math.cos(c)) * s.head, at = (d, q) => ({ x: hx + Math.sin(c) * d, z: hz + Math.cos(c) * d, r: q, name: n });
   return [at(s.nose - s.headR * 0.75, s.headR * 0.75), at(s.head, s.headR), at((s.head - s.tail) / 2 - s.bodyR * 0.3, s.bodyR), at(-s.tail + s.bodyR * 0.8, s.bodyR)];
 }
 /**
@@ -1045,10 +1047,12 @@ function planWalks(C, { obstacles = [], wet = null } = {}) {
  */
 function giveWay(C, n, i, lay, { spots, wet }) {
   const A = C.actors, a = A[n], m = a.moves[i], DT = 0.1, t0 = m.t0 - m.pre, next = a.moves[i + 1]?.t00 ?? Infinity, t1 = Math.min(C.end, next, m.t10 + Math.max(m.back ?? 0, TURN_BACK) + 0.6 + (a.leg?.quad ? 0.8 : 0) /* geç çıkan, durduktan sonraki dönüşünü de geç yapar */), len0 = m.t10 - m.t00;
-  const near = (x, b) => x.t0 < t1 + 0.6 && x.t1 > t0 && [x.arg, x.with, x.who, x.to, x.from].includes(b); // birbirine dokunan ikili (okşama, sarılma, verme) yakın durur
+  const near = (x, b) => x.t0 < t1 + 0.6 && x.t1 > m.t0 + 0.05 /* az önce biten temas (okşayıp yürüyen) yol vermeye engel değildir */ && [x.arg, x.with, x.who, x.to, x.from].includes(b); // birbirine dokunan ikili (okşama, sarılma, verme) yakın durur
   const foes = C.names.filter((b) => b !== n && !A[b].isProp && A[b].spec.kind !== 'cutout' && (a.shape || A[b].shape) && !(m.pal === b && !m.tail) && !a.acts.some((x) => near(x, b)) && !A[b].acts.some((x) => near(x, n)));
   if (!foes.length) return;
   const ts = []; for (let t = t0; t <= t1 + 1e-6; t += DT) ts.push(t);
+  // Vardıktan sonra durduğu yerde dönecek olan (bak, söyle): uzun gövdenin burnu ve sağrısı yanındakinin içinden geçmesin diye o dönüşler de ölçülür; ikisinden biri yeniden yürüyene kadar.
+  if (!m.tail && !m.pal) for (const k of [n, ...foes]) { const to = Math.min(C.end - 0.1, next, ...foes.flatMap((b) => A[b].moves.filter((x) => x.t0 > t1).map((x) => x.t0))); for (const e of A[k].shape ? A[k].faces : []) if (e.t > t1 - 0.3 && e.t < to) for (let t = Math.max(ts.at(-1) + DT, e.t + 0.3); t <= Math.min(to, e.t + 1.9); t += DT * 2) ts.push(t); }
   const body = (k, t) => { const q = bodyCircles(C, k, t); return A[k].shape ? q : q.map((c) => ({ ...c, r: c.r * 0.88 })); }; // ayakta duranın gövdesi, yol payı da taşıyan dairesinden dardır
   // Ötekilerin gövdeleri: henüz planlanmamış bir yürüyüşün başladığı andan sonrası bilinmez (o yürüyüş sırası gelince kendi yol verir).
   const B = foes.map((b) => { const open = Math.min(Infinity, ...A[b].moves.filter((x) => !x.laid).map((x) => x.t0)); const led = A[b].moves.some((x) => x.tail?.m === m), at = led && A[b].shape ? standsAt(C, b, t0) : null, still = led ? [...body(b, t0), ...(at ? [{ x: at.x, z: at.z, r: (A[b].shape.nose + A[b].shape.tail) * 0.4 /* kalkarken döner: burnu ve sağrısı yana savrulur */ }] : [])] : []; /* geri dönen lider, peşindekinin durduğu yerden geçmez: o daha yeni kalkıyordur */ return ts.map((t) => (t > open + 0.05 ? (led && t < lerp(t0, m.t10, 0.7) ? still : []) : body(b, t))); });
@@ -2259,7 +2263,7 @@ function doorHand(C, n, act, p, t, held) {
   const s = a.spec.scale ?? 1, H = tall(C, n), S = doorSpots(d).sill, { e, g, b, seg } = doorStep(act, t), dx = S[0] - p.x, dz = S[1] - p.z, need = Math.hypot(dx, dz);
   if (need > 0.02 && e > 0) {
     p.x += dx * e; p.z += dz * e;
-    if (!p.sit) { const Q = a.leg?.quad ? QUAD_GAITS.walk : { duty: 0.6 }, cyc = hasFeet(a) && isToon(a) ? stridesOf(a, need, seg) : need > 0.6 * H ? 2 : 1, w = 4 * e * (1 - e) * clamp(0.36 + 0.9 * need, 0, 0.9); if (w > p.walk.amount) Object.assign(p.walk, { phase: Math.PI * 2 * e * cyc, amount: w, soft: 1, run: false, gait: 'walk', quadGait: 'walk', duty: Q.duty, F: (need * Q.duty) / 2 / cyc / s, dir: Math.atan2(dx, dz), bank: 0, ...(hasFeet(a) && { feet: { ...stepFeet(need / s, e, (t - seg[0]) / (seg[1] - seg[0]), false, cyc, footH(C, n)), seg } }) }); }
+    if (!p.sit) { const Q = a.leg?.quad ? QUAD_GAITS.walk : { duty: 0.6 }, cyc = hasFeet(a) && isToon(a) ? stridesOf(a, need, seg) : need > 0.44 * H ? 2 : 1, w = 4 * e * (1 - e) * clamp(0.36 + 0.9 * need, 0, 0.9); if (w > p.walk.amount) Object.assign(p.walk, { phase: Math.PI * 2 * e * cyc, amount: w, soft: 1, run: false, gait: 'walk', quadGait: 'walk', duty: Q.duty, F: (need * Q.duty) / 2 / cyc / s, dir: Math.atan2(dx, dz), bank: 0, ...(hasFeet(a) && { feet: { ...stepFeet(need / s, e, (t - seg[0]) / (seg[1] - seg[0]), false, cyc, footH(C, n)), seg } }) }); }
   }
   const K = knobAt(d, doorsAt(C, t)[act.arg.door]); if (d.kind === 'fridge') { const x = K[0] - p.x, z = K[1] - p.z, l = Math.hypot(x, z) || 1, m = clamp(l - 0.27 * H, 0, 0.45) * b; p.x += (x / l) * m; p.z += (z / l) * m; } // kısa kollu (çocuk) kulpa sokulur
   const kx = K[0] - p.x, kz = K[1] - p.z, far = Math.hypot(kx, kz), turn = !act.arg.push && t < act.arg.ts ? smoothstep(0.3, 1, (t - act.t0) / (act.arg.ts - act.t0)) /* ardındaki kapıya dönen, standing()'in hızıyla döner: adımın payıyla döndürülünce yarım turu on karede atıyordu */ : Math.max(b, e * (act.arg.push && !act.arg.back ? 1 - smoothstep(act.t1 - DOOR_FREE - 0.12, act.t1, t) : 1)) /* eşikten geçip giden, kolu bırakırken yoluna döner: dönüklük eylemle birlikte tek karede bitmez */, yaw = Math.atan2(kx, kz);
