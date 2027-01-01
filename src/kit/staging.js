@@ -89,6 +89,27 @@ function round(P) {
   return out;
 }
 
+function sampled(P, to, arc = false, blocked = false) {
+  // Eşit aralıklı örnekleme: yolun oranından noktaya tek bölmeyle ulaşılır.
+  const S = [0]; for (let i = 1; i < P.length; i++) S.push(S[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+  const len = S.at(-1), n = Math.max(8, Math.ceil(len / 0.1)), X = new Array(n + 1), Z = new Array(n + 1);
+  for (let i = 0, k = 1; i <= n; i++) {
+    const s = (len * i) / n; while (k < P.length - 1 && S[k] < s) k++;
+    const u = S[k] > S[k - 1] ? clamp((s - S[k - 1]) / (S[k] - S[k - 1])) : 0;
+    X[i] = P[k - 1][0] + (P[k][0] - P[k - 1][0]) * u; Z[i] = P[k - 1][1] + (P[k][1] - P[k - 1][1]) * u;
+  }
+  X[n] = to[0]; Z[n] = to[1];
+  return { X, Z, n, len, straight: false, arc, blocked };
+}
+/**
+ * Yolu yana eğer (yol verme): uçları ve uçlardaki yönü aynı kalır, ortası side kadar yana açılır (+ gidiş yönünün soluna). obs ve wet'e değiyorsa null. Saf.
+ */
+export function bowPath(p, side, { obs = [], wet = null } = {}) {
+  const N = Math.max(12, Math.ceil(p.len / 0.15)), Q = [], at = [0, 0];
+  for (let i = 0; i <= N; i++) { const u = i / N, h = pathHeading(p, u), k = side * Math.sin(Math.PI * u) ** 2; pathAt(p, u, at); Q.push([at[0] + Math.cos(h) * k, at[1] - Math.sin(h) * k]); }
+  const a = Q[0], b = Q[N], near = obs.map((o) => ({ ...o, r: Math.min(o.r, Math.hypot(o.x - a[0], o.z - a[1]) - 0.02, Math.hypot(o.x - b[0], o.z - b[1]) - 0.02) })).filter((o) => o.r > 0.02);
+  return clearChain(Q, near, wet) ? sampled(Q, b, true, p.blocked) : null;
+}
 /**
  * Bir yürüyüşün yolu. from, to: [x, z]; obs: engeller; wet(x, z): basılamayan yer; heading: yola çıkarken gövdenin yönü.
  * Yol açıksa düzdür; kapalıysa engellerin çevresinden dolaşır. Dönüş büyükse yola bir yayla çıkılır: oyuncu dönüşün bir kısmını yürürken tamamlar.
@@ -119,16 +140,7 @@ export function walkPath(from, to, { obs = [], wet = null, heading = null } = {}
     }
   }
   if (P.length === 2) return { X: [from[0], to[0]], Z: [from[1], to[1]], n: 1, len: d, straight: true, blocked };
-  // Eşit aralıklı örnekleme: yolun oranından noktaya tek bölmeyle ulaşılır.
-  const S = [0]; for (let i = 1; i < P.length; i++) S.push(S[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
-  const len = S.at(-1), n = Math.max(8, Math.ceil(len / 0.1)), X = new Array(n + 1), Z = new Array(n + 1);
-  for (let i = 0, k = 1; i <= n; i++) {
-    const s = (len * i) / n; while (k < P.length - 1 && S[k] < s) k++;
-    const u = S[k] > S[k - 1] ? clamp((s - S[k - 1]) / (S[k] - S[k - 1])) : 0;
-    X[i] = P[k - 1][0] + (P[k][0] - P[k - 1][0]) * u; Z[i] = P[k - 1][1] + (P[k][1] - P[k - 1][1]) * u;
-  }
-  X[n] = to[0]; Z[n] = to[1];
-  return { X, Z, n, len, straight: false, arc, blocked };
+  return sampled(P, to, arc, blocked);
 }
 /** Yolun e oranındaki (0–1) nokta: [x, z]. */
 export function pathAt(p, e, out = [0, 0]) {
