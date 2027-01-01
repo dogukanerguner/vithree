@@ -56,6 +56,7 @@ import { exposureOptions } from '../core/exposure.js';
 import { faceHit } from './lint.js';
 import { checkFields } from './validate.js';
 import SCHEMA from '../../docs/screenplay.schema.json';
+import { directShots } from './direct.js';
 import { walkPath, bowPath, pathAt, pathHeading, freeSpot, meanAngle, faceAzimuth, viewChange, nearlySame, edgeCut } from './staging.js';
 
 // Kayıtlı sesler ve müzik dosyaları: films/voices/<film>/ ve films/music/ altından otomatik bulunur.
@@ -288,10 +289,13 @@ function compileOnce(spec) {
     if (c.kind === 'cutout') checkCutout(c, n);
     if (c.kind === 'shape') { if (typeof c.shape !== 'string' || !c.shape.trim()) throw new Error(`Screenplay: ${n} is a "shape" and needs "shape": a Sculta script like "body = cyl(0.03, 0.1)", or a .sculta file in films/assets/, got ${JSON.stringify(c.shape)}`); if (isShapeFile(c.shape)) shapeFile(c.shape.trim(), n); }
     else if (c.shape != null) throw new Error(`Screenplay: ${n}: "shape" belongs to "kind": "shape", and ${n} is a ${c.kind ?? 'kid'}`);
-    A[n] = { name: n, spec: c, seed: i * 1.7 + 0.3, shape: quadShape(c), leg: PROP_KINDS.includes(c.kind) || c.kind === 'model' || c.kind === 'cutout' ? null : legOf(c), gest: [], react: [], cues: [], start: c.at ?? [i * 1.5 - (names.length - 1) * 0.75, 0], moves: [], faces: [], moods: [[0, c.mood ?? 'normal']], acts: [], lines: [], vis: [[0, c.hidden ? 0 : 1]], pos: null, isProp: PROP_KINDS.includes(c.kind), attach: [], holds: [], sits: [], bites: [], eaten: 0 };
+    A[n] = { name: n, spec: c, seed: i * 1.7 + 0.3, shape: quadShape(c), leg: PROP_KINDS.includes(c.kind) || c.kind === 'model' || c.kind === 'cutout' ? null : legOf(c), gest: [], react: [], cues: [], start: c.at ?? [i * 1.5 - (names.length - 1) * 0.75, 0], placed: c.at != null || (!!c.hidden && !spec.script.some((st) => st?.[n] != null)) /* bu sahnede yok: komşularını itmez */, moves: [], faces: [], moods: [[0, c.mood ?? 'normal']], acts: [], lines: [], vis: [[0, c.hidden ? 0 : 1]], pos: null, isProp: PROP_KINDS.includes(c.kind), attach: [], holds: [], sits: [], bites: [], eaten: 0 };
     A[n].pos = [...A[n].start];
     if (c.facing != null) A[n].faces.push({ t: -1, kind: 'angle', value: c.facing, body: 1 });
   });
+  // Yeri yazılmamış komşular 1,5 birim arayla dizilir; birbirine dönünce burunları (ya da kuyrukları) değecek kadar uzun hayvanlarda ara gövdelere göre açılır.
+  { let sum = 0; const reach = (a) => (a.shape ? Math.max(a.shape.nose, a.shape.tail * 0.9) : girth(a)), more = names.map((n, i) => { const a = A[n], b = A[names[i - 1]]; return (sum += !b || a.placed || b.placed || (!a.shape && !b.shape) ? 0 : Math.max(0, reach(a) + reach(b) + 0.35 - 1.5)); });
+    if (sum > 0) names.forEach((n, i) => { const a = A[n]; if (!a.placed) { a.start = [a.start[0] + more[i] - sum / 2, 0]; a.pos = [...a.start]; } }); }
   const shots = [], titles = [], subtitles = [], sfx = [], marks = {}, steps = [], shakes = [], narration = [], cards = [], early = [];
   const talks = [], looks = [], follows = []; // otomatik bakış için: replikler ve açık bakış komutları
   const cries = []; // hayvan seslerinin aralıkları: müzik altlarında kısılır
@@ -313,6 +317,7 @@ function compileOnce(spec) {
     if (h && A[h]) { A[n].attach.push({ t: -1, to: h }); A[h].holds.push([-1, n]); }
   }
 
+  const auto = cameraOf(spec) === 'auto'; // çekimleri motor seçer: plan bütün adımların süresi belli olunca çıkar (planShots)
   const fail = (i, msg) => { throw new Error(`Screenplay${spec.sceneLabel ?? ''}, step ${i + 1}: ${msg}`); };
   for (const [si, step] of spec.script.entries()) {
     let dur = 0;
@@ -329,7 +334,7 @@ function compileOnce(spec) {
     } else if (step.shot?.focusAt != null) fail(si, '"focusAt" needs "focus": ["mia", "bo"]');
     if (step.mark) marks[step.mark] = t;
     if (step.shake) shakes.push({ t, amp: step.shake === true ? 1 : +step.shake });
-    const cut = step.shot || autoShot(step, shots.at(-1), A, names);
+    const cut = step.shot || (auto ? null : autoShot(step, shots.at(-1), A, names));
     steps.push({ index: si + 1, t, label: describeStep(step, A), shot: cut ? (typeof cut === 'string' ? cut : cut.type ?? 'full') : null });
     if (cut && step.via === 'whip' && shots.length) sfx.push({ t: Math.max(0, t - WHIP / 2), type: 'whoosh', len: WHIP });
     if (cut) shots.push({ t, spec: cut, via: step.via ?? null, step: si, ...(!step.shot && { auto: true }) });
@@ -717,9 +722,10 @@ function compileOnce(spec) {
     t += dur + (step.gap ?? 0);
   }
   for (const f of follows) if (!A[f.who].moves.length) early.push(`step ${f.si + 1}: ${f.n} follows ${f.who}, but ${f.who} never walks in this scene, so ${f.n} stays put. Give ${f.who} a walk, or remove the follow`);
+  const end = t + (spec.tail ?? 1.2), duration = end - start;
+  if (auto) planShots({ spec, A, names, shots, steps, talks, looks, sfx, end });
   if (!shots.length || shots[0].t > start + (spec.lead ?? 0.3) + 1e-6) shots.unshift({ t: start, spec: 'wide', via: null });
   shots[0].t = start;
-  const end = t + (spec.tail ?? 1.2), duration = end - start;
   shots.forEach((s, i) => { s.t1 = shots[i + 1]?.t ?? end; });
   for (const s of shots) if ((typeof s.spec === 'string' ? s.spec.split(':')[0] : s.spec.type) === 'track') {
     const on = typeof s.spec === 'string' ? s.spec.split(':')[1]?.split(',') : s.spec.on && [].concat(s.spec.on);
@@ -751,6 +757,51 @@ function compileOnce(spec) {
   C.obstacles = (typeof spec.set === 'object' && Array.isArray(spec.set?.props) ? spec.set.props : []).filter((p) => SET_PROP_GIRTH[p.type] && Array.isArray(p.at)).map((p) => ({ x: p.at[0], z: p.at[1], r: SET_PROP_GIRTH[p.type] * (p.scale ?? 1), name: `the ${p.type}` }));
   planStage(C);
   return C; // adım sesleri: planWalks → stepSounds
+}
+
+const CAMERAS = ['auto', 'manual'], CLOSER = 0.78; // CLOSER: motorun seçtiği ikili ve boy çekiminin yakınlaşması
+/** Çekimleri kim seçer: "auto" (motor) ya da "manual" (yazar). Yazılmadıysa: senaryoda tek bir çekim bile varsa yazar, yoksa motor. Saf. */
+export function cameraOf(spec) {
+  if (spec.camera != null && !CAMERAS.includes(spec.camera)) throw new Error(`Screenplay${spec.sceneLabel ?? ''}: unknown camera "${typeof spec.camera === 'string' ? spec.camera : JSON.stringify(spec.camera)}" (known: ${CAMERAS.join(', ')})`);
+  return spec.camera ?? ((spec.scenes ?? [spec]).some((sc) => Array.isArray(sc?.script) && sc.script.some((st) => st?.shot)) ? 'manual' : 'auto');
+}
+/**
+ * Motorun seçtiği çekimler: adımlar vuruşlara çevrilir (kim ne yapıyor, kiminle, ne kadar sürüyor), planı direct.js çıkarır. Yazılmış çekimler yerinde kalır.
+ * shots ve steps yerinde değiştirilir.
+ */
+function planShots({ spec, A, names, shots, steps, talks, looks, sfx, end }) {
+  const folkAt = (t, t1) => names.filter((n) => !A[n].isProp && (visibleAt(A[n], t + 0.02) || A[n].vis.some(([s, v]) => v && s > t && s < t1 - 0.1))), at = (n, t) => { const p = locate(A[n], t); return [p.x, p.z]; };
+  const gap = (a, b, t) => { const p = at(a, t), q = at(b, t); return Math.hypot(p[0] - q[0], p[1] - q[1]); }, tall = (n) => { const a = A[n]; return a.spec.kind === 'person' ? (a.seatDims ??= personSeat(a.spec)).H : a.shape ? a.shape.nose * 1.4 : 1.9 * (a.spec.scale ?? 1); };
+  const low = (a, t) => { let v = 0; for (const [s, k] of a.sits) if (s <= t + 0.05) v = k; return v || asleepAt(a, t + 0.05) ? 1 : 0; }, upright = (n) => !A[n].shape && !['model', 'cutout', 'blob'].includes(A[n].spec.kind);
+  const over = (a, b, t) => { const d = gap(a, b, t), k = tall(a) / tall(b); return upright(a) && upright(b) && low(A[a], t) === low(A[b], t) && d > 0.95 && d < 4.5 && k > 0.7 && k < 1.45; }; // omuz üstü ancak boyları yakın, ayakta (ya da birlikte oturan) iki kişide okunur
+  talks.sort((x, y) => x.t0 - y.t0); let turn = 0, said = null;
+  const beats = spec.script.map((step, i) => {
+    const t = steps[i].t, t1 = steps[i + 1]?.t ?? end, folk = folkAt(t, t1), acts = [], own = names.flatMap((n) => A[n].moves.filter((m) => m.step === i && m.door == null && !m.auto && m.pal == null || m.step === i && m.tail).map((m) => ({ n, m }))), far = own.find(({ m }) => m.t1 - m.t0 >= 1.7 && m.dist >= 2.2);
+    if (step.title || step.card != null) said = null;
+    for (const n of names) if (!A[n].isProp && step[n] != null) {
+      const list = actionsOf(step[n], () => {}).map((v) => (Array.isArray(v) ? v : [v])), mood = list.find(([a]) => a === 'mood'), act = list.find(([a]) => !INSTANT.has(a)) ?? list.find(([a]) => a === 'show') ?? (mood && t1 - t > 0.4 ? mood : null); if (!act) continue;
+      const [name, arg] = act, L = SAYS.has(name) ? talks.find((q) => q.who === n && q.step === i) : null, x = { who: n, name, quad: !!A[n].shape && !isBeast(A[n].spec), ...(name === 'mood' && { small: true }) };
+      if (L) {
+        if (said == null || L.t0 - said > 2.5) turn = 0; else if (!acts.some((y) => y.line)) turn++; said = L.t1;
+        x.line = true; x.to = pickAddressee(talks, talks.indexOf(L), A); x.turn = turn; x.warm = !!mood || /[!…]|\.\.\./.test(typeof arg === 'string' ? arg : arg.text); x.over = typeof x.to === 'string' && !!A[x.to] && over(x.to, n, t);
+      } else for (const m of [typeof arg === 'string' ? arg : null, arg?.who, arg?.to, arg?.from, arg?.prop && name === 'take' ? names.find((q) => A[q].holds.some(([s, p], k, H) => p === arg.prop && s < t && !(H[k + 1]?.[0] < t))) : null]) if (typeof m === 'string' && A[m] && !A[m].isProp && m !== n) { x.to ??= m; x.far = gap(n, m, t) > 2.6; }
+      const w = own.find((y) => y.n === n); if (w && !x.to) x.to = folk.filter((m) => m !== n).map((m) => [m, Math.hypot(at(m, t1)[0] - w.m.goal[0], at(m, t1)[1] - w.m.goal[1])]).sort((p, q) => p[1] - q[1]).find(([, d]) => d < 2)?.[0];
+      acts.push(x);
+    }
+    for (const { n, m } of own) { let x = acts.find((y) => y.who === n && !y.line); if (!x) { if (!m.tail) continue; acts.push((x = { who: n, name: 'walk', small: true })); } if (far && (m === far.m || (Math.cos(m.dir - far.m.dir) > 0.7 && m.t1 - m.t0 > 1))) x.trip = far.n; }
+    const rush = i > 0 && names.some((n) => A[n].moves.some((m) => m.t0 < t - 0.05 && m.t1 > t + 0.15) || A[n].acts.some((x) => x.type !== 'sleep' && x.t0 < t - 0.05 && x.t1 > t + 0.25));
+    return { t, t1, folk, acts, rush, title: !!step.title, card: step.card, narrate: step.narrate != null, via: !!step.via, forced: step.shot ? { ...(({ type, on }) => ({ type: type ?? 'full', on: [].concat(on) }))(parseShot(step.shot, folk)), spec: step.shot } : null };
+  });
+  // Yan yana duran iki ayaklıların grup çekimi geniş çekimle neredeyse aynı boydadır; gövdeler bütün kalacak kadar yaklaşılır ki kesme bir şey göstersin.
+  const aspect = spec.aspect ?? 16 / 9, near = (s, t) => { if (aspect < 1.05 || (s.type !== 'two' && s.type !== 'full') || !s.on.every(upright)) return null; const X = s.on.map((n) => at(n, t)[0]); return (Math.max(...X) - Math.min(...X) + 1.6) / aspect < Math.max(...s.on.map(tall)) * 1.2 ? CLOSER : null; };
+  const sizeOf = (s, t) => { const on = s.on.filter((n) => A[n]), H = Math.max(1, ...on.map(tall)); if (s.type === 'close') return H * 0.9; if (s.type === 'medium' || s.type === 'over') return H * 1.25; const X = on.map((n) => at(n, t)[0]), S = SHOTS[s.type] ?? SHOTS.full; return Math.max(H * (S.fill ?? 1.7), (Math.max(...X) - Math.min(...X) + 2 * S.pad * Math.min(1, aspect)) / aspect) * (near(s, t) ?? 1); };
+  const plan = directShots(beats, { end, last: spec.last !== false, sizeOf });
+  shots.length = 0;
+  for (const { i, type, on, spec: written } of plan) {
+    const all = type === 'wide', zoom = near({ type, on }, steps[i].t), cut = written ?? (all ? 'wide' : zoom ? { type, on, zoom } : `${type}:${on.join(',')}`), via = spec.script[i].via ?? null;
+    shots.push({ t: steps[i].t, spec: cut, via: shots.length || via !== 'whip' ? via : null, step: i, ...(!written && { auto: true }) }); steps[i].shot = written ? (typeof cut === 'string' ? cut : cut.type ?? 'full') : all ? 'wide' : `${type}:${on.join(',')}`;
+    if (!written && via === 'whip' && shots.length > 1) sfx.push({ t: Math.max(0, steps[i].t - WHIP / 2), type: 'whoosh', len: WHIP });
+  }
 }
 
 /** Hedefi söylenmemiş yürüyüşlerin sonu: oyuncu birazdan (5 sn içinde) konuşacağı ya da dinleyeceği kişiye dönük durur; konuşma bitince kameraya döner. */
@@ -3127,7 +3178,7 @@ export function film(spec) {
     if (typeof spec.narrator !== 'object' || Array.isArray(spec.narrator)) throw new Error('Screenplay: narrator must be an object: { pitch, rate, wave, gain, label }');
     for (const k of Object.keys(spec.narrator)) if (!NARRATOR_KEYS.includes(k)) throw new Error(`Screenplay: unknown narrator option "${k}" (known: ${NARRATOR_KEYS.join(', ')})`);
   }
-  const parts = [];
+  const parts = [], camera = cameraOf(spec);
   let clock = 0;
   defs.forEach((sc, i) => {
     const cast = {}, Ds = designOf(sc.design ?? spec.design); // her sahne kendi tasarımını taşıyabilir
@@ -3135,7 +3186,7 @@ export function film(spec) {
       const o = sc.cast?.[n];
       cast[n] = o === false ? { ...dressed(n, Ds), hidden: true, heldBy: null } : { ...dressed(n, Ds), ...o };
     }
-    const C = compileScript({ cast, set: sc.set ?? spec.set, voiceBank: V.bank, lineIds: V.ids, gaze: spec.gaze, narrator: spec.narrator, script: sc.script, sceneLabel: defs.length > 1 ? ` (scene ${i + 1})` : '', start: clock, lead: sc.lead ?? (i ? 0.25 : spec.lead), tail: i === defs.length - 1 ? spec.tail ?? 1.2 : sc.tail ?? 0.3 });
+    const C = compileScript({ cast, set: sc.set ?? spec.set, voiceBank: V.bank, lineIds: V.ids, gaze: spec.gaze, narrator: spec.narrator, script: sc.script, camera: sc.camera ?? camera, aspect: width / height, last: i === defs.length - 1, sceneLabel: defs.length > 1 ? ` (scene ${i + 1})` : '', start: clock, lead: sc.lead ?? (i ? 0.25 : spec.lead), tail: i === defs.length - 1 ? spec.tail ?? 1.2 : sc.tail ?? 0.3 });
     C.set = dressSet(sc.set ?? spec.set ?? look?.set ?? (Ds || clear ? 'studio' : 'meadow'), Ds, !!(sc.set ?? spec.set ?? look?.set));
     if (clear) { /* saydam fon: yalnız stüdyo ışığı ve gölgeyi tutan zemin (sets.js) */
       const name = typeof C.set === 'string' ? C.set : C.set?.preset ?? 'studio';

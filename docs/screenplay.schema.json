@@ -3024,6 +3024,13 @@
         }
       ]
     },
+    "camera": {
+      "enum": [
+        "auto",
+        "manual"
+      ],
+      "description": "Who chooses the shots. \"auto\": the engine directs every step without a \"shot\" (the default when the film names no shot at all). \"manual\": only the shots you write; one wide shot until the first (the default as soon as one step has a \"shot\")."
+    },
     "titleScrim": {
       "type": "boolean",
       "description": "false removes the soft band drawn behind titles (default true)."
@@ -6747,6 +6754,13 @@
             "whip"
           ],
           "description": "Transition into this scene (default fade)."
+        },
+        "camera": {
+          "enum": [
+            "auto",
+            "manual"
+          ],
+          "description": "Who chooses the shots of this scene (see the film's `camera`)."
         },
         "cast": {
           "type": "object",
