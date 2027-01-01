@@ -2,25 +2,43 @@
 
 ## Install
 
-```bash
-git clone --depth 1 https://github.com/dogukanerguner/vithree && cd vithree
-npm install
-```
-
-You also need Node 20 or newer, `ffmpeg` on your PATH and Chrome or Chromium installed. If Chrome is not in a standard location, set `CHROME_PATH`.
+You need Node 20 or newer, `ffmpeg` on your PATH (`brew install ffmpeg`, `winget install Gyan.FFmpeg`, `sudo apt install ffmpeg`) and Chrome,
+Chromium or Edge. If the browser is not in a standard location, set `CHROME_PATH`.
 Linux and Windows are checked by CI on every change, macOS on the development machine before it; [Windows](#windows) has its own notes below.
 
-**Or in a folder of your own.** vithree is not on the npm registry yet, but it installs from GitHub into any project:
+**In a folder of your own.** vithree is not on the npm registry yet, but it installs from GitHub into any project:
 
 ```bash
+mkdir my-videos && cd my-videos
+npm init -y                             # without a package.json here, npm installs into a parent folder that has one
 npm install github:dogukanerguner/vithree
-npx vithree new my-film --json          # films/my-film.json (or --template product-launch for an ad)
-npx vithree dev                         # the studio
+npx vithree new my-film                 # films/my-film.json (add --template product-launch for an ad)
 npx vithree render my-film              # out/my-film.mp4
 ```
 
 There, films live in `films/*.json` (with `films/music`, `films/assets`, `films/voices`), code compositions in
 `compositions/*.js`, and every `npm run <command> -- <options>` on this page becomes `npx vithree <command> <options>`.
+
+**Or a checkout**, with all the example films:
+
+```bash
+git clone --depth 1 https://github.com/dogukanerguner/vithree && cd vithree
+npm install
+npm run dev
+```
+
+## Your first film
+
+1. `npx vithree new my-film` writes `films/my-film.json`: a cast of two and five steps. Change the names, the lines and the `set`.
+2. `npx vithree info my-film` lists what happens when. A mistake is named with its step and the word that works.
+3. `npx vithree still my-film` draws one frame from the middle, `npx vithree sheet my-film` the whole film in one picture.
+4. `npx vithree lint my-film` looks for what you missed: a hidden face, text that is hard to read, a walk that slides.
+5. `npx vithree render my-film` makes the video (`--scale 0.5` for a quick draft). Use `render my-film --changed` from the start on a long film: from the second time on
+   it draws only the frames that differ, as long as the film keeps its length.
+
+Write things the way they come to you: `"mia": "Hello there!"`, `"kind": "bear"` and `"set": "cafe"` are understood, and `info` shows
+how each was read. `npx vithree info my-film --fix` writes the full forms into the file
+([the list](screenplay.md#short-forms)). Ready for more: [cast, actions, shots and sets](screenplay.md), [ads](promo.md).
 
 ### Windows
 
@@ -188,8 +206,8 @@ export default defineComposition({
 ```
 
 Every `name.js` or `name/index.js` in `src/compositions` is registered automatically.
-`npm run new my-film` creates a screenplay-based film in `src/compositions/my-film/index.js`; add `-- --blank` for an
-empty composition like the one above, `-- --json` for a screenplay in `films/my-film.json`, or
+`npm run new my-film -- --blank` makes an empty composition like the one above, `-- --code` a screenplay written in JavaScript
+(`src/compositions/my-film/index.js`). Without either, `new` writes a screenplay in `films/my-film.json`, or an ad with
 `-- --template product-launch` for an ad. For a video of your own site or app, start it and run
 `npm run new launch -- --template website-launch --from http://localhost:3000`; `npm run capture <url>` only takes the
 pictures ([a video for your own site or app](promo.md#a-video-for-your-own-site-or-app)).
@@ -201,7 +219,8 @@ npm run render my-film                       # out/my-film.mp4
 npm run render my-film -- --scale 0.5        # quick half-resolution draft
 npm run render my-film -- --scale 2          # 4K: a 1920×1080 film comes out at 3840×2160
 npm run render my-film -- --frames 40-100    # only part of it (no audio)
-npm run still  my-film -- --frame 70         # one PNG: out/my-film-70.png
+npm run still  my-film                       # one PNG from the middle of the film
+npm run still  my-film -- --frame 70         # a frame you choose: out/my-film-70.png
 npm run still  my-film -- --frame 0,60,120 --out "out/my-film-%d.png"
 npm run info   my-film                       # length; for a screenplay, every step with its time and frames
 npm run sheet  my-film                       # the whole film in one picture: out/my-film-sheet.png

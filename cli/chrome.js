@@ -25,7 +25,7 @@ export function findChrome() {
   const found = chromeCandidates().find((p) => existsSync(p));
   if (!found) {
     const hint = process.platform === 'win32' ? ' (PowerShell: $env:CHROME_PATH = "C:\\path\\to\\chrome.exe")' : '';
-    throw new Error(`Chrome not found. Set the CHROME_PATH environment variable${hint}.`);
+    throw new Error(`Chrome not found: the pictures are drawn with it. Install Google Chrome (or Chromium or Edge), or set CHROME_PATH to the browser you have${hint}${process.env.CHROME_PATH ? `; there is nothing at CHROME_PATH=${process.env.CHROME_PATH}` : ''}.`);
   }
   return found;
 }

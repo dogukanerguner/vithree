@@ -99,6 +99,7 @@ window.__vithree = {
     await closeBuildCache();
     const stages = (globalThis.__vithreeSetup ?? []).map(([what, t], i, L) => [what, i ? t - L[i - 1][1] : 0]).slice(1); if (stages.length) stages.push(['the rest of the set-up', tMount - globalThis.__vithreeSetup.at(-1)[1]]); stages.push(['first frame (shaders)', performance.now() - tMount]);
     return {
+      notes: comp.notes ?? null, ad: !!comp.promo, segments: (comp.promo?.blocks ?? comp.screenplay?.steps ?? []).map((b) => [b.t0 ?? b.t, b.t1]), // still: kare verilmemişse iyi bir kare seçmek için
       id: comp.id, width: inst.width, height: inst.height, fps: comp.fps,
       durationInFrames: comp.durationInFrames, alpha: inst.alpha, hasAudio: !!inst.audio, voices: comp.screenplay?.voices ?? null, serial: !!globalThis.__vithreeSerial,
       gpu: dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : 'bilinmiyor',

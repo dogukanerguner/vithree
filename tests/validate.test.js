@@ -91,7 +91,7 @@ test('npm paketi, belgelerin andığı her dosyayı taşır', () => {
 test('yardım: her komut kendi kullanımını ve bir örnek yazar, bilinmeyen komut en yakınını önerir', () => {
   const run = (...a) => { const r = spawnSync(process.execPath, [join(root, 'cli/vithree.js'), ...a], { encoding: 'utf8' }); return { code: r.status, text: r.stdout + r.stderr }; };
   const still = run('still', '--help'), make = run('new', 'x', '--help'), all = run('--help'), typo = run('rendr', 'x');
-  assert.match(still.text, /Usage:\n  vithree still <film> --frame/); assert.match(still.text, /Example:\n  npx vithree still/); assert.equal(still.code, 0);
+  assert.match(still.text, /Usage:\n  vithree still <film> \[--frame/); assert.match(still.text, /Example:\n  npx vithree still/); assert.equal(still.code, 0);
   assert.match(make.text, /--template/); assert.match(all.text, /AGENTS\.md/);
   assert.equal(typo.code, 1); assert.match(typo.text, /Unknown command "rendr"\. Did you mean "render"\?/);
 });

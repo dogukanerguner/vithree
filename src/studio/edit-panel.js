@@ -381,6 +381,7 @@ export function createEditPanel({ root, dialog, state, seek, toast, openFilm, on
     if (dirty()) return saving ? 'Saving…' : `Unsaved changes — save first ( ${SAVE_KEY} )`;
     if (busy) return 'The film is reloading…';
     if (compileError()) return 'Fix the mistake in the screenplay first';
+    if (st.registry.compositions[st.id]?.notes?.short.length) return `This film uses short forms — write them out first: vithree info ${st.id} --fix`; // sürükleme, alanı dosyada uzun yazımıyla arar
     return null;
   }
   /** Bir hareketi uygular. make(metin) → { text, focus, label } | null. Önizleme aynı karede kalır. */

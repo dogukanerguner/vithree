@@ -75,7 +75,7 @@ export function render(film: string, options?: RenderOptions): Promise<RenderRes
 /** Draw single frames as PNG files. */
 export function still(film: string, options: StillOptions): Promise<{ files: string[]; log: string }>;
 /** Length, size and timeline of a film without rendering it: the data of `vithree info --json`. */
-export function info(film: string, options?: RunOptions): Promise<{ id: string; width: number; height: number; fps: number; frames: number; vars: { defaults: Record<string, unknown>; values: Record<string, unknown> } | null; [key: string]: unknown }>;
+export function info(film: string, options?: RunOptions): Promise<{ id: string; width: number; height: number; fps: number; frames: number; vars: { defaults: Record<string, unknown>; values: Record<string, unknown> } | null; /** How short forms were read, and tips (docs/screenplay.md → Short forms). */ notes: { short: string[]; tips: string[] } | null; /** What the film adjusted by itself, such as a place that was taken. */ warnings: string[]; [key: string]: unknown }>;
 /** Problems in picture, motion, text and timing: the data of `vithree lint --json`. Resolves when problems are found, too. */
 export function lint(film: string, options?: RunOptions): Promise<{ id: string; errors: number; warnings: number; issues: unknown[]; [key: string]: unknown }>;
 /** `{ scale: 0.5, captions: true }` → `['--scale', '0.5', '--captions']`. */

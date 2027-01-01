@@ -1143,7 +1143,7 @@ a silent stretch from `false` in the `music` list (reported as a hole), and two 
 A screenplay is plain data, so it does not have to live in a JavaScript file. Every `films/*.json` is picked up as a film; the file name is its id.
 
 ```bash
-npm run new my-film -- --json     # creates films/my-film.json
+npm run new my-film               # creates films/my-film.json
 npm run render my-film
 ```
 
@@ -1157,6 +1157,28 @@ Mistakes are reported with the step they are in:
 ```
 Screenplay, step 4: unknown action "fly" for pip (known: say, walk, run, …)
 ```
+
+### Short forms
+
+What people write out of habit is understood when it can only mean one thing. `vithree info <film>` lists how each was read, and
+`vithree info <film> --fix` writes the full forms into the file (and lays the whole file out again, one step per line). The schema knows
+only the full forms, so an editor underlines the short ones. A film without short forms is never touched.
+
+| You write | It is read as |
+| --- | --- |
+| `"mia": "Hello there!"` (a sentence) | `"mia": ["say", "Hello there!"]` |
+| `"mia": { "say": "Hi" }`, `{ "speaker": "mia", "line": "Hi" }` | `"mia": ["say", "Hi"]` |
+| `["walk", [1, 0]]`, `["walk", "rex"]` | `["walk", { "to": [1, 0] }]`; up to rex, facing him |
+| `["throw", "ball"]` with one other character | `["throw", { "prop": "ball", "to": "rex" }]` |
+| `"smile"`, `["pet", "rex"]`, `["wave", 2]` | `["mood", "happy"]`, `["pat", "rex"]`, `["wave", { "for": 2 }]` |
+| `"kind"`: `"bear"`, `"woman"`, `"golden retriever"` | `animal` and `species`; `person` and `sex`; `dog` and `breed` |
+| a cast as a list with `"name"`, props in `"props"` | members of `"cast"` |
+| `"set": "cafe"`, `"weather": "rain"` at the top | `{ "preset": "home", "room": "cafe", "weather": "rain" }` |
+| `"duration"`, `"position"`, `"gender"`, `"narrator"` on a step, `"for": "3s"` | `for`, `at`, `sex`, `narrate`, `3` |
+| `"music": "happy"`, `"shot": "closeup:mia"`, `"format": "vertical"` | `playful`, `close:mia`, `"formats": ["reel"]` |
+
+Ads have them too: `"features": ["Fresh beans"]` and `"cta": "Visit us"` fill the `title`, `"brand": "Luna Coffee"` the `name`.
+Anything that could mean two things stays an error that names the choices.
 
 ## Extending a film
 

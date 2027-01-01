@@ -20,6 +20,9 @@ Promo, scene 2: unknown type "hook" (known: hero, feature, text, stat, quote, ct
 A file in `films/` is read as an ad when it has a `template`, or `scenes` whose first entry has a `type`; otherwise it is
 a [screenplay](screenplay.md).
 
+`vithree info <ad>` says when a field is written that the template never shows (a `price` in `product-launch`), and how
+[short forms](screenplay.md#short-forms) were read.
+
 ## Templates
 
 | Template | For | Content fields |

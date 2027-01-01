@@ -41,6 +41,31 @@ Tools like Remotion and Hyperframes showed that **video can be code**. vithree a
 your composition is a three.js scene, so anything three.js can draw — shaders, PBR materials, instancing,
 GPU particles, skeletal animation, post-processing — can become a video.
 
+## Your first video
+
+You need Node 20+, `ffmpeg` and Chrome. In an empty folder:
+
+```bash
+mkdir my-videos && cd my-videos
+npm init -y                                  # keeps the install in this folder
+npm install github:dogukanerguner/vithree
+npx vithree new my-film                      # films/my-film.json, a short cartoon to edit
+npx vithree render my-film                   # out/my-film.mp4, with sound
+```
+
+Open `films/my-film.json`, change a line, and look before you render again:
+
+```bash
+npx vithree info my-film                     # what happens when, and every mistake in the file
+npx vithree sheet my-film                    # the whole film in one picture: out/my-film-sheet.png
+npx vithree render my-film --scale 0.5       # a quick draft
+npx vithree dev                              # or edit in the browser, with the film beside the text
+```
+
+An ad starts the same way: `npx vithree new my-ad --template product-launch`. More: [Getting started](docs/getting-started.md).
+
+**Or look around the examples first**, in a checkout:
+
 ```bash
 git clone --depth 1 https://github.com/dogukanerguner/vithree && cd vithree
 npm install
@@ -135,7 +160,7 @@ export default film({
 <p align="center"><img src="docs/media/first-hello-stills.jpg" width="100%" alt="The same screenplay in 16:9 and 9:16" /></p>
 
 ```bash
-npm run new my-film        # scaffolds src/compositions/my-film from this template
+npm run new my-film -- --code     # scaffolds src/compositions/my-film from this template
 npm run render my-film
 ```
 
@@ -156,7 +181,7 @@ The script is plain data, so it can be written by hand, generated, or produced b
 Changing `size: [1080, 1920]` re-frames every shot for vertical video. When the screenplay is not enough,
 drop down a level: everything it uses (`createCharacter`, `createSet`, `createBand`, `Stage`) is public.
 
-The same thing works with no code at all: drop a `films/my-film.json` next to the examples (`npm run new my-film -- --json`).
+The same thing works with no code at all: drop a `films/my-film.json` next to the examples (`npm run new my-film`).
 
 <p align="center"><img src="docs/media/catch-stills.jpg" width="100%" alt="Stills from Catch!, a film defined by a JSON file" /></p>
 
@@ -544,9 +569,9 @@ placements) is cached on disk after the first run of a film, so the second `stil
 vithree dev                                 # the studio
 vithree new    <name> [--template <name>] [--format reel]
 vithree new    <name> --template website-launch --from <url>      # filled from your own site
-vithree new    <name> [--json | --blank]
+vithree new    <name> [--code | --blank]     # JSON when neither is given
 vithree capture <url> [--device phone] [--scroll] [--click "text=New"] [--dark] [--palette]
-vithree info   <composition> [--json]       # length and, for screenplays, each step's time and frames
+vithree info   <composition> [--json] [--fix] # length and, for screenplays, each step's time and frames
 vithree tempo  <audio file>                 # BPM and first beat, for cutting promos on the beat
 vithree voice  <film> [--provider elevenlabs | say | import --from <dir>] [--script] [--force]
 vithree render <composition> [--out out/x.mp4] [--scale 0.5] [--concurrency 4] [--loudness -14|off]
@@ -554,7 +579,7 @@ vithree render <composition> [--out out/x.mp4] [--scale 0.5] [--concurrency 4] [
                              [--as mp4|webm|mov|gif] [--motion-blur 8] [--shutter 180]
 vithree render <composition> --captions [srt|vtt|both]            # also the spoken lines as out/x.srt (vtt, both)
 vithree render <composition> --data people.csv [--set name=value]  # one video per row: {{name}} places in the film
-vithree still  <composition> --frame 120 [--out frame.png]
+vithree still  <composition> [--frame 120] [--out frame.png]
 vithree still  <composition> --frame 0,60,120 --out "out/frame-%d.png"
 vithree lint   <composition…> [--json] [--every 1] [--strict] [--motion]   # problems in picture, motion, text and timing
 vithree render <composition> --changed                            # draw only the frames that differ
@@ -564,18 +589,14 @@ npm test                     # seek-accuracy and determinism checks in headless 
 
 A film with `"background": "transparent"` (a screenplay without a set, or an ad) and a composition with `alpha: true` render see-through, to lay over your own footage: `render` writes webm (VP9 with alpha), `--as mov` ProRes 4444, and `still` a PNG with alpha ([guide](docs/getting-started.md#a-transparent-background)).
 
-Inside this repository the same commands are `npm run dev`, `npm run new <name> -- --json`, `npm run render <composition> -- --scale 0.5` and so on.
+Inside this repository the same commands are `npm run dev`, `npm run new <name>`, `npm run render <composition> -- --scale 0.5` and so on.
 
 ## Use it in your own folder
 
 You do not have to work inside this repository. Install vithree into any folder and keep your films there:
 
-```bash
-npm install github:dogukanerguner/vithree
-npx vithree new my-film --json          # or --template product-launch
-npx vithree dev                         # preview in the studio
-npx vithree render my-film              # → out/my-film.mp4
-```
+[Your first video](#your-first-video) shows the commands. In a folder that has no `package.json`, run `npm init -y` first: without one, npm
+installs into the nearest parent folder that has one.
 
 Your folder holds `films/*.json` (with `films/music`, `films/assets`, `films/voices`), optional code compositions in
 `compositions/*.js`, and `out/`. The engine, templates, typefaces and bundled music come from the package.

@@ -4,12 +4,14 @@
 
 import { nearest } from '../src/kit/validate.js';
 
-const KNOWN = ['as', 'audio', 'bpm', 'cache', 'captions', 'changed', 'cols', 'concurrency', 'crf', 'data', 'debug', 'encoder', 'every', 'format', 'fps', 'frame', 'frames',
+const KNOWN = ['as', 'audio', 'bpm', 'cache', 'captions', 'changed', 'cols', 'concurrency', 'crf', 'data', 'debug', 'encoder', 'every', 'fix', 'format', 'fps', 'frame', 'frames',
   'h', 'help', 'jobs', 'json', 'loudness', 'motion', 'motion-blur', 'no-cache', 'no-labels', 'only', 'out', 'preset', 'resume', 'samples', 'scale', 'seconds', 'set', 'shutter',
   'splice', 'stall', 'strict', 'subtitles', 'vars', 'width'];
 export const CHECKED = ['render', 'still', 'sheet', 'lint', 'info'];
 const PRESETS = ['ultrafast', 'superfast', 'veryfast', 'faster', 'fast', 'medium', 'slow', 'slower', 'veryslow', 'placebo'];
 
+// Başka araçlardan alışılmış seçenekler: burada hangisi aynı işi yapar?
+const MEANS = { quality: '--crf 16 for a better picture, --scale 2 for 4K', size: '--format reel, or "formats" in the film', resolution: '--scale 0.5 or --scale 2', height: '--scale', fast: '--scale 0.5', draft: '--scale 0.5', force: 'nothing: a render replaces the old file', open: 'nothing: open the file yourself', verbose: '--debug', duration: '"for" on a step or scene of the film', time: '--frame, in frames: seconds × fps' };
 const num = (v) => (v === true || String(v).trim() === '' ? NaN : Number(v));
 const RULES = {
   scale: (v) => (num(v) > 0 && num(v) <= 4 ? null : 'must be a number above 0, up to 4 (1 is full size, 0.5 a quick half-size draft)'),
@@ -32,7 +34,7 @@ const RULES = {
 export function checkOptions(cmd, opt) {
   if (!CHECKED.includes(cmd)) return;
   for (const [k, v] of Object.entries(opt)) {
-    if (!KNOWN.includes(k)) { const near = nearest(k, KNOWN)[0]; throw new Error(`${cmd}: there is no option --${k}${near ? ` (did you mean --${near}?)` : ''}; vithree ${cmd} --help lists them`); }
+    if (!KNOWN.includes(k)) { const near = nearest(k, KNOWN)[0]; throw new Error(`${cmd}: there is no option --${k}${MEANS[k] ? ` (use ${MEANS[k]})` : near ? ` (did you mean --${near}?)` : ''}; vithree ${cmd} --help lists them`); }
     if (k === 'fps' && cmd === 'render' && opt.as !== 'gif' && !/\.gif$/i.test(String(opt.out ?? ''))) throw new Error('render: --fps sets the frame rate of a gif (--as gif); the frame rate of a film is written in the film ("fps")');
     const why = RULES[k]?.(v);
     if (why) throw new Error(`${cmd}: --${k}${v === true ? '' : ` ${v}`} ${why}`);

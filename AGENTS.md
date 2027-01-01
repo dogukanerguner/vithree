@@ -37,7 +37,7 @@ missed) → `render`. After a small fix, `render --changed` draws only the frame
 Start from a working file instead of a blank one:
 
 ```bash
-npm run new <id> -- --json                       # screenplay
+npm run new <id>                                 # screenplay
 npm run new <id> -- --template product-launch    # promo (also: reel, app-promo, sale, testimonial, event,
                                                  #   countdown, before-after, logo-sting, carousel, feature-tour,
                                                  #   unboxing, comparison, price-drop, premium,
@@ -45,7 +45,7 @@ npm run new <id> -- --template product-launch    # promo (also: reel, app-promo,
 ```
 
 In a folder that has vithree installed instead of a checkout (`node_modules/vithree`), the commands are
-`npx vithree new <id> --json`, `npx vithree info <id>`, `npx vithree still <id> --frame 30`, `npx vithree render <id>`
+`npx vithree new <id>`, `npx vithree info <id>`, `npx vithree still <id> --frame 30`, `npx vithree render <id>`
 (no `--` before the options); the files named in this guide (`films/catch.json`, `templates/`, `docs/`) are in
 `node_modules/vithree/`; your films go in `./films` and code compositions in `./compositions`.
 
@@ -81,6 +81,8 @@ npm run sheet <id>                               # → out/<id>-sheet.png; `-- -
 
 Every command checks the whole file first. A mistake names its place and the nearest word that works, e.g.
 `✖ films/ad.json: Promo, scene 3: unknown field "subtitle" (did you mean "title"? allowed: …)`. Fix and re-run.
+Misspelt fields, unknown words and names outside the cast are all listed at once; what only shows when the film is put together (a hand that is already full) comes after them. Forms that can only mean one thing (`"mia": "Hello there!"`, `"kind": "bear"`) are read, and `info` lists them;
+`info <id> --fix` writes them out in full (docs/screenplay.md → Short forms). Write the full forms yourself when you know them.
 `npx vithree list` shows every film and template; `npx vithree <command> --help` shows the options of one command.
 
 ## Writing a good screenplay

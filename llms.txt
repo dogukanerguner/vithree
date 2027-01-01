@@ -46,8 +46,8 @@
 
 ## Commands
 
-- In a checkout: `npm run new <id> -- --json`, `npm run info <id>`, `npm run still <id> -- --frame 30,90`, `npm run lint <id>`, `npm run render <id>`, `npm run dev`.
-- In any folder: `npm install github:dogukanerguner/vithree`, then `npx vithree new <id> --json`, `npx vithree dev`, `npx vithree render <id>`. Films live in `./films`, code compositions in `./compositions`, output in `./out`.
+- In a checkout: `npm run new <id>`, `npm run info <id>`, `npm run still <id> -- --frame 30,90`, `npm run lint <id>`, `npm run render <id>`, `npm run dev`.
+- In any folder: `npm init -y` and `npm install github:dogukanerguner/vithree`, then `npx vithree new <id>`, `npx vithree dev`, `npx vithree render <id>`. Films live in `./films`, code compositions in `./compositions`, output in `./out`.
 - One film, many videos: write `{{name}}` in any text and its default in `"vars": { "name": "friend" }`; `npx vithree render <id> --set name=Ada` makes one version, `--data people.csv` one video per row (`out/<id>-ada.mp4`). `--captions` also writes the spoken lines as `out/<id>.srt`; `--format all` renders every size the film lists.
 - From a program: `import { render, still, info, lint } from 'vithree/node'`; `await render('<id>', { vars: { name: 'Ada' }, out: 'out/ada.mp4' })` (options of the command line).
 - Without a local machine: fork, edit `films/<id>.json`, run the "Render" workflow under GitHub Actions; the mp4 is attached to the run.
