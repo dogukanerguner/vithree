@@ -218,9 +218,9 @@ export function bipedGait(phase, W, out = { L: {}, R: {} }) {
  */
 export const HOP_A = 0.33, HOP_B = 0.70;
 const knots = (P, x) => { let i = 0; while (i < P.length - 2 && x > P[i + 1][0]) i++; const a = P[i], b = P[i + 1], w = b[0] - a[0], u = (x - a[0]) / w, u2 = u * u, u3 = u2 * u; return (2 * u3 - 3 * u2 + 1) * a[1] + (u3 - 2 * u2 + u) * a[2] * w + (3 * u2 - 2 * u3) * b[1] + (u3 - u2) * b[2] * w; }; // düğüm: [yer, değer, eğim]
-export function skipGait(phase, { S, len, hop, dip, ext = 0, span = null, soft = 0 }, out = { L: {}, R: {} }) {
+export function skipGait(phase, { S, len, hop, dip, ext = 0, span = null, soft = 0, brief = false }, out = { L: {}, R: {} }) {
   const rch = Math.min(1, (0.72 * len) / (HOP_A * S)) /* bacağın yerde süpürebildiği yol sınırlıdır: daha uzun adımda yere değme kısalır, havada kalma uzar */, A = HOP_A * rch, B = 1 - (1 - HOP_B) * rch, v = phase / Math.PI + A / 2, n = Math.floor(v), u = v - n, x2 = (B + 1 - A) / 2, fly = (u - A) / (B - A), air = fly > 0 && fly < 1 ? 4 * fly * (1 - fly) : 0;
-  { const q = sstep(0.3, 0.95, rch); dip *= 0.35 + 0.65 * q; ext *= 0.35 + 0.65 * q; hop *= 0.7 + 0.3 * q; } // yere değme iki üç kareye inince çöküp doğrulma da küçülür: kısa bacaklı çizgi karakter tek karede boyun onda biri kadar fırlıyordu
+  if (brief) { const q = sstep(0.3, 0.95, rch); dip *= 0.35 + 0.65 * q; ext *= 0.35 + 0.65 * q; hop *= 0.7 + 0.3 * q; } // yere değme iki üç kareye inince çöküp doğrulma da küçülür: kısa bacaklı çizgi karakter tek karede boyun onda biri kadar fırlıyordu
   const land = -0.25 * ext - 0.75 * soft * dip /* hafif kırık dizle iner; hızlı sekmede daha kırık: gergin inen diz bir karede kilitlenip bir karede kırılıyordu */, fall = (land - ext) / (B - A), up = (4 * hop) / (B - A) + fall, down = (-4 * hop) / (B - A) + fall, y1 = -(0.2 + 0.5 * soft) * dip, s1 = -1.5 * dip, q0 = span ? span[0] / Math.PI + A / 2 : 0, q1 = span ? span[1] / Math.PI + A / 2 : 0, first = span && n === Math.floor(q0 + 1e-6), last = span && n === Math.floor(q1 + 1e-6);
   out.dy = air ? lerpN(ext, land, fly) + hop * air // kopuş ve iniş hızı basışınkiyle aynıdır: kalça tek karede yön değiştirmez
     : u <= A ? knots(last ? [[0, y1, s1], [A / 2, 0, 0], [A, 0, 0]] : first ? [[0, 0, 0], [A * 0.5, 0, 0], [A * 0.68, -0.7 * dip, 0], [A, ext, up]] : [[0, y1, s1], [A * 0.34, -dip, 0], [A, ext, up]], u)

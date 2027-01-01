@@ -848,7 +848,7 @@ function planWalks(C, { obstacles = [], wet = null } = {}) {
     }
     if (!a.isProp) m.path = walkPath(m.from, m.to, { obs, wet, heading: F.yaw, flip: m.flip });
     if (m.bow) m.path = bowPath(m.path, m.bow, { obs: spots0, wet }) ?? m.path;
-    if (!a.isProp && !m.legacy && !m.path.straight) m.path.chord = clamp(Math.max((m.path.len / len) * 0.12 /* koşan, köşeyi zamanda yumuşatarak döner */, a.leg?.quad ? 0.32 * (a.spec.scale ?? 1) : 0, a.shape && isBeast(a.spec) ? (a.shape.nose + a.shape.tail) * 0.3 : 0), 0.16, 0.7);
+    if (a.leg?.quad && !m.legacy && !m.path.straight) m.path.chord = clamp(Math.max((m.path.len / len) * 0.12 /* koşan hayvan, köşeyi zamanda yumuşatarak döner (iki ayaklı kısa gövdesiyle hemen döner) */, a.leg?.quad ? 0.32 * (a.spec.scale ?? 1) : 0, a.shape && isBeast(a.spec) ? (a.shape.nose + a.shape.tail) * 0.3 : 0), 0.16, 0.7);
     if (m.path.blocked) notes.push(`${n} finds no way to [${m.to.join(', ')}] and walks straight through`);
     else if (m.path.len > (m.timed ?? m.dist) * 1.6 + 1) notes.push(`${n} has to go a long way round to [${m.to.join(', ')}] (${m.path.len.toFixed(1)} instead of ${m.dist.toFixed(1)} units) and hurries; give the walk a "for"`);
     const first = pathHeading(m.path, 0), near = wrap(first - F.yaw), turn = m.flip && Math.abs(near) > FLIP ? near - Math.sign(near) * Math.PI * 2 : near /* öteki yandan döner (giveWay) */, tq = a.shape && isBeast(a.spec) && !m.fixed /* süresi yazılmış yürüyüşten dönüşe pay alınmaz: kalan yolu koşturmasın */ ? turnSlow(a) : 1, need = (0.14 + pace * Math.abs(turn)) * tq;

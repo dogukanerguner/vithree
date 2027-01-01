@@ -547,7 +547,7 @@ export function createCharacter(spec = {}) {
         // Ayaklar gidiş yönünde basar (dl); gövde kameraya dönük (üç çeyrek) kalabilir.
         W.F = wk.F; W.duty = wk.duty ?? 0.5; W.lift = G.lift * w * Math.min(1, 0.45 + 1.2 * La) * (KNEE_UP[wk.gait] ?? 1); W.roll = G.roll * w * 0.82; W.hop = G.hop * w; W.bounce = G.bounce; W.crouch = G.crouch; W.heelOff = 0.7; W.toe = 0.42; W.early = KNEE_UP[wk.gait] ? 0 : 0.2;
         if (wk.gait === 'skip') { // gerçek sekme: adım, aynı ayakla sıçrama (motion.js → skipGait)
-          const k = smoothstep(0, 0.5, w), hop = 0.30 * La + 0.05; skipGait(ph, { S: (wk.F / W.duty) * (wk.over ?? 1), len: LEG_T * 0.92, hop, dip: 0.17 * La, ext: 0.2 * La, span: wk.span }, hopG);
+          const k = smoothstep(0, 0.5, w), hop = 0.30 * La + 0.05; skipGait(ph, { S: (wk.F / W.duty) * (wk.over ?? 1), len: LEG_T * 0.92, hop, dip: 0.17 * La, brief: true, ext: 0.2 * La, span: wk.span }, hopG);
           [hopG.L, hopG.R].forEach((g, i) => { g.rho *= Math.min(1, La / 0.72); /* kısa bacakta ayağın eğimi dizi kalçaya yapıştırır */ const q = Math.abs(g.rho); F[i] = [g.d + Math.sign(g.rho) * ((g.rho > 0 ? 0.27 : 0.13) * (1 - Math.cos(q)) + 0.17 * Math.sin(q)) * k, ank0 + (g.h + 0.17 * (Math.cos(g.rho) - 1) + (g.rho > 0 ? 0.27 : 0.13) * Math.sin(Math.abs(g.rho))) * k, rho0 + g.rho * k, 0]; });
           dy = hopG.dy * k; bounce = (hopG.air ? 1 : Math.min(0, hopG.dy) / (0.17 * La)) * w; osc = 0.3 * hopG.dy * k;
         } else {
