@@ -111,11 +111,11 @@ export function bowPath(p, side, { obs = [], wet = null } = {}) {
   return clearChain(Q, near, wet) ? sampled(Q, b, true, p.blocked) : null;
 }
 /**
- * Bir yürüyüşün yolu. from, to: [x, z]; obs: engeller; wet(x, z): basılamayan yer; heading: yola çıkarken gövdenin yönü.
+ * Bir yürüyüşün yolu. from, to: [x, z]; obs: engeller; wet(x, z): basılamayan yer; heading: yola çıkarken gövdenin yönü; flip: geniş dönüş öteki yandan.
  * Yol açıksa düzdür; kapalıysa engellerin çevresinden dolaşır. Dönüş büyükse yola bir yayla çıkılır: oyuncu dönüşün bir kısmını yürürken tamamlar.
  * Döner: { X, Z: eşit aralıklı noktalar, n: parça sayısı, len, straight, blocked: yol bulunamadı mı }.
  */
-export function walkPath(from, to, { obs = [], wet = null, heading = null } = {}) {
+export function walkPath(from, to, { obs = [], wet = null, heading = null, flip = false } = {}) {
   const d = Math.hypot(to[0] - from[0], to[1] - from[1]);
   if (d < 1e-6) return { X: [from[0], to[0]], Z: [from[1], to[1]], n: 1, len: 0, straight: true, blocked: false };
   // Başlangıçta ya da varışta zaten dibinde durulan engel, o kadarcık küçülür.
@@ -131,7 +131,7 @@ export function walkPath(from, to, { obs = [], wet = null, heading = null } = {}
     // Yay: ilk parça, gövdenin yönüyle gidilecek yön arasında bir doğrultuyla başlar.
     const [a, b] = P, l = Math.hypot(b[0] - a[0], b[1] - a[1]), th = Math.atan2(b[0] - a[0], b[1] - a[1]), turn = wrap(th - heading);
     if (Math.abs(turn) > 0.7 && l > 1.1) {
-      const t0 = th - Math.sign(turn) * Math.min(0.42, Math.abs(turn) * 0.26), L = Math.min(l, 2.6), h = L * 0.36, e = [a[0] + Math.sin(th) * L, a[1] + Math.cos(th) * L], Q = [];
+      const t0 = th - Math.sign(turn) * (flip && Math.abs(turn) > 2.1 ? -1 : 1) * Math.min(0.42, Math.abs(turn) * 0.26), L = Math.min(l, 2.6), h = L * 0.36, e = [a[0] + Math.sin(th) * L, a[1] + Math.cos(th) * L], Q = [];
       for (let i = 0; i <= 14; i++) {
         const u = i / 14, v = 1 - u, b0 = v * v * v, b1 = 3 * v * v * u, b2 = 3 * v * u * u, b3 = u * u * u;
         Q.push([b0 * a[0] + b1 * (a[0] + Math.sin(t0) * h) + b2 * (e[0] - Math.sin(th) * h) + b3 * e[0], b0 * a[1] + b1 * (a[1] + Math.cos(t0) * h) + b2 * (e[1] - Math.cos(th) * h) + b3 * e[1]]);
@@ -149,10 +149,10 @@ export function pathAt(p, e, out = [0, 0]) {
   return out;
 }
 const _a = [0, 0], _b = [0, 0];
-/** Yolun e oranındaki yönü (radyan; 0: +z). ±0,16 birimlik kirişten okunur: köşelerde yumuşak döner. */
+/** Yolun e oranındaki yönü (radyan; 0: +z). ±0,16 birimlik kirişten okunur: köşelerde yumuşak döner. p.chord: uzun gövdelinin kirişi (gövdesi yolun kavisine uzanır, köşede burnu tek karede savrulmaz). */
 export function pathHeading(p, e) {
   if (p.straight) return Math.atan2(p.X[1] - p.X[0], p.Z[1] - p.Z[0]);
-  const w = 0.16 / Math.max(0.01, p.len);
+  const w = Math.min(0.5, (p.chord ?? 0.16) / Math.max(0.01, p.len));
   let lo = e - w, hi = e + w; if (lo < 0) { hi -= lo; lo = 0; hi = Math.min(1, 2 * w); } if (hi > 1) { lo = Math.max(0, 1 - 2 * w); hi = 1; }
   pathAt(p, lo, _a); pathAt(p, hi, _b);
   return Math.atan2(_b[0] - _a[0], _b[1] - _a[1]);
