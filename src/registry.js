@@ -5,9 +5,10 @@
 //   templates/*.json, <proje>/films/*.json             kod yazmadan film: "template" alanı olanlar reklam (promo), ötekiler senaryo (film)
 //
 // Aynı kimlik iki yerde varsa sonraki kazanır: paketin JavaScript'i → projenin JavaScript'i → şablonlar → projenin filmleri.
-import { film, promo, FORMATS } from 'vithree/kit';
+import { film, promo, FORMATS, TEMPLATES } from 'vithree/kit';
 import { parse } from './studio/json-tools.js';
 import { compileChecked, isPromo, nearest } from './kit/validate.js';
+import { crowded, plain, unusedFields } from './kit/plain.js';
 import { applyVars } from './core/vars.js';
 import SCREENPLAY from '../docs/screenplay.schema.json';
 import PROMO from '../docs/promo.schema.json';
@@ -64,9 +65,15 @@ let SUBTITLES = true;
 /** render --subtitles off: çizgi filmler altyazısız derlenir (filmde "subtitles": false yazılmış gibi). Yüklemeden önce çağrılır. */
 export function setSubtitles(on) { SUBTITLES = on !== false; loaded.clear(); }
 
+/** Kısa yazımlar açılır (kit/plain.js): { spec, notes }. */
+export const readPlain = (raw) => plain(raw, isPromo(raw) ? PROMO : SCREENPLAY, isPromo(raw) ? 'promo' : 'screenplay', { templates: Object.keys(TEMPLATES), brands: Object.keys(BRANDS).map(nameOf) });
+
 /** Bir film dosyasını derler. only: yalnız bu kimlik (öteki formatlar atlanır). Döner: [[kimlik, kompozisyon]]. Hatada fırlatır. */
 async function compileText(path, text, only = null) {
-  const raw = readJSON(text), filled = applyVars(raw, GIVEN), list = await compileSpec(path, filled.spec, only);
+  const raw = readJSON(text), easy = readPlain(raw), filled = applyVars(easy.spec, GIVEN), list = await compileSpec(path, filled.spec, only);
+  // Kısa yazımlar ve boşa yazılmış alanlar: film çalışır, `vithree info` ve stüdyo söyler.
+  const notes = { short: easy.notes, tips: isPromo(easy.spec) ? unusedFields(easy.spec, TEMPLATES) : crowded(easy.spec) };
+  if (notes.short.length || notes.tips.length) for (const [, comp] of list) Object.defineProperty(comp, 'notes', { value: notes, enumerable: false, configurable: true });
   // Filmin aldığı değerler (vithree info gösterir): varsayılanlar ve bu yüklemede geçerli olanlar.
   if (raw?.vars) for (const [, comp] of list) Object.defineProperty(comp, 'vars', { value: { defaults: raw.vars, values: Object.fromEntries(Object.keys(raw.vars).map((k) => [k, filled.values[k]])) }, enumerable: false, configurable: true });
   return list;
@@ -97,7 +104,7 @@ export async function loadAll() {
     let ids = [nameOf(path)];
     try {
       if (e) throw e;
-      try { ids = idsOf(JSON.parse(raw), path); } catch { /* bozuk JSON: hatasını compileText söyler */ }
+      try { ids = idsOf(readPlain(JSON.parse(raw)).spec, path); } catch { /* bozuk JSON: hatasını compileText söyler */ }
       for (const [id, comp] of await compileText(path, raw)) { compositions[id] = comp; delete errors[id]; }
     } catch (err) { for (const id of ids) { delete compositions[id]; errors[id] = problem(short(path), reason(err)); } }
   }
@@ -116,7 +123,7 @@ async function findComposition(id) {
     for (const path of group) {
       const raw = await TEXT[path]();
       let ids;
-      try { ids = idsOf(JSON.parse(raw), path); } catch { ids = [nameOf(path)]; }
+      try { ids = idsOf(readPlain(JSON.parse(raw)).spec, path); } catch { ids = [nameOf(path)]; }
       ids.forEach((x) => known.add(x));
       if (!ids.includes(id)) continue;
       try { const found = (await compileText(path, raw, id)).find(([x]) => x === id); if (found) return { comp: found[1], file: short(path) }; } catch (e) { return { error: problem(short(path), reason(e)) }; }
