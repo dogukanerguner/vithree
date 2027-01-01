@@ -1392,7 +1392,7 @@ function locate(a, t) {
     if (e >= 1 || !m.path) { x = lerp(m.from[0], m.to[0], e); z = lerp(m.from[1], m.to[1], e); } else { pathAt(m.path, e, _p2); x = _p2[0]; z = _p2[1]; }
     from = phase; phase += stridePhase(e, m);
     if (u < 1) {
-      amount = m.legacy ? smoothstep(0, 0.12, v) * (1 - smoothstep(0.9, 1, v)) : smoothstep(m.hold * len * 0.6, m.hold * len + m.in, t - m.t0) * (1 - smoothstep(len - m.out, len, t - m.t0));
+      amount = m.legacy ? smoothstep(0, 0.12, v) * (1 - smoothstep(0.9, 1, v)) : smoothstep(m.hold * len * (m.pivot > 0 && hasFeet(a) ? 1 : 0.6) /* iki ayaklı, yerinde dönüşünü bitirmeden yürüyüşe geçmez: dönüş adımları yarıda kalıp ayaklar yerde savruluyordu */, m.hold * len + m.in, t - m.t0) * (1 - smoothstep(len - m.out, len, t - m.t0));
       run = !!m.run; move = m; along = e;
     }
   }
@@ -1621,6 +1621,8 @@ function breathPhase(a, t, rateOf) {
   for (const m of a.moves) if (m.run && t > m.t1) { const d = Math.min(3, t - m.t1); ph += 3.2 * (d - d * d / 6); }
   return ph;
 }
+/** Gövdenin başın yönünü izlerken geride kaldığı süre (sn): yürürken sıfırdır. Saf. */
+function bodyLag(a, t) { let near = 0; for (const m of a.moves) near = Math.max(near, smoothstep(m.t0 - 0.3, m.t0 - 0.1, t) * (1 - smoothstep(m.t1, m.t1 + 0.3, t))); return BODY_LAG * (1 - near); }
 function poseBase(C, n, t, bpm, cam, lite) {
   const a = C.actors[n], L = locate(a, t), F0 = facing(C, a, n, L, t, cam), actor = !a.isProp, full = actor && !lite;
   const quadMe = QUAD_KINDS.includes(a.spec.kind), model = a.spec.kind === 'model', biped = actor && !quadMe && (!model || (!!a.spec.actor && !a.spec.quad));
@@ -1628,9 +1630,7 @@ function poseBase(C, n, t, bpm, cam, lite) {
   const pitch = F0.pitch;
   if (full) {
     // Baş gövdeden önce: gövde, yönün biraz önceki değerini izler; baş dünyadaki yönünü korur. Yürürken gövde yolu izler (gecikme yok).
-    let near = 0;
-    for (const m of a.moves) near = Math.max(near, smoothstep(m.t0 - 0.3, m.t0 - 0.1, t) * (1 - smoothstep(m.t1, m.t1 + 0.3, t)));
-    const Fb = facing(C, a, n, locate(a, t - BODY_LAG), t - BODY_LAG, cam), lag = BODY_LAG * (1 - near);
+    const Fb = facing(C, a, n, locate(a, t - BODY_LAG), t - BODY_LAG, cam), lag = bodyLag(a, t), near = 1 - lag / BODY_LAG;
     turn = wrap(F0.yaw - Fb.yaw) / BODY_LAG;
     if (lag > 1e-3) { const Fl = near > 0 ? facing(C, a, n, locate(a, t - lag), t - lag, cam) : Fb; yaw = Fl.yaw; head = clamp(wrap(F0.yaw + F0.head - yaw), -GAZE.head, GAZE.head); }
     // Gözler baştan önce: bakışın biraz sonraki yönüne şimdiden kayar.
@@ -1997,19 +1997,25 @@ function approach(C, n, act, p, t) {
   p.x += (dx / d) * need * k * mine; p.z += (dz / d) * need * k * mine;
   if (mine && !p.sit) { // iki küçük adım: basan ayak kaymaz, dönüşte geri geri gider
     const Q = a.leg?.quad ? QUAD_GAITS.walk : { duty: 0.6 }, w = 4 * k * (1 - k) * clamp(0.36 + 0.9 * Math.abs(need), 0, 0.9); // kısa adımda ayak az kalkar
-    if (w > p.walk.amount) Object.assign(p.walk, { phase: Math.PI * 2 * k * strides(need), amount: w, soft: 1, run: false, gait: 'walk', quadGait: 'walk', duty: Q.duty, F: (Math.abs(need) * Q.duty) / 2 / strides(need) / (a.spec.scale ?? 1), dir: Math.atan2(dx * Math.sign(need), dz * Math.sign(need)), bank: 0, ...(a.leg?.quad && { plan: { from: 0, turns: Math.PI * 2 * strides(need) } }), ...(a.spec.kind === 'person' && { feet: stepFeet(need / (a.spec.scale ?? 1), k, strides(need), tall(C, n) / (a.spec.scale ?? 1)) }) });
+    if (w > p.walk.amount) Object.assign(p.walk, { phase: Math.PI * 2 * k * strides(need), amount: w, soft: 1, run: false, gait: 'walk', quadGait: 'walk', duty: Q.duty, F: (Math.abs(need) * Q.duty) / 2 / strides(need) / (a.spec.scale ?? 1), dir: Math.atan2(dx * Math.sign(need), dz * Math.sign(need)), bank: 0, ...(a.leg?.quad && { plan: { from: 0, turns: Math.PI * 2 * strides(need) } }), ...(hasFeet(a) && { feet: { ...stepFeet(need / (a.spec.scale ?? 1), k, (t - S.seg[0]) / (S.seg[1] - S.seg[0]) / (S.who ? 1 : 0.66), !S.who, stridesOf(a, need, S.seg), footH(C, n)), seg: S.seg } }) });
   }
   return { who, d: d - need * k * sum };
 }
 const strides = (need) => (Math.abs(need) > 0.75 ? 2 : 1); // uzun sokulmada dört adım
+/** Sokulma adımlarını açık ayak planıyla (stepFeet) atanlar: insan ve iki ayaklı çizgi karakter. Ötekilerin (iskeletli model) ayakları kliptedir. */
+const hasFeet = (a) => a.spec.kind === 'person' || isToon(a);
+/** Kişinin adım çifti sayısı: kısa bacaklı çizgi karakter aynı yolu daha çok adımda alır; süre yetmiyorsa (adım 0,17 sn'den kısa) adımlarını uzatır. */
+const stridesOf = (a, need, seg) => (isToon(a) ? Math.max(1, Math.min(3, Math.floor(Math.abs(seg[1] - seg[0]) / 0.34), Math.ceil(Math.abs(need) / (1.5 * (a.leg?.len ?? 0.5) * (a.spec.scale ?? 1)) - 0.15))) : strides(need));
+/** stepFeet'in boyu: ayağın kalkışı bununla ölçülür (karakter birimi). */
+const footH = (C, n) => { const a = C.actors[n]; return isToon(a) ? 1.9 : tall(C, n) / (a.spec.scale ?? 1); };
 /**
  * Duran kişinin sokulma adımı, ayak ayak: öndeki ayak kalkar, `N / n` ileri basar; gövde iki ayağın arasından geçer; arkadaki ayak kalkıp yanına gelir.
- * k: gövdenin yoldaki payı (0–1; geri çekilirken 1'den 0'a aynı yolu tersine gider). Yerdeki ayak dünyada kıpırdamaz: gövdeye göre yeri, gövdenin aldığı yol kadar geride kalır.
+ * k: gövdenin yoldaki payı (0–1; geri çekilirken 1'den 0'a aynı yolu tersine gider), q: sürenin payı (aynı yönde). Adımlar yol ile sürenin ortasına göre dizilir: yalnız yola bölünce ayak dört karede fırlar, yalnız süreye bölünce öne düşen ayak gövdeden uzak kalır ve gövde çömelir. first: yerden eşya alan önce adımını bitirir, sonra çömelir (kalkarken tersine): çömelmişken geride kalan bacağın dizi yere dönüp fırlıyordu. Yerdeki ayak dünyada kıpırdamaz: gövdeye göre yeri, gövdenin aldığı yol kadar geride kalır.
  * Döner: { L, R }: { d: gövdeye göre öne uzaklık, h: tabanın yüksekliği, rho: topuğun kalkışı, stance } (bkz. motion.js → legPose). Saf.
  */
-function stepFeet(N, k, n, H) {
-  const u = clamp(k) * n, i = Math.min(n - 1, Math.floor(u)), f = u - i, one = (a, b) => { const s = clamp((f - a) / (b - a)), e = s * s * (3 - 2 * s), sw = s > 0 && s < 1; return { d: (N / n) * (i + e) - N * clamp(k), h: sw ? Math.min(0.036 * H, 0.012 * H + 0.09 * Math.abs(N / n)) * Math.sin(Math.PI * s) ** 1.3 : 0, rho: sw ? 0.22 * Math.sin(Math.PI * s) * (1 - s) * Math.sign(N || 1) : 0, stance: !sw }; };
-  return { L: one(0.04, 0.54), R: one(0.46, 0.96) };
+function stepFeet(N, k, q, first, n, H) {
+  const u = lerp(clamp(q), clamp(k), first ? 0 : 0.5) * n, i = Math.min(n - 1, Math.floor(u)), f = u - i, one = (a, b) => { const s = clamp((f - a) / (b - a)), e = s * s * (3 - 2 * s), sw = s > 0 && s < 1; return { e: (i + e) / n, d: (N / n) * (i + e) - N * clamp(k), h: sw ? Math.min(0.036 * H, 0.012 * H + 0.09 * Math.abs(N / n)) * Math.sin(Math.PI * s) ** 1.3 : 0, rho: sw ? 0.22 * Math.sin(Math.PI * s) * (1 - s) * Math.sign(N || 1) : 0, stance: !sw }; };
+  return { L: one(0.03, 0.50), R: one(0.48, 0.97) };
 }
 /** Elin rahat durduğu yer: uzaklık ve yerden yükseklik. */
 function comfort(C, n, t) {
@@ -2236,7 +2242,8 @@ function doorStep(act, t) {
   const { push, ts, back } = act.arg, te = ts + DOOR_SWING, g = smoothstep(push ? act.t0 : ts - 0.4, ts, t) * (1 - smoothstep(te, te + DOOR_FREE, t));
   const ez = (u) => 0.5 - 0.5 * Math.cos(Math.PI * clamp(u)); // gövde kosinüsle hızlanır ve yavaşlar: ivmesi küçük kalır, kadraj sarsılmaz
   const e = push ? ez((t - ts - 0.08) / (DOOR_SWING - 0.08)) * (back ? 1 - ez((t - te - 0.12) / (back + DOOR_FREE - 0.2)) : 1) : ez((t - act.t0) / (ts - act.t0 - 0.12)) * (1 - ez((t - ts) / DOOR_SWING));
-  return { e, g, b: act.arg.free > DOOR_FREE && t >= te ? 1 - ez((t - te) / act.arg.free) : g }; // b: gövdenin kulpa dönük kalma payı
+  const seg = push ? (back && t > te ? [te + 0.12 + back + DOOR_FREE - 0.2, te + 0.12] : [ts + 0.08, te]) : t < ts ? [act.t0, ts - 0.12] : [te, ts];
+  return { e, g, seg, b: act.arg.free > DOOR_FREE && t >= te ? 1 - ez((t - te) / act.arg.free) : g }; // b: gövdenin kulpa dönük kalma payı
 }
 /** Kapı eylemindeki oyuncunun eşiğe doğru kayması: [dx, dz, e] ya da null. Kadraj da bunu izler (spot). Saf. */
 function doorShift(C, a, t, L, soft = 0) {
@@ -2249,13 +2256,13 @@ function doorShift(C, a, t, L, soft = 0) {
  */
 function doorHand(C, n, act, p, t, held) {
   const a = C.actors[n], d = C.doors?.[act.arg.door]; if (!d) return;
-  const s = a.spec.scale ?? 1, H = tall(C, n), S = doorSpots(d).sill, { e, g, b } = doorStep(act, t), dx = S[0] - p.x, dz = S[1] - p.z, need = Math.hypot(dx, dz);
+  const s = a.spec.scale ?? 1, H = tall(C, n), S = doorSpots(d).sill, { e, g, b, seg } = doorStep(act, t), dx = S[0] - p.x, dz = S[1] - p.z, need = Math.hypot(dx, dz);
   if (need > 0.02 && e > 0) {
     p.x += dx * e; p.z += dz * e;
-    if (!p.sit) { const Q = a.leg?.quad ? QUAD_GAITS.walk : { duty: 0.6 }, cyc = need > 0.85 * H ? 2 : 1, w = 4 * e * (1 - e) * clamp(0.36 + 0.9 * need, 0, 0.9); if (w > p.walk.amount) Object.assign(p.walk, { phase: Math.PI * 2 * e * cyc, amount: w, soft: 1, run: false, gait: 'walk', quadGait: 'walk', duty: Q.duty, F: (need * Q.duty) / 2 / cyc / s, dir: Math.atan2(dx, dz), bank: 0 }); }
+    if (!p.sit) { const Q = a.leg?.quad ? QUAD_GAITS.walk : { duty: 0.6 }, cyc = hasFeet(a) && isToon(a) ? stridesOf(a, need, seg) : need > 0.6 * H ? 2 : 1, w = 4 * e * (1 - e) * clamp(0.36 + 0.9 * need, 0, 0.9); if (w > p.walk.amount) Object.assign(p.walk, { phase: Math.PI * 2 * e * cyc, amount: w, soft: 1, run: false, gait: 'walk', quadGait: 'walk', duty: Q.duty, F: (need * Q.duty) / 2 / cyc / s, dir: Math.atan2(dx, dz), bank: 0, ...(hasFeet(a) && { feet: { ...stepFeet(need / s, e, (t - seg[0]) / (seg[1] - seg[0]), false, cyc, footH(C, n)), seg } }) }); }
   }
   const K = knobAt(d, doorsAt(C, t)[act.arg.door]); if (d.kind === 'fridge') { const x = K[0] - p.x, z = K[1] - p.z, l = Math.hypot(x, z) || 1, m = clamp(l - 0.27 * H, 0, 0.45) * b; p.x += (x / l) * m; p.z += (z / l) * m; } // kısa kollu (çocuk) kulpa sokulur
-  const kx = K[0] - p.x, kz = K[1] - p.z, far = Math.hypot(kx, kz), turn = Math.max(b, e), yaw = Math.atan2(kx, kz);
+  const kx = K[0] - p.x, kz = K[1] - p.z, far = Math.hypot(kx, kz), turn = !act.arg.push && t < act.arg.ts ? smoothstep(0.3, 1, (t - act.t0) / (act.arg.ts - act.t0)) /* ardındaki kapıya dönen, standing()'in hızıyla döner: adımın payıyla döndürülünce yarım turu on karede atıyordu */ : Math.max(b, e * (act.arg.push && !act.arg.back ? 1 - smoothstep(act.t1 - DOOR_FREE - 0.12, act.t1, t) : 1)) /* eşikten geçip giden, kolu bırakırken yoluna döner: dönüklük eylemle birlikte tek karede bitmez */, yaw = Math.atan2(kx, kz);
   p.rotY += wrap(yaw - p.rotY) * turn; // gövde topuzu izler
   const push = act.arg.push ? 1 : -0.5, c = Math.cos(p.rotY), q = Math.sin(p.rotY), ground = C.ground?.(p.x, p.z) ?? 0;
   p.lean += (0.04 + 0.03 * push + clamp((far - 0.30 * H) / (0.6 * H), 0, 0.3)) * g; p.headPitch += 0.08 * g;
@@ -2268,19 +2275,19 @@ function closing(C, n, act, t) {
   const o = act.with ?? act.arg, b = C.actors[o], a = C.actors[n];
   if (act.type === 'pat') { // okşayan, elinin yettiği yere sokulur; el kalkarken geri çekilir
     const W = patSpot(C, n, act, act.tc), L = bodyAt(a, t), dx = W.sx - L.x, dz = W.sz - L.z, d = Math.hypot(dx, dz), need = resting(a, t).sit > 0.01 || a.moves.some((m) => t > m.t0 && t < m.t1) ? 0 : clamp(d, 0, 1.5), tau = t - act.t0;
-    return need < 0.015 ? { who: null, d, need: 0, k: 0, sum: 0 } : { who: null, d, need, dx, dz, mine: 1, sum: 1, k: smoothstep(0, (act.tc - act.t0) * 0.92, tau) * (1 - smoothstep(act.tl - act.t0 + 0.12, act.t1 - act.t0, tau)) };
+    return need < 0.015 ? { who: null, d, need: 0, k: 0, sum: 0 } : { who: null, d, need, dx, dz, mine: 1, sum: 1, seg: t < act.tl ? [act.t0, lerp(act.t0, act.tc, 0.92)] : [act.t1, act.tl + 0.12], k: smoothstep(0, (act.tc - act.t0) * 0.92, tau) * (1 - smoothstep(act.tl - act.t0 + 0.12, act.t1 - act.t0, tau)) };
   }
   if (act.at) { // yerdeki ya da masadaki eşya: yalnız uzanan yürür; çok yakınsa yarım adım geri alır
     const L = bodyAt(a, t), dx = act.at[0] - L.x, dz = act.at[1] - L.z, d = Math.hypot(dx, dz), sat = resting(a, t).sit > 0.01, sc = a.spec.scale ?? 1, want = act.type === 'eat' ? a.shape.nose * 0.96 + act.r : a.spec.kind === 'person' ? ((C.restAt?.(...act.at) ?? 0) < 0.12 * (C.heights?.[n] ?? 2) ? 0.21 : 0.27) * (C.heights?.[n] ?? 2) : a.shape ? a.shape.nose : 0.7 * sc, need = sat || d < 1e-3 || a.moves.some((m) => t > m.t0 && t < m.t1) ? 0 : clamp(d - want + (act.adj ?? 0), act.adj != null ? -Math.max(0.9, want + 0.6) /* yiyeceğin üstünde duran uzun gövdeli hayvan burnu yiyeceğe gelene kadar geri çekilir */ : -0.5, 1.6); /* adj: gerçekçi hayvanın eğilmiş başının gerçek uzanışı (kurulumda ölçülür): burun yiyeceğin yüzeyinde durur */
     const len = act.t1 - act.t0, tc = (act.tw ?? act.tc) - act.t0, tau = t - act.t0, late = act.tw ? 0.15 : 0, back = act.tw ? act.tb + 0.25 : eatBack(len, tc) /* yatmış olan kalktıktan sonra, yaklaştığı sürede geri çekilir */; if (Math.abs(need) < 0.015) return { who: null, d, need: 0, k: 0, sum: 0 };
-    return { who: null, d, need, dx, dz, mine: 1, sum: 1, k: smoothstep(0, tc * 0.92, tau) * (1 - smoothstep(act.type === 'eat' ? Math.max(tc, len - back + late) : tc + (len - tc) * 0.2, act.type === 'eat' ? len - 0.25 + late : len, tau)) }; /* yiyen, başı yemekteyken yerinde kalır: çiğnerken geri çekilmez */
+    return { who: null, d, need, dx, dz, mine: 1, sum: 1, seg: tau < tc ? [act.t0, act.t0 + tc * 0.92] : [act.t0 + len, act.t0 + tc + (len - tc) * 0.2], k: smoothstep(0, tc * 0.92, tau) * (1 - smoothstep(act.type === 'eat' ? Math.max(tc, len - back + late) : tc + (len - tc) * 0.2, act.type === 'eat' ? len - 0.25 + late : len, tau)) }; /* yiyen, başı yemekteyken yerinde kalır: çiğnerken geri çekilmez */
   }
   if (!b || b.isProp) return null;
   const q = bodyAt(b, t), L = bodyAt(a, t), dx = q.x - L.x, dz = q.z - L.z, d = Math.hypot(dx, dz), hug = act.type === 'hug', want = hug ? hugWant(C, n, o, act) : reachOf(C, n, act.t0) + reachOf(C, o, act.t0);
   const move = (r) => (r.spec.kind !== 'model' && r.spec.kind !== 'cutout' && !r.spec.actor && resting(r, t).sit < 0.01 ? 1 : 0), mine = move(a), sum = mine + move(b), need = clamp((d - want) / Math.max(1, sum), 0, hug ? 0.95 : 0.5 + 1.5 * (act.lag ?? 0));
   if (!sum || need < 0.015 || d < 1e-3) return { who: o, d, need: 0, k: 0, sum };
   const len = act.t1 - act.t0, in1 = hug ? (a.spec.kind === 'person' || b.spec.kind === 'person' ? clamp(0.55 + 0.35 * need, 0.35, len * 0.36) : clamp(0.3 + 0.3 * need, 0.35, len * 0.3)) : 0.46 + (act.lag ?? 0) * 0.95, out = hug ? Math.min(0.45 + 0.4 * need, len * 0.28) : 0.46 + (act.lag ?? 0) * 0.95, tau = t - act.t0;
-  return { who: o, d, need, dx, dz, mine, sum, k: smoothstep(0, in1, tau) * (1 - smoothstep(len - out, len, tau)) };
+  return { who: o, d, need, dx, dz, mine, sum, seg: tau < in1 || tau < len / 2 ? [act.t0, act.t0 + in1] : [act.t1, act.t1 - out], k: smoothstep(0, in1, tau) * (1 - smoothstep(len - out, len, tau)) };
 }
 /** Sarılırken iki gövde merkezi arasındaki uzaklık: insanlarda person-act.js → hugGap, ötekilerde gövdelerin yarı enleri. */
 function hugWant(C, a, b, act) {
@@ -2317,11 +2324,32 @@ function holdArms(kind, mode, quad, free) {
   if (!kind || quad) return free; // dört ayaklılar ağzında ya da sırtında taşır
   return mode === 'carry' ? [-0.2, -0.2, -0.95, -0.95, 1, 0, -0.05] : CUP_ARMS[kind] != null ? [CUP_ARMS[kind], CUP_ARMS[kind], -1.15, -1.15, 1, 0, 0] : [0.3, 0.3, -1.15, -1.15, 1, 0, 0]; // carry: kucakta, kollar eşyayı sarar
 }
+/**
+ * Açık planla adım atarken (stepFeet) gövde de dönüyorsa: yerdeki ayak bastığı yönde kalır, havadaki ayak yeni yöne döner. Adımın başında ve sonunda ayakların yönü, yerinde dönüşün
+ * (turnSteps) o anlardaki kaydıdır: iki düzen birbirine eklenir, ayak bir karede yön değiştirmez. Döner: turnSteps'in kaydı ya da null. Saf.
+ */
+function planTurn(a, feet, t, yawAt, plantAt) {
+  const w = (x) => wrap(x), shown = (q) => yawAt(q - bodyLag(a, q)), stepT = 0.52, side = (q) => { const y = shown(q), T = turnSteps((x) => yawAt(plantAt(x, q) - BODY_LAG), q, y, null, stepT, a.grid, a.grid && ((i) => stepPlace(a, i, q, y, (x) => plantAt(x, q)))); return { y, d: T ? T.d : ZERO2, s: T ? T.s : null, T }; };
+  const A = side(feet.seg[0]), B = side(feet.seg[1]), own = 1 - smoothstep(0, 0.17, t - Math.min(...feet.seg)) /* başlarken yarım kalan adım sürer: havadaki ayak bir karede yere inmez */, N = own > 0 ? side(t) : null, F = [feet.L, feet.R], mix = (i) => F[i].e;
+  const sweep = (p, q) => { let s = 0, y = shown(p); for (let i = 1; i <= 12; i++) { const z = shown(p + ((q - p) * i) / 12); s += w(z - y); y = z; } return s; } /* yarım turdan büyük dönüş de olur: iki ucun farkı değil, gövdenin geçtiği yol */, da = -sweep(feet.seg[0], t), turn = sweep(feet.seg[0], feet.seg[1]);
+  const out = { d: [0, 1].map((i) => da + lerp(A.d[i], turn + B.d[i], mix(i))), k: [0, 0], c: [0, 0] }; if (A.s || B.s) Object.assign(out, { s: [0, 1].map((i) => [0, 1].map((j) => lerp(A.s?.[i][j] ?? 0, B.s?.[i][j] ?? 0, mix(i)))), u: [-1, -1], m: [0, 0] });
+  if (N?.T) { const T = N.T; for (const i of [0, 1]) { out.d[i] = lerp(out.d[i], out.d[i] + w(T.d[i] - out.d[i]), own); out.k[i] = T.k[i] * own; } out.c = T.c; if (T.s && out.s) { out.s = out.s.map((v, i) => v.map((x, j) => lerp(x, T.s[i][j], own))); out.u = T.u; out.m = T.m.map((v) => v * own); } }
+  return out;
+}
+/** t'den az önce ya da o sırada açık planla (stepFeet) atılan adımların süreleri [[başı, sonu]]. */
+function planSpans(C, n, t) {
+  const a = C.actors[n], out = [], add = (act, q) => { const S = act.type === 'door' ? (C.doors?.[act.arg.door] ? doorStep(act, q) : null) : closing(C, n, act, q); if (S?.seg && (act.type === 'door' || (S.need && S.mine))) { const v = [Math.min(...S.seg), Math.max(...S.seg)]; if (v[0] <= t && !out.some((o) => o[0] === v[0])) out.push(v); } };
+  for (const act of a.acts) if (act.t0 <= t && act.t1 > t - 2.5 && (act.type === 'door' || act.type === 'hug' || act.type === 'give' || act.type === 'take' || act.type === 'pat' || act.at)) { add(act, act.t0 + 1e-3); add(act, act.t1 - 1e-3); if (act.type === 'door') add(act, act.arg.ts + 0.1); }
+  return out;
+}
+const ZERO2 = [0, 0], JUMPS = new WeakMap();
+/** Yürüyüşün başladığı yerin, bir öncekinin bittiği yere uzaklığı [x, z]: kapı eşiğine eylemin içinde adım atılınca sıfır değildir. Yollar yeniden planlanınca yenisi hesaplanır. */
+function jumpOf(a, m) { let J = JUMPS.get(m); if (!J || J.at !== m.from) { const i = a.moves.indexOf(m), p = i ? a.moves[i - 1].to : a.start; J = [m.from[0] - p[0], m.from[1] - p[1]]; J.at = m.from; JUMPS.set(m, J); } return J; }
 /** Ayakta dönerken ayakları tek tek basan türler (poz: p.walk.turn). */
 /** i. yuvada kalkan ayağın basacağı yerin, gövdenin t anındaki yerine uzaklığı: gövdenin eksenlerinde [yana, öne], karakter birimi (bkz. motion.js → footfalls). Son iki adım varış duruşuna basar, yola çıkmadan kimse adım atmaz. */
 function stepPlace(a, i, t, yaw, held) {
   let q = a.grid.time(i + 1.5); for (const { m, s, n } of a.grid.few) { if (i < s && q > m.t0) { q = m.t0; break; } if (i >= s + n - 2 && q < m.t1) q = m.t1; }
-  const P = locate(a, held(q)), x = P.x, z = P.z, L = locate(a, t), dx = (x - L.x) / (a.spec.scale ?? 1), dz = (z - L.z) / (a.spec.scale ?? 1), c = Math.cos(yaw), k = Math.sin(yaw); return [c * dx - k * dz, k * dx + c * dz];
+  q = held(q); const P = locate(a, q); let x = P.x, z = P.z; const L = locate(a, t); for (const m of a.moves) if ((q >= m.t0) !== (t >= m.t0)) { const [jx, jz] = jumpOf(a, m), k = q >= m.t0 ? 1 : -1; x -= jx * k; z -= jz * k; } /* eylemin içinde alınan yol (kapı eşiğine adım) yürüyüş kaydında sıçramadır: o yolu eylemin kendi adımları aldı, ayak oraya önceden uzanmaz */ const dx = (x - L.x) / (a.spec.scale ?? 1), dz = (z - L.z) / (a.spec.scale ?? 1), c = Math.cos(yaw), k = Math.sin(yaw); return [c * dx - k * dz, k * dx + c * dz];
 }
 const plants = (spec) => spec.kind !== 'model' && spec.kind !== 'cutout' && !spec.actor;
 
@@ -2388,6 +2416,7 @@ export function poseOf(C, n, t, bpm, cam) {
     // Ayakta dönüş: basan ayak yerinde kalır. Havadayken (dönerek zıplama, dans) ve otururken ayaklar gövdeyle gider.
     let wt = (1 - (p.sit ?? 0)) * (1 - smoothstep(0, QUAD_KINDS.includes(a.spec.kind) ? 0.95 : 0.5 /* dört ayaklının dönüşte geride kalan patisi yola çıkarken yavaşça bırakılır: 0,5 iken tek karede yerine sıçrıyordu */, p.walk.amount));
     for (const x of a.acts) if ((AIRBORNE.has(x.type) || (x.type === 'dance' && a.spec.kind !== 'person' && !isToon(a))) && t > x.t0 - 0.12 && t < x.t1 + 0.4) wt *= t < x.t0 ? smoothstep(x.t0, x.t0 - 0.12, t) : t < x.t1 ? 0 : smoothstep(x.t1, x.t1 + 0.4, t);
+    const seg = hasFeet(a) ? p.walk.feet?.seg : null; if (seg) wt = Math.max(wt, 1 - (p.sit ?? 0)); // açık planla atılan adımlar (sokulma, kapı eşiği): dönüş planın içindedir
     if (plants(a.spec) && (wt > 0 || QUAD_KINDS.includes(a.spec.kind))) {
       const memo = new Map(), at = (q) => { let v = memo.get(q); if (!v) memo.set(q, (v = poseBase(C, n, q, bpm, cam, true))); return v; }, quad = QUAD_KINDS.includes(a.spec.kind);
       // Dört ayaklının gövde açısı yönün dik bir fonksiyonudur (quadCheat): zamanda yumuşatılır ki gövde iki karede savrulmasın.
@@ -2404,8 +2433,9 @@ export function poseOf(C, n, t, bpm, cam) {
       }
       // Yürürken ve koşarken ayak "eski yönde basmış" sayılmaz: yürüyüşün içine düşen an, yürüyüşün o yandaki ucuna taşınır (şimdi yürüyorsa şimdiye).
       // Yoksa koşu biterken yoldaki dönüş, basan patinin gövdeye göre açısı sanılıyor; pati iki karede o açıya savruluyordu (lint: pop).
-      const held = (q) => { for (const m of a.moves) { if (m.few) continue; const g0 = quad && m.pivot > 0 ? m.te : m.t0; /* yola çıkmadan önce yerinde dönülen pay (pivot) yürüyüş değildir: o sırada basan pati bastığı yönde kalır */ if (m.legacy || q <= g0 || q >= m.t1 + BODY_LAG) continue; return t >= m.t1 ? m.t1 + BODY_LAG : t <= g0 ? g0 : g0 + (t - g0) * smoothstep(0.3, 0.7, (t - g0) / (m.t1 - g0)) /* yola çıkarken basan pati, yola çıkılan andaki yönünü korur ve yalnız wt ile bırakılır: t'ye bir karede geçince hızlı dönüşün son payı kadar kayıyordu */; } return q; };
-      const T = wt > 0 && turnSteps((q) => at(held(q) - BODY_LAG).rotY, t, p.rotY, quad ? (q) => (q === t ? p.walk.cheat : ch(q, 3 * cm)) : null, a.spec.kind === 'person' ? 0.52 : isToon(a) ? 0.52 : tq > 1 ? 0.44 * Math.min(1.5, tq ** 0.3) /* ağır hayvan yerinde dönerken adımını acele etmez: inekte pati bir karede bilek boyunca kalkıyordu */ : null, a.grid, a.grid && ((i) => stepPlace(a, i, t, p.rotY, held))); // insan ayakta dönerken adımını acele etmez
+      const spans = hasFeet(a) ? planSpans(C, n, t) : [];
+      const plantAt = (q, t) => { for (const [, s1] of spans) if (t > s1 - 1e-6 && q < s1 + BODY_LAG) return s1 + BODY_LAG; /* açık planlı adım: gövdenin o sıradaki dönüşünü plan basar, bitince iki ayak da yerindedir; eski dönüşün adımı sonradan atılmaz */ for (const m of a.moves) { if (m.few) continue; const g0 = m.pivot > 0 ? m.te : m.t0; /* yola çıkmadan önce yerinde dönülen pay (pivot) yürüyüş değildir: o sırada basan pati bastığı yönde kalır */ if (m.legacy || q <= g0 || q >= m.t1 + BODY_LAG) continue; return t >= m.t1 ? m.t1 + BODY_LAG : t <= g0 ? g0 : g0 + (t - g0) * smoothstep(0.3, 0.7, (t - g0) / (m.t1 - g0)) /* yola çıkarken basan pati, yola çıkılan andaki yönünü korur ve yalnız wt ile bırakılır: t'ye bir karede geçince hızlı dönüşün son payı kadar kayıyordu */; } return q; }, held = (q) => plantAt(q, t);
+      const T = seg ? planTurn(a, p.walk.feet, t, (q) => at(q).rotY, plantAt) : wt > 0 && turnSteps((q) => at(held(q) - BODY_LAG).rotY, t, p.rotY, quad ? (q) => (q === t ? p.walk.cheat : ch(q, 3 * cm)) : null, a.spec.kind === 'person' ? 0.52 : isToon(a) ? 0.52 : tq > 1 ? 0.44 * Math.min(1.5, tq ** 0.3) /* ağır hayvan yerinde dönerken adımını acele etmez: inekte pati bir karede bilek boyunca kalkıyordu */ : null, a.grid, a.grid && ((i) => stepPlace(a, i, t, p.rotY, held))); // insan ayakta dönerken adımını acele etmez
       const wa = quad && wt > 0 && wt < 1 && at(t + 0.04).walk.amount > p.walk.amount ? smoothstep(0, 0.5, p.walk.amount) : 0; // yalnız yola çıkarken: dururken aynı pay patiyi boşuna kaldırıyordu
       const tf = T && !T.s ? smoothstep(0.001, 0.006, Math.max(Math.abs(T.d[0]), Math.abs(T.d[1]), T.k[0], T.k[1], quad ? Math.max(...T.c.map((v) => Math.abs(v - (p.walk.cheat ?? 0)))) : 0)) : T ? 1 : 0; /* dönüş biterken değerler eşiğin (motion.js → turnSteps: 0,001) çevresinde gezinir, kayıt bir karede var bir karede yoktur: değerler eşikte sıfırdan başlar, var olmasıyla olmaması aynı pozu verir */
       if (T) p.walk.turn = { d: T.d.map((v) => v * wt * tf), k: T.k.map((v, i) => Math.max(v * wt * tf, quad && tq > 1 /* uzun gövdeliler: kısa hayvanın (tavşan) patisi zaten yerine kayar */ ? 4 * wa * (1 - wa) * (1 - (p.sit ?? 0)) * clamp(tq - 1) * clamp(Math.abs(T.d[i]) / 0.2) : 0)) /* dönüşü bitmeden yola çıkan hayvanın geride kalan patisi sürünmez, kalkıp yerine basar */, c: T.c.map((v) => lerp(p.walk.cheat ?? 0, v, wt * tf)), ...(T.s && { s: T.s.map((v) => v.map((x) => x * wt)), u: T.u, m: T.m.map((v) => v * wt) }) };
