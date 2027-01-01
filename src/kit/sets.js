@@ -422,9 +422,9 @@ export function createSet(spec = 'meadow', { aspect = 16 / 9, seed = 11 } = {}) 
     moon.castShadow = false;
     moon.userData.noOutline = true;
     if (deep) for (const [r, a] of [[4.3, 0.16], [5.9, 0.09], [8.2, 0.05]]) { /* ay halesi: üç basamaklı, çizgi film işi */
-      const halo = new THREE.Mesh(sphere, new THREE.MeshBasicMaterial({ color: '#ffeeb0', transparent: true, opacity: a, depthWrite: false, fog: false })); halo.scale.setScalar(r * 1.15); halo.userData.noOutline = true; halo.renderOrder = -1; scene.add(halo); disc.push([halo, 4 + r * 0.2]); }
+      const halo = new THREE.Mesh(sphere, new THREE.MeshBasicMaterial({ color: '#ffeeb0', transparent: true, opacity: a, depthWrite: false, fog: false })); halo.scale.setScalar(r * 1.15); halo.userData.noOutline = true; halo.renderOrder = -1; scene.add(halo); disc.push([halo, 4 + r * 0.2, r * 1.15]); }
     const dir = (az, el) => new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)).multiplyScalar(D0);
-    sky0 = { az: az0, el: el0, dir, put(az, el) { const p = dir(az, el); moon.position.copy(p); for (const [h, back] of disc) h.position.set(p.x, p.y, p.z - back); } }; sky0.put(az0, el0);
+    sky0 = { az: az0, el: el0, dir, put(az, el, k = 1) { const p = dir(az, el); moon.position.copy(p); moon.scale.setScalar(3.6 * k); for (const [h, back, r] of disc) { h.position.set(p.x, p.y, p.z - back); h.scale.setScalar(r * k); } } }; sky0.put(az0, el0);
   }
   let flies = null;
   if (P.fireflies) {
@@ -445,29 +445,31 @@ export function createSet(spec = 'meadow', { aspect = 16 / 9, seed = 11 } = {}) 
   const still = sky0 ? scene.children.filter((c) => !clouds.includes(c) && !farClouds.includes(c) && c.visible && !c.isLight && !c.isPoints && c !== sky) : []; let tall = null;
   const tallOf = () => { /* ışın sınaması pahalıdır: yalnız ufkun üstüne çıkabilen ağlara sorulur (ot, çiçek, taş ve zemin elenir) */ const L = [], b = new THREE.Box3(); for (const q of still) q.traverseVisible((m) => { if (m.isMesh && m.material && m.material.visible !== false && !m.material.transparent && b.setFromObject(m, false).max.y > 2.2) L.push(m); }); return L; };
   /**
-   * Ayın bu çekimdeki yeri: [yön, yükseklik] (radyan). Ay kadrajın kenarında kesilmez, başlığın ardına girmez, ufuk sırasının arkasında kaybolmaz: kendi yerinden başlayıp en yakın uygun
-   * yer aranır; yoksa kadrajın bütünüyle dışına, tepeye çıkar. cams: çekimin başı, ortası ve sonu; bands: o sürede duran başlıklar ([x0, y0, x1, y1], ekran −1…1). Çekim boyunca sabittir
+   * Ayın bu çekimdeki yeri: [yön, yükseklik, boy] (radyan; boy 1: kendi büyüklüğü). Ay kadrajın kenarında kesilmez, başlığın ardına girmez, ufuk sırasının arkasında kaybolmaz: kendi yerinden başlayıp en yakın uygun
+   * yer aranır; yoksa (yüksek mesa, alçak kamera: gök ince bir şerittir) daha küçük bir ay denenir, o da sığmazsa
+   * kadrajın bütünüyle dışına, tepeye çıkar. Halesi de üst kenarda kesilmesin diye hafifçe yeğlenir. cams: çekimin başı, ortası ve sonu; bands: o sürede duran başlıklar ([x0, y0, x1, y1], ekran −1…1). Çekim boyunca sabittir
    * (gerçek çekimde de her plan için gök yeniden seçilir). Yalnız duran dekora bakar: sonuç oyuncuların yerine ve çizim sırasına bağlı değildir.
    */
   const moonFor = sky0 && ((cams, bands = []) => {
     scene.updateMatrixWorld(true); tall ??= tallOf(); cams = cams.filter((c, i) => !i || !c.matrixWorld.elements.every((v, k) => Math.abs(v - cams[i - 1].matrixWorld.elements[k]) < 1e-4)); /* duran kamera bir kez sorulur */
-    const ray = new THREE.Raycaster(), v = new THREE.Vector3(), up = new THREE.Vector3(), hit = [], D2 = 89, test = (az, el) => {
+    const ray = new THREE.Raycaster(), v = new THREE.Vector3(), up = new THREE.Vector3(), hit = [], D2 = 89, test = (az, el, k) => {
       const p = sky0.dir(az, el); let cost = 0;
       for (const cam of cams) {
         v.copy(p).applyMatrix4(cam.matrixWorldInverse); if (v.z > -1) continue;
-        const ry = (4.5 / -v.z) * cam.projectionMatrix.elements[5], rx = ry / cam.aspect; v.applyMatrix4(cam.projectionMatrix);
+        const ry = (4.5 * k / -v.z) * cam.projectionMatrix.elements[5], rx = ry / cam.aspect; v.applyMatrix4(cam.projectionMatrix);
         if (Math.abs(v.x) > 1 + rx * 2.2 || Math.abs(v.y) > 1 + ry * 2.2) { cost += 3; continue; } // bütünüyle dışarıda: kabul, ama son çare
         if (Math.abs(v.x) > 1 - rx || v.y > 1 - ry || v.y < -1 + ry) return Infinity;
         if (bands.some(([x0, y0, x1, y1]) => v.x > x0 - rx * 1.1 && v.x < x1 + rx * 1.1 && v.y > y0 - ry * 1.1 && v.y < y1 + ry * 1.1)) return Infinity;
+        if (v.y > 1 - ry * 1.5) cost += 0.45; /* iç hale üst kenarda kesiliyor */
         const eye = cam.getWorldPosition(new THREE.Vector3());
-        for (const [dx, dy, w] of [[0, -3.6, 1], [0, 0, 1.2], [-3, 0, 0.5], [3, 0, 0.5], [0, 3.2, 1.2]]) { up.copy(p); up.x += dx; up.y += dy; ray.set(eye, up.sub(eye).normalize()); ray.far = D2; if (tall.some((m) => (hit.length = 0, m.raycast(ray, hit), hit.some((h) => h.distance < D2)))) cost += w; }
+        for (const [dx, dy, w] of [[0, -3.6, 1], [0, 0, 1.2], [-3, 0, 0.5], [3, 0, 0.5], [0, 3.2, 1.2]]) { up.copy(p); up.x += dx * k; up.y += dy * k; ray.set(eye, up.sub(eye).normalize()); ray.far = D2; if (tall.some((m) => (hit.length = 0, m.raycast(ray, hit), hit.some((h) => h.distance < D2)))) cost += w; }
       }
       return cost;
     };
-    let best = [sky0.az, 1.1], low = 3.4 * cams.length; // hiçbir yer uymazsa tepede, kadrajın dışında
+    let best = [sky0.az, 1.1, 1], low = 3.4 * cams.length; // hiçbir yer uymazsa tepede, kadrajın dışında
     const side = Math.sign(sky0.az) || 1, list = [];
-    for (let i = -2; i < 12; i++) for (const s of i > 2 ? [side, -side] : [side]) for (let j = 0; j < 9; j++) { const az = s * (Math.abs(sky0.az) + i * 0.035); if (Math.abs(az) >= 0.05) list.push([(Math.abs(i) * 0.05 + j * 0.03 + (s !== side ? 0.35 : 0)) * cams.length, az, sky0.el - j * 0.016]); }
-    for (const [far, az, el] of list.sort((a, b) => a[0] - b[0])) { if (far >= low) break; const c = test(az, el) + far; if (c < low) { low = c; best = [az, el]; } } // en yakından başlar: ilk kusursuz yer bulununca aranmaz
+    for (let i = -2; i < 12; i++) for (const s of i > 2 ? [side, -side] : [side]) for (let j = 0; j < 9; j++) { const az = s * (Math.abs(sky0.az) + i * 0.035); if (Math.abs(az) >= 0.05) for (const k of [1, 0.8, 0.62, 0.48]) list.push([(Math.abs(i) * 0.05 + j * 0.03 + (s !== side ? 0.35 : 0) + (1 - k) * 1.5) * cams.length, az, sky0.el - j * 0.016, k]); }
+    for (const [far, az, el, k] of list.sort((a, b) => a[0] - b[0])) { if (far >= low) break; const c = test(az, el, k) + far; if (c < low) { low = c; best = [az, el, k]; } } // en yakından başlar: ilk kusursuz yer bulununca aranmaz
     return best;
   });
   return {

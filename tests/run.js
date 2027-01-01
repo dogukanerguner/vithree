@@ -608,16 +608,17 @@ block('oda ışığı', 4, async () => {
 block('ay ve odanın ucu', 3, async () => {
   const r = await page.evaluate(async () => {
     const THREE = await import('/node_modules/three/build/three.module.js').catch(() => import('three')), { createSet } = await import('/src/kit/sets.js'), { createHome } = await import('/src/kit/interior.js');
-    const cam = (x, y, z, tx, ty, fov = 34) => { const c = new THREE.PerspectiveCamera(fov, 16 / 9, 0.1, 1000); c.position.set(x, y, z); c.lookAt(tx, ty, 0); c.updateMatrixWorld(); return c; }, band = [-0.5, 0.55, 0.5, 0.85], cut = [], title = []; let inside = 0;
+    const cam = (x, y, z, tx, ty, fov = 34) => { const c = new THREE.PerspectiveCamera(fov, 16 / 9, 0.1, 1000); c.position.set(x, y, z); c.lookAt(tx, ty, 0); c.updateMatrixWorld(); return c; }, band = [-0.5, 0.55, 0.5, 0.85], cut = [], title = [], halo = []; let inside = 0;
     for (const seed of ['plum', 'cobalt', 'harbour', 'moss', 'ember', 'fern', 'dune', 'slate']) for (const c of [cam(0, 2.6, 10, 0, 1.1), cam(3, 1.6, 7, 0, 1.2)]) {
       const set = createSet({ preset: 'world', seed, time: 'night' }, { aspect: 16 / 9 }), at = set.moonFor([c], [band]), again = set.moonFor([c], [band]), D = 89, p = new THREE.Vector3(Math.sin(at[0]) * Math.cos(at[1]), Math.sin(at[1]), -Math.cos(at[0]) * Math.cos(at[1])).multiplyScalar(D);
-      const v = p.clone().applyMatrix4(c.matrixWorldInverse), ry = (3.6 / -v.z) * c.projectionMatrix.elements[5], rx = ry / c.aspect; v.applyMatrix4(c.projectionMatrix); const out = Math.abs(v.x) > 1 + rx || Math.abs(v.y) > 1 + ry, whole = Math.abs(v.x) < 1 - rx && Math.abs(v.y) < 1 - ry;
-      if (!(out || whole) || at.join() !== again.join()) cut.push(seed); if (whole && v.x > band[0] - rx && v.x < band[2] + rx && v.y > band[1] - ry && v.y < band[3] + ry) title.push(seed); if (whole) inside++;
+      const v = p.clone().applyMatrix4(c.matrixWorldInverse), ry = (3.6 * at[2] / -v.z) * c.projectionMatrix.elements[5], rx = ry / c.aspect; v.applyMatrix4(c.projectionMatrix); const out = Math.abs(v.x) > 1 + rx || Math.abs(v.y) > 1 + ry, whole = Math.abs(v.x) < 1 - rx && Math.abs(v.y) < 1 - ry;
+      if (!(out || whole) || at.join() !== again.join()) cut.push(seed); if (whole && v.x > band[0] - rx && v.x < band[2] + rx && v.y > band[1] - ry && v.y < band[3] + ry) title.push(seed); if (whole) inside++; if (!(at[2] >= 0.48 && at[2] <= 1) || (whole && v.y + 1.37 * ry > 1)) halo.push(seed);
     }
     const w = createHome({ room: 'living', seed: 3, time: 'evening', quality: 'draft' }, { width: 320, height: 180 }), seen = () => { const L = []; w.scene.traverse((o) => { if (o.visible && / beyond /.test(o.name)) L.push(o.name); }); return L.sort(); }, S = w.size, go = (x, z) => { const c = cam(x, 1.5, z, 0, 1.2); w.update(0, c, { focus: [0, 0, 0] }); return seen(); };
-    return { cut, title, inside, room: [go(0, S.zf - 2), go(0, S.zf + 2), go(0, S.zf - 2)] };
+    return { cut, title, halo, inside, room: [go(0, S.zf - 2), go(0, S.zf + 2), go(0, S.zf - 2)] };
   });
   check('ay: bütünüyle kadrajda ya da bütünüyle dışındadır, başlığa değmez, sonucu saftır', [r.cut, r.title, r.inside > 3], [[], [], true]);
+  check('ay: iç halesi üst kenarda kesilmez (yer yoksa ay küçülür, en çok yarı boya)', r.halo, []);
   check('oda: kamera ön duvarın dışındayken yan duvarlar ve tavan sürer, içerideyken çizilmez', r.room, [[], ['room ceil beyond front', 'room left beyond front', 'room right beyond front'], []]);
 });
 
