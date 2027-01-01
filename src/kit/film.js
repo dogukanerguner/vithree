@@ -1401,7 +1401,7 @@ function locate(a, t) {
     if (e >= 1 || !m.path) { x = lerp(m.from[0], m.to[0], e); z = lerp(m.from[1], m.to[1], e); } else { pathAt(m.path, e, _p2); x = _p2[0]; z = _p2[1]; }
     from = phase; phase += stridePhase(e, m);
     if (u < 1) {
-      amount = m.legacy ? smoothstep(0, 0.12, v) * (1 - smoothstep(0.9, 1, v)) : smoothstep(m.hold * len * (m.pivot > 0 && hasFeet(a) ? 1 : 0.6) /* iki ayaklı, yerinde dönüşünü bitirmeden yürüyüşe geçmez: dönüş adımları yarıda kalıp ayaklar yerde savruluyordu */, m.hold * len + m.in, t - m.t0) * (1 - smoothstep(len - m.out, len, t - m.t0));
+      amount = m.legacy ? smoothstep(0, 0.12, v) * (1 - smoothstep(0.9, 1, v)) : smoothstep(m.hold * len * (m.pivot > 0 && (hasFeet(a) || a.leg?.quad) ? 1 : 0.6) /* iki ayaklı, yerinde dönüşünü bitirmeden yürüyüşe geçmez: dönüş adımları yarıda kalıp ayaklar yerde savruluyordu */, m.hold * len + m.in, t - m.t0) * (1 - smoothstep(len - m.out, len, t - m.t0));
       run = !!m.run; move = m; along = e;
     }
   }
