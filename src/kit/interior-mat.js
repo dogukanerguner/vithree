@@ -110,13 +110,13 @@ export function roomMaterial({ atlas, sun, box, wet = 0, mean = 0.3, spec = 1, r
         diffuseColor.rgb = sK;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(sR, 0.04, 1.0);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = sMt;')
-      .replace('#include <normal_fragment_maps>', `{ vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1); vec3 gr = sign(det) * (dFdx(sH) * r1 + dFdy(sH) * r2); normal = normalize(abs(det) * normal - gr); }`)
+      .replace('#include <normal_fragment_maps>', `{ vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1); vec3 gr = sign(det) * (dFdx(sH) * r1 + dFdy(sH) * r2); gr = abs(det) * normal - gr; if (dot(gr, gr) > 0.0) normal = normalize(gr); /* kenardan gorulen yuzde det sifirdir: normalize(0) yazilimsal GL'de sayi degildir */ }`)
       .replace('#include <lights_fragment_begin>', /* glsl */ `
         vec3 geometryPosition = -vViewPosition, geometryNormal = normal, geometryViewDir = normalize(vViewPosition), geometryClearcoatNormal = vec3(0.0);
         float dotNVms = saturate(dot(normal, geometryViewDir)); material.dfg = textureLod(dfgLUT, vec2(material.roughness, dotNVms), 0.0).rg; material.multiScatteringCompensation = vec3(1.0);
-        float il = dot(vIrr, vec3(0.2126, 0.7152, 0.0722)) / uMean; vec3 irr = vIrr * (il > 2.2 ? (2.2 + (il - 2.2) / (1.0 + (il - 2.2) * 0.45)) / il : 1.0); /* lambanın ve pencerenin dibi beyaza boğulmasın */
-        /* ışık almayan köşe de büsbütün kara değildir: gözün uyumu orada biçimi seçer (gece kitaplığın bir yanı simsiyah bir boşluktu). Pay yalnız ortalamanın çok altında işler. max: aradeğerlenen ışık üçgenin kenarında eksiye düşebilir; exp o zaman patlar ve tek piksel, ortam ışığı üzerinden oyuncuları bembeyaz yapar. */
-        irr += uMean * vec3(0.11, 0.12, 0.17) * exp(-5.0 * max(il, 0.0)); IncidentLight directLight;
+        vec3 vI = max(vIrr, vec3(0.0)); float il = dot(vI, vec3(0.2126, 0.7152, 0.0722)) / uMean; vec3 irr = vI * (il > 2.2 ? (2.2 + (il - 2.2) / (1.0 + (il - 2.2) * 0.45)) / il : 1.0); /* lambanın ve pencerenin dibi beyaza boğulmasın */
+        /* ışık almayan köşe de büsbütün kara değildir: gözün uyumu orada biçimi seçer (gece kitaplığın bir yanı simsiyah bir boşluktu). Pay yalnız ortalamanın çok altında işler. vI: aradeğerlenen ışık üçgenin kenarında eksiye düşebilir; exp o zaman patlar ve tek piksel, ortam ışığı üzerinden oyuncuları bembeyaz yapar. */
+        irr += uMean * vec3(0.11, 0.12, 0.17) * exp(-5.0 * il); IncidentLight directLight;
         #define KEY ${sun ? 1 : 0}
         { // ana ışık: yönü kabartmayı okutur, gölgesi yalnız oyuncularındır
           vec3 kd = directionalLights[KEY].direction; float a = dot(normal, kd) - dot(nonPerturbedNormal, kd); irr *= clamp(1.0 + 0.9 * a, 0.3, 1.9);
@@ -145,7 +145,7 @@ export function roomMaterial({ atlas, sun, box, wet = 0, mean = 0.3, spec = 1, r
           if (sTr > 0.0) reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * vec3(0.9, 1.1, 0.5) * sTr * saturate(-dot(normal, directLight.direction)) * RECIPROCAL_PI; }` : ''}
         reflectedLight.indirectDiffuse += irr * material.diffuseContribution;
         if (sFl > 0.0) reflectedLight.indirectDiffuse += irr * diffuseColor.rgb * 0.45 * pow(1.0 - dotNVms, 3.0); // kumaşın tüyü kenarda parlar
-        float lum = dot(vIrr, vec3(0.2126, 0.7152, 0.0722)), occ = clamp(lum / uMean, 0.12, 1.25);
+        float lum = dot(vI, vec3(0.2126, 0.7152, 0.0722)), occ = clamp(lum / uMean, 0.12, 1.25);
         #if defined(USE_ENVMAP) && defined(ENVMAP_TYPE_PMREM)
         { vec3 R = transformDirectionByInverseViewMatrix(normalize(mix(reflect(-geometryViewDir, normal), normal, pow4(material.roughness))), viewMatrix); vec3 q = ((step(vec3(0.0), R) * (uBoxB - uBoxA) + uBoxA) - vWP) / (abs(R) + 1e-4) * (step(vec3(0.0), R) * 2.0 - 1.0); float tt = max(0.0, min(q.x, min(q.y, q.z))); vec3 dir = vWP + R * tt - uBoxC;
           vec3 rad = textureLod(envMap, dir, roughnessToMip(material.roughness)).rgb * uSpec; float mk = uMirrorK * smoothstep(0.75, 0.95, sN.y) * step(vWP.y, 0.03) * ((abs(sM.x - 6.5) < 0.8 || abs(sM.x - 14.0) < 0.5 || sM.x > 16.5) ? 1.0 : 0.0) * (1.0 - smoothstep(0.35, 0.75, material.roughness));

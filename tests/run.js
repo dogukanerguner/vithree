@@ -611,17 +611,76 @@ block('oda ışığı', 4, async () => {
 block('ay ve odanın ucu', 3, async () => {
   const r = await page.evaluate(async () => {
     const THREE = await import('/node_modules/three/build/three.module.js').catch(() => import('three')), { createSet } = await import('/src/kit/sets.js'), { createHome } = await import('/src/kit/interior.js');
-    const cam = (x, y, z, tx, ty, fov = 34) => { const c = new THREE.PerspectiveCamera(fov, 16 / 9, 0.1, 1000); c.position.set(x, y, z); c.lookAt(tx, ty, 0); c.updateMatrixWorld(); return c; }, band = [-0.5, 0.55, 0.5, 0.85], cut = [], title = []; let inside = 0;
+    const cam = (x, y, z, tx, ty, fov = 34) => { const c = new THREE.PerspectiveCamera(fov, 16 / 9, 0.1, 1000); c.position.set(x, y, z); c.lookAt(tx, ty, 0); c.updateMatrixWorld(); return c; }, band = [-0.5, 0.55, 0.5, 0.85], cut = [], title = [], halo = []; let inside = 0;
     for (const seed of ['plum', 'cobalt', 'harbour', 'moss', 'ember', 'fern', 'dune', 'slate']) for (const c of [cam(0, 2.6, 10, 0, 1.1), cam(3, 1.6, 7, 0, 1.2)]) {
       const set = createSet({ preset: 'world', seed, time: 'night' }, { aspect: 16 / 9 }), at = set.moonFor([c], [band]), again = set.moonFor([c], [band]), D = 89, p = new THREE.Vector3(Math.sin(at[0]) * Math.cos(at[1]), Math.sin(at[1]), -Math.cos(at[0]) * Math.cos(at[1])).multiplyScalar(D);
-      const v = p.clone().applyMatrix4(c.matrixWorldInverse), ry = (3.6 / -v.z) * c.projectionMatrix.elements[5], rx = ry / c.aspect; v.applyMatrix4(c.projectionMatrix); const out = Math.abs(v.x) > 1 + rx || Math.abs(v.y) > 1 + ry, whole = Math.abs(v.x) < 1 - rx && Math.abs(v.y) < 1 - ry;
-      if (!(out || whole) || at.join() !== again.join()) cut.push(seed); if (whole && v.x > band[0] - rx && v.x < band[2] + rx && v.y > band[1] - ry && v.y < band[3] + ry) title.push(seed); if (whole) inside++;
+      const v = p.clone().applyMatrix4(c.matrixWorldInverse), ry = (3.6 * at[2] / -v.z) * c.projectionMatrix.elements[5], rx = ry / c.aspect; v.applyMatrix4(c.projectionMatrix); const out = Math.abs(v.x) > 1 + rx || Math.abs(v.y) > 1 + ry, whole = Math.abs(v.x) < 1 - rx && Math.abs(v.y) < 1 - ry;
+      if (!(out || whole) || at.join() !== again.join()) cut.push(seed); if (whole && v.x > band[0] - rx && v.x < band[2] + rx && v.y > band[1] - ry && v.y < band[3] + ry) title.push(seed); if (whole) inside++; if (!(at[2] >= 0.48 && at[2] <= 1) || (whole && v.y + 1.37 * ry > 1)) halo.push(seed);
     }
     const w = createHome({ room: 'living', seed: 3, time: 'evening', quality: 'draft' }, { width: 320, height: 180 }), seen = () => { const L = []; w.scene.traverse((o) => { if (o.visible && / beyond /.test(o.name)) L.push(o.name); }); return L.sort(); }, S = w.size, go = (x, z) => { const c = cam(x, 1.5, z, 0, 1.2); w.update(0, c, { focus: [0, 0, 0] }); return seen(); };
-    return { cut, title, inside, room: [go(0, S.zf - 2), go(0, S.zf + 2), go(0, S.zf - 2)] };
+    return { cut, title, halo, inside, room: [go(0, S.zf - 2), go(0, S.zf + 2), go(0, S.zf - 2)] };
   });
   check('ay: bütünüyle kadrajda ya da bütünüyle dışındadır, başlığa değmez, sonucu saftır', [r.cut, r.title, r.inside > 3], [[], [], true]);
+  check('ay: iç halesi üst kenarda kesilmez (yer yoksa ay küçülür, en çok yarı boya)', r.halo, []);
   check('oda: kamera ön duvarın dışındayken yan duvarlar ve tavan sürer, içerideyken çizilmez', r.room, [[], ['room ceil beyond front', 'room left beyond front', 'room right beyond front'], []]);
+});
+
+// Sayı olmayan piksel: kartta 0 çıkan normalize(0) yazılımsal GL'de NaN'dır; bir tek piksel parlama ve ortam ışığıyla bütün kareye yayılır. Ölçü bozuk bir gölgelendiricide
+// sınanır, sonra ortam küpü çıkaran her yol (beceri, oda, ışın izleme) çizilir. Işın izlenen camın silueti eksi binlerce değer veriyordu: ham görüntünün tabanı da sorulur.
+block('sayı olmayan piksel', 30, async () => {
+  const r = await page.evaluate(async () => {
+    const THREE = await import('/node_modules/three/build/three.module.js').catch(() => import('three')), { film } = await import('/src/kit/index.js'), { mount } = await import('/src/core/index.js'), { brokenPixels, countBroken } = await import('/src/core/finite.js'), out = {};
+    const base = { music: false, voices: false, size: [320, 180] }, films = {
+      parlak: { set: 'studio', skills: { materials: { on: { b: 'gold' } }, proceduralTexture: 'tiles', environmentMap: { sky: 'dusk', visible: true } }, cast: { b: { kind: 'ball', at: [0, 0.5] } } },
+      oda: { set: { preset: 'home', room: 'living', seed: 3, time: 'day', quality: 'draft' }, cast: { b: { kind: 'ball', at: [0, 0.5] } } },
+      cam: { set: 'studio', skills: { rayTracing: { balls: [{ at: [0, 1.6], r: 0.8 }, { at: [1.5, 1.2], r: 0.5 }] } }, size: [640, 360], cast: { b: { kind: 'ball', at: [0, 0.5] } } } };
+    for (const [n, f] of Object.entries(films)) {
+      const inst = await mount(film({ ...base, id: n, ...f, script: [{ shot: 'wide', for: 1 }] }), { canvas: document.createElement('canvas') }), R = inst.renderer; await inst.prepareFrame(15); inst.renderFrame(15);
+      const rt = R.vithreeStage.rtA, half = new Uint16Array(rt.width * rt.height * 4); R.readRenderTargetPixels(rt, 0, 0, rt.width, rt.height, half); let low = 0; for (let i = 0; i < half.length; i++) if (i % 4 < 3) low = Math.min(low, THREE.DataUtils.fromHalfFloat(half[i]));
+      out[n] = [brokenPixels(R), low > -2];
+      if (n === 'parlak') { // ölçünün kendisi: yarısı 0/0 olan bir hedef
+        const t = new THREE.WebGLRenderTarget(8, 4, { type: THREE.HalfFloatType }), q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { z: { value: 0 } }, vertexShader: 'void main() { gl_Position = vec4(position, 1.0); }', fragmentShader: 'uniform float z; void main() { gl_FragColor = vec4(gl_FragCoord.x < 4.0 ? 1.0 / z : 0.5); }' }));
+        R.setRenderTarget(t); R.render(q, new THREE.Camera()); R.setRenderTarget(null); out.olcu = [countBroken(R, t.texture), countBroken(R, null)];
+        // Camın yansıtma payı her açıda 0 ile 1 arasındadır; siluette aradeğerlenen normal yüzünden açı eksiye de düşer.
+        const { createRayTracer } = await import('/src/kit/skills/raytrace.js'), fres = createRayTracer({ cube: 8 }).material().fragmentShader.match(/float fres\(.*/)[0], wide = new THREE.WebGLRenderTarget(64, 2, { type: THREE.HalfFloatType }), px = new Uint16Array(512);
+        q.material = new THREE.ShaderMaterial({ vertexShader: q.material.vertexShader, fragmentShader: `${fres} void main() { gl_FragColor = vec4(fres(gl_FragCoord.x / 32.0 - 1.0, gl_FragCoord.y < 1.0 ? 1.5 : 1.0 / 1.5)); }` });
+        R.setRenderTarget(wide); R.render(q, new THREE.Camera()); R.readRenderTargetPixels(wide, 0, 0, 64, 2, px); R.setRenderTarget(null); const v = [...px].map(THREE.DataUtils.fromHalfFloat); out.pay = Math.min(...v) >= 0 && Math.max(...v) <= 1;
+      }
+      inst.dispose(); R.forceContextLoss();
+    }
+    return out;
+  });
+  const clean = [{ picture: 0, light: 0 }, true];
+  check('bozuk piksel ölçüsü: sonsuz yazan yarıyı sayar, dokusuz sorulunca null verir', r.olcu, [16, null]);
+  check('ışın izleme: camın yansıtma payı ters açıda da 0 ile 1 arasında kalır', r.pay, true);
+  check('parlak malzeme, oda ve ışın izlenen cam: görüntüde ve ortam ışığında sayı olmayan piksel yok, hiçbir ışık eksi değil', [r.parlak, r.oda, r.cam], [clean, clean, clean]);
+});
+
+// Serpilen ağaçlar (instancing) setin dilini konuşur: çizgi film çayırında cel malzeme, gövde ve o yerin yeşili; gündüz kara lekeler gibi durmaz, kullanıcının rengi geçerlidir.
+block('serpilen ağaçlar', 2, async () => {
+  const r = await page.evaluate(async () => {
+    const { film } = await import('/src/kit/index.js'), { mount } = await import('/src/core/index.js'), out = {};
+    const run = async (set, instancing) => { const inst = await mount(film({ id: 'w', music: false, voices: false, size: [320, 180], set, ...(instancing && { skills: { instancing } }), cast: { a: { kind: 'kid', at: [-6, 2] } }, script: [{ shot: 'wide', for: 1 }] }), { canvas: document.createElement('canvas') }), R = inst.renderer; await inst.prepareFrame(20); inst.renderFrame(20);
+      const c = document.createElement('canvas'); c.width = 320; c.height = 180; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(R.domElement, 0, 0); const px = x.getImageData(0, 0, 320, 180).data; let wood = null; R.vithreeStage._active.a.scene.scene.traverse((o) => { if (o.userData.skillPart === 'instancing' || (o.isInstancedMesh && o.count === 300 && !o.userData.isOutline)) wood ??= o; });
+      const info = wood && [!!wood.material.isMeshToonMaterial, wood.children.length]; inst.dispose(); R.forceContextLoss(); return { px, info }; };
+    for (const set of ['meadow', 'night']) { const A = await run(set, null), B = await run(set, { count: 300 }); let n = 0, s = 0, dark = 0; for (let i = 0; i < A.px.length; i += 4) { const d = Math.abs(A.px[i] - B.px[i]) + Math.abs(A.px[i + 1] - B.px[i + 1]) + Math.abs(A.px[i + 2] - B.px[i + 2]); if (d < 24) continue; const l = (B.px[i] + B.px[i + 1] + B.px[i + 2]) / 3; n++; s += l; if (l < 40) dark++; } out[set] = { info: B.info, n, mean: s / n, dark: dark / n }; }
+    return out;
+  });
+  check('serpilen ağaçlar: çayırda cel malzeme, gövde ve kontur; ortalama parlak, kara piksel az', [r.meadow.info, r.meadow.n > 800, r.meadow.mean > 90, r.meadow.dark < 0.12], [[true, 2], true, true, true]);
+});
+
+// Pencerenin ardındaki ağaç: taç, havada asılı birkaç iri parça değil, dolu bir kümedir. Yalnız yapraklar çizilir; tacın ortasındaki dairede yaprakla örtülü pay ölçülür.
+block('pencere bahçesi', 2, async () => {
+  const r = await page.evaluate(async () => {
+    const THREE = await import('/node_modules/three/build/three.module.js').catch(() => import('three')), { outsideMesh } = await import('/src/kit/interior-outside.js'), N = 160, R = new THREE.WebGLRenderer({ preserveDrawingBuffer: true }), out = []; R.setSize(N, N, false); R.setClearColor('#000000');
+    for (const view of ['garden', 'street']) for (const draft of [false, true]) {
+      const mesh = outsideMesh({ S: { hx: 4, zb: -3, zf: 3 }, view, time: 'day', wx: null, seed: 4, sides: [{ side: 'back', u: 0 }], panes: [{ p: [-20, -5, -3], U: [1, 0, 0], V: [0, 1, 0], n: [0, 0, 1], w: 40, h: 20 }], dir: [0.3, 0.7, 0.5], draft }), g = mesh.geometry, I = g.index.array, M = g.attributes.aMat.array, P = g.attributes.position.array, leaf = []; let x = 0, y = 0, n = 0;
+      const near = view === 'garden' ? -7.2 : -12.9; for (let i = 0; i < I.length; i += 3) if (Math.round(M[I[i] * 4]) === 10) { leaf.push(I[i], I[i + 1], I[i + 2]); const [a, b, c] = P.subarray(I[i] * 3, I[i] * 3 + 3); if (b > 2.2 && Math.abs(c - near) < 2 && (view === 'garden' || Math.abs(a - 1.2) < 2.2)) { x += a; y += b; n++; } }
+      g.setIndex(leaf); const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(114 / (2.3 - near), 1, 0.1, 100); scene.add(mesh); cam.position.set(x / n, y / n, 2.3); R.setRenderTarget(null); R.render(scene, cam); const gl = R.getContext(), px = new Uint8Array(N * N * 4); gl.readPixels(0, 0, N, N, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      let on = 0, all = 0, green = 0; for (let j = 0; j < N * N; j++) { if (Math.hypot(j % N - N / 2, Math.floor(j / N) - N / 2) > N * 0.45) continue; all++; const [a, b, c] = px.subarray(j * 4, j * 4 + 3); if (a + b + c) { on++; if (b > a && b > c) green++; } } out.push([Math.round(100 * on / all), on ? Math.round(100 * green / on) : 0]); g.dispose(); }
+    const err = R.getContext().getError(); R.dispose(); R.forceContextLoss(); return [out, err];
+  });
+  check('pencere: bahçede ve sokakta ağacın tacı dolu ve yeşildir, kırık parçalar gibi durmaz', [r[0].map(([on, green]) => on > 70 && green > 80), r[1]], [[true, true, true, true], 0]);
 });
 
 // Kartın reddettiği çizim: güneşsiz odada pencerenin ardı hiç çizilmiyordu (yüklenmemiş gölge dokusu). Her hava ve saatte kartın hatası sorulur.
@@ -1074,6 +1133,8 @@ block('orman', 20, async () => {
     // Yeni ışık seçenekleri çekimden çekime değişir ve iz bırakmaz: yansıyan ışık zemini aydınlatır, seyrek gölge ve güneş yönü sisi resmi değiştirir.
     const p5 = shot(2, { season: 'autumn', bounce: { gain: 3 } }), p6 = shot(2, { season: 'autumn', shadow: { thin: 1 }, fog: { tintSun: [3, 2, 1], mist: 0.03 } }), p7 = shot(2, { season: 'autumn' });
     out.light = [mean(p5, 0) > mean(p4, 0) + 4, p6.some((v, i) => Math.abs(v - p4[i]) > 8), p7.every((v, i) => v === p4[i])];
+    // Yakın taç güneşe karşı da okunur: kameranın üstündeki dallarda yeşil, gövde renginden ayrılır (pay yalnız uzak panolara verilirken kara siluetti).
+    camera.lookAt(12, forest.heightAt(0, 0) + 9, 12); const p8 = shot(2, { season: 'summer' }); let cr = 0, cn = 0; for (let i = 0; i < p8.length; i += 4) { const y = (p8[i] + p8[i + 1] + p8[i + 2]) / 3; if (y < 110) { cr += p8[i + 1] - (p8[i] + p8[i + 2]) / 2; cn++; } } out.crown = [cn, cr / cn];
     out.glError = gl.getError(); out.parts = [...new Set(parts)].join();
     const g0 = forest.grassAt(0, 0); out.grass = [{ height: +g0.height.toFixed(6), density: +g0.density.toFixed(6) }, forest.grassAt(4, 4).density, forest.grassAt(60, 0).height]; out.up = Math.abs(forest.normalAt(3, 9).length() - 1) < 1e-6 && forest.normalAt(3, 9).y > 0.5;
     out.height = Math.abs(forest.heightAt(10, 10) - forestHeight(10, 10, 4)) < 1;
@@ -1087,6 +1148,7 @@ block('orman', 20, async () => {
   check('orman: açıklığın dizi ve nesne biçimi aynı; ot ayarı ve temizlenen yer', [fo.clearing, fo.grass, fo.up, fo.height], [[true, true, true], [{ height: 0.2, density: 0.5 }, 0, 1], true, true]);
   check('orman: aynı kare aynı pikseller; kar zemini aydınlatır; GL hatası yok', [fo.pure, fo.snowy, fo.glError], [true, true, 0]);
   check('orman: bounce, shadow.thin ve fog.tintSun resmi değiştirir, sonraki karede iz bırakmaz', fo.light, [true, true, true]);
+  check('orman: yakın taç güneşe karşı da yeşil okunur, kara siluet değildir', [fo.crown[0] > 1500, fo.crown[1] > 10.5], [true, true]);
   check('orman: onShade her parça için çağrılır ve zemini boyar; bilinmeyen anahtar hata verir', [fo.parts, fo.painted, fo.badHook], ['ground,bark,leaf,needle,fern,grass,rock,water', true, 'Forest, onShade("ground"): unknown key "vertex" (known: pars, color, light)']);
   check('orman: bilinmeyen mevsim ve yağış hata verir; mevsimsiz orman kar kabul etmez', [fo.errors, fo.plain], [['Forest: unknown season "monsoon" (known: spring, summer, autumn, winter)', 'Precipitation: unknown kind "frogs" (known: snow, rain, leaves, petals, pollen)'], [false, 'Forest: this forest was built without seasons; pass season (or snow, leaves, …) to createForest first']]);
 });

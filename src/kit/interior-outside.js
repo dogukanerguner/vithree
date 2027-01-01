@@ -14,16 +14,16 @@ function garden(K, side, u, o, i) {
   const { snow, green, draft, front } = o, k = i % 2 ? 1 : -1, W = mat('plain', '#e9e4d8', { rough: 0.7 }), n = draft || front ? 420 : 900;
   K.at([u, 0, 0], 0, () => {
     K.far(() => { for (let j = 0; j < 40; j++) { const x = -8 + j * 0.41; K.box([x, 0, -5.6], [0.20, 1.05, 0.03], W); } for (const y of [0.3, 0.78]) K.box([0, y, -5.65], [16.4, 0.09, 0.04], W); for (let j = 0; j < 7; j++) K.box([-0.4 + k * 1.3 + 0.10 * Math.sin(j * 5), -0.02, -0.9 - j * 0.72], [0.72, 0.05, 0.46], mat('paving', '#b9b0a1')); });
-    for (let j = 0; j < 9; j++) { const x = -7.2 + j * 1.8, r = K.rnd(0.55, 0.85); P.foliage(K, [x, r * 0.7, -6.5 + K.rnd(-0.2, 0.2)], [1.05, r, 0.6], draft ? 90 : front ? 60 : 200, snow ? '#50684e' : j % 3 ? green : '#7f9c46', 0.28); }
-    for (let j = 0; j < 7; j++) { const x = K.rnd(-5, 5); P.foliage(K, [x, 0.24, -4.9 + K.rnd(-0.3, 0.3)], [0.5, 0.28, 0.3], draft ? 30 : 60, snow ? '#50684e' : '#5f9440', 0.16); if (!snow) P.foliage(K, [x, 0.40, -4.8], [0.46, 0.18, 0.28], draft ? 12 : 34, K.pick(P.BLOOMS), 0.085); }
-    P.tree(K, k * 2.9, -4.2, { h: K.rnd(4.6, 5.4), color: green, n: snow ? 0 : n, y: 0, grate: false }); P.tree(K, -k * 4.4, -8.2, { h: 5.8, color: K.pick(['#7da544', '#5f9446']), n: snow ? 0 : Math.round(n * 0.6), y: 0, grate: false });
+    for (let j = 0; j < 9; j++) { const x = -7.2 + j * 1.8, r = K.rnd(0.55, 0.85); P.foliage(K, [x, r * 0.7, -6.5 + K.rnd(-0.2, 0.2)], [1.05, r, 0.6], draft ? 90 : front ? 60 : 200, snow ? '#50684e' : j % 3 ? green : '#7f9c46', 0.34, null, true); }
+    for (let j = 0; j < 7; j++) { const x = K.rnd(-5, 5); P.foliage(K, [x, 0.24, -4.9 + K.rnd(-0.3, 0.3)], [0.5, 0.28, 0.3], draft ? 30 : 60, snow ? '#50684e' : '#5f9440', 0.24, null, true); if (!snow) P.foliage(K, [x, 0.40, -4.8], [0.46, 0.18, 0.28], draft ? 12 : 34, K.pick(P.BLOOMS), 0.085); }
+    P.tree(K, k * 2.9, -4.2, { h: K.rnd(4.6, 5.4), color: green, n: snow ? 0 : n, y: 0, grate: false, spray: 0.34 }); P.tree(K, -k * 4.4, -8.2, { h: 5.8, color: K.pick(['#7da544', '#5f9446']), n: snow ? 0 : Math.round(n * 0.6), y: 0, grate: false, spray: 0.34 });
     K.at([-k * 2.9, 0, -18], 0, () => P.house(K, 7.4, { floors: 2, near: 0, on: true, lit: o.lit, snow })); K.at([k * 7.6, 0, -21], 0, () => P.house(K, 6, { floors: 2, near: 0, on: true, lit: o.lit, snow }));
   });
 }
 function street(K, side, u, o, i) {
   K.at([u, 0, 0], 0, () => {
     K.far(() => { K.box([0, 0, -1.6], [44, 0.10, 3.2], mat('paving', '#c9bda8')); K.box([0, 0, -10.6], [44, 0.10, 2.4], mat('paving', '#c9bda8')); }); K.at([0, 0, -11.6], 0, () => { let j = i; P.row(K, -19, 19, { ...o, on: true }, (mid) => ({ near: 0, shop: Math.abs(mid) < 13 ? P.SHOPS[(j++ * 3 + 1) % 8] : null, floors: 2 + (j % 2) })); });
-    for (const x of [-3.6, 4.2]) P.lampPost(K, x, -9.8, o.lit > 0); P.tree(K, 1.2, -9.9, { h: 4.8, color: o.green, n: o.snow ? 0 : o.draft ? 400 : 800, y: 0.1, grate: false }); P.tree(K, -7.4, -9.9, { h: 5.2, color: o.green, n: o.snow ? 0 : 500, y: 0.1, grate: false });
+    for (const x of [-3.6, 4.2]) P.lampPost(K, x, -9.8, o.lit > 0); P.tree(K, 1.2, -9.9, { h: 4.8, color: o.green, n: o.snow ? 0 : o.draft ? 400 : 800, y: 0.1, grate: false, spray: 0.34 }); P.tree(K, -7.4, -9.9, { h: 5.2, color: o.green, n: o.snow ? 0 : 500, y: 0.1, grate: false, spray: 0.34 });
   });
 }
 /** Dışarısı. sides: [{ side, u }] (her yanın en büyük penceresi), S: odanın ölçüleri, panes: kit'in camları, dir: güneşin yönü ya da null. Döner: Mesh (uniforms: uTime, uGlow). */
@@ -50,9 +50,14 @@ export function outsideMesh({ S, view, time, wx, seed, sides, panes, dir, draft 
         #ifndef CLOSED
         bool seen = false; for (int i = 0; i < NW; i++) { float dn = dot(d, uWN[i]); if (dn >= 0.0) continue; float t = dot(uWP[i] - cameraPosition, uWN[i]) / dn; if (t <= 0.0 || t >= 1.0) continue; vec3 q = cameraPosition + d * t - uWP[i]; float a = dot(q, uWU[i]), b = dot(q, uWV[i]); if (a > 0.0 && a < 1.0 && b > 0.0 && b < 1.0) seen = true; } if (!seen) discard;
         #endif
-        vec4 M = vec4(floor(vMat.x + 0.5), vMat.yzw); vec3 k = vCol, N = normalize(vWN); float px = length(fwidth(vWP)) * 0.7, r = M.y, h, mt, gl, tr, wt, fl; if (abs(M.x - 9.0) < 0.5) k = vec3(0.35); surface(M, vLoc, vWP, N, px, k, r, h, mt, gl, tr, wt, fl);
+        vec4 M = vec4(floor(vMat.x + 0.5), vMat.yzw); vec3 k = vCol, N = normalize(vWN);
+        if (M.x == 10.0 && M.z > 0.5) { /* surgun karti: bir sap ve iki yaninda yapraklar; kart sayisi artmadan tac dolu ve ince gorunur */
+          float ax = abs(vLoc.x * 2.0 - 1.0), sd = step(0.5, vLoc.x), yy = vLoc.y * 5.0 - ax * 1.3 + 0.5 * sd + 0.3 * vLoc.z, row = floor(yy), fy = fract(yy) - 0.5, rs = h21(vec2(row + 7.0 * sd, floor(vLoc.z * 977.0))), reach = (0.72 + 0.28 * rs) * sqrt(max(0.0, 1.0 - 0.8 * vLoc.y * vLoc.y)), q = clamp(ax / reach, 0.0, 1.0);
+          if (abs(fy) > 0.50 * sqrt(sin(3.1416 * pow(q, 0.8)) + 1e-4) && ax > 0.05) discard;
+          k *= (0.80 + 0.36 * rs) * (1.0 - 0.22 * smoothstep(0.10, 0.0, abs(fy))); } float px = length(fwidth(vWP)) * 0.7, r = M.y, h, mt, gl, tr, wt, fl; if (abs(M.x - 9.0) < 0.5) k = vec3(0.35); surface(M, vLoc, vWP, N, px, k, r, h, mt, gl, tr, wt, fl);
         if (uWetO > 0.0 && N.y > 0.6) k *= 0.7; k = mix(k, vec3(0.86, 0.90, 0.96), uSnow * smoothstep(0.35, 0.7, N.y + 0.2 * vn2(vWP.xz * 4.0) - 0.1));         vec3 Ng = normalize(vWN), ps = vWP + Ng * 0.03; float s1 = dot(uSunC, uSunC) > 0.0 ? max(0.0, dot(Ng, uSunD)) : 0.0, s2 = max(0.0, dot(Ng, uSkyD)); if (s1 > 0.0) s1 *= shade(uSunS, uSunM, ps, Ng, 0.0012); if (s2 > 0.0) s2 *= shade(uSkyS, uSkyM, ps, Ng, 0.005);
         vec3 E = uSkyC * (0.30 + 0.24 * Ng.y + 0.62 * s2) + uSunC * (s1 + 0.16 * (0.5 - 0.5 * Ng.y) * (0.4 + exp(-max(0.0, vWP.y - uY0) * 0.45))); /* son terim: güneşli yerden geri vuran sıcak ışık, yukarı çıktıkça azalır */
+        if (M.x == 10.0 && M.z > 0.5) E += uSkyC * 0.28 + uSunC * 0.20 * vec3(0.9, 1.1, 0.5); /* yaprak isigi gecirir: tacin alti siyah kalmaz */
         vec3 c = gl > 0.0 ? vCol * gl * 1.1 : k * E;
         if (gl > 0.5 && gl < 0.6 && abs(Ng.y) < 0.1) { /* ışıklı pencere ve vitrin: içeride raflar ve eşya karaltıları, yukarıda lamba; düz sarı bir levha değil */
           vec2 q = vec2(vLoc.x * 3.1 + M.w, (vLoc.y + 1.0) * 1.75), i2 = floor(q), f2 = fract(q); float hI = 0.35 + 0.5 * h21(i2 + 1.7), wI = 0.24 + 0.2 * h21(i2 + 4.1), item = step(0.25, h21(i2 + 8.3)) * smoothstep(hI + 0.03, hI - 0.03, f2.y) * smoothstep(wI + 0.03, wI - 0.03, abs(f2.x - 0.5)), shelf = 1.0 - smoothstep(0.05, 0.08, f2.y);

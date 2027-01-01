@@ -1,6 +1,7 @@
 // Gerçekçi iç mekân dünyası: "set": { "preset": "home", "room": "living" … }. Dünya sözleşmesi worlds.js'tedir. Oda tohumdan döşenir; orta alan
 // oyunculara kalır. Eşyalar: interior-furniture.js · yapı takımı: interior-kit.js · ışık: interior-bake.js · malzeme: interior-mat.js.
 import * as THREE from 'three';
+import { offGrid } from '../core/finite.js';
 import { mulberry32 } from 'vithree';
 import { Kit, mat, clamp, lerp, ss } from './interior-kit.js';
 import { bakeLight } from './interior-bake.js';
@@ -321,7 +322,7 @@ export function softwareGL(renderer) { const gl = renderer?.getContext?.(), ext 
 /** Ortam küpü: ağlar pişmiş ışıklarıyla odanın ortasından çizilir; yansımalar ve oyuncuların ortam ışığı buradan gelir. */
 export function captureRoom(renderer, scene, at, size = 256) {
   const pm = new THREE.PMREMGenerator(renderer), empty = new THREE.Scene(); empty.background = new THREE.Color(0.2, 0.2, 0.2); const first = pm.fromScene(empty, 0, 0.1, 10); scene.environment = first.texture; // ilk ortam: aynı program iki kez derlenmesin
-  const rt = pm.fromScene(scene, 0, 0.05, 400, { size, position: new THREE.Vector3(...at) }); scene.environment = rt.texture; pm.dispose(); return () => { first.dispose(); rt.dispose(); };
+  const rt = pm.fromScene(scene, 0, 0.05, 400, { size, position: offGrid(new THREE.Vector3(...at)) }); scene.environment = rt.texture; pm.dispose(); return () => { first.dispose(); rt.dispose(); };
 }
 
 /** İç mekân dünyası (bkz. worlds.js). */

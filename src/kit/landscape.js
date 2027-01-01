@@ -123,6 +123,7 @@ export function createLandscape({ renderer, aspect = 16 / 9 }) {
     // Gökyüzünden ortam ışığı (IBL): her karede yeniden süzülür, böylece gün doğarken yansımalar da değişir.
     const pmrem = new THREE.PMREMGenerator(renderer), envScene = new THREE.Scene(), envSky = new Sky();
     envSky.scale.setScalar(20000); envScene.add(envSky);
+    { const m = envSky.material, k = 'gl_FragColor = vec4( texColor, 1.0 );'; if (!m.fragmentShader.includes(k)) throw new Error('landscape: the sky shader of this three.js version changed'); m.fragmentShader = m.fragmentShader.replace(k, 'gl_FragColor = vec4( min( texColor, vec3( 6.0e4 ) ), 1.0 );'); } // güneş yarım duyarlığın tavanını (65504) aşıyordu: kart orada durur, yazılımsal GL sonsuz yazar
     let envRT = null, skyWas = '';
 
     // ── Arazi ──

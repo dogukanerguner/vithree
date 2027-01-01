@@ -729,7 +729,7 @@ const SURFACE = /* glsl */ `
   // Yükseklik türevi (metre/piksel) → bükülmüş normal (view uzayı).
   vec3 fTilt(vec3 N, vec2 dh) {
     vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, N), r2 = cross(N, sx); float det = dot(sx, r1);
-    vec3 g = sign(det) * (dh.x * r1 + dh.y * r2); return normalize(abs(det) * N - g * min(1.0, 1.6 * abs(det) / max(length(g), 1e-9)));
+    vec3 g = sign(det) * (dh.x * r1 + dh.y * r2); vec3 n = abs(det) * N - g * min(1.0, 1.6 * abs(det) / max(length(g), 1e-9)); return dot(n, n) > 0.0 ? normalize(n) : N; /* kenardan gorulen yuzde det sifirdir */
   }
   // Çevre yönünde periyodik hücre deseni: x en yakın iki hücrenin uzaklık farkı (pulun kenarı 0), y pulun karması.
   vec2 fScales(vec2 p, float per) {
@@ -1372,6 +1372,9 @@ export function createForest({
           fCrown = mix(0.55, 2.5, smoothstep(0.1, 0.95, vCard.y + fcl * 0.5)) * (1.0 - 0.45 * fq * fq * fq * fq) * (1.0 + fcl * 1.3);
           /* ladinin dalları yatay yelpazelerdir: her katın üstü göğü görür, altı koyudur; uçlarda sürgün açıktır. Geniş yapraklının kümeleri kadar ışık alır, yoksa gölgedeki yamaç kara bir kütle olur */
           if (fCo) { float fTier = mix(0.5, fNoise(vec2(fq * 1.6 + vData.z * 7.0, vCard.y * 21.0 - abs(fq) * 2.2 + vData.z * 3.0)), fkp); fCrown *= mix(1.15, 2.5, smoothstep(0.3, 0.72, fTier)) * mix(1.0, 1.25, fq * fq); diffuseColor.rgb *= mix(vec3(1.0), vec3(1.30, 1.22, 0.95), 0.6 * smoothstep(0.45, 0.8, fTier)); }
+        } else if (fKind == 1.0 && (vData.w < 0.5 || (vData.w > 1.5 && vData.w < 2.5))) {
+          /* Yakin tac da ayni gogu gorur: dalin govdeye bakan dibi koyu, ucundaki surgun aciktir; genis yaprakta kumeden kumeye degisir. Uzak pano bu payi alirken yakin dal almiyor, kameranin onundeki ladin kara bir siluet kaliyordu. */
+          fCrown = vData.w < 0.5 ? mix(0.9, 3.6, smoothstep(0.1, 0.9, vCard.x)) : mix(1.3, 2.6, fract(vData.z * 7.31));${seasonal ? ' fCrown = mix(fCrown, 1.0, fSnow);' : ''}
         }
         if (fKind == 0.0) normal = fTilt(normal, vec2(dFdx(fBump), dFdy(fBump)) * (1.0 - smoothstep(0.02, 0.08, length(dFdx(vFW)) * uFootK)));${seasonal ? PLANT_NORMAL_SEASON : ''}
         nonPerturbedNormal = normal;`)

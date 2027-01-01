@@ -3,6 +3,7 @@
 // Sonda filmin çizimini değiştirmez: ölçüm geçişleri kendi hedefine çizilir, dokunulan her alan geri konur.
 import { flickerOf, MOTION } from './motionlint.js';
 import * as THREE from 'three';
+import { brokenPixels } from '../core/finite.js';
 
 // ───────────────────────── Saf ölçümler ─────────────────────────
 const LIN = Float32Array.from({ length: 256 }, (_, i) => { const c = i / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
@@ -513,6 +514,7 @@ export function createProbe(inst) {
     async frame(f, { subjects = [] } = {}) {
       let seen = await shoot(f);
       const F = { frame: f, exposure: await exposure(f, seen) };
+      F.broken = brokenPixels(R); // ton eşlemeden önceki görüntüde ve ortam küplerinde sayı olmayan pikseller
       F.sig = signature(px, W, H);
       F.hash = pixelHash(px);
       const worlds = [...new Map(seen.filter((c) => c.camera.isPerspectiveCamera).map((c) => [c.camera.uuid, c])).values()];

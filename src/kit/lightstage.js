@@ -8,6 +8,7 @@
 // Ölçü birimi metredir: 8 cm'lik bir şişe 0.08 birimdir. Hiçbir parça durum tutmaz: damlaların yolu, kabarcıklar, sıçrama ve
 // toz yalnızca verilen zamandan türetilir. Dış dosya yoktur; dokular kurulumda tohumlu olarak üretilir.
 import * as THREE from 'three';
+import { offGrid } from '../core/finite.js';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
@@ -279,7 +280,7 @@ export function createLightStage({
     }
     room.material.color.setScalar(R.room ?? 0.01);
     const target = renderer.getRenderTarget(), pm = new THREE.PMREMGenerator(renderer);
-    const rt = pm.fromScene(rigScene, 0, 0.05, 100, { size: Q.env });
+    const rt = pm.fromScene(rigScene, 0, 0.05, 100, { size: Q.env, position: offGrid(new THREE.Vector3()) });
     pm.dispose(); renderer.setRenderTarget(target);
     envRT?.dispose(); envRT = rt; current = R;
     U.uBakedGlow.value.copy(domeU.uGlow.value); U.uBakedGlowDir.value.copy(domeU.uGlowDir.value); U.uBakedGlowSize.value.copy(domeU.uGlowSize.value);

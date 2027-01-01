@@ -63,9 +63,9 @@ const MIX_FRAG = /* glsl */ `
       col = mix(texture2D(tA, vUv).rgb, texture2D(tB, vUv).rgb, m);
     }
     #ifdef ALPHA
-    gl_FragColor = vec4(min(col, vec3(6.0)), al);
+    gl_FragColor = vec4(min(max(col, 0.0), vec3(6.0)), al);
     #else
-    gl_FragColor = vec4(min(col, vec3(6.0)), 1.0); // aşırı HDR tepeleri bloom'u patlatmasın
+    gl_FragColor = vec4(min(max(col, 0.0), vec3(6.0)), 1.0); // aşırı HDR tepeleri bloom'u patlatmasın; eksi ışık olmaz, sayı olmayan piksel de (max'tan 0 çıkar) parlamaya beyaz bir leke olarak girmez
     #endif
   }
 `;

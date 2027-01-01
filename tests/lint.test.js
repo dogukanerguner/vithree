@@ -7,7 +7,7 @@ import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { exposureStats, lostDetail, signature, signatureDiff, markContrast, textContrast } from '../src/kit/lint.js';
-import { impure, refused, GL_REFUSED, judge, plan, pureFrames, report, stillWarning } from '../cli/lint.js';
+import { broken, impure, refused, GL_REFUSED, judge, plan, pureFrames, report, stillWarning } from '../cli/lint.js';
 import { exposureOptions, gainPlan } from '../src/core/exposure.js';
 import { subtitleOptions, textLook, wrapWords } from '../src/core/textlook.js';
 import { checkSpliceable, probeVideo, readSidecar, spliceVideo, sameSound, toKeyframes, toRanges, writeSidecar } from '../cli/splice.js';
@@ -230,4 +230,12 @@ test('saflık: yeniden çizilen kare farklıysa tek hata; aynıysa bulgu yok', (
   for (const x of pick) { const i = S.findIndex((y) => y.frame === x.frame); assert.equal(x.before, Math.round((S[i - 1].frame + x.frame) / 2), 'önce: bir önceki örnekle arasındaki, ölçülmemiş kare'); }
   const withCut = S.map((x, i) => ({ ...x, transition: i === 3 || i === 4 || i === 30 }));
   assert.deepEqual(pureFrames(withCut).map((x) => x.frame).filter((f) => [21, 28, 210].includes(f)), [210, 28, 21], 'geçiş kareleri de çizilir');
+});
+
+test('not-finite: en bozuk kare tek bulgudur, ötekiler also; sağlam kare ve ölçüsüz kare bulgu vermez', () => {
+  const T = { kind: 'screenplay', fps: 30, frames: 90, segments: [{ name: 'step 1', t0: 0, t1: 3 }] }, S = [{ frame: 10, broken: { picture: 0, light: 0 } }, { frame: 20, broken: { picture: 1, light: 0 } }, { frame: 40, broken: { picture: 12, light: 3 } }, { frame: 50 }];
+  assert.deepEqual(broken(S.filter((s) => s.frame !== 20 && s.frame !== 40), T), []);
+  const [x, ...rest] = broken(S, T); assert.equal(rest.length, 0);
+  assert.equal(x.code, 'not-finite'); assert.equal(x.level, 'error'); assert.equal(x.frame, 40); assert.equal(x.where, 'step 1'); assert.deepEqual(x.also, ['frame 20']);
+  assert.match(x.message, /12 pixels of the picture, 3 pixels of the light/); assert.match(x.fix, /fault in vithree/); assert.match(broken(S, { ...T, kind: 'code' })[0].fix, /normalize\(\)/);
 });
