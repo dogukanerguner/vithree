@@ -1103,6 +1103,8 @@ block('orman', 20, async () => {
     // Yeni ışık seçenekleri çekimden çekime değişir ve iz bırakmaz: yansıyan ışık zemini aydınlatır, seyrek gölge ve güneş yönü sisi resmi değiştirir.
     const p5 = shot(2, { season: 'autumn', bounce: { gain: 3 } }), p6 = shot(2, { season: 'autumn', shadow: { thin: 1 }, fog: { tintSun: [3, 2, 1], mist: 0.03 } }), p7 = shot(2, { season: 'autumn' });
     out.light = [mean(p5, 0) > mean(p4, 0) + 4, p6.some((v, i) => Math.abs(v - p4[i]) > 8), p7.every((v, i) => v === p4[i])];
+    // Yakın taç güneşe karşı da okunur: kameranın üstündeki dallarda yeşil, gövde renginden ayrılır (pay yalnız uzak panolara verilirken kara siluetti).
+    camera.lookAt(12, forest.heightAt(0, 0) + 9, 12); const p8 = shot(2, { season: 'summer' }); let cr = 0, cn = 0; for (let i = 0; i < p8.length; i += 4) { const y = (p8[i] + p8[i + 1] + p8[i + 2]) / 3; if (y < 110) { cr += p8[i + 1] - (p8[i] + p8[i + 2]) / 2; cn++; } } out.crown = [cn, cr / cn];
     out.glError = gl.getError(); out.parts = [...new Set(parts)].join();
     const g0 = forest.grassAt(0, 0); out.grass = [{ height: +g0.height.toFixed(6), density: +g0.density.toFixed(6) }, forest.grassAt(4, 4).density, forest.grassAt(60, 0).height]; out.up = Math.abs(forest.normalAt(3, 9).length() - 1) < 1e-6 && forest.normalAt(3, 9).y > 0.5;
     out.height = Math.abs(forest.heightAt(10, 10) - forestHeight(10, 10, 4)) < 1;
@@ -1116,6 +1118,7 @@ block('orman', 20, async () => {
   check('orman: açıklığın dizi ve nesne biçimi aynı; ot ayarı ve temizlenen yer', [fo.clearing, fo.grass, fo.up, fo.height], [[true, true, true], [{ height: 0.2, density: 0.5 }, 0, 1], true, true]);
   check('orman: aynı kare aynı pikseller; kar zemini aydınlatır; GL hatası yok', [fo.pure, fo.snowy, fo.glError], [true, true, 0]);
   check('orman: bounce, shadow.thin ve fog.tintSun resmi değiştirir, sonraki karede iz bırakmaz', fo.light, [true, true, true]);
+  check('orman: yakın taç güneşe karşı da yeşil okunur, kara siluet değildir', [fo.crown[0] > 1500, fo.crown[1] > 10.5], [true, true]);
   check('orman: onShade her parça için çağrılır ve zemini boyar; bilinmeyen anahtar hata verir', [fo.parts, fo.painted, fo.badHook], ['ground,bark,leaf,needle,fern,grass,rock,water', true, 'Forest, onShade("ground"): unknown key "vertex" (known: pars, color, light)']);
   check('orman: bilinmeyen mevsim ve yağış hata verir; mevsimsiz orman kar kabul etmez', [fo.errors, fo.plain], [['Forest: unknown season "monsoon" (known: spring, summer, autumn, winter)', 'Precipitation: unknown kind "frogs" (known: snow, rain, leaves, petals, pollen)'], [false, 'Forest: this forest was built without seasons; pass season (or snow, leaves, …) to createForest first']]);
 });
