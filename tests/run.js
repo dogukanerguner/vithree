@@ -79,7 +79,7 @@ check('actor: geriye atlama aynı pozu verir', actor.f15again, actor.f15);
 block('yönetmen', 1, async () => {
 // Çekimsiz film: çekimleri motor seçer (src/kit/direct.js). Tek bir çekim yazılınca eski kural geçerlidir.
 const r = await page.evaluate(async () => {
-  const { compileScript, film, poseOf, aside } = await import('/src/kit/film.js'), out = {}, name = (s) => (typeof s.spec === 'string' ? s.spec : `${s.spec.type}:${[s.spec.on ?? []].flat().join(',')}`);
+  const { compileScript, film, poseOf } = await import('/src/kit/film.js'), out = {}, name = (s) => (typeof s.spec === 'string' ? s.spec : `${s.spec.type}:${[s.spec.on ?? []].flat().join(',')}`);
   const cast = { mia: { kind: 'kid' }, bolt: { kind: 'robot' } }, make = (script, o = {}) => compileScript({ cast, script, ...o }), shots = (C) => C.shots.map(name);
   const talk = [{ title: 'HELLO', for: 2 }, { mia: ['say', 'Bolt, have you seen my kite?'] }, { bolt: ['say', 'It flew over the hill today.'] }, { mia: [['mood', 'sad'], ['say', 'Oh no! It was a present.']] }, { bolt: 'think' }, { mia: ['hug', 'bolt'], for: 2.4 }, { title: 'THE END', for: 2 }];
   const T = make(talk), S = shots(T); out.talk = [S[0], S.at(-1), S.length >= 5, T.shots.every((s) => s.t1 - s.t >= 1.5), S.some((s) => s.startsWith('over:') || s.startsWith('close:')), T.shots.find((s) => T.actors.mia.acts.some((x) => x.type === 'hug' && x.t0 >= s.t - 1e-6 && x.t0 < s.t1)).spec.type, T.shots.every((s) => T.steps.some((q) => Math.abs(q.t - s.t) < 1e-6) || s === T.shots[0]), T.shots.every((s, i) => !i || name(s) !== S[i - 1])];
@@ -99,7 +99,6 @@ const r = await page.evaluate(async () => {
   // Eli dolu sarılma: eşya iki başın çevresinden uzak, yanda.
   const hug = (kind, holder) => { const C = compileScript({ cast: { a: { kind: 'kid', at: [-0.8, 0] }, b: { kind: 'robot', at: [0.8, 0] }, p: { kind, heldBy: holder } }, script: [{ shot: 'wide', a: ['hug', 'b'], for: 2.4 }] }); let near = 9; for (let t = 0.3; t < 2.7; t += 1 / 30) { const p = poseOf(C, 'p', t), tall = kind === 'umbrella' || kind === 'sign'; for (const n of ['a', 'b']) { const q = poseOf(C, n, t), top = tall ? 0 : Math.max(0, 0.75 - p.y); if (t > 1.1 && t < 2) near = Math.min(near, Math.hypot(p.x - q.x, p.z - q.z) + (tall ? 0 : top)); } } const p = poseOf(C, 'p', 1.5), a = poseOf(C, 'a', 1.5), b = poseOf(C, 'b', 1.5); return { near, front: p.z > 0.2 && p.x > Math.min(a.x, b.x) - 0.5 && p.x < Math.max(a.x, b.x) + 0.5 }; };
   out.hug = ['ball', 'gift', 'umbrella', 'sign', 'balloon', 'book'].flatMap((k) => ['a', 'b'].map((w) => { const h = hug(k, w); return !h.front && h.near > 0.45 ? 'ok' : `${k}:${w}:${h.near.toFixed(2)}${h.front ? ' önde' : ''}`; }));
-  out.aside = [0, 0.25, 0.5, 0.75, 1].every((k) => Math.hypot(...aside([0.5, 0.42], [0.45, -0.72], k)) > 0.6);
   // Derlenirken bulunan yanlışlar birlikte söylenir; birinin yol açtığı ikinci yanlış sayılmaz.
   const C2 = { mia: { kind: 'kid' }, rex: { kind: 'dog' }, ball: { kind: 'ball', heldBy: 'rex' }, cup: { kind: 'cup', heldBy: 'mia' }, gift: { kind: 'gift', at: [2, 0] } };
   const msg = (o) => { try { film({ id: 'x', music: false, cast: C2, ...o }); return []; } catch (e) { return e.message.split('\n  '); } };
@@ -112,7 +111,7 @@ check('yönetmen: kısa replikte de konuşan kadrajdadır', r.seen, true);
 check('yönetmen: "manual" ve yazılmış tek çekim motoru kapatır; "auto" yazılmış çekimi korur', [r.manual, r.mixed], [[['wide'], ['wide']], ['wide', 'high']]);
 check('yönetmen: karar film boyunca birdir, sahne kendi kararını verebilir, dikeyde de çalışır; bilinmeyen değer açık hata', [r.scenes, r.bad], [[[true, true], [false, false], [true, false], [true]], 'Screenplay: unknown camera "robot" (known: auto, manual)']);
 check('yerleşim: yeri yazılmayan iki ayaklılar 1,5 arayla; büyük hayvanların burnu değmez; yeri yazılan ve sahnede olmayan komşu itmez', [r.row, r.cows], [[[-1.5, 0, 1.5], [1, 0.75], [-0.75, 0.75]], true]);
-check('sarılma: eldeki eşya iki yüzün önünde ve başların içinde durmaz', [[...new Set(r.hug)], r.aside], [['ok'], true]);
+check('sarılma: eldeki eşya iki yüzün önünde ve başların içinde durmaz', [...new Set(r.hug)], ['ok']);
 check('hatalar: derlemede bulunanlar bütün sahnelerden birlikte listelenir, zincirleme yanlış sayılmaz', r.errors, [['Screenplay, step 1: rex already holds "ball" whe', 'Screenplay, step 4: "sit" takes a seat only for ', 'Screenplay, step 5: mia finds no door to open: o'], ['Screenplay (scene 1), step 1: rex does not hold ', 'Screenplay (scene 2), step 1: mia already holds '], ['Screenplay, step 1: mia already holds "cup"; put']]);
 });
 

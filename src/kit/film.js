@@ -791,7 +791,7 @@ function compileOnce(spec, flaws = []) {
 
 const CAMERAS = ['auto', 'manual'], CLOSER = 0.78; // CLOSER: motorun seçtiği ikili ve boy çekiminin yakınlaşması
 /** Çekimleri kim seçer: "auto" (motor) ya da "manual" (yazar). Yazılmadıysa: senaryoda tek bir çekim bile varsa yazar, yoksa motor. Saf. */
-export function cameraOf(spec) {
+function cameraOf(spec) {
   if (spec.camera != null && !CAMERAS.includes(spec.camera)) throw new Error(`Screenplay${spec.sceneLabel ?? ''}: unknown camera "${typeof spec.camera === 'string' ? spec.camera : JSON.stringify(spec.camera)}" (known: ${CAMERAS.join(', ')})`);
   return spec.camera ?? ((spec.scenes ?? [spec]).some((sc) => Array.isArray(sc?.script) && sc.script.some((st) => st?.shot)) ? 'manual' : 'auto');
 }
@@ -2139,7 +2139,7 @@ const leftNear = (C, n, who, t) => { const p = bodyAt(C.actors[n], t), q = bodyA
 /** Oyuncunun t anında elinde tuttuğu eşya (yoksa null). */
 const heldAt = (a, t) => { let h = null; for (const [s, q] of a.holds) if (s <= t) h = q; return h; };
 /** Yandaki bir noktadan ötekine gövdenin çevresinden dolanarak geçiş ([yana, öne]): sap ya da ip başın içinden geçmez. Saf. */
-export function aside(from, to, k) {
+function aside(from, to, k) {
   const ra = Math.hypot(...from), rb = Math.hypot(...to), a = Math.atan2(from[1], from[0]), b = Math.atan2(to[1], to[0]), r = lerp(ra, rb, k) + 0.12 * ra * Math.sin(Math.PI * k), v = lerp(a, b, k);
   return [Math.cos(v) * r, Math.sin(v) * r];
 }
