@@ -2839,7 +2839,11 @@ function recut(C, heights, aspect) {
   const covered = (s, spec) => { if (!C.decor?.length) return 0; const shot = shotOf(C, { ...s, spec }); let k = 0; for (const u of [0.1, 0.5, 0.9]) { const t = lerp(s.t, s.t1, u); aimSteady(cam, shot, C, heights, t, aspect); cam.updateMatrixWorld(); const F = foreground(cam, C.decor, standingOf(C, shot.on, heights, t), aspect); k += Math.max(0, F.frame - 0.07) * 3 + Math.max(0, F.body - 0.08); } return k < 0.9 ? 0 : Math.min(0.7, k / 3); }; // önde duran ağaçların kapattığı pay
   for (const s of C.shots) {
     const base = shotOf(C, s), folk = base.on.filter((n) => C.actors[n] && !C.actors[n].isProp);
-    if ((base.frame !== 'all' && base.frame !== 'group') || folk.length < 2) { out.push(s); continue; }
+    if ((base.frame !== 'all' && base.frame !== 'group') || folk.length < 2) {
+      // Tek kişi ve odanın öbür ucundaki eşyalar: kamera duvarı geçemez, ikisini birden almaya çalışırken kişi kadrajın dışında kalırdı. Eşya bırakılır.
+      if (folk.length && base.on.length > 1 && C.box && base.frame !== 'one') { size(s, { ...(typeof s.spec === 'object' ? s.spec : {}), type: base.type ?? 'full', on: base.on }); if (cam.userData.tightness > 1.02) { out.push({ ...s, spec: { ...(typeof s.spec === 'object' ? s.spec : {}), type: base.type ?? 'full', on: folk } }); continue; } }
+      out.push(s); continue;
+    }
     const want = base.frame === 'all' ? 0.30 : 0.38, titled = C.titles.some((T) => T.t < s.t1 - 0.2 && T.t + T.dur > s.t + 0.2), props = base.on.filter((n) => !folk.includes(n));
     // Alçak güneşe karşı dönen açı seçilmez (bkz. glare): sudaki pırıltı beyaza yanar, oyuncular pusun içinde siluet kalır. Yazarın `az`'ı sınanmaz.
     const best = (on, hold) => { let b = null; for (const az of base.az != null ? [base.az] : [0, -24, 24, -40, 40, -54, 54]) { const spec = { ...(typeof s.spec === 'object' ? s.spec : {}), type: base.type ?? 'full', on, az }, sun = base.az != null ? 0 : glare(C, deg(az), base.fov, aspect), raw = size(s, spec); if (hold && (raw < hold || behindOf(s, on, az) > HOLD.behind || covered(s, spec) > HOLD.front)) continue; const v = raw * (1 - covered(s, spec)) * (1 - 0.35 * back(s, on, az)) * (1 - 0.75 * behindOf(s, on, az)) * (1 - 0.8 * sun); if (!b || v > b.v * 1.06) b = { v, spec }; if (v >= want && behindOf(s, on, az) < 0.3 && sun < 0.05) break; } return b; };
