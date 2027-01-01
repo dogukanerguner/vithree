@@ -2827,25 +2827,32 @@ function shotOf(C, s) {
  * bakar (kişiler derinlemesine dizilir); konuşma varsa kadraj konuşana geçer; yoksa o sırada bir şey yapanla en yakınları kalır. Çekim listesini
  * yerinde değiştirir, bir kez çalışır. Yazarın verdiği `az` değişmez.
  */
+const HOLD = { toon: 0.13, person: 0.19, move: 0.15, behind: 0.45, front: 0.3 }; // herkesin tutulduğu en küçük boy (en uzunun kadraj yüksekliğine oranı; insanın başı boyuna göre küçüktür, yüzü daha erken okunmaz olur), birbirini örten çiftlerin ve önde duran ağaçların en çok payı
+/** Görünen oyuncuların t anındaki yeri, eni ve boyu (foreground için). */
+const standingOf = (C, names, heights, t) => names.filter((n) => C.actors[n] && !C.actors[n].isProp && visibleAt(C.actors[n], t)).map((n) => ({ ...spot(C, n, t), r: C.radii?.[n] ?? 0.5, h: heights[n] }));
 function recut(C, heights, aspect) {
   if (aspect >= 1.05 || C.recut) return; C.recut = true;
   const cam = new THREE.PerspectiveCamera(50, aspect), out = [], seen = new Set(C.talks.map((q) => q.who));
   const size = (s, spec) => { const shot = shotOf(C, { ...s, spec }); let v = 9; for (const u of [0, 0.5, 1]) { aimShot(cam, shot, C, heights, lerp(s.t, s.t1, u), aspect); const big = Math.max(...shot.on.filter((n) => C.actors[n] && !C.actors[n].isProp).map((n) => heights[n] - (spot(C, n, lerp(s.t, s.t1, u)).low ?? 0)), 0.01), over = cam.userData.tightness; v = Math.min(v, (big / (2 * cam.userData.focus * Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2))) * (over > 1.02 ? 0.2 / over : 1)); } return v; };
   const back = (s, on, az) => { let k = 0; for (const n of on) for (const u of [0.25, 0.75]) { const p = poseBase(C, n, lerp(s.t, s.t1, u), null, null, true); if (Math.abs(wrap(p.rotY + p.headYaw - deg(az))) > 1.75) k += 0.5 / on.length; } return k; }; // sırtı dönük kalanların payı
   const behindOf = (s, on, az) => { let k = 0, N = 0; const c = Math.cos(deg(az)), q = Math.sin(deg(az)); for (const u of [0.25, 0.75]) on.forEach((m, i) => on.slice(i + 1).forEach((n) => { const p = locate(C.actors[m], lerp(s.t, s.t1, u)), o = locate(C.actors[n], lerp(s.t, s.t1, u)), dx = o.x - p.x, dz = o.z - p.z; N++; k += clamp(1.3 - Math.abs(dx * c - dz * q) / (((C.radii?.[m] ?? 0.4) + (C.radii?.[n] ?? 0.4)) * 0.6)) * (Math.abs(dx * q + dz * c) > 0.15 ? 1 : 0); })); return N ? k / N : 0; }; // biri ötekinin arkasında kalan çiftlerin payı
+  const covered = (s, spec) => { if (!C.decor?.length) return 0; const shot = shotOf(C, { ...s, spec }); let k = 0; for (const u of [0.1, 0.5, 0.9]) { const t = lerp(s.t, s.t1, u); aimSteady(cam, shot, C, heights, t, aspect); cam.updateMatrixWorld(); const F = foreground(cam, C.decor, standingOf(C, shot.on, heights, t), aspect); k += Math.max(0, F.frame - 0.07) * 3 + Math.max(0, F.body - 0.08); } return k < 0.9 ? 0 : Math.min(0.7, k / 3); }; // önde duran ağaçların kapattığı pay
   for (const s of C.shots) {
     const base = shotOf(C, s), folk = base.on.filter((n) => C.actors[n] && !C.actors[n].isProp);
     if ((base.frame !== 'all' && base.frame !== 'group') || folk.length < 2) { out.push(s); continue; }
     const want = base.frame === 'all' ? 0.30 : 0.38, titled = C.titles.some((T) => T.t < s.t1 - 0.2 && T.t + T.dur > s.t + 0.2), props = base.on.filter((n) => !folk.includes(n));
     // Alçak güneşe karşı dönen açı seçilmez (bkz. glare): sudaki pırıltı beyaza yanar, oyuncular pusun içinde siluet kalır. Yazarın `az`'ı sınanmaz.
-    const best = (on) => { let b = null; for (const az of base.az != null ? [base.az] : [0, -24, 24, -40, 40, -54, 54]) { const spec = { ...(typeof s.spec === 'object' ? s.spec : {}), type: base.type ?? 'full', on, az }, sun = base.az != null ? 0 : glare(C, deg(az), base.fov, aspect), v = size(s, spec) * (1 - 0.35 * back(s, on, az)) * (1 - 0.75 * behindOf(s, on, az)) * (1 - 0.8 * sun); if (!b || v > b.v * 1.06) b = { v, spec }; if (v >= want && behindOf(s, on, az) < 0.3 && sun < 0.05) break; } return b; };
+    const best = (on, hold) => { let b = null; for (const az of base.az != null ? [base.az] : [0, -24, 24, -40, 40, -54, 54]) { const spec = { ...(typeof s.spec === 'object' ? s.spec : {}), type: base.type ?? 'full', on, az }, sun = base.az != null ? 0 : glare(C, deg(az), base.fov, aspect), raw = size(s, spec); if (hold && (raw < hold || behindOf(s, on, az) > HOLD.behind || covered(s, spec) > HOLD.front)) continue; const v = raw * (1 - covered(s, spec)) * (1 - 0.35 * back(s, on, az)) * (1 - 0.75 * behindOf(s, on, az)) * (1 - 0.8 * sun); if (!b || v > b.v * 1.06) b = { v, spec }; if (v >= want && behindOf(s, on, az) < 0.3 && sun < 0.05) break; } return b; };
     let b = best(folk); // yerde duran eşya kadrajı genişletmez
     if (b.v >= want * (titled ? 0.6 : 0.75)) { out.push({ ...s, spec: { ...b.spec, on: props.length && size(s, { ...b.spec, on: [...folk, ...props] }) >= b.v * 0.9 ? [...folk, ...props] : folk } }); continue; }
     const talks = C.talks.filter((q) => folk.includes(q.who) && q.t0 >= s.t - 0.05 && q.t0 < s.t1 - 0.6).sort((p, q) => p.t0 - q.t0);
     const act = (n) => { const a = C.actors[n], hit = (x, y) => Math.max(0, Math.min(y, s.t1) - Math.max(x, s.t)); return a.moves.reduce((v, m) => v + hit(m.t0, m.t1) * 1.5, 0) + a.acts.reduce((v, x) => v + hit(x.t0, x.t1), 0) + a.lines.reduce((v, l) => v + hit(l.start, l.end) * 2, 0) + (seen.has(n) ? 0.05 : 0); };
     const main = [...folk].sort((p, q) => act(q) - act(p))[0], P = locate(C.actors[main], (s.t + s.t1) / 2), far = (n) => { const q = locate(C.actors[n], (s.t + s.t1) / 2); return Math.hypot(q.x - P.x, q.z - P.z); };
     const mates = new Set(C.names.flatMap((n) => C.actors[n].acts.filter((x) => x.t1 > s.t + 0.2 && x.t0 < s.t1 - 0.2).flatMap((x) => { const o = [x.with, x.to, x.from, x.arg, x.mate].filter((q) => typeof q === 'string' && folk.includes(q)); return n === main ? o : o.includes(main) ? [n] : []; }))); // verilen, sarılınan kişi kadrajdan atılmaz
-    let group = [main]; for (const n of folk.filter((q) => q !== main).sort((p, q) => mates.has(q) - mates.has(p) || far(p) - far(q))) { const c = best([...group, n]); if (c.v < want * (mates.has(n) ? 0.5 : 0.75)) break; group.push(n); b = c; }
+    // Herkesi gösteren kadraj küçülse de okunuyorsa kimse atılmaz: genel çekim "burada kimler var"ı anlatır. Konuşma varsa kadraj yine konuşana geçer (aşağıda).
+    const human = folk.some((n) => C.actors[n].spec.kind === 'person'), goes = C.actors[main].moves.some((m) => m.t0 < s.t1 - 0.3 && m.t1 > s.t + 0.3); // grup çekiminde bu ancak biri yürüyüp giderken geçerlidir: dururken kadraj oynayanların yanında kalır
+    const crowd = base.frame === 'all' || goes ? best(folk, human ? HOLD.person : base.frame === 'all' ? HOLD.toon : HOLD.move) : null; if (crowd) b = crowd;
+    let group = crowd ? folk : [main]; if (!crowd) for (const n of folk.filter((q) => q !== main).sort((p, q) => mates.has(q) - mates.has(p) || far(p) - far(q))) { const c = best([...group, n]); if (c.v < want * (mates.has(n) ? 0.5 : 0.75)) break; group.push(n); b = c; }
     if (group.length === 1) b = { spec: { type: 'full', on: [main], ...(QUAD_KINDS.includes(C.actors[main].spec.kind) && { zoom: 1.45 }) } }; // dört ayaklının boyu eninden kısadır
     let last = { ...s, spec: { ...b.spec, on: group } }, rows = [last];
     for (const q of talks) { const t = Math.max(s.t, q.t0 - 0.12), who = last.spec.on; if (who.includes(q.who) && (who.length === 1 || mates.has(q.who) || (q.who === main && mates.size))) continue; const spec = { type: 'medium', on: [q.who] }; if (t - last.t < 0.9) { if (rows.length === 1) last.spec = spec; continue; } last.t1 = t; last = { ...s, t, via: null, spec }; rows.push(last); }
@@ -3133,7 +3140,9 @@ function composeShot(shot, C, { W, heights, aspect, chars, scene, crew, apply })
     return W2.length ? s / W2.length : 0;
   };
   // Küçük bir örtülme çekimi yerinden oynatmaz; oynatılacaksa yüzün tamamını açan yer aranır.
-  const before = hidden()[0], behind = trunks(null);
+  // Karton setlerde önde duran ağaç ya da mantar: resmin altını ya da bir gövdeyi kapatmaz (dünyalarda bunu viewCost görür).
+  const front = (c) => { if (!C.decor?.length || one || over || shot.frame === 'track') return 0; let s = 0; for (const u of [0.06, 0.35, 0.65, 0.94]) { const t = lerp(shot.t, shot.t1, u); view(c, t); cam.updateMatrixWorld(); const F = foreground(cam, C.decor, standingOf(C, who, heights, t), aspect); s += Math.max(0, F.frame - 0.1) * 4 + Math.max(0, F.body - 0.15) * 3; } /* kenardan giren bir dal derinlik verir; ancak çoğu sayılır */ return s / 4; };
+  const before = hidden()[0], behind = trunks(null) + front(null);
   const half = strays(null), blocked = faces(before, over || one ? 0.17 : 0.5) + behind >= 0.01;
   if (!blocked && half < 0.12) return titled(whole(centred(fit)));
   const now = faces(before, 0) + behind + half * 0.9;
@@ -3150,7 +3159,7 @@ function composeShot(shot, C, { W, heights, aspect, chars, scene, crew, apply })
   list = ok.map(([c]) => c);
   const H = hidden(), turned = one && shot.az == null && !C.actors[who[0]].isProp ? list.map((c) => { let s = 0; for (const [t] of times) { const e = view(c, t), p = poseBase(C, who[0], t, null, null, true); s += Math.max(0, Math.abs(wrap(p.rotY + p.headYaw - Math.atan2(e.x - p.x, e.z - p.z))) - 0.95); } return s / times.length; }) : null;
   let best = now, pick = null;
-  list.forEach((c, j) => { const v = faces(H[j], 0) + trunks(c) + strays(c) * 0.9 + ok[j][1] * 0.5 + (turned ? turned[j] : 0); if (v < best - 1e-6) { best = v; pick = c; } });
+  list.forEach((c, j) => { const v = faces(H[j], 0) + trunks(c) + front(c) + strays(c) * 0.9 + ok[j][1] * 0.5 + (turned ? turned[j] : 0); if (v < best - 1e-6) { best = v; pick = c; } });
   return titled(whole(centred(mixed(pick))));
 }
 /** Kadraj kenarının bir oyuncuyu ne kadar kestiği (bkz. staging.js → edgeCut). */
@@ -3191,6 +3200,38 @@ function groundProps(W, crew, props, aspect, line) {
     g.position.y = W.ground(x, z) - 0.03; g.quaternion.premultiply(W.quat(x, z).slerp(IDENT, p.type === 'tree' ? 0.8 : 0.2));
     crew.add(W.dress(g));
   }
+}
+/** Setin ön plana girip resmi kapatabilecek parçaları (ağaç, mantar, çalı): [{ x, z, r, y0, y1 }]. Çiçek, taş ve uzaktaki tepeler sayılmaz. */
+function decorBlocks(scene) {
+  const out = [], c = new THREE.Vector3(), s = new THREE.Vector3();
+  scene.updateMatrixWorld(true);
+  for (const g of scene.children) if (g.isGroup && g.visible) for (const o of g.children) {
+    const b = new THREE.Box3().setFromObject(o); if (b.isEmpty() || b.max.y < 0.9 || b.min.y > 4) continue;
+    b.getCenter(c); b.getSize(s); if (Math.max(s.x, s.z) < 4.5 && Math.hypot(c.x, c.z) < 30) out.push({ x: c.x, z: c.z, r: Math.max(s.x, s.z) / 2, y0: Math.max(0, b.min.y), y1: b.max.y });
+  }
+  return out;
+}
+const _b = new THREE.Vector3(), _d = new THREE.Vector3();
+/** Ekrandaki dikdörtgen [x0, y0, x1, y1] ve kameraya uzaklık (bakış yönünde); arkada kalan null. */
+function plate(cam, x, z, r, y0, y1, aspect) {
+  const T = Math.tan(deg(cam.fov / 2)), far = (x - cam.position.x) * _d.x + ((y0 + y1) / 2 - cam.position.y) * _d.y + (z - cam.position.z) * _d.z; if (far < 0.3) return null;
+  const a = _b.set(x, y0, z).project(cam), ax = a.x, ay = a.y, b = _b.set(x, y1, z).project(cam), w = r / (far * T * aspect), m = (ax + b.x) / 2;
+  return { x0: m - w, x1: m + w, y0: Math.min(ay, b.y), y1: Math.max(ay, b.y), far };
+}
+/**
+ * Setin önde duran parçaları resmin ne kadarını (frame, 0–1) ve kadrajdakilerin gövdesinin ne kadarını (body, 0–1) kapatıyor. Kamera kurulmuş ve matrisi
+ * güncellenmiş olmalıdır. folk: [{ x, z, r, h }]. Saf; ışın atmaz, parçaların kutusuna bakar.
+ */
+function foreground(cam, blocks, folk, aspect) {
+  cam.getWorldDirection(_d); const P = folk.map((p) => plate(cam, p.x, p.z, p.r * 0.7, 0, p.h, aspect)).filter(Boolean), near = Math.min(cam.userData.focus * 0.85, ...P.map((p) => p.far)); let frame = 0, body = 0;
+  for (const o of blocks) {
+    if (Math.hypot(o.x - cam.position.x, o.z - cam.position.z) < o.r * 0.95 && cam.position.y < o.y1 + 0.1) return { frame: 1, body: 1 }; // kamera ağacın içinde
+    const q = plate(cam, o.x, o.z, o.r, o.y0, o.y1, aspect); if (!q) continue;
+    const meet = (a, b) => Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0));
+    if (q.far < near) frame += (meet(q, { x0: -1, y0: -1, x1: 1, y1: 1 }) / 4) * 0.8;
+    for (const p of P) if (q.far < p.far) body += (meet(q, p) / Math.max(1e-6, (p.x1 - p.x0) * (p.y1 - p.y0))) * 0.8 / P.length;
+  }
+  return { frame: Math.min(1, frame), body: Math.min(1, body) };
 }
 /** Setin yerde duran parçaları (ağaç, kaya, koltuk…): [{ x, z, r, name }]. Alçak ve çok geniş parçalar (halı, tepe, deniz) engel sayılmaz. */
 function decorCircles(scene) {
@@ -3425,6 +3466,7 @@ export function film(spec) {
         C.inWorld = !!W; // düz mekânda da (ev) eşya gerçek ele oturur
         if (W) { W.stage.add(crew); (W.crews ??= []).push(crew); C.ground = W.flat ? null : W.ground; }
         C.looseSeat = W?.raw.looseKind ?? null;
+        C.decor = W ? null : decorBlocks(set.scene); // oyuncular sahneye girmeden: yalnız setin parçaları
         if (C.doorRefs.length || C.names.some((n) => C.actors[n].moves.length || (W?.raw.seats && (C.actors[n].sits.length || C.actors[n].naps?.length)))) { // yürüyüş yolları, kurulan dekorun (dünyada gövdelerin ve suyun) çevresinden yeniden çıkarılır
           planStage(C, W ? { obstacles: W.trunks.map((T) => ({ x: T.x, z: T.z, r: T.r, name: T.name ?? 'a tree', seat: T.seat })), wet: W.wet, seats: W.raw.seats, doors: W.raw.doors } : { obstacles: decorCircles(set.scene) });
         }
