@@ -473,13 +473,16 @@ block('beceriler', 20, async () => {
     const one = async (k, v, frames = [40]) => { const a = await shoot({ [k]: v }, frames), b = none40[frames.join()] ??= await shoot(null, frames); return diff(a.at(-1), b.at(-1)); }, none40 = {};
     const fresh = {}; for (const [k, v, f] of [['fire', { at: [0, 0.8] }], ['lightning', { every: 2 }, [27]], ['aurora', true], ['snowCover', 1], ['caustics', 1], ['subsurface', { tint: '#ff3010' }], ['handheld', 'chase'], ['filmLook', 'vhs'], ['stylize', 'ink'], ['stylize', 'watercolor']]) fresh[`${k} ${typeof v === 'string' ? v : ''}`.trim()] = await one(k, v, f);
     { const lamp = { dynamicLight: { count: 4, radius: 1.4 } }, a = await shoot({ ...lamp, lensFlare: 1 }, [40]), b = await shoot(lamp, [40]); fresh.lensFlare = diff(a[0], b[0]); }
-    return { fresh, spread, same: diff(all[0], all[2]), all: diff(all[2], (await shoot(null, [50]))[0]), before: diff(late[0], none[0]), after: diff(late[1], none[1]), bad: [bad({ blom: 1 }), bad({ rain: { from: 'nope' } }), bad({ materials: { on: { bal: 'gold' } } })] };
+    // Kürkün altı: güneşin değmediği çene altındaki kıllar simsiyah değildir (ekranda çenenin altı / başın tepesi, parlaklık oranı).
+    let belly; { const inst = await mount(film({ id: 'fur', size: [480, 270], music: false, voices: false, set: 'studio', skills: { furShells: { on: ['a', 'b'] } }, cast: { a: { kind: 'dog', style: 'toon', at: [-0.8, 0], facing: 1.1 }, b: { kind: 'animal', species: 'sheep', style: 'toon', at: [1, 0], facing: -0.8 } }, script: [{ shot: 'full', for: 1 }] }), { canvas: document.createElement('canvas') }), reader = createReader(inst.renderer, inst.width, inst.height, { alpha: false }); inst.renderFrame(20); const px = (await reader.finish(reader.start())).slice(), mean = (x, y, w, h) => { let v = 0; for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) v += px[j * inst.width + i] - 16; /* yuv420p: ilk düzlem parlaklıktır */ return v / (w * h); }; belly = +(mean(148, 144, 36, 9) / mean(140, 65, 60, 30)).toFixed(2); inst.dispose(); }
+    return { belly, fresh, spread, same: diff(all[0], all[2]), all: diff(all[2], (await shoot(null, [50]))[0]), before: diff(late[0], none[0]), after: diff(late[1], none[1]), bad: [bad({ blom: 1 }), bad({ rain: { from: 'nope' } }), bad({ materials: { on: { bal: 'gold' } } })] };
   });
   check('beceriler: kare, önce hangi karenin çizildiğine bakmaz', r.same < 0.001, true);
   check('beceriler: "all" görüntüyü değiştirir', r.all > 0.5, true);
   check('beceriler: "from" gelmeden görüntü aynıdır, gelince değişir', [r.before < 0.02, r.after > 0.15], [true, true]);
   check('beceriler: yağmur her anda karenin üst ve alt yarısına düşer', r.spread.every((p) => p.every((v) => v > 0.01)), true);
   check('beceriler: doğa olayları ve çizim biçimleri görüntüye işler', Object.entries(r.fresh).filter(([, v]) => !(v > 0.004)).map(([k, v]) => `${k}: ${v}`), []);
+  check(`beceriler: kürkün altı siyah değildir (çene altı / başın tepesi ${r.belly})`, r.belly > 0.4, true);
   check('beceriler: yanlış ad, işaret ve hedef açık hatadır', r.bad.map((m) => /did you mean "bloom"|no step has "mark": "nope"|did you mean "ball"/.test(m)), [true, true, true]);
 });
 
