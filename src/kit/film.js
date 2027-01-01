@@ -177,6 +177,7 @@ const WHIP = 0.4; // savurma geçişinin süresi (sn)
 const RACK = 0.7; // netliğin bir oyuncudan ötekine kayma süresi (sn)
 const TURN_LEAD = 0.2; // yürüyüşten bu kadar önce (sn) gidilecek yöne dönülür
 const TURN_BACK = 0.42; // yürüyüş bitince son duruşa dönüş süresi (sn)
+const FLIP = 2.1; // bundan geniş dönüş (radyan) öteki yandan da yapılabilir
 const turnSlow = (a) => clamp((a.shape.nose + a.shape.tail - 0.75) / 0.4, 1, 3.4); // gerçekçi hayvanın yerinde dönüşü gövde boyuyla uzar (köpek ve kedi 1, geyik 1,6, koyun 2,6, inek 3,4): gövde başın çevresinde döner, arka ayaklar uzun yol alır
 // Yürüyenin ve yolundaki şeylerin yarı eni (birim, ölçek 1): derleme sırasında, model kurulmadan önce kullanılır. Yiyecek engel sayılmaz.
 const GIRTH = { blob: 0.46, dog: 0.44, cat: 0.38, animal: 0.44, bird: 0.38, model: 0.4, cutout: 0.36, ball: 0.36, gift: 0.36, balloon: 0.12, umbrella: 0.14, sign: 0.14 };
@@ -792,7 +793,7 @@ export function bodyCircles(C, n, t) {
  */
 function planWalks(C, { obstacles = [], wet = null } = {}) {
   const A = C.actors, seats = (C.seats ?? []).flatMap((E) => seatCircles(E).map((o) => ({ ...o, feet: E.feet, own: E.who }))), S = [...C.obstacles, ...obstacles, ...seats];
-  for (const n of C.names) for (const m of A[n].moves) { m.t00 ??= m.t0; m.t10 ??= m.t1; m.endT ??= m.end?.t; m.t0 = m.t00; m.t1 = m.t10; if (m.end) m.end.t = m.endT; m.bow = 0; m.laid = false; } // yol veren yürüyüş (giveWay) yazıldığı ana döner
+  for (const n of C.names) for (const m of A[n].moves) { m.t00 ??= m.t0; m.t10 ??= m.t1; m.endT ??= m.end?.t; m.t0 = m.t00; m.t1 = m.t10; if (m.end) m.end.t = m.endT; m.bow = 0; m.flip = false; m.laid = false; } // yol veren yürüyüş (giveWay) yazıldığı ana döner
   const list = C.names.flatMap((n) => A[n].moves.map((m, i) => ({ n, m, i }))).sort((p, q) => p.m.t0 - q.m.t0);
   C.warnings = [...(C.early ?? [])]; // derlemenin uyarıları yol planı yenilenince silinmez
   if (!list.length) return;
@@ -845,21 +846,27 @@ function planWalks(C, { obstacles = [], wet = null } = {}) {
       const d = Math.abs(wrap(Math.atan2(m.to[0] - m.from[0], m.to[1] - m.from[1]) - F.yaw)), idle = m.t0 - Math.max(C.start, prev ? prev.t1 + 0.05 : C.start, ...a.acts.filter((x) => x.t0 < m.t0 - 0.01).map((x) => Math.min(m.t0, x.t1)), ...a.lines.filter((l) => l.start < m.t0 - 0.01).map((l) => Math.min(m.t0, l.end)));
       const pre = Math.max(m.pre, Math.min(m.pre + pace * Math.max(0, d - 0.6), idle)); if (pre > m.pre + 1e-3) { m.pre = pre; F = facing(C, a, n, locate(a, m.t0 - m.pre), m.t0 - m.pre, null); }
     }
-    if (!a.isProp) m.path = walkPath(m.from, m.to, { obs, wet, heading: F.yaw });
+    if (!a.isProp) m.path = walkPath(m.from, m.to, { obs, wet, heading: F.yaw, flip: m.flip });
     if (m.bow) m.path = bowPath(m.path, m.bow, { obs: spots0, wet }) ?? m.path;
+    if (!a.isProp && !m.legacy && !m.path.straight) m.path.chord = clamp(Math.max((m.path.len / len) * 0.12 /* koşan, köşeyi zamanda yumuşatarak döner */, a.leg?.quad ? 0.32 * (a.spec.scale ?? 1) : 0, a.shape && isBeast(a.spec) ? (a.shape.nose + a.shape.tail) * 0.3 : 0), 0.16, 0.7);
     if (m.path.blocked) notes.push(`${n} finds no way to [${m.to.join(', ')}] and walks straight through`);
     else if (m.path.len > (m.timed ?? m.dist) * 1.6 + 1) notes.push(`${n} has to go a long way round to [${m.to.join(', ')}] (${m.path.len.toFixed(1)} instead of ${m.dist.toFixed(1)} units) and hurries; give the walk a "for"`);
-    const first = pathHeading(m.path, 0), turn = wrap(first - F.yaw), tq = a.shape && isBeast(a.spec) && !m.fixed /* süresi yazılmış yürüyüşten dönüşe pay alınmaz: kalan yolu koşturmasın */ ? turnSlow(a) : 1, need = (0.14 + pace * Math.abs(turn)) * tq;
+    const first = pathHeading(m.path, 0), near = wrap(first - F.yaw), turn = m.flip && Math.abs(near) > FLIP ? near - Math.sign(near) * Math.PI * 2 : near /* öteki yandan döner (giveWay) */, tq = a.shape && isBeast(a.spec) && !m.fixed /* süresi yazılmış yürüyüşten dönüşe pay alınmaz: kalan yolu koşturmasın */ ? turnSlow(a) : 1, need = (0.14 + pace * Math.abs(turn)) * tq;
     m.dir = first; m.sign = Math.sign(turn) || 1; m.rel = turn;
-    m.pivot = Math.abs(turn) < 0.12 || a.isProp ? 0 : clamp(need - m.pre, 0, Math.min(0.5, len * 0.36));
+    m.pivot = Math.abs(turn) < 0.12 || a.isProp ? 0 : clamp(need - m.pre, 0, Math.min(0.5 * Math.sqrt(tq), len * 0.36));
     m.hold = Math.max(m.pivot / len, m.wind); m.te = m.t0 + Math.max(m.pivot, 0.02);
     if (a.spec.kind === 'person' && !m.run && !m.legacy) { m.ramp0 ??= m.ramp; m.ramp = Math.min(m.ramp0, 0.34 * (1 - m.hold)); } /* bir iki adımlık yolda hızlanma ve yavaşlama yolun tamamını yiyordu: tepe hızı ortalamanın iki katına çıkıyor, ayak dört karede savruluyordu */
     m.swing = a.isProp ? 0 : clamp((Math.abs(turn) - 0.5) / 0.9);
     // Adım sayısı gerçek yolun uzunluğundan çıkar: engelin çevresinden dolanan, adımını uzatmaz, daha çok adım atar. Adım sesleri aşağıda bu sayıyla yeniden kurulur.
-    if (a.leg?.quad) Object.assign(m, quadStride(m.path.len, m.t1 - m.t0, m.quadGait, a.leg)); else if (a.leg) Object.assign(m, bipedStride(m.path.len, m.t1 - m.t0, m.gait, a.leg));
-    const E = (who ? standing : facing)(C, a, n, locate(a, m.t1 + TURN_BACK), m.t1 + TURN_BACK + 0.05, null), back = wrap(E.yaw - pathHeading(m.path, 1));
+    if (a.leg?.quad) {
+      const qg = (m.qg0 ??= m.quadGait), h = m.hold, peak = 1 / ((1 - h) * (1 - clamp(m.ramp / (1 - h), 0.02, 0.5))); let st = quadStride(m.path.len, len, qg, a.leg); m.quadGait = qg;
+      if (!m.legacy && qg === 'trot' && ((st.steps / 2) * peak) / len > 4.2) { m.quadGait = 'gallop'; st = quadStride(m.path.len, len, 'gallop', a.leg); } // yolun ortasındaki hızı tırısa fazla gelen dörtnala kalkar: ortalama hıza bakınca geri dönerken geciken hayvan saniyede altı döngüyle tırıs gidiyor, pati iki karede yarım boy savruluyordu
+      Object.assign(m, st);
+    } else if (a.leg) Object.assign(m, bipedStride(m.path.len, m.t1 - m.t0, m.gait, a.leg));
+    const E = (m.legacy ? facing : standing /* sıradaki yürüyüşün yönü sayılmaz: hayvanda o da okununca durduğu yerde bir tam tur atıyordu */)(C, a, n, locate(a, m.t1 + TURN_BACK), m.t1 + TURN_BACK + 0.05, null), back = wrap(E.yaw - pathHeading(m.path, 1));
     m.endSign = -Math.sign(back) || 1; m.relEnd = -back; m.endSwing = a.isProp ? 0 : clamp((Math.abs(back) - 0.6) / 0.9);
-    const toon = isToon(a) && !m.legacy; if (who || toon) { m.back = Math.max(TURN_BACK, 0.12 + pace * Math.abs(back));
+    const toon = isToon(a) && !m.legacy; if (!toon && !m.legacy && a.shape && isBeast(a.spec)) m.back = clamp(0.1 + 0.3 * Math.abs(back) * Math.sqrt(turnSlow(a)), TURN_BACK, 1.7); /* hayvan da durunca arkasına 0,42 saniyede dönmez: köpek 135°'yi 0,8 saniyede, inek bir buçuk saniyede alır */
+    if (who || toon) { m.back = Math.max(TURN_BACK, 0.12 + pace * Math.abs(back));
       // Birkaç karışlık yer değiştirmede kimse yola dönüp geri dönmez: yüzü neredeyse, oradan yana ya da geriye adım atar. Vardığı yerde zaten yola dönük duracaksa (yerdeki eşyaya yaklaşmak) döner.
       const tall = toon ? 2 * (a.spec.scale ?? 1) : (a.seatDims ??= personSeat(a.spec)).H, r = Math.abs(turn), D = m.path.len / tall; if (!m.run && !a.spec.aid && m.steps <= 3 && Math.abs(back) > 0.9 && r > 0.35 && Math.abs(wrap(E.yaw - F.yaw)) < 0.9) m.keep = r > 2 ? (D < (toon ? 0.66 : 0.46) ? 1 : 0) : D < 0.30 ? 0.8 : D < 0.46 ? 0.5 : 0;
       if (m.keep) { m.relEnd = m.rel + wrap(m.relEnd - m.rel); m.pivot = 0; m.hold = m.wind; m.te = m.t0 + 0.24 * Math.min(1, len); m.swing = m.endSwing = 0; m.pre = Math.min(m.pre, TURN_LEAD); } }
@@ -878,7 +885,7 @@ function planWalks(C, { obstacles = [], wet = null } = {}) {
  * tek daire koymak uzun gövdeyi ve aynı yöne koşan ikiliyi görmüyordu. Değme yoksa hiçbir şey değişmez. Baştan iç içe yazılmış oyuncuların payı sayılmaz. Saf: aynı senaryo, aynı yol.
  */
 function giveWay(C, n, i, lay, { spots, wet }) {
-  const A = C.actors, a = A[n], m = a.moves[i], DT = 0.1, t0 = m.t0 - m.pre, next = a.moves[i + 1]?.t00 ?? Infinity, t1 = Math.min(C.end, next, m.t10 + Math.max(m.back ?? 0, TURN_BACK) + 0.6), len0 = m.t10 - m.t00;
+  const A = C.actors, a = A[n], m = a.moves[i], DT = 0.1, t0 = m.t0 - m.pre, next = a.moves[i + 1]?.t00 ?? Infinity, t1 = Math.min(C.end, next, m.t10 + Math.max(m.back ?? 0, TURN_BACK) + 0.6 + (a.leg?.quad ? 0.8 : 0) /* geç çıkan, durduktan sonraki dönüşünü de geç yapar */), len0 = m.t10 - m.t00;
   const near = (x, b) => x.t0 < t1 + 0.6 && x.t1 > t0 && [x.arg, x.with, x.who, x.to, x.from].includes(b); // birbirine dokunan ikili (okşama, sarılma, verme) yakın durur
   const foes = C.names.filter((b) => b !== n && !A[b].isProp && A[b].spec.kind !== 'cutout' && (a.shape || A[b].shape) && !(m.pal === b && !m.tail) && !a.acts.some((x) => near(x, b)) && !A[b].acts.some((x) => near(x, n)));
   if (!foes.length) return;
@@ -886,23 +893,39 @@ function giveWay(C, n, i, lay, { spots, wet }) {
   const body = (k, t) => { const q = bodyCircles(C, k, t); return A[k].shape ? q : q.map((c) => ({ ...c, r: c.r * 0.88 })); }; // ayakta duranın gövdesi, yol payı da taşıyan dairesinden dardır
   // Ötekilerin gövdeleri: henüz planlanmamış bir yürüyüşün başladığı andan sonrası bilinmez (o yürüyüş sırası gelince kendi yol verir).
   const B = foes.map((b) => { const open = Math.min(Infinity, ...A[b].moves.filter((x) => !x.laid).map((x) => x.t0)); const led = A[b].moves.some((x) => x.tail?.m === m), at = led && A[b].shape ? standsAt(C, b, t0) : null, still = led ? [...body(b, t0), ...(at ? [{ x: at.x, z: at.z, r: (A[b].shape.nose + A[b].shape.tail) * 0.4 /* kalkarken döner: burnu ve sağrısı yana savrulur */ }] : [])] : []; /* geri dönen lider, peşindekinin durduğu yerden geçmez: o daha yeni kalkıyordur */ return ts.map((t) => (t > open + 0.05 ? (led && t < lerp(t0, m.t10, 0.7) ? still : []) : body(b, t))); });
+  // Liderin sıradaki yürüyüşü: uzun gövdeli lider durduğu yerde dönerken burnu ve sağrısı bir yay süpürür, ardından peşindekinin durduğu yerden geçebilir (yana ya da geriye gidiyorsa).
+  // Peşindeki varışta o yayın ve yolun dışında durur: süpürülecek yer, varıştan sonra dolu sayılır. Paya peşindekinin kendi dönüşü de girer.
+  if (m.tail) {
+    const j = foes.indexOf(m.tail.who), L = A[m.tail.who], lm = m.tail.m, nx = L.moves[L.moves.indexOf(lm) + 1];
+    if (j >= 0 && nx && !nx.laid && !nx.door && nx.t00 < next + 0.5) {
+      const tq = Math.max(lm.t1 + 0.02, nx.t00 - 0.05), q = standsAt(C, m.tail.who, tq), dx = q ? nx.goal[0] - q.x : 0, dz = q ? nx.goal[1] - q.z : 0, far = Math.hypot(dx, dz);
+      if (far > 0.3) {
+        const y0 = facing(C, L, m.tail.who, locate(L, tq), tq, null).yaw, turn = wrap(Math.atan2(dx, dz) - y0), N = Math.abs(turn) > 0.5 ? Math.ceil(Math.abs(turn) / 0.3) : 0, sweep = [], s = L.shape, own = a.shape ? 0.5 * (a.shape.nose - a.shape.bodyR) : 0, R = s ? s.bodyR : girth(L) * 0.88;
+        for (let k = 1; s && k <= N; k++) { const y = y0 + (turn * k) / N, at = (d, r) => sweep.push({ x: q.x + Math.sin(y) * d, z: q.z + Math.cos(y) * d, r: r + own }); at(s.nose - s.headR * 0.75, s.headR * 0.75); at(s.head, s.headR); at(-s.tail + s.bodyR * 0.8, s.bodyR); }
+        for (let d = R; d < Math.min(far, 2.5); d += R) sweep.push({ x: q.x + (dx / far) * d, z: q.z + (dz / far) * d, r: R });
+        ts.forEach((t, k) => { if (t > m.t10 + 0.05) B[j][k] = [...B[j][k], ...sweep]; });
+      }
+    }
+  }
   const deep = (P, Q) => { let v = 0; for (const p of P) for (const q of Q) { const d = p.r + q.r - Math.hypot(p.x - q.x, p.z - q.z); if (d > 0) v = Math.max(v, d / (2 * Math.min(p.r, q.r))); } return Math.min(1, v); };
   const P0 = body(n, t0), base = B.map((q) => deep(P0, q[0]));
   const cost = () => { C.turnSides = null; const o = { sum: 0, worst: 0, tail: 0 }; ts.forEach((t, k) => { const P = body(n, t); B.forEach((q, j) => { const v = Math.max(0, deep(P, q[k]) - Math.max(0.06, base[j] * (1 - (t - t0) / 1.2))); if (v) { o.sum += v; o.worst = Math.max(o.worst, v); if (t > m.t1 - 0.15) o.tail += v; } }); }); return o; };
   const v0 = m.path.len / len0, rel0 = Math.abs(m.rel), first = cost(); if (first.worst < 0.14) { C.turnSides = null; return; }
   const busy = Math.min(C.end - 0.2, next - 0.05, ...a.acts.filter((x) => x.t0 > m.t10 - 0.1).map((x) => x.t0 - 0.05), ...a.sits.filter(([s]) => s > m.t10 - 0.1).map(([s]) => s - 0.05), ...a.attach.filter((e) => e.t > m.t10 - 0.1).map((e) => e.t - 0.05)), room = Math.max(0, busy - m.t10), to0 = [...m.to], from = m.from, dir = Math.atan2(to0[0] - from[0], to0[1] - from[1]), dist = Math.hypot(to0[0] - from[0], to0[1] - from[1]);
-  const use = (s) => { m.t0 = m.t00 + s.dt; m.t1 = m.t10 + Math.min(s.dt, room); if (m.end) m.end.t = m.endT + m.t1 - m.t10; m.bow = s.bow; m.to = [...s.to]; lay(); };
+  const use = (s) => { m.t0 = m.t00 + s.dt; m.t1 = m.t10 + Math.min(s.dt, room); if (m.end) m.end.t = m.endT + m.t1 - m.t10; m.bow = s.bow; m.flip = s.flip; m.to = [...s.to]; lay(); };
   const ends = [{ to: to0, p: 0 }], add = (q, p) => { const f = freeSpot(q, from, spots.filter((o) => !foes.includes(o.name)), wet, 0.4); if (f && Math.hypot(f[0] - from[0], f[1] - from[1]) > 0.1) ends.push({ to: f, p }); };
   if (m.tail) {
     const lm = m.tail.m, h = lm.path?.len > 1e-3 ? pathHeading(lm.path, 1) : lm.dir, L = A[m.tail.who], other = m.tail.side === 'left' ? 'right' : 'left';
     for (const k of [1.3, 1.65, 2.1]) add(slotOf(lm.to, h, m.tail.side, m.tail.gap * k), 0.15 * k);
     if (m.tail.side === 'behind') for (const q of [-0.5, 0.5, -0.9, 0.9]) add(slotOf(lm.to, h + q, 'behind', m.tail.gap * 1.1), 0.1 + Math.abs(q) * 0.2);
+    else for (const q of [-0.5, 0.5, -0.9, 0.9]) for (const k of [1, 1.3]) add(slotOf(lm.to, h + q, m.tail.side, m.tail.gap * k), 0.15 * k + Math.abs(q) * 0.25); // yanının biraz önü ya da arkası
     if (m.tail.free) { for (const k of [1, 1.3]) add(slotOf(lm.to, h, other, m.tail.gap * k), 0.3 * k); const g = followGap(a, L, 'behind', null); for (const q of [0, -0.5, 0.5]) add(slotOf(lm.to, h + q, 'behind', g), 0.45 + Math.abs(q) * 0.1); }
   } else if (a.shape && !m.pal && !m.auto && first.tail > 0 && !a.acts.some((x) => x.prop && x.t0 > m.t10 - 0.2 && x.t0 < m.t10 + 1.5)) for (const back of [0, 0.3, 0.6, 1, 1.4, 1.9]) for (const side of [0, 0.45, -0.45, 0.9, -0.9]) if ((back || side) && back < dist * 0.6) add([to0[0] - Math.sin(dir) * back + Math.cos(dir) * side, to0[1] - Math.cos(dir) * back - Math.sin(dir) * side], 0.3 + 0.35 * Math.hypot(back, side));
-  const slots = []; for (const dt of [0, 0.25, 0.5, 0.8, 1.1]) if (len0 + Math.min(dt, room) - dt >= len0 * (a.leg?.quad ? 0.74 : 0.85)) for (const bow of dist > 0.8 ? [0, 0.25, -0.25, 0.45, -0.45, 0.8, -0.8, 1.2, -1.2, 1.7, -1.7] : [0]) slots.push({ dt, bow, p: dt * 0.3 + Math.abs(bow) * 0.22 });
-  let best = { dt: 0, bow: 0, to: to0, pe: 0, ps: 0, v: first.sum, worst: first.worst };
-  const tryOut = (s) => { if (s.pe + s.ps >= best.v) return; use(s); if (s.bow && !m.path.arc) return; const c = cost(), v = c.sum + s.pe + s.ps + 2 * Math.max(0, m.path.len / (m.t1 - m.t0) / v0 - 1.12) + 0.5 * Math.max(0, Math.abs(m.rel) - rel0 - 0.15) /* koşturan ve daha çok döndüren çözüm son çaredir */; if (v < best.v - 0.02) best = { ...s, v, worst: c.worst }; };
-  for (let r = 0; r < 2 && best.worst > 0.02; r++) { const b = best; for (const e of ends) tryOut({ ...b, to: e.to, pe: e.p }); const c = best; for (const q of slots) tryOut({ ...c, dt: q.dt, bow: q.bow, ps: q.p }); }
+  const slots = []; for (const dt of [0, 0.25, 0.5, 0.8, 1.1]) if (len0 + Math.min(dt, room) - dt >= len0 * (a.leg?.quad ? 0.74 : 0.85)) for (const bow of dist > 0.8 ? [0, 0.25, -0.25, 0.45, -0.45, 0.8, -0.8, 1.2, -1.2, 1.7, -1.7] : [0]) slots.push({ dt, bow, flip: false, p: dt * 0.3 + Math.abs(bow) * 0.22 });
+  if (rel0 > FLIP) for (const q of slots.filter((s) => Math.abs(s.bow) < 0.5)) slots.push({ ...q, flip: true, p: q.p + 0.12 }); // geri dönen, yanındakinin olmadığı yandan döner
+  let best = { dt: 0, bow: 0, flip: false, to: to0, pe: 0, ps: 0, v: first.sum, worst: first.worst };
+  const tryOut = (s) => { if (s.pe + s.ps >= best.v) return; use(s); if (s.bow && !m.path.arc) return; const c = cost(), v = c.sum + s.pe + s.ps + 2 * Math.max(0, m.path.len / (m.t1 - m.t0) / v0 - 1.12) + 0.5 * Math.max(0, Math.abs(m.rel) - Math.max(rel0, s.flip ? 3.6 : 0) - 0.15) /* koşturan ve daha çok döndüren çözüm son çaredir */; if (v < best.v - 0.02) best = { ...s, v, worst: c.worst }; };
+  for (let r = 0; r < 2 && best.worst > 0.02; r++) { const b = best; for (const e of ends) tryOut({ ...b, to: e.to, pe: e.p }); const c = best; for (const q of slots) tryOut({ ...c, dt: q.dt, bow: q.bow, flip: q.flip, ps: q.p }); }
   use(best); C.turnSides = null;
   if (!m.tail && !m.pal && !m.auto && Math.hypot(best.to[0] - to0[0], best.to[1] - to0[1]) > 0.05) { const by = foes.find((b, j) => B[j].at(-1).some((c) => Math.hypot(c.x - to0[0], c.z - to0[1]) < c.r + a.shape.nose)) ?? foes[0]; return `${n} cannot stand at [${m.goal.map((v) => +v.toFixed(2)).join(', ')}]: ${by} is there. Moved to [${best.to.map((v) => +v.toFixed(2)).join(', ')}]`; }
   return null;
@@ -1290,7 +1313,7 @@ function facing(C, a, n, L, t, cam) {
     const k = walkWeight(a, i, t);
     if (k <= 0) continue;
     const u = clamp((t - m.t0) / (m.t1 - m.t0)), v = m.legacy ? clamp((u - m.hold) / (1 - m.hold)) : 0, dir = pathHeading(m.path, m.legacy ? v * v * (3 - 2 * v) * 0.5 + v * 0.5 : travel(u, m.ramp, m.hold));
-    const ref = t > m.t1 ? m.relEnd ?? 0 : m.rel ?? 0, rel = ref + wrap(dir - S.yaw - ref); // dönüşün tarafı planda seçilir (planWalks): gövde yarı yolda taraf değiştirmez
+    const ref = t > m.t1 || (m.end && t >= m.end.t) /* varış duruşu yolun son yönünden başlar: fark artık oraya göredir */ ? m.relEnd ?? 0 : m.rel ?? 0, rel = ref + wrap(dir - S.yaw - ref); // dönüşün tarafı planda seçilir (planWalks): gövde yarı yolda taraf değiştirmez
     const yaw = S.yaw + rel * k * (1 - (m.keep ?? 0)), off = wrap(S.aim - yaw);
     S.head += (S.gw * clamp(off, -GAZE.head, GAZE.head) * (1 - smoothstep(2, 2.8, Math.abs(off))) - S.head) * k;
     S.yaw = yaw;
@@ -2154,13 +2177,13 @@ export function poseOf(C, n, t, bpm, cam) {
       if (quad && p.walk.plan && p.walk.amount > 0) {
         const tr = [], N = 18, dt = 0.05, cs = [p.walk.cheat]; let any = Math.abs(cs[0]) > 1e-4; for (let i = 1; i <= N / 2 && !any; i++) any = Math.abs(ch(t - i * 2 * dt, cm)) > 1e-4; // gövde açısı çoğu zaman sıfırdır (yan giden hayvan): önce kabaca bakılır
         if (any) for (let i = 1; i <= N / 2; i++) cs.push(ch(t - i * 2 * dt, 5 * cm)); // şimdiki açıyla (yukarıda) aynı örneklemeyle: kaba örnekleme keskin geçişte patiyi santimlerce kaydırır
-        for (let j = 1; j <= N; j++) { const v = at(t - j * dt), i = j >> 1; tr.push(v.walk.phase, wrap(v.rotY - p.rotY), any ? lerp(cs[i], cs[Math.min(i + 1, N / 2)], j / 2 - i) : 0); if (v.walk.phase <= p.walk.plan.from) break; }
+        const mv = a.moves.find((m) => t >= m.t0 && t < m.t1), go = mv && !mv.legacy ? mv.t0 + mv.hold * (mv.t1 - mv.t0) : -1e9; for (let j = 1; j <= N; j++) { const v = at(t - j * dt), i = j >> 1, off = v.walk.phase <= p.walk.plan.from && go > t - j * dt && go < t ? at(go) : null /* yola çıkılan an tam okunur: örnekler t ile kaydığı için kalkış yönü kareden kareye değişiyor, basan pati tek karede kayıyordu */, h = off ? (t - go) / dt / 2 : 0; tr.push(v.walk.phase, wrap((off ?? v).rotY - p.rotY), any ? off ? lerp(cs[Math.floor(h)], cs[Math.min(Math.floor(h) + 1, N / 2)], h - Math.floor(h)) : lerp(cs[i], cs[Math.min(i + 1, N / 2)], j / 2 - i) : 0); if (v.walk.phase <= p.walk.plan.from) break; }
         p.walk.trail = tr;
       }
       // Yürürken ve koşarken ayak "eski yönde basmış" sayılmaz: yürüyüşün içine düşen an, yürüyüşün o yandaki ucuna taşınır (şimdi yürüyorsa şimdiye).
       // Yoksa koşu biterken yoldaki dönüş, basan patinin gövdeye göre açısı sanılıyor; pati iki karede o açıya savruluyordu (lint: pop).
       const held = (q) => { for (const m of a.moves) { if (m.few) continue; const g0 = quad && m.pivot > 0 ? m.te : m.t0; /* yola çıkmadan önce yerinde dönülen pay (pivot) yürüyüş değildir: o sırada basan pati bastığı yönde kalır */ if (m.legacy || q <= g0 || q >= m.t1 + BODY_LAG) continue; return t >= m.t1 ? m.t1 + BODY_LAG : t <= g0 ? g0 : g0 + (t - g0) * smoothstep(0.3, 0.7, (t - g0) / (m.t1 - g0)) /* yola çıkarken basan pati, yola çıkılan andaki yönünü korur ve yalnız wt ile bırakılır: t'ye bir karede geçince hızlı dönüşün son payı kadar kayıyordu */; } return q; };
-      const T = wt > 0 && turnSteps((q) => at(held(q) - BODY_LAG).rotY, t, p.rotY, quad ? (q) => (q === t ? p.walk.cheat : ch(q, 3 * cm)) : null, a.spec.kind === 'person' ? 0.52 : isToon(a) ? 0.52 : null, a.grid, a.grid && ((i) => stepPlace(a, i, t, p.rotY, held))); // insan ayakta dönerken adımını acele etmez
+      const T = wt > 0 && turnSteps((q) => at(held(q) - BODY_LAG).rotY, t, p.rotY, quad ? (q) => (q === t ? p.walk.cheat : ch(q, 3 * cm)) : null, a.spec.kind === 'person' ? 0.52 : isToon(a) ? 0.52 : tq > 1 ? 0.44 * Math.min(1.5, tq ** 0.3) /* ağır hayvan yerinde dönerken adımını acele etmez: inekte pati bir karede bilek boyunca kalkıyordu */ : null, a.grid, a.grid && ((i) => stepPlace(a, i, t, p.rotY, held))); // insan ayakta dönerken adımını acele etmez
       const wa = quad && wt > 0 && wt < 1 && at(t + 0.04).walk.amount > p.walk.amount ? smoothstep(0, 0.5, p.walk.amount) : 0; // yalnız yola çıkarken: dururken aynı pay patiyi boşuna kaldırıyordu
       const tf = T && !T.s ? smoothstep(0.001, 0.006, Math.max(Math.abs(T.d[0]), Math.abs(T.d[1]), T.k[0], T.k[1], quad ? Math.max(...T.c.map((v) => Math.abs(v - (p.walk.cheat ?? 0)))) : 0)) : T ? 1 : 0; /* dönüş biterken değerler eşiğin (motion.js → turnSteps: 0,001) çevresinde gezinir, kayıt bir karede var bir karede yoktur: değerler eşikte sıfırdan başlar, var olmasıyla olmaması aynı pozu verir */
       if (T) p.walk.turn = { d: T.d.map((v) => v * wt * tf), k: T.k.map((v, i) => Math.max(v * wt * tf, quad && tq > 1 /* uzun gövdeliler: kısa hayvanın (tavşan) patisi zaten yerine kayar */ ? 4 * wa * (1 - wa) * (1 - (p.sit ?? 0)) * clamp(tq - 1) * clamp(Math.abs(T.d[i]) / 0.2) : 0)) /* dönüşü bitmeden yola çıkan hayvanın geride kalan patisi sürünmez, kalkıp yerine basar */, c: T.c.map((v) => lerp(p.walk.cheat ?? 0, v, wt * tf)), ...(T.s && { s: T.s.map((v) => v.map((x) => x * wt)), u: T.u, m: T.m.map((v) => v * wt) }) };
