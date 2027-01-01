@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { HAIR_COLORS, NATURE_COLORS, natureColors } from '../src/kit/color-words.js';
-import { crowded, plain, unusedFields } from '../src/kit/plain.js';
+import { plain, unusedFields } from '../src/kit/plain.js';
 import { compileChecked, isPromo, validate } from '../src/kit/validate.js';
 import { ffmpegHelp, filmArg, filmArgs, goodFrame, slug, unknownCommand } from '../cli/words.js';
 
@@ -65,10 +65,9 @@ test('reklam: düz yazılar, şablon ve marka adı; şablonun göstermediği ala
   assert.deepEqual(unusedFields({ template: 'b', price: '$4' }, T), []);
 });
 
-test('yeri yazılmamış hayvanlar için öneri', () => {
-  assert.match(crowded({ cast: { a: { kind: 'dog' }, b: { kind: 'cat' } } })[0], /"a": \[-1.3, 0\], "b": \[1.3, 0\]/);
-  assert.deepEqual(crowded({ cast: { a: { kind: 'kid' }, b: { kind: 'robot' } } }), []);
-  assert.deepEqual(crowded({ cast }), []);
+test('["eat", "apple"]: filmde tek yiyecek varsa anlaşılır, ikisi varsa dokunulmaz', () => {
+  const eat = (...foods) => plain({ cast: { f: { kind: 'dog' }, ...Object.fromEntries(foods.map((k) => [k, { kind: k }])) }, script: [{ f: ['eat', 'apple'] }] }, SCHEMA.screenplay, 'screenplay').spec.script[0].f;
+  assert.equal(eat('apple'), 'eat'); assert.deepEqual(eat('apple', 'cake'), ['eat', 'apple']);
 });
 
 test('kadroda olmayan bütün adlar bir kerede söylenir; derlenen filme karışılmaz', () => {

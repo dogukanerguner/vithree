@@ -8,7 +8,7 @@
 import { film, promo, FORMATS, TEMPLATES } from 'vithree/kit';
 import { parse } from './studio/json-tools.js';
 import { compileChecked, isPromo, nearest } from './kit/validate.js';
-import { crowded, plain, unusedFields } from './kit/plain.js';
+import { plain, unusedFields } from './kit/plain.js';
 import { applyVars } from './core/vars.js';
 import SCREENPLAY from '../docs/screenplay.schema.json';
 import PROMO from '../docs/promo.schema.json';
@@ -72,7 +72,7 @@ export const readPlain = (raw) => plain(raw, isPromo(raw) ? PROMO : SCREENPLAY, 
 async function compileText(path, text, only = null) {
   const raw = readJSON(text), easy = readPlain(raw), filled = applyVars(easy.spec, GIVEN), list = await compileSpec(path, filled.spec, only);
   // Kısa yazımlar ve boşa yazılmış alanlar: film çalışır, `vithree info` ve stüdyo söyler.
-  const notes = { short: easy.notes, tips: isPromo(easy.spec) ? unusedFields(easy.spec, TEMPLATES) : crowded(easy.spec) };
+  const notes = { short: easy.notes, tips: isPromo(easy.spec) ? unusedFields(easy.spec, TEMPLATES) : [] };
   if (notes.short.length || notes.tips.length) for (const [, comp] of list) Object.defineProperty(comp, 'notes', { value: notes, enumerable: false, configurable: true });
   // Filmin aldığı değerler (vithree info gösterir): varsayılanlar ve bu yüklemede geçerli olanlar.
   if (raw?.vars) for (const [, comp] of list) Object.defineProperty(comp, 'vars', { value: { defaults: raw.vars, values: Object.fromEntries(Object.keys(raw.vars).map((k) => [k, filled.values[k]])) }, enumerable: false, configurable: true });

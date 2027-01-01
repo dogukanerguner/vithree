@@ -211,6 +211,18 @@ function actionsOf(raw, fail = (m) => { throw new Error(m); }) {
 }
 
 /**
+ * Yeri yazılmamış küçük eşya, ortasında sabit bir masa olan odada masaya konur: { pasta: [x, z] }. Eskiden oyuncuların sırasında, yerde duruyordu.
+ * Masaların yeri docs/screenplay.md → Rooms and a street tablosundadır; eşya ortadaki takımın iki yanına, öndeki kenara yakın dizilir.
+ */
+const TABLES = { kitchen: { z: -0.66, x: [0.44, -0.44, 0.2, -0.2] }, living: { z: -0.84, x: [0.3, -0.3, 0.08] } }, LAID = new Set(['apple', 'carrot', 'fish', 'cake', 'cup', 'plate', 'tray', 'book', 'phone', 'letter', 'key', 'bowl', 'lantern', 'bouquet', 'flower']);
+function onTable(spec) {
+  const set = spec.set, T = set?.preset === 'home' ? TABLES[set.room ?? 'living'] : set === 'home' ? TABLES.living : null, out = {}; if (!T) return out;
+  const free = Object.entries(spec.cast).filter(([, c]) => LAID.has(c.kind) && c.at == null && !c.heldBy && !c.hidden);
+  if (free.length <= T.x.length) free.forEach(([n], i) => { out[n] = [T.x[i], T.z]; });
+  return out;
+}
+
+/**
  * Çekimi yazılmamış adımın çekimi; eskisi sürecekse null. Bir kişiye bağlı çekim (yakın, bel, izleme, omuz üstü) sürerken o kişi durur da başkası oynarsa kamera
  * boşta kalan yüzde takılı kalıyordu: konuşanı, seveni, sevineni kimse görmüyordu. Kamera oynayana geçer: konuşan yakından, iki kişilik iş iki kişiyle,
  * tek kişinin işi bütün gövdeyle, kalabalık geniş. Yazılmış grup çekimlerine dokunulmaz.
@@ -306,6 +318,7 @@ function compileAll(spec) {
 }
 function compileOnce(spec, flaws = []) {
   const names = Object.keys(spec.cast);
+  const laid = onTable(spec), row = names.filter((n) => !laid[n]); // yeri yazılmamış küçük eşya: masası belli odada masanın üstünde başlar
   const A = {}, natural = names.some((n) => spec.cast[n].kind === 'person'); // insanın yanında hayvan ve yiyecek gerçeğe yakın boydadır
   names.forEach((n, i) => {
     // `actor: (ctx) => oyuncum`: kendi oyuncun. Zaman çizelgesinde iskeletli model gibi işlenir (adımı kendi atar), pozun tamamını alır.
@@ -317,7 +330,7 @@ function compileOnce(spec, flaws = []) {
     if (c.kind === 'cutout') checkCutout(c, n);
     if (c.kind === 'shape') { if (typeof c.shape !== 'string' || !c.shape.trim()) throw new Error(`Screenplay: ${n} is a "shape" and needs "shape": a Sculta script like "body = cyl(0.03, 0.1)", or a .sculta file in films/assets/, got ${JSON.stringify(c.shape)}`); if (isShapeFile(c.shape)) shapeFile(c.shape.trim(), n); }
     else if (c.shape != null) throw new Error(`Screenplay: ${n}: "shape" belongs to "kind": "shape", and ${n} is a ${c.kind ?? 'kid'}`);
-    A[n] = { name: n, spec: c, seed: i * 1.7 + 0.3, shape: quadShape(c), leg: PROP_KINDS.includes(c.kind) || c.kind === 'model' || c.kind === 'cutout' ? null : legOf(c), gest: [], react: [], cues: [], start: c.at ?? [i * 1.5 - (names.length - 1) * 0.75, 0], placed: c.at != null || (!!c.hidden && !spec.script.some((st) => st?.[n] != null)) /* bu sahnede yok: komşularını itmez */, moves: [], faces: [], moods: [[0, c.mood ?? 'normal']], acts: [], lines: [], vis: [[0, c.hidden ? 0 : 1]], pos: null, isProp: PROP_KINDS.includes(c.kind), attach: [], holds: [], sits: [], bites: [], eaten: 0 };
+    A[n] = { name: n, spec: c, seed: i * 1.7 + 0.3, shape: quadShape(c), leg: PROP_KINDS.includes(c.kind) || c.kind === 'model' || c.kind === 'cutout' ? null : legOf(c), gest: [], react: [], cues: [], start: c.at ?? laid[n] ?? [row.indexOf(n) * 1.5 - (row.length - 1) * 0.75, 0], placed: c.at != null || !!laid[n] || (!!c.hidden && !spec.script.some((st) => st?.[n] != null)) /* bu sahnede yok: komşularını itmez */, moves: [], faces: [], moods: [[0, c.mood ?? 'normal']], acts: [], lines: [], vis: [[0, c.hidden ? 0 : 1]], pos: null, isProp: PROP_KINDS.includes(c.kind), attach: [], holds: [], sits: [], bites: [], eaten: 0 };
     A[n].pos = [...A[n].start];
     if (c.facing != null) A[n].faces.push({ t: -1, kind: 'angle', value: c.facing, body: 1 });
   });

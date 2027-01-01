@@ -689,6 +689,8 @@ Examples: `films/the-guest.json`, a rainy street and the living room behind it, 
 
 Where things stand, `[x, z]` in units, with the height of the top. `±` means that the seed decides the side: look at one `wide` still, then use the sign you see.
 
+In the `kitchen` and the `living` room, a small prop without `at` (food, a cup, a book, a letter…) starts on the table.
+
 | Room | Seats | Tables and counters |
 | --- | --- | --- |
 | `living` | sofa `[-0.8 … 0.8, -2.6]`, armchair `[±2.9, 1.0]` | coffee table `[0, -1.0]`, 0.44 |

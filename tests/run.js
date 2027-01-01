@@ -116,6 +116,10 @@ check('hatalar: derlemede bulunanlar bütün sahnelerden birlikte listelenir, zi
 });
 
 block('senaryo', 1, async () => {
+// Yeri yazılmamış küçük eşya mutfakta masada başlar; oyuncular yine ortalanır; masası olmayan yerde eski dizilim sürer.
+{ const r = await page.evaluate(async () => { const { compileScript } = await import('/src/kit/film.js'), at = (set, cast) => { const C = compileScript({ voices: false, music: false, set, cast, script: [{ for: 1 }] }); return Object.keys(cast).map((n) => C.actors[n].start.map((v) => +v.toFixed(2))); }, cast = { a: { kind: 'person' }, b: { kind: 'person' }, pasta: { kind: 'cake' } };
+  return [at({ preset: 'home', room: 'kitchen' }, cast), at('meadow', cast), at({ preset: 'home', room: 'kitchen' }, { ...cast, pasta: { kind: 'cake', at: [2, 1] } })]; });
+check('yerleşim: yeri yazılmamış pasta mutfakta masada durur', r, [[[-0.75, 0], [0.75, 0], [0.44, -0.66]], [[-1.5, 0], [0, 0], [1.5, 0]], [[-1.5, 0], [0, 0], [2, 1]]]); }
 // Yazılmamış çekim: tek kişilik çekim sürerken başkası oynarsa kamera ona geçer; yazılmış grup çekimi ve o kişinin kendi işi kesme getirmez.
 { const r = await page.evaluate(async () => { const { compileScript } = await import('/src/kit/film.js'), base = { voices: false, music: false, cast: { a: { kind: 'kid' }, b: { kind: 'bird' }, c: { kind: 'robot' }, p: { kind: 'ball' } } };
   const cuts = (...script) => compileScript({ ...base, script }).shots.map((s) => (typeof s.spec === 'string' ? s.spec : s.spec.type));

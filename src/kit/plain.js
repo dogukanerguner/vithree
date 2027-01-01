@@ -41,6 +41,7 @@ export const FORMAT_WORDS = WORDS.format;
 const HAIR = HAIR_COLORS;
 /** Nesne beklenen yerde düz yazı: hangi alanı doldurur? */
 const TEXT_IN = { features: 'title', points: 'title', cta: 'title', quotes: 'quote', product: 'kind', cast: 'kind' };
+const FOODS = ['apple', 'carrot', 'bone', 'fish', 'cake', 'cup'];
 const REAL = ['forest', 'lake', 'home', 'street'], SPEAKER = ['speaker', 'character', 'actor', 'who'], LINE = ['line', 'text', 'say', 'dialogue', 'dialog', 'speech'];
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v), isPoint = (v) => Array.isArray(v) && (v.length === 2 || v.length === 3) && v.every((n) => typeof n === 'number');
@@ -139,6 +140,10 @@ export function plain(given, schema, kind, { templates = null, brands = null } =
     if (!verbs.includes(a)) return undefined;
     if ((a === 'walk' || a === 'run') && v.length > 2 && isPoint(v.slice(1))) return [a, { to: [v[1], v.at(-1)] }];
     if (v.length !== 2) return undefined;
+    if (a === 'eat' && typeof v[1] === 'string') { // ["eat", "apple"]: eldeki ya da önündeki yiyecek zaten yenir; filmde tek yiyecek varsa adı fazladır
+      const foods = names().filter((n) => FOODS.includes(isObj(spec.cast[n]) ? spec.cast[n].kind : spec.cast[n]));
+      return foods.length === 1 && flat(foods[0]) === flat(v[1]) ? 'eat' : undefined;
+    }
     return [a, fixArg(a, v[1], who, path)];
   };
 
@@ -258,15 +263,4 @@ export function unusedFields(spec, templates) {
   if (!mine.size) return [];
   for (const [name, f] of Object.entries(templates)) for (const k of reads(f)) all.set(k, [...(all.get(k) ?? []), name]);
   return Object.keys(spec).filter((k) => all.has(k) && !mine.has(k) && !['brand', 'product', 'music', 'for'].includes(k)).map((k) => `"${k}" is not shown by the template "${spec.template}" (${all.get(k).slice(0, 4).join(', ')} ${all.get(k).length > 1 ? 'show' : 'shows'} it; or write your own "scenes")`);
-}
-
-/**
- * Yeri yazılmamış dört ayaklılar: film.js herkesi 1.5 aralıkla dizer; bu, iki kişi için iyidir ama burunları birbirine değen hayvanlar için dardır.
- * Yerleşim değiştirilmez (var olan filmler aynı kalır), yazılacak yer söylenir. Döner: [satır].
- */
-export function crowded(spec) {
-  const cast = isObj(spec?.cast) ? Object.entries(spec.cast).filter(([, c]) => isObj(c)) : [], open = cast.filter(([, c]) => !c.at && !c.heldBy && !c.hidden);
-  if (cast.length < 2 || open.length !== cast.length || cast.length > 4 || !cast.some(([, c]) => ['dog', 'cat', 'animal'].includes(c.kind)) || cast.some(([n]) => spec.scenes?.some((s) => s.cast?.[n]?.at))) return [];
-  const beside = 2.6, places = cast.map(([n], i) => `"${n}": [${Math.round((i - (cast.length - 1) / 2) * beside * 10) / 10}, 0]`);
-  return [`nobody in the cast has an "at", so they start 1.5 apart, which is close for an animal. For more room: "at" of ${places.join(', ')}`];
 }
