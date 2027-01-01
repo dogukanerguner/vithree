@@ -1963,6 +1963,9 @@ block('hareket: kısa adım, uygun adım, sekme, duruş, dönüş, sıçrama ve 
     const jerk = (F) => { let m = 0; for (let i = 2; i < F.length; i++) for (const s of [0, 1]) m = Math.max(m, Math.abs(F[i].k[s] - 2 * F[i - 1].k[s] + F[i - 2].k[s])); return Math.round(m); }, air = (o, y = 0.012) => ['left', 'right'].every((s) => Math.min(o.J[`${s} heel`][1], (o.J[`${s} ball`] ?? o.J[`${s} toe`])[1]) > y), dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
     // 1. Yarım adımlık yer değiştirme: dizde tek karelik sıçrama yok, geriye yarım adım atan arkasını dönmez
     out.few = {}; for (const k of ['adult', 'child', 'elder']) out.few[k] = Math.max(...[[0.25, 0], [0.5, 0], [-0.3, 0.3], [0, 0.5], [0, -0.4]].map((to) => jerk(play(k, [{ a: ['walk', { to }] }]).F)));
+    // Kısa adımda hiçbir eklem bir karede boyun %6,5'inden çok gitmez (insan ve çizgi karakter; yönler: öne, yana, geriye); hızlı sekmede dizin hızı bir karede sıçramaz
+    { const far = (F, by) => { let m = 0; for (let i = 2; i < F.length; i++) for (const n in F[i].J) m = Math.max(m, by(F[i].J[n], F[i - 1].J[n], F[i - 2].J[n])); return +m.toFixed(3); }; out.short = {}; for (const k of ['adult', 'child', 'kid', 'robot', 'creature']) out.short[k] = Math.max(...[[0, 1], [0.97, -0.22], [0.55, 0.44], [0.43, -0.9]].map((to) => far(play(k, [{ a: ['walk', { to }] }]).F, dist)));
+      out.fast = ['adult', 'child'].map((k) => { const { F } = play(k, [{ a: ['walk', { to: [2, 0], gait: 'skip', for: k === 'adult' ? 1.5 : 2 }] }], { at: [-2, 0], cast: {} }); let m = 0; for (let i = 2; i < F.length; i++) for (const s of ['left knee', 'right knee']) { const d = [0, 1, 2].map((c) => F[i].J[s][c] - F[i].J.hips[c] - 2 * (F[i - 1].J[s][c] - F[i - 1].J.hips[c]) + F[i - 2].J[s][c] - F[i - 2].J.hips[c]); m = Math.max(m, Math.hypot(...d)); } return +m.toFixed(3); }); }
     out.back = Math.max(...play('adult', [{ a: ['walk', { to: [0, -0.35] }] }]).F.map((o) => Math.abs(Math.atan2(Math.sin(o.yaw), Math.cos(o.yaw)))));
     { const G = motion.stepGrid?.([{ ts: 1, te: 1.5, n: 2, side: 0 }, { ts: 3.1, te: 3.5, n: 1, side: 1 }]); out.grid = G && [G.few.map((m) => Math.round(G.slot(m.ts)) === m.s && ((m.s % 2) + 2) % 2 === m.side && Math.abs(G.slot(m.te) - m.s - m.n) < 1e-6), [0.2, 1.2, 2, 3.3, 5].every((t) => Math.abs(G.time(G.slot(t)) - t) < 1e-9)]; }
     // 2. Uygun adım ve tepinme
@@ -2011,6 +2014,8 @@ block('hareket: kısa adım, uygun adım, sekme, duruş, dönüş, sıçrama ve 
     return out;
   });
   await p.close();
+  check(`hareket: kısa yer değiştirmede hiçbir eklem fırlamaz (boy/kare: ${Object.entries(r.short).map(([k, v]) => `${k} ${v}`).join(', ')})`, Object.entries(r.short).filter(([, v]) => v > 0.065), []);
+  check(`hareket: hızlı sekmede diz tek karede kilitlenip kırılmaz (${r.fast.join(', ')} boy/kare²)`, r.fast.filter((v) => v > 0.1), []);
   const all = (o, f) => Object.entries(o).filter(([, v]) => !f(v)).map(([k, v]) => `${k}: ${JSON.stringify(v)}`);
   if (process.env.VITHREE_GAIT) console.log(JSON.stringify(r, null, 1));
   check(`hareket: kısa yer değiştirmede diz sıçramaz (${Object.values(r.few).join(', ')}°)`, all(r.few, (v) => v <= 20), []);
