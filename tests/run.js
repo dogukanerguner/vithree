@@ -802,6 +802,20 @@ const same = await page.evaluate(async () => {
 check('render: aynı kare → aynı pikseller', same, true);
 });
 
+// ───────────────────────── Seyirci oyuncuyu görür: grup çekiminde kamera (film kurulur, çekimlerin kamerası okunur) ─────────────────────────
+block('seyirci kamerası', 4, async () => {
+  const r = await page.evaluate(async () => {
+    const { film } = await import('/src/kit/film.js'), { mount } = await import('/src/core/runtime.js'), out = {};
+    const make = async (o, size = [360, 640]) => { const F = film({ id: 'seyirci', music: false, voices: false, size, set: 'meadow', ...o }), i = await mount(F, { canvas: document.createElement('canvas') }); return { C: F.screenplay.scenes[0], done: () => i.dispose() }; };
+    // Koşup giden köpek: kameranın hızı kareden kareye ne kadar değişiyor (uzaklığa oranla, yüzde).
+    const jerk = async (size) => { const { C, done } = await make({ cast: { mia: { kind: 'kid', at: [-1, 0] }, rex: { kind: 'dog', at: [0.6, 0.4] } }, script: [{ shot: 'two:mia,rex', for: 1 }, { rex: ['run', { to: [3.5, 0.6] }] }, { for: 1 }, { rex: ['run', { to: [-3, 1] }] }, { for: 1 }] }, size); let worst = 0;
+      C.shots.forEach((s, k) => { const c = []; for (let f = Math.ceil(s.t * 30); f < s.t1 * 30 - 1e-6; f++) { const q = C.probe.at(k, f / 30); c.push([...q.position.toArray(), q.userData.focus]); } for (let i = 2; i < c.length - 1; i++) worst = Math.max(worst, Math.hypot(...[0, 1, 2].map((j) => c[i + 1][j] - 2 * c[i][j] + c[i - 1][j])) / c[i][3] * 100); }); done(); return worst; };
+    out.jerk = [await jerk([360, 640]), await jerk([640, 360])];
+    return out;
+  });
+  check('kamera: gruptan koşup giden hayvanı sarsılmadan izler (sınır: uzaklığın %0,35\'i; denetim 0,7\'de uyarır)', r.jerk.every((v) => v < 0.35), true); console.log(`    ${r.jerk.map((v) => v.toFixed(2)).join(' · ')}`);
+});
+
 // ───────────────────────── İskeletli model hareketleri · grup kadrajı · eşya tutarak yürüme ─────────────────────────
 block('kadraj ve eşya tutma', 1, async () => {
   const g = await page.evaluate(async () => {

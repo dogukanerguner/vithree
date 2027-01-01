@@ -2573,7 +2573,16 @@ function lensOf(cam, shot, C, heights, t) {
   return { focus, sharp, range: b ? Math.max(0.5, Math.abs(d1 - d0) - sharp) : focus * 0.4, amount: 1 };
 }
 /** Yürüyen bir grubu çeken kamera: kadraj ±0,5 sn'lik pencerede ortalanır. Sığdırma, en kenardaki kişi değişince yön değiştirir; ortalama bu köşeleri yuvarlar. */
-const STEADY = Array.from({ length: 17 }, (_, i) => [(i - 8) * 0.065, (1 + Math.cos(((i - 8) / 9) * Math.PI)) / 18]);
+const STEP = 0.065;
+/**
+ * Örnekler t'ye göre değil, filmin başına göre durur; ağırlık t ile sürekli değişir. Örnekler t ile birlikte kaysaydı koşmaya başlayan birinin ya da yön
+ * değiştiren sığdırmanın köşesi pencerenin her örneğinden ayrı ayrı geçer, kamera üç dört karede bir ince ince sarsılırdı. Çan ağırlıkların toplamı her t'de birdir. Saf.
+ */
+function steadyAt(t, wide) {
+  const h = STEP * wide, i0 = Math.ceil(t / h - 9), out = [];
+  for (let i = i0; i < t / h + 9; i++) { const x = i - t / h; if (Math.abs(x) < 9) out.push([i * h, (1 + Math.cos((x / 9) * Math.PI)) / 18]); }
+  return out;
+}
 function aimSteady(cam, shot, C, heights, t, aspect) {
   aimShot(cam, shot, C, heights, t, aspect);
   if (shot.frame !== 'all' && shot.frame !== 'group') return;
@@ -2586,7 +2595,7 @@ function aimSteady(cam, shot, C, heights, t, aspect) {
   if (mix <= 0) return;
   const raw = mix < 1 && { p: cam.position.clone(), q: cam.quaternion.clone(), f: cam.userData.focus, fov: cam.fov };
   const x = new THREE.Vector3(), a = new THREE.Vector3(), d = new THREE.Vector3(), one = cam.fov; let focus = 0, fov = 0;
-  for (const [o, w] of STEADY) { if (o) aimShot(cam, shot, C, heights, Math.max(C.start, t + o * (aspect < 1.05 ? 2 : 1)), aspect); const f = cam.userData.focus; cam.getWorldDirection(d); x.addScaledVector(cam.position, w); a.addScaledVector(d, w); focus += f * w; fov += cam.fov * w; } if (Math.abs(fov - one) > 1e-6) { cam.fov = fov; cam.updateProjectionMatrix(); } // dar kadrajda kamera yakındır: daha uzun ortalama
+  for (const [g, w] of steadyAt(t, aspect < 1.05 ? 2 : 1)) { aimShot(cam, shot, C, heights, Math.max(C.start, g), aspect); const f = cam.userData.focus; cam.getWorldDirection(d); x.addScaledVector(cam.position, w); a.addScaledVector(d, w); focus += f * w; fov += cam.fov * w; } if (Math.abs(fov - one) > 1e-6) { cam.fov = fov; cam.updateProjectionMatrix(); } // dar kadrajda kamera yakındır: daha uzun ortalama
   cam.position.copy(x); cam.lookAt(a.add(x)); cam.userData.focus = focus;
   if (raw) { cam.position.lerpVectors(raw.p, cam.position, mix); cam.quaternion.slerpQuaternions(raw.q, cam.quaternion.clone(), mix); cam.userData.focus = lerp(raw.f, focus, mix); if (Math.abs(cam.fov - raw.fov) > 1e-6) { cam.fov = lerp(raw.fov, cam.fov, mix); cam.updateProjectionMatrix(); } }
   cam.userData.eye = { x: cam.position.x, y: cam.position.y, z: cam.position.z, shot };
