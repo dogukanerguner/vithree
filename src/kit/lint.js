@@ -625,7 +625,7 @@ export function timelineOf(comp, inst = {}) {
       for (const c of C.titles ?? []) if (c.band) (T.titles ??= []).push({ t0: c.t, t1: c.t + c.dur, text: c.text, band: c.band });
       for (const c of C.cards) T.cards.push([c.t0 ?? c.t, c.t + c.dur + 0.4]);
       const step = (t) => C.steps.find((s) => t >= s.t - 1e-6 && t < s.t1 - 1e-6) ?? C.steps.at(-1);
-      const add = (who, l, t) => { const s = step(t); T.lines.push({ who, text: l.text ?? '', start: l.start, end: l.end, stepEnd: s.t1, last: s === C.steps.at(-1), recorded: !!l.file }); };
+      const add = (who, l, t) => { const s = step(t); T.lines.push({ who, text: l.text ?? '', start: l.start, end: l.end, stepEnd: s.t1, last: s === C.steps.at(-1), recorded: !!l.file, thing: !!C.actors[C.talks?.find((q) => q.line === l)?.to]?.isProp }); };
       for (const n of C.names) { const a = C.actors[n]; for (const l of a.lines) add(n, l, l.start - 0.05); for (const m of a.moves) T.moves.push({ who: n, t0: m.t0, t1: m.t1 }); for (const x of a.acts) if (SOLO.has(x.type) && x.type !== 'surprise' /* arkadaki bir şeye şaşırılır */ && x.t1 - x.t0 > 0.5) T.acts.push({ who: n, type: x.type === 'eat' && x.arg?.drink ? 'drink' : x.type, t0: x.t0, t1: x.t1 }); for (const x of a.acts) if (x.type === 'eat') T.eats.push({ who: n, t0: x.t0, t1: x.t1, what: x.what ?? null, miss: x.miss ?? null }); }
       for (const l of C.narration ?? []) add('narrator', l, l.start - 0.05);
     }

@@ -35,7 +35,7 @@ export const LIMITS = {
   labelRead: 70, partIn: 0.8,            // etiketin okunduğu en büyük açı (°); makronun konusunun kadrajda kalması gereken payı
   labelEdge: 84,                         // etiketin ucunun kameraya açısı (°): 90 silüettir
   shotKeep: 0.9,                         // ekran görüntüsünün eninden ekranda kalan pay
-  spine: 120, buried: 0.35, front: 0.16,  // grup çekimi: iş yapanın sırtı (°), iş yapanın görünen payı, öndeki ağacın kapattığı pay
+  spine: 120, nape: 140, buried: 0.35, front: 0.16,  // grup çekimi: konuşanın ensesi (nape: konuştuğuna dönen doğal olarak yarı arkasını döner), iş yapanın sırtı (°), iş yapanın görünen payı, öndeki ağacın kapattığı pay
   back: 110, backArea: 0.015,            // ekranlı aygıtın arkası: açı (°) ve kadrajdaki alanı
   goneIn: 0.5, goneArea: 0.06,           // kadrajdan çıkan ürün: içeride kalan payı ve alanı (yakın çekim kadrajı doldurur, sayılmaz)
   frames: 180,                           // `--every` verilmediyse bakılan karelerin üst sınırı (uzun filmde aralık açılır)
@@ -125,7 +125,7 @@ export function judge(S, T, subs = []) {
       const doing = (s) => (T.acts ?? []).find((x) => x.who === n && time(s) > x.t0 + 0.2 && time(s) < x.t1 - 0.1), broad = (s) => ['wide', 'high', 'two', 'full', 'low'].includes(shot(s).type);
       const spine = lasting(still, (s) => broad(s) && doing(s) && !talking(s) && F(s).inFrame > 0.5 && F(s).turned > LIMITS.spine, (s) => F(s).turned);
       if (spine) add('warning', 'facing-away', g, spine.s.frame, `${n} does "${doing(spine.s).type}" with the back to the camera (turned ${Math.round(F(spine.s).turned)}°) in the ${label(spine.s)}`, `add "${n}": ["look", "camera"] before it, drop the "then" of the walk, or turn the camera with "az"`);
-      const mute = !spine && lasting(list, (s) => (broad(s) || shot(s).type === 'over') && !front(s) && talking(s) && F(s).inFrame > 0.5 && F(s).turned > LIMITS.spine, (s) => F(s).turned); // konuşanın ensesi
+      const mute = !spine && lasting(list, (s) => (broad(s) || shot(s).type === 'over') && !front(s) && T.lines.some((l) => l.who === n && !l.thing && time(s) >= l.start + 0.6 && time(s) <= l.end) && F(s).inFrame > 0.5 && F(s).turned > LIMITS.nape, (s) => F(s).turned); // konuşanın ensesi: sözün başında dönmekte olan ve eşyaya konuşan (dolaptaki pasta) sayılmaz
       if (mute) add('warning', 'facing-away', g, mute.s.frame, `${n} speaks with the back to the camera (turned ${Math.round(F(mute.s).turned)}°) in the ${label(mute.s)}`, `use "close:${n}" for the line, turn the camera with "az" (60 or -60), or write ["say", { "text": "…", "to": "camera" }]`);
       const buried = !hid && lasting(list, (s) => broad(s) && !off(s) && (doing(s) || talking(s) || moving(time(s))) && F(s).inFrame > 0.5 && F(s).seen < LIMITS.buried, (s) => -F(s).seen);
       if (buried) { const f = F(buried.s); add('warning', 'occluded', g, buried.s.frame, `${pct(1 - f.seen)} of ${n} is hidden behind ${f.front ? `"${f.front}"` : 'the set'} in the ${label(buried.s)}`, `look from another side with "az", or move ${f.front ?? n}`); }
