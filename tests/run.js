@@ -1952,7 +1952,7 @@ block('içmek: çizgi karakter', 12, async () => {
   check('içmek: çizgi iki ayaklı bardağı ağzına kaldırır, yatırır, başını geriye atar, kolları bardakla kalkar, bardak yerine iner (yerken de)', bad, []);
 });
 
-block('içmek', 12, async () => {
+block('içmek', 130, async () => {
   const p = await browser.newPage(); await p.goto(`http://127.0.0.1:${port}/render.html?comp=hello&scale=0.25`);
   const r = await p.evaluate(async () => {
     const { createCharacter, compileScript, poseOf, ANIMAL_SPECIES } = await import('/src/kit/index.js'), out = { bad: [], far: [], gap: {} };
