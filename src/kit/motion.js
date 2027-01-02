@@ -170,12 +170,12 @@ const swingPath = (s, F, m) => { const s2 = s * s, s3 = s2 * s; return (2 * s3 -
  * Yerdeyken d fazla doğrusaldır: faz mesafeyle orantılı olduğundan ayak dünyada kıpırdamaz.
  */
 export function legPose(c, W, out = {}) {
-  const b = W.duty, F = W.F, roll = W.roll ?? 1, T = W.toe ?? 0.5, h0 = W.heelOff ?? 0.7; // T: ayak yerden koparken topuğun kalkışı (radyan), h0: topuğun kalkmaya başladığı yer (basışın payı)
+  const b = W.duty, F = W.F, roll = W.roll ?? 1, T = W.toe ?? 0.5, h0 = W.heelOff ?? 0.7; // T: ayak yerden koparken topuğun kalkışı (radyan), h0: topuğun kalkmaya başladığı yer (basışın payı), flat: tabanın topuktan sonra yere indiği süre (basışın payı)
   let d, h, rho;
   if (c < b) {
     const s = c / b;
     d = F * (1 - 2 * s); h = 0;
-    rho = roll >= 0 ? roll * (-0.3 * (1 - sstep(0, 0.24, s)) + T * heelUp(clamp((s - h0) / (1 - h0)))) : -roll * 0.42 * (0.55 + 0.45 * sstep(0.5, 1, s)); // eksi: parmak ucunda (sinsi)
+    rho = roll >= 0 ? roll * (-0.3 * (1 - sstep(0, W.flat ?? 0.24, s)) + T * heelUp(clamp((s - h0) / (1 - h0)))) : -roll * 0.42 * (0.55 + 0.45 * sstep(0.5, 1, s)); // eksi: parmak ucunda (sinsi)
   } else {
     const s = (c - b) / (1 - b), m = (-2 * F / b) * (1 - b);
     d = swingPath(s, F, m);

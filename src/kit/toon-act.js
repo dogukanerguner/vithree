@@ -39,10 +39,10 @@ const t46 = (tau) => tau * 41;
  * yerde dizleri kırık, gevşek yatar; kalkarken önce bacaklarını toplar, çömelerek doğrulur, sallanıp durur. side: 1 sağına (−x), −1 soluna, 0 sırtüstü.
  */
 export function topple(p, u, len, side, o, human) {
-  const hit = 0.17, a = clamp(u / hit), down = u < hit ? a * a * (0.35 + 0.65 * a) : 1, T = (u - hit) * len, bounce = T > 0 ? 0.075 * Math.abs(Math.sin(T * 13)) * Math.exp(-6.5 * T) : 0, up = ss(0.70, 0.95, u), k = down * (1 - up) - bounce * (1 - up), sway = bell(0, 0.055, 0.12, u), back = u > 0.9 ? Math.sin(((u - 0.9) / 0.1) * Math.PI) * 0.05 * o.size : 0;
+  const hit = 0.17, a = clamp(u / hit), down = u < hit ? a * a * (0.35 + 0.65 * a) : 1, T = (u - hit) * len, bounce = T > 0 ? 0.11 * Math.sin(T * 9) ** 2 * Math.exp(-6 * T) : 0, up = ss(0.70, 0.95, u), k = down * (1 - up) - bounce * (1 - up), sway = bell(0, 0.055, 0.12, u), back = u > 0.9 ? Math.sin(((u - 0.9) / 0.1) * Math.PI) * 0.05 * o.size : 0;
   const g = o.size, rise = bell(0.66, 0.80, 0.985, u), buckle = bell(0.03, 0.13, 0.26, u), lie = ss(0.14, 0.24, u) * (1 - ss(0.70, 0.86, u)), th = (human ? 1.5 : 1.5) * k - 0.10 * g * sway - back;
   if (side) p.tilt += th * side; else p.lean -= 0.97 * th;
-  p.crouch = Math.max(p.crouch ?? 0, (human ? 0.85 : 0.5) * buckle, (human ? 1.25 : 0.9) * rise, (human ? 0.42 : 0) * lie); p.headPitch += 0.16 * rise + (side ? 0.10 : 0.22) * lie; p.headTilt -= side * (0.22 * buckle - 0.10 * lie) + 0;
+  p.crouch = Math.max(p.crouch ?? 0, (human ? 0.85 : 0.5) * buckle, (human ? 1.25 : 0.9) * rise, (human ? 1.15 : 0) * lie); if (human) p.tuck = Math.max(p.tuck ?? 0, 0.55 * lie); /* bir bacak ötekinden çok bükülür */ p.headPitch += 0.16 * rise + (side ? 0.10 : 0.22) * lie; p.headTilt -= side * (0.22 * buckle - 0.10 * lie) + 0;
   if (p.armLock > 0) return void (p.walk.amount *= 1 - clamp(k)); // elindekini bırakmaz
   const fl = bell(0, 0.09, 0.2, u), lo = side > 0 ? 'R' : 'L', hi = side > 0 ? 'L' : 'R', rest = 0.12; // lo: altta kalan kol
   if (side) { p[`arm${lo}`] = rest + 1.25 * fl + 1.45 * lie + 0.5 * rise; p[`arm${hi}`] = rest + 1.9 * fl + 0.30 * lie + 0.35 * rise; p[`swing${hi}`] = -0.75 * lie - 0.3 * rise; p[`swing${lo}`] = -0.55 * lie * (human ? 1 : 0.4) - 0.5 * rise; } else { p.armL = rest + 1.5 * fl + (0.95 + 0.25 * o.side) * lie + 0.4 * rise; p.armR = rest + 1.5 * fl + (0.95 - 0.25 * o.side) * lie + 0.4 * rise; p.swingL = p.swingR = -0.5 * fl - 0.6 * rise; }
