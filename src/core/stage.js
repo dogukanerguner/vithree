@@ -356,13 +356,16 @@ export class Stage {
     this.bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), this.fx.bloom, bloom.radius ?? 0.6, bloom.threshold ?? 0.9);
     /* Parlama kompozisyonun kendi boyutunda hesaplanır: three'nin bulanıklık çekirdekleri doku pikseliyle ölçülüdür, 4K'da hale yarı yarıya daralıyordu (güneşin, lambanın
        çevresi). Parlak süzgeç büyük kareyi k kat küçültürken dört örnek alır (tek örnek 4×4 pikselin ortadaki 2×2'sini görür: ince parıltılar kareden kareye yanıp sönerdi). */
-    if (base && height > base.height) {
+    /* Küçük karede (taslak, lint) de öyle: yarım boyda hale iki kat genişler, parlak bir kenar bütün resmi yıkardı (sulu boyanın kâğıdı). */
+    if (base && height !== base.height) {
       const k = height / base.height, size = this.bloomPass.setSize.bind(this.bloomPass), hp = this.bloomPass.materialHighPassFilter;
       this.bloomPass.setSize = (w, h) => size(w / k, h / k); this.bloomPass.setSize(width, height);
-      hp.uniforms.uTx = { value: new THREE.Vector2(1 / width, 1 / height) };
-      hp.fragmentShader = hp.fragmentShader.replace('uniform sampler2D tDiffuse;', 'uniform sampler2D tDiffuse; uniform vec2 uTx;').replace('texture2D( tDiffuse, vUv )', '0.25 * ( texture2D( tDiffuse, vUv + uTx * vec2( 1.0, 1.0 ) ) + texture2D( tDiffuse, vUv + uTx * vec2( -1.0, 1.0 ) ) + texture2D( tDiffuse, vUv + uTx * vec2( 1.0, -1.0 ) ) + texture2D( tDiffuse, vUv - uTx ) )');
-      if (!hp.fragmentShader.includes('uTx * vec2')) throw new Error('Stage: the bloom high-pass shader changed; update the 4K patch');
-      hp.needsUpdate = true;
+      if (k > 1) {
+        hp.uniforms.uTx = { value: new THREE.Vector2(1 / width, 1 / height) };
+        hp.fragmentShader = hp.fragmentShader.replace('uniform sampler2D tDiffuse;', 'uniform sampler2D tDiffuse; uniform vec2 uTx;').replace('texture2D( tDiffuse, vUv )', '0.25 * ( texture2D( tDiffuse, vUv + uTx * vec2( 1.0, 1.0 ) ) + texture2D( tDiffuse, vUv + uTx * vec2( -1.0, 1.0 ) ) + texture2D( tDiffuse, vUv + uTx * vec2( 1.0, -1.0 ) ) + texture2D( tDiffuse, vUv - uTx ) )');
+        if (!hp.fragmentShader.includes('uTx * vec2')) throw new Error('Stage: the bloom high-pass shader changed; update the 4K patch');
+        hp.needsUpdate = true;
+      }
     }
     this.composer.addPass(this.bloomPass);
     // Boya katmanı kapalıyken hat eskisiyle aynıdır; açıkken yazılar boyadan sonra, temiz çizilir.

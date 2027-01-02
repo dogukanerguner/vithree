@@ -681,6 +681,16 @@ block('ay ve odanın ucu', 3, async () => {
   check('oda: kamera ön duvarın dışındayken yan duvarlar ve tavan sürer, içerideyken çizilmez', r.room, [[], ['room ceil beyond front', 'room left beyond front', 'room right beyond front'], []]);
 });
 
+// Taslak filmin son hâlini göstermelidir: parlamanın yarıçapı pikselle ölçülüdür ve yarım boyda iki kat genişlerdi (sulu boyanın parlak kâğıdı bütün resmi yıkıyordu).
+block('taslak ile tam boy aynı aydınlıkta', 12, async () => {
+  const r = await page.evaluate(async () => {
+    const { film } = await import('/src/kit/index.js'), { mount } = await import('/src/core/index.js'), C = film({ id: 'taslak', music: false, voices: false, size: [1280, 720], set: 'meadow', skills: { stylize: { style: 'watercolor' } }, cast: { b: { kind: 'ball', at: [0, 0.5] } }, script: [{ shot: 'wide', for: 1 }] });
+    const mean = async (scale) => { const canvas = document.createElement('canvas'), inst = await mount(C, { canvas, scale }); await inst.prepareFrame(20); inst.renderFrame(20); const c = new OffscreenCanvas(160, 90).getContext('2d'); c.drawImage(canvas, 0, 0, 160, 90); const d = c.getImageData(0, 0, 160, 90).data; let s = 0; for (let i = 0; i < d.length; i++) if (i % 4 < 3) s += d[i]; const w = canvas.width; inst.dispose(); inst.renderer.forceContextLoss(); return [w, s / (160 * 90 * 3)]; };
+    const a = await mean(1), b = await mean(0.5); return [a[0], b[0], +(b[1] - a[1]).toFixed(2), a[1] > 60];
+  });
+  check(`taslak: yarım boy kare tam boydakiyle aynı aydınlıktadır (255 üstünden fark ${r[2]}, en çok 4)`, [r[0], r[1], Math.abs(r[2]) <= 4, r[3]], [1280, 640, true, true]);
+});
+
 // Sayı olmayan piksel: kartta 0 çıkan normalize(0) yazılımsal GL'de NaN'dır; bir tek piksel parlama ve ortam ışığıyla bütün kareye yayılır. Ölçü bozuk bir gölgelendiricide
 // sınanır, sonra ortam küpü çıkaran her yol (beceri, oda, ışın izleme) çizilir. Işın izlenen camın silueti eksi binlerce değer veriyordu: ham görüntünün tabanı da sorulur.
 block('sayı olmayan piksel', 30, async () => {
