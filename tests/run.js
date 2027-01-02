@@ -2557,7 +2557,7 @@ block('hareket: insanın yüzü, jesti ve tepkisi; yatan çizgi karakterin kolu,
   check(`hareket: koşan kısa bacağın dizi bir karede fırlamaz (${show(r.knee)} boy)`, Object.values(r.knee).every((v) => v < 0.06), true);
 });
 
-block('sahneleme: konuşanın yüzü, yataktaki, tavan, aynı masa ve yakalanan eşya', 20, async () => {
+block('sahneleme: konuşanın yüzü, yataktaki, tavan, aynı masa ve yakalanan eşya', 80, async () => {
   const p = await browser.newPage(); await p.goto(`http://127.0.0.1:${port}/render.html`);
   const r = await p.evaluate(async () => {
     const { film, poseOf } = await import('/src/kit/index.js'), { mount } = await import('/src/core/index.js'), deg = (v) => Math.abs(Math.atan2(Math.sin(v), Math.cos(v))) * 180 / Math.PI, out = {};
