@@ -64,8 +64,8 @@ export function bindBeds(C, a, at) {
   for (const b of a.naps) {
     const p = at(b.t0 + 0.01), bed = C.beds.map((q) => [Math.hypot(q.x - p.x, q.z - p.z), q]).filter(([d]) => d < 2.6).sort((u, v) => u[0] - v[0])[0]?.[1]; if (!bed) continue;
     const s = Math.sin(bed.yaw), c = Math.cos(bed.yaw), half = bed.w < 1.4 ? 0 : 0.24 * bed.w, used = C.names.flatMap((n) => (C.actors[n] === a ? [] : C.actors[n].naps ?? [])).filter((q) => q.bed?.id === bed.id && q.t0 < b.t1 && q.t1 > b.t0).map((q) => q.bed.side);
-    let side = half ? 1 : 0; /* sağ yarı: bükülen dizler yatağın ortasına gelir */ if (used.includes(side)) side = -side; const u = side ? side * half : 0.07, v = -bed.l / 2 + 0.38 + Q.len * 0.48; // yastıktan ayak yönüne
-    b.yaw = bed.yaw - Math.PI / 2; b.bed = { x: bed.x + u * c + v * s, z: bed.z - u * s + v * c, h: bed.h - 0.055 * Q.H, id: bed.id, side };
+    let side = half ? 1 : 0; /* sağ yarı: bükülen dizler yatağın ortasına gelir */ if (used.includes(side)) side = -side; const u = side ? side * half : 0.07, rise = bed.rise ?? 0, v = -bed.l / 2 + 0.38 + Q.len * (rise ? 0.48 * Math.cos(rise) : 0.48), lift = bed.hinge == null ? 0 : Math.max(0, bed.hinge - v) * Math.tan(rise) + 0.06; // yastıktan ayak yönüne; kalkık döşekte kalça da eğimin üstündedir
+    b.yaw = bed.yaw - Math.PI / 2; b.bed = { x: bed.x + u * c + v * s, z: bed.z - u * s + v * c, h: bed.h - 0.055 * Q.H + lift, rise, id: bed.id, side };
   }
 }
 /** O anda yatakta yatanlar: örtüyü mekân bunlardan çizer. [{ id, side, k, len }] */

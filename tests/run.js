@@ -2597,7 +2597,7 @@ block('sahneleme: konuşanın yüzü, yataktaki, tavan, aynı masa ve yakalanan 
   check('denetim: grup çekiminde sırtı dönük konuşan bildirilir', said, [true]);
 });
 
-block('sahneleme: kalabalık, aks çizgisi, uyuyan ve tek karelik sıçramalar', 42, async () => {
+block('sahneleme: kalabalık, aks çizgisi ve tek karelik sıçramalar', 38, async () => {
   const p = await browser.newPage(); await p.goto(`http://127.0.0.1:${port}/render.html`);
   const r = await p.evaluate(async () => {
     const { film, poseOf } = await import('/src/kit/index.js'), { mount } = await import('/src/core/index.js'), out = {}, V = (await import('/node_modules/three/build/three.module.js').catch(() => import('three'))).Vector3;
@@ -2612,8 +2612,6 @@ block('sahneleme: kalabalık, aks çizgisi, uyuyan ve tek karelik sıçramalar',
     out.aside = await run({ set: 'studio', cast: { a: kid([0, 1]), b: kid([0.1, -0.7]), c: kid([2, 0]) }, script: [{ shot: { type: 'wide', az: 0 }, for: 1.5 }] }, (C, at) => { const t = mid(C.shots[0]); return [apart(C, at(0, t), 'a', 'b', t), Math.max(...[['a', 0, 1], ['b', 0.1, -0.7], ['c', 2, 0]].map(([n, x, z]) => { const q = poseOf(C, n, t); return +Math.hypot(q.x - x, q.z - z).toFixed(2); }))]; });
     // Aks çizgisi: ilk çekim bir yandan; ikincisi aynı yanda kalır
     out.line = await run({ set: 'studio', cast: { a: kid([-1, 1]), b: kid([1, -1]) }, script: [{ shot: { type: 'two', on: ['a', 'b'], az: -62 }, a: ['say', 'Where were you?'] }, { shot: 'two:b,a', b: ['say', 'I was right here.'] }] }, (C, at) => [0, 1].map((k) => { const c = at(k, mid(C.shots[k])).position; return +((c.x + c.z) / Math.hypot(c.x, c.z)).toFixed(2); }));
-    // Yatakta uyuyan, üç kişilik geniş çekimde: kamera yükselir ya da yatağın yanına geçer
-    out.bed = await run({ set: home('bedroom', 'moon'), cast: { g: P('child', 'ela', [-0.4, 0.2]), d: { kind: 'dog', breed: 'beagle', at: [2, 1] } }, script: [{ shot: 'full:g', g: 'sleep', for: 3 }, { shot: 'wide', d: ['walk', { to: [0.2, 0.6] }] }, { shot: 'wide', for: 2 }] }, (C, at) => { const t = mid(C.shots[2]), c = at(2, t).position, b = C.beds[0], l = -b.l / 2 + 0.4, x = b.x + Math.sin(b.yaw) * l, z = b.z + Math.cos(b.yaw) * l, d = Math.hypot(c.x - x, c.z - z); return [+(Math.atan2(c.y - b.h, d) * 180 / Math.PI).toFixed(1), +(Math.abs(Math.atan2(Math.sin(Math.atan2(c.x - x, c.z - z) - b.yaw), Math.cos(Math.atan2(c.x - x, c.z - z) - b.yaw))) * 180 / Math.PI).toFixed(1)]; });
     const track = (C, at, n, j, t0, t1) => { const L = [], root = C.probe.chars[n].root, J = j ? root.userData.joints.find((q) => q[0] === j) : null; for (let f = Math.ceil(t0 * 30); f < t1 * 30; f++) { const k = Math.max(0, C.shots.findLastIndex((s) => s.t <= f / 30)); at(k, f / 30); L.push(J ? J[1].localToWorld(((v) => (Array.isArray(J[2]) ? v.set(...J[2]) : (J[2](v), v)))(new V())) : root.children.length ? root.localToWorld(new V(0, 0.4, 0)) : new V()); } return L; };
     // Kalkan köpeğin kuyruğu, elden ele geçen çiçeğin başı, yere konan telefon, sırtı dönük sarılanın başı
     out.tail = await run({ set: home('bedroom', 'moon'), cast: { d: { kind: 'dog', breed: 'beagle', at: [0.2, 0.6] }, a: P('adult', 'omar', [-1.8, 0.4]) }, script: [{ shot: 'wide', d: 'sleep', for: 2.5 }, { for: 1.5 }] }, (C, at) => snap(track(C, at, 'd', 'tail', 1.6, C.end - 0.3)));
@@ -2626,8 +2624,25 @@ block('sahneleme: kalabalık, aks çizgisi, uyuyan ve tek karelik sıçramalar',
   check(`sahneleme: ikili ve geniş çekimde omuz omuza duran iki kişi ayrı görünür (başların arası ${r.turn} yarım kadraj)`, r.turn.every((v) => v > 0.23), true);
   check(`sahneleme: açı yazılıysa kamera yerinde kalır, arkada kalan bir adımdan az yana açılır (${r.aside})`, [r.aside[0] > 0.15, r.aside[1] > 0.1 && r.aside[1] <= 0.55], [true, true]);
   check(`sahneleme: konuşan iki kişinin çizgisi geçilmez (${r.line})`, r.line[0] < -0.1 && r.line[1] < -0.1, true);
-  check(`sahneleme: geniş çekimde yatakta uyuyan, ayakucunun ardından değil yandan görünür (${r.bed[1]}°)`, r.bed[1] > 40, true);
   check(`hareket: kalkan köpeğin kuyruğu (${r.tail}), el değiştiren çiçeğin başı (${r.flower}) ve sarılanın başı (${r.hug} rad) bir karede sıçramaz`, [r.tail < 0.035, r.flower < 0.25, r.hug < 0.8], [true, true, true]);
+});
+
+block('sahneleme: yatanın yüzü ayakucundan görünür, kamera bunun için kadrajı bozmaz', 60, async () => {
+  const p = await browser.newPage(); await p.goto(`http://127.0.0.1:${port}/render.html`);
+  const r = await p.evaluate(async () => {
+    const { film, poseOf } = await import('/src/kit/index.js'), { mount } = await import('/src/core/index.js'), { createProbe } = await import('/src/kit/lint.js'), out = { seen: [] };
+    const P = (age, seed, at, more) => ({ kind: 'person', age, seed, at, ...more }), home = (room, seed) => ({ preset: 'home', room, seed, time: 'day', quality: 'draft' });
+    const run = async (spec, use) => { const comp = film({ id: 'yatan', music: false, voices: false, size: [480, 270], ...spec }), inst = await mount(comp, { canvas: document.createElement('canvas'), scale: 0.5 }), C = comp.screenplay.scenes[0]; const v = await use(C, inst); const R = inst.renderer; inst.dispose(); R.dispose(); R.forceContextLoss(); return v; };
+    // Hastanede yaşlı, yatak odasında çocuk uyur; ötekiler ayaktadır. Geniş çekim ayakucundan bakar: yüzün görünen payı, kameranın eğimi ve merceği, ayaktakilerin ayağı
+    for (const [room, age, at] of [['hospital', 'elder', [-0.6, 0.2]], ['bedroom', 'child', [-0.6, 0.2]]]) out.seen.push(await run({ set: home(room, 'mint'), cast: { g: P(age, 'omar', at), n: P('adult', 'ada', [-2.3, 0.9]), m: P('child', 'lily', [2.2, 1]) }, script: [{ shot: 'full:g', g: 'sleep', for: 3 }, { shot: 'wide', m: ['walk', { to: [1.5, 1] }] }, { for: 1 }] }, async (C, inst) => {
+      const k = C.shots.length - 1, s = C.shots[k], t = s.t1 - 0.5, c = C.probe.at(k, t); c.updateMatrixWorld(); const pitch = -Math.asin(c.getWorldDirection(c.position.clone()).y) * 180 / Math.PI, fov = c.fov, feet = Math.min(...['n', 'm'].map((n) => { const q = poseOf(C, n, t); return c.position.clone().set(q.x, 0, q.z).project(c).y; }));
+      const pr = createProbe(inst), F = await pr.frame(Math.round(t * 30), { subjects: ['g', 'n', 'm'] }); pr.dispose(); return [F.actors.g.headSeen ?? 0, pitch, fov, feet].map((v) => +v.toFixed(2)); }));
+    return out;
+  });
+  await p.close();
+  if (process.env.VITHREE_GAIT) console.log('  ', JSON.stringify(r));
+  check(`sahneleme: yatakta uyuyanın başı geniş çekimde görünür (hastane ${r.seen[0][0]}, yatak odası ${r.seen[1][0]})`, r.seen.map((q) => q[0] > 0.45), [true, true]);
+  check(`sahneleme: uyuyan için kamera yükselip açılmaz, kimsenin ayağı kesilmez (eğim ${r.seen.map((q) => q[1])}°, açı ${r.seen.map((q) => q[2])}°, ayak ${r.seen.map((q) => q[3])})`, r.seen.map((q) => [q[1] < 18, q[2] < 42, q[3] > -1]), [[true, true, true], [true, true, true]]);
 });
 
 block('başlık, lamba ve karanlık: yazılı levha önünde koyu bant, alnın önünden çekilen lamba, duvardan ayrılan oyuncu', 75, async () => {

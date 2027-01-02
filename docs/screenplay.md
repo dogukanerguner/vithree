@@ -169,7 +169,7 @@ strands and woven cloth. Stylised like a modern animated feature, not photoreal.
   on the arm while both are busy. `"aid": "wheelchair"` seats the person for the whole film: `walk` rolls the chair with the hands on the rims. Do not use `sit`,
   `stand` or `sleep` for them. `{ "kind": "wheelchair", "color": "#2f5f8a" }` colours it.
 - Next to a person, animals and food get [natural sizes](#sizes-next-to-a-person).
-- `sleep` lies down on the ground; someone who is sitting nods off in the seat. It lasts until the sleeper's next own action, however many steps that takes.
+- `sleep` lies down on the ground; someone who is sitting nods off in the seat. Near a bed it lies down in it, the upper body raised on the pillow (in the `hospital` on the raised back of the bed) and the blanket up to the chest, so the face shows from the foot of the bed in a `wide`. It lasts until the sleeper's next own action, however many steps that takes.
 - In a winter set or falling snow a person in a `coat` wears gloves. `"gloves": false` keeps the hands bare.
 - A mood changes the whole person: brows, lids, cheeks and mouth, but also how they stand, how often they blink and where their hands rest
   (`proud` puts them on the hips, `scared` in front of the chest). `["mood", { "mood": "angry", "amount": 0.5 }]` plays it at half strength.

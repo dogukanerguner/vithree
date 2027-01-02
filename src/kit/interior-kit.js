@@ -131,7 +131,8 @@ export class Kit {
   /** Oturma yeri: kalçanın geleceği nokta (minderin üstü y), baktığı yön yerel +z. */
   seat(kind, [x, y, z], ry = 0) { const p = this.world(x, y, z); this.seats.push({ kind, x: p[0], z: p[2], h: p[1], yaw: this.yaws.at(-1) + ry, id: this.seats.length, table: this.table ?? false, front: { sofa: 0.50, armchair: 0.50, chair: 0.31, stool: 0.22, bench: 0.31 }[kind] ?? 0.30 }); return this.seats.length - 1; }
   /** Yatılacak yatak: ortası [x, z], döşeğin üstü h; son konan yatak oturağına bağlanır. cover: örtünün malzemesi. */
-  bed([x, z], w, l, h, cover) { const p = this.world(x, 0, z), id = this.beds.length; this.beds.push({ id, x: p[0], z: p[2], w, l, h, yaw: this.yaws.at(-1), cover }); this.seats.at(-1).lie = this.beds.at(-1); }
+  /** Yatak: rise uyuyanın üst gövdesinin yataydan kalkması (radyan); hinge verilirse döşeğin kendisi oradan başucuna doğru kalkıktır (yerel z). */
+  bed([x, z], w, l, h, cover, { rise = 0, hinge = null } = {}) { const p = this.world(x, 0, z), id = this.beds.length; this.beds.push({ id, x: p[0], z: p[2], w, l, h, yaw: this.yaws.at(-1), cover, rise, hinge }); this.seats.at(-1).lie = this.beds.at(-1); }
   /** Eşyanın üstünde durabildiği yatay yüzey. */
   surface([x, y, z], [w, d], name) { const p = this.world(x, y, z); this.surfaces.push({ x: p[0], y: p[1], z: p[2], w, d, yaw: this.yaws.at(-1), name }); }
   /** Yerde kaplanan dikdörtgen → yan yana daireler. h: yükseklik (kamera bunun üstünden görür). seat: bu parçaya oturan kişiye engel değildir. */
