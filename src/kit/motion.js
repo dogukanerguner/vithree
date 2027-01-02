@@ -296,10 +296,10 @@ export function beastGait(species, kind, cyc, trunk = 0, duty = null) {
 // Türe göre: look bakışın yer değiştirme aralığı (sn), wide ne kadar yana bakar, sniff koklama aralığı, lick burnunu yalama, paw bir ön patisini kaldırma, shake silkinme (0: yapmaz),
 // ear kulakların tek tek dönme aralığı, chew geviş (çene döngüsü/sn), nose burnun sürekli kıpırtısı (döngü/sn), slow yavaş göz kırpma aralığı.
 const LIFE = {
-  dog: { look: 2.7, wide: 1, sniff: 8.5, lick: 13, paw: 23, shake: 47, ear: 4.1, slow: 0 }, cat: { look: 3.6, wide: 0.9, sniff: 12, lick: 15, paw: 27, shake: 71, ear: 2.7, slow: 9.5 },
-  fox: { look: 2.4, wide: 1.1, sniff: 7.5, lick: 14, paw: 17, shake: 59, ear: 2.5, slow: 0 }, deer: { look: 2.5, wide: 1.1, sniff: 9, lick: 11, paw: 14, shake: 0, ear: 2.0, slow: 0 },
-  bear: { look: 4.2, wide: 0.9, sniff: 6, lick: 17, paw: 0, shake: 61, ear: 5.2, slow: 0 }, cow: { look: 5.2, wide: 0.8, sniff: 14, lick: 9, paw: 0, shake: 0, ear: 2.8, chew: 1.05, slow: 11 },
-  sheep: { look: 4.4, wide: 0.9, sniff: 13, lick: 0, paw: 31, shake: 53, ear: 2.6, chew: 1.45, slow: 0 }, pig: { look: 3.3, wide: 0.8, sniff: 4.6, lick: 0, paw: 0, shake: 0, ear: 3.0, nose: 1.1, slow: 0 },
+  dog: { look: 2.7, wide: 1, sniff: 8.5, lick: 13, paw: 23, shake: 47, ear: 4.1, slow: 0 }, cat: { look: 3.6, wide: 0.9, sniff: 12, lick: 15, paw: 27, shake: 71, ear: 2.7, tail: 6.1, slow: 9.5 },
+  fox: { look: 2.4, wide: 1.1, sniff: 7.5, lick: 14, paw: 17, shake: 59, ear: 2.5, tail: 9, slow: 0 }, deer: { look: 2.5, wide: 1.1, sniff: 9, lick: 11, paw: 14, shake: 0, ear: 2.0, tail: 7, slow: 0 },
+  bear: { look: 4.2, wide: 0.9, sniff: 6, lick: 17, paw: 0, shake: 61, ear: 5.2, slow: 0 }, cow: { look: 5.2, wide: 0.8, sniff: 14, lick: 9, paw: 0, shake: 0, ear: 2.8, chew: 1.05, tail: 4.7, slow: 11 },
+  sheep: { look: 4.4, wide: 0.9, sniff: 13, lick: 0, paw: 31, shake: 53, ear: 2.6, chew: 1.45, tail: 11, slow: 0 }, pig: { look: 3.3, wide: 0.8, sniff: 4.6, lick: 0, paw: 0, shake: 0, ear: 3.0, nose: 1.1, tail: 6.5, slow: 0 },
   bunny: { look: 2.8, wide: 0.7, sniff: 7, lick: 0, paw: 0, shake: 0, ear: 3.0, nose: 3.1, slow: 0 }, mouse: { look: 1.6, wide: 0.9, sniff: 3.6, lick: 0, paw: 9, shake: 0, ear: 2.4, nose: 3.4, slow: 0 },
 };
 const heldAt = (t, per, salt, dur, f) => { const k = Math.floor(t / per + salt), at = (k - salt + 0.45 * hash2(salt + 3, k)) * per; return lerpN(f(k - 1), f(k), sstep(0, dur, t - at)); };
@@ -309,7 +309,7 @@ const hump = (u, a = 0.2, b = 0.8) => (u < 0 ? 0 : sstep(0, a, u) * (1 - sstep(b
 /**
  * Boştaki hayvanın küçük davranışları: tür, tohum (0–1) ve zamanın saf işlevi; çağıran her payı o anki işine göre kısar (konuşan varken baş gezinmez, yürürken pati kalkmaz).
  * Döner: { yaw, pitch bakış (baş; göz daha önce gider: eye), ear [sol, sağ] kulağın yana dönmesi, sniff koklama payı ve bob baş vuruşları, nose burun kıpırtısı, lick dil, paw kalkan pati ve yanı,
- *   shake silkinme [ilerleme], chew geviş [açılma, yana kayma], slow yavaş kırpma }.
+ *   sway ağırlığın verildiği yan (−1…1), flick kulak seğirmesi [sol, sağ], tail kuyruğun savrulması, shake silkinme [ilerleme], chew geviş [açılma, yana kayma], slow yavaş kırpma }.
  */
 export function beastLife(species, seed, t, out = {}) {
   const L = LIFE[species] ?? LIFE.dog, s0 = seed * 7.13;
@@ -321,6 +321,8 @@ export function beastLife(species, seed, t, out = {}) {
   const [pw, pk] = onceIn(t, L.paw, 2.3, s0 + 0.4); out.paw = hump(pw, 0.2, 0.78); out.pawSide = hash2(pk, s0) < 0.5 ? 1 : -1;
   const [sh] = onceIn(t, L.shake, 1.15, s0 + 0.77); out.shake = sh;
   if (L.chew) { const bout = sstep(-0.25, 0.1, Math.sin(t * 0.42 + s0)), c = t * Math.PI * 2 * L.chew; out.chew = bout * (0.5 - 0.5 * Math.cos(c)); out.jaw = bout * Math.sin(c - 0.6); } else out.chew = out.jaw = 0; // geviş: çene iner, yana kayarak kapanır; arada yutkunup durur
+  out.sway = heldAt(t, 5.3, s0 + 3.1, 1.1, (k) => 2 * hash2(s0 + 17, k * 1.61) - 1); // ağırlık bir yandan öbürüne geçer, sonra orada kalır
+  out.flick = [0, 1].map((i) => { const [u] = onceIn(t, 3.3 + i * 0.7, 0.2, s0 + 0.13 + i * 0.48); return u < 0 ? 0 : Math.sin(Math.PI * u) ** 2; }); const [tl] = onceIn(t, L.tail, 1.2, s0 + 0.47); out.tail = tl < 0 ? 0 : Math.sin(Math.PI * tl) * Math.sin(Math.PI * 3 * tl); // kulak seğirmesi ve kuyruk savurması (çizgi hayvan; gerçekçi olanınki beast.js'te)
   const [sl] = onceIn(t, L.slow, 1.5, s0 + 0.9); out.slow = 0.78 * hump(sl, 0.35, 0.6);
   return out;
 }

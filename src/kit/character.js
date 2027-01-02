@@ -7,7 +7,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { createPattern } from './patterns.js';
 import { toon, outline, mulberry32, clamp, smoothstep } from 'vithree';
 import { footTo } from './footwork.js';
-import { GAITS, QUAD_GAITS, bipedGait, skipGait, quadLeg, quadCheat, plantShift, plantHold, squashScale } from './motion.js';
+import { beastGait, beastLife, GAITS, QUAD_GAITS, bipedGait, skipGait, quadLeg, quadCheat, plantShift, plantHold, squashScale } from './motion.js';
 import { add3, bendyBody, bendyLimb, cross3, flexSpine, dot3, mix3, sub3, twoBone, unit3 } from './limb.js';
 import { createPerson, personStride, personVariant } from './person.js';
 import { meshCache } from './person-sdf.js';
@@ -1013,8 +1013,9 @@ function createQuadruped(spec) {
   // Ruh haline bağlı duruş: kulak dikliği, kuyruk [hız, genlik, sarkma], ağız açıklığı. Geçişte iki ruh halinin değerleri harmanlanır.
   const wg = o.wag ?? 0.6;
   const MOOD = { happy: [0.5, 17, 0.6, 0.15, o.wag >= 1 ? 0.45 : 0], sad: [-1, 2, 0.04, -1.6, 0], wow: [1, 0, 0, 0.3, 0.5], angry: [-0.6, 9, 0.14, -0.5, 0], scared: [-1, 6, 0.05, -1.5, 0.1], sleepy: [-0.5, 1.5, 0.05, -0.6, 0], shy: [-0.6, 5, 0.16, -0.8, 0], proud: [0.7, 6, 0.3, 0.5, 0], disgusted: [-0.7, 2, 0.05, -0.4, 0.1], curious: [1, 5, 0.2, 0.25, 0], normal: [0, 3.4, 0.14, 0, 0] };
-  const moodPose = (m, tm) => { const [perk, spd, amp, drop, open] = MOOD[m] ?? MOOD.normal; return [perk, drop, Math.sin(tm * (wg < 1 ? 2.2 + spd * 0.2 : spd)) * amp * (wg < 1 ? 0.45 + wg : 1), open]; };
+  const moodPose = (m, tm) => { const [perk, spd, amp, drop, open] = MOOD[m] ?? MOOD.normal; return [perk, drop, Math.sin(lifeS * 9 + tm * (wg < 1 ? 2.2 + spd * 0.2 : spd)) * amp * (wg < 1 ? 0.45 + wg : 1), open]; };
 
+  const kin = kind === 'animal' ? spec.species ?? V?.species ?? 'dog' : kind, lifeS = spec.life ?? 0.37, life = {}; // yürüyüşün sırası ve boştaki davranışlar türe göredir (motion.js → beastGait, beastLife)
   const PAW = new THREE.Matrix4(), PAWI = new THREE.Matrix4(), PW = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]], PT = [0, 0, 0]; // patilerin istediği yer (sol arka, sol ön, sağ arka, sağ ön), plandan önce (footwork.js)
   const self = {
     root, kind, height: height * scale, paws: PW, pawFree: false,
@@ -1057,12 +1058,15 @@ function createQuadruped(spec) {
       const dH = clamp(Math.max(sit, rear * 0.42, one * 0.55, lie)) * dropMax, dF = clamp(Math.max(bow * 0.8, lie, graze * gF)) * dropMax;
       const th0 = Math.asin(clamp((dF - dH) / D, -0.9, 0.9)) - rear * 0.95 - one * 0.1 + clamp(lean, -0.3, 0) * 0.8;
       // Yürüyüş: hıza göre yanal sıralı yürüyüş, tırıs ya da dörtnal (bkz. motion.js → QUAD_GAITS). Yerdeki pati dünyada kıpırdamaz.
-      const wk = p.walk ?? {}, Q = QUAD_GAITS[wk.quadGait] ?? (run ? QUAD_GAITS.gallop : QUAD_GAITS.trot), plan = wk.plan ?? null, F = (wk.F ?? H * Math.sin(Q.A) * 0.8) * (plan ? 1 : w), gal = Q === QUAD_GAITS.gallop;
-      for (let i = 0; i < 4; i++) quadLeg(ph, i, plan && wk.duty ? { ...Q, duty: wk.duty } : Q, F, QL[i], plan);
+      // Basış sırası türündür: tavşan yürürken de sıçrar, fare yarım sıçrayışla koşar, ayı rahvan gider, ağır gövdeli dörtnalda az havalanır. Döngüde alınan yol değişmez, yalnız bölünüşü değişir.
+      const wk = p.walk ?? {}, hopS = kin === 'bunny', G0 = QUAD_GAITS[wk.quadGait] ?? (run ? QUAD_GAITS.gallop : QUAD_GAITS.trot), gal = hopS || G0 === QUAD_GAITS.gallop, plan = wk.plan ?? null, F0 = (wk.F ?? H * Math.sin(G0.A) * 0.8) * (plan ? 1 : w), dut0 = plan && wk.duty ? wk.duty : G0.duty, cyc = (2 * F0) / dut0;
+      const BG = beastGait(kin, gal ? 'gallop' : G0 === QUAD_GAITS.trot ? 'trot' : 'walk', cyc, D, hopS ? null : dut0); if (hopS) { BG.duty = clamp((H * 1.3) / Math.max(1e-6, cyc), 0.18, 0.46); BG.F = (cyc * BG.duty) / 2; }
+      const Q = { ...(gal ? QUAD_GAITS.gallop : G0), ...BG }, F = BG.F, heavy = gal && BG.reach <= 0.06;
+      for (let i = 0; i < 4; i++) quadLeg(ph, i, Q, F, QL[i], plan);
       // Gövde: adımla çöker; tırısta adım başına bir, dörtnalda döngü başına bir kez yaylanır; dörtnalda sırt öne arkaya sallanır.
-      const drop = (H - Math.sqrt(Math.max(0.01, H * H - F * F))) * (plan ? w : 1), air = gal ? Math.max(0, Math.sin(ph - 2.1)) : 0;
-      const bob = (gal ? Q.bob * H * (air * air * 1.6 - 0.35) : Q === QUAD_GAITS.trot ? Q.bob * H * Math.sin(ph * 2 - 0.9) : Q.bob * H * Math.sin(ph * 4)) * w, dyB = -drop * 0.6 + bob;
-      const th = th0 + (gal ? -Q.pitch * Math.cos(ph - 0.5) : Q.pitch * Math.sin(ph * 2)) * w;
+      const drop = (H - Math.sqrt(Math.max(0.01, H * H - F * F))) * (plan ? w : 1), mid = Math.PI * ((BG.hind ?? 0) + (BG.fore ?? 0)), air = !gal ? 0 : hopS ? 1.15 * Math.max(0, Math.cos(ph - mid)) : heavy ? 0.7 * Math.max(0, -Math.cos(ph - mid)) : Math.max(0.75 * Math.max(0, Math.cos(ph - mid)), Math.max(0, -Math.cos(ph - mid))); /* mid: arka itişle ön basışın ortası: açılmış uçuş; yarım döngü sonrası toplanmış uçuş (ağır gövdeli yalnız onu yapar) */
+      const bob = (gal ? Q.bob * H * (air * air * 1.6 - 0.35) : G0 === QUAD_GAITS.trot ? Q.bob * H * Math.sin(ph * 2 - 0.9) : Q.bob * H * Math.sin(ph * 4)) * w, dyB = -drop * 0.6 + bob;
+      const th = th0 + (gal ? -Q.pitch * (heavy ? 0.7 : 1) * Math.cos(ph - 0.5) : Q.pitch * Math.sin(ph * 2)) * w;
       root.position.set(p.x ?? 0, (p.y ?? 0) * scale, p.z ?? 0);
       root.rotation.y = p.rotY ?? 0;
       // Sahne kuralı: yüz kameraya dönükken gövde üç çeyrek durur, yoksa hayvan yalnız bir baş gibi görünür.
@@ -1073,7 +1077,8 @@ function createQuadruped(spec) {
       rig.scale.set(sx, sy, sz);
       rig.rotation.set(0, 0, roll + (wk.bank ?? 0) - 0.05 * pat * patS * (1 - sit));
       rig.position.y = Math.abs(Math.sin(roll)) * R * 0.95;
-      bodyG.position.y = H - dH + dyB;
+      const LV = beastLife(kin, lifeS, tm, life), calm = clamp(p.still ?? 0) * (1 - w) * (1 - lie) * (1 - graze), watch = calm * (1 - 0.85 * (p.hush ?? 0)) * (1 - pat) * (p.hold?.k ? 1 - p.hold.k : 1), nt = p.notice; // boştaki küçük davranışlar: biri konuşurken durulur, onu dinler
+      bodyG.position.y = H - dH + dyB; bodyG.position.x = H * ((gal ? 0 : (BG.roll ?? 0) * 1.3 * Math.cos(ph) * w) /* ağır hayvanın gövdesi basan yana kayar */ + 0.03 * LV.sway * calm * (1 - clamp(sit)));
       bodyG.rotation.x = th;
 
       // Bacaklar: dünya açısı hesaplanır, gövdenin eğimi geri alınır. Pati gidiş yönünde basar (dl); kalça ekseni, pati yere değecek kadar iner ya da kalkar.
@@ -1122,7 +1127,7 @@ function createQuadruped(spec) {
       if (act === 'catch') toss = -0.25 * Math.sin(Math.PI * clamp(u));
       neck.rotation.x = -th * 0.85;
       neck.position.y = neckY - lie * hr * 0.2 - 0.6 * bob; // baş gövdeden daha durgundur
-      head.rotation.set((p.headPitch ?? 0) + toss + lie * 0.12 + graze * gP, (p.headYaw ?? 0) - cheat, (p.headTilt ?? 0) - 0.10 * pat * patS);
+      head.rotation.set((p.headPitch ?? 0) + toss + lie * 0.12 + graze * gP + watch * (0.5 * LV.pitch + 0.10 * LV.sniff + 0.03 * LV.bob) + (gal ? 0 : ({ cow: 0.05, deer: 0.045, sheep: 0.035 }[kin] ?? 0.015) * Math.sin(ph * 2 - 0.6) * w) /* yürürken baş adımla sallanır */, (p.headYaw ?? 0) - cheat + 0.45 * watch * LV.yaw, (p.headTilt ?? 0) - 0.10 * pat * patS);
       const open = Math.max(p.face?.mouth ?? 0, mOpen), vis = p.face?.vis;
       if (jaw) { jaw.rotation.x = open * 0.62; jaw.scale.x = 1 + (vis ? 0.16 * vis.w * Math.min(1, open * 3) : 0); } // çene: açıklık replikten, genişlik ağız biçiminden
       const fc = pat > 0.02 && mood !== 'happy' && !(p.face?.from && (p.face.k ?? 1) < 1) ? { ...p.face, mood: 'happy', from: mood, k: pat } : p.face ?? {}; // okşanırken gözler güler
@@ -1133,14 +1138,14 @@ function createQuadruped(spec) {
       // Gövdeyi gecikmeyle izlerler (p.sec: yay tepkisi): koşarken geriye yatar, zıplayınca sarkık kulak havalanır, durunca sallanıp oturur.
       const S = p.sec;
       for (const [e, s] of ears) {
-        const b = e.userData.base ?? 0, i = e.userData.hang ? 1 : 0, f = S ? S.f[i] : 0, sd = S ? S.s[i] + S.yaw[i] * 0.25 : 0, y = S ? S.y[i] : 0;
-        if (e.userData.hang) e.rotation.set(c1(-f * 3, 0.9), 0, b + s * (0.28 * Math.max(0, perk) - 0.14 * Math.max(0, -perk)) + c1(-sd * 3, 0.5) + s * c1(Math.max(0, y) * 4.5, 1.0));
-        else e.rotation.set(-0.28 * Math.max(0, -perk) + c1(f * 2.2, 0.6), 0, b - s * (0.55 * Math.max(0, -perk) - 0.14 * Math.max(0, perk)) + c1(-sd * 1.8, 0.4) - s * c1(-y * 1.4, 0.4));
+        const b = e.userData.base ?? 0, i = e.userData.hang ? 1 : 0, f = S ? S.f[i] : 0, sd = S ? S.s[i] + S.yaw[i] * 0.25 : 0, y = S ? S.y[i] : 0, j = s > 0 ? 0 : 1, hk = (nt?.[2] ?? 0) * (1 - 0.6 * lie), fl = LV.flick[j] * (1 - w) * (1 - 0.5 * lie), tn2 = s * (hk * (0.7 * Math.max(0, s * (nt?.[0] ?? 0)) + 0.5 * Math.max(0, -(nt?.[1] ?? 1))) + 0.5 * LV.ear[j] * (1 - hk) * calm); /* sesin geldiği yandaki kulak ona döner; sessizlikte her kulak kendi başına dinler ve seğirir */
+        if (e.userData.hang) e.rotation.set(c1(-f * 3, 0.9), 0.5 * tn2, s * (0.22 * fl + 0.12 * hk) + b + s * (0.28 * Math.max(0, perk) - 0.14 * Math.max(0, -perk)) + c1(-sd * 3, 0.5) + s * c1(Math.max(0, y) * 4.5, 1.0));
+        else e.rotation.set(-0.28 * Math.max(0, -perk) + c1(f * 2.2, 0.6), tn2, b - s * 0.3 * fl - s * (0.55 * Math.max(0, -perk) - 0.14 * Math.max(0, perk)) + c1(-sd * 1.8, 0.4) - s * c1(-y * 1.4, 0.4));
       }
       // Kuyruk: mutluyken hızlı sallanır, üzgünken sarkar, şaşkınken dikilir. Zamandan kapalı biçimde.
       // Sarkan kuyruk yere doğru düz iner: uç kıvrımı yukarıdan (0,6) aşağıya (−0,3) döner; toplam sarkma sınırlıdır (bacaklara girmesin).
       const tHang = Math.max(tDrop + tailRest, -1.75) * tailGive; // ponpon ve kıvrık kuyruk gövdeye gömülmesin diye az oynar
-      tailG.rotation.set(tHang - th * 0.8 - lie * 0.9 + (S ? c1((S.f[1] * 2.2 - S.y[1] * 1.5) * tailGive, 0.7) : 0), S ? c1(-S.yaw[1] * 0.8 * tailGive, 0.5) : 0, tWag + Math.sin(ph * (run ? 1 : 2)) * 0.12 * w + (S ? c1(-S.s[1] * 3 * tailGive, 0.6) : 0));
+      tailG.rotation.set(tHang - th * 0.8 - lie * 0.9 + (S ? c1((S.f[1] * 2.2 - S.y[1] * 1.5) * tailGive, 0.7) : 0), S ? c1(-S.yaw[1] * 0.8 * tailGive, 0.5) : 0, tWag + 0.55 * tailGive * LV.tail * calm + Math.sin(ph * (run ? 1 : 2)) * 0.12 * w + (S ? c1(-S.s[1] * 3 * tailGive, 0.6) : 0));
       if (tailTip) tailTip.rotation.x = 0.6 - 0.9 * smoothstep(-0.5, -1.6, tHang);
       bubble(p.emote, 0.5, top, zH);
     },

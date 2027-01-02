@@ -224,6 +224,9 @@ An `umbrella` and a `sign` keep their size. A person holds an apple, a carrot, a
 - They walk in diagonal pairs and bound when they `run`. `sit` drops the haunches, `sleep` lies down, `bow` is a play bow,
   `fall` rolls over. `wave`, `point` and `think` lift one front paw; `cheer`, `clap` and `hug` rear up on the hind legs.
 - The tail wags fast when the mood is `happy` and droops when `sad`; the ears follow the mood too. The jaw opens with speech.
+- Each species moves in its own way: a bunny hops even at walking pace, a mouse bounds, a bear ambles and a cow nods with every step; a cat leaves the ground
+  twice in each stride of a gallop, a cow only once. A paw that carries weight stays where it stands, so turning, sitting down and coming back from a bowl happen in small steps.
+- While nothing happens an animal shifts its weight, glances, sniffs, and flicks an ear; an ear turns to whoever speaks. Two animals of the same kind never do it at the same moment.
 - A held prop is carried in the mouth (`ball`, `apple`, `carrot`, `bone`, `fish`) or balanced on the back (`gift`, `cake`, `cup`),
   and is made small enough for the smallest animal that carries it. A prop keeps that one size for the whole film: in the mouth, in a hand
   and on the ground. It follows the head through nods, sitting and rearing up. A `scale` on the prop sets the size yourself. `give` and `throw` are a toss of the head.

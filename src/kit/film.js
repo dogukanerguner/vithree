@@ -1822,7 +1822,7 @@ function poseBase(C, n, t, bpm, cam, lite) {
   if (a.spec.kind === 'person') for (const act of a.acts) if ((act.type === 'jump' || act.type === 'hop') && (p.sit ?? 0) < 0.5) leap(p, a, act, t, 1 - L.amount, C.start);
   // Okşanan: p.patted = { k: 0–1 (el değerken 1), t: elin değdiği andan beri geçen süre (sn), by: okşayan, dir: okşayanın yönü (gövdeye göre radyan; 0 önünde, + solunda) }.
   // Tepkiyi oyuncunun kendisi oynar (gerçekçi hayvan: beast.js); burada yalnız ölçü verilir.
-  if (full && a.leg?.quad && a.spec.style === 'real') animalSense(C, n, a, p, t, cam);
+  if (full && a.leg?.quad) animalSense(C, n, a, p, t, cam);
   for (const x of a.pats ?? []) if (t > x.t0 - 0.35 && t < x.t1 + 0.7) { const o = locate(C.actors[x.by], t); p.patted = { k: smoothstep(x.t0 - 0.35, x.t0 + 0.1, t) * (1 - smoothstep(x.t1, x.t1 + 0.7, t)), t: t - x.t0, by: x.by, dir: wrap(Math.atan2(o.x - p.x, o.z - p.z) - p.rotY) }; }
   // Peşinden giden, yürürken ara sıra lidere bakar (dört beş saniyede bir, bir saniye kadar).
   { const tl = L.move?.tail; if (tl && L.amount > 0.3 && !a.isProp) { const o = locate(C.actors[tl.who], t), ph = (t * 0.23 + a.seed * 0.37) % 1, g = smoothstep(0.02, 0.10, ph) * (1 - smoothstep(0.22, 0.32, ph)) * L.amount, up = ((C.heights?.[tl.who] ?? 2) - (C.heights?.[n] ?? 2)) / Math.max(0.4, Math.hypot(o.x - p.x, o.z - p.z)); const ang = wrap(Math.atan2(o.x - p.x, o.z - p.z) - p.rotY), back = 1 - smoothstep(2.0, 2.9, Math.abs(ang)); /* lider tam arkadayken bakılmaz: açı ±π'de taraf değiştirirken baş tek karede öbür yana fırlıyordu (ölçülen: −0,61 → +0,72 rad) */ p.headYaw = clamp((p.headYaw ?? 0) + clamp(ang, -1.05, 1.05) * 0.85 * g * back, -1.3, 1.3); p.headPitch = (p.headPitch ?? 0) - clamp(Math.atan(up) * 0.4, -0.25, 0.32) * g * back; } }
@@ -2387,7 +2387,7 @@ const plants = (spec) => spec.kind !== 'model' && spec.kind !== 'cutout' && !spe
  * Gerçekçi hayvanın çevresinden ve kendinden duyduğu (beast.js): p.notice = [sin, cos, k], konuşan ve yürüyenlerin yönü (başa göre; yakın olan ağır basar, geçiş yumuşaktır);
  * p.still: ne yürüyor, ne dönüyor, ne bir eylem yapıyor (0–1; harekete yarım saniye kala iner, bakış bir karede kesilmez), p.talk: kendi repliğinin payı (0–1), p.hush: bir başkası konuşuyor (hayvan durulur), p.pant: koşudan sonraki soluma (0–1). Saf.
  */
-function animalSense(C, n, a, p, t, cam) {
+function animalSense(C, n, a, p, t, cam) { // çizgi hayvan da okur: kulakları ve başı (character.js)
   let S = 0, K = 0, W = 0, hush = 0; p.talk = 0; p.pant = 0;
   const env = (t0, t1) => smoothstep(t0 - 0.12, t0 + 0.2, t) * (1 - smoothstep(t1 - 0.05, t1 + 0.45, t));
   for (const l of a.lines) p.talk = Math.max(p.talk, env(l.start, l.end));
@@ -2397,6 +2397,12 @@ function animalSense(C, n, a, p, t, cam) {
   for (const m of a.moves) busy = Math.max(busy, smoothstep(m.t0 - 0.55, m.t0 - 0.1, t) * (1 - smoothstep(m.t1 + 0.05, m.t1 + 0.6, t)));
   for (const x of [...a.acts, ...(a.pats ?? [])]) busy = Math.max(busy, smoothstep(x.t0 - 0.35, x.t0 + 0.1, t) * (1 - smoothstep(x.t1 - 0.15, x.t1 + 0.4, t)));
   p.still = 1 - busy; p.hush = hush; if (W > 1e-4) { const l = Math.hypot(S, K) || 1, k = Math.min(1, l); p.notice = [(S / l) * k, (K / l) * k, k]; }
+}
+
+/** Yan yana duran hayvanlar aynı anda kıpırdamaz. life: çizgi hayvanın kendi zamanı (0–1); beat: gerçekçi hayvanda, kadroda kendinden önce aynı türden ve aynı tohumlu kaç hayvan olduğundan çıkar (ilki 0). */
+function beatOf(C, n) {
+  const key = (q) => { const s = C.actors[q].spec; return [s.kind, s.species, s.seed].join('|'); }, k = C.names.slice(0, C.names.indexOf(n)).filter((q) => key(q) === key(n)).length;
+  return { life: (0.23 + C.actors[n].seed * 0.381) % 1, beat: (k * 0.381) % 1 };
 }
 
 // ── İkincil hareket ──
@@ -3561,7 +3567,7 @@ export function film(spec) {
         C.portraits = {}; C.radii = {}; // kadraj: grubun gerçek yatay kaplamı
         for (const n of C.names) {
           const c = C.actors[n];
-          chars[n] = c.isProp ? createProp({ ...c.spec, aspect, ...(c.spec.kind === 'shape' && { model: await loadShape(isShapeFile(c.spec.shape) ? { file: shapeFile(c.spec.shape.trim(), n), name: `films/assets/${c.spec.shape.trim()}` } : c.spec.shape).catch((e) => { throw new Error(`Screenplay: ${n}: ${e.message}`); }) }) }) : c.spec.actor ? customActor(n, await c.spec.actor({ renderer, width: RW, height: RH, aspect, name: n, spec: c.spec })) : c.spec.kind === 'model' ? await createModelActor(c.spec) : c.spec.kind === 'cutout' ? await createCutout(c.spec, { name: n, sun, contact: !W }) : createCharacter({ ...(cold && c.spec.kind === 'person' && c.spec.coat && c.spec.gloves === undefined && { gloves: true }), ...c.spec, aspect });
+          chars[n] = c.isProp ? createProp({ ...c.spec, aspect, ...(c.spec.kind === 'shape' && { model: await loadShape(isShapeFile(c.spec.shape) ? { file: shapeFile(c.spec.shape.trim(), n), name: `films/assets/${c.spec.shape.trim()}` } : c.spec.shape).catch((e) => { throw new Error(`Screenplay: ${n}: ${e.message}`); }) }) }) : c.spec.actor ? customActor(n, await c.spec.actor({ renderer, width: RW, height: RH, aspect, name: n, spec: c.spec })) : c.spec.kind === 'model' ? await createModelActor(c.spec) : c.spec.kind === 'cutout' ? await createCutout(c.spec, { name: n, sun, contact: !W }) : createCharacter({ ...(QUAD_KINDS.includes(c.spec.kind) && beatOf(C, n)), ...(cold && c.spec.kind === 'person' && c.spec.coat && c.spec.gloves === undefined && { gloves: true }), ...c.spec, aspect });
           chars[n].setLight?.({ night: 0.05, evening: 0.45, dusk: 0.45, dawn: 0.7 }[C.set?.time ?? C.set?.preset] ?? 1); // gerçekçi hayvanın göz bebeği setin ışığına uyar: kedinin yarığı gündüz dar, gece yuvarlak (beast.js)
           if (chars[n].prepare) films.push(chars[n]);
           if (set.style && c.spec.kind !== 'cutout') restyle(chars[n].root, set.style, aspect); // oyuncular setin çizim diline bürünür
