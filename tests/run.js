@@ -2630,7 +2630,7 @@ block('sahneleme: kalabalık, aks çizgisi, uyuyan ve tek karelik sıçramalar',
   check(`hareket: kalkan köpeğin kuyruğu (${r.tail}), el değiştiren çiçeğin başı (${r.flower}) ve sarılanın başı (${r.hug} rad) bir karede sıçramaz`, [r.tail < 0.035, r.flower < 0.25, r.hug < 0.8], [true, true, true]);
 });
 
-block('başlık, lamba ve karanlık: yazılı levha önünde koyu bant, alnın önünden çekilen lamba, duvardan ayrılan oyuncu', 42, async () => {
+block('başlık, lamba ve karanlık: yazılı levha önünde koyu bant, alnın önünden çekilen lamba, duvardan ayrılan oyuncu', 75, async () => {
   const p = await browser.newPage(); await p.goto(`http://127.0.0.1:${port}/render.html`);
   const r = await p.evaluate(async () => {
     const { film } = await import('/src/kit/index.js'), { mount } = await import('/src/core/index.js'), { createProbe } = await import('/src/kit/lint.js'), out = {};
