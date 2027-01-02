@@ -2408,7 +2408,7 @@ block('hareket: adım yerinde durur, kol yetişir, kimse kimsenin içinden geçm
 
 // İki ayaklının adımı (footwork.js → planSteps): yerinde dönen, kısa yol giden ve sarılan kişi ile çizgi çocuk basan ayağını kaydırmaz, hiçbir eklem tek karede sıçramaz;
 // ineği okşayanın yüzü hayvanın başının ardında kalmaz, eli tüyün üstündedir.
-block('hareket: insanın ve çizgi karakterin basan ayağı kaymaz; iri hayvanı okşayanın yüzü görünür', 9, async () => {
+block('hareket: insanın ve çizgi karakterin basan ayağı kaymaz; iri hayvanı okşayanın yüzü görünür', 11, async () => {
   const p = await browser.newPage(); await p.goto(`http://127.0.0.1:${port}/render.html`);
   const r = await p.evaluate(async () => {
     const { film } = await import('/src/kit/index.js'), { mount } = await import('/src/core/index.js'), { sampleMotion } = await import('/src/kit/motionprobe.js'), { poseOf } = await import('/src/kit/film.js'), { planSteps, stepsAt } = await import('/src/kit/footwork.js'), { startOf, moveBody, PLAIN } = await import('/src/kit/person-move.js');
