@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { clamp, lerp, ss, smin, smax, ell, cone, rbox, grad, surfaceNets, mirrorMesh, bindMesh, bone, qmul, qx, qy, qz, qinv, qrot, qslerp, qbasis, add, sub, dot, cross, norm, mix3, place, twoBone } from './person-sdf.js';
 import { bipedGait, skipGait, GAITS } from './motion.js';
 import { stepFrom } from './footwork.js';
-import { PLAIN, playOf, still as quietBody, joinBody, joinTalk } from './person-move.js';
+import { actorOf, PLAIN, playOf, still as quietBody, joinBody, joinTalk } from './person-move.js';
 
 const AGE = { toddler: { H: 1.12, heads: 3.6 }, child: { H: 1.5, heads: 4.7 }, teen: { H: 1.92, heads: 5.75 }, adult: { H: 2.2, heads: 6.25 }, elder: { H: 2.04, heads: 5.95 } };
 export const AGES = Object.keys(AGE);
@@ -137,7 +137,7 @@ export function solve(D, p, bones) {
   const H = D.H, wk = p.walk ?? {}, w = wk.amount ?? 0, sit = clamp(p.sit ?? 0), G = GAITS[wk.gait] ?? (wk.run ? GAITS.run : GAITS.walk), S = p.sec, M = p.mind, bd = M?.body ?? REST_BODY, mk = (1 - 0.55 * w) * (D.stoop ? 0.72 : 1), br = (p.breath ?? 0) + (M?.breath ?? 0), who = D.who ?? PLAIN, act = p.act, env = act?.env ?? 0, aT = act?.type, hs = H / 2.2;
   // Oynanan hareketler (person-move.js): biten hareketin kolu inerken sıradaki başlar. Gövde, omuz, ağırlık ve baş harekete katılır.
   const lie0 = clamp(p.lie ?? 0), tail = D.aid === 'cane' ? 0 : 1, plays = []; for (const x of tail && p.after ? [p.after, act] : [act]) if (x && OWN.has(x.type) && x.type !== 'hug') plays.push(playOf(x, p.time ?? 0, who, tail));
-  const armSide = (q) => (D.aid === 'cane' ? 1 : (q.arm ? q.arm === 'L' : q.type === 'wave') ? 1 : -1), Q = quietBody(), playK = plays.reduce((v, q) => Math.max(v, q.K[0]), 0), busyEnv = (act && !OWN.has(aT)) || aT === 'hug' ? Math.max(env, playK) : playK; for (const q of plays) joinBody(Q, q, armSide(q));
+  const armSide = (q) => (D.aid === 'cane' ? 1 : (q.arm ? q.arm === 'L' : q.type === 'wave') ? 1 : -1), Q = quietBody(), playK = plays.reduce((v, q) => Math.max(v, q.K[0]), 0), busyEnv = (act && !OWN.has(aT)) || aT === 'hug' ? Math.max(env, playK) : playK; if (plays.length) { const me = actorOf(who, clamp(D.k ?? 0), D.stoop ? 1 : 0, M?.mood); for (const q of plays) joinBody(Q, q, armSide(q), me); }
   { const hd = p.hold ? clamp(p.hold.k ?? 1) : 0, fr = (1 - Math.max(hd, clamp(p.armLock ?? 0), clamp(p.armLockL ?? 0))) * (1 - busyEnv) * (1 - lie0) * (1 - 0.6 * w); if (M && fr > 0) for (const g of M.gest) joinTalk(Q, D.aid === 'cane' ? { ...g, side: 0 } : g, g.e * fr, M.loud ?? 0); }
   const wgt = clamp((p.weight ?? 0) * bd[10] + Q.x * (1 - w), -1.25, 1.25) * (1 - sit);
   const sq = p.squash ?? 1, hugs = aT === 'hug' && act.hug ? env * (1 - sit) : 0, hgS = act?.hug?.side ?? 1, letGo = aT === 'give' || aT === 'put' ? 1 - ss(0.66, 0.99, act.u) : 1, M1 = act?.reach, hg = aT === 'hug' ? act.hug : null, kn = Math.max((p.kneel ?? 0) * (1 - sit), hg?.kneel ? ss(0.10, 0.42, act.u) * (1 - ss(0.70, 0.96, act.u)) * (1 - sit) : 0), hr = (hg?.h ?? H) / (H * lerp(1, 0.755, kn)), hugK = aT === 'hug' ? env : 0, bow = (p.stoop ?? 0) + (hg?.neck ? 0.55 * hugs * ss(0.75, 0.35, hg.neck[1] / H) : Math.max(hugs * (hg?.kneel ? 0.5 * ss(0.90, 0.62, hr) : ss(0.92, 0.66, hr)), hugs * (hg?.sat ?? 0) * (0.30 + 0.55 * ss(1, 0.72, hr)))), up2 = hugs * ss(1.15, 1.55, hr) * (hg?.toon ? 0.4 : 1), cr = 0.24 * (bd[5] * mk + Q.kn) * (1 - sit) + 0.34 * bow * (1 - 0.6 * (hg?.sat ?? 0)) + (p.crouch ?? 0) * 0.42 + clamp(1 - sq, 0, 0.4) * 0.75, tuck = (p.tuck ?? 0) * (1 - sit), toes = (p.toes ?? 0) * (1 - sit);

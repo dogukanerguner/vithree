@@ -619,7 +619,7 @@ export function createCharacter(spec = {}) {
       hipG.position.copy(pel.position);
       hipG.rotation.set(bend, 0, (wk.bank ?? 0) - sway * 1.3 - 0.05 * wgt + tt);
       const twist = -0.17 * Math.min(1, G.arm) * Math.sin(ph - 0.25) * w * (1 - Math.max(lockL, lockR)) * (1 - pose);
-      up.rotation.y = twist;
+      up.rotation.y = twist + (p.chest ?? 0);
       torso.scale.set((K.bodyScale?.[0] ?? 1) * (1 + 0.012 * br), (K.bodyScale?.[1] ?? 1) * (1 + 0.016 * br), (K.bodyScale?.[2] ?? 1) * (1 + 0.02 * br)); // nefes
       hipG.updateMatrix(); up.updateMatrix(); pel.updateMatrix();
       _q.multiplyMatrices(hipG.matrix, up.matrix); _n.copy(_q).invert(); // _n: iskelet uzayından üst gövdeye
@@ -627,7 +627,7 @@ export function createCharacter(spec = {}) {
       // Baş: adımın inip çıkmasını boyun yumuşatır; gövde hızlanınca geride kalır, inişte öne düşer (yay gecikmesi).
       const hf = S ? Math.max(-0.16, Math.min(0.16, S.f[0] * 0.9 - S.y[0] * 0.7)) : 0;
       head.position.y = K.headY + 0.006 * br - 0.45 * osc;
-      head.rotation.set((p.headPitch ?? 0) + (type === 'facepalm' ? PALM * act.env : 0) /* yüz avuca iner */ + hf + G.head * w - wl * 0.6, (p.headYaw ?? 0) - twist, (p.headTilt ?? 0) + 0.05 * wgt + sway * 0.8); head.updateMatrix();
+      head.rotation.set((p.headPitch ?? 0) + (type === 'facepalm' ? PALM * act.env : 0) /* yüz avuca iner */ + hf + G.head * w - wl * 0.6, (p.headYaw ?? 0) - twist - 0.8 * (p.chest ?? 0) /* göğüs dönerken yüz yerinde kalır */, (p.headTilt ?? 0) + 0.05 * wgt + sway * 0.8); head.updateMatrix();
 
       // Kollar bacakların tersine, biraz gecikerek sallanır. Omuz önce gider, dirsek ardından, el en son (p.sec.arm: kolun kendi geçmişinden yay gecikmesi).
       // armLock: eşya tutan ya da kucakta taşıyan kollar yürüyüşle sallanmaz (ikisi birden); armLockL / armLockR: yalnız o kol (balon, şemsiye, tabela).

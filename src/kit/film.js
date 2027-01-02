@@ -31,6 +31,7 @@ import { seated } from './person-aid.js';
 import { personMind, hugGap, kneelsTo, KNEEL } from './person-act.js';
 import { createSeat, SEATS } from './person-seat.js';
 import { TIMED, AFTER_T, personaOf, startOf, moveBody } from './person-move.js';
+import { TOON_ACTS, ownActing, toonBody, topple } from './toon-act.js';
 import { bindSeats, bindBeds, napsAt, ROOM_SEATS } from './seating.js';
 import { createCutout, checkCutout } from './cutout.js';
 import { loadShape, isShapeFile } from './shape.js';
@@ -1897,10 +1898,11 @@ function poseBase(C, n, t, bpm, cam, lite) {
           // İnsan: kollar 0,35 saniyede açık bir V'ye kalkar (env dört karede kalkıyordu: bilek bir karede boyun üçte biri kadar yol alıyordu);
           // her sıçrayış çökerek başlar, dizler inişi yumuşatır. Oturan sıçramaz, kolları aynı yayla kalkar.
           const len = act.t1 - act.t0, tau = t - act.t0, ae = smoothstep(0, 0.36, tau) * (1 - smoothstep(len - 0.42, len - 0.04, tau)), n = Math.max(1, Math.round((len - 0.3) / 0.8)), Tp = Math.max(0.3, len - 0.42) / n, c = clamp((tau - 0.12) / Math.max(0.3, len - 0.42)) * n % 1, on = tau > 0.12 && tau < len - 0.3 ? up : 0;
+          const old = a.spec.age === 'elder', lift = old ? 0 : 0.2 * (0.8 + 0.4 * hash2(a.own, 6.6)) * (mood === 'sad' || mood === 'sleepy' || mood === 'shy' ? 0.6 : 1); if (old) p.toes = Math.max(p.toes ?? 0, 0.55 * on * bump(clamp((c - 0.26) / 0.44))); /* yaşlı yerden kopmaz: dizlerinden yaylanıp parmak ucuna yükselir */
           const v = clamp((c - 0.26) / 0.44), w = clamp((c - 0.70) / 0.30), air = clamp(v * (1 - v) * 4), soft = 0.12;
-          p.rotY -= (p.rotY - camTurn(C, a, act)) * env * 0.7 * (1 - F0.pair); p.y += 0.2 * on * (air < soft ? (air * air) / (2 * soft) : air - soft / 2) / (1 - soft / 2);
+          p.rotY -= (p.rotY - camTurn(C, a, act)) * env * 0.7 * (1 - F0.pair); p.y += lift * on * (air < soft ? (air * air) / (2 * soft) : air - soft / 2) / (1 - soft / 2);
           p.crouch = Math.max(p.crouch ?? 0, on * (c < 0.26 ? 0.5 * Math.sin(Math.PI * Math.pow(c / 0.26, 1.15)) ** 1.2 : c >= 0.70 ? absorb(w * 0.30 * Tp, 0.85 / (0.44 * Tp), 0.44, 0.13 * Tp, 0.30 * Tp) : 0));
-          p.armL = p.armR = 0.12 + ae * (2.02 + 0.07 * Math.sin(tau * 9) - 0.25 * (on ? (c < 0.26 ? Math.sin(Math.PI * c / 0.26) : c >= 0.70 ? Math.sin(Math.PI * w) : 0) : 0)); p.tuck = 0.3 * on * bump(v);
+          p.armL = p.armR = 0.12 + ae * (2.02 + 0.07 * Math.sin(tau * 9) - 0.25 * (on ? (c < 0.26 ? Math.sin(Math.PI * c / 0.26) : c >= 0.70 ? Math.sin(Math.PI * w) : 0) : 0)); p.tuck = old ? 0 : 0.3 * on * bump(v);
           break;
         }
         const hop = Math.abs(Math.sin(u * Math.PI * 3));
@@ -1963,6 +1965,7 @@ function poseBase(C, n, t, bpm, cam, lite) {
       case 'think': p.swingR = -2.0 * env; p.armR = 0.12 - 0.3 * env; p.headTilt += 0.17 * env; p.face.lookY = -0.8 * env; p.face.lookX = 0.5 * env; break;
       case 'shrug': { const s = bump(u); p.armL = p.armR = 0.12 + 0.8 * s; p.swingL = p.swingR = -0.55 * s; p.squash *= 1 + 0.05 * s; p.headTilt += 0.2 * s; break; }
       case 'fall': { // devrilir (0–%17), yerde kalır, son çeyrekte doğrulur
+        if (a.spec.kind === 'person' || isToon(a)) { topple(p, u, len, arg === 'right' ? -1 : arg === 'back' ? 0 : 1, ownActing(a.own, mood), a.spec.kind === 'person'); break; } // iki ayaklı: toon-act.js
         const k = smoothstep(0, 0.17, u) * (1 - smoothstep(0.74, 1, u)), side = arg === 'right' ? -1 : arg === 'back' ? 0 : 1;
         p.tilt += 1.5 * k * side; if (!side) p.lean -= 1.45 * k; p.armL = p.armR = 0.12 + 1.7 * k; p.squash *= 1 - 0.14 * bump(clamp((u - 0.17) / 0.1));
         p.walk.amount *= 1 - k;
@@ -1995,6 +1998,7 @@ function poseBase(C, n, t, bpm, cam, lite) {
         break;
       }
     }
+    if (isToon(a) && TOON_ACTS.has(act.type)) toonBody(p, act.type, t - act.t0, len, ownActing(a.own, mood), (other ? usual === 'R' : usual === 'L') ? 1 : -1, up * (1 - (p.sit ?? 0))); // gövde kola katılır: hazırlık, doruk, toparlanma (toon-act.js)
     if (other) { // hareketi öteki kola aktar: oynayan kolun değeri karşıya geçer, kendi yeri eski hâline döner
       const [aL, aR, sL, sR] = arms0;
       if (usual === 'R') { p.armL = p.armR; p.swingL = p.swingR; p.armR = aR; p.swingR = sR; } else { p.armR = p.armL; p.swingR = p.swingL; p.armL = aL; p.swingL = sL; }

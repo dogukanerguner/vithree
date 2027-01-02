@@ -2,6 +2,7 @@
 // person-body.js → solve her karede buradan okur. Saf: yalnız tohuma, eylemin başı ile sonuna ve zamana bağlıdır.
 import { mulberry32 } from 'vithree';
 import { hash2 } from './motion.js';
+import { MOOD_SIZE } from './toon-act.js';
 
 const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v), ss = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); }, bell = (a, b, c, x) => ss(a, b, x) * (1 - ss(b, c, x));
 
@@ -36,23 +37,34 @@ export function playOf(act, t, who = PLAIN, tail = 1) {
 
 /** Gövdenin toplanan payı: p öne eğilme, y göğsün dönmesi, r yana yatma (+ sağa), up / fw omuzların kalkması ve öne gelmesi [sol, sağ], x ağırlık (+ sola), hp / hy / hr baş, kn dizler. */
 export const still = () => ({ p: 0, y: 0, r: 0, up: [0, 0], fw: [0, 0], x: 0, hp: 0, hy: 0, hr: 0, kn: 0 });
-/** Eylemin gövdesi: kol tek başına oynamaz. s: hareketi yapan kol (1 sol, −1 sağ). Q'ya ekler. */
-export function joinBody(Q, q, s) {
+/**
+ * Oynayanın ölçüleri: amp hareketinin büyüklüğü (kişi, yaş, ruh hali), kid / old çocuk ve yaşlı payı (0–1), side hangi yana yattığı, ph salınımlarının fazı.
+ * Çocuk bütün gövdesiyle ve dizlerinden yaylanarak oynar; yaşlı küçük ve tutumlu, daha çok başıyla; üzgün, uykulu ve utangaç küçük. Saf.
+ */
+export function actorOf(who, kid, old, mood) { return { amp: who.size * (1 + 0.28 * kid - 0.34 * old) * (MOOD_SIZE[mood] ?? 1), kid, old, side: who.side, ph: who.ph }; }
+const AVERAGE = actorOf(PLAIN, 0, 0);
+/** Eylemin gövdesi: kol tek başına oynamaz. Önce ters yöne hazırlık (w), sonra doruk, sonunda nefes verir gibi bırakış (r). s: hareketi yapan kol (1 sol, −1 sağ), o: actorOf. Q'ya ekler. */
+export function joinBody(Q, q, s, o = AVERAGE) {
   const k = q.b, t = q.tau, i = s > 0 ? 0 : 1, both = (a, v) => { a[0] += v; a[1] += v; }; if (k <= 0) return;
+  const g = o.amp, L = q.len ?? 1.2, A = Math.min(1, L / 1.1), e = q.u < 1 ? 1 : k, w = bell(0, 0.15 * A, 0.40 * A, t) * e, r = bell(L - 0.46 * A, L - 0.18 * A, L + 0.12, t) * e, kn = (v) => { Q.kn += v * (1 - 0.45 * o.old); };
   switch (q.type) {
-    case 'wave': Q.fw[i] += 0.3 * k; Q.x -= 0.6 * s * k; Q.hr -= 0.03 * s * k; Q.y -= 0.05 * s * k; break;
+    case 'wave': { const c = Math.sin(t / L * Math.PI * 7 - 0.9); Q.fw[i] += 0.3 * k; Q.up[i] += 0.5 * g * k; Q.x -= 0.85 * s * k; Q.hr -= (0.03 + 0.05 * g) * s * k; Q.y -= 0.11 * g * s * k; Q.r += s * g * (-0.035 * w + (0.045 + (0.014 + 0.016 * o.kid) * c) * k); Q.hp += g * (0.05 * w - 0.05 * k + 0.05 * r); kn(g * (0.22 * w + 0.12 * r + o.kid * 0.20 * (0.5 + 0.5 * c) * k)); break; }
     case 'point': Q.y -= 0.17 * s * k; Q.p += 0.035 * k; Q.x += 0.55 * s * k; Q.fw[i] += 1.0 * k; Q.up[i] += 0.35 * k; Q.hp += 0.03 * bell(0.1, 0.4, 0.9, t); break;
-    case 'think': Q.x -= 0.95 * s * k; Q.p += 0.05 * k; Q.y -= 0.05 * s * k; Q.up[i] += 0.25 * k; Q.hp += (0.05 + 0.025 * Math.sin(t * 1.3)) * k; Q.hy += 0.05 * Math.sin(t * 0.9 + 0.5) * k; break;
-    case 'shrug': { const a = bell(0, 0.34, 1.6 * Math.max(0.6, q.len), t); Q.p += 0.035 * k; Q.hp += 0.07 * a * k; Q.x -= 0.45 * s * k; Q.y += 0.04 * s * k; break; }
-    case 'clap': Q.p += 0.05 * k + 0.018 * (0.5 - 0.5 * Math.cos(q.u * Math.PI * 6)) * k; both(Q.fw, 0.5 * k); Q.hp += 0.03 * (0.5 - 0.5 * Math.cos(q.u * Math.PI * 6)) * k; Q.x += 0.4 * s * k; break;
+    case 'think': { // ağırlık bir kalçaya çöker; düşünce yarıda yön değiştirir, sonunda baş kalkar
+      const f = ss(0.44 * L, 0.60 * L, t), aha = bell(L - 0.66 * A, L - 0.38 * A, L, t); Q.x -= s * (0.95 - 1.25 * f * (1 - 0.6 * o.old)) * k; Q.p += g * (0.06 * k - 0.07 * aha); Q.r -= s * g * (0.055 - 0.085 * f) * k; Q.y -= s * g * (0.10 - 0.16 * f) * k; Q.up[i] += 0.25 * k; Q.hp += (0.05 + 0.025 * Math.sin(t * 1.3 + o.ph)) * k - 0.10 * g * aha; Q.hy += g * (0.05 * Math.sin(t * 0.9 + o.ph) + 0.10 * s * (f - 0.4)) * k; Q.hr -= s * g * 0.09 * (f - 0.5) * k; kn(g * 0.10 * k); break; }
+    case 'shrug': { // dizler çöker, omuzlar kulaklara çıkar, baş bir yana yatar; bırakınca her şey birden düşer
+      const a = bell(0.08, 0.40 * L, L - 0.06, t); kn(g * (0.34 * w + 0.20 * r)); both(Q.up, g * (-0.5 * w + 0.7 * a - 0.5 * r)); Q.p += g * (0.06 * w - 0.045 * a + 0.07 * r) + 0.02 * k; Q.hp += (0.05 + 0.03 * g) * a * k + 0.06 * g * r; Q.x += 0.75 * o.side * k; Q.r -= 0.055 * o.side * g * a; Q.hr -= 0.09 * o.side * g * a; Q.y += 0.07 * s * g * k; break; }
+    case 'clap': { const c = (0.5 - 0.5 * Math.cos(q.u * Math.PI * 6)) ** 2, v = Math.sin(q.u * Math.PI * 3 + 0.4) * o.side; Q.p += 0.05 * k + g * (-0.03 * w + 0.055 * c * k); both(Q.fw, (0.4 + 0.5 * c) * k); both(Q.up, 0.5 * g * (1 - c) * k); Q.hp += g * (0.065 * c - 0.03) * k; Q.x += 0.75 * v * k; Q.r -= 0.045 * v * g * k; Q.hr -= 0.05 * v * g * k; kn(g * ((0.10 + 0.24 * o.kid) * c * k + 0.10 * r)); break; }
     case 'laugh': { // önce baş geriye gider, sonra gövde öne katlanır; sarsıntı bir iki soluktan sonra sönerek yeniden gelir
       const back = bell(0, 0.24, 0.7, t), fold = ss(0.3, 0.85, t) * k, puff = (0.55 + 0.45 * Math.cos(t * 4.1)) * k, sh = Math.sin(t * 29) * puff;
-      Q.p += -0.10 * back + 0.17 * fold + 0.016 * sh; both(Q.up, 0.7 * k + 0.55 * sh); Q.hp += -0.13 * back + 0.10 * fold; Q.hr += 0.05 * Math.sin(t * 2.3) * k; Q.y += 0.06 * Math.sin(t * 2.0) * k; Q.kn += 0.10 * fold; Q.x += 0.7 * s * k * Math.cos(t * 1.2); break; }
-    case 'facepalm': { const h = ss(0.35, 0.7, t) * k; Q.hp += -0.10 * bell(0, 0.16, 0.42, t) + 0.06 * h; Q.hy += 0.075 * Math.sin((t - 0.6) * 6.2) * ss(0.6, 0.9, t) * k; Q.p += 0.11 * h; Q.x -= 0.75 * s * k; both(Q.up, -0.5 * h); Q.fw[i] += 0.6 * k; break; }
-    case 'surprise': { const d = Math.exp(-3.2 * Math.max(0, t - 0.16)); Q.p -= (0.05 + 0.10 * d) * k; both(Q.up, (0.55 + 1.0 * d) * k); Q.hp -= (0.02 + 0.05 * d) * k; Q.kn += 0.20 * d * k; Q.x -= 0.8 * s * k; Q.y += 0.07 * s * k; break; }
-    case 'stretch': { const w = Math.sin(Math.PI * clamp((t - 0.35) / Math.max(0.8, q.len - 0.7))); Q.r += 0.13 * s * w * k; Q.p -= 0.05 * k; Q.up[i] += 3.0 * k; Q.up[1 - i] += 1.3 * k; Q.hr += 0.07 * s * w * k; Q.y += 0.07 * s * w * k; break; }
-    case 'yawn': both(Q.up, 0.9 * k - 0.8 * bell(q.len * 0.62, q.len * 0.85, q.len, t)); Q.p += -0.05 * k + 0.09 * bell(q.len * 0.62, q.len * 0.86, q.len, t); Q.x -= 0.6 * s * k; Q.fw[i] += 0.4 * k; break;
-    case 'shiver': Q.p += 0.10 * k; Q.kn += 0.30 * k; both(Q.up, 1.1 * k + 0.15 * Math.sin(t * 37) * k); both(Q.fw, 0.8 * k); Q.hp += 0.04 * k; Q.hy += 0.02 * Math.sin(t * 31) * k; break;
+      Q.p += g * (-0.11 * back + 0.25 * fold) + 0.016 * sh; Q.r += 0.05 * g * Math.sin(t * 2.6 + o.ph) * fold; both(Q.up, 0.7 * k + 0.55 * sh); Q.hp += -0.13 * back + 0.10 * fold; Q.hr += 0.05 * Math.sin(t * 2.3) * k; Q.y += 0.06 * Math.sin(t * 2.0) * k; kn(g * (0.30 * fold + 0.10 * o.kid * puff)); Q.x += 0.85 * o.side * k * Math.cos(t * 1.9); break; }
+    case 'facepalm': { const h = ss(0.35, 0.7, t) * k; Q.hp += -0.10 * bell(0, 0.16, 0.42, t) + 0.06 * h; Q.hy += 0.075 * Math.sin((t - 0.6) * 6.2) * ss(0.6, 0.9, t) * k; Q.p += g * (-0.07 * bell(0, 0.18, 0.46, t) + 0.15 * h) + 0.02 * h; Q.r -= 0.04 * s * g * h; Q.x -= 0.9 * s * k; kn(g * (0.20 * h + 0.10 * bell(0.5 * L, 0.64 * L, 0.8 * L, t))); both(Q.up, 0.7 * g * bell(0, 0.18, 0.46, t) - 0.6 * h); Q.fw[i] += 0.6 * k; break; }
+    case 'surprise': { const d = Math.exp(-3.2 * Math.max(0, t - 0.16)); Q.p -= (0.05 + 0.10 * d) * k; both(Q.up, (0.55 + 1.0 * d) * k); Q.hp -= (0.02 + 0.05 * d) * k; kn(0.24 * g * d * k); Q.x -= 0.8 * s * k; Q.y += 0.07 * s * k; break; }
+    case 'stretch': { // önce toplanır, sonra parmak ucuna uzar ve bir yandan öteki yana yay çizer, bırakınca nefesle çöker
+      const W = bell(0, 0.10 * L, 0.27 * L, t) * e, v = ss(0.20 * L, 0.36 * L, t) * (1 - ss(0.64 * L, 0.90 * L, t)), c = Math.cos(Math.PI * clamp((t / L - 0.30) / 0.36)), R = bell(0.72 * L, 0.88 * L, L + 0.1, t) * e; Q.r += 0.15 * s * g * c * v; Q.p += 0.10 * g * W - 0.10 * g * v + 0.10 * g * R; Q.up[i] += 3.0 * k; Q.up[1 - i] += 1.3 * k; Q.hr += 0.10 * s * g * c * v; Q.hp += 0.10 * g * W - 0.08 * g * v + 0.08 * g * R; Q.y += 0.12 * s * g * c * v; kn(g * (0.35 * W + 0.30 * R)); break; }
+    case 'yawn': { const v = bell(0.05, 0.42 * L, 0.72 * L, t), R = bell(L * 0.60, L * 0.84, L, t); both(Q.up, 0.9 * k + 0.5 * g * v - 1.0 * g * R); Q.p += g * (-0.11 * v + 0.14 * R); Q.x -= 0.8 * s * k; Q.r += 0.05 * s * g * v; Q.hp += 0.05 * g * R; Q.fw[i] += 0.4 * k; kn(g * 0.26 * R); break; }
+    case 'shiver': { // titreme nöbet nöbet gelir; dizler bitişik, ağırlık bir ayaktan ötekine geçer
+      const z = 0.35 + 0.65 * Math.sin(t * 2.6 + o.ph) ** 2, c = Math.sin(t * (3.4 + 0.5 * o.kid) + o.ph); Q.p += (0.06 + 0.10 * g) * k; kn((0.26 + 0.26 * g + 0.05 * Math.sin(t * 34) * z) * k); both(Q.up, (1.3 + 0.28 * Math.sin(t * 37) * z) * k); both(Q.fw, 0.9 * k); Q.r += g * 0.03 * c * k; Q.x += 0.65 * c * k; Q.hp += 0.07 * k; Q.hy += 0.035 * Math.sin(t * 31) * z * k; break; }
     case 'dance': { const b = q.act.beat ?? 0, c = Math.cos(Math.PI * (b - 0.14)), d = Math.cos(2 * Math.PI * b); Q.r -= 0.055 * c * k; Q.y += 0.20 * Math.cos(Math.PI * (b - 0.3)) * k; Q.p += (0.05 + 0.025 * d) * k; Q.up[0] += 0.5 * (0.5 - 0.5 * c) * k; Q.up[1] += 0.5 * (0.5 + 0.5 * c) * k; break; } // göğüs kalçanın ardından gelir, omuzlar sırayla kalkar
     case 'cheer': Q.p -= 0.05 * k; both(Q.up, 1.7 * k); Q.hp -= 0.08 * k; Q.r += 0.05 * Math.sin(t * 5.2) * k; break;
     default:
