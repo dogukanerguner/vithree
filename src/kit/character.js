@@ -457,7 +457,7 @@ export function createCharacter(spec = {}) {
   };
   const armL = arm(1), armR = arm(-1);
   // Bacak: kalça yuvası leğen kemiğindedir (pel), ayak bileği (ankle) yürüyüşün verdiği yerdedir; diz ikisinin arasında çözülür.
-  const LEG_X = 0.19, HIP_SHIFT = 0.08, La = legLen + 0.15, SHORT = 0.6 * (1 - smoothstep(0.33, 0.45, La)) /* koşarken: kısa bacağın ayağı arkada ne kadar alçak kalır */; // La: ayakta dururken kalçadan bileğe; taban bileğin 0,17 altındadır
+  const LEG_X = 0.19, HIP_SHIFT = 0.08, La = legLen + 0.15, SHORT = 0.6 * (1 - smoothstep(0.25, 0.41, La)) /* koşarken: kısa bacağın ayağı arkada ne kadar alçak kalır */; // La: ayakta dururken kalçadan bileğe; taban bileğin 0,17 altındadır
   const LEG_T = La * 1.012, pel = new THREE.Object3D(); pel.rotation.order = 'YXZ'; pel.position.y = hip; rig.add(pel);
   const leg = (s) => {
     const x = s * LEG_X, ankle = new THREE.Group(), knee = new THREE.Object3D(); ankle.rotation.order = 'YXZ';

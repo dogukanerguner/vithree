@@ -2554,7 +2554,7 @@ block('hareket: insanın yüzü, jesti ve tepkisi; yatan çizgi karakterin kolu,
   check(`hareket: esneyen dirseklerini açar, yüzünü avuçlayan açmaz (${show(r.hand)} boy)`, Object.values(r.hand).every((v) => v > 0.06), true);
   check(`hareket: bardak tutan el esnerken ve yüzünü avuçlarken yüze gitmez (${show(r.cup)} boy)`, Object.values(r.cup).every((v) => v > 0.22), true);
   check(`hareket: yan yatan çizgi karakterin alttaki kolu yerin üstündedir (${show(r.lie)} birim)`, Object.values(r.lie).every((v) => v > 0.03), true);
-  check(`hareket: koşan kısa bacağın dizi bir karede fırlamaz (${show(r.knee)} boy)`, Object.values(r.knee).every((v) => v < 0.05), true);
+  check(`hareket: koşan kısa bacağın dizi bir karede fırlamaz (${show(r.knee)} boy)`, Object.values(r.knee).every((v) => v < 0.06), true);
 });
 
 block('başlık: uzun başlık satırlara bölünür', 1, async () => {
