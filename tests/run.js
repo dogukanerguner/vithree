@@ -2627,12 +2627,12 @@ block('sahneleme: kalabalık, aks çizgisi ve tek karelik sıçramalar', 38, asy
   check(`hareket: kalkan köpeğin kuyruğu (${r.tail}), el değiştiren çiçeğin başı (${r.flower}) ve sarılanın başı (${r.hug} rad) bir karede sıçramaz`, [r.tail < 0.035, r.flower < 0.25, r.hug < 0.8], [true, true, true]);
 });
 
-block('sahneleme: yatanın yüzü ayakucundan görünür, kamera bunun için kadrajı bozmaz', 60, async () => {
+block('sahneleme: yatanın yüzü ayakucundan görünür, kamera bunun için kadrajı bozmaz', 70, async () => {
   const p = await browser.newPage(); await p.goto(`http://127.0.0.1:${port}/render.html`);
   const r = await p.evaluate(async () => {
     const { film, poseOf } = await import('/src/kit/index.js'), { mount } = await import('/src/core/index.js'), { createProbe } = await import('/src/kit/lint.js'), out = { seen: [] };
     const P = (age, seed, at, more) => ({ kind: 'person', age, seed, at, ...more }), home = (room, seed) => ({ preset: 'home', room, seed, time: 'day', quality: 'draft' });
-    const run = async (spec, use) => { const comp = film({ id: 'yatan', music: false, voices: false, size: [480, 270], ...spec }), inst = await mount(comp, { canvas: document.createElement('canvas'), scale: 0.5 }), C = comp.screenplay.scenes[0]; const v = await use(C, inst, comp); const R = inst.renderer; inst.dispose(); R.dispose(); R.forceContextLoss(); return v; };
+    const run = async (spec, use) => { const comp = film({ id: 'yatan', music: false, voices: false, size: [960, 540] /* baş birkaç noktadan çok olsun: küçük tuvalde yazılım GL onu ölçemiyor */, ...spec }), inst = await mount(comp, { canvas: document.createElement('canvas'), scale: 0.5 }), C = comp.screenplay.scenes[0]; const v = await use(C, inst, comp); const R = inst.renderer; inst.dispose(); R.dispose(); R.forceContextLoss(); return v; };
     // Hastanede yaşlı, yatak odasında çocuk uyur; ötekiler ayaktadır. Geniş çekim ayakucundan bakar: yüzün görünen payı, kameranın eğimi ve merceği, ayaktakilerin ayağı
     for (const [room, age, at] of [['hospital', 'elder', [-0.6, 0.2]], ['bedroom', 'child', [-0.6, 0.2]]]) out.seen.push(await run({ set: home(room, 'mint'), cast: { g: P(age, 'omar', at), n: P('adult', 'ada', [-2.3, 0.9]), m: P('child', 'lily', [2.2, 1]) }, script: [{ shot: 'full:g', g: 'sleep', for: 3 }, { shot: 'wide', m: ['walk', { to: [1.5, 1] }] }, { for: 1 }] }, async (C, inst) => {
       const k = C.shots.length - 1, s = C.shots[k], t = s.t1 - 0.5, c = C.probe.at(k, t); c.updateMatrixWorld(); const pitch = -Math.asin(c.getWorldDirection(c.position.clone()).y) * 180 / Math.PI, fov = c.fov, feet = Math.min(...['n', 'm'].map((n) => { const q = poseOf(C, n, t); return c.position.clone().set(q.x, 0, q.z).project(c).y; }));
