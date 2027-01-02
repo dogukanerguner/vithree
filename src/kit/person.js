@@ -3,6 +3,7 @@
 //   person-sdf.js: yontma ve kemik giydirme · person-head.js: yüz · person-hair.js: saç · person-body.js: gövde, giysi, el, çözücü
 //   person-wear.js: şapka ve aksesuar · person-mat.js: ten, göz, saç ve kumaş malzemeleri
 // Saf: apply yalnız p'ye bağlıdır; modül düzeyinde durum yoktur; bütün rastlantı `seed`den gelir.
+import { stepsIn } from './footwork.js';
 import * as THREE from 'three';
 import { mulberry32 } from 'vithree';
 import { createPattern } from './patterns.js';
@@ -243,9 +244,17 @@ export function createPerson(spec = {}, { bubble = null } = {}) {
       const w = (v) => { _fa.set(v[0] * sx, v[1] * st, v[2] * sx).applyEuler(e); _fa.y += s.raise; _fa.multiplyScalar(scale).applyAxisAngle(_fy, ry); return [_fa.x + (p.x ?? 0), _fa.y + (p.y ?? 0) + 0.3 * (p.sit ?? 0), _fa.z + (p.z ?? 0)]; }, hq = (v) => { const r = qrot(s.head.q, v); return [s.head.p[0] + r[0], s.head.p[1] + r[1], s.head.p[2] + r[2]]; };
       return { eye: w(hq([0, F.eyeY * hh, 0.42 * hh])), mouth: w(hq([0, (F.eyeY - 0.52) * hh, 0.42 * hh])), c: w(s.head.p) };
     },
+    /** Pozun iki ayağının yerdeki yeri (dünya; film.js → footPlan): out'a sol ve sağ için [x, y, z, yön] yazar; ayaklar serbestse (yatan, diz çöken, devrilen) true döner. Görüntüye dokunmaz. Tekerlekli sandalyede yok. */
+    stepper: [(o.age === 'elder' ? 1.5 : { toddler: 0.7, child: 0.8, teen: 0.95 }[o.age] ?? 1) * (1 + 0.2 * clamp(D.bel)), D.idle.ph / (2 * Math.PI) % 1], // adımının ağırlığı ve önce hangi ayağı attığı (planSteps)
+    solesAt: D.chair ? null : (p, out, o = 0) => {
+      probeBones ??= skeleton(D); const s = solve(D, p.seat != null && scale !== 1 ? { ...p, seat: p.seat / scale, desk: p.desk && { y: p.desk.y / scale, z: p.desk.z / scale } } : p, probeBones), ry = p.rotY ?? 0, c = Math.cos(ry), n = Math.sin(ry), y0 = (p.y ?? 0) + 0.3 * (p.sit ?? 0) + s.raise * scale;
+      for (const [i, g] of s.soles.entries()) { const x = g[0] * scale, z = g[2] * scale; out[o + i * 4] = (p.x ?? 0) + x * c + z * n; out[o + i * 4 + 1] = y0 + g[1] * scale; out[o + i * 4 + 2] = (p.z ?? 0) - x * n + z * c; out[o + i * 4 + 3] = ry + g[3]; }
+      return s.loose || p.visible === false;
+    },
     /** Poz → görüntü. Saf: yalnız p'ye bağlıdır. */
     apply(p0) {
       let p = p0; if (D.chair) { const w = p0.walk ?? {}; p = { ...p0, y: -0.3, sit: 1, seat: D.chair.seat * scale, lie: 0, crouch: 0, tuck: 0, toes: 0, squash: 1, walk: { ...w, amount: 0, turn: null, run: false }, wheel: { w: w.amount ?? 0, ph: w.phase ?? 0 } }; } // oturarak gider: adımın evresi tekerleği ve itişi sürer
+      if (p.steps) p = { ...p, plan: stepsIn(p.steps, p.x ?? 0, p.z ?? 0, p.rotY ?? 0, scale) };
       root.visible = p.visible ?? true;
       root.position.set(p.x ?? 0, (p.y ?? 0) + 0.3 * (p.sit ?? 0), p.z ?? 0); root.rotation.y = p.rotY ?? 0;
       const s = solve(D, p.seat != null && scale !== 1 ? { ...p, seat: p.seat / scale, desk: p.desk && { y: p.desk.y / scale, z: p.desk.z / scale } } : p, bones); last = s; last.p = p; last.balls = [[s.head.p, 0.47 * hh], ...[0, 0.33, 0.66, 1].map((t) => [s.cv([0, lerp(D.hipY, D.shY, t), 0]), 0.078 * H])];

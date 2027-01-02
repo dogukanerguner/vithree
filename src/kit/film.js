@@ -21,7 +21,7 @@ import * as THREE from 'three';
 import { cachedArrays, buildCacheOpen, digest, digestSpec } from '../core/cache.js';
 import { skillOptions, skillLevel, createSkills } from './skills/apply.js';
 import { defineComposition, Stage, gradeOptions, restyle, outline, loadFont, createOverlay, Subtitles, textLetters, textPlane, speech, recorded, loadAudio, spring, clamp, lerp, smoothstep, Easing, hash1 } from 'vithree';
-import { planFeet, footsAt, FOOT_FPS } from './footwork.js';
+import { planFeet, footsAt, planSteps, stepsAt, FOOT_FPS } from './footwork.js';
 import { createCharacter, CHARACTER_KINDS, QUAD_KINDS, animalSpecies, legOf, quadShape, isBeast, naturalScale, realistic } from './character.js';
 import { GAITS, GAIT_NAMES, QUAD_GAITS, moodGait, quadGaitFor, planStride, stepGrid, HOP_A, HOP_B, strideScale, strideDist, stridePhase, travel, travelInv, turnSteps, quadCheatMean, BEAST_LEAP, settle, springKernel, springLag, visemeTrack, mouthShape, lineCues, saccade, glances, planBlinks, blinkAt, hash2 } from './motion.js';
 import { createProp, PROP_KINDS, FOOD_KINDS } from './props.js';
@@ -3611,15 +3611,16 @@ export function film(spec) {
         // Dört ayaklının basışları (footwork.js): patilerin sahne boyunca izi ilk çizilen karede bir kez okunur. Kameraya bakan hayvan için o anın çekiminin kamerası kullanılır; sonuç yalnız filme bağlıdır.
         const footPlans = new Map(), footCam = new THREE.PerspectiveCamera(50, aspect);
         const footPlan = (n) => {
-          const a = C.actors[n], ch = chars[n], N = Math.max(2, Math.ceil(C.end * FOOT_FPS) + 2), P = new Float32Array(N * 12), free = new Uint8Array(N), eyes = [...a.faces.map((f) => f.value), ...(a.gaze ?? []).map((g) => g.to)].includes('camera'); let k = 0;
+          const a = C.actors[n], ch = chars[n], two = !!ch.solesAt, N = Math.max(2, Math.ceil(C.end * FOOT_FPS) + 2), P = new Float32Array(N * (two ? 8 : 12)), free = new Uint8Array(N), eyes = [...a.faces.map((f) => f.value), ...(a.gaze ?? []).map((g) => g.to)].includes('camera'); let k = 0;
           for (let i = 0; i < N; i++) {
             const t = i / FOOT_FPS; while (k < C.shots.length - 1 && t >= C.shots[k + 1].t - 1e-6) k++; if (eyes) aimCamera(footCam, takes[k], C, heights, t, aspect);
-            const p = poseOf(C, n, t, bpm, eyes ? footCam.userData.eye : null, true); ch.apply(p); free[i] = ch.pawFree || p.visible === false ? 1 : 0; for (let j = 0; j < 4; j++) P.set(ch.paws[j], (i * 4 + j) * 3);
+            const p = poseOf(C, n, t, bpm, eyes ? footCam.userData.eye : null, true); if (two) { free[i] = ch.solesAt(p, P, i * 8) ? 1 : 0; continue; } ch.apply(p); free[i] = ch.pawFree || p.visible === false ? 1 : 0; for (let j = 0; j < 4; j++) P.set(ch.paws[j], (i * 4 + j) * 3);
           }
           return planFeet({ n: N, P, free }, ch.height, a.shape && isBeast(a.spec) ? turnSlow(a) : 1);
         };
-        const plantFeet = (n, p, t) => { if (!chars[n].paws || C.drafting || takes.length < C.shots.length) return; let F = footPlans.get(n); if (!F) footPlans.set(n, (F = footPlan(n))); (p.walk ??= {}).feet4 = footsAt(F, t * FOOT_FPS); };
+        const plantFeet = (n, p, t) => { if (!(chars[n].paws || chars[n].solesAt) || C.drafting || takes.length < C.shots.length) return; let F = footPlans.get(n); if (!F) footPlans.set(n, (F = footPlan(n))); if (chars[n].solesAt) { p.steps = stepsAt(F, t * FOOT_FPS); return; } (p.walk ??= {}).feet4 = footsAt(F, t * FOOT_FPS); };
         const applyWorld = (t, cam) => {
+          if (two) return planSteps({ n: N, P, free }, ch.height, ...(ch.stepper ?? [1, 0]));
           const frames = {}, late = [];
           for (const n of C.names) {
             const p = poseOf(C, n, t, bpm, cam); aimFlat(n, p, t, cam); if (C.drafting || cam?.shot?.far?.has(n)) p.far = true; p.bake = C.drafting && 'rough'; if (p.hold?.n) p.hold.size = chars[p.hold.n].size * fits[p.hold.n];

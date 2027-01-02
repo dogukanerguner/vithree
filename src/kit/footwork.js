@@ -102,3 +102,91 @@ export function footTo(w, q, max) {
   const x = q.k ? q.x : w[0] + q.dx, z = q.k ? q.z : w[2] + q.dz, dx = x - w[0], dz = z - w[2], d = Math.hypot(dx, dz), c = d > 1e-9 ? (max * Math.tanh(d / max)) / d : 1, c1 = d < 0.6 * max ? 1 : Math.max(c, (0.6 * max + 0.4 * max * Math.tanh((d - 0.6 * max) / (0.4 * max))) / d);
   w[0] += dx * c1; w[2] += dz * c1; w[1] += q.y; return w;
 }
+
+// ───────────────────────── İki ayaklılar ─────────────────────────
+// Aynı düşünce, iki ayak ve ayağın yönüyle: iz, tabanın yerdeki yeri ve baktığı yöndür (ayak topukta ya da parmak kökünde yuvarlanırken ikisi de kıpırdamaz). Ayaklar sırayla kalkar:
+// biri havadayken öteki yük taşır ve yerinden oynamaz; döngüsü havada olan (yürüyen, koşan, sıçrayan) ayağa dokunulmaz, yalnız konduğu yer ile kalktığı yer basışa uydurulur.
+const TURN = 0.055, HOLD_E = 0.026; // ayağın bir radyan dönmesinin yol karşılığı (boy); basılı ayağın gövdesinden geri kalabileceği yol: ötesinde adım atılır
+/**
+ * T: { n, P: n × 2 × [x, y, z, yön] (sol, sağ; y zemine göre), free }, h: boy, slow: adımın ağırlığı (1 yetişkin; yaşlı ve iri > 1, çocuk < 1), seed: 0–1 (kimin hangi ayağı önce).
+ * Döner: ayak başına sıralı parçalar (planFeet gibi; yerler [x, z, yön]). Saf.
+ */
+export function planSteps(T, h, slow = 1, seed = 0) {
+  const { n } = T, free = brief(T.free), P = Float32Array.from(T.P); let any = false;
+  for (let i = 0; i < 2; i++) for (let k = 1; k < n; k++) { const o = (k * 2 + i) * 4; P[o + 3] = P[o - 5] + Math.atan2(Math.sin(P[o + 3] - P[o - 5]), Math.cos(P[o + 3] - P[o - 5])); } // yön sarmasız
+  const X = (k, i) => { const o = (Math.max(0, Math.min(n - 1, k)) * 2 + i) * 4; return [P[o], P[o + 2], P[o + 3]]; }, Y = (k, i) => P[(k * 2 + i) * 4 + 1], far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) / h + TURN * Math.abs(a[2] - b[2]), lat = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) / h;
+  const runs = [0, 1].map((i) => {
+    const on = new Uint8Array(n), out = []; for (let k = 0; k < n; k++) on[k] = !free[k] && Y(k, i) < DOWN * h ? 1 : 0;
+    for (let k = 1; k < n; k++) if (!on[k] && on[k - 1]) { let e = k, top = 0, off = false; while (e < n && !on[e]) { top = Math.max(top, Y(e, i)); off ||= !!free[e]; e++; } if (e < n && !off && (top < BUMP * h || (top < 0.022 * h && lat(X(e, i), X(k - 1, i)) < 0.14))) for (let j = k; j < e; j++) on[j] = 1; k = e; } // ayak kalkmadı ya da yerinde dönüşün alçak adımı: sıralı adımı plan atar
+    for (let k = 1; k < n; k++) if (on[k] && lat(X(k, i), X(k - 1, i)) > 0.018) { let b = k, e = k; while (b > 1 && on[b - 1] && lat(X(b - 1, i), X(b - 2, i)) > 0.005) b--; while (e < n - 1 && on[e + 1] && lat(X(e + 1, i), X(e, i)) > 0.005) e++; if (lat(X(e, i), X(b - 1, i)) > NEAR) on.fill(0, b, e + 1); k = e; } // yere sürterek giden gerçek salınış (yola çıkarken ve dururken): havada sayılır, plan onu kaldırır (low)
+    for (let k = 0; k < n; k++) if (on[k]) { let b = k; while (b + 1 < n && on[b + 1]) b++; out.push({ a: k, b }); k = b; }
+    for (const R of out) { R.air0 = R.a > 0 && !free[R.a - 1]; R.air1 = R.b < n - 1 && !free[R.b + 1]; R.steps = []; }
+    return out;
+  });
+  const settled = (i, k, b) => { const q = X(k, i); for (let j = k + 1; j <= Math.min(b, k + 6); j++) if (far(X(j, i), q) > 0.35 * HOLD_E) return false; return true; }; // iz burada durulmuş mu
+  for (const i of [0, 1]) for (const R of runs[i]) { // konan ayak baştan duracağı yere konar
+    let c = R.a; if (R.air0 && R.b - R.a < 10) c = Math.round((R.a + R.b) / 2); else if (R.air0) { const lim = Math.min(R.b, R.a + 12); while (c < lim && !settled(i, c, R.b)) c++; if (lat(X(c, i), X(R.a, i)) > NEAR) c = R.a; } R.p = X(c, i); R.t = R.a;
+  }
+  const airs = [0, 1].map((i) => { const L = []; let e = 0; for (const R of runs[i]) { if (R.a > e) L.push([e, R.a]); e = R.b; } if (e < n - 1) L.push([e, n]); return L; }); // ayağın kendi döngüsünde havada olduğu aralıklar
+  const at = [0, 0], D0 = FOOT_FPS * 0.27 * Math.sqrt(slow); let last = seed < 0.5 ? 1 : 0, guard = 0;
+  /** i. ayağın sıradaki adımı: { s: izin ayaktan ayrılmaya başladığı an, e: izin durulduğu an, len } ya da null. */
+  const next = (i, from) => {
+    for (; at[i] < runs[i].length; at[i]++) {
+      const R = runs[i][at[i]]; let k = Math.max(R.t, from);
+      for (; k <= R.b; k++) if (far(X(k, i), R.p) > HOLD_E) {
+        let s = k; while (s > R.t && far(X(s, i), R.p) > 0.2 * HOLD_E && !(k - s > 1 && far(X(s, i), X(Math.max(R.t, s - 5), i)) < 0.1 * HOLD_E)) s--; /* izin durduğu yerden geriye gidilmez: adım, asıl hareketle başlar */ let e = k; while (e < R.b && e < k + 40 && !settled(i, e, R.b)) e++;
+        if (e < R.b && far(X(e, i), R.p) < 0.5 * HOLD_E && k - s < 20) { k = e; continue; } // gidip gelen: yerine dönüyor
+        if (R.air1 && R.b - s < 5 * Math.sqrt(slow)) break; // birazdan zaten kalkacak: kalkana kadar yerinde kalır
+        return { R, i, s, k, e, len: far(X(e, i), R.p) };
+      }
+    }
+    return null;
+  };
+  let t = 0; while (guard++ < 4000) {
+    const A = next(0, 0), B2 = next(1, 0); if (!A && !B2) break; let M = !A ? B2 : !B2 ? A : Math.abs(A.s - B2.s) < 4 ? (Math.abs(A.len - B2.len) > 0.03 ? (A.len > B2.len ? A : B2) : last ? A : B2) : A.s < B2.s ? A : B2; const O = M === A ? B2 : A, i = M.i, R = M.R;
+    const both = O && O.s < M.e + 2 ? 1 : 0, quick = M.e - M.s <= 16 * Math.sqrt(slow) && !both; // izin kendi adımı (kısa ve tek): süresi korunur
+    const end = R.air1 ? R.b - 3 : R.b < n - 1 ? R.b : n + 40 /* sahne biterken adım sıkıştırılmaz */; let D = quick ? clamp(M.e - M.s, 0.9 * D0, 2.4 * D0) : D0 * (1 + 0.5 * clamp(M.len / 0.3)), a = quick ? (M.s + M.e - D) / 2 : M.s - both * 0.45 * D; a = Math.max(a, R.t + (R.t > R.a || R.air0 ? 2 : 0), t, 0);
+    for (const [u, v] of airs[1 - i]) if (a < v + 1 && a + D > u - 1) a = Math.max(Math.min(a, v + 1), v + 1 - clamp(0.9 * D0 - (end - v - 1), 0, 0.5 * (v - u))); // öteki ayak havadayken bu ayak yük taşır; çok çabuk dönüşte öteki konarken kalkar
+    if (a + 0.55 * D > end) { if (R.air1 || R.b < n - 1) { R.t = R.b + 1; at[i]++; if (!R.air1) R.cut = true; continue; } } D = Math.min(D, Math.max(4, end - a));
+    const c = Math.round(Math.min(R.b, Math.max(a + D, Math.min(M.e, a + D + (both ? 1.7 * D : 0.8 * D) + 2)))), q = X(c, i), len = lat(q, R.p); // gövde yürümeyi sürdürüyorsa basacağı sürenin ortasına göre basar
+    R.steps.push({ a, b: a + D, p: R.p, q, len, turn: q[2] - R.p[2] }); R.p0 ??= R.p; R.p = q; R.t = Math.ceil(a + D); t = a + D - 0.5; last = i;
+  }
+  const plan = runs.map((L, i) => {
+    const out = []; let end = null; const d = (k, q) => { const x = X(k, i); return [q[0] - x[0], q[1] - x[1], q[2] - x[2]]; };
+    for (const R of L) {
+      if (end && R.air0 && R.air1 && R.b - R.a < 4 && !R.steps.length && R !== L.at(-1)) continue; // iki salınışın arasında yere yalnız değip geçen ayak: döngüsüne dokunulmaz
+      let p = R.p0 ?? R.p, t = R.a; if (R.air0) out.push({ k: 'air', a: end ? end[0] : Math.max(0, R.a - 6), b: R.a, d: end ? end[1] : [0, 0, 0], e: d(R.a, p) });
+      for (const S of R.steps) { const u = clamp(S.len / 0.3 + Math.abs(S.turn) / 2.5) * clamp((S.b - S.a) / 8, 0.3, 1); /* çok çabuk adımda topuk kalkmaz */ out.push({ k: 'on', a: t, b: S.a, p }, { k: 'step', a: S.a, b: S.b, p: S.p, q: S.q, up: h * clamp(0.011 + 0.15 * S.len + 0.012 * Math.abs(S.turn), 0.013, 0.045) / Math.sqrt(slow), far: u }); t = S.b; p = S.q; }
+      out.push({ k: 'on', a: t, b: Math.max(t, R.b), p }); end = R.air1 ? [R.b, d(R.b, p)] : null; if (R.steps.length) any = true;
+      if (R.air1 ? R === L.at(-1) : R.b < n - 1) out.push({ k: 'air', a: R.b, b: R.b + 7, d: d(R.b, p), e: [0, 0, 0], off: true }); // serbest kalan ayak (çöken, yatan) kendi yoluna yumuşak döner
+    }
+    for (const A of out) if (A.k === 'air' && !A.off) { const o = X(A.a, i), q = X(A.b, i); A.low = h * 0.020 * clamp((Math.hypot(q[0] - o[0], q[1] - o[1]) / h - 0.03) / 0.12) * clamp((A.b - A.a) / 5); } // yere sürterek geçen salınış (yola çıkarken ve dururken döngü ayağı kaldırmaz) en az bu kadar yükselir
+    return out;
+  });
+  plan.n = n; plan.any = any; return plan;
+}
+/** Planın s anındaki kaydı (örnek birimi): ayak başına null ya da { k: sabit yerin payı, x, z, yaw, dx, dz, dyaw: ize eklenen fark, y: kalkış, v: adımın payı (0–1; yerdeyken -1), far: adımın büyüklüğü }. Saf. */
+export function stepsAt(plan, s) {
+  return plan.map((L) => {
+    const got = stepOf(L, s); if (!got) return null; let w = 0; // w: bu ayak kalkarken yükün ötekine geçen payı; ayak kalkmadan az önce başlar, konduktan sonra söner
+    for (const q of L) { if (q.a > s + 12) break; if (q.k !== 'step' || q.b < s - 8) continue; const v = (s - q.a) / (q.b - q.a); w = Math.max(w, ease((v + 0.55) / 0.7) * (1 - ease((v - 0.65) / 0.65)) * (0.55 + 0.45 * q.far)); }
+    got.w = w; return got;
+  });
+}
+function stepOf(L, s) {
+    
+    let lo = 0, hi = L.length; while (lo < hi) { const m = (lo + hi) >> 1; if (L[m].b < s) lo = m + 1; else hi = m; }
+    const q = L[lo]; if (!q || q.a > s) return null; if (q.k === 'on') return { k: 1, x: q.p[0], z: q.p[1], yaw: q.p[2], y: 0, v: -1, far: 0 };
+    const v = clamp((s - q.a) / (q.b - q.a)); if (q.k === 'air') { const e = ease(v), m = (j) => q.d[j] + (q.e[j] - q.d[j]) * e; return { k: 0, dx: m(0), dz: m(1), dyaw: m(2), y: 0, low: (q.low ?? 0) * Math.sin(Math.PI * v) ** 0.8, v: -1, far: 0 }; }
+    const e = ease((v - 0.10) / 0.82), m = (j) => q.p[j] + (q.q[j] - q.p[j]) * e; return { k: 1, x: m(0), z: m(1), yaw: m(2), y: q.up * Math.sin(Math.PI * Math.pow(v, 0.9)) ** 1.05, v, far: q.far };
+}
+/** Plan kaydını gövde uzayına taşır (x, z, ry: kökün yeri ve yönü, u: gövde biriminin dünyadaki boyu). Saf. */
+export function stepsIn(Q, x, z, ry, u) {
+  const c = Math.cos(ry), s = Math.sin(ry), r = (a, b) => [(a * c - b * s) / u, (a * s + b * c) / u];
+  return Q.map((q) => { if (!q) return null; const [a, b] = q.k ? r(q.x - x, q.z - z) : r(q.dx, q.dz); return { ...q, x: a, z: b, yaw: q.k ? q.yaw - ry : q.dyaw, y: q.y / u, low: (q.low ?? 0) / u }; });
+}
+/** Gövde uzayındaki tabandan (o = [x, y, z, yön]) plandaki yere giden fark: { x, z, yaw, y }. Bacağın yetişemeyeceği kadar uzağa (max) götürmez. Saf. */
+export function stepFrom(o, q, max) {
+  let x = q.k ? q.x - o[0] : q.x, z = q.k ? q.z - o[2] : q.z, yaw = q.k ? q.yaw - o[3] : q.yaw; yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw)); const d = Math.hypot(x, z), c = d > 0.6 * max ? (0.6 * max + 0.4 * max * Math.tanh((d - 0.6 * max) / (0.4 * max))) / d : 1;
+  return { x: x * c, z: z * c, yaw: 0.9 * Math.tanh(yaw / 0.9), y: q.y + (q.low ? Math.max(0, q.low - Math.max(0, o[1])) : 0) };
+}

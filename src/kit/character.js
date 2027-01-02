@@ -2,6 +2,7 @@
 //   createCharacter({ kind: 'robot' | 'critter' | 'blob', color, accent, ears, scale })
 // Dört ayaklılar ayrı bir iskelettir: kind: 'dog' | 'cat' | 'animal' (dosyanın sonundaki createQuadruped).
 // Bütün türler aynı poz arayüzünü paylaşır; bu yüzden her eylem (yürü, zıpla, el salla…) hepsinde çalışır.
+import { stepsIn, stepFrom } from './footwork.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { createPattern } from './patterns.js';
@@ -516,8 +517,16 @@ export function createCharacter(spec = {}) {
   const KNEE_UP = { march: 1.35, stomp: 1.45, sneak: 1.1 }; // ayağı geride sürümeyen, dizini öne kaldıran yürüyüşler (kaldırma çarpanı)
   const ELBOW = { walk: [0.12, 0.5], bouncy: [0.35, 0.7], skip: [0.45, 0.8], shuffle: [0.02, 0.1], tired: [0, 0.14], sneak: [1.35, 0.1], march: [0.3, 1.1], stomp: [0.75, 0.5], run: [1.25, 0.45] };
 
+  const soles = [[0, 0, 0, 0], [0, 0, 0, 0]]; let free = false, drop = 0; // son pozun tabanları (iskelet uzayı), ayakların serbestliği ve yatan iskeletin yüksekliği
   return {
     root, kind, height: height * scale,
+    stepper: [0.9, kind.length * 0.37 % 1], // adımının ağırlığı ve önce hangi ayağı attığı (planSteps)
+    /** Pozun iki ayağının yerdeki yeri (person.js → solesAt ile aynı): pozu uygular. */
+    solesAt(p, out, o = 0) {
+      this.apply(p); const ry = p.rotY ?? 0, c = Math.cos(ry), n = Math.sin(ry);
+      for (const [i, g] of soles.entries()) { const x = g[0] * scale, z = g[2] * scale; out[o + i * 4] = (p.x ?? 0) + x * c + z * n; out[o + i * 4 + 1] = ((p.y ?? 0) + g[1] + drop) * scale; out[o + i * 4 + 2] = (p.z ?? 0) - x * n + z * c; out[o + i * 4 + 3] = ry + g[3]; }
+      return free;
+    },
     /**
      * { x, y, z, rotY, squash, lean, tilt, headYaw, headPitch, headTilt, armL, armR, swingL, swingR,
      *   walk: { phase, amount, run, gait, F, duty, dir, lean, bank }, topper, bulb, visible, breath, weight, toes, tuck,
@@ -586,6 +595,11 @@ export function createCharacter(spec = {}) {
         if (fk > 0) { A[1] += fk * La * (i ? 0.22 : 0.1); A[2] += fk * La * (i ? -0.2 : 0.35); } // yerde yatarken bacaklar gevşektir
         return A;
       });
+      // Basış planı (footwork.js → planSteps; film.js verir): yük taşıyan ayak yerde sabittir, kalkan ayağın ardından leğen basılı ayağın üstüne geçer (insandaki gibi, person-body.js).
+      const yawA = [0, 1].map((i) => dk + (tn ? tn.d[i] : 0)), rhoA = [0, 1].map((i) => F[i][2] * (1 - sit) + 0.55 * air + tk * (i ? 0.95 : 0.25) + 0.35 * fk), PL = p.steps ? stepsIn(p.steps, p.x ?? 0, p.z ?? 0, p.rotY ?? 0, scale) : null; free = fk > 0.02 || tk > 0.05 || (p.pivot ?? 0) > 0.05 || p.visible === false; drop = rig.position.y;
+      for (const [i, a] of ank.entries()) { const r = rhoA[i], t = r > 0 ? 0.27 : -0.13, q = a[1] - 0.17 * Math.cos(r) - t * Math.sin(r), back = 0.17 * Math.sin(r) - t * (1 - Math.cos(r)) /* yuvarlanan ayağın bileği, düz basan hâlinden bu kadar öndedir */; soles[i][0] = a[0] - Math.sin(yawA[i]) * back; soles[i][1] = q; soles[i][2] = a[2] - Math.cos(yawA[i]) * back; soles[i][3] = yawA[i]; }
+      if (PL) { const was = ank.map((a) => [a[0], a[2]]); for (const [i, a] of ank.entries()) { const q = PL[i], o = soles[i]; if (!q) continue; const m = stepFrom(o, q, 0.75 * La), c = Math.cos(m.yaw), n = Math.sin(m.yaw), x = a[0] - o[0], z = a[2] - o[2], rx = q.v > 0 ? 0.35 * q.far * Math.sin(2 * Math.PI * q.v) : 0; a[0] = o[0] + m.x + x * c + z * n; a[1] += m.y + Math.max(0, rx) * 0.16; a[2] = o[2] + m.z - x * n + z * c; yawA[i] += m.yaw; rhoA[i] += rx; }
+        const k = (1 - 0.8 * sit) * (1 - pose) /* okşayanın eli ölçülen yere değer */; for (const [j, ax] of [[0, 'x'], [1, 'z']]) { const A = ank[0][j * 2], B = ank[1][j * 2], c = (A + B) / 2; pel.position[ax] += k * (0.42 * (A - was[0][j] + B - was[1][j]) / 2 + 0.46 * ((PL[1]?.w ?? 0) * (A - c) + (PL[0]?.w ?? 0) * (B - c))); } }
       // Kalçanın yüksekliği: yürüyüşün verdiği yükseklik, ama hiçbir bacak düz çizgiye gerilmeden.
       let want = hy + dy * (1 - sit) - crouch - 0.075 * glee;
       pel.updateMatrix();
@@ -593,9 +607,9 @@ export function createCharacter(spec = {}) {
       if (sit < 1) { let top = want; sock.forEach((q, i) => { const a = ank[i], r = 0.996 * LEG_T, h2 = (a[0] - q[0]) ** 2 + (a[2] - q[2]) ** 2; top = soft(top, a[1] + Math.sqrt(Math.max(0.09 * r * r, r * r - h2)) - q[1], 0.03); }); const m = 0.16 * La + (wk.feet ? 0.08 : 0.6) * La * Math.min(1, w * 3), sink = Math.max(0, want - top); /* yerinde hızla dönerken gövde bir karede dibe çökmez: basan bacak biraz uzar */ want -= m * Math.tanh(sink / m) * (1 - sit); }
       pel.position.y = want;
       for (const [i, l] of [legL, legR].entries()) {
-        const H = [sock[i][0], sock[i][1] + want, sock[i][2]], a = ank[i], yaw = dk * 0.85 + (tn ? tn.d[i] * 0.6 : 0) + 0.10 * l.s * (1 - w), u0 = unit3(sub3(a, H)), uf = u0[0] * Math.sin(yaw) + u0[2] * Math.cos(yaw), tight = 0.8 * Math.max(0, 1 - Math.hypot(...sub3(a, H)) / LEG_T) /* ayağı kalçasına toplanmış bacağın dizi öne bakar: yön kısa kirişle birlikte savrulmaz */, pole = [(tight - u0[1]) * Math.sin(yaw), uf, (tight - u0[1]) * Math.cos(yaw)] /* diz, bacağa dik ve öne: bacak öne uzandıkça yön yukarı döner, hiçbir pozda belirsizleşmez */, K2 = twoBone(H, a, LEG_T * 0.5, LEG_T * 0.5, pole);
+        const H = [sock[i][0], sock[i][1] + want, sock[i][2]], a = ank[i], yaw = dk * 0.85 + (tn ? tn.d[i] * 0.6 : 0) + 0.6 * clamp(yawA[i] - dk - (tn ? tn.d[i] : 0), -0.6, 0.6) + 0.10 * l.s * (1 - w), u0 = unit3(sub3(a, H)), uf = u0[0] * Math.sin(yaw) + u0[2] * Math.cos(yaw), tight = 0.8 * Math.max(0, 1 - Math.hypot(...sub3(a, H)) / LEG_T) /* ayağı kalçasına toplanmış bacağın dizi öne bakar: yön kısa kirişle birlikte savrulmaz */, pole = [(tight - u0[1]) * Math.sin(yaw), uf, (tight - u0[1]) * Math.cos(yaw)] /* diz, bacağa dik ve öne: bacak öne uzandıkça yön yukarı döner, hiçbir pozda belirsizleşmez */, K2 = twoBone(H, a, LEG_T * 0.5, LEG_T * 0.5, pole);
         l.tube.userData.bend([H, K2.joint, a], K2.normal); l.knee.position.set(...K2.joint);
-        l.ankle.position.set(...a); l.ankle.rotation.set(F[i][2] * (1 - sit) + 0.55 * air + tk * (i ? 0.95 : 0.25) + 0.35 * fk, dk + (tn ? tn.d[i] : 0), 0);
+        l.ankle.position.set(...a); l.ankle.rotation.set(rhoA[i], yawA[i], 0);
       }
 
       // Üst gövde kalçadan döner: yürüyüş eğimi, dönüşte içe yatma, basılan ayağa doğru salınma, ağırlık kayması. Omuzlar leğen kemiğinin tersine döner; baş yönünü korur.
