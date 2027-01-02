@@ -174,6 +174,9 @@ strands and woven cloth. Stylised like a modern animated feature, not photoreal.
 - While a person speaks, the hands follow the line: numbers are counted on the fingers, a question opens the palms, "I", "you", "stop",
   "big", "small", "please" and "hello" have their own gesture, and the brows lift on stressed words. A person who holds something keeps
   the hands on it.
+- No two people do it alike. Which hand speaks, which gestures somebody likes, when they blink and how they listen (hands clasped, a hand
+  on the chin or the hip, arms down) come from the name, `seed`, `age` and `build`. So do starting and stopping: everybody leans back
+  before the first step and settles after the last one, an elder or a `sleepy` adult slowly, a toddler with a wobble.
 
   <img src="https://raw.githubusercontent.com/dogukanerguner/vithree/main/docs/media/people-acting.jpg" width="100%" alt="Eleven moods, played by a child, an adult and an elder" />
 - In the mood `wow` the eyes stay wide and do not blink; `scared` blinks in quick flutters. Actions that close the eyes (`sleep`, `yawn`, `laugh`) still do.
@@ -383,7 +386,8 @@ long detour the actor hurries.
 - `pat`: the one who pats walks up when further than a step away, then the hand comes down from above, strokes (an animal: from the head
   towards the neck; a child or a cartoon character: across the hair; somebody their own height: two taps on the near shoulder) and lifts.
   A low head makes a person bend, a very low one (a cat, a sleeping dog) go down on one knee. Shoot it in `two`. The one who is patted
-  keeps its place; a realistic animal leans into the hand. A target that sits or lies is patted where its head is at that moment. A
+  keeps its place; a realistic animal leans into the hand, and a tall one (a cow, a deer) lowers its head to it, so both faces stay in
+  the picture, and raises it again when the person leaves. A target that sits or lies is patted where its head is at that moment. A
   character who sits can pat whoever is within reach of the seat; further away it is an error that says to stand up first. A cartoon
   character has short arms: it pats somebody its own height on the side of the body, not on the head.
 
