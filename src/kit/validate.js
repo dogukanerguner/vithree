@@ -140,6 +140,9 @@ function split(p) {
 /** Listede olmayan yer, hayvan ve varlık da istenebilir: tohumdan üretilen karşılığı söylenir. */
 const other = (name, value, path) => (name === 'set' || (name === 'preset' && path.at(-2) === 'set') ? `; any other place: { "preset": "world", "seed": ${JSON.stringify(value)} }` : name === 'species' ? `; any other animal: leave "species" out and write "seed": ${JSON.stringify(value)}` : name === 'kind' && path.at(-3) === 'cast' ? `; any other being: "kind": "creature", "seed": ${JSON.stringify(value)}` : '');
 
+/** Kişinin kendisine yazılan ama giysisine ait alanlar: en yakın sözcük (hood → mood) yanlış yere götürüyordu. */
+const WORN = { hood: '"coat": { "style": "parka", "hood": true } or "top": { "style": "hoodie", "hood": true }', badge: '"top": { "style": "uniform", "badge": false }', sleeves: '"top": { "style": "shirt", "sleeves": "short" }' };
+
 /** Bir sorunun tek satırlık iletisi. */
 export function explain(e, kind, spec) {
   const page = kind === 'promo' ? 'docs/promo.md' : 'docs/screenplay.md', last = e.path.at(-1), inside = typeof last === 'number';
@@ -152,6 +155,7 @@ export function explain(e, kind, spec) {
       return e.allowed.length ? `${at}: "${e.key}" is neither a step option nor a cast member (${h || home}cast: ${e.names.join(', ')}; options: ${e.allowed.join(', ')})` : `${at}: "${e.key}" is not in the cast (${h}cast: ${e.names.join(', ')})`;
     }
     if (kind !== 'promo' && !e.path.length && /^(duration|length|for)$/.test(e.key)) return `${at}: unknown field "${e.key}" (a film is as long as its steps: leave it out, and write "for": seconds on a step that should last longer)`;
+    const deep = kind !== 'promo' && e.path[0] === 'cast' && e.path.length === 2 ? WORN[e.key] : null; if (deep) return `${at}${who ? `, ${who}` : ''}: unknown field "${e.key}" (it belongs to a garment: ${deep}, see docs/screenplay.md → People)`;
     const h = hint(e.key, e.allowed) || (e.home ? `"${e.home.field}" belongs in ${e.home.where}; ` : '');
     return `${at}${who ? `, ${who}` : ''}: unknown field "${e.key}" (${h}allowed: ${list(e.allowed, h ? 16 : 99)}${h && e.allowed.length > 16 ? `, see ${page}` : ''})`;
   }
