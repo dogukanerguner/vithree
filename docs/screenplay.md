@@ -365,6 +365,9 @@ long detour the actor hurries.
 
 - A target inside something moves to the nearest free place, and the browser log says so:
   `Screenplay, step 3: bo cannot stand at [0, 0]: the rock is there. Moved to [-0.6, 0.1]`.
+- In a crowd, somebody who would hide another face in a group shot (`wide`, `two`, `full`) may stand up to a quarter of their own height (about 0.4)
+  beside the place you wrote, when the camera cannot solve it by turning a little. Only characters who just stand and talk move: nobody who sits, sleeps,
+  touches something or somebody, or is followed.
 - A prop that the actor picks up right after the walk is not an obstacle.
 - When there is no way through, the actor walks straight and the log says so.
 

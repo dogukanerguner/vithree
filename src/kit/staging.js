@@ -208,5 +208,27 @@ export function edgeCut(x, y0, y1, rx) {
   return Math.max(side, seen > 0.03 && y1 > 1.03 && y1 + (y0 - y1) * 0.6 < 1 ? 0.8 : 0);
 }
 
+// ───────────────────────── Kalabalık ─────────────────────────
+/**
+ * Birbirinin önünde duranlar. F: [{ far: kameraya uzaklık, rects: [{ x0, x1, y0, y1, head?, far? }] }] (ekran birimi). Her figürün başının ve gövdesinin kendinden
+ * yakındaki figürlerce örtülen payı: [{ head, body }] (0–1). Başlar elips, gövdeler dikdörtgen sayılır; kadrajın dışında kalan nokta sayılmaz. Saf.
+ */
+export function crowdCover(F) {
+  const inside = (r, x, y) => (r.head ? ((2 * x - r.x0 - r.x1) / (r.x1 - r.x0)) ** 2 + ((2 * y - r.y0 - r.y1) / (r.y1 - r.y0)) ** 2 < 1 : x > r.x0 && x < r.x1 && y > r.y0 && y < r.y1);
+  return F.map((f, i) => {
+    const N = { head: [0, 0], body: [0, 0] };
+    for (const r of f.rects) {
+      const far = r.far ?? f.far, near = F.flatMap((g, j) => (j === i ? [] : g.rects.filter((q) => (q.far ?? g.far) < far - 0.05 && q.x1 > r.x0 && q.x0 < r.x1 && q.y1 > r.y0 && q.y0 < r.y1))), T = N[r.head ? 'head' : 'body'], area = (r.x1 - r.x0) * (r.y1 - r.y0) / 16;
+      for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) {
+        const x = r.x0 + ((a + 0.5) / 4) * (r.x1 - r.x0), y = r.y0 + ((b + 0.5) / 4) * (r.y1 - r.y0); if (Math.abs(x) > 1 || Math.abs(y) > 1 || (r.head && !inside(r, x, y))) continue;
+        T[1] += area; if (near.some((q) => inside(q, x, y))) T[0] += area;
+      }
+    }
+    return { head: N.head[1] ? N.head[0] / N.head[1] : 0, body: N.body[1] ? N.body[0] / N.body[1] : 0 };
+  });
+}
+/** Örtülen bir figürün çekime verdiği zarar (0: olağan kat kat durma … 1,5: yüzü ve gövdesi görünmüyor). Omuzların bir parçası örtülebilir; yüz örtülmez. */
+export const crowdCost = ({ head, body }) => clamp((head - 0.05) / 0.4) + 0.5 * clamp((body - 0.25) / 0.45);
+
 /** Oyuncunun tek başına, seyirciye oynadığı eylemler: sırtı dönük yapılırsa görünmezler (film.js → planOpen, denetim → facing-away). */
 export const SOLO = new Set(['eat', 'laugh', 'clap', 'think', 'shrug', 'cheer', 'facepalm', 'yawn', 'stretch', 'wave', 'bow', 'nod', 'shake', 'shiver', 'surprise', 'emote', 'sad', 'jump', 'hop']);

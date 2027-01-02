@@ -2597,6 +2597,39 @@ block('sahneleme: konuşanın yüzü, yataktaki, tavan, aynı masa ve yakalanan 
   check('denetim: grup çekiminde sırtı dönük konuşan bildirilir', said, [true]);
 });
 
+block('sahneleme: kalabalık, aks çizgisi, uyuyan ve tek karelik sıçramalar', 42, async () => {
+  const p = await browser.newPage(); await p.goto(`http://127.0.0.1:${port}/render.html`);
+  const r = await p.evaluate(async () => {
+    const { film, poseOf } = await import('/src/kit/index.js'), { mount } = await import('/src/core/index.js'), out = {}, V = (await import('/node_modules/three/build/three.module.js').catch(() => import('three'))).Vector3;
+    const P = (age, seed, at, more) => ({ kind: 'person', age, seed, at, ...more }), home = (room, seed) => ({ preset: 'home', room, seed, time: 'evening', quality: 'draft' });
+    const run = async (spec, use) => { const comp = film({ id: 'kalabalik', music: false, voices: false, size: [320, 180], ...spec }), inst = await mount(comp, { canvas: document.createElement('canvas'), scale: 0.25 }), C = comp.screenplay.scenes[0]; const v = use(C, (k, t) => C.probe.at(k, t)); const R = inst.renderer; inst.dispose(); R.dispose(); R.forceContextLoss(); return v; };
+    const mid = (s, u = 0.5) => s.t + (s.t1 - s.t) * u, xOf = (C, cam, n, t) => { const q = poseOf(C, n, t); return new V(q.x, 1.4, q.z).project(cam).x; }, apart = (C, cam, a, b, t) => +(Math.abs(xOf(C, cam, a, t) - xOf(C, cam, b, t))).toFixed(2);
+    // En çok bir karede alınan yol, iki yanındaki karelere göre (eklem ya da eşyanın tepesi)
+    const snap = (L) => { let m = 0; for (let i = 1; i < L.length - 2; i++) { const d = (j) => L[j + 1].distanceTo(L[j]); m = Math.max(m, d(i) - Math.max(d(i - 1), d(i + 1))); } return +m.toFixed(3); };
+    const kid = (at) => ({ kind: 'kid', at });
+    // Biri ötekinin tam önünde: kamera yana geçer. Açı yazılıysa kamera yerindedir, önde ya da arkada duran bir adımdan az açılır
+    out.turn = await run({ set: 'meadow', cast: { a: kid([1, 1.6]), b: { kind: 'critter', ears: 'bear', at: [1.6, 1.3] }, c: kid([0.3, 1.5]), d: { kind: 'bird', at: [3.4, 0] } }, script: [{ shot: 'two:a,b', for: 1.5 }, { shot: 'wide', for: 1.5 }] }, (C, at) => [0, 1].map((k) => { const t = mid(C.shots[k]); return apart(C, at(k, t), 'a', 'b', t); }));
+    out.aside = await run({ set: 'studio', cast: { a: kid([0, 1]), b: kid([0.1, -0.7]), c: kid([2, 0]) }, script: [{ shot: { type: 'wide', az: 0 }, for: 1.5 }] }, (C, at) => { const t = mid(C.shots[0]); return [apart(C, at(0, t), 'a', 'b', t), Math.max(...[['a', 0, 1], ['b', 0.1, -0.7], ['c', 2, 0]].map(([n, x, z]) => { const q = poseOf(C, n, t); return +Math.hypot(q.x - x, q.z - z).toFixed(2); }))]; });
+    // Aks çizgisi: ilk çekim bir yandan; ikincisi aynı yanda kalır
+    out.line = await run({ set: 'studio', cast: { a: kid([-1, 1]), b: kid([1, -1]) }, script: [{ shot: { type: 'two', on: ['a', 'b'], az: -62 }, a: ['say', 'Where were you?'] }, { shot: 'two:b,a', b: ['say', 'I was right here.'] }] }, (C, at) => [0, 1].map((k) => { const c = at(k, mid(C.shots[k])).position; return +((c.x + c.z) / Math.hypot(c.x, c.z)).toFixed(2); }));
+    // Yatakta uyuyan, üç kişilik geniş çekimde: kamera yükselir ya da yatağın yanına geçer
+    out.bed = await run({ set: home('bedroom', 'moon'), cast: { g: P('child', 'ela', [-0.4, 0.2]), d: { kind: 'dog', breed: 'beagle', at: [2, 1] } }, script: [{ shot: 'full:g', g: 'sleep', for: 3 }, { shot: 'wide', d: ['walk', { to: [0.2, 0.6] }] }, { shot: 'wide', for: 2 }] }, (C, at) => { const t = mid(C.shots[2]), c = at(2, t).position, b = C.beds[0], l = -b.l / 2 + 0.4, x = b.x + Math.sin(b.yaw) * l, z = b.z + Math.cos(b.yaw) * l, d = Math.hypot(c.x - x, c.z - z); return [+(Math.atan2(c.y - b.h, d) * 180 / Math.PI).toFixed(1), +(Math.abs(Math.atan2(Math.sin(Math.atan2(c.x - x, c.z - z) - b.yaw), Math.cos(Math.atan2(c.x - x, c.z - z) - b.yaw))) * 180 / Math.PI).toFixed(1)]; });
+    const track = (C, at, n, j, t0, t1) => { const L = [], root = C.probe.chars[n].root, J = j ? root.userData.joints.find((q) => q[0] === j) : null; for (let f = Math.ceil(t0 * 30); f < t1 * 30; f++) { const k = Math.max(0, C.shots.findLastIndex((s) => s.t <= f / 30)); at(k, f / 30); L.push(J ? J[1].localToWorld(((v) => (Array.isArray(J[2]) ? v.set(...J[2]) : (J[2](v), v)))(new V())) : root.children.length ? root.localToWorld(new V(0, 0.4, 0)) : new V()); } return L; };
+    // Kalkan köpeğin kuyruğu, elden ele geçen çiçeğin başı, yere konan telefon, sırtı dönük sarılanın başı
+    out.tail = await run({ set: home('bedroom', 'moon'), cast: { d: { kind: 'dog', breed: 'beagle', at: [0.2, 0.6] }, a: P('adult', 'omar', [-1.8, 0.4]) }, script: [{ shot: 'wide', d: 'sleep', for: 2.5 }, { for: 1.5 }] }, (C, at) => snap(track(C, at, 'd', 'tail', 1.6, C.end - 0.3)));
+    out.flower = await run({ set: 'studio', cast: { a: P('child', 'ela', [0.8, 0.2]), b: P('adult', 'omar', [-0.4, 0]), f: { kind: 'flower', heldBy: 'a' } }, script: [{ shot: 'two:a,b', a: ['give', { prop: 'f', to: 'b' }] }, { for: 0.6 }] }, (C, at) => snap(track(C, at, 'f', null, 0.3, C.end - 0.3)));
+    out.hug = 0; for (const z of [0.6, 1, 1.4, 1.8]) { const C = film({ id: 'sarilma', music: false, voices: false, set: 'studio', cast: { b: kid([-0.3, z]), a: kid([-1, 1.2]) }, script: [{ shot: 'wide', a: ['run', { to: [1, 1.6], then: [3, 1.6] }] }, { b: ['hug', 'a'], for: 2.4 }, { for: 0.8 }] }).screenplay.scenes[0]; for (const n of ['a', 'b']) { let l = null; for (let f = 3; f < C.end * 30 - 1; f++) { const v = poseOf(C, n, f / 30, 112, null).headYaw; if (l != null) out.hug = Math.max(out.hug, +Math.abs(v - l).toFixed(2)); l = v; } } }
+    return out;
+  });
+  await p.close();
+  if (process.env.VITHREE_GAIT) console.log('  ', JSON.stringify(r));
+  check(`sahneleme: ikili ve geniş çekimde omuz omuza duran iki kişi ayrı görünür (başların arası ${r.turn} yarım kadraj)`, r.turn.every((v) => v > 0.23), true);
+  check(`sahneleme: açı yazılıysa kamera yerinde kalır, arkada kalan bir adımdan az yana açılır (${r.aside})`, [r.aside[0] > 0.15, r.aside[1] > 0.1 && r.aside[1] <= 0.55], [true, true]);
+  check(`sahneleme: konuşan iki kişinin çizgisi geçilmez (${r.line})`, r.line[0] < -0.1 && r.line[1] < -0.1, true);
+  check(`sahneleme: geniş çekimde yatakta uyuyan, ayakucunun ardından değil yandan görünür (${r.bed[1]}°)`, r.bed[1] > 40, true);
+  check(`hareket: kalkan köpeğin kuyruğu (${r.tail}), el değiştiren çiçeğin başı (${r.flower}) ve sarılanın başı (${r.hug} rad) bir karede sıçramaz`, [r.tail < 0.035, r.flower < 0.25, r.hug < 0.8], [true, true, true]);
+});
+
 block('başlık: uzun başlık satırlara bölünür', 1, async () => {
   const got = await page.evaluate(async () => {
     const { film } = await import('/src/kit/index.js');
