@@ -20,16 +20,16 @@ export const KNEEL = 0.755; // diz çökenin boyu, ayaktaki boyuna oranla
 export const FACE = ['smile', 'cheek', 'browIn', 'browOut', 'frown', 'lidU', 'lidL', 'jaw', 'wide', 'upper', 'press', 'pout', 'cant', 'nose', 'low', 'askew', 'askewBrow', 'blush'];
 export const MOOD = {
   normal: [0.10, 0.04, 0, 0, 0, 0, 0.02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-  happy: [0.98, 1.0, 0.22, 0.36, 0, -0.02, 0.68, 0.15, 0.52, 0.62, 0, 0, 0, 0.08, 0.10, 0.05, 0.05, 0.25],
-  sad: [-1.0, 0.12, 1.20, -0.60, 0.55, -0.28, 0.14, 0, -0.06, 0, 0.12, 0.80, -0.014, 0, 0, 0.05, 0, 0.12],
-  angry: [-0.62, 0.25, -1.20, 0.30, 1.25, -0.20, 0.44, 0, 0.06, 0.34, 0.60, 0, 0.013, 0.62, 0.10, 0.10, 0, 0.18],
+  happy: [1.05, 1.05, 0.26, 0.44, 0, -0.02, 0.66, 0.21, 0.60, 0.70, 0, 0, 0, 0.08, 0.10, 0.05, 0.05, 0.25],
+  sad: [-1.10, 0.10, 1.35, -0.70, 0.60, -0.34, 0.12, 0, -0.10, 0, 0.12, 0.90, -0.018, 0, 0, 0.10, 0.10, 0.12],
+  angry: [-0.85, 0.25, -1.45, 0.42, 1.45, -0.08, 0.46, 0, 0.14, 0.30, 0.75, 0.10, 0.018, 0.75, 0, 0.14, 0.10, 0.22],
   wow: [0.02, 0, 1.15, 1.15, 0, 0.44, -0.25, 0.58, -0.50, 0.20, 0, 0, 0, 0, 0.15, 0, 0, 0],
-  scared: [-0.50, 0, 1.25, 0.30, 0.80, 0.40, -0.14, 0.22, 0.78, 0.12, 0, 0, -0.009, 0.10, 0.75, 0.04, 0, 0],
-  sleepy: [-0.08, 0, -0.10, 0.28, 0, -0.62, 0.02, 0.05, -0.05, 0, 0, 0.12, -0.009, 0, 0, 0, 0.06, 0],
-  shy: [0.46, 0.55, 0.65, 0.02, 0.15, -0.22, 0.24, 0, -0.26, 0, 0.60, 0.10, -0.005, 0, 0, 0.26, 0, 0.9],
-  proud: [0.64, 0.40, 0.02, 0.48, 0, -0.30, 0.24, 0, 0.12, 0, 0.55, 0.08, 0.003, 0, 0, 0.18, 0.14, 0],
-  disgusted: [-0.72, 0.65, -0.70, -0.10, 0.85, -0.24, 0.60, 0.05, -0.05, 0.95, 0, 0.30, 0.006, 1.0, 0.30, -0.36, -0.28, 0],
-  curious: [0.16, 0.10, 0.42, 0.78, 0, 0.18, 0.04, 0.03, -0.20, 0.05, 0, 0.18, 0, 0, 0, 0.20, 0.50, 0],
+  scared: [-0.85, 0, 1.50, 0.34, 0.95, 0.48, -0.18, 0.15, 0.85, 0.05, 0, 0, -0.012, 0.10, 0.95, 0.06, 0.10, 0],
+  sleepy: [-0.55, 0, 0.30, 0.62, 0, -0.80, 0.06, 0.02, -0.16, 0, 0, 0.34, -0.016, 0, 0, 0.10, 0.30, 0],
+  shy: [0.42, 0.45, 0.95, -0.08, 0.20, -0.18, 0.16, 0, -0.30, 0, 0.75, 0.10, -0.010, 0, 0, 0.34, 0.06, 1.0],
+  proud: [0.66, 0.42, 0.10, 0.62, 0, -0.40, 0.26, 0, 0.10, 0, 0.70, 0.12, 0.004, 0, 0, 0.30, 0.24, 0],
+  disgusted: [-1.00, 0.85, -0.95, 0.05, 1.05, -0.26, 0.78, 0, 0, 1.05, 0, 0.60, 0.008, 1.45, 0, 0.32, 0.40, 0],
+  curious: [0.18, 0.10, 0.50, 0.85, 0, 0.20, 0.04, 0.05, -0.24, 0.05, 0, 0.18, 0, 0, 0, 0.24, 0.66, 0],
 };
 // Eylemin yüzü: ruh halinin üstüne eylem sürerken biner.
 const ACT_FACE = {
@@ -53,20 +53,26 @@ const ACT_FACE = {
 export const BODY = ['slump', 'chest', 'lift', 'close', 'neck', 'knee', 'nod', 'out', 'elbow', 'fist', 'shift'];
 const STAND = {
   normal: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
-  happy: [-0.03, 0.045, 0.10, -0.10, 0, 0, -0.035, 0.09, 0.12, 0, 1.25],
-  sad: [0.17, -0.06, -0.55, 0.65, 0.05, 0.10, 0.18, -0.05, -0.10, 0, 0.55],
-  angry: [0.06, 0.04, 0.45, 0.10, 0.05, 0.08, 0.04, 0.15, 0.34, 0.9, 0.5],
+  happy: [-0.04, 0.075, 0.16, -0.20, 0, 0, -0.055, 0.13, 0.26, 0, 1.3],
+  sad: [0.25, -0.07, -0.80, 0.90, 0.06, 0.14, 0.22, -0.06, -0.12, 0, 0.55],
+  angry: [0.09, 0.05, 0.70, 0.10, 0.08, 0.10, 0.10, 0.22, 0.46, 0.95, 0.5],
   wow: [-0.05, 0.05, 0.35, -0.15, -0.02, 0, -0.05, 0.14, 0.42, 0, 0.5],
   scared: [0.12, -0.08, 0.95, 0.75, -0.04, 0.30, 0.02, -0.03, 0.30, 0.3, 0.3],
-  sleepy: [0.10, -0.05, -0.55, 0.40, 0.05, 0.12, 0.06, -0.03, -0.12, 0, 0.8],
+  sleepy: [0.16, -0.06, -0.85, 0.60, 0.06, 0.16, 0.05, -0.04, -0.14, 0, 0.8],
   shy: [0.06, -0.04, 0.40, 0.55, 0.01, 0.06, 0.05, -0.06, 0.10, 0.1, 0.8],
-  proud: [-0.055, 0.12, 0.12, -0.45, -0.02, 0, -0.05, 0.08, 0.05, 0.2, 0.5],
+  proud: [-0.065, 0.15, 0.16, -0.60, -0.02, 0, -0.09, 0.08, 0.05, 0.2, 0.5],
   disgusted: [-0.07, 0, 0.25, 0.10, -0.05, 0.05, -0.02, 0.05, 0.25, 0, 0.6],
   curious: [0.05, 0, 0.08, 0.05, 0.06, 0.03, 0, 0, 0.08, 0, 0.8],
 };
 // Geçiş süreleri (sn): irkilme hızlı, hüzün ve uyku ağır.
 const EASE = { wow: 0.16, scared: 0.20, angry: 0.30, happy: 0.34, sad: 0.70, sleepy: 0.90, shy: 0.55, proud: 0.50 };
+// Bırakış süreleri (sn): biten ruh hali yenisinin hızıyla silinmez; hüzün ve korku ağır dağılır, gülümseme yüzde biraz kalır. Geçiş, iki süreden uzunudur.
+const LEAVE = { sad: 0.85, scared: 0.70, angry: 0.60, happy: 0.62, wow: 0.45, shy: 0.60, disgusted: 0.50, sleepy: 0.55, proud: 0.50 };
+// Tutuş: yüz doruğa çıkar, sonra bu paya oturur (şaşkınlık donup kalmaz, öfke ve sevinç biraz gevşer). [oturduğu pay, başlangıç, bitiş (sn)]
+const HOLD = { wow: [0.80, 0.55, 2.0], happy: [0.90, 0.9, 2.4], angry: [0.93, 0.8, 2.2], disgusted: [0.88, 0.8, 2.2], scared: [0.92, 0.8, 2.4] };
 const SPAN = 1.7;
+/** q anındaki ruh halinin o ana dek sürdüğü süre (sn). */
+function agedAt(a, q, moodAt) { const m = moodAt(a, q); let t0 = -9; for (const c of a.cuts ?? []) { if (c > q) break; if (moodAt(a, c - 1e-4) !== moodAt(a, c + 1e-4)) t0 = c; } return m === 'normal' ? 9 : q - t0; }
 
 /** Ruh halinin şiddeti: `["mood", { "mood": "sad", "amount": 0.5 }]`; eylemden gelen ruh halinde 1. */
 function amountAt(a, t, mood) { let k = 1; for (const [mt, v, n] of a.moods) if (t >= mt) k = v === mood ? n ?? 1 : 1; return k; }
@@ -75,11 +81,11 @@ function amountAt(a, t, mood) { let k = 1; for (const [mt, v, n] of a.moods) if 
  * lead: bu parça ne kadar önce davranır (kaş > göz > ağız > gövde), slow: sürenin çarpanı, over: hedefi aşma payı.
  */
 function fold(T, a, t, moodAt, lead, slow, over = 0) {
-  const tt = t + lead, of = (q) => { const m = moodAt(a, q), k = amountAt(a, q, m), N = T.normal, M = T[m] ?? N; return M.map((v, i) => N[i] + (v - N[i]) * k); };
+  const tt = t + lead, of = (q) => { const m = moodAt(a, q), h = HOLD[m], k = amountAt(a, q, m) * (h ? 1 - (1 - h[0]) * ss(h[1], h[2], agedAt(a, q, moodAt) + tt - q) : 1), N = T.normal, M = T[m] ?? N; return M.map((v, i) => N[i] + (v - N[i]) * k); };
   let v = of(tt - SPAN);
   for (const tc of a.cuts ?? []) {
     if (tc <= tt - SPAN) continue; if (tc > tt) break;
-    const M = moodAt(a, tc + 1e-4), u = clamp((tt - tc) / ((EASE[M] ?? 0.38) * slow)), k0 = u * u * (3 - 2 * u), k = k0 + over * Math.sin(Math.PI * k0) * (1 - k0), B = of(tc + 1e-4);
+    const M = moodAt(a, tc + 1e-4), L = moodAt(a, tc - 1e-4), u = clamp((tt - tc) / (Math.max(EASE[M] ?? 0.38, EASE[M] < 0.25 || L === M ? 0 : LEAVE[L] ?? 0) * slow)), k0 = u * u * (3 - 2 * u), k = k0 + over * Math.sin(Math.PI * k0) * (1 - k0), B = of(tc + 1e-4);
     v = v.map((x, i) => x + (B[i] - x) * k);
   }
   return v;
@@ -143,6 +149,23 @@ function planOf(a, l, moodAt) {
   P = { stress, gest, side, forms: len > 0.9 ? phrasesOf(a, l, stress, marks, moodAt(a, l.start + 0.05), seed) : [], long: len > 1.5, talk: len > 0.9 && !busy(l.start, l.end) ? 0.55 + 0.4 * hash2(seed, 3.3) : 0 }; PLANS.set(l, P); return P;
 }
 
+/**
+ * Yanında olan bir şeye tepki (film.js → planReactions): startle irkilir (kaş ve kapak hemen, gövde ardından geri çekilir), düşen birineyse sonra kaygıyla öne eğilir; glad gülümser; notice yalnız kaşını kaldırır. Zirveye çabuk çıkar, ağır söner.
+ */
+function reactTo(g, t, { f, body, head, idle, say, sg, sleepy }) {
+  const d = t - g.t0; if (d < 0 || t > g.t1 + 0.5) return; const A = g.amp * (sleepy ? 0.5 : 1), off = 1 - ss(g.t1 - 0.15, g.t1 + 0.45, t);
+  if (g.type === 'startle') {
+    const e = ss(0, 0.13, d) * (1 - ss(0.32, 1.0, d)) * off * A, b = ss(0.05, 0.30, d) * (1 - ss(0.45, 1.25, d)) * off * A, c = g.care ? ss(0.55, 1.15, d) * off * A : 0;
+    f[2] += 0.75 * e + 0.85 * c; f[3] += 0.85 * e - 0.15 * c; f[4] += 0.40 * c; f[5] += 0.36 * e + 0.08 * c; f[6] -= 0.10 * e; f[0] -= (0.25 * e + 0.55 * c) * (f[0] > 0 ? 1.3 : 0.6); f[1] *= 1 - clamp(0.8 * (e + c)); f[11] += 0.15 * c; if (!say) f[7] = Math.max(f[7], 0.20 * e + 0.05 * c);
+    head[0] -= 0.05 * b - 0.03 * c; head[2] += 0.05 * sg * c;
+    body[0] += -0.12 * b + 0.07 * c; body[2] += 0.85 * b + 0.10 * c; body[4] += -0.05 * b + 0.045 * c; body[5] += 0.18 * b + 0.05 * c; body[8] += 0.18 * b;
+    if (g.care && g.still) { const h = clamp(0.95 * ss(0.10, 0.46, d) * (1 - ss(0.75, 1.55, d)) * off * A), k = 1 - h; for (const m in idle) idle[m] *= k; idle.wow = (idle.wow ?? 0) + h; } // eller yarı kalkar: tutmak ister gibi
+  } else if (g.type === 'glad') {
+    const e = ss(0, 0.45, d) * off * clamp(A), up = (i, v) => { if (f[i] < v) f[i] = lerp(f[i], v, e); }; up(0, 0.85); up(1, 0.85); up(2, 0.20); up(3, 0.35); up(6, 0.42); if (!say) { up(7, 0.10); up(8, 0.40); up(9, 0.45); }
+    head[2] += 0.05 * sg * e; head[0] -= 0.03 * e; body[1] += 0.03 * e; body[2] += 0.10 * e;
+  } else { const e = ss(0, 0.22, d) * (1 - ss(0.6, 1.5, d)) * off * A; f[2] += 0.22 * e; f[3] += 0.38 * e; f[5] += 0.08 * e; }
+}
+
 const CALM = { sad: 0.45, sleepy: 0.25, shy: 0.55, scared: 0.6 }, LOUD = { angry: 1.12, wow: 1.1, happy: 1.06, sad: 0.82, sleepy: 0.7, shy: 0.78 };
 /**
  * Oyuncunun t anındaki hâli. a: film.js'in derlenmiş oyuncusu, moodAt(a, t): ruh hali, p: o ana kadar kurulan poz (eylem ve kapak için).
@@ -153,6 +176,7 @@ export function personMind(a, t, moodAt, p, hush) {
   // Kaş gözden, göz ağızdan, ağız gövdeden önce davranır.
   const br = fold(MOOD, a, t, moodAt, 0.09, 0.8, 0.35), ey = fold(MOOD, a, t, moodAt, 0.05, 0.9, 0.2), f = fold(MOOD, a, t, moodAt, 0, 1.1), body = fold(STAND, a, t, moodAt, -0.06, 1.5);
   for (const i of [2, 3, 4, 16]) f[i] = br[i]; for (const i of [5, 6, 12]) f[i] = ey[i];
+  const sg = hash2(sd + 1.9, 6.3) < 0.5 ? -1 : 1; f[15] *= sg; f[16] *= sg; // yüz iki yanda eşit oynamaz; hangi yanın önde gittiği kişiye özgüdür
   // Dinlenen yüz de yaşar: kaş, dudak köşesi ve kapak ağır ağır kıpırdar.
   f[3] += 0.045 * Math.sin(t * 0.71 + sd) + 0.03 * Math.sin(t * 1.93 + sd * 2); f[0] += 0.035 * Math.sin(t * 0.53 + sd * 3); f[15] += 0.05 * Math.sin(t * 0.37 + sd * 5); f[6] += 0.03 * Math.sin(t * 0.9 + sd * 4);
   // Duruşa oturan el pozları: ruh halinin adı → pay (0–1).
@@ -193,13 +217,20 @@ export function personMind(a, t, moodAt, p, hush) {
   for (const g of a.react) if (g.type === 'listen' && g.t1 - g.t0 > 2.6 && t > g.t0 && t < g.t1 + 0.7) { const h = hash2(sd + 2.2, g.t0), T1 = Math.min(g.t1, g.t0 + 3.4 + 3 * hash2(sd + 8, g.t0)) /* uzun sözde de bir duruş sonuna kadar tutulmaz */, k = ss(g.t0 + 0.4 + 1.1 * h, g.t0 + 1.2 + 1.1 * h, t) * (1 - ss(T1 - 0.15, T1 + 0.6, t)), like = hash2(sd + 6, 1.1), hip = !kid && like > 0.78 && !a.spec.aid; if (k > 0 && h < 0.72 && hip) gest.unshift({ type: 'idle', kind: 'hip', side: hash2(sd + 4, 2.2) < 0.6 ? 1 : 0, e: k, e2: k, d: t - g.t0 }); else if (k > 0 && h < 0.72) { const chin = !(like < 0.45 || kid), late = ss(g.t0 + 0.55 + 1.1 * h, g.t0 + 1.35 + 1.1 * h, t) * (1 - ss(T1 - 0.2, T1 + 0.55, t)); gest.unshift({ type: 'talk', side: 1, e: 1, d: t - g.t0, still: true, forms: chin ? [{ form: 'frame', k: ss(0, 0.55, k), k2: ss(0, 0.55, late), d: 0 }, { form: 'chin', k: ss(0.35, 1, k), k2: ss(0.35, 1, late), d: 0 }] /* el, göğsün önünden geçerek çeneye çıkar */ : [{ form: 'clasp', k, k2: late, d: 0 }] }); } }
   for (const g of a.react) { if (t < g.t0 || t > g.t1) continue; const e = ss(g.t0, g.t0 + 0.2, t) * (1 - ss(g.t1 - 0.3, g.t1, t)) * (g.amp ?? 1); if (g.type === 'listen') { f[3] += 0.12 * e; f[6] += 0.05 * e; } else if (g.type === 'tilt') { f[3] += 0.35 * e; f[2] += 0.25 * e; } else if (g.type === 'perk') { f[2] += 0.45 * e; f[3] += 0.5 * e; f[5] += 0.10 * e; } }
 
+  for (const g of a.react) if (g.type === 'startle' || g.type === 'glad' || g.type === 'notice') reactTo(g, t, { f, body, head, idle, say, sg, sleepy: mood === 'sleepy' }); // yanında olana tepki
+
   // ── Göz ──
   // Kırpma sıklığı ruh haline uyar: kızgın ve şaşkın az kırpar, utangaç sık; uykulu ve üzgünün kapağı ağır iner.
   const drow = idle.sleepy ?? 0, slow = 1 + 1.6 * drow + 0.7 * (idle.sad ?? 0); let blink = 0;
   const lid = (d) => (d < 0 ? 0 : d < 0.06 * slow ? ss(0, 0.06 * slow, d) : 1 - ss(0.075 * slow, 0.20 * slow, d));
   for (const b of a.blinks ?? []) { if (b > t) break; if (t - b < 0.6 && !(mood === 'angry' && hash2(sd, b) < 0.55)) blink = Math.max(blink, lid(t - b)); }
   if (mood === 'shy' || mood === 'scared') { const q = t / 1.15 + sd, k = Math.floor(q); blink = Math.max(blink, hash2(sd + 4, k) > 0.45 ? lid((q - k) * 1.15 - 0.5 * hash2(sd, k)) : 0); }
-  if (drow > 0) { const q = t / 3.4 + sd, k = Math.floor(q), d = (q - k) * 3.4; blink = Math.max(blink, drow * 0.9 * bell(0.2, 1.0, 1.35, d)); } // gözler kapanır, toparlanır
-  const gaze = [0, 0]; { const n = idle.scared ?? 0; if (n > 0) { const s = saccade(sd + 7, t * 1.9); gaze[0] += s[0] * 2.2 * n; gaze[1] += s[1] * 1.6 * n; } gaze[1] += 0.28 * (idle.sad ?? 0) * (0.6 + 0.4 * Math.sin(t * 0.6 + sd)); if (p.act?.meet) { gaze[1] += 0.38 * (p.act.env ?? 0); head[0] += 0.22 * (p.act.env ?? 0); } } // el değiştiren eşyaya bakılır
+  if (drow > 0) { const q = t / 3.4 + sd, k = Math.floor(q), d = (q - k) * 3.4, n = bell(0.25, 1.25, 1.62, d); blink = Math.max(blink, drow * 0.92 * bell(0.2, 1.0, 1.35, d)); head[0] += drow * (0.19 * n - 0.06 * bell(1.38, 1.66, 2.3, d)); f[3] += 0.35 * drow * bell(1.3, 1.5, 2.2, d); f[7] = Math.max(f[7], 0.10 * drow * n * (say ? 0 : 1)); } // gözler kapanır, baş göğse düşer, irkilip toparlanır: kaşlar kalkar, göz kapağı arkadan gelir
+  const gaze = [0, 0]; { const n = idle.scared ?? 0; if (n > 0) { const s = saccade(sd + 7, t * 1.9); gaze[0] += s[0] * 2.2 * n; gaze[1] += s[1] * 1.6 * n; } gaze[1] += 0.28 * (idle.sad ?? 0) * (0.6 + 0.4 * Math.sin(t * 0.6 + sd));
+    if (idle.shy > 0) { const q = t / 2.7 + sd * 0.7, k = Math.floor(q), up = bell(0.15, 0.32, 0.95, (q - k) * 2.7 - 0.6 * hash2(sd + 2, k)), e = idle.shy * (1 - 0.9 * up) * (1 - 0.6 * talk); gaze[0] += 0.55 * sg * e; gaze[1] += 0.55 * e; head[0] += 0.05 * e; head[1] += 0.13 * sg * e; } // utangaç, gözünü kaçırır; arada bir kaçamak bakar
+    if (idle.happy > 0) head[2] += idle.happy * (0.055 * sg + 0.030 * Math.sin(t * 1.6 + sd)); // sevinen başını hafifçe yana yatırır, tartar
+    if (idle.angry > 0) gaze[1] -= 0.30 * idle.angry; if (idle.proud > 0) gaze[1] += 0.22 * idle.proud; // öfkeli başını eğip kaşlarının altından, gururlu çenesini kaldırıp burnunun üstünden bakar
+    if (idle.disgusted > 0) { head[1] += 0.10 * sg * idle.disgusted; gaze[0] -= 0.28 * sg * idle.disgusted; } // tiksinen başını çevirir, gözü yan yan kalır
+    if (p.act?.meet) { gaze[1] += 0.38 * (p.act.env ?? 0); head[0] += 0.22 * (p.act.env ?? 0); } } // el değiştiren eşyaya bakılır
   return { face: f, body, idle, say, gest, breath, head, blink, gaze, kid, old, loud, mood };
 }

@@ -27,6 +27,7 @@ import { GAITS, GAIT_NAMES, QUAD_GAITS, moodGait, quadGaitFor, planStride, stepG
 import { createProp, PROP_KINDS, FOOD_KINDS } from './props.js';
 import { HELD_TIP } from './props-more.js';
 import { personSeat, personDims } from './person.js';
+import { GRIP } from './person-body.js';
 import { seated } from './person-aid.js';
 import { personMind, hugGap, kneelsTo, KNEEL } from './person-act.js';
 import { createSeat, SEATS } from './person-seat.js';
@@ -800,7 +801,8 @@ function compileOnce(spec, flaws = []) {
   }
   for (const s of subtitles) { const cut = shots.find((q) => q.t > s.end && q.t < s.t1); if (cut) s.t1 = cut.t; } // biten repliğin altyazısı sonraki çekime taşmaz
   steps.forEach((s, i) => { s.t1 = steps[i + 1]?.t ?? end; });
-  if (spec.gaze !== false) { planGaze(A, names, talks, looks, steps); planEnds(A, names, talks); }
+  const seen = planReactions(A, names, talks, end); // yanındakine olan bitene kendiliğinden tepki
+  if (spec.gaze !== false) { planGaze(A, names, talks, looks, steps, seen); planEnds(A, names, talks); }
   // Sarılma adımın sonuna kadar sürer; ayrılma, ikisi de boşsa sonraki adımın ilk 0,6 saniyesinde olur.
   for (const n of names) for (const x of A[n].acts) if (x.type === 'hug' && x.arg && !x.with) {
     const o = x.arg, free = Math.min(end, ...[n, o].flatMap((k) => [...A[k].moves.map((m) => m.t0 - 0.35), ...A[k].acts.filter((y) => y.t0 > x.t0 + 0.05).map((y) => y.t0), ...A[k].sits.map(([s]) => s), ...A[k].vis.map(([s]) => s), ...A[k].attach.map((e) => e.t)].filter((s) => s > x.t0 + 0.05))), to = Math.min(x.t1 + 0.6, free);
@@ -1309,8 +1311,9 @@ export function pickAddressee(talks, i, A, { link = GAZE.link, reach = GAZE.reac
 }
 
 /** Repliklerden ve açık bakışlardan her oyuncu için bakış olayları üretir: a.gaze = [{ t, to }] (to: ad, 'camera' ya da null = bırak). */
-function planGaze(A, names, talks, looks, steps) {
+function planGaze(A, names, talks, looks, steps, seen = []) {
   const segs = Object.fromEntries(names.map((n) => [n, []]));
+  for (const r of seen) segs[r.who].push({ t0: r.t0, t1: r.t1, to: r.to, pri: r.pri, how: r.how, react: true });
   talks.sort((x, y) => x.t0 - y.t0);
   talks.forEach((L, i) => {
     const to = pickAddressee(talks, i, A);
@@ -1342,20 +1345,48 @@ function planGaze(A, names, talks, looks, steps) {
       for (const x of S) if (m >= x.t0 && m < x.t1 && (!win || x.pri > win.pri || (x.pri === win.pri && x.t0 >= win.t0))) win = x;
       const to = win ? win.to : undefined; // undefined: boşluk; null: açık bakışın kapattığı aralık
       const prev = runs.at(-1), how = win?.how;
-      if (prev && prev.to === to && prev.how === how) prev.t1 = cuts[k + 1]; else runs.push({ t0: cuts[k], t1: cuts[k + 1], to, how });
+      if (prev && prev.to === to && prev.how === how) prev.t1 = cuts[k + 1]; else runs.push({ t0: cuts[k], t1: cuts[k + 1], to, how, react: win?.react });
     }
     // Kısa boşlukları doldur: iki bakış arasında baş geri dönüp tekrar gelmesin.
     for (let k = 1; k < runs.length - 1; k++) {
       const r = runs[k];
-      if (r.to === undefined && r.t1 - r.t0 < GAZE.bridge && runs[k - 1].to != null) { r.to = runs[k - 1].to; r.how = runs[k - 1].how; }
+      if (r.to === undefined && r.t1 - r.t0 < (runs[k - 1].react || runs[k + 1].react ? 0.8 /* tepki bakışı kısadır: aradaki boşlukta kişi kendi işine döner */ : GAZE.bridge) && runs[k - 1].to != null) { r.to = runs[k - 1].to; r.how = runs[k - 1].how; }
     }
     for (const r of runs) {
       const to = r.to ?? null, last = ev.at(-1);
       if ((last?.to ?? null) === to && (to === null || last.how === r.how)) continue;
-      ev.push({ t: r.t0, to, how: r.how });
+      ev.push({ t: r.t0, to, how: r.how, ...(r.react && { react: true }) });
     }
     A[n].gaze = ev;
   }
+}
+
+// ── Yanındakilerin tepkisi ──
+// Biri düşünce, bağırınca, sevinince ya da bir şey uzatınca yanındaki insanlar donup kalmaz: her biri kendi gecikmesiyle bakar, irkilir, kaşını kaldırır ya da gülümser.
+// Yazılan her şey önceliklidir: kendi eylemi, repliği ya da o sırada yazılmış ruh hali olan tepki vermez; açık `look` bakışı alır. Gövde ve yüz: person-act.js → reactTo.
+const SEES = { fall: 6.5, cheer: 5, give: 4.5, shout: 5 }, GLAD = new Set(['normal', 'happy', 'wow', 'curious', 'proud', 'shy']);
+/** Bağırma: ünlemle biten ve büyük harfle, çift ünlemle ya da öfke ve korkuyla söylenen söz. */
+const shouted = (L, mood) => !L.whisper && /!/.test(L.line.text) && (/\p{Lu}{3}/u.test(L.line.text) || /!!/.test(L.line.text) || mood === 'angry' || mood === 'scared');
+/** a.react'a { type: 'startle' | 'glad' | 'notice', t0, t1, amp } yazar; döner: bakışlar [{ who, t0, t1, to, pri, how }] (planGaze). Saf: gecikme ve büyüklük kişinin tohumundan gelir. */
+function planReactions(A, names, talks, end) {
+  const ev = [], seen = [], last = {};
+  for (const n of names) { const a = A[n]; if (a.isProp) continue; for (const x of a.acts) { const len = x.t1 - x.t0; if (x.type === 'fall') ev.push({ kind: 'fall', who: n, t: x.t0 + 0.07 * len, t1: x.t0 + 0.88 * len }); else if (x.type === 'cheer') ev.push({ kind: 'cheer', who: n, t: x.t0, t1: x.t1 + 0.2 }); else if (x.type === 'give' && x.with) ev.push({ kind: 'give', who: n, to: x.with, t: x.t0 + 0.1, t1: x.t1 + 0.2 }); } }
+  for (const L of talks) if (L.line && shouted(L, moodAt(A[L.who], L.t0))) ev.push({ kind: 'shout', who: L.who, t: L.line.start, t1: L.line.start + 1.1 });
+  ev.sort((p, q) => p.t - q.t || (p.kind === 'fall' ? -1 : 0));
+  for (const e of ev) for (const n of names) {
+    const a = A[n]; if (a.spec.kind !== 'person' || n === e.who || n === e.to || !visibleAt(a, e.t) || !visibleAt(A[e.who], e.t) || asleepAt(a, e.t)) continue;
+    const P = locate(a, e.t), Q = locate(A[e.who], e.t), d = Math.hypot(P.x - Q.x, P.z - Q.z); if (d > SEES[e.kind]) continue;
+    const old = a.spec.age === 'elder', h = hash2(a.self + 2.6, e.t * 1.7 + 0.3), t0 = e.t + (e.kind === 'shout' ? 0.10 + 0.14 * h : e.kind === 'fall' ? 0.14 + 0.26 * h : 0.22 + 0.45 * h) * (old ? 1.35 : 1);
+    const mine = (x0, x1) => x0 < e.t1 && x1 > t0 - 0.25;
+    const busy = a.acts.some((x) => x.t0 <= t0 + 0.5 && x.t1 > t0 - 0.15) || a.lines.some((l) => l.start - 0.3 < t0 + 0.6 && l.end > t0) || (a.holds ?? []).some(([s]) => Math.abs(s - t0) < 0.4); if (busy) continue;
+    const t1 = Math.min(e.t1 + 0.35 * h, end, ...[...a.acts.map((x) => x.t0), ...a.lines.map((l) => l.start)].filter((s) => s > t0).map((s) => s - 0.1)); if (t1 - t0 < 0.5 || (last[n] > t0 && e.kind !== 'fall')) continue;
+    const go = a.moves.some((m) => mine(m.t0 - 0.2, m.t1)), down = a.sits.findLast?.(([s]) => s <= t0)?.[1], told = a.moods.some(([mt], i) => i > 0 && mt > e.t - 0.6 && mt < t1), mood = moodAt(a, t0), amp = (1 - 0.45 * (d / SEES[e.kind])) * (0.8 + 0.4 * hash2(a.self + 5.1, 1.7)) * (old ? 0.8 : a.spec.age === 'child' || a.spec.age === 'toddler' ? 1.15 : 1);
+    last[n] = t1; if (e.kind !== 'shout') seen.push({ who: n, t0, t1, to: e.kind === 'give' && h > 0.5 ? e.to : e.who, pri: e.kind === 'fall' ? 1.5 : 0.6, how: go || down ? 'head' : 'aside' }); // bağıranı zaten dinler
+    if (told) continue; // o anda yazılmış ruh hali kalır
+    const type = e.kind === 'fall' || e.kind === 'shout' ? 'startle' : e.kind === 'cheer' && GLAD.has(mood) ? 'glad' : 'notice';
+    a.react.push({ type, t0, t1, amp: amp * (e.kind === 'shout' ? 0.55 : 1), care: e.kind === 'fall', still: !go && !down });
+  }
+  return seen;
 }
 
 // ── Oyunculuk planı ──
@@ -1545,7 +1576,7 @@ function standing(C, a, n, L, t, cam, probe = null) {
 // bakabildiği için gecikme, yönün başka bir andaki değerini okumaktan ibarettir.
 const EYE_LEAD = 0.11, BODY_LAG = 0.09;
 const ARM_UP = new Set(['wave', 'cheer', 'stretch', 'clap', 'point', 'facepalm', 'think', 'shrug', 'surprise']); // kolun büyük yol aldığı hareketler: insanda kalkış ve iniş daha uzun sürer
-const NEAR_ARM = new Set(['facepalm', 'think', 'point', 'wave', 'yawn']), ARMS = new WeakMap();
+const NEAR_ARM = new Set(['facepalm', 'think', 'point', 'wave', 'yawn']), TO_FACE = new Set(['facepalm', 'think', 'yawn']), ARMS = new WeakMap();
 /**
  * Tek kollu hareketi hangi kol yapar: 'L' ya da 'R'. Oyuncu çekimde yandan görünüyorsa kameraya yakın kol (uzaktaki, başın ve gövdenin
  * arkasında kalır); aşağı yukarı önden görünüyorsa hareketin alışılmış kolu. Çekim boyunca değişmez. Saf (sonuç önbelleğe alınır).
@@ -1831,6 +1862,7 @@ function poseBase(C, n, t, bpm, cam, lite) {
   for (const x of a.pats ?? []) if (x.bow && t > x.t0 - 1.1) { const R = Math.max(x.t1 + 0.1, Math.min(C.actors[x.by].moves.find((m) => m.t0 > x.t1 - 0.1)?.t0 ?? 1e6, ...[...a.moves, ...a.acts].map((m) => m.t0 - 1.2).filter((q) => q > x.t1 - 1.3))); /* okşayan yanında durdukça başını kaldırmaz (burnu onun yüzüne çıkardı); o uzaklaşınca ya da hayvanın kendi işi başlayınca doğrulur */ if (t > R + 1.2) continue; const k = smoothstep(x.t0 - 1.1, x.t0 - 0.1, t) * (1 - smoothstep(R, R + 1.2, t)); if (k > (p.graze ?? 0)) { p.graze = k; p.grazeY = Math.max(0.05, x.bow - 2.65 * (a.shape.headR ?? 0.2)); } } // başını indirir (p.bow değil otlama pozu: boyun zemine değil bu yüksekliğe iner)
   // Peşinden giden, yürürken ara sıra lidere bakar (dört beş saniyede bir, bir saniye kadar).
   { const tl = L.move?.tail; if (tl && L.amount > 0.3 && !a.isProp) { const o = locate(C.actors[tl.who], t), ph = (t * 0.23 + a.seed * 0.37) % 1, g = smoothstep(0.02, 0.10, ph) * (1 - smoothstep(0.22, 0.32, ph)) * L.amount, up = ((C.heights?.[tl.who] ?? 2) - (C.heights?.[n] ?? 2)) / Math.max(0.4, Math.hypot(o.x - p.x, o.z - p.z)); const ang = wrap(Math.atan2(o.x - p.x, o.z - p.z) - p.rotY), back = 1 - smoothstep(2.0, 2.9, Math.abs(ang)); /* lider tam arkadayken bakılmaz: açı ±π'de taraf değiştirirken baş tek karede öbür yana fırlıyordu (ölçülen: −0,61 → +0,72 rad) */ p.headYaw = clamp((p.headYaw ?? 0) + clamp(ang, -1.05, 1.05) * 0.85 * g * back, -1.3, 1.3); p.headPitch = (p.headPitch ?? 0) - clamp(Math.atan(up) * 0.4, -0.25, 0.32) * g * back; } }
+  const spareLeft = () => !!holding && holdMode !== 'carry' && !!GRIP[holdKind];
   for (const act of a.acts) {
     if (t < act.t0 || t >= act.t1) continue;
     const u = (t - act.t0) / (act.t1 - act.t0), len = act.t1 - act.t0, slowLie = act.type === 'sleep' && a.leg?.quad && a.spec.style === 'real' /* gerçekçi hayvan yarım saniyede devrilmez: yatması ve kalkması bir saniyeyi bulur */, rin = (slowLie ? clamp(0.3 * len, 0.5, 1.5) : act.type === 'hug' && a.spec.kind === 'person' ? clamp(0.26 * len, 0.3, 0.55) : a.spec.kind === 'person' && ARM_UP.has(act.type) ? clamp(0.24 * len, 0.30, 0.5) /* insan kolunu başının üstüne 0,3 sn'den kısa sürede kaldırmaz (ölçülen: el 1,2 m'yi 3 karede alıyordu) */  : act.type === 'wave' ? clamp(0.2 * len, 0.28, 0.5) /* el, beş karede değil sekizde kalkar */ : clamp(0.15 * len, 0.16, 0.5)) / len, rout = (slowLie ? clamp(0.25 * len, 0.5, 1.2) : act.type === 'hug' ? clamp(0.25 * len, 0.2, 0.75) : a.spec.kind === 'person' && ARM_UP.has(act.type) ? clamp(0.2 * len, 0.28, 0.5) : act.type === 'wave' ? clamp(0.22 * len, 0.3, 0.5) /* el, kalktığı gibi iner */ : clamp(0.15 * len, 0.2, 0.5)) / len, joinA = slowLie && a.acts.some((x) => x.type === 'sleep' && Math.abs(x.t1 - act.t0) < 0.05), joinB = slowLie && a.acts.some((x) => x.type === 'sleep' && Math.abs(x.t0 - act.t1) < 0.05) /* art arda uyku adımları tek uykudur: hayvan arada kalkıp yeniden yatmaz */, env = (joinA ? 1 : smoothstep(0, Math.min(rin, 0.45), u)) * (joinB ? 1 : 1 - smoothstep(Math.max(1 - rout, 0.55), 1, u)); // kısa eylemde de kalkış ve iniş birkaç kare sürer
@@ -1841,7 +1873,8 @@ function poseBase(C, n, t, bpm, cam, lite) {
     const usual = act.type === 'wave' ? 'L' : 'R', oneArm = NEAR_ARM.has(act.type) && biped && !holding && cam?.shot; // eli doluyken kol değişmez
     if (oneArm) p.act.arm = nearArm(C, n, act, cam.shot, usual);
     const freeArm = act.type === 'wave' && biped && !!holding && (holdKind === 'balloon' || RAISED.has(holdKind)); if (freeArm) p.act.arm = 'R'; // sol eli balon, şemsiye ya da tabela tutan boş (sağ) eliyle sallar: dolu el sallanmaz, eşya yerinde kalır
-    const other = (!!oneArm || freeArm) && p.act.arm !== usual && !a.spec.actor, arms0 = other ? [p.armL, p.armR, p.swingL, p.swingR] : null; // kendi oyuncun p.act.arm değerini kendisi okur; insan hem aynalanan kolları hem onu kullanır (person-body.js)
+    const spare = a.spec.kind === 'person' && TO_FACE.has(act.type) && spareLeft(); if (spare) p.act.arm = 'L'; // sağ elinde bardak tutan, esnerken bardağı ağzına, utanınca gözüne götürmez
+    const other = (!!oneArm || freeArm || spare) && p.act.arm !== usual && !a.spec.actor, arms0 = other ? [p.armL, p.armR, p.swingL, p.swingR] : null; // kendi oyuncun p.act.arm değerini kendisi okur; insan hem aynalanan kolları hem onu kullanır (person-body.js)
     const near = act.type === 'hug' || act.type === 'give' || act.type === 'take' || act.type === 'pat' || act.at ? approach(C, n, act, p, t) : null;
     if (near && act.type === 'hug' && a.spec.kind === 'person') { p.act.hug = hugOf(C, n, near, p, t, env); const q = heldAt(a, t); if (q && oneHand(C, q)) p.act.hug.spare = { back: leftNear(C, n, near.who, t) }; /* balon, şemsiye, tabela tutan kol sarılmaz: sap iki yüzün arasında kalmasın */ } // insan: kollar karşıdakini sarar
     const cuddled = near?.who && act.type === 'hug' && quadMe && C.actors[near.who].spec.kind === 'person'; // insanın sarıldığı hayvan dört ayak üstünde kalır
@@ -2016,7 +2049,7 @@ function poseBase(C, n, t, bpm, cam, lite) {
     if (ea !== 1) for (const S of ['L', 'R']) { const q = 1 + (ea - 1) * (1 - clamp(Math.max(p.armLock ?? 0, p[`armLock${S}`] ?? 0))); p[`arm${S}`] = 0.12 + (p[`arm${S}`] - 0.12) * q; p[`swing${S}`] *= q; }
     p.squash = clamp(1 + (p.squash - 1) * ex, 0.55, 1.5); if (biped) p.lean *= 1 + (ex - 1) * 0.6 * (1 - touch); p.headTilt *= 1 + (en - 1) * 0.8; if (p.breath != null) p.breath *= li; if (p.weight != null) p.weight = clamp(p.weight * li, -1.6, 1.6); if (p.face.brow) p.face.brow.raise *= en; }
   if (a.spec.kind === 'person') for (const x of a.acts) if (t >= x.t1 && t < x.t1 + AFTER_T && TIMED.has(x.type) && !(p.after?.t1 > x.t1)) { // biten hareketin kolu bir süre daha iner, sıradaki hareket oradan başlar (person-body.js)
-    const usual = x.type === 'wave' ? 'L' : 'R'; p.after = { type: x.type, u: 1, env: 0, t0: x.t0, t1: x.t1, ...(NEAR_ARM.has(x.type) && !holding && cam?.shot && { arm: nearArm(C, n, x, cam.shot, usual) }) };
+    const usual = x.type === 'wave' ? 'L' : 'R'; p.after = { type: x.type, u: 1, env: 0, t0: x.t0, t1: x.t1, ...(NEAR_ARM.has(x.type) && !holding && cam?.shot ? { arm: nearArm(C, n, x, cam.shot, usual) } : TO_FACE.has(x.type) && spareLeft() && { arm: 'L' }) };
   }
   if (full && a.spec.kind === 'person') p.mind = personMind(a, t, moodAt, p, C.names.flatMap((m) => (C.actors[m].lines ?? []).map((l) => [l.start, l.end]))); // insan: yüz, duruş ve eller (person-act.js)
   return p;
@@ -2968,7 +3001,7 @@ function faceOf(C, shot) {
   const { angle, sure } = meanAngle(list);
   if (sure < 0.35) return base; // sürekli dönüyor: alışılmış açı
   let to = null; // konuşulan kişi: kamera, ikisini birleştiren çizginin hep aynı yanında kalır
-  for (const e of a.gaze ?? []) if (e.t < shot.t1 - 0.1 && C.actors[e.to]) to = e.to;
+  for (const e of a.gaze ?? []) if (e.t < shot.t1 - 0.1 && C.actors[e.to] && !e.react /* kısa tepki bakışı kameranın yanını değiştirmez */) to = e.to;
   const p = locate(a, t0), q = to && locate(C.actors[to], t0);
   return faceAzimuth(angle, base, q && Math.hypot(q.x - p.x, q.z - p.z) > 0.2 ? Math.atan2(q.x - p.x, q.z - p.z) : null, QUAD_KINDS.includes(a.spec.kind) ? 0.9 : undefined); // hayvanın çekimi de yüzünü gösterir: tam profilde (ölçülen 77°) yüz okunmuyordu; yarım profile kadar alışılmış açı kalır
 }

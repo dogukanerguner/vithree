@@ -2523,6 +2523,40 @@ block('hareket: hayvanın basan patisi kaymaz, yan yana hayvanlar ayrı kıpırd
   check(`temas: ineğe elma veren önce yer açar, eli başının içinde değildir; okşayan ayının içinden geçmez, el geyiğin başına tepeden iner (${show(r.near)})`, [r.near.give[0] > 0.9, r.near.give[1] < 0.05, r.near.bear < 0.6, r.near.deer > 0.58 /* el, indirilen başın tüyüne değer: 0,62–0,73; eskiden yanağındaydı */], [true, true, true, true]);
 });
 
+block('hareket: insanın yüzü, jesti ve tepkisi; yatan çizgi karakterin kolu, koşan kısa bacağın dizi', 8, async () => {
+  const p = await browser.newPage(); await p.goto(`http://127.0.0.1:${port}/render.html`);
+  const r = await p.evaluate(async () => {
+    const { compileScript, poseOf } = await import('/src/kit/film.js'), { film } = await import('/src/kit/index.js'), { mount } = await import('/src/core/index.js'), { sampleMotion } = await import('/src/kit/motionprobe.js'), out = { see: {}, own: {}, lie: {}, knee: {}, hand: {}, cup: {} };
+    const P = (age, seed, at, o = {}) => ({ kind: 'person', age, seed, at, ...o }), at = (A, f, n) => { const o = (f * A.names.length + A.names.indexOf(n)) * 3; return [A.P[o], A.P[o + 1], A.P[o + 2]].map((v) => v / A.h); }, far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    const run = async (id, cast, script) => { const comp = film({ id, music: false, voices: false, size: [320, 180], set: 'studio', cast, script }), inst = await mount(comp, { canvas: document.createElement('canvas'), scale: 0.25 }), M = sampleMotion(comp), R = inst.renderer; inst.dispose(); R.forceContextLoss(); return M; };
+    const mind = (C, n, t) => poseOf(C, n, t).mind;
+    // Tepki: düşeni, bağıranı, sevineni ve eşya vereni görenler kendi gecikmeleriyle bakar; yazılmış eylem, bakış ve ruh hali önce gelir
+    const four = (s, o = {}) => compileScript({ cast: { a: P('adult', 'omar', [-1.5, 0], o), f: P('child', 'tim', [0, 0]), b: P('adult', 'mark', [1.4, 0]), g: { kind: 'apple', heldBy: 'b' }, e: P('elder', 'rosa', [2.6, 0]) }, script: [{ for: 0.5, shot: 'wide' }, ...s] });
+    const kinds = (C, n) => C.actors[n].react.filter((x) => ['startle', 'glad', 'notice'].includes(x.type)), first = (C, n) => kinds(C, n)[0];
+    for (const [id, s] of Object.entries({ fall: { f: 'fall', for: 3 }, shout: { f: ['say', 'STOP that now!!'], for: 2 }, cheer: { f: 'cheer', for: 3 }, give: { b: ['give', { prop: 'g', to: 'e' }], for: 2 } })) { const C = four([s]); out.see[id] = [first(C, 'a')?.type ?? '-', id === 'give' ? first(C, 'b')?.type ?? '-' : first(C, 'f')?.type ?? '-']; if (id === 'fall') { const q = first(C, 'a'), w = first(C, 'e'); out.delay = q && w ? +Math.abs(q.t0 - w.t0).toFixed(3) : 0; out.brow = q ? +(mind(C, 'a', q.t0 + 0.2).face[3] - mind(C, 'a', q.t0 - 0.05).face[3]).toFixed(2) : 0; out.turn = +Math.abs(poseOf(C, 'a', 2).rotY + poseOf(C, 'a', 2).headYaw).toFixed(2); } }
+    { const C = four([{ f: 'fall', a: 'wave', for: 3 }]); out.own.act = kinds(C, 'a').filter((x) => x.t0 < 2).length; const D = four([{ f: 'fall', a: ['mood', 'happy'], for: 3 }]); out.own.mood = kinds(D, 'a').length; const E = four([{ f: 'fall', a: ['look', [-6, 0]], for: 3 }]); out.own.look = +(poseOf(E, 'a', 2).rotY + poseOf(E, 'a', 2).headYaw).toFixed(2); }
+    // Ruh hali: utangaç gözünü kaçırır, uykulunun başı düşer; yüz yavaş gevşer (üzgün kaş, mutluya dönerken yarım saniyede yolun yarısındadır)
+    { const C = compileScript({ cast: { a: P('adult', 'omar', [0, 0], { mood: 'shy' }), b: P('child', 'tim', [1.5, 0], { mood: 'sleepy' }) }, script: [{ for: 9, shot: 'wide' }] }); let away = 0, lo = 9, hi = -9; for (let t = 1; t < 9; t += 0.1) { away += Math.abs(mind(C, 'a', t).gaze[0]) > 0.15 ? 1 : 0; const h = mind(C, 'b', t).head[0]; lo = Math.min(lo, h); hi = Math.max(hi, h); } out.shy = +(away / 80).toFixed(2); out.nod = +(hi - lo).toFixed(2); }
+    { const C = compileScript({ cast: { a: P('adult', 'omar', [0, 0], { mood: 'sad' }) }, script: [{ for: 2, shot: 'wide' }, { a: ['mood', 'normal'], for: 3 }] }), b = (t) => mind(C, 'a', t).face[2]; out.leave = +((b(2.35) - b(4.5)) / (b(1.9) - b(4.5))).toFixed(2); }
+    // Esneyen el ağzı, yüzünü avuçlayan gözleri örter; sağ elinde bardak tutan yüzüne boş elini götürür
+    for (const age of ['adult', 'child', 'elder']) { const M = await run(`yawn-${age}`, { a: P(age, 'omar', [0, 0]) }, [{ for: 0.5, shot: 'wide' }, { a: ['yawn', { for: 2 }] }, { a: ['facepalm', { for: 2 }] }]), A = M.actors.a, x = (t) => far(at(A, Math.round(t * 30), 'left elbow'), at(A, Math.round(t * 30), 'right elbow')); out.hand[age] = +(x(1.5) - x(3.6)).toFixed(3); }
+    { const M = await run('cup', { a: P('adult', 'lily', [0, 0]), g: { kind: 'cup', heldBy: 'a' } }, [{ for: 0.5, shot: 'wide' }, { a: ['yawn', { for: 2 }] }, { a: ['facepalm', { for: 2 }] }]), A = M.actors.a, d = (t) => +far(at(A, Math.round(t * 30), 'right hand'), at(A, Math.round(t * 30), 'head')).toFixed(3); out.cup = { yawn: d(1.5), facepalm: d(3.6) }; }
+    for (const kind of ['kid', 'robot', 'blob', 'bird']) { const M = await run(`lie-${kind}`, { a: { kind, at: [0, 0] } }, [{ for: 0.5, shot: 'wide' }, { a: ['fall', 'left'] }, { for: 0.3 }]), A = M.actors.a; let low = 9; for (let f = 15; f < M.frames; f++) for (const n of ['right hand', 'right elbow']) low = Math.min(low, at(A, f, n)[1] * A.h); out.lie[kind] = +low.toFixed(3); }
+    for (const kind of ['bird', 'critter']) { const M = await run(`run-${kind}`, { a: { kind, at: [-3, 0] } }, [{ for: 0.5, shot: 'wide' }, { a: ['run', { to: [-0.5, 0] }] }, { for: 0.4 }]), A = M.actors.a; let m = 0; for (const n of ['left knee', 'right knee']) for (let f = 3; f < M.frames - 2; f++) { const v = [-1, 0, 1].map((d) => far(at(A, f + d - 1, n), at(A, f + d, n))); m = Math.max(m, v[1] - 1.6 * Math.max(v[0], v[2])); } out.knee[kind] = +m.toFixed(3); }
+    return out;
+  });
+  await p.close();
+  const show = (o) => Object.entries(o).map(([k, v]) => `${k} ${v}`).join(', ');
+  check('hareket: düşeni, bağıranı, sevineni ve eşya vereni gören tepki verir; yapan vermez', r.see, { fall: ['startle', '-'], shout: ['startle', '-'], cheer: ['glad', '-'], give: ['notice', '-'] });
+  check(`hareket: her tanık kendi gecikmesiyle irkilir (${r.delay} sn), kaşı kalkar (${r.brow}) ve düşene döner (${r.turn} rad)`, [r.delay > 0.03, r.brow > 0.3, r.turn > 0.6], [true, true, true]);
+  check(`hareket: yazılan eylem, ruh hali ve bakış tepkiden önce gelir (${show(r.own)})`, [r.own.act, r.own.mood, r.own.look < -0.6], [0, 0, true]);
+  check(`hareket: utangaç gözünü kaçırır (sürenin %${Math.round(r.shy * 100)}'i), uykulunun başı düşer (${r.nod} rad), üzgün kaş ağır gevşer (${r.leave})`, [r.shy > 0.4, r.nod > 0.12, r.leave > 0.45], [true, true, true]);
+  check(`hareket: esneyen dirseklerini açar, yüzünü avuçlayan açmaz (${show(r.hand)} boy)`, Object.values(r.hand).every((v) => v > 0.06), true);
+  check(`hareket: bardak tutan el esnerken ve yüzünü avuçlarken yüze gitmez (${show(r.cup)} boy)`, Object.values(r.cup).every((v) => v > 0.22), true);
+  check(`hareket: yan yatan çizgi karakterin alttaki kolu yerin üstündedir (${show(r.lie)} birim)`, Object.values(r.lie).every((v) => v > 0.03), true);
+  check(`hareket: koşan kısa bacağın dizi bir karede fırlamaz (${show(r.knee)} boy)`, Object.values(r.knee).every((v) => v < 0.05), true);
+});
+
 block('başlık: uzun başlık satırlara bölünür', 1, async () => {
   const got = await page.evaluate(async () => {
     const { film } = await import('/src/kit/index.js');

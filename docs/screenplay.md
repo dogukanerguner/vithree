@@ -182,6 +182,10 @@ strands and woven cloth. Stylised like a modern animated feature, not photoreal.
 
   <img src="https://raw.githubusercontent.com/dogukanerguner/vithree/main/docs/media/people-acting.jpg" width="100%" alt="Eleven moods, played by a child, an adult and an elder" />
 - In the mood `wow` the eyes stay wide and do not blink; `scared` blinks in quick flutters. Actions that close the eyes (`sleep`, `yawn`, `laugh`) still do.
+- A mood arrives, settles and leaves slowly: surprise comes at once, sadness takes almost a second to go. `shy` looks away and glances back, `sleepy` nods off and catches itself.
+- People react to what happens near them, each after a delay of their own: they start and turn when somebody falls, flinch at a shout (a line with `!!`, a word in
+  capitals, or `!` from somebody `angry` or `scared`), smile when somebody cheers and glance at a hand-over. Nothing to write. An action, a line, a `mood` or a `look` of their own at that moment wins; `"gaze": false` keeps their eyes where they are.
+- Somebody who holds a small prop (a cup, a flower) uses the other hand to `yawn`, `think` or `facepalm`.
 - A `parka` has a fur collar: `"coat": { "style": "parka", "fur": "#6b4a32" }` sets its colour.
 - For a `hug`, stand the two anywhere up to about 2 units apart: both step in until they touch, hold for the whole step (`"for": 3` for a long one) and step back.
   Next to somebody much smaller the taller one kneels, a seated partner is hugged by leaning in, and an animal gets the arms round its neck. Give those at least 2 seconds.
