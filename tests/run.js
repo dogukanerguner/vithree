@@ -2396,6 +2396,45 @@ block('hareket: adım yerinde durur, kol yetişir, kimse kimsenin içinden geçm
   check('hareket: aynı eylemi yapan iki oyuncu birkaç kare arayla başlar, birlikte biter; film uzamaz', r.echo, [true, true, true]);
 });
 
+// Dört ayaklının patileri, yan yana duran hayvanların zamanı ve insanla teması: yük taşıyan pati kıpırdamaz, oturuşta, yemekten dönüşte ve sıçrayıştan inerken adım atılır (footwork.js);
+// elma uzatan ineğin burnunun içinde durmaz; okşayan geldiği yandan öbürüne hayvanın içinden geçmez.
+block('hareket: hayvanın basan patisi kaymaz, yan yana hayvanlar ayrı kıpırdar, insanla temas başın içinden geçmez', 10, async () => {
+  const p = await browser.newPage(); await p.goto(`http://127.0.0.1:${port}/render.html`);
+  const r = await p.evaluate(async () => {
+    const { film } = await import('/src/kit/index.js'), { mount } = await import('/src/core/index.js'), { sampleMotion } = await import('/src/kit/motionprobe.js'), { poseOf, bodyCircles } = await import('/src/kit/film.js'), { planFeet, footsAt } = await import('/src/kit/footwork.js');
+    const out = { slide: {}, pop: {}, sync: {}, near: {}, plan: null };
+    const run = async (id, cast, script, fn) => { const comp = film({ id, music: false, voices: false, size: [320, 180], set: 'studio', cast, script }), inst = await mount(comp, { canvas: document.createElement('canvas'), scale: 0.25 }), C = comp.screenplay.scenes[0], M = sampleMotion(comp); try { fn(M, C); } finally { const R = inst.renderer; inst.dispose(); R.forceContextLoss(); } };
+    const at = (A, f, i) => { const o = (f * A.names.length + i) * 3; return [A.P[o], A.P[o + 1], A.P[o + 2]]; }, far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), flat = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]);
+    // Yerde alınan yolun en uzunu ve tek karede atlayan pati: o karenin yolu komşularının 1,6 katını ne kadar aşıyor (boya oranla)
+    const slide = (A) => { let m = 0; for (const [i] of Object.values(A.feet)) { let low = 1e9, sum = 0; for (let f = 0; f < A.vis.length; f++) low = Math.min(low, at(A, f, i)[1] - A.ground[f]); for (let f = 1; f < A.vis.length; f++) { const a = at(A, f - 1, i), b = at(A, f, i), on = Math.max(a[1] - A.ground[f - 1], b[1] - A.ground[f]) - Math.max(0, low) < 0.007 * A.h; if (on) m = Math.max(m, (sum += flat(a, b)) / A.h); else sum = 0; } } return +m.toFixed(3); };
+    const pop = (A) => { let m = 0; for (const [i] of Object.values(A.feet)) for (let f = 3; f < A.vis.length - 2; f++) { const v = [-1, 0, 1].map((d) => far(at(A, f + d - 1, i), at(A, f + d, i))); m = Math.max(m, (v[1] - 1.6 * Math.max(v[0], v[2])) / A.h); } return +m.toFixed(3); };
+    const S = (species) => ({ kind: 'animal', species, style: 'real' }), T = { dog: { kind: 'dog' }, cat: { kind: 'cat', style: 'real' }, cow: S('cow'), mouse: S('mouse'), bunny: S('bunny') }, g = { for: 0.4 };
+    for (const [id, cast, script] of [['dog', { f: { kind: 'apple', at: [0.7, 0.9] } }, [g, { a: ['eat', 'f'] }, { for: 0.6 }]], ['cat', {}, [g, { a: 'sit', for: 1.2 }]], ['cow', { f: { kind: 'apple', at: [0.7, 0.9] } }, [g, { a: ['eat', 'f'] }, { for: 0.6 }]], ['mouse', { f: { kind: 'apple', at: [0.7, 0.9] } }, [g, { a: ['eat', 'f'] }, { for: 0.6 }]], ['bunny', {}, [g, { a: ['run', { to: [2, 0] }] }, { for: 0.5 }]]])
+      await run(`feet-${id}`, { a: { ...T[id], at: [id === 'bunny' ? -2 : 0, 0] }, ...cast }, script, (M) => { out.slide[id] = slide(M.actors.a); out.pop[id] = pop(M.actors.a); });
+    // Yan yana iki köpek: kulakların gövdeye göre izi aynı değildir
+    for (const [id, style] of [['real', 'real'], ['toon', 'toon']]) await run(`sync-${id}`, { a: { kind: 'dog', style, at: [-1.4, 0] }, b: { kind: 'dog', style, at: [1.4, 0] } }, [{ for: 4 }], (M) => {
+      const E = ['a', 'b'].map((n) => { const A = M.actors[n], i = A.names.indexOf('left ear'), b = A.names.indexOf('body'); return Array.from({ length: 90 }, (_, f) => { const e = at(A, f + 20, i), q = at(A, f + 20, b); return e.map((v, k) => (v - q[k]) / A.h); }); }), mean = E.map((L) => [0, 1, 2].map((k) => L.reduce((s, v) => s + v[k], 0) / L.length)), D = E.map((L, j) => L.map((v) => v.map((x, k) => x - mean[j][k])));
+      let apart = 0, own = 0; D[0].forEach((v, f) => { apart += Math.hypot(...v.map((x, k) => x - D[1][f][k])); own += Math.hypot(...v) + Math.hypot(...D[1][f]); }); out.sync[id] = [+(apart / own).toFixed(2), +(own / 180).toFixed(4)]; });
+    const P = (at) => ({ kind: 'person', age: 'adult', seed: 'lily', at });
+    // Burnunun dibindeki ineğe elma: önce geri çekilir; eşya geçerken ve sonrasında gövdeler ayrıdır, el başın dışındadır
+    await run('give-cow', { a: P([-0.9, 0]), b: { ...S('cow'), at: [0.54, 0] }, o: { kind: 'apple', heldBy: 'a' } }, [{ for: 0.3 }, { a: ['give', { to: 'b', prop: 'o' }] }, { for: 0.8 }], (M, C) => {
+      const x = C.actors.a.acts.find((q) => q.type === 'give'), A = M.actors.a, B = M.actors.b, h = A.names.indexOf('right hand'); let hand = 9, body = 0; for (let f = Math.round(x.t0 * 30); f < M.frames; f++) { hand = Math.min(hand, far(at(A, f, h), at(B, f, 0)) / B.head); for (const u of bodyCircles(C, 'a', f / 30)) for (const v of bodyCircles(C, 'b', f / 30)) body = Math.max(body, 1 - Math.hypot(u.x - v.x, u.z - v.z) / (u.r + v.r)); }
+      out.near.give = [+hand.toFixed(2), +body.toFixed(2)]; });
+    // Ayıyı okşayan vardığı yanda kalır; geyiğin başına inen el yanağından geçmez
+    await run('pat-bear', { a: P([0, 2]), b: { ...S('bear'), at: [0.6, 0] } }, [{ b: ['look', [-3, 0]], for: 0.6 }, { a: ['pat', 'b'] }], (M, C) => { const x = C.actors.a.acts.find((q) => q.type === 'pat'), q = (t) => { const p = poseOf(C, 'a', t, 112, null); return [p.x, p.z]; }, u = q(x.t0), v = q(x.tc); out.near.bear = +Math.hypot(u[0] - v[0], u[1] - v[1]).toFixed(2); });
+    await run('pat-deer', { a: P([-2, 0]), b: { ...S('deer'), at: [0.6, 0] } }, [{ b: ['look', [-3, 0]], for: 0.6 }, { a: ['pat', 'b'] }], (M, C) => { const x = C.actors.a.acts.find((q) => q.type === 'pat'), A = M.actors.a, B = M.actors.b, h = A.names.indexOf('right hand'); let m = 9; for (let f = Math.round(x.t0 * 30); f < x.tc * 30 - 1; f++) m = Math.min(m, far(at(A, f, h), at(B, f, 0)) / B.head); out.near.deer = +m.toFixed(2); });
+    // Plan: yerde sürüklenen iz adıma döner, kalkmayan pati bastığı yerde sabittir
+    { const n = 90, W = new Float32Array(n * 12); for (let f = 0; f < n; f++) for (let i = 0; i < 4; i++) W[(f * 4 + i) * 3] = 0.3 * Math.min(1, Math.max(0, (f - 30) / 20)); const F = planFeet({ n, P: W, free: new Uint8Array(n) }, 1); let bad = 0, up = 0, both = 0; for (let f = 1; f < n; f++) { const a = footsAt(F, f - 1), b = footsAt(F, f); let air = 0; for (let i = 0; i < 4; i++) { if (b[i].y > 0.008) air++; up = Math.max(up, b[i].y); if (!a[i].y && !b[i].y && Math.abs(a[i].x - b[i].x) > 1e-3) bad++; } both = Math.max(both, air); } out.plan = [bad, up > 0.02, both <= 3, footsAt(F, n - 1).every((q) => Math.abs(q.x - 0.3) < 0.02)]; }
+    return out;
+  });
+  await p.close(); const show = (o) => Object.entries(o).map(([k, v]) => `${k} ${[v].flat().join('/')}`).join(', ');
+  check(`hareket: hayvanın yük taşıyan patisi yerinde durur: otururken, yemekten dönerken, koşarken (${show(r.slide)} boy)`, Object.values(r.slide).every((v) => v < 0.05), true);
+  check(`hareket: hayvanın patisi tek karede yer değiştirmez (${show(r.pop)} boy)`, Object.entries(r.pop).every(([k, v]) => v < (k === 'mouse' ? 0.065 /* farenin adımı dört karedir */ : 0.03)), true);
+  check('hareket: sürüklenen pati adım atar; basan pati sabittir, dördü birden kalkmaz, sonunda yerindedir', r.plan, [0, true, true, true]);
+  check(`hareket: yan yana iki köpek aynı anda kıpırdamaz (${show(r.sync)})`, Object.values(r.sync).every(([d, own]) => d > 0.3 && own > 0.0005), true);
+  check(`temas: ineğe elma veren önce yer açar, eli başının içinde değildir; okşayan ayının içinden geçmez, el geyiğin başına tepeden iner (${show(r.near)})`, [r.near.give[0] > 0.9, r.near.give[1] < 0.05, r.near.bear < 0.6, r.near.deer > 0.75], [true, true, true, true]);
+});
+
 block('başlık: uzun başlık satırlara bölünür', 1, async () => {
   const got = await page.evaluate(async () => {
     const { film } = await import('/src/kit/index.js');
