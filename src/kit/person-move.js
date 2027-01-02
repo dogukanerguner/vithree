@@ -35,8 +35,8 @@ export function playOf(act, t, who = PLAIN, tail = 1) {
   return { type: act.type, act, tau, u: clamp(tau / len), len, b: ss(0, 0.85 * A, tau) * (1 - ss(end - R - act.t0 - 0.06, end - act.t0, tau)), K: [E(0), E(L), E(2 * L)], arm: act.arm };
 }
 
-/** Gövdenin toplanan payı: p öne eğilme, y göğsün dönmesi, r yana yatma (+ sağa), up / fw omuzların kalkması ve öne gelmesi [sol, sağ], x ağırlık (+ sola), hp / hy / hr baş, kn dizler. */
-export const still = () => ({ p: 0, y: 0, r: 0, up: [0, 0], fw: [0, 0], x: 0, hp: 0, hy: 0, hr: 0, kn: 0 });
+/** Gövdenin toplanan payı: p öne eğilme, y göğsün dönmesi, r yana yatma (+ sağa), up / fw omuzların kalkması ve öne gelmesi [sol, sağ], x ağırlık (+ sola), st ağırlığın o an bastığı bacağa daha çok çökmesi, hp / hy / hr baş, kn dizler. */
+export const still = () => ({ p: 0, y: 0, r: 0, up: [0, 0], fw: [0, 0], x: 0, st: 0, hp: 0, hy: 0, hr: 0, kn: 0 });
 /**
  * Oynayanın ölçüleri: amp hareketinin büyüklüğü (kişi, yaş, ruh hali), kid / old çocuk ve yaşlı payı (0–1), side hangi yana yattığı, ph salınımlarının fazı.
  * Çocuk bütün gövdesiyle ve dizlerinden yaylanarak oynar; yaşlı küçük ve tutumlu, daha çok başıyla; üzgün, uykulu ve utangaç küçük. Saf.
@@ -73,7 +73,7 @@ export function joinBody(Q, q, s, o = AVERAGE) {
 /** Konuşan elin gövdesi: gösteren omuz öne gelir, göğüs az döner, vurguda gövde iner. e: jestin payı, s: el (1 sol, −1 sağ). */
 export function joinTalk(Q, g, e, loud) {
   const s = g.side ? -1 : 1, i = g.side ? 1 : 0, two = g.type === 'heart' || g.type === 'plead' || g.type === 'shrug' || g.type === 'wide';
-  if (g.type === 'idle') { if (g.kind === 'twist') { Q.y += 0.24 * Math.sin(g.d * 2.6) * e; Q.hy -= 0.10 * Math.sin(g.d * 2.6) * e; } else if (g.kind === 'neck') { Q.hp += 0.09 * e; Q.hr += 0.05 * s * e; Q.up[i] += 0.4 * e; Q.y += 0.05 * s * e; } else if (g.kind === 'cuff') { Q.hp += 0.16 * e; Q.p += 0.03 * e; Q.fw[i] += 0.4 * e; } else if (g.kind === 'hip') Q.x -= 0.5 * s * e; return; }
+  if (g.type === 'idle') { if (g.kind === 'twist') { Q.y += 0.24 * Math.sin(g.d * 2.6) * e; Q.hy -= 0.10 * Math.sin(g.d * 2.6) * e; } else if (g.kind === 'neck') { Q.hp += 0.09 * e; Q.hr += 0.05 * s * e; Q.up[i] += 0.4 * e; Q.y += 0.05 * s * e; } else if (g.kind === 'cuff') { Q.hp += 0.16 * e; Q.p += 0.03 * e; Q.fw[i] += 0.4 * e; } else if (g.kind === 'hip') Q.st += 0.5 * e; return; }
   const u = g.still ? 0.3 : 1; if (!two) { Q.y -= 0.075 * s * e * u; Q.r += 0.018 * s * e * u; Q.x += 0.25 * s * e * u; }
   Q.fw[i] += 0.55 * e * u; Q.up[i] += 0.22 * e * u; if (two) { Q.fw[1 - i] += 0.4 * e; Q.up[1 - i] += 0.2 * e; } Q.p += (0.012 + 0.030 * loud) * e * u;
 }

@@ -175,7 +175,7 @@ export function planSteps(T, h, slow = 1, seed = 0) {
 export function stepsAt(plan, s) {
   return plan.map((L) => {
     const got = stepOf(L, s); if (!got) return null; let w = 0; // w: bu ayak kalkarken yükün ötekine geçen payı; ayak kalkmadan az önce başlar, konduktan sonra söner
-    for (const q of L) { if (q.a > s + 12) break; if (q.k !== 'step' || q.b < s - 8) continue; const v = (s - q.a) / (q.b - q.a); w = Math.max(w, ease((v + 0.55) / 0.7) * (1 - ease((v - 0.65) / 0.65)) * (0.55 + 0.45 * q.far)); }
+    for (const q of L) { if (q.a > s + 12) break; if (q.k !== 'step' || q.b < s - 8) continue; const D = q.b - q.a, v = (s - (q.a + q.b) / 2) / Math.max(D, 8) + 0.5; w = Math.max(w, ease((v + 0.55) / 0.7) * (1 - ease((v - 0.65) / 0.65)) * (0.55 + 0.45 * q.far) * Math.min(1, D / 8)); } // sıkışık adımda gövde o kadar çabuk ve o kadar çok kaymaz
     got.w = w; return got;
   });
 }
