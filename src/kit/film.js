@@ -21,6 +21,7 @@ import * as THREE from 'three';
 import { cachedArrays, buildCacheOpen, digest, digestSpec } from '../core/cache.js';
 import { skillOptions, skillLevel, createSkills } from './skills/apply.js';
 import { defineComposition, Stage, gradeOptions, restyle, outline, loadFont, createOverlay, Subtitles, textLetters, textPlane, speech, recorded, loadAudio, spring, clamp, lerp, smoothstep, Easing, hash1 } from 'vithree';
+import { planFeet, footsAt, FOOT_FPS } from './footwork.js';
 import { createCharacter, CHARACTER_KINDS, QUAD_KINDS, animalSpecies, legOf, quadShape, isBeast, naturalScale, realistic } from './character.js';
 import { GAITS, GAIT_NAMES, QUAD_GAITS, moodGait, quadGaitFor, planStride, stepGrid, HOP_A, HOP_B, strideScale, strideDist, stridePhase, travel, travelInv, turnSteps, quadCheatMean, BEAST_LEAP, settle, springKernel, springLag, visemeTrack, mouthShape, lineCues, saccade, glances, planBlinks, blinkAt, hash2 } from './motion.js';
 import { createProp, PROP_KINDS, FOOD_KINDS } from './props.js';
@@ -2422,7 +2423,7 @@ function secondary(C, n, t, bpm, cam, rotY, headYaw) {
  * Bir oyuncunun t anındaki pozu. Saf: yalnız senaryoya, zamana ve (verilirse) o karedeki kameranın konumuna bağlıdır.
  * cam: { x, y, z } — kameraya konuşan oyuncu her karede ona bakar.
  */
-export function poseOf(C, n, t, bpm, cam) {
+export function poseOf(C, n, t, bpm, cam, feet = false /* yalnız patilerin yeri okunacak: sarkan parçaların gecikmesi hesaplanmaz */) {
   const a = C.actors[n], p = poseBase(C, n, t, bpm, cam, false);
   if (!a.isProp && a.spec.kind !== 'model' && a.spec.kind !== 'cutout') {
     // Kol hareketleri iki ayaklıya göre yazılmıştır ve iki üç karede tepeye çıkar. Dört ayaklı aynı hareketi ön patisi ve bütün gövdesiyle (doğrulma) yapar: ağırdır. Kolların
@@ -2430,7 +2431,7 @@ export function poseOf(C, n, t, bpm, cam) {
     // eylemi bilmeyen gövde iki kare şahlanıyordu. Sıçrama dışarıdadır: önü çöküşten önce kaldırıyordu.
     if (QUAD_KINDS.includes(a.spec.kind)) { const near = (x) => Math.max(x.t0 - t, t - x.t1), on = a.acts.filter((x) => near(x) < PAW_T).sort((x, y) => near(x) - near(y))[0];
       if (on && on.type !== 'jump' && on.type !== 'hop') { if (near(on) >= 0) p.armAct = on.type; const K = ['armL', 'armR', 'swingL', 'swingR'], s = K.map((k) => (p[k] ?? 0) * 3); for (const [j, w] of [[-2, 1], [-1, 2], [1, 2], [2, 1]]) { const q = poseBase(C, n, t + (j * PAW_T) / 3, bpm, cam, true); K.forEach((k, i) => { s[i] += (q[k] ?? 0) * w; }); } K.forEach((k, i) => { p[k] = s[i] / 9; }); } }
-    const S = secondary(C, n, t, bpm, cam, p.rotY, p.headYaw);
+    const S = feet ? null : secondary(C, n, t, bpm, cam, p.rotY, p.headYaw);
     if (S) p.sec = S;
     // Tepe süsü (anten, filiz): yana ve öne-arkaya yaylanır, dururken hafifçe salınır.
     // Ayakta dönüş: basan ayak yerinde kalır. Havadayken (dönerek zıplama, dans) ve otururken ayaklar gövdeyle gider.
@@ -3592,6 +3593,17 @@ export function film(spec) {
         // Eşya, taşıyanının yönüne ve eğimine yumuşak döner; yere inerken son yönünde kalır.
         const turnIn = (p, c, b, a) => { if (b) p.rotY = a ? a.rotY + wrap(b.rotY - a.rotY) * c.kr : b.rotY; else if (a) p.rotY = a.rotY; if (a?.tip || b?.tip) p.tip = { a: lerp(a?.tip ?? 0, b?.tip ?? 0, c.k), yaw: b?.yaw ?? a.yaw }; };
         const flats = C.names.filter((n) => C.actors[n].spec.kind === 'cutout'), aimFlat = (n, p, t, cam) => { if (cam && flats.includes(n)) { p.eye = cam; if (cam.shot) p.flip = flipAt(C, n, t, cam.shot); } };
+        // Dört ayaklının basışları (footwork.js): patilerin sahne boyunca izi ilk çizilen karede bir kez okunur. Kameraya bakan hayvan için o anın çekiminin kamerası kullanılır; sonuç yalnız filme bağlıdır.
+        const footPlans = new Map(), footCam = new THREE.PerspectiveCamera(50, aspect);
+        const footPlan = (n) => {
+          const a = C.actors[n], ch = chars[n], N = Math.max(2, Math.ceil(C.end * FOOT_FPS) + 2), P = new Float32Array(N * 12), free = new Uint8Array(N), eyes = [...a.faces.map((f) => f.value), ...(a.gaze ?? []).map((g) => g.to)].includes('camera'); let k = 0;
+          for (let i = 0; i < N; i++) {
+            const t = i / FOOT_FPS; while (k < C.shots.length - 1 && t >= C.shots[k + 1].t - 1e-6) k++; if (eyes) aimCamera(footCam, takes[k], C, heights, t, aspect);
+            const p = poseOf(C, n, t, bpm, eyes ? footCam.userData.eye : null, true); ch.apply(p); free[i] = ch.pawFree || p.visible === false ? 1 : 0; for (let j = 0; j < 4; j++) P.set(ch.paws[j], (i * 4 + j) * 3);
+          }
+          return planFeet({ n: N, P, free }, ch.height, a.shape && isBeast(a.spec) ? turnSlow(a) : 1);
+        };
+        const plantFeet = (n, p, t) => { if (!chars[n].paws || C.drafting || takes.length < C.shots.length) return; let F = footPlans.get(n); if (!F) footPlans.set(n, (F = footPlan(n))); (p.walk ??= {}).feet4 = footsAt(F, t * FOOT_FPS); };
         const applyWorld = (t, cam) => {
           const frames = {}, late = [];
           for (const n of C.names) {
@@ -3601,7 +3613,7 @@ export function film(spec) {
             const quad = QUAD_KINDS.includes(C.actors[n].spec.kind) || chars[n].quad, F = (frames[n] = { x: p.x, z: p.z, g: W.ground(p.x, p.z), q: new THREE.Quaternion().setFromUnitVectors(UP, W.normal(p.x, p.z, _v)) });
             if (!quad) F.q.slerp(IDENT, 0.4);
             seat(feet.get(chars[n]), p.x, F.g, p.z, F.q);
-            shade(feet.get(chars[n]), p, p.y);
+            shade(feet.get(chars[n]), p, p.y); plantFeet(n, p, t);
             chars[n].apply(p);
           }
           W.stage.updateMatrixWorld(true);
@@ -3628,7 +3640,7 @@ export function film(spec) {
           if (W) { applyWorld(t, cam); return; }
           set.update(t);
           const late = [];
-          for (const n of C.names) { const p = poseOf(C, n, t, bpm, cam); aimFlat(n, p, t, cam); if (C.drafting || cam?.shot?.far?.has(n)) p.far = true; p.bake = C.drafting && 'rough'; if (p.hold?.n) p.hold.size = chars[p.hold.n].size * fits[p.hold.n]; if (C.actors[n].isProp) p.scale = fits[n]; if (p.carry) late.push([n, p]); else chars[n].apply(p); }
+          for (const n of C.names) { const p = poseOf(C, n, t, bpm, cam); aimFlat(n, p, t, cam); if (C.drafting || cam?.shot?.far?.has(n)) p.far = true; p.bake = C.drafting && 'rough'; if (p.hold?.n) p.hold.size = chars[p.hold.n].size * fits[p.hold.n]; if (C.actors[n].isProp) p.scale = fits[n]; if (p.carry) late.push([n, p]); else { plantFeet(n, p, t); chars[n].apply(p); } }
           for (const [n, p] of late) {
             const c = p.carry, a = c.from && hand(n, c.from), b = c.to && hand(n, c.to);
             if (a || b) {

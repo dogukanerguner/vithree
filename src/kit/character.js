@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { createPattern } from './patterns.js';
 import { toon, outline, mulberry32, clamp, smoothstep } from 'vithree';
+import { footTo } from './footwork.js';
 import { GAITS, QUAD_GAITS, bipedGait, skipGait, quadLeg, quadCheat, plantShift, plantHold, squashScale } from './motion.js';
 import { add3, bendyBody, bendyLimb, cross3, flexSpine, dot3, mix3, sub3, twoBone, unit3 } from './limb.js';
 import { createPerson, personStride, personVariant } from './person.js';
@@ -1014,8 +1015,9 @@ function createQuadruped(spec) {
   const MOOD = { happy: [0.5, 17, 0.6, 0.15, o.wag >= 1 ? 0.45 : 0], sad: [-1, 2, 0.04, -1.6, 0], wow: [1, 0, 0, 0.3, 0.5], angry: [-0.6, 9, 0.14, -0.5, 0], scared: [-1, 6, 0.05, -1.5, 0.1], sleepy: [-0.5, 1.5, 0.05, -0.6, 0], shy: [-0.6, 5, 0.16, -0.8, 0], proud: [0.7, 6, 0.3, 0.5, 0], disgusted: [-0.7, 2, 0.05, -0.4, 0.1], curious: [1, 5, 0.2, 0.25, 0], normal: [0, 3.4, 0.14, 0, 0] };
   const moodPose = (m, tm) => { const [perk, spd, amp, drop, open] = MOOD[m] ?? MOOD.normal; return [perk, drop, Math.sin(tm * (wg < 1 ? 2.2 + spd * 0.2 : spd)) * amp * (wg < 1 ? 0.45 + wg : 1), open]; };
 
-  return {
-    root, kind, height: height * scale,
+  const PAW = new THREE.Matrix4(), PAWI = new THREE.Matrix4(), PW = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]], PT = [0, 0, 0]; // patilerin istediği yer (sol arka, sol ön, sağ arka, sağ ön), plandan önce (footwork.js)
+  const self = {
+    root, kind, height: height * scale, paws: PW, pawFree: false,
     /**
      * Taşıma noktası, dünya koordinatında: 'mouth' ya da 'back'. Son apply() edilen pozdan okunur (kendi durumu yoktur).
      * Döner: { x, y, z, rotY: eşyanın bakacağı yön, size: oraya sığan eşya genişliği }.
@@ -1078,7 +1080,8 @@ function createQuadruped(spec) {
       const fold = (d) => -Math.acos(clamp((H - d) / H, 0.05, 1));
       const da = w > 0 && wk.dir != null ? Math.atan2(Math.sin(wk.dir - yw), Math.cos(wk.dir - yw)) : 0, bk = Math.abs(da) > Math.PI / 2 ? -1 : 1 /* geri adım: bacak arkaya dönmez, adım ters işaretle atılır. Yarım tur dönen bacak adımın başında ve sonunda patiyi yana savuruyordu */, dl = (bk < 0 ? da - Math.sign(da) * Math.PI : da) * Math.min(1, w * 3), dth = Math.sin(th) - Math.sin(th0);
       const trail = plan && w > 0 && wk.trail?.length ? wk.trail : null /* film.js: [faz, gövde yönü − şimdiki yön, gövdenin köke göre açısı, …] geriye doğru */, PH2 = [0, 0], BK = [0, 0], back = (q) => { let p0 = wk.phase ?? 0, y0 = 0, c0 = wk.cheat ?? 0; BK[0] = 0; BK[1] = c0; if (q >= p0) return BK; for (let j = 0; j < trail.length; j += 3) { const p1 = trail[j], f = p1 <= q ? (p0 - p1 > 1e-6 ? (p0 - q) / (p0 - p1) : 1) : -1; if (f >= 0) { BK[0] = y0 + (trail[j + 1] - y0) * f; BK[1] = c0 + (trail[j + 2] - c0) * f; return BK; } p0 = p1; y0 = trail[j + 1]; c0 = trail[j + 2]; } BK[0] = y0; BK[1] = c0; return BK; };
-      const set = (L, side, hind, lift, G) => {
+      PAW.identity(); for (const o of [root, rig, turn, bodyG]) { o.updateMatrix(); PAW.multiply(o.matrix); } PAWI.copy(PAW).invert(); self.pawFree = down > 0.02;
+      const set = (L, side, hind, lift, G, i) => {
         const pivot = L.pivot; let gd = G.d * bk, side1 = 0, up = 0, ox = 0, oz = 0;
         if (trail && G.pu > -2) { // yol kıvrılırken, dönüş yürürken biterken ya da gövde üç çeyreğe geçerken: basan pati, bastığı andaki gövde yönüne göre yerinde kalır (her pati kendi basışına bakar; bkz. motion.js → plantHold)
           const k = (1 - smoothstep(0, 1, G.sw)) * (tn ? smoothstep(0, 0.5, w) : 1), T = k > 0 ? back(plan.from + 2 * Math.PI * Math.max(0, G.pu)) : null;
@@ -1101,8 +1104,8 @@ function createQuadruped(spec) {
         // Eklemler. U, V: dünyanın yukarısı ve gidiş yönü, gövdenin uzayında. air2: patinin havadaki payı; bilek ve topuk eklemi havada kırılır, pati geride sarkar.
         const ct = Math.cos(th), st = Math.sin(th), U = [0, ct, -st], Vt = [Math.sin(dq) * bk, st * Math.cos(dq) * bk, ct * Math.cos(dq) * bk] /* yol */, qk = facingOf(da) * Math.min(1, w * 3) * (sf > 1e-4 ? 1 - clamp(sf / (0.25 * H)) : 1), V = [Math.sin(qk), st * Math.cos(qk), ct * Math.cos(qk)] /* dizin ve dirseğin düzlemi: gövde yola ters dönerken yarım tur atlamaz */, air2 = clamp(G.h / Math.max(0.01, Q.lift)) * w, back1 = clamp(-(G.d * Math.cos(da - qk)) / Math.max(0.05, F), -1, 1), up1 = clamp(lift), rest = Math.max(clamp(sit), lie);
         const Ap = add3(add3(L.A, U, 0.3 * G.h * w - (hind ? 0.02 : 0.03) * H * back1 * w), Vt, (hind ? 0.05 : 0.08) * G.d * w); // kürek ve kalça da oynar
-        let P = [_w.x, _w.y, _w.z]; if (up1 > 0) P = mix3(P, Ap, 0.2 * up1);
-        const curl = air2 * (0.75 + 0.25 * back1), W = add3(P, U, PH), a = hind ? 0.42 + 0.3 * back1 * w + 0.45 * curl + 0.95 * rest - 0.2 * leap : -0.1 - 0.12 * back1 * w + 0.95 * curl + 0.5 * up1 + 0.5 * leap;
+        let P = [_w.x, _w.y, _w.z]; let fu = 0; { const q = wk.feet4?.[i], v = PW[i]; _w.applyMatrix4(PAW); v[0] = _w.x; v[1] = _w.y; v[2] = _w.z; if (q) { PT[0] = v[0]; PT[1] = v[1]; PT[2] = v[2]; footTo(PT, q, 0.38 * H * scale); _w.set(...PT).applyMatrix4(PAWI); P = [_w.x, _w.y, _w.z]; fu = q.u; } } /* basan pati dünyada yerinde durur (footwork.js) */ if (up1 > 0) P = mix3(P, Ap, 0.2 * up1);
+        const curl = air2 * (0.75 + 0.25 * back1) + 0.5 * fu, W = add3(P, U, PH), a = hind ? 0.42 + 0.3 * back1 * w + 0.45 * curl + 0.95 * rest - 0.2 * leap : -0.1 - 0.12 * back1 * w + 0.95 * curl + 0.5 * up1 + 0.5 * leap;
         const C = add3(add3(W, U, L.m * Math.cos(a)), V, L.m * Math.sin(a) * (hind ? -1 : 1)), J = twoBone(Ap, C, L.l1, L.l2, hind ? kneeDir(sub3(C, Ap), U, V) : mix3([0, 0, 0], kneeDir(sub3(C, Ap), U, V, 1 - 2 * Math.max(lie, bow)), -1)) /* dirsek geriye bakar; yatarken yukarı */;
         L.tube.userData.bend([Ap, J.joint, C, W], J.normal); L.joint.position.set(...J.joint); L.low.position.set(...C);
         L.paw.position.set(...W); L.paw.rotation.set(-th * Math.cos(qk) + (hind ? 0.7 : 1.0) * curl + 0.55 * up1 + 0.5 * leap + (hind ? 0.75 : 0.4) * clamp((p.y ?? 0) / 0.3) * (1 - down) /* havada pati sarkar */, qk, 0);
@@ -1110,7 +1113,7 @@ function createQuadruped(spec) {
       };
       // Omurga: dörtnalda arka ayaklar öne gelirken kamburlaşır, uzanırken açılır; yürürken yana dalgalanır; oturunca yuvarlanır.
       { const arch = R * ((gal ? 0.2 * Math.cos(ph + 1.25) : 0.03 * Math.cos(ph * 2)) * w + 0.10 * clamp(sit) + 0.05 * (p.breath ?? 0) * 0.3), side = 0.1 * R * Math.sin(ph) * w * (gal ? 0.3 : 1), at = (z) => { const q = 1 - (2 * z / D - 1) ** 2; return [side * Math.max(-0.4, q), arch * Math.max(-0.8, q)]; }; for (const e of spine) if (e.bend) e.bend(at); else { const q = at(e.p.z); e.m.position.set(e.p.x + q[0], e.p.y + q[1], e.p.z); } }
-      set(FL, 1, 0, aL, QL[1]); set(FR, -1, 0, aR, QL[3]); set(HL, 1, 1, 0, QL[0]); set(HR, -1, 1, 0, QL[2]);
+      set(FL, 1, 0, aL, QL[1], 1); set(FR, -1, 0, aR, QL[3], 3); set(HL, 1, 1, 0, QL[0], 0); set(HR, -1, 1, 0, QL[2], 2);
 
       // Baş. Ağızda taşınan eşya için kol yerine baş çalışır.
       let toss = 0;
@@ -1142,4 +1145,5 @@ function createQuadruped(spec) {
       bubble(p.emote, 0.5, top, zH);
     },
   };
+  return self;
 }
