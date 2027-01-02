@@ -98,7 +98,7 @@ const BEAT = 8;
 /** t anındaki boş el hareketi ya da null: { type: 'idle', kind, side, e, e2, d }. hush: [[başlangıç, bitiş], …] sahnedeki bütün replikler. */
 export function fidget(a, t, kid, hush = []) {
   if (a.spec.stance || a.spec.aid) return null;
-  const sd = a.seed + 0.37, q = t / BEAT + hash2(sd, 5.5), k = Math.floor(q); if (hash2(sd + 1, k * 1.7) > 0.36) return null;
+  const sd = a.self + 0.37, q = t / BEAT + hash2(sd, 5.5), k = Math.floor(q); if (hash2(sd + 1, k * 1.7) > 0.36) return null;
   const kinds = kid ? ['twist', 'neck', 'twist'] : ['neck', 'cuff', 'hip', hash2(sd, 9.1) < 0.5 ? 'cuff' : 'hip'], kind = kinds[Math.floor(hash2(sd + 2, k * 2.3) * kinds.length) % kinds.length], len = kind === 'hip' ? 4.4 : kind === 'twist' ? 3.2 : 3.4, t0 = (k - hash2(sd, 5.5)) * BEAT + (BEAT - len) * hash2(sd + 3, k * 0.9), t1 = t0 + len;
   if (t < t0 || t > t1) return null;
   const hit = (b0, b1) => b0 < t1 + 0.35 && b1 > t0 - 0.5;

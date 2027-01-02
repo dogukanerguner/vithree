@@ -335,7 +335,7 @@ function compileOnce(spec, flaws = []) {
     if (c.kind === 'cutout') checkCutout(c, n);
     if (c.kind === 'shape') { if (typeof c.shape !== 'string' || !c.shape.trim()) throw new Error(`Screenplay: ${n} is a "shape" and needs "shape": a Sculta script like "body = cyl(0.03, 0.1)", or a .sculta file in films/assets/, got ${JSON.stringify(c.shape)}`); if (isShapeFile(c.shape)) shapeFile(c.shape.trim(), n); }
     else if (c.shape != null) throw new Error(`Screenplay: ${n}: "shape" belongs to "kind": "shape", and ${n} is a ${c.kind ?? 'kid'}`);
-    A[n] = { name: n, spec: c, seed: i * 1.7 + 0.3, shape: quadShape(c), leg: PROP_KINDS.includes(c.kind) || c.kind === 'model' || c.kind === 'cutout' ? null : legOf(c), gest: [], react: [], cues: [], start: c.at ?? laid[n] ?? [row.indexOf(n) * 1.5 - (row.length - 1) * 0.75, 0], placed: c.at != null || !!laid[n] || (!!c.hidden && !spec.script.some((st) => st?.[n] != null)) /* bu sahnede yok: komşularını itmez */, moves: [], faces: [], moods: [[0, c.mood ?? 'normal']], acts: [], lines: [], vis: [[0, c.hidden ? 0 : 1]], pos: null, isProp: PROP_KINDS.includes(c.kind), attach: [], holds: [], sits: [], bites: [], eaten: 0 };
+    A[n] = { name: n, spec: c, seed: i * 1.7 + 0.3, self: i * 1.7 + 0.3 + (c.kind === 'person' ? selfOf(n, c) : 0), shape: quadShape(c), leg: PROP_KINDS.includes(c.kind) || c.kind === 'model' || c.kind === 'cutout' ? null : legOf(c), gest: [], react: [], cues: [], start: c.at ?? laid[n] ?? [row.indexOf(n) * 1.5 - (row.length - 1) * 0.75, 0], placed: c.at != null || !!laid[n] || (!!c.hidden && !spec.script.some((st) => st?.[n] != null)) /* bu sahnede yok: komşularını itmez */, moves: [], faces: [], moods: [[0, c.mood ?? 'normal']], acts: [], lines: [], vis: [[0, c.hidden ? 0 : 1]], pos: null, isProp: PROP_KINDS.includes(c.kind), attach: [], holds: [], sits: [], bites: [], eaten: 0 };
     A[n].pos = [...A[n].start];
     if (c.facing != null) A[n].faces.push({ t: -1, kind: 'angle', value: c.facing, body: 1 });
   });
@@ -1402,9 +1402,9 @@ function planActing(A, names, talks, t0, t1) {
   for (const n of names) {
     const a = A[n];
     if (a.isProp) continue;
-    const cues = [...a.cues, ...(a.gaze ?? []).map((e) => e.t + 0.12), ...a.faces.filter((e) => e.t > t0).map((e) => e.t + 0.12), ...glances(a.seed, t0, t1).map((t) => t + 0.02)];
+    const cues = [...a.cues, ...(a.gaze ?? []).map((e) => e.t + 0.12), ...a.faces.filter((e) => e.t > t0).map((e) => e.t + 0.12), ...glances(a.self, t0, t1).map((t) => t + 0.02)];
     for (const c of a.cuts ?? []) if (c > t0 && moodAt(a, c + 1e-4) !== 'wow' && moodAt(a, c + 1e-4) !== moodAt(a, c - 1e-4)) cues.push(c + 0.02); // şaşkınlıkta gözler açık kalır
-    a.blinks = planBlinks(cues, a.seed, t0, t1);
+    a.blinks = planBlinks(cues, a.self, t0, t1);
   }
 }
 
@@ -1562,6 +1562,8 @@ function nearArm(C, n, act, shot, usual) {
 // Anahtar kareler arası yumuşak geçiş: K = [[u, değer], …] (u artan). Uçların dışında ilk ve son değer geçerlidir.
 const keys = (u, K) => { if (u <= K[0][0]) return K[0][1]; for (let i = 1; i < K.length; i++) if (u < K[i][0]) return lerp(K[i - 1][1], K[i][1], smoothstep(K[i - 1][0], K[i][0], u)); return K.at(-1)[1]; };
 // Ayakta dururken ağırlık bir bacaktan ötekine geçer: birkaç saniyede bir, tohumlu anlarda, 0,9 sn'de. Döner: −1 … 1.
+/* self: kişinin kendine özgü jestlerinin ve bakışının tohumu. Yalnız kadrodaki sıradan gelseydi her filmin ilk kişisi aynı repliği aynı elle, aynı karede oynar, aynı anda göz kırpardı */
+const selfOf = (n, c) => { let h = 2166136261; for (const ch of `${n}|${c.seed ?? ''}|${c.age ?? ''}|${c.sex ?? ''}|${c.build ?? ''}`) h = Math.imul(h ^ ch.codePointAt(0), 16777619); return ((h >>> 0) % 997) * 0.0731; };
 const weightShift = (seed, t) => {
   const q = t / 3.9 + seed * 0.61, k = Math.floor(q), v = (j) => (j % 2 ? -1 : 1) * (0.5 + 0.5 * hash2(seed, j * 1.9)); // 3,9 sn'de bir (5,3 idi): 4-6 sn dinleyen biri en az bir kez ağırlık değiştirir
   return lerp(v(k - 1), v(k), smoothstep(0, 0.9, (q - k) * 3.9 - 1.7 * hash2(seed + 1, k * 0.7)));
@@ -1682,7 +1684,7 @@ function poseBase(C, n, t, bpm, cam, lite) {
     if (!vis || o > mouth) vis = { w: S[1], t: S[2], g: S[3] };
     mouth = Math.max(mouth, o);
   }
-  const s3 = a.seed * 3, sc = full ? saccade(a.seed, t) : null;
+  const s3 = a.seed * 3, sc = full ? saccade(a.self, t) : null;
 
   const p = {
     x: L.x, z: L.z, y: 0, rotY: yaw, headYaw: head, visible: !!visible,
@@ -1738,7 +1740,7 @@ function poseBase(C, n, t, bpm, cam, lite) {
     if (mv.few) { p.walk.few = p.walk.amount; p.walk.amount = 0; } /* ayaklar adım takviminden gelir (poseOf → turnSteps) */ if (quadMe) wl = 0.08 * L.amount; // dört ayaklıda öne eğilme "önünü indir" demektir: yürürken yalnız eski, hafif eğim
   } else if (mv) wl = L.amount * 0.08;
   if (a.spec.kind === 'person') { // kalkış ve duruş: her hareketin payı ayrı ayrı toplanır (person-move.js → moveBody); süresi ve büyüklüğü yaşa, yapıya, ruh haline ve kişiye göre değişir
-    const who = (a.gaitWho ??= personaOf(Math.floor(hash2(a.seed, 4.7) * 1e9)), a.gaitWho), rest = (1 - (p.sit ?? 0)) * (1 - (p.lie ?? 0)) * (seated(a.spec) ? 0 : 1); let phE = 0, hands = 1; for (const x of a.acts) if (t > x.t0 - 0.35 && t < x.t1 + 0.5) hands = Math.min(hands, t < x.t1 ? 1 - smoothstep(x.t0 - 0.35, x.t0 - 0.02, t) : smoothstep(x.t1, x.t1 + 0.5, t)); // eli iş gören kişinin kolları duruşun salınımını bırakır
+    const who = (a.gaitWho ??= personaOf(Math.floor(hash2(a.self, 4.7) * 1e9)), a.gaitWho), rest = (1 - (p.sit ?? 0)) * (1 - (p.lie ?? 0)) * (seated(a.spec) ? 0 : 1); let phE = 0, hands = 1; for (const x of a.acts) if (t > x.t0 - 0.35 && t < x.t1 + 0.5) hands = Math.min(hands, t < x.t1 ? 1 - smoothstep(x.t0 - 0.35, x.t0 - 0.02, t) : smoothstep(x.t1, x.t1 + 0.5, t)); // eli iş gören kişinin kolları duruşun salınımını bırakır
     for (const m of a.moves) { phE += m.turns ?? 0; if (m.legacy || !m.path || t < m.t0 - 1 || t > m.t1 + 4 || rest <= 0) continue; const len = m.t1 - m.t0, go = m.t0 + m.hold * len, B = moveBody({ go, end: m.t1, ramp: m.ramp * len, v: clamp(m.path.len / Math.max(0.2, m.t1 - go) / (a.leg?.speed || 1), 0.1, 1.5) * clamp(m.path.len / (0.9 * (a.spec.scale ?? 1))), ph: phE, now: L.phase, run: m.run, out: m.out, G: GAITS[m.gait] ?? GAITS.walk, few: !!m.few }, t, startOf(a.spec, who, mood)); if (!B) continue; wl += B.lean * rest; if (B.low > 0) p.walk.arms = Math.max(p.walk.arms ?? 0, B.low * rest * hands); if (m.F != null && !m.few && !seated(a.spec)) p.walk.carry = Math.max(p.walk.carry ?? 0, B.carry * m.F * (m.run ? 2 : 1)); p.headPitch = (p.headPitch ?? 0) + B.head * rest; p.crouch = Math.max(p.crouch ?? 0, 0) + 0.3 * B.kn * rest; p.swingL += B.arm[0] * rest * hands; p.swingR += B.arm[1] * rest * hands; }
   } else for (const m of a.moves) { const tau = t - m.t1; const own = biped && isToon(a) ? 0.8 + 0.45 * hash2(a.seed, 6.1) : 1; /* iki çizgi karakter aynı anda durunca aynı yaylanmaz */ if (tau > 0 && tau < 0.7 && !m.legacy) { wl += settle(tau, (m.run ? 0.1 : 0.045) * own, 14 / own, 6); p.squash *= 1 - settle(tau, (m.run ? 0.04 : 0.016) * own, 14 / own, 6); }
     const d = t - m.t0 - m.hold * (m.t1 - m.t0); if (biped && isToon(a) && !m.legacy && !m.run && !m.few && d > -0.42 && d < 0.08) { const k = smoothstep(-0.34 - 0.08 * own, -0.14, d) * (1 - smoothstep(-0.1, 0.08, d)) * clamp(m.dist / 1.2) * (1 - (p.sit ?? 0)); wl -= 0.07 * own * k; p.squash *= 1 - 0.025 * own * k; } } // yola çıkmadan önce bir an geri yaslanır ve çöker

@@ -121,7 +121,7 @@ function phrasesOf(a, l, stress, marks, mood, seed) {
       if (id && (!hit || p1 - p0 < 0.7)) continue;
       const t0 = Math.max(p0 - 0.1, (hit?.t ?? p0 + 0.4) - 0.55); if (id && t0 < out[id - 1].t0 + 0.75) continue;
       if (id && last >= 0 && hash2(seed + 5, id * 2.7) < 0.2) { out.push({ t0, form: 'rest' }); last = -1; continue; } // arada el iner
-      const W = FORMS.map((_, k) => (k === last ? 0 : FORM_W[k] * (0.15 + 1.7 * hash2(a.seed + 1.3, k * 3.1) ** 2) * (M?.[k] ?? 1))); let x = hash2(seed + 2, id * 1.9 + 0.5) * W.reduce((u, v) => u + v, 0), k = 0; while (k < W.length - 1 && (x -= W[k]) > 0) k++;
+      const W = FORMS.map((_, k) => (k === last ? 0 : FORM_W[k] * (0.15 + 1.7 * hash2(a.self + 1.3, k * 3.1) ** 2) * (M?.[k] ?? 1))); let x = hash2(seed + 2, id * 1.9 + 0.5) * W.reduce((u, v) => u + v, 0), k = 0; while (k < W.length - 1 && (x -= W[k]) > 0) k++;
       last = k; out.push({ t0, form: FORMS[k] });
     }
   }
@@ -134,11 +134,11 @@ function planOf(a, l, moodAt) {
   for (const ch of `${s} `) { if (/[\p{L}\p{N}'’]/u.test(ch)) { if (!w) x0 = x; w += ch; } else { if (w) words.push({ w, k: w.toLowerCase().replace('’', "'"), t0: at(x0), t1: at(x) }); w = ''; if ('?!.,…'.includes(ch)) marks.push({ ch, t: at(x) }); } x += PAY(ch); }
   const next = (t) => marks.find((m) => m.t >= t - 0.01 && m.ch !== ',')?.ch ?? '.';
   const stress = words.map((q, i) => ({ t: (q.t0 + Math.min(q.t1, q.t0 + 0.22)) / 2, k: q.w.length > 1 && q.w === q.w.toUpperCase() && /\p{Lu}/u.test(q.w) ? 1 : WEAK.has(q.k) ? 0 : (i === words.length - 1 ? 0.8 : q.w.length >= 6 ? 0.75 : q.w.length >= 4 ? 0.55 : 0) + (next(q.t0) === '!' ? 0.2 : 0) })).filter((q) => q.k > 0);
-  const seed = a.seed + l.start * 1.7, hand = hash2(a.seed + 9, 0.7) > 0.14 ? 1 : 0, side = hash2(seed, 0.4) > 0.22 ? hand : 1 - hand, all = []; // side: 1 sağ el, 0 sol; hand: kişinin baskın eli (çoğu insanda sağ), ara sıra öteki el konuşur
+  const seed = a.self + l.start * 1.7, hand = hash2(a.self + 9, 0.7) > 0.14 ? 1 : 0, side = hash2(seed, 0.4) > 0.22 ? hand : 1 - hand, all = []; // side: 1 sağ el, 0 sol; hand: kişinin baskın eli (çoğu insanda sağ), ara sıra öteki el konuşur
   words.forEach((q, i) => { for (const type in SAID) { const n = type === 'count' ? SAID.count[q.k] : SAID[type].has(q.k); if (!n) continue; if (q.k === 'bir' && words.length > 2 && !SAID.count[words[i + 1]?.k]) break; if (hash2(seed, i * 1.31 + 2) < (RARE[type] ?? 1)) all.push({ type, t: q.t0, n, pri: type === 'me' || type === 'you' ? 1 : 3 }); break; } });
   for (const m of marks) if (m.ch === '?') all.push({ type: 'ask', t: Math.max(l.start, m.t - 0.55), pri: 2 }); else if (m.ch === '!') all.push({ type: 'bang', t: Math.max(l.start, m.t - 0.5), pri: 2 });
   const busy = (t0, t1) => a.acts.some((q) => q.t0 < t1 && q.t1 > t0), gest = [];
-  for (const g of all.sort((p, q) => q.pri - p.pri || p.t - q.t)) { const t0 = g.t - 0.22, t1 = Math.min(t0 + (LONG[g.type] ?? KEEP) + 0.3, l.end + 0.7); if (!busy(t0, t1) && !gest.some((q) => t0 < q.t1 - 0.32 && t1 - 0.32 > q.t0)) gest.push({ type: g.type, n: g.n, t0, t1, side, form: Math.floor(3 * hash2(a.seed + 4, 0.9) + gest.length + 2 * hash2(seed, 6.1)) % 3 }); } // form: aynı ünlem ve soru her seferinde aynı kollarla oynanmaz
+  for (const g of all.sort((p, q) => q.pri - p.pri || p.t - q.t)) { const t0 = g.t - 0.22, t1 = Math.min(t0 + (LONG[g.type] ?? KEEP) + 0.3, l.end + 0.7); if (!busy(t0, t1) && !gest.some((q) => t0 < q.t1 - 0.32 && t1 - 0.32 > q.t0)) gest.push({ type: g.type, n: g.n, t0, t1, side, form: Math.floor(3 * hash2(a.self + 4, 0.9) + gest.length + 2 * hash2(seed, 6.1)) % 3 }); } // form: aynı ünlem ve soru her seferinde aynı kollarla oynanmaz
   gest.sort((p, q) => p.t0 - q.t0);
   P = { stress, gest, side, forms: len > 0.9 ? phrasesOf(a, l, stress, marks, moodAt(a, l.start + 0.05), seed) : [], long: len > 1.5, talk: len > 0.9 && !busy(l.start, l.end) ? 0.55 + 0.4 * hash2(seed, 3.3) : 0 }; PLANS.set(l, P); return P;
 }
@@ -149,7 +149,7 @@ const CALM = { sad: 0.45, sleepy: 0.25, shy: 0.55, scared: 0.6 }, LOUD = { angry
  * Döner: { face: FACE sırasıyla sayılar, body: BODY sırasıyla sayılar, idle: { duruşun adı: pay }, say, gest, breath, head, blink, gaze }.
  */
 export function personMind(a, t, moodAt, p, hush) {
-  const age = a.spec.age ?? 'adult', kid = age === 'child' || age === 'toddler' ? 1 : 0, old = age === 'elder' ? 1 : 0, sd = a.seed, mood = moodAt(a, t);
+  const age = a.spec.age ?? 'adult', kid = age === 'child' || age === 'toddler' ? 1 : 0, old = age === 'elder' ? 1 : 0, sd = a.self, mood = moodAt(a, t);
   // Kaş gözden, göz ağızdan, ağız gövdeden önce davranır.
   const br = fold(MOOD, a, t, moodAt, 0.09, 0.8, 0.35), ey = fold(MOOD, a, t, moodAt, 0.05, 0.9, 0.2), f = fold(MOOD, a, t, moodAt, 0, 1.1), body = fold(STAND, a, t, moodAt, -0.06, 1.5);
   for (const i of [2, 3, 4, 16]) f[i] = br[i]; for (const i of [5, 6, 12]) f[i] = ey[i];
@@ -190,7 +190,7 @@ export function personMind(a, t, moodAt, p, hush) {
   for (const g of a.gest) { if (t < g.t0 || t > g.t1) continue; const e = ss(g.t0, g.t0 + 0.17, t) * (1 - ss(g.t1 - 0.3, g.t1, t)); // cümlenin tonu kaşta
     if (g.type === 'ask') { f[2] += 0.55 * e; f[3] += 0.62 * e; f[16] += 0.22 * e * (g.side ?? 1); f[5] += 0.06 * e; } else if (g.type === 'bang') { const ang = mood === 'angry'; f[2] += (ang ? -0.2 : 0.4) * e; f[3] += (ang ? 0.1 : 0.45) * e; f[5] += 0.10 * e; } else if (g.type === 'no') { f[4] += 0.35 * e; f[2] -= 0.18 * e; } else if (g.type === 'hmm') { f[16] += 0.35 * e; f[4] += 0.25 * e; f[15] += 0.25 * e; } else if (g.type === 'hi') { f[2] += 0.35 * e; f[3] += 0.45 * e; f[0] += 0.4 * e * (1 - Math.max(0, f[0])); f[1] += 0.35 * e; } }
   // Uzun bir repliği dinleyen, ellerini de unutmaz: kişiye göre önünde kavuşturur ya da elini çenesine götürür; her zaman değil.
-  for (const g of a.react) if (g.type === 'listen' && g.t1 - g.t0 > 2.6 && t > g.t0 && t < g.t1 + 0.7) { const h = hash2(sd + 2.2, g.t0), k = ss(g.t0 + 0.5 + 0.5 * h, g.t0 + 1.3 + 0.5 * h, t) * (1 - ss(g.t1 - 0.15, g.t1 + 0.6, t)), like = hash2(sd + 6, 1.1); if (k > 0 && h < 0.66) { const chin = !(like < 0.6 || kid), late = ss(g.t0 + 0.65 + 0.5 * h, g.t0 + 1.45 + 0.5 * h, t) * (1 - ss(g.t1 - 0.2, g.t1 + 0.55, t)); gest.unshift({ type: 'talk', side: 1, e: 1, d: t - g.t0, still: true, forms: chin ? [{ form: 'frame', k: ss(0, 0.55, k), k2: ss(0, 0.55, late), d: 0 }, { form: 'chin', k: ss(0.35, 1, k), k2: ss(0.35, 1, late), d: 0 }] /* el, göğsün önünden geçerek çeneye çıkar */ : [{ form: 'clasp', k, k2: late, d: 0 }] }); } }
+  for (const g of a.react) if (g.type === 'listen' && g.t1 - g.t0 > 2.6 && t > g.t0 && t < g.t1 + 0.7) { const h = hash2(sd + 2.2, g.t0), T1 = Math.min(g.t1, g.t0 + 3.4 + 3 * hash2(sd + 8, g.t0)) /* uzun sözde de bir duruş sonuna kadar tutulmaz */, k = ss(g.t0 + 0.4 + 1.1 * h, g.t0 + 1.2 + 1.1 * h, t) * (1 - ss(T1 - 0.15, T1 + 0.6, t)), like = hash2(sd + 6, 1.1), hip = !kid && like > 0.78 && !a.spec.aid; if (k > 0 && h < 0.72 && hip) gest.unshift({ type: 'idle', kind: 'hip', side: hash2(sd + 4, 2.2) < 0.6 ? 1 : 0, e: k, e2: k, d: t - g.t0 }); else if (k > 0 && h < 0.72) { const chin = !(like < 0.45 || kid), late = ss(g.t0 + 0.55 + 1.1 * h, g.t0 + 1.35 + 1.1 * h, t) * (1 - ss(T1 - 0.2, T1 + 0.55, t)); gest.unshift({ type: 'talk', side: 1, e: 1, d: t - g.t0, still: true, forms: chin ? [{ form: 'frame', k: ss(0, 0.55, k), k2: ss(0, 0.55, late), d: 0 }, { form: 'chin', k: ss(0.35, 1, k), k2: ss(0.35, 1, late), d: 0 }] /* el, göğsün önünden geçerek çeneye çıkar */ : [{ form: 'clasp', k, k2: late, d: 0 }] }); } }
   for (const g of a.react) { if (t < g.t0 || t > g.t1) continue; const e = ss(g.t0, g.t0 + 0.2, t) * (1 - ss(g.t1 - 0.3, g.t1, t)) * (g.amp ?? 1); if (g.type === 'listen') { f[3] += 0.12 * e; f[6] += 0.05 * e; } else if (g.type === 'tilt') { f[3] += 0.35 * e; f[2] += 0.25 * e; } else if (g.type === 'perk') { f[2] += 0.45 * e; f[3] += 0.5 * e; f[5] += 0.10 * e; } }
 
   // ── Göz ──
