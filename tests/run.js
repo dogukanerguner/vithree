@@ -2557,6 +2557,46 @@ block('hareket: insanın yüzü, jesti ve tepkisi; yatan çizgi karakterin kolu,
   check(`hareket: koşan kısa bacağın dizi bir karede fırlamaz (${show(r.knee)} boy)`, Object.values(r.knee).every((v) => v < 0.06), true);
 });
 
+block('sahneleme: konuşanın yüzü, yataktaki, tavan, aynı masa ve yakalanan eşya', 20, async () => {
+  const p = await browser.newPage(); await p.goto(`http://127.0.0.1:${port}/render.html`);
+  const r = await p.evaluate(async () => {
+    const { film, poseOf } = await import('/src/kit/index.js'), { mount } = await import('/src/core/index.js'), deg = (v) => Math.abs(Math.atan2(Math.sin(v), Math.cos(v))) * 180 / Math.PI, out = {};
+    const P = (age, seed, at, more) => ({ kind: 'person', age, seed, at, ...more }), home = (room, seed) => ({ preset: 'home', room, seed, time: 'evening', quality: 'draft' });
+    const run = async (spec, use) => { const comp = film({ id: 'yeni', music: false, voices: false, size: [320, 180], ...spec }), inst = await mount(comp, { canvas: document.createElement('canvas'), scale: 0.25 }), C = comp.screenplay.scenes[0]; const at = (k, t) => C.probe.at(k, t).position.clone(), away = (n, k, t) => { const c = at(k, t), q = poseOf(C, n, t, 112, { ...c }); return Math.round(deg(q.rotY + q.headYaw - Math.atan2(c.x - q.x, c.z - q.z))); }; const v = use(C, at, away); const R = inst.renderer; inst.dispose(); R.forceContextLoss(); return v; };
+    const mid = (s, u = 0.5) => s.t + (s.t1 - s.t) * u;
+    // Önde durup arkadakiyle konuşan ve arkadakini dinlerken düşünen
+    out.talk = await run({ set: home('kitchen', 'plum'), cast: { a: P('adult', 'omar', [0.6, 1.1]), b: P('adult', 'lily', [-0.2, -1.2]) }, script: [{ shot: 'two:a,b', a: ['say', 'You read the news at the table every day.'] }] }, (C, at, away) => away('a', 0, mid(C.shots[0])));
+    out.think = await run({ set: 'studio', cast: { a: P('child', 'ela', [0.4, 0.6]), b: P('adult', 'lily', [0, -1.4]) }, script: [{ shot: 'medium:b', b: ['say', 'Why do things fall down?'] }, { shot: 'two:a,b', a: 'think' }] }, (C, at, away) => away('a', 1, mid(C.shots[1])));
+    // Oturanın arkasında duran: omuz üstü çekim onun ensesini değil yüzünü gösterir
+    out.over = await run({ set: home('cafe', 'plum'), cast: { b: P('adult', 'lily', [1.4, -0.2]), a: P('adult', 'omar', [-1.5, 0.1]) }, script: [{ shot: 'wide', b: ['sit', 'chair'], for: 2 }, { shot: 'over:a,b', b: ['say', 'You are late. Ten years late.'] }] }, (C, at, away) => away('b', 1, mid(C.shots[1], 0.7)));
+    // Yatakta uyuyan: yakın çekim başucunun önünden, boydan çekim yukarıdan
+    out.bed = await run({ set: home('bedroom', 'plum'), cast: { a: P('child', 'ela', [1.3, -0.6]) }, script: [{ shot: 'wide', a: 'sleep', for: 2.5 }, { shot: 'close:a', for: 1 }, { shot: 'full:a', for: 1 }] }, (C, at) => { const b = C.beds[0], foot = (k) => { const c = at(k, mid(C.shots[k])); return [(c.x - b.x) * Math.sin(b.yaw) + (c.z - b.z) * Math.cos(b.yaw) + b.l / 2, c.y]; }; return [foot(1)[0], foot(2)[1]].map((v) => +v.toFixed(2)); });
+    out.top = await run({ size: [180, 320], set: home('cafe', 'plum'), cast: { a: P('adult', 'omar', [-2.4, 0.4]), b: P('adult', 'lily', [2.2, 0.2]), c: P('child', 'ela', [0, -0.8]) }, script: [{ shot: { type: 'high', on: ['a', 'b', 'c'] }, for: 1.2 }] }, (C, at) => +at(0, mid(C.shots[0])).y.toFixed(2));
+    // Oturan birinin yanına yürüyen, otururken onun masasını seçer
+    out.table = await run({ set: home('cafe', 'plum'), cast: { a: P('adult', 'lily', [1.4, -0.2]), b: P('adult', 'omar', [-3, 1.6]) }, script: [{ shot: 'wide', a: ['sit', 'chair'], for: 1.6 }, { b: ['walk', { to: [-0.1, -0.2], then: 'a' }] }, { b: ['sit', 'chair'] }] }, (C) => { const s = ['a', 'b'].map((n) => [...C.actors[n].bound.values()].at(-1)); return +Math.hypot(s[0].x - s[1].x, s[0].z - s[1].z).toFixed(2); });
+    // Arkasından geçileni izleyen oturan: baş bir karede öteki omza atlamaz. Yakalanan anahtar: kollar bir karede kapanmaz
+    out.turn = await run({ set: 'studio', cast: { b: P('adult', 'lily', [0, 0.6]), a: P('adult', 'omar', [-1.2, -1]) }, script: [{ shot: 'wide', b: ['sit', 'chair'], for: 2 }, { b: ['look', 'a'], for: 0.6 }, { a: ['walk', { to: [1.2, -1], for: 2.4 }] }, { for: 0.5 }] }, (C) => { let m = 0, l = null; for (let f = 60; f < C.end * 30 - 1; f++) { const q = poseOf(C, 'b', f / 30, 112, null); if (l != null) m = Math.max(m, Math.abs(q.headYaw - l)); l = q.headYaw; } return +m.toFixed(2); });
+    out.grab = await run({ set: 'studio', cast: { a: { kind: 'robot', at: [-1.3, 0] }, b: { kind: 'robot', at: [1.3, 0] }, k: { kind: 'key', heldBy: 'a' } }, script: [{ shot: 'wide', a: ['throw', { prop: 'k', to: 'b' }] }, { for: 0.6 }] }, (C) => { let m = 0, l = null; for (let f = 12; f < C.end * 30 - 1; f++) { const q = poseOf(C, 'b', f / 30, 112, null); if (l != null) m = Math.max(m, Math.abs(q.armL - l)); l = q.armL; } return +m.toFixed(2); });
+    try { film({ id: 'x', cast: { a: { kind: 'person', hood: true } }, script: [{ for: 1 }] }); out.hood = 'yok'; } catch (e) { out.hood = e.message; }
+    return out;
+  });
+  await p.close();
+  if (process.env.VITHREE_GAIT) console.log('  ', JSON.stringify(r));
+  check(`sahneleme: arkadakiyle konuşan kameraya sırtını dönmez (${r.talk}°), dinlerken tepki veren yüzünü gösterir (${r.think}°)`, [r.talk < 110, r.think < 70], [true, true]);
+  check(`sahneleme: arkasında durulan oturanın sözünde yüzü görünür (${r.over}°)`, r.over < 45, true);
+  check(`sahneleme: yataktaki yakın çekimde başucunun önünden (${r.bed[0]} birim), boydan çekimde yukarıdan (${r.bed[1]}) görünür`, [r.bed[0] > 0.2, r.bed[1] > 1.9], [true, true]);
+  check(`sahneleme: kamera odada tavanın altında kalır (${r.top})`, r.top < 3.4, true);
+  check(`sahneleme: oturan birinin yanına yürüyen onun masasına oturur (${r.table} birim)`, r.table < 1.9, true);
+  check(`sahneleme: oturanın başı (${r.turn} rad) ve yakalayanın kolu (${r.grab} rad) bir karede sıçramaz`, [r.turn < 0.5, r.grab < 0.35], [true, true]);
+  check('sahneleme: giysiye ait alan kişiye yazılınca yeri söylenir', /belongs to a garment/.test(r.hood), true);
+
+  // Denetim: açısı elle verilmiş çekimde sırtı dönük konuşan
+  const { judge } = await import('../cli/lint.js'), q = await browser.newPage(); await q.goto(`http://127.0.0.1:${port}/render.html`);
+  const L = await q.evaluate(async () => { const { film } = await import('/src/kit/index.js'), { mount } = await import('/src/core/index.js'), { createProbe } = await import('/src/kit/lint.js'); const inst = await mount(film({ id: 'sirt', music: false, voices: false, size: [320, 180], set: 'studio', cast: { a: { kind: 'kid', at: [0.9, 1] }, b: { kind: 'kid', at: [0, -1.2] } }, script: [{ shot: { type: 'two', on: ['a', 'b'], az: 0 }, a: ['say', 'You read the news at the table every single day.'] }] }), { canvas: document.createElement('canvas'), scale: 0.3 }), probe = createProbe(inst), T = probe.timeline(), S = []; for (let f = 18; f < 66; f += 6) S.push(await probe.frame(f, { subjects: ['a', 'b'] })); return { T, S }; });
+  await q.close(); const said = judge(L.S, L.T, []).filter((i) => i.code === 'facing-away').map((i) => /speaks with the back/.test(i.message ?? i.text ?? JSON.stringify(i)));
+  check('denetim: grup çekiminde sırtı dönük konuşan bildirilir', said, [true]);
+});
+
 block('başlık: uzun başlık satırlara bölünür', 1, async () => {
   const got = await page.evaluate(async () => {
     const { film } = await import('/src/kit/index.js');

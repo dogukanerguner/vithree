@@ -33,11 +33,13 @@ export function bindSeats(C, seats = [], statics = []) {
       const i = a.moves.findLastIndex((m) => m.t1 <= t0 + 0.05), at = i < 0 ? a.start : a.moves[i].goal, t1 = Math.min(a.sits.find(([s, w]) => !w && s > t0)?.[0] ?? C.end, a.moves[i + 1]?.t0 ?? C.end) + 0.8;
       if (last && last.i === i) { if (last.seat) a.bound.set(ev, last.seat); continue; }
       let best = null, cost = on ? Infinity : REACH;
+      // Oturan birinin yanına yürümüş olan, onun masasına oturur: yazılan nokta (yanına gelinen yer) tezgâhın içine düşebilir, oradan en yakın sandalye odanın öbür ucundaydı.
+      const end = i < 0 ? null : a.moves[i].end, mate = end?.kind === 'actor' ? C.actors[end.value] : null, host = mate?.bound ? [...mate.bound].findLast(([e]) => e[0] <= t0)?.[1] : null;
       for (const s of seats) {
         if ((on && s.kind !== on && !(on === 'sofa' && s.kind === 'armchair')) || taken.some((q) => q.id === s.id && q.t0 < t1 && q.t1 > t0)) continue;
         // Kısa bacaklı öne kayar: dizleri minderin önünde bükülür. Ayakta durulan yer kaymış oturma noktasına göredir: derin koltukta (ve çocukta)
         // kaymamış noktadan ölçülünce minderin içinde kalıyor, oyuncu koltuğun içine yürüyüp orada dönüyordu.
-        const k = Math.max(0, s.front - Q.back * 0.52), to = { ...s, x: s.x + Math.sin(s.yaw) * k, z: s.z + Math.cos(s.yaw) * k }, f = feet(to, Q), d = Math.min(Math.hypot(f[0] - at[0], f[1] - at[1]), Math.hypot(s.x - at[0], s.z - at[1])) + (on && s.kind !== on ? 100 : 0);
+        const k = Math.max(0, s.front - Q.back * 0.52), to = { ...s, x: s.x + Math.sin(s.yaw) * k, z: s.z + Math.cos(s.yaw) * k }, f = feet(to, Q), d = Math.min(Math.hypot(f[0] - at[0], f[1] - at[1]), Math.hypot(s.x - at[0], s.z - at[1]), host ? Math.hypot(s.x - host.x, s.z - host.z) * 0.5 : Infinity) + (on && s.kind !== on ? 100 : 0);
         if (d < cost) { cost = d; best = { ...to, feet: f }; }
       }
       last = { i, seat: best }; if (!best) continue;

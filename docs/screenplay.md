@@ -151,7 +151,7 @@ strands and woven cloth. Stylised like a modern animated feature, not photoreal.
   (`short`, `knee`, `midi`, `long`; `sleeves`), `coat` over them (`coat`, `parka`, `puffer`, `raincoat`), `apron` (`bib`, `waist`; not with a coat),
   `shoes` (`sneakers`, `boots`, `shoes`, `slippers`, `sandals`, `wellies`, `barefoot`), `gloves`, `tights`.
   Each is a style, a `"#colour"`, or `{ style, color, fabric, pattern, stripes }`. Fabrics: `cotton`, `knit`, `denim`, `wool`, `puffer`, `leather`, `fleece`, `vinyl`.
-  A top takes `sleeves` (`none`, `short`, `long`). `"hood": true` puts the hood of a `hoodie`, `raincoat`, `parka` or `puffer` up; it replaces a hat. `"badge": false` takes the badge off a `uniform`.
+  A top takes `sleeves` (`none`, `short`, `long`). `"hood": true` inside the garment (`"coat": { "style": "parka", "hood": true }`) puts the hood of a `hoodie`, `raincoat`, `parka` or `puffer` up; it replaces a hat. `"badge": false` takes the badge off a `uniform`.
   `color` dresses the upper body, `limbColor` the legs, `accent` the accessories; `scarfColor` and `hatColor` set those alone.
 - `hat` and `accessories` are those of the other two-legged kinds. Every action, gait and mood works, and props sit in the hands.
 - `sit` brings a seat that fits the place: a stool indoors (a chair for an elder), a log outdoors. Choose one with `["sit", "rock"]`, or sit on
@@ -561,7 +561,11 @@ also take `--format reel`. The script stays the same; in a frame narrower than i
 - `wide`, `two` and `full` shots of people who stand far apart become a tighter picture of the ones who act, seen at an angle so that two people stack in
   depth. When even that is too small, the shot cuts to a `medium` of whoever speaks. A hand-over, a throw and a hug keep both.
 - A `wide` keeps everybody as long as they are still readable, and turns so that no tree of a cartoon set stands in front of them. `lint` names whoever is left out of a `wide`.
-- In a room the camera stays between the walls and below the ceiling, with a wider lens where the room is short.
+- In a room the camera stays below the ceiling, and comes closer with a wider lens where the edge of the ceiling would show. In a portrait or square picture it also stays between the walls.
+- Somebody who speaks in a `two`, `full` or `wide` shot with the back to the camera (they stand in front and talk to a person behind) is looked at from the side: the camera moves round to the face.
+  Somebody who laughs, claps, thinks, shrugs or cheers while listening turns three-quarter to the camera for it. An `az`, `look` or `then` you wrote is kept.
+- `over:a,b` becomes a `medium` of `b` when `b` sits with the back to `a`.
+- A sleeper in a bed is seen from above in `full` and `two`, and from the side of the pillow in `close` and `medium`.
 - In `forest` and `lake` the new angle does not look into a low sun (`dawn`, `dusk`): its glitter on the water would burn out and the cast would be silhouettes. An `az` you wrote is kept, so write one when you want that picture.
 - An `az` you wrote for the wide film is a starting point there. Look at `npm run sheet <id>-reel` as well: a story told in the width of the frame needs its own shots.
 
@@ -691,7 +695,7 @@ every shot is exposed for the faces, and the whole script works in them.
 - `weather`: `rain` or `snow`. In a room it falls outside the window and runs down the pane; on the street rain makes the
   ground wet and reflective and drips from the awnings, and snow lies on sills, awnings and benches. Neither falls under an awning or an umbrella.
 - `sit` uses the furniture: a person takes the nearest free seat within about 1.7 units. `["sit", "sofa"]` names the kind: `sofa`, `armchair`,
-  `chair`, `bench`, `bed`. A walk just before the `sit` ends in front of that seat, so its target only has to be close. Somebody who sits in the
+  `chair`, `bench`, `bed`. A walk just before the `sit` ends in front of that seat, so its target only has to be close; after a walk to somebody who sits, it is the seat nearest to them. Somebody who sits in the
   first half second of a scene is already seated when it opens. Without a free seat nearby, `sit` brings its own, as on any set.
 - `sleep` within about 2.6 units of a bed (`bedroom`, `hospital`) sits down on its edge, then lies down in it, under the blanket; getting up goes the
   same way back. Farther away the person lies on the floor.
