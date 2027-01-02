@@ -2630,6 +2630,39 @@ block('sahneleme: kalabalık, aks çizgisi, uyuyan ve tek karelik sıçramalar',
   check(`hareket: kalkan köpeğin kuyruğu (${r.tail}), el değiştiren çiçeğin başı (${r.flower}) ve sarılanın başı (${r.hug} rad) bir karede sıçramaz`, [r.tail < 0.035, r.flower < 0.25, r.hug < 0.8], [true, true, true]);
 });
 
+block('başlık, lamba ve karanlık: yazılı levha önünde koyu bant, alnın önünden çekilen lamba, duvardan ayrılan oyuncu', 42, async () => {
+  const p = await browser.newPage(); await p.goto(`http://127.0.0.1:${port}/render.html`);
+  const r = await p.evaluate(async () => {
+    const { film } = await import('/src/kit/index.js'), { mount } = await import('/src/core/index.js'), { createProbe } = await import('/src/kit/lint.js'), out = {};
+    const P = (age, seed, at, more) => ({ kind: 'person', age, seed, at, ...more }), home = (room, seed) => ({ preset: 'home', room, seed, time: 'evening', quality: 'draft' });
+    const run = async (spec, use) => {
+      const comp = film({ id: 'levha', music: false, voices: false, size: [640, 360], ...spec }), canvas = document.createElement('canvas'), inst = await mount(comp, { canvas, scale: 0.25 }), C = comp.screenplay.scenes[0], c2 = document.createElement('canvas'); let W, H, px;
+      const draw = async (t) => { await inst.renderFrame(Math.round(t * 30)); W = c2.width = canvas.width; H = c2.height = canvas.height; const g = c2.getContext('2d'); g.drawImage(canvas, 0, 0); px = g.getImageData(0, 0, W, H).data; };
+      const luma = (x0, y0, x1, y1) => { let s = 0, n = 0; for (let y = Math.floor(y0 * H); y < y1 * H; y++) for (let x = Math.floor(x0 * W); x < x1 * W; x++) { const k = (y * W + x) * 4; s += px[k] * 0.2126 + px[k + 1] * 0.7152 + px[k + 2] * 0.0722; n++; } return +(s / n).toFixed(1); };
+      const v = await use({ C, draw, luma, inst }); const R = inst.renderer; inst.dispose(); R.dispose(); R.forceContextLoss(); return v;
+    };
+    // Kara tahtanın önünde başlık: başlıklı ve başlıksız kare, başlığın yanında
+    const B = await run({ set: home('classroom', 'moss'), cast: { a: P('adult', 'ada', [0, -0.8]) }, script: [{ shot: { type: 'wide', az: 0 }, title: 'HI', for: 1.6 }, { for: 1 }] }, async ({ C, draw, luma }) => { const T = C.titles[0], y = 0.5 - (T.band[1] + T.band[3]) / 4, L = []; for (const t of [T.t + T.dur * 0.6, C.end - 0.4]) { await draw(t); L.push(luma(0.25, y - 0.02, 0.42, y + 0.02)); } return [...L, +(C.probe.written?.(T) ?? 0).toFixed(2)]; });
+    out.band = +(B[0] / B[1]).toFixed(2); out.sign = B[2];
+    // Koyu tasarım, neon ışık: bant parlamaz; oyuncular duvardan ayrılır, duvar karanlık kalır
+    const dark = { design: { seed: 'vault', place: 'room' }, skills: { lighting: 'neon' }, cast: { a: { kind: 'robot', color: '#6b7a3a', at: [0, 0] } } };
+    out.glare = await run({ ...dark, script: [{ shot: 'wide', title: 'HI', for: 1.6 }] }, async ({ C, draw, luma }) => { const T = C.titles[0], y = 0.5 - (T.band[1] + T.band[3]) / 4; await draw(T.t + T.dur * 0.6); return luma(0.05, y - 0.02, 0.3, y + 0.02); });
+    out.dark = await run({ ...dark, script: [{ shot: { type: 'medium', on: 'a', az: 0 }, for: 1.2 }] }, async ({ draw, luma }) => { await draw(0.9); return [luma(0.46, 0.72, 0.54, 0.92), luma(0.02, 0.05, 0.12, 0.3)]; });
+    // Yanan lamba başın hemen ardında, tepesinde: kamera çekilir; lint ölçüsü de bunu görür
+const room = { set: home('restaurant', 'rose'), cast: { a: P('adult', 'ada', [-0.6, 0.2]), b: P('adult', 'omar', [0.6, 0.2]), c: P('adult', 'lily', [2.4, 0.8]) } };
+    out.lamp = await run({ ...room, script: [{ shot: 'two:a,b', b: ['look', 'c'], for: 1 }, { shot: 'medium:b', b: ['say', 'That is true.'] }] }, ({ C }) => { const k = 1, s = C.shots[k], cam = C.probe.at(k, s.t + (s.t1 - s.t) * 0.5); cam.updateMatrixWorld(); const q = C.probe.chars.b.root.position.clone(); q.set(0.6, 2.2, 0.2).project(cam); const x = q.x, y = q.y; return +Math.min(...[[-2.7, 2.4, -0.9], [2.7, 2.4, -0.9], [0, 2.4, -1]].map((l) => { q.set(...l).project(cam); return q.z > 1 ? 9 : Math.hypot((q.x - x) * 1.78, q.y - y); })).toFixed(2); });
+const { lampOver } = await import('/src/kit/lint.js'), { PerspectiveCamera } = await import('/node_modules/three/build/three.module.js').catch(() => import('three')), eye = new PerspectiveCamera(30, 16 / 9, 0.1, 50); eye.position.set(0, 1.7, 3); eye.updateMatrixWorld();
+    out.seen = lampOver ? [[0, 1.75, -1, 0.24, 0.26, 1], [0, 1.75, -1, 0.24, 0.26, 0], [0, 1.72, 1.5, 0.1, 0.2, 0], [0.9, 1.75, -1, 0.24, 0.26, 1]].map((l) => +lampOver(eye, { x0: -0.1, x1: 0.1, y0: -0.2, y1: 0.2, far: 3 }, [l], 16 / 9, 1).toFixed(2)) : []; // ardında yanan, ardında sönük, önünde sönük, yanda
+    return out;
+  });
+  await p.close();
+  if (process.env.VITHREE_GAIT) console.log('  ', JSON.stringify(r));
+  check(`başlık: yazılı levhanın önünde bant levhayı karartır (başlıksız karenin ${r.band} katı; başlığın ${r.sign} payı levhada)`, [r.band < 0.75, r.sign > 0.1], [true, true]);
+  check(`başlık: koyu tasarımda bant gölge olarak kalır, parlamaz (parlaklık ${r.glare})`, r.glare < 20, true);
+  check(`ışık: koyu tasarımda neon altında oyuncu duvardan ayrılır (${r.dark[0]}), duvar karanlık kalır (${r.dark[1]})`, [r.dark[0] > 52, r.dark[1] < 20], [true, true]);
+  check(`sahneleme: yanan lamba konuşanın başının üstüne binmez (uzaklık ${r.lamp} yarım kadraj); denetim yanan lambayı başın ardında da, sönüğü yalnız önünde sayar (${r.seen})`, [r.lamp > 0.6, r.seen.map((v) => v > 0.12)], [true, [true, false, true, false]]);
+});
+
 block('başlık: uzun başlık satırlara bölünür', 1, async () => {
   const got = await page.evaluate(async () => {
     const { film } = await import('/src/kit/index.js');

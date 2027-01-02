@@ -590,6 +590,8 @@ export function toon(color: THREE.ColorRepresentation, options?: ToonOptions): T
  * backdrop. `strength` 0 turns it off (the default; `createSet` sets it for the cartoon sets).
  */
 export function setToonRim(color?: THREE.ColorRepresentation, strength?: number, direction?: THREE.Vector3 | null): void;
+/** The same rim light for one scene only, and only on its cast (objects under `userData.actor`): a dark room. Call it before the first frame. */
+export function sceneRim(scene: THREE.Scene, color: THREE.ColorRepresentation, strength: number, direction: THREE.Vector3): void;
 
 export interface OutlineOptions {
   /** Fraction of the screen height. Default 0.0045 (about 2 px at 1080p). */

@@ -22,7 +22,7 @@ export class Kit {
     this.boxes = []; // ışık pişirmede ışınları durduran kutular: [x0, y0, z0, x1, y1, z1, r, g, b]
     this.seats = []; this.surfaces = []; this.obstacles = []; this.lamps = []; this.panes = [];
     this.serial = 0; this.isSolid = true; this.isFine = false; this.isFar = false; // isFar: uzaktaki ev, pahsız kutular
-    this.beds = []; this.drips = []; this.moving = []; // saçak kenarları [a, b] ve kıpırdayan parçaların yerleri (bkz. street-life.js)
+    this.beds = []; this.hung = []; this.written = []; /* asılı lambalar [x, y, z, yarıçap, yükseklik, yanıyor mu] ve yazılı levhaların köşeleri: kamera ve başlık bunlardan kaçar */ this.drips = []; this.moving = []; // saçak kenarları [a, b] ve kıpırdayan parçaların yerleri (bkz. street-life.js)
   }
   rnd(a = 1, b = null) { return b == null ? this.R() * a : a + (b - a) * this.R(); }
   pick(l) { return l[Math.floor(this.R() * l.length) % l.length]; }
@@ -122,8 +122,8 @@ export class Kit {
     if (twoSided) this.raw(P.map((q, i) => q - N[i] * thick), N.map((q) => -q), I.map((_, i) => I[i - (i % 3) + [0, 2, 1][i % 3]]), m, { L: sway ? L.map((q, i) => (i % 3 === 2 ? -q : q)) : L, C }); // arka yüzün normali terstir: aynı yöne oynasın
   }
   /** Atlas parçası: resmin w × h'lik düz levhası; [x, y, z] ortası, +z'ye bakar. uv: [u0, v0, u1, v1]. */
-  decal([x, y, z], [w, h], uv, { rough = 0.6, rx = 0, ry = 0, rz = 0, p = 0 } = {}) {
-    const m = mat('atlas', '#ffffff', { rough, p }), [a, b, c, d] = uv;
+  decal([x, y, z], [w, h], uv, { text = false, rough = 0.6, rx = 0, ry = 0, rz = 0, p = 0 } = {}) {
+    const m = mat('atlas', '#ffffff', { rough, p }), [a, b, c, d] = uv; if (text) this.written.push([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => this.world(x + (u * w) / 2, y + (v * h) / 2, z)));
     this.at([x, y, z], ry, () => this.raw([-w / 2, -h / 2, 0, w / 2, -h / 2, 0, w / 2, h / 2, 0, -w / 2, h / 2, 0], [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1], [0, 1, 2, 0, 2, 3], m, { L: [a, b, 0, c, b, 0, c, d, 0, a, d, 0] }), 1, rx, rz);
   }
 

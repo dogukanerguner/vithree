@@ -56,7 +56,9 @@ import { typeface, loadTypeface } from './typefaces.js';
 import { seededFace } from './titleface.js';
 import { subtitleOptions } from '../core/textlook.js';
 import { exposureOptions } from '../core/exposure.js';
-import { faceHit } from './lint.js';
+import { faceHit, lampOver, plateOf } from './lint.js';
+import { sceneRim } from '../core/toon.js';
+import { SKILL_RIGS } from './skills/light.js';
 import { checkFields } from './validate.js';
 import SCHEMA from '../../docs/screenplay.schema.json';
 import { directShots } from './direct.js';
@@ -938,7 +940,7 @@ function pressOf(cam, figs, wanted, aspect) {
 const pressed = (p, n) => p.sum / Math.max(1, n) * 0.5 + p.worst * 0.5; // kalabalıkta tek kişinin görünmemesi de ağır basar
 const CROWD = 0.16; // kameranın yer aradığı kalabalık zararı (pressed): bir kişinin yüzünün üçte biri örtülüyken iki kişilik çekimde buna ulaşır
 const LOOSE = new Set([...SOLO, 'spin', 'dance', 'point', 'fall', 'throw']); // ayakta, yerini başka bir şeye göre seçmeden yapılanlar
-export const ASIDE = 0.24; // yazılan yerden en çok bu kadar (kendi boyunun oranı) açılınır: yetişkinde yarım birim, çocukta ve çizgi karakterde daha az
+const ASIDE = 0.24; // yazılan yerden en çok bu kadar (kendi boyunun oranı) açılınır: yetişkinde yarım birim, çocukta ve çizgi karakterde daha az
 /** Oyuncunun kurulumdan önce bilinen boyu (birim). */
 const roughHeight = (a) => { if (a.spec.kind === 'person') return (a.seatDims ??= personSeat(a.spec)).H; if (a.shape) return a.shape.bodyR * 2.1 + a.shape.headR * 1.7; return 1.9 * (a.spec.scale ?? 1); };
 /**
@@ -3375,6 +3377,10 @@ function composeShot(shot, C, { W, heights, aspect, chars, scene, crew, apply, p
   const pillow = (n, q) => { const u = q.yaw + Math.PI / 2, l = (C.actors[n].seatDims?.len ?? 1.4) * 0.42; return { x: q.bed.x - Math.sin(u) * l, z: q.bed.z - Math.cos(u) * l, y: q.bed.h + 0.12, u }; };
   const nightCost = (c, t) => { const e = view(c, t); let s = 0, bed = 0, beds = 0; for (const n of who) { const q = napOf(n, t); if (!q) { const a = C.actors[n], b = bodyAt(a, t); if (!a.isProp && who.length < 4 && visibleAt(a, t)) { cam.updateMatrixWorld(); for (const u of [0.15, 0.75]) { _v.set(b.x, heights[n] * u, b.z).project(cam); s += 2 * clamp((Math.abs(_v.x) + (C.radii?.[n] ?? 0.4) / (Math.hypot(e.x - b.x, e.z - b.z) * Math.tan(deg(cam.fov / 2)) * aspect) - 0.92) / 0.2) + (u > 0.5 ? 2 * clamp((_v.y - 0.85) / 0.2) : shot.frame === 'all' ? 0.3 * clamp((-0.8 - _v.y) / 0.15) : 0); } } continue; } /* yatağın başındaki kişi de tam görünür */ const f = pillow(n, q), dx = e.x - f.x, dz = e.z - f.z, foot = dx * Math.sin(f.u) + dz * Math.cos(f.u), side = dz * Math.sin(f.u) - dx * Math.cos(f.u), d = Math.hypot(dx, dz) || 1e-3, off = Math.abs(Math.atan2(side, foot)); beds++; bed += 2 * clamp((lerp(0.78, 0.2, smoothstep(0.9, 1.5, off)) - (e.y - f.y) / d) / 0.5) + 6 * clamp((-0.2 - foot) / 0.3) + 0.8 * clamp((-0.1 - side / d) / 0.7); cam.updateMatrixWorld(); _v.set(f.x, f.y, f.z).project(cam); bed += 3 * clamp((Math.max(Math.abs(_v.x), Math.abs(_v.y)) - 0.8) / 0.2); /* yastıktaki baş kadrajdadır: kadraj ayağının bastığı yere göre kurulur */ } return s / who.length + bed / Math.max(1, beds) * (shot.frame === 'all' ? Math.max(0.75, 1 / who.length) : 1 / who.length); /* kalabalık geniş çekimde de uyuyanın görünmesi başkalarının sayısıyla hafiflemez */ };
   const trunks = (c) => { if (!W) return 0; let s = 0; for (const u of SAMPLES) { const t = lerp(shot.t, shot.t1, u); s += beyond(view(c, t), t) + (lying(who, t) ? nightCost(c, t) : 0) + viewCost(lying(who, t) ? bedless : W, view(c, t), who.map((n) => { const N = napOf(n, t); if (N) { const f = pillow(n, N); return { x: f.x, z: f.z, y: f.y - 0.1, h: 0.2, r: 0.16 }; } const L0 = locate(C.actors[n], t), D = C.doorMoves.length ? doorShift(C, C.actors[n], t, L0) : null, L = D ? { x: L0.x + D[0], z: L0.z + D[1] } : L0; return { x: L.x, z: L.z, y: W.ground(L.x, L.z), h: heights[n], r: C.radii[n] }; })); } return s / SAMPLES.length; };
+  // Asılı lamba: kamerayla yüz arasında kalıp alnı kapatmaz; yakın çekimde yanan lamba başın hemen ardında da durmaz (parıltısı alnı ve saçı yıkar, şapka gibi görünür). Lamba ağır oda
+  // ağının içindedir, ışınla sınanmaz.
+  const lamps = W?.raw.hung ?? [], lit = lamps.length ? [0.1, 0.5, 0.9].map((u) => lerp(shot.t, shot.t1, u)).map((t) => [t, people.filter((n) => visibleAt(C.actors[n], t) && !asleepAt(C.actors[n], t)).map((n) => figureAt(C, n, t, heights).find((p) => p.head)).filter(Boolean)]) : [];
+  const veiled = (c) => { let s = 0; for (const [t, F] of lit) { view(c, t); cam.updateMatrixWorld(); cam.getWorldDirection(_d); for (const h of F) { const f = plate(cam, h.x, h.z, h.r, h.y0, h.y1, aspect); if (f) s += lampOver(cam, f, lamps, aspect, one ? 1 : 0) / F.length; } } return lit.length ? (clamp(s / lit.length / 0.3) * 1.5) : 0; };
   // Kadrajda olmayan oyuncu ya tümüyle görünür ya hiç: kenarda yarım kalan gövde, tek başına bir burun ya da kesik bir baş göze batar.
   const rest = shot.frame === 'track' ? [] : C.names.filter((n) => !C.actors[n].isProp && !shot.on.includes(n)), own = aspect < 1.05 && !one && !over ? people : [], W2 = rest.length || own.length ? [0.04, 0.2, 0.36, 0.52, 0.68, 0.84, 0.98].map((u) => lerp(shot.t, shot.t1, u)) : [];
   const quads = new Map();
@@ -3413,7 +3419,7 @@ function composeShot(shot, C, { W, heights, aspect, chars, scene, crew, apply, p
   };
   meet(prev, shot.t, 1); if (one) meet(next, shot.t1, 0.7); // tek kişinin çekimi iki yandan da kurulabilir: arkasından gelen ikili çekimin tarafını da gözetir
   const crossed = (c) => { let v = 0, N = 0; for (const [side, s, at, w] of chats) { v += w * clamp((-Math.sin(side(view(c, at))) * s - 0.1) / 0.1); N += w; } return N ? v / N : 0; };
-  const before = hidden()[0], behind = trunks(null) + front(null);
+  const before = hidden()[0], behind = trunks(null) + front(null) + veiled(null);
   const half = strays(null), crumb = crumbs(null), lost = averted(null), fixed = shot.az != null && !shot.turnable, pack = fixed ? 0 : packed(null), cross = fixed ? 0 : crossed(null), gone = astray(null), blocked = faces(before, over || one ? 0.17 : 0.5) + behind >= 0.01;
   // Yatakta uyuyan: yüzü yorganın ve ayakucunun ardındadır, ancak yukarıdan görünür.
   const abed = !over && type !== 'low' && shot.elev < 20 && times.some(([t]) => lying(who, t));
@@ -3441,11 +3447,11 @@ function composeShot(shot, C, { W, heights, aspect, chars, scene, crew, apply, p
   const az0 = shot.az != null ? deg(shot.az) : one ? shot.face ?? 0 : shot.track?.az ?? 0, sun0 = over ? 0 : glare(C, az0, shot.fov, aspect);
   const had = over && shoulder(null), ok = opts.map(([c, cost]) => [c, cost + (had && !shoulder(c) ? 1.2 : 0) + (c.az && C.sunAt ? Math.max(0, glare(C, az0 + c.az, shot.fov, aspect) - sun0) * 2 : 0)]);
   // Yalnız kalabalık ya da çizgi için aranıyorsa adaylar önce ucuz ölçülerle sıralanır; ışın yalnız en iyi birkaçına atılır.
-  if (!rough) { const V = ok.map((o) => [packed(o[0]) * 0.9 + crossed(o[0]) * 0.7 + (chats.length || stars.length ? averted(o[0]) * 1.2 : 0) + astray(o[0]) * 12 + shrink(o[0]) + o[1] * 0.5, o]); V.sort((p, q) => p[0] - q[0]); ok.splice(0, ok.length, ...V.slice(0, 10).map(([, o]) => o)); }
+  if (!rough) { const V = ok.map((o) => [packed(o[0]) * 0.9 + crossed(o[0]) * 0.7 + (chats.length || stars.length ? averted(o[0]) * 1.2 : 0) + astray(o[0]) * 12 + shrink(o[0]) + veiled(o[0]) + o[1] * 0.5, o]); V.sort((p, q) => p[0] - q[0]); ok.splice(0, ok.length, ...V.slice(0, 10).map(([, o]) => o)); }
   list = ok.map(([c]) => c);
   const H = hidden(), turned = one && shot.az == null && !C.actors[who[0]].isProp ? list.map((c) => { let s = 0; for (const [t] of times) { const e = view(c, t), p = poseBase(C, who[0], t, null, null, true); const w = Math.abs(wrap(p.rotY + p.headYaw - Math.atan2(e.x - p.x, e.z - p.z))); s += Math.max(0, w - 0.95) + 4 * Math.max(0, w - 1.2); /* profilin ötesi yüz değildir: kenardaki komşudan kaçarken oraya dönülmez */ } return s / times.length; }) : null;
   let best = now, pick = null;
-  list.forEach((c, j) => { const v = faces(H[j], 0) + trunks(c) + front(c) + strays(c) * 0.9 + crumbs(c) * 0.9 + averted(c) * 1.2 + astray(c) * 12 + shrink(c) + (fixed ? 0 : packed(c) * 0.9 + crossed(c) * 0.7) + ok[j][1] * 0.5 + (turned ? turned[j] : 0); if (v < best - 1e-6) { best = v; pick = c; } });
+  list.forEach((c, j) => { const v = faces(H[j], 0) + trunks(c) + front(c) + veiled(c) + strays(c) * 0.9 + crumbs(c) * 0.9 + averted(c) * 1.2 + astray(c) * 12 + shrink(c) + (fixed ? 0 : packed(c) * 0.9 + crossed(c) * 0.7) + ok[j][1] * 0.5 + (turned ? turned[j] : 0); if (v < best - 1e-6) { best = v; pick = c; } });
   return titled(whole(centred(mixed(pick))));
 }
 /** Kadraj kenarının bir oyuncuyu ne kadar kestiği (bkz. staging.js → edgeCut). */
@@ -3497,13 +3503,9 @@ function decorBlocks(scene) {
   }
   return out;
 }
-const _b = new THREE.Vector3(), _d = new THREE.Vector3();
-/** Ekrandaki dikdörtgen [x0, y0, x1, y1] ve kameraya uzaklık (bakış yönünde); arkada kalan null. */
-function plate(cam, x, z, r, y0, y1, aspect) {
-  const T = Math.tan(deg(cam.fov / 2)), far = (x - cam.position.x) * _d.x + ((y0 + y1) / 2 - cam.position.y) * _d.y + (z - cam.position.z) * _d.z; if (far < 0.3) return null;
-  const a = _b.set(x, y0, z).project(cam), ax = a.x, ay = a.y, b = _b.set(x, y1, z).project(cam), w = r / (far * T * aspect), m = (ax + b.x) / 2;
-  return { x0: m - w, x1: m + w, y0: Math.min(ay, b.y), y1: Math.max(ay, b.y), far };
-}
+const _d = new THREE.Vector3();
+/** Ekrandaki dikdörtgen (bkz. lint.js, plateOf); bakış yönü _d önceden kurulmuş olmalıdır. */
+const plate = (cam, ...a) => plateOf(cam, _d, ...a);
 /**
  * Setin önde duran parçaları resmin ne kadarını (frame, 0–1) ve kadrajdakilerin gövdesinin ne kadarını (body, 0–1) kapatıyor. Kamera kurulmuş ve matrisi
  * güncellenmiş olmalıdır. folk: [{ x, z, r, h }]. Saf; ışın atmaz, parçaların kutusuna bakar.
@@ -3780,6 +3782,13 @@ export function film(spec) {
             const f = new THREE.Group(); f.matrixAutoUpdate = false; f.add(W.dress(chars[n].root)); f.userData.blob = W.contact(C.radii[n]); f.add(f.userData.blob); crew.add(f); feet.set(chars[n], f);
           } else set.scene.add(chars[n].root);
         }
+        /* Koyu oda (tasarımın fonu geceye yakınsa): oyuncular duvarla aynı karanlığa düşmez. Arkadan gelen açık bir kenar ışığı gövdeyi duvardan ayırır; oyuncunun koyu renkleri kendi
+           tonunda biraz aydınlanır (açık renkleri hemen hiç). Oda karanlık kalır. Yalnız ana ışığı zayıf bir takım (neon) altında: odanın kendi ışığı ve güçlü tek ışık (drama) oyuncuyu zaten ayırır. */
+        const murk = W || look || !C.set?.backdrop ? 0 : 1 - smoothstep(0.02, 0.06, luma(C.set.backdrop)), rig = SKILL_RIGS[skills?.lighting?.rig], dimmed = rig ? 1 - smoothstep(1.6, 2.6, Math.max(...rig.lights.map((l) => l[1]))) : 0;
+        if (murk * dimmed > 0) {
+          sceneRim(set.scene, mix(C.set.rim?.[0] ?? '#ffffff', '#ffffff', 0.5), 0.9 * murk * dimmed, new THREE.Vector3(-6, 4, -8));
+          for (const n of C.names) chars[n].root.traverse((o) => { for (const m of [o.material].flat()) if (m?.isMeshToonMaterial && !m.userData.lifted && m.emissive.getHex() === 0) { m.userData.lifted = true; m.emissive.copy(m.color); m.emissiveMap = m.map; m.emissiveIntensity = 0.4 * murk * dimmed * (1 - smoothstep(0.1, 0.7, 0.2126 * m.color.r + 0.7152 * m.color.g + 0.0722 * m.color.b)); } });
+        }
         // Dört ayaklının taşıdığı eşya ona sığacak boydadır ve bu boyu film boyunca korur: elde, ağızda ve yerde aynıdır (kadroda `scale` yazılıysa ona dokunulmaz).
         const fits = {};
         for (const n of C.names) if (C.actors[n].isProp) {
@@ -3872,7 +3881,7 @@ export function film(spec) {
         };
         // Hareket ölçümü (motionprobe.js): k. çekimin t anındaki kamerası ve pozları, çizmeden. Kamera yereldir (dünyada da).
         const takes = [], eyeCam = new THREE.PerspectiveCamera(50, aspect);
-        Object.defineProperty(C, 'probe', { configurable: true, enumerable: false, value: { chars, W, cover(cam, t) { return pressOf(cam, C.names.filter((n) => !C.actors[n].isProp && visibleAt(C.actors[n], t)).map((n) => [n, figureAt(C, n, t, heights)]), [], aspect).cover; }, at(k, t) { aimCamera(eyeCam, takes[k], C, heights, t, aspect); eyeCam.updateMatrixWorld(); apply(t, eyeCam.userData.eye); (crew ?? set.scene).updateMatrixWorld(true); return eyeCam; } } });
+        Object.defineProperty(C, 'probe', { configurable: true, enumerable: false, value: { chars, W, /* başlığın ardına düşen yazılı levha (menü, kara tahta): başlık kutusunun örtülen payı (0–1) */ written(T) { let m = 0; for (const u of [0.15, 0.5, 0.85]) { const t = T.t + T.dur * u, k = C.shots.findLastIndex((s) => s.t <= t + 1e-6); if (k < 0 || !takes[k] || !W?.raw.written?.length) continue; aimCamera(eyeCam, takes[k], C, heights, t, aspect); eyeCam.updateMatrixWorld(); const B = titleBand(T, aspect, true); for (const Q of W.raw.written) { const P = Q.map((q) => _v.set(...q).project(eyeCam).clone()); if (P.some((q) => q.z > 1)) continue; const X = P.map((q) => q.x), Y = P.map((q) => q.y); m = Math.max(m, (Math.max(0, Math.min(B[2], Math.max(...X)) - Math.max(B[0], Math.min(...X))) * Math.max(0, Math.min(B[3], Math.max(...Y)) - Math.max(B[1], Math.min(...Y)))) / ((B[2] - B[0]) * (B[3] - B[1]))); } } return m; }, cover(cam, t) { return pressOf(cam, C.names.filter((n) => !C.actors[n].isProp && visibleAt(C.actors[n], t)).map((n) => [n, figureAt(C, n, t, heights)]), [], aspect).cover; }, at(k, t) { aimCamera(eyeCam, takes[k], C, heights, t, aspect); eyeCam.updateMatrixWorld(); apply(t, eyeCam.userData.eye); (crew ?? set.scene).updateMatrixWorld(true); return eyeCam; } } });
         C.keep = (W?.raw.doors ?? []).filter((d) => d.live && !d.kind);
         { const B = W?.raw.size; C.box = B?.hx && W.raw.indoor ? { x0: -B.hx + 0.35, x1: B.hx - 0.35, z0: B.zb + 0.35, z1: B.zf - 0.25, ...(B.H && { top: B.H - 0.2 }) } : null; } C.sunAt = W?.sunAt?.() ?? null; recut(C, heights, aspect);
         const sceneSig = filmSig && !C.names.some((n) => ['cutout', 'model', 'shape'].includes(C.actors[n].spec.kind) || C.actors[n].spec.actor) && digestSpec(C.src) ? `${filmSig}:${digestSpec(C.src)}:${index}:${aspect.toFixed(5)}:${digest(JSON.stringify([C.duration, C.shots.map((s) => [s.t, s.t1]), C.steps.map((s) => [s.t, s.t1])]))}` : null;
@@ -3966,19 +3975,22 @@ export function film(spec) {
       const hud = { depthTest: false, hud: true }, narrow = Math.min(1, aspect / 1.2);
       // Başlık perdesi: döşenmiş odalarda başlık duvardaki tabloların üstüne biner; arkasına yumuşak kenarlı bir bant girer.
       const scrimTex = (() => { const c = document.createElement('canvas'); c.width = 8; c.height = 128; const g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 128); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.3, 'rgba(255,255,255,1)'); gr.addColorStop(0.7, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 8, 128); return new THREE.CanvasTexture(c); })();
-      const scrimOn = spec.titleScrim ?? true, scrimK = DT ? 0.7 : 0.34, scrimC = luma(TS.color) > 0.5 ? (DT ? mix(TS.ink, '#000000', 0.45) : TS.ink) : '#ffffff'; // yazının tersine: koyu yazıya açık bant
+      const quiet = (c) => { let k = 0.45, v = mix(c, '#000000', k); while (k < 0.9 && luma(v) > 0.03) v = mix(c, '#000000', (k += 0.05)); return v; }; // bant gölgedir, renk değil: karanlık odada altın rengi bir şerit başlıktan parlak görünüyordu
+      const scrimOn = spec.titleScrim ?? true, scrimK = DT ? 0.7 : 0.34, scrimC = luma(TS.color) > 0.5 ? (DT ? quiet(TS.ink) : TS.ink) : '#ffffff'; // yazının tersine: koyu yazıya açık bant
       // Kontur: başlık hangi dekorun önüne düşerse düşsün okunur. Açık yazıya koyu, koyu yazıya açık çizilir; tasarımın gölge rengi buna uymuyorsa (lacivert yazıya mavi) kullanılmaz.
       const edge = (S) => (luma(S.color) > 0.35 ? (contrast(S.color, S.ink) >= 3 ? S.ink : '#1a1326') : luma(S.ink) > 0.6 ? S.ink : '#ffffff'), edgeT = edge(TS), edgeS = edge(SS);
       for (const T of parts.flatMap((C) => C.titles)) {
         const f0 = T.t * fps, f1 = (T.t + T.dur) * fps;
         if (scrimOn) {
           const sz = titleSize(T.text, aspect), rows = titleBases(T.text, sz, aspect), y1 = rows[0] + sz * 0.75, y0 = T.sub ? rows.at(-1) - sz * 0.8 - 0.02 * narrow : rows.at(-1); // yazıların gerçek yüksekliği (alt satır dahil)
-          const own = sz * (T.sub ? 3.3 : 1.7), need = (y1 - y0) / 0.5, hh = Math.max(own, need); // dik kadrajda alt satır başlığa göre büyüktür: bant ona göre açılır
+          const sign = smoothstep(0.04, 0.2, parts.find((C) => C.titles.includes(T)).probe?.written(T) ?? 0), bandK = lerp(scrimK, Math.max(scrimK, 0.8), sign); // yazılı bir levhanın önünde bant koyulaşır: iki yazı birbirine karışmaz
+          const own = sz * (T.sub ? 3.3 : 1.7) * (1 + 0.5 * sign), need = (y1 - y0) / 0.5, hh = Math.max(own, need); // dik kadrajda alt satır başlığa göre büyüktür: bant ona göre açılır
           const band = new THREE.Mesh(new THREE.PlaneGeometry(aspect * 2.2, hh), new THREE.MeshBasicMaterial({ map: scrimTex, color: scrimC, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
           band.position.set(0, need > own + 1e-6 ? (y0 + y1) / 2 : 0.6 + sz * (T.sub ? -0.12 : 0.36), -2);
-          overlay.add(band, ({ frame }) => { band.visible = frame >= f0 - 1 && frame <= f1; band.material.opacity = scrimK * smoothstep(f0, f0 + fps * 0.35, frame) * (1 - smoothstep(f1 - fps * 0.4, f1, frame)); });
+          overlay.add(band, ({ frame }) => { band.visible = frame >= f0 - 1 && frame <= f1; band.material.opacity = bandK * smoothstep(f0, f0 + fps * 0.35, frame) * (1 - smoothstep(f1 - fps * 0.4, f1, frame)); });
         }
         const size = titleSize(T.text, aspect), bases = titleBases(T.text, size, aspect);
+        if (!scrimOn) { const v = parts.find((C) => C.titles.includes(T)).probe?.written(T) ?? 0; if (v > 0.1) T.sign = v; } // vithree lint: bantsız başlık yazılı bir levhanın önünde
         T.band = titleBand(T, aspect); // vithree lint: başlığın ekrandaki yeri
         const ink = overlay.add(titleLetters(T.text, size, { font: TS.font, letterSpacing: TS.spacing, color: TS.ink, ...hud }), null);
         ink.position.set(size * 0.045, bases[0] - size * 0.06, -1);

@@ -575,7 +575,7 @@ also take `--format reel`. The script stays the same; in a frame narrower than i
 For manual control pass an object: `{ type: 'full', on: ['pip'], az: 25, elev: 12, fov: 40, zoom: 0.9 }`.
 `zoom` scales the camera distance: above 1 pulls back, below 1 pushes in. `push` sets how far the camera moves in during the shot (default `0.045`; `0.2` is a noticeable dolly, `0` is locked off), `orbit` swings it around the subject by that many degrees, and `side: 'left'` flips an `over` shot to the other shoulder. `high` looks down, so the sky leaves the frame.
 
-A title gets an outline in a contrasting colour and a soft band behind it, so it stays readable over a busy wall or a pale sky; `titleScrim: false` on the film turns the band off. A `design` never picks a handwriting typeface when a title is in capitals; `typeface` takes any.
+A title gets an outline in a contrasting colour and a soft band behind it, so it stays readable over a busy wall or a pale sky; The band is darker and taller where the title lies over a menu board or a blackboard. `titleScrim: false` on the film turns the band off. A `design` never picks a handwriting typeface when a title is in capitals; `typeface` takes any.
 
 Two lines that are on screen at the same moment (a `narrate` and a `say` in one step, or two characters who `say`
 something in the same step) are stacked in two subtitle rows, the earlier one below. Lines that follow each other use one row.

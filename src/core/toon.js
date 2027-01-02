@@ -39,6 +39,17 @@ export function setToonRim(color = '#ffffff', strength = 0, dir = null) {
   const c = new THREE.Color(color); RIM.value.set(c.r, c.g, c.b, strength);
   if (dir) RIM_DIR.value.copy(dir).normalize();
 }
+/**
+ * Yalnız bu sahne çizilirken ve yalnız oyuncularda (userData.actor) geçerli kenar ışığı: koyu oda. Sahneden sonra önceki değer geri gelir, başka sahnenin karesi değişmez; eşya ve halı
+ * kenar ışığını bırakır (yatık bakılan düz halı baştan başa ağarırdı). Malzemeler derlenmeden önce çağrılır.
+ */
+export function sceneRim(scene, color, strength, dir) {
+  const strip = (o) => { if (o.userData.actor) return; for (const m of [o.material].flat()) if (m?.onBeforeCompile === rimPatch) m.onBeforeCompile = NO_PATCH; o.children.forEach(strip); }; strip(scene);
+  const c = new THREE.Color(color), on = new THREE.Vector4(c.r, c.g, c.b, strength), d = dir.clone().normalize(), was = new THREE.Vector4(), wasD = new THREE.Vector3(), before = scene.onBeforeRender, after = scene.onAfterRender;
+  scene.onBeforeRender = function (...a) { before.apply(this, a); was.copy(RIM.value); wasD.copy(RIM_DIR.value); RIM.value.copy(on); RIM_DIR.value.copy(d); };
+  scene.onAfterRender = function (...a) { RIM.value.copy(was); RIM_DIR.value.copy(wasD); after.apply(this, a); };
+}
+const NO_PATCH = () => {};
 function rimPatch(sh) {
   sh.uniforms.uToonRim = RIM; sh.uniforms.uToonRimDir = RIM_DIR;
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uToonRim; uniform vec3 uToonRimDir;').replace('#include <opaque_fragment>', `{

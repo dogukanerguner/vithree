@@ -122,6 +122,19 @@ export function markContrast(px, mask, w, h, ring = Math.max(2, Math.round(h / 1
 // ───────────────────────── Sonda: sahneye bakan ölçümler ─────────────────────────
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion();
 const _ray = new THREE.Raycaster(), _hits = [];
+const _pb = new THREE.Vector3(), _pd = new THREE.Vector3();
+/** Ekrandaki dikdörtgen [x0, y0, x1, y1] ve kameraya uzaklık (bakış yönünde); arkada kalan null. */
+export function plateOf(cam, dir, x, z, r, y0, y1, aspect) {
+  const T = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)), far = (x - cam.position.x) * dir.x + ((y0 + y1) / 2 - cam.position.y) * dir.y + (z - cam.position.z) * dir.z; if (far < 0.3) return null;
+  const a = _pb.set(x, y0, z).project(cam), ax = a.x, ay = a.y, b = _pb.set(x, y1, z).project(cam), w = r / (far * T * aspect), m = (ax + b.x) / 2;
+  return { x0: m - w, x1: m + w, y0: Math.min(ay, b.y), y1: Math.max(ay, b.y), far };
+}
+/** Asılı lambaların bir başın dikdörtgenini (plate) örten payı (0–1). back: yanan lambanın başın ardında, tepesine değecek kadar yakın durması da sayılır. Denetim de buna bakar (lint.js). */
+export function lampOver(cam, f, lamps, aspect, back = 0) {
+  cam.getWorldDirection(_pd); let m = 0; const w = f.x1 - f.x0, h = f.y1 - f.y0, part = (l, x0, x1, y0, y1) => (Math.max(0, Math.min(x1, l.x1) - Math.max(x0, l.x0)) * Math.max(0, Math.min(y1, l.y1) - Math.max(y0, l.y0))) / (w * h);
+  for (const [x, y, z, r, k, on] of lamps) { const l = plateOf(cam, _pd, x, z, r, y, y + k, aspect); if (!l) continue; if (l.far < f.far - 0.2) m = Math.max(m, part(l, f.x0, f.x1, f.y0, f.y1)); else if (back && on) m = Math.max(m, part(l, f.x0, f.x1, f.y0 + h * 0.3, f.y1 + h * 0.25) * back); }
+  return m;
+}
 /**
  * Kamerayla (eye) bir nokta (yüz) arasındaki ilk katı: kendi gövdesi (own) sayılmaz. Döner: ağ ya da null. meshes: sınanacak ağlar.
  * back: noktadan kameraya da bakılır — yalnız o yönden görülen kapalı bir katı varsa kamera onun içinde ya da arkasındadır.
@@ -484,6 +497,7 @@ export function createProbe(inst) {
           F.headIn = solo.headIn / solo.head; F.headSeen = solo.headIn ? Math.min(1, seen.head / (solo.headIn * area)) : 0; F.headSize = (solo.y1 - solo.y0) / 2;
           const box = [(solo.x0 + 1) / 2, (solo.y0 + 1) / 2, (solo.x1 + 1) / 2, (solo.y1 + 1) / 2];
           F.headBox = box;
+          if (scene.userData.hung?.length && camera.isPerspectiveCamera) { a.head.getWorldPosition(_w); camera.getWorldDirection(_v); const m = lampOver(camera, { x0: box[0] * 2 - 1, x1: box[2] * 2 - 1, y0: box[1] * 2 - 1, y1: box[3] * 2 - 1, far: _w.sub(eye).dot(_v) }, scene.userData.hung, camera.aspect, F.headSize > 0.2 ? 1 : 0); if (m > 0.02) F.lamp = m; } // yüzün önünde ya da başın hemen ardında asılı duran lamba
           if (F.headSeen > 0.3) faces.push({ name: a.name, box });
           // Yüz: başın baktığı yön ile kameranın yönü arasındaki yatay açı.
           if (!a.bone) {
@@ -622,7 +636,7 @@ export function timelineOf(comp, inst = {}) {
     T.props = Object.keys(sp.scenes[0].actors).filter((n) => sp.scenes[0].actors[n].isProp);
     for (const C of sp.scenes) {
       for (const s of C.shots) T.shots.push({ t0: s.t, t1: s.t1, type: s.frame?.type ?? 'wide', on: s.frame?.on ?? [], named: typeof s.spec === 'string' ? s.spec.includes(':') : !!s.spec?.on, ...(s.frame?.left?.length && { left: s.frame.left }), ...(s.frame?.front > 0 && { front: s.frame.front }) });
-      for (const c of C.titles ?? []) if (c.band) (T.titles ??= []).push({ t0: c.t, t1: c.t + c.dur, text: c.text, band: c.band });
+      for (const c of C.titles ?? []) if (c.band) (T.titles ??= []).push({ t0: c.t, t1: c.t + c.dur, text: c.text, band: c.band, ...(c.sign && { sign: c.sign }) });
       for (const c of C.cards) T.cards.push([c.t0 ?? c.t, c.t + c.dur + 0.4]);
       const step = (t) => C.steps.find((s) => t >= s.t - 1e-6 && t < s.t1 - 1e-6) ?? C.steps.at(-1);
       const add = (who, l, t) => { const s = step(t); T.lines.push({ who, text: l.text ?? '', start: l.start, end: l.end, stepEnd: s.t1, last: s === C.steps.at(-1), recorded: !!l.file, thing: !!C.actors[C.talks?.find((q) => q.line === l)?.to]?.isProp }); };

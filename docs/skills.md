@@ -68,7 +68,7 @@
 
 | Skill | What it does | Used by itself | Options (the first is the plain value) |
 | --- | --- | --- | --- |
-| `lighting` | Key, fill and rim light in one word | always | `rig` studio · golden · neon · drama |
+| `lighting` | Key, fill and rim light in one word | always | `rig` studio · golden · neon · drama (under `neon`, a cast in a dark `design` keeps a lit edge and its own colours) |
 | `environmentMap` | The sky lights and reflects in everything | realistic sets and products | `sky` studio · day · golden · dusk · night; `visible` true/false |
 | `softShadows` | Shadows that blur with distance | realistic sets | `size` number |
 | `reflection` | Shiny surfaces and floors mirror the picture | light stage | `floor` number |

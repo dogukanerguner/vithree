@@ -17,6 +17,7 @@ export const LIMITS = {
   darkMean: 0.045, darkBlack: 0.8,       // ortalama parlaklık ve simsiyah pay (ikisi birden)
   dimHigh: 0.2, dimMean: 0.12,           // en parlak %5 bile bundan karanlıksa kare loştur (ışıklı bir yeri olan gece sahnesi değildir)
   flat: 0.12,                            // %2–%98 parlaklık açıklığı
+  lamp: 0.12, // yüzün önünde asılı lambanın kapattığı pay
   textRatio: 2, textLarge: 1.6, textError: 1.25, // yazı karşıtlığı (ortanca parça); büyük yazı daha azıyla da okunur
   large: 0.045,                          // bu boydan (kadraj yüksekliğine oranla) büyük yazı
   tint: 0.4, textTinted: 1.35,           // rengi zemininkinden bu kadar ayrı yazı (turuncu üstünde beyaz) daha düşük oranla da okunur
@@ -112,6 +113,8 @@ export function judge(S, T, subs = []) {
         const f = F(hid.s), by = f.by ?? f.piece, hard = f.headSeen < 0.35 && (tight(hid.s) || shot(hid.s).type === 'over');
         add(hard ? 'error' : 'warning', 'occluded', g, hid.s.frame, `${n}'s face is ${pct(1 - f.headSeen)} hidden behind ${by ? `"${by}"` : 'the set'} in the ${label(hid.s)}`, `look from another side ("shot": { "type": "${shot(hid.s).type}", "on": ${JSON.stringify(shot(hid.s).on.length > 1 ? shot(hid.s).on : n)}, "az": 30 }) or move ${by ?? n}`);
       }
+      const lamp = !hid && lasting(list, (s) => F(s).lamp > LIMITS.lamp && F(s).headIn > 0.6, (s) => F(s).lamp);
+      if (lamp) add('warning', 'occluded', g, lamp.s.frame, `a hanging lamp sits right on ${n}'s head in the ${label(lamp.s)}`, `move ${n} a step to the side, or turn the camera with "az"`);
       const white = !burnt && lasting(list, (s) => F(s).burnt > LIMITS.burnt, (s) => F(s).burnt);
       if (white) add('warning', 'blown-out', g, white.s.frame, `${pct(F(white.s).burnt)} of ${n} is burnt to white against a darker set`, 'lower "exposure" (a number such as 0.6), or give the character a darker "color"');
       const skin = lasting(list, (s) => F(s).neon > LIMITS.strip, (s) => F(s).neon);
@@ -139,6 +142,8 @@ export function judge(S, T, subs = []) {
       if (s.left?.length) add('warning', 'out-of-frame', g, f, `the ${s.type} shot has no room for everybody in this format: ${s.left.join(', ')} ${s.left.length > 1 ? 'are' : 'is'} left out`, 'put the characters closer together with "at", or show them in a shot of their own');
       if (s.front > LIMITS.front) add('warning', 'foreground', g, f, `a piece of the set stands in front of the camera and covers about ${pct(s.front)} of the ${s.type} shot`, 'turn the camera with "az", or move the characters away from the trees');
     }
+
+    for (const s of T.titles ?? []) if (s.sign && s.t0 >= g.t0 - 1e-6 && s.t0 < g.t1 - 1e-6) add('warning', 'text-over-sign', g, Math.round(((s.t0 + s.t1) / 2) * T.fps), `the title ${quote(s.text)} lies over a board with writing on it (${pct(s.sign)} of the title), and the two texts run into each other`, 'keep "titleScrim" on, or turn the camera with "az"');
 
     // ── Reklam: ürün ve aygıt ──
     const every = S.filter((s) => at(time(s)) === g);
