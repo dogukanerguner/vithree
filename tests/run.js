@@ -2632,15 +2632,18 @@ block('sahneleme: yatanın yüzü ayakucundan görünür, kamera bunun için kad
   const r = await p.evaluate(async () => {
     const { film, poseOf } = await import('/src/kit/index.js'), { mount } = await import('/src/core/index.js'), { createProbe } = await import('/src/kit/lint.js'), out = { seen: [] };
     const P = (age, seed, at, more) => ({ kind: 'person', age, seed, at, ...more }), home = (room, seed) => ({ preset: 'home', room, seed, time: 'day', quality: 'draft' });
-    const run = async (spec, use) => { const comp = film({ id: 'yatan', music: false, voices: false, size: [480, 270], ...spec }), inst = await mount(comp, { canvas: document.createElement('canvas'), scale: 0.5 }), C = comp.screenplay.scenes[0]; const v = await use(C, inst); const R = inst.renderer; inst.dispose(); R.dispose(); R.forceContextLoss(); return v; };
+    const run = async (spec, use) => { const comp = film({ id: 'yatan', music: false, voices: false, size: [480, 270], ...spec }), inst = await mount(comp, { canvas: document.createElement('canvas'), scale: 0.5 }), C = comp.screenplay.scenes[0]; const v = await use(C, inst, comp); const R = inst.renderer; inst.dispose(); R.dispose(); R.forceContextLoss(); return v; };
     // Hastanede yaşlı, yatak odasında çocuk uyur; ötekiler ayaktadır. Geniş çekim ayakucundan bakar: yüzün görünen payı, kameranın eğimi ve merceği, ayaktakilerin ayağı
     for (const [room, age, at] of [['hospital', 'elder', [-0.6, 0.2]], ['bedroom', 'child', [-0.6, 0.2]]]) out.seen.push(await run({ set: home(room, 'mint'), cast: { g: P(age, 'omar', at), n: P('adult', 'ada', [-2.3, 0.9]), m: P('child', 'lily', [2.2, 1]) }, script: [{ shot: 'full:g', g: 'sleep', for: 3 }, { shot: 'wide', m: ['walk', { to: [1.5, 1] }] }, { for: 1 }] }, async (C, inst) => {
       const k = C.shots.length - 1, s = C.shots[k], t = s.t1 - 0.5, c = C.probe.at(k, t); c.updateMatrixWorld(); const pitch = -Math.asin(c.getWorldDirection(c.position.clone()).y) * 180 / Math.PI, fov = c.fov, feet = Math.min(...['n', 'm'].map((n) => { const q = poseOf(C, n, t); return c.position.clone().set(q.x, 0, q.z).project(c).y; }));
       const pr = createProbe(inst), F = await pr.frame(Math.round(t * 30), { subjects: ['g', 'n', 'm'] }); pr.dispose(); return [F.actors.g.headSeen ?? 0, pitch, fov, feet].map((v) => +v.toFixed(2)); }));
+    // Yatakta uyanan doğrulurken kolu savrulmaz: dirseğin ve elin bir karedeki en uzun yolu (boya oranla)
+    { const { sampleMotion } = await import('/src/kit/motionprobe.js'); out.wake = await run({ set: home('hospital', 'mint'), cast: { g: P('elder', 'omar', [-0.6, 0.2]) }, script: [{ shot: 'wide', g: 'sleep', for: 3 }, { for: 1 }, { g: ['say', 'Good morning.'] }] }, (C, inst, comp) => { const M = sampleMotion(comp), A = M.actors.g, n = A.names.length; let m = 0; A.names.forEach((q, i) => { if (/elbow|hand/.test(q)) for (let f = 3; f < A.vis.length - 2; f++) { const d = (g) => Math.hypot(...[0, 1, 2].map((c) => A.P[(g * n + i) * 3 + c] - A.P[((g - 1) * n + i) * 3 + c])); m = Math.max(m, (d(f) - Math.max(d(f - 1), d(f + 1))) / A.h); } }); return +m.toFixed(3); }); }
     return out;
   });
   await p.close();
   if (process.env.VITHREE_GAIT) console.log('  ', JSON.stringify(r));
+  check(`hareket: yatakta uyanıp doğrulanın kolu bir karede savrulmaz (${r.wake} boy)`, r.wake < 0.045, true);
   check(`sahneleme: yatakta uyuyanın başı geniş çekimde görünür (hastane ${r.seen[0][0]}, yatak odası ${r.seen[1][0]})`, r.seen.map((q) => q[0] > 0.45), [true, true]);
   check(`sahneleme: uyuyan için kamera yükselip açılmaz, kimsenin ayağı kesilmez (eğim ${r.seen.map((q) => q[1])}°, açı ${r.seen.map((q) => q[2])}°, ayak ${r.seen.map((q) => q[3])})`, r.seen.map((q) => [q[1] < 18, q[2] < 42, q[3] > -1]), [[true, true, true], [true, true, true]]);
 });
