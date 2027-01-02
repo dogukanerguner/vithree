@@ -2411,8 +2411,8 @@ block('hareket: adım yerinde durur, kol yetişir, kimse kimsenin içinden geçm
 block('hareket: insanın ve çizgi karakterin basan ayağı kaymaz; iri hayvanı okşayanın yüzü görünür', 9, async () => {
   const p = await browser.newPage(); await p.goto(`http://127.0.0.1:${port}/render.html`);
   const r = await p.evaluate(async () => {
-    const { film } = await import('/src/kit/index.js'), { mount } = await import('/src/core/index.js'), { sampleMotion } = await import('/src/kit/motionprobe.js'), { poseOf } = await import('/src/kit/film.js'), { planSteps, stepsAt } = await import('/src/kit/footwork.js');
-    const out = { slide: {}, pop: {}, pat: {}, plan: null };
+    const { film } = await import('/src/kit/index.js'), { mount } = await import('/src/core/index.js'), { sampleMotion } = await import('/src/kit/motionprobe.js'), { poseOf } = await import('/src/kit/film.js'), { planSteps, stepsAt } = await import('/src/kit/footwork.js'), { startOf, moveBody, PLAIN } = await import('/src/kit/person-move.js');
+    const out = { slide: {}, pop: {}, pat: {}, go: {}, plan: null };
     const run = async (id, cast, script, fn) => { const comp = film({ id, music: false, voices: false, size: [320, 180], set: 'studio', cast, script }), inst = await mount(comp, { canvas: document.createElement('canvas'), scale: 0.25 }), C = comp.screenplay.scenes[0], M = sampleMotion(comp); try { fn(M, C); } finally { const R = inst.renderer; inst.dispose(); R.forceContextLoss(); } };
     const at = (A, f, i) => { const o = (f * A.names.length + i) * 3; return [A.P[o], A.P[o + 1], A.P[o + 2]]; }, far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
     // Yerde alınan yolun en uzunu; herhangi bir eklemin tek karede komşu karelerin 1,6 katını aşan yolu (boya oranla)
@@ -2421,6 +2421,12 @@ block('hareket: insanın ve çizgi karakterin basan ayağı kaymaz; iri hayvanı
     const P = (age, seed, at, o = {}) => ({ kind: 'person', age, seed, at, ...o }), g = { for: 0.4 }, turn = [g, { a: ['look', [-3, 0]], for: 1.1 }, { a: ['walk', { to: [1.6, 0] }] }, { a: ['walk', { to: [0.6, 0.6] }] }, { for: 0.6 }], keep = (id, n = ['a']) => (M) => { out.slide[id] = Math.max(...n.map((k) => slide(M.actors[k]))); out.pop[id] = Math.max(...n.map((k) => pop(M.actors[k]))); };
     for (const [id, who] of [['elder', P('elder', 'nana', [0, 0])], ['child', P('child', 'tim', [0, 0])], ['kid', { kind: 'kid', at: [0, 0] }]]) await run(`steps-${id}`, { a: who }, turn, keep(id));
     await run('steps-hug', { a: P('adult', 'lily', [-0.9, 0]), b: P('child', 'tim', [0.9, 0]) }, [g, { a: ['hug', 'b'], for: 2 }, { for: 0.6 }], keep('hug', ['a', 'b']));
+    // Yola çıkış ve duruş: kalçanın hızı iki karede ne kadar değişir (boy/sn); durduktan sonra 0,3 sn içinde ellerin aldığı yol (boy)
+    for (const [id, who] of [['adult', P('adult', 'lily', [-2, 0], { facing: 1.57 })], ['toddler', P('toddler', 'bo', [-2, 0], { facing: 1.57 })]]) await run(`start-${id}`, { a: who }, [{ a: ['look', [6, 0]], for: 0.9 }, { a: ['walk', { to: [id === 'adult' ? 1 : -0.6, 0] }] }, { a: ['look', [9, 0]], for: 1 }], (M, C) => {
+      const A = M.actors.a, m = C.actors.a.moves[0], h = A.names.indexOf('hips'), v = (f) => ((at(A, f + 1, h)[0] - at(A, f - 1, h)[0]) * 15) / A.h; let step = 0; for (const [f0, f1] of [[m.t0 * 30 - 8, m.t0 * 30 + 12], [m.t1 * 30 - 12, m.t1 * 30 + 6]]) for (let f = Math.round(f0); f < f1; f++) step = Math.max(step, Math.abs(v(f + 2) - v(f)));
+      let arm = 0; for (let f = Math.round(m.t1 * 30); f < m.t1 * 30 + 9; f++) arm += far(at(A, f, A.names.indexOf('left hand')), at(A, f - 1, A.names.indexOf('left hand'))) / A.h; out.go[id] = [+step.toFixed(2), +arm.toFixed(2)]; });
+    { const K = (age, mood) => startOf({ age }, PLAIN, mood), B = (k, t) => moveBody({ go: 1, end: 3, ramp: 0.5, v: 1, ph: 0, now: 0, out: 0.24, G: { arm: 0.62, lean: 0.07 } }, t, k), peak = (k) => { let b = 0, w = 0; for (let t = 3; t < 5; t += 0.02) { const q = -(B(k, t)?.head ?? 0) /* baş, gövdeden sonra öne düşer */; if (q < w) { w = q; b = t - 3; } } return +b.toFixed(2); }; const a = K('adult'), e = K('elder'), b = K('toddler');
+      out.own = [B(a, 0.8).lean < -0.01, B(a, 1.25).lean > 0.03, peak(b) < peak(a) && peak(a) < peak(e), peak(a) < peak(K('adult', 'sleepy')), B(a, 0.2) === null && B(a, 6) === null, [B(a, 0.55), B(a, 5.5)].every((q) => !q || Math.abs(q.lean) < 1e-3)]; }
     // İnek ve geyik: kameradan bakınca (önden) iki baş okşarken ve sonrasında üst üste gelmez; el başın yüzeyindedir (uzaklıklar baş enine oranla)
     for (const [species, age] of [['cow', 'adult'], ['cow', 'child'], ['deer', 'adult']]) await run(`pat-${age}-${species}`, { a: P(age, 'lily', [-1.6, 0]), b: { kind: 'animal', species, style: 'real', at: [0.9, 0] } }, [{ b: ['look', [-3, 0]], for: 0.6 }, { a: ['pat', { who: 'b', for: 2 }] }, { for: 0.4 }], (M, C) => {
       const x = C.actors.a.acts.find((q) => q.type === 'pat'), A = M.actors.a, B = M.actors.b, hd = A.names.indexOf('head'), bd = B.names.indexOf('head'); let apart = 9, hand = 0; for (let f = Math.round(x.tc * 30); f < M.frames; f++) { const u = at(A, f, hd), v = at(B, f, bd); apart = Math.min(apart, Math.hypot(u[0] - v[0], u[1] - v[1]) / B.head); if (f > (x.tc + 0.3) * 30 && f < (x.t1 - 0.8) * 30) hand = Math.max(hand, Math.min(...['left hand', 'right hand'].map((k) => far(at(A, f, A.names.indexOf(k)), v))) / B.head); }
@@ -2433,6 +2439,8 @@ block('hareket: insanın ve çizgi karakterin basan ayağı kaymaz; iri hayvanı
   check(`hareket: basan ayak kaymaz: dönerken, yola çıkarken, dururken ve sarılırken (${show(r.slide)} boy)`, Object.values(r.slide).every((v) => v < 0.035), true);
   check(`hareket: adım atan eklem tek karede sıçramaz (${show(r.pop)} boy)`, Object.values(r.pop).every((v) => v < 0.06), true);
   check('hareket: yerinde dönüş adımlara bölünür; iki ayak birden kalkmaz', r.plan, [0, 0, true, true]);
+  check(`hareket: insan yola yumuşak çıkar, yumuşak durur; durunca kolları hemen donmaz (hız farkı/el yolu: ${show(r.go)})`, [r.go.adult[0] < 0.24, r.go.toddler[0] < 0.2, r.go.adult[1] > 0.038, r.go.toddler[1] > 0.052], [true, true, true, true]);
+  check('hareket: kalkıştan önce geri yaslanır, sonra öne düşer; yaşlı ağır, yeni yürüyen çabuk, yorgun adam geç durulur', r.own, [true, true, true, true, true, true]);
   check(`okşama: ineği ve geyiği okşayan, yüzünü hayvanın başının ardında saklamaz, eli tüye değer (${show(r.pat)})`, Object.values(r.pat).every(([apart, hand]) => apart > 1.3 && hand < 1.05), true);
 });
 

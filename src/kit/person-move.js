@@ -66,6 +66,32 @@ export function joinTalk(Q, g, e, loud) {
   Q.fw[i] += 0.55 * e * u; Q.up[i] += 0.22 * e * u; if (two) { Q.fw[1 - i] += 0.4 * e; Q.up[1 - i] += 0.2 * e; } Q.p += (0.012 + 0.030 * loud) * e * u;
 }
 
+// ── Yola çıkış ve duruş ──
+/** Kişinin kalkış ve duruş ölçüleri: slow zamanı (yaşlı, iri, yorgun ağır; çocuk çabuk), amp gövdenin ne kadar savrulduğu (yeni yürüyen sallanır, yaşlı kendini tutar), sag durunca omuzların çöküşü. Saf. */
+export function startOf(spec, who, mood) {
+  const age = spec.age ?? 'adult', low = mood === 'sleepy' || mood === 'sad' || mood === 'shy', big = spec.build === 'heavy' || spec.build === 'sturdy';
+  return { slow: ({ elder: 1.35, teen: 0.95, child: 0.82, toddler: 0.74 }[age] ?? 1) * (big ? 1.14 : 1) * (low ? 1.25 : mood === 'happy' || mood === 'angry' ? 0.9 : 1) / who.tempo, amp: ({ elder: 0.7, child: 1.15, toddler: 1.5 }[age] ?? 1) * (low ? 0.75 : mood === 'happy' ? 1.2 : mood === 'proud' ? 0.7 : 1) * who.size, sag: mood === 'sleepy' ? 1 : mood === 'sad' ? 0.6 : age === 'elder' ? 0.45 : 0 };
+}
+/**
+ * Bir yürüyüşün gövdeye verdiği pay, t anında: önce ağırlık topuğa gider, gövde öne düşer ve adım onu yakalar; dururken geriye yaslanır, ayaklar durunca gövde ve kollar bir süre daha gider, sönerek oturur.
+ * go, end: gövdenin yola çıktığı ve durduğu an, ramp: hızlanma süresi (sn), v: hızın payı (1 olağan), ph: son faz (hangi kol önde), run; out: ayakların durma süresi (sn), now: o anki faz, G: yürüyüş tarzı, few: bir iki adımlık yer değiştirme (kollar hiç sallanmamıştır); K: startOf. Döner: { lean (+ öne), head (+ aşağı), arm: [sol, sağ] (− öne), kn: dizler, carry: kalçanın ayakların önünde gitme payı, low: duran kişinin henüz inmemiş kollarının payı } ya da null.
+ */
+export function moveBody({ go, end, ramp, v, ph, now, run, out, G, few }, t, K) {
+  const s = K.slow, a = t - go, b = t - end; if (a < -0.5 * s || b > 2.6 * s) return null;
+  const A = K.amp * (0.45 + 0.55 * v) * (run ? 1.7 : 1), Tr = Math.max(0.3, ramp);
+  let lean = A * (-0.045 * bell(-0.46 * s, -0.24 * s, 0.02, a) + 0.085 * bell(-0.20 * s, 0.14 * s, Tr + 0.15, a) - 0.075 * bell(-Tr - 0.1, -0.3 * Tr, 0.06, b)), head = A * (-0.035 * bell(-0.4 * s, -0.1 * s, 0.35 * s, a)), kn = A * (0.10 * bell(-0.34 * s, -0.10 * s, 0.1 * s, a)), arm = [0, 0];
+  if (b > -out && !few) { // ayakların payı bitişte çabuk söner; gövdenin eğimi ve kolların salınımı onunla birlikte kesilmez, ağır ağır söner
+    const off = (T) => 1 - ss(-out, T, b), left = off(0.42 * s) - off(0), th = Math.sin((b < 0 ? now : ph) - 0.35) * Math.min(G.arm, 0.95) * 0.62 * Math.min(1, v) * (run ? 0.6 : 1) * (1 - 0.3 * K.sag);
+    lean += (G.lean + 0.05) * left; arm = [-th * left, th * left];
+  }
+  if (b > 0) {
+    const w = 5.4 / s, z = 2.3 / s, d = (q, w1, z1) => (q > 0 ? Math.exp(-z1 * q) * Math.sin(w1 * q) * ss(0, 0.12, q) : 0), f = Math.cos(ph - 0.35) >= 0 ? 1 : -1; // gövde önce, baş ve kollar ardından: her biri kendi sarkacıyla
+    lean += A * 0.062 * d(b, w, z) + 0.05 * K.sag * ss(0.2, 1.3 * s, b) * (1 - ss(1.5 * s, 2.6 * s, b)); head += A * 0.050 * d(b - 0.10 * s, w * 0.95, z); kn += A * 0.09 * bell(0, 0.16 * s, 0.6 * s, b);
+    const q = A * d(b - 0.04, w * 1.12, z * 0.9); arm[0] += (-0.16 * f - 0.10) * q; arm[1] += (0.16 * f - 0.10) * q * 0.9;
+  }
+  return { lean, head, arm, kn, carry: ss(-0.14 * s, 0.34 * s, a) * (1 - ss(-out - 0.1, 0.42 * s, b)), low: b > -out && !run && !few ? 1 - ss(-out, 0.75 * s, b) : 0 };
+}
+
 // ── Boş duranın arada bir yaptığı şey ──
 // 8 saniyelik dilimlerin üçte birinde, kimse konuşmuyorken ve kişinin işi yokken: enseye dokunur, kolunu düzeltir, elini beline koyar; çocuk olduğu yerde iki yana döner.
 const BEAT = 8;
