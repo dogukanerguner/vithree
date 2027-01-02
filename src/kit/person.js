@@ -246,6 +246,7 @@ export function createPerson(spec = {}, { bubble = null } = {}) {
     },
     /** Pozun iki ayağının yerdeki yeri (dünya; film.js → footPlan): out'a sol ve sağ için [x, y, z, yön] yazar; ayaklar serbestse (yatan, diz çöken, devrilen) true döner. Görüntüye dokunmaz. Tekerlekli sandalyede yok. */
     stepper: [(o.age === 'elder' ? 1.5 : { toddler: 0.7, child: 0.8, teen: 0.95 }[o.age] ?? 1) * (1 + 0.2 * clamp(D.bel)), D.idle.ph / (2 * Math.PI) % 1], // adımının ağırlığı ve önce hangi ayağı attığı (planSteps)
+    ball: 0.062 * H * scale, // bilekten parmak köküne (planSteps: parmak kökünde dönüş)
     solesAt: D.chair ? null : (p, out, o = 0) => {
       probeBones ??= skeleton(D); const s = solve(D, p.seat != null && scale !== 1 ? { ...p, seat: p.seat / scale, desk: p.desk && { y: p.desk.y / scale, z: p.desk.z / scale } } : p, probeBones), ry = p.rotY ?? 0, c = Math.cos(ry), n = Math.sin(ry), y0 = (p.y ?? 0) + 0.3 * (p.sit ?? 0) + s.raise * scale;
       for (const [i, g] of s.soles.entries()) { const x = g[0] * scale, z = g[2] * scale; out[o + i * 4] = (p.x ?? 0) + x * c + z * n; out[o + i * 4 + 1] = y0 + g[1] * scale; out[o + i * 4 + 2] = (p.z ?? 0) - x * n + z * c; out[o + i * 4 + 3] = ry + g[3]; }

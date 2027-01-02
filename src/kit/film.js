@@ -335,7 +335,7 @@ function compileOnce(spec, flaws = []) {
     if (c.kind === 'cutout') checkCutout(c, n);
     if (c.kind === 'shape') { if (typeof c.shape !== 'string' || !c.shape.trim()) throw new Error(`Screenplay: ${n} is a "shape" and needs "shape": a Sculta script like "body = cyl(0.03, 0.1)", or a .sculta file in films/assets/, got ${JSON.stringify(c.shape)}`); if (isShapeFile(c.shape)) shapeFile(c.shape.trim(), n); }
     else if (c.shape != null) throw new Error(`Screenplay: ${n}: "shape" belongs to "kind": "shape", and ${n} is a ${c.kind ?? 'kid'}`);
-    A[n] = { name: n, spec: c, seed: i * 1.7 + 0.3, self: i * 1.7 + 0.3 + (c.kind === 'person' ? selfOf(n, c) : 0), shape: quadShape(c), leg: PROP_KINDS.includes(c.kind) || c.kind === 'model' || c.kind === 'cutout' ? null : legOf(c), gest: [], react: [], cues: [], start: c.at ?? laid[n] ?? [row.indexOf(n) * 1.5 - (row.length - 1) * 0.75, 0], placed: c.at != null || !!laid[n] || (!!c.hidden && !spec.script.some((st) => st?.[n] != null)) /* bu sahnede yok: komşularını itmez */, moves: [], faces: [], moods: [[0, c.mood ?? 'normal']], acts: [], lines: [], vis: [[0, c.hidden ? 0 : 1]], pos: null, isProp: PROP_KINDS.includes(c.kind), attach: [], holds: [], sits: [], bites: [], eaten: 0 };
+    A[n] = { name: n, spec: c, seed: i * 1.7 + 0.3, self: i * 1.7 + 0.3 + (c.kind === 'person' ? selfOf(n, c) : 0), own: PROP_KINDS.includes(c.kind) || QUAD_KINDS.includes(c.kind) ? i * 1.7 + 0.3 : 0.3 + selfOf(n, c), shape: quadShape(c), leg: PROP_KINDS.includes(c.kind) || c.kind === 'model' || c.kind === 'cutout' ? null : legOf(c), gest: [], react: [], cues: [], start: c.at ?? laid[n] ?? [row.indexOf(n) * 1.5 - (row.length - 1) * 0.75, 0], placed: c.at != null || !!laid[n] || (!!c.hidden && !spec.script.some((st) => st?.[n] != null)) /* bu sahnede yok: komşularını itmez */, moves: [], faces: [], moods: [[0, c.mood ?? 'normal']], acts: [], lines: [], vis: [[0, c.hidden ? 0 : 1]], pos: null, isProp: PROP_KINDS.includes(c.kind), attach: [], holds: [], sits: [], bites: [], eaten: 0 };
     A[n].pos = [...A[n].start];
     if (c.facing != null) A[n].faces.push({ t: -1, kind: 'angle', value: c.facing, body: 1 });
   });
@@ -1561,20 +1561,16 @@ function nearArm(C, n, act, shot, usual) {
 }
 // Anahtar kareler arası yumuşak geçiş: K = [[u, değer], …] (u artan). Uçların dışında ilk ve son değer geçerlidir.
 const keys = (u, K) => { if (u <= K[0][0]) return K[0][1]; for (let i = 1; i < K.length; i++) if (u < K[i][0]) return lerp(K[i - 1][1], K[i][1], smoothstep(K[i - 1][0], K[i][0], u)); return K.at(-1)[1]; };
-// Ayakta dururken ağırlık bir bacaktan ötekine geçer: birkaç saniyede bir, tohumlu anlarda, 0,9 sn'de. Döner: −1 … 1.
 /* self: kişinin kendine özgü jestlerinin ve bakışının tohumu. Yalnız kadrodaki sıradan gelseydi her filmin ilk kişisi aynı repliği aynı elle, aynı karede oynar, aynı anda göz kırpardı */
 const selfOf = (n, c) => { let h = 2166136261; for (const ch of `${n}|${c.seed ?? ''}|${c.age ?? ''}|${c.sex ?? ''}|${c.build ?? ''}`) h = Math.imul(h ^ ch.codePointAt(0), 16777619); return ((h >>> 0) % 997) * 0.0731; };
-const weightShift = (seed, t) => {
-  const q = t / 3.9 + seed * 0.61, k = Math.floor(q), v = (j) => (j % 2 ? -1 : 1) * (0.5 + 0.5 * hash2(seed, j * 1.9)); // 3,9 sn'de bir (5,3 idi): 4-6 sn dinleyen biri en az bir kez ağırlık değiştirir
-  return lerp(v(k - 1), v(k), smoothstep(0, 0.9, (q - k) * 3.9 - 1.7 * hash2(seed + 1, k * 0.7)));
-};
+/* own: dururken kendiliğinden yaptıklarının (ağırlık değiştirme, soluk, başın gezinmesi, dans kolları) tohumu. Kadrodaki yerden değil yalnız kim olduğundan gelir: her filmin ilk kişisi aynı anlarda ağırlık değiştirmez */
 const ownBeat = (seed) => (((seed * 0.3637) % 1) + 1) % 1; // kadrodaki sıradan [0, 1): altın oranla dağılır, art arda gelenler birbirine yakın düşmez
 /**
- * İnsanın ağırlık değiştirmesi: süresi kişiye ve sıraya göre değişir (4,3–6,6 sn), her zaman öteki bacağa geçmez (bazen aynı bacakta kalıp yerini düzeltir).
+ * Ayakta duranın ağırlığı bir bacaktan ötekine geçer. Döner: −1 (sağ bacak) … 1 (sol). Süresi ve anları kişiye göre değişir (insan 4,3–6,6 sn, çizgi karakter 3,4–5,2), her zaman öteki bacağa geçmez (bazen aynı bacakta kalıp yerini düzeltir).
  * Hepsi aynı 3,9 sn'lik vuruşla ve tam sırayla değiştirirken yan yana duranlar birlikte sallanıyordu (ilinti ±0,5–0,8).
  */
-const personShift = (seed, t) => {
-  const T = 4.3 + 2.3 * ownBeat(seed + 0.7), q = t / T + 7 * hash2(seed, 2.9), k = Math.floor(q), v = (j) => ((j + (hash2(seed, 11 + Math.floor(j / 3) * 1.3) < 0.5 ? 1 : 0)) % 2 ? -1 : 1) * (0.62 + 0.38 * hash2(seed, j * 1.9 + 0.7)) /* ağırlık hep belirgin biçimde bir bacaktadır: ortada duran kişi asker gibi görünür */, d = 0.9 + 0.5 * hash2(seed + 2, k * 0.9);
+const weightShift = (seed, t, toon) => {
+  const T = (toon ? 0.79 : 1) * (4.3 + 2.3 * ownBeat(seed + 0.7)), q = t / T + 7 * hash2(seed, 2.9), k = Math.floor(q), v = (j) => ((j + (hash2(seed, 11 + Math.floor(j / 3) * 1.3) < 0.5 ? 1 : 0)) % 2 ? -1 : 1) * (0.62 + 0.38 * hash2(seed, j * 1.9 + 0.7)) /* ağırlık hep belirgin biçimde bir bacaktadır: ortada duran kişi asker gibi görünür, çizgi karakterin boştaki ayağı da yarı yolda havada kalıyordu */, d = 0.9 + 0.5 * hash2(seed + 2, k * 0.9);
   return lerp(v(k - 1), v(k), smoothstep(0, d, (q - k) * T - (T - 1.6) * hash2(seed + 1, k * 0.7)));
 };
 /**
@@ -1610,7 +1606,7 @@ const DANCE_ARMS = [
   (c, d, s) => [-0.35 - 0.25 * s * c, 0.72 + 0.16 * d, 1.25], // dirsekler açık
 ];
 function groove(p, a, b, e, holding) {
-  const age = a.spec.age, toon = isToon(a), size = toon ? 1.15 : age === 'elder' ? 0.6 : age === 'toddler' ? 0.55 : 1, c = Math.cos(Math.PI * b), d = Math.cos(2 * Math.PI * b), lag = (x) => Math.cos(Math.PI * (b - x)), bar = b / 4 + hash2(a.seed, 4.4), j = Math.floor(bar), kinds = age === 'elder' ? [0, 1, 3] : age === 'toddler' ? [1, 2] : [0, 1, 2, 3], pick = (i) => DANCE_ARMS[kinds[Math.floor(hash2(a.seed + 0.6, i * 1.7) * kinds.length) % kinds.length]], x = smoothstep(0.82, 1, bar - j);
+  const age = a.spec.age, toon = isToon(a), size = toon ? 1.15 : age === 'elder' ? 0.6 : age === 'toddler' ? 0.55 : 1, c = Math.cos(Math.PI * b), d = Math.cos(2 * Math.PI * b), lag = (x) => Math.cos(Math.PI * (b - x)), bar = b / 4 + hash2(a.own, 4.4), j = Math.floor(bar), kinds = age === 'elder' ? [0, 1, 3] : age === 'toddler' ? [1, 2] : [0, 1, 2, 3], pick = (i) => DANCE_ARMS[kinds[Math.floor(hash2(a.own + 0.6, i * 1.7) * kinds.length) % kinds.length]], x = smoothstep(0.82, 1, bar - j);
   p.headYaw *= 1 - e; p.weight = lerp(p.weight, (0.55 + 0.45 * Math.min(1, size)) * c, e); p.loose = lerp(p.loose ?? 1, 1, e); p.groove = e * size; p.act.beat = b;
   p.crouch = Math.max(p.crouch ?? 0, (0.11 + 0.10 * d) * (0.5 + 0.5 * size) * (age === 'toddler' ? 1.5 : 1) * e); p.headPitch += 0.06 * d * e; p.headTilt -= 0.07 * lag(0.12) * e;
   if (toon) { p.crouch = Math.max(p.crouch ?? 0, (0.62 + 0.5 * d) * e); p.squash *= 1 - 0.055 * d * e; p.tilt += 0.11 * lag(0.10) * e; p.headTilt -= 0.06 * lag(0.25) * e; } // vuruşta ezilir, arada uzar; baş gövdenin ardından gelir
@@ -1618,10 +1614,10 @@ function groove(p, a, b, e, holding) {
   p.elbow = [0, 0]; for (const i of [0, 1]) { const s = i ? -1 : 1, f = pick(j), g = pick(j + 1), A = f(lag(0.10), Math.cos(2 * Math.PI * (b - 0.06)), s), B = x > 0 ? g(lag(0.10), Math.cos(2 * Math.PI * (b - 0.06)), s) : A, v = (q) => lerp(A[q], B[q], x), N = i ? 'R' : 'L'; p[`swing${N}`] = lerp(p[`swing${N}`], v(0) * (0.5 + 0.5 * size), e); p[`arm${N}`] = lerp(p[`arm${N}`], v(1), e); p.elbow[i] = v(2) * e; }
 }
 /** İnsanın kendi çevresinde dönmesi: bir ayağın parmak kökünde, öteki ayak bilekte çekili; gövde önce ters yöne kurulur. */
-function twirl(p, u, toon) {
+function twirl(p, u, toon, on) { // on: dönmeye başlarken yük taşıyan ayak (1 sol, −1 sağ); o yana döner
   const e = smoothstep(0.02, 0.36, u) * (1 - smoothstep(0.68, 1, u)), wind = (toon ? -0.55 : -0.30) * smoothstep(0, 0.16, u) * (1 - smoothstep(0.16, 0.34, u));
-  p.rotY += Math.PI * 2 * smoothstep(0.1, 0.94, u) + wind; p.weight = lerp(p.weight, 1, smoothstep(-0.02, 0.3, u) * (1 - smoothstep(0.74, 1.02, u))); p.loose = 1; p.pivot = e; p.toes = Math.max(p.toes ?? 0, 0.55 * e);
-  if (toon) { const g = bump(clamp(u / 0.30)), f = bump(clamp((u - 0.70) / 0.30)) ** 2; p.squash *= 1 - 0.13 * g - 0.10 * f + 0.06 * e; p.crouch = Math.max(p.crouch ?? 0, 0.9 * g, 0.7 * f); p.rotY += 0.14 * bump((u - 0.80) / 0.20) ** 2; } // kurulurken ezilir, dönerken uzar, dururken hafifçe aşar
+  p.rotY += on * (Math.PI * 2 * smoothstep(0.1, 0.94, u) + wind); p.weight = lerp(p.weight, on, smoothstep(-0.02, 0.3, u) * (1 - smoothstep(0.74, 1.02, u))); p.loose = 1; p.pivot = e; p.pivotOn = on; p.toes = Math.max(p.toes ?? 0, 0.55 * e);
+  if (toon) { const g = bump(clamp(u / 0.30)), f = bump(clamp((u - 0.70) / 0.30)) ** 2; p.squash *= 1 - 0.13 * g - 0.10 * f + 0.06 * e; p.crouch = Math.max(p.crouch ?? 0, 0.9 * g, 0.7 * f); p.rotY += on * 0.14 * bump((u - 0.80) / 0.20) ** 2; } // kurulurken ezilir, dönerken uzar, dururken hafifçe aşar
   p.crouch = Math.max(p.crouch ?? 0, 0.14 * bump(clamp(u / 0.34)) + 0.12 * bump(clamp((u - 0.68) / 0.32))); p.armL = lerp(p.armL, 0.95, e); p.armR = lerp(p.armR, 0.95, e); p.swingL = lerp(p.swingL, -0.5, e); p.swingR = lerp(p.swingR, -0.5, e); p.elbow = [0.8 * e, 0.8 * e];
 }
 /** Kameraya dönük açı (0), oyuncunun o güne dek attığı tam turlarla: gövde açısı birikir (−2π da kameraya bakar), ham açı küçültülünce karakter sırtını dönüyordu. Eylem boyunca sabittir. */
@@ -1684,7 +1680,7 @@ function poseBase(C, n, t, bpm, cam, lite) {
     if (!vis || o > mouth) vis = { w: S[1], t: S[2], g: S[3] };
     mouth = Math.max(mouth, o);
   }
-  const s3 = a.seed * 3, sc = full ? saccade(a.self, t) : null;
+  const s3 = a.own * 3, sc = full ? saccade(a.self, t) : null;
 
   const p = {
     x: L.x, z: L.z, y: 0, rotY: yaw, headYaw: head, visible: !!visible,
@@ -1711,17 +1707,17 @@ function poseBase(C, n, t, bpm, cam, lite) {
   if (actor) {
     let pant = 0;
     for (const m of a.moves) if (m.run && t > m.t1 && t < m.t1 + 3) pant = Math.max(pant, 1 - (t - m.t1) / 3);
-    const quadReal = a.leg?.quad && a.spec.style === 'real', rateOf = (q) => (q === 'scared' ? (quadReal ? 6.2 : 3.6) : q === 'angry' ? 3.3 : q === 'sad' || q === 'sleepy' ? 1.5 : q === 'happy' ? 2.5 : 2.1), b0 = Math.sin(breathPhase(a, t, rateOf) * (a.spec.kind === 'person' ? 0.80 + 0.28 * ownBeat(a.seed) : 1) /* herkesin soluğu kendi hızında: aynı hızda soluyanlar kilitleniyordu */ + a.seed * 2);
+    const quadReal = a.leg?.quad && a.spec.style === 'real', rateOf = (q) => (q === 'scared' ? (quadReal ? 6.2 : 3.6) : q === 'angry' ? 3.3 : q === 'sad' || q === 'sleepy' ? 1.5 : q === 'happy' ? 2.5 : 2.1), b0 = Math.sin(breathPhase(a, t, rateOf) * (a.spec.kind === 'person' ? 0.80 + 0.28 * ownBeat(a.own) : 1) /* herkesin soluğu kendi hızında: aynı hızda soluyanlar kilitleniyordu */ + a.own * 2);
     p.breath = (mood === 'sad' ? 1.5 : mood === 'wow' ? 0.5 : mood === 'scared' && quadReal ? 0.75 /* korkan hayvan sık ve sığ solur */ : 1) * (1 + 1.6 * pant) * (mood === 'sad' ? b0 * (0.6 + 0.4 * b0) : b0); // üzgün: uzun iç çekiş
     if (a.spec.kind === 'person' || isToon(a)) { let g = 1; for (const m of a.moves) g = Math.min(g, t < m.t0 ? smoothstep(0.1, 0.75, m.t0 - t) : smoothstep(0.1, 0.9, t - m.t1)); p.loose = g; } // boştaki ayak yola çıkmadan yerine döner, varınca yeniden gevşer
-    p.weight = (a.spec.kind === 'person' ? personShift : weightShift)(a.seed, t) * (1 - L.amount);
+    p.weight = weightShift(a.own, t, a.spec.kind !== 'person') * (1 - L.amount);
     if (a.spec.kind === 'person') for (const x of a.acts) if (!TIMED.has(x.type) && x.type !== 'dance' && x.type !== 'spin') p.weight *= 1 - smoothstep(x.t0 - 0.32, x.t0 + 0.28, t) * (1 - smoothstep(x.t1 - 0.28, x.t1 + 0.42, t)); // vermek, almak, kaldırmak: ağırlık eylemden önce iki ayağa dağılmaya başlar; eylemin zarfıyla dört karede dağılınca boştaki ayak bir karede yerine sıçrıyordu
     if (a.spec.kind === 'person') { // dururken baş da taş gibi kalmaz: iki yavaş salınımla azıcık gezer, arada bir (3,1 sn'lik dilimlerin ~%45'inde) kısa bir an yana ve aşağı kaçar, döner
-      const st = 1 - L.amount, q = t / 3.1 + a.seed * 0.37, k = Math.floor(q), d = (q - k) * 3.1 - 1.2 * hash2(a.seed + 7, k), gl = hash2(a.seed + 3, k * 1.3) < 0.45 ? smoothstep(0, 0.28, d) * (1 - smoothstep(0.62, 1.05, d)) : 0, sg = hash2(a.seed + 5, k) < 0.5 ? -1 : 1;
-      p.headYaw = (p.headYaw ?? 0) + st * (0.028 * Math.sin(t * 0.71 + a.seed * 1.7) + 0.016 * Math.sin(t * 1.63 + s3) + sg * 0.13 * gl);
-      p.headPitch = (p.headPitch ?? 0) + st * (0.02 * Math.sin(t * 0.53 + a.seed * 2.9) + 0.05 * gl);
+      const st = 1 - L.amount, q = t / 3.1 + a.own * 0.37, k = Math.floor(q), d = (q - k) * 3.1 - 1.2 * hash2(a.own + 7, k), gl = hash2(a.own + 3, k * 1.3) < 0.45 ? smoothstep(0, 0.28, d) * (1 - smoothstep(0.62, 1.05, d)) : 0, sg = hash2(a.own + 5, k) < 0.5 ? -1 : 1;
+      p.headYaw = (p.headYaw ?? 0) + st * (0.028 * Math.sin(t * 0.71 + a.own * 1.7) + 0.016 * Math.sin(t * 1.63 + s3) + sg * 0.13 * gl);
+      p.headPitch = (p.headPitch ?? 0) + st * (0.02 * Math.sin(t * 0.53 + a.own * 2.9) + 0.05 * gl);
     }
-    p.armL += 0.014 * Math.sin(t * 1.3 + a.seed); p.armR += 0.014 * Math.sin(t * 1.1 + s3);
+    p.armL += 0.014 * Math.sin(t * 1.3 + a.own); p.armR += 0.014 * Math.sin(t * 1.1 + s3);
   }
   // Yürüyüş: tarz, adım ve gidiş yönü karaktere iletilir (ayaklar gidiş yönünde basar, gövde kameraya dönük kalabilir).
   // Hızlanırken öne, yavaşlarken geriye eğilir; koşudan önce geri çekilir; durunca bir kez öne yaylanıp oturur; dönerken içe yatar.
@@ -1742,7 +1738,7 @@ function poseBase(C, n, t, bpm, cam, lite) {
   if (a.spec.kind === 'person') { // kalkış ve duruş: her hareketin payı ayrı ayrı toplanır (person-move.js → moveBody); süresi ve büyüklüğü yaşa, yapıya, ruh haline ve kişiye göre değişir
     const who = (a.gaitWho ??= personaOf(Math.floor(hash2(a.self, 4.7) * 1e9)), a.gaitWho), rest = (1 - (p.sit ?? 0)) * (1 - (p.lie ?? 0)) * (seated(a.spec) ? 0 : 1); let phE = 0, hands = 1; for (const x of a.acts) if (t > x.t0 - 0.35 && t < x.t1 + 0.5) hands = Math.min(hands, t < x.t1 ? 1 - smoothstep(x.t0 - 0.35, x.t0 - 0.02, t) : smoothstep(x.t1, x.t1 + 0.5, t)); // eli iş gören kişinin kolları duruşun salınımını bırakır
     for (const m of a.moves) { phE += m.turns ?? 0; if (m.legacy || !m.path || t < m.t0 - 1 || t > m.t1 + 4 || rest <= 0) continue; const len = m.t1 - m.t0, go = m.t0 + m.hold * len, B = moveBody({ go, end: m.t1, ramp: m.ramp * len, v: clamp(m.path.len / Math.max(0.2, m.t1 - go) / (a.leg?.speed || 1), 0.1, 1.5) * clamp(m.path.len / (0.9 * (a.spec.scale ?? 1))), ph: phE, now: L.phase, run: m.run, out: m.out, G: GAITS[m.gait] ?? GAITS.walk, few: !!m.few }, t, startOf(a.spec, who, mood)); if (!B) continue; wl += B.lean * rest; if (B.low > 0) p.walk.arms = Math.max(p.walk.arms ?? 0, B.low * rest * hands); if (m.F != null && !m.few && !seated(a.spec)) p.walk.carry = Math.max(p.walk.carry ?? 0, B.carry * m.F * (m.run ? 2 : 1)); p.headPitch = (p.headPitch ?? 0) + B.head * rest; p.crouch = Math.max(p.crouch ?? 0, 0) + 0.3 * B.kn * rest; p.swingL += B.arm[0] * rest * hands; p.swingR += B.arm[1] * rest * hands; }
-  } else for (const m of a.moves) { const tau = t - m.t1; const own = biped && isToon(a) ? 0.8 + 0.45 * hash2(a.seed, 6.1) : 1; /* iki çizgi karakter aynı anda durunca aynı yaylanmaz */ if (tau > 0 && tau < 0.7 && !m.legacy) { wl += settle(tau, (m.run ? 0.1 : 0.045) * own, 14 / own, 6); p.squash *= 1 - settle(tau, (m.run ? 0.04 : 0.016) * own, 14 / own, 6); }
+  } else for (const m of a.moves) { const tau = t - m.t1; const own = biped && isToon(a) ? 0.8 + 0.45 * hash2(a.own, 6.1) : 1; /* iki çizgi karakter aynı anda durunca aynı yaylanmaz */ if (tau > 0 && tau < 0.7 && !m.legacy) { wl += settle(tau, (m.run ? 0.1 : 0.045) * own, 14 / own, 6); p.squash *= 1 - settle(tau, (m.run ? 0.04 : 0.016) * own, 14 / own, 6); }
     const d = t - m.t0 - m.hold * (m.t1 - m.t0); if (biped && isToon(a) && !m.legacy && !m.run && !m.few && d > -0.42 && d < 0.08) { const k = smoothstep(-0.34 - 0.08 * own, -0.14, d) * (1 - smoothstep(-0.1, 0.08, d)) * clamp(m.dist / 1.2) * (1 - (p.sit ?? 0)); wl -= 0.07 * own * k; p.squash *= 1 - 0.025 * own * k; } } // yola çıkmadan önce bir an geri yaslanır ve çöker
   // Yerinde dönüş: gövde büyük bir açıyla dönerken ayaklar kaymaz, iki küçük adım atılır (faz tam bir döngü ilerler, yani aynı yere döner).
   // Çizgi karakterler ayaklarını sırayla kaldırıp yeni yönde basar (bkz. poseOf → turnSteps); ötekiler (insan, iskeletli model) yerinde iki adım atar.
@@ -1757,11 +1753,11 @@ function poseBase(C, n, t, bpm, cam, lite) {
   if (moodFrom) { p.face.from = moodFrom; p.face.k = moodK; }
   if (actor) for (const [m, k] of moodFrom ? [[moodFrom, 1 - moodK], [mood, moodK]] : [[mood, 1]]) {
     const B = MOOD_BODY[m]; if (!B) continue;
-    const calm = k * (1 - L.amount * 0.6), sd = Math.sin(a.seed * 5) >= 0 ? 1 : -1;
+    const calm = k * (1 - L.amount * 0.6), sd = Math.sin(a.own * 5) >= 0 ? 1 : -1;
     p.lean += B[0] * calm; p.headPitch += B[1] * calm; p.headTilt += B[2] * calm * sd; p.headYaw += B[3] * calm * sd; p.squash *= 1 + (B[4] - 1) * calm;
     p.face.blink = Math.max(p.face.blink, B[5] * k); p.face.lookY = clamp(p.face.lookY + B[6] * k, -1, 1);
     if (m === 'scared') p.x += 0.006 * Math.sin(t * 47) * k; // ince titreme
-    if (m === 'sleepy') p.headPitch += 0.07 * k * Math.max(0, Math.sin(t * 0.9 + a.seed)) ** 3; // başı düşer, toparlar
+    if (m === 'sleepy') p.headPitch += 0.07 * k * Math.max(0, Math.sin(t * 0.9 + a.own)) ** 3; // başı düşer, toparlar
   }
   const rest = resting(a, t), chair = rest.seat, flat = a.spec.kind === 'person' ? rest.flat : 0; let sit = rest.sit;
   if (chair && sit > 0) { // gövde oturağın yönünde kalır, artan dönüşü baş alır
@@ -1895,7 +1891,7 @@ function poseBase(C, n, t, bpm, cam, lite) {
       case 'wave': p.rotY -= (p.rotY - camTurn(C, a, act)) * env * 0.6 * (1 - F0.pair); p.armL = 0.12 + env * (2.45 + 0.4 * Math.sin(u * Math.PI * 7)); p.headTilt += env * 0.12; break;
       case 'nod': p.headPitch += env * 0.3 * Math.sin(u * Math.PI * 4); break;
       case 'shake': p.headYaw += env * 0.5 * Math.sin(u * Math.PI * 5); break;
-      case 'spin': if (a.spec.kind === 'person' || isToon(a)) { twirl(p, u, isToon(a)); break; } p.rotY += Math.PI * 2 * io(u); p.y += 0.25 * bump(u); p.armL = p.armR = 0.12 + 1.3 * env; break;
+      case 'spin': if (a.spec.kind === 'person' || isToon(a)) { twirl(p, u, isToon(a), weightShift(a.own, act.t0, isToon(a)) < 0 ? -1 : 1); break; } p.rotY += Math.PI * 2 * io(u); p.y += 0.25 * bump(u); p.armL = p.armR = 0.12 + 1.3 * env; break;
       case 'cheer': {
         if (a.spec.kind === 'person') {
           // İnsan: kollar 0,35 saniyede açık bir V'ye kalkar (env dört karede kalkıyordu: bilek bir karede boyun üçte biri kadar yol alıyordu);
@@ -3621,12 +3617,12 @@ export function film(spec) {
         // Dört ayaklının basışları (footwork.js): patilerin sahne boyunca izi ilk çizilen karede bir kez okunur. Kameraya bakan hayvan için o anın çekiminin kamerası kullanılır; sonuç yalnız filme bağlıdır.
         const footPlans = new Map(), footCam = new THREE.PerspectiveCamera(50, aspect);
         const footPlan = (n) => {
-          const a = C.actors[n], ch = chars[n], two = !!ch.solesAt, N = Math.max(2, Math.ceil(C.end * FOOT_FPS) + 2), P = new Float32Array(N * (two ? 8 : 12)), free = new Uint8Array(N), eyes = [...a.faces.map((f) => f.value), ...(a.gaze ?? []).map((g) => g.to)].includes('camera'); let k = 0;
+          const a = C.actors[n], ch = chars[n], two = !!ch.solesAt, N = Math.max(2, Math.ceil(C.end * FOOT_FPS) + 2), P = new Float32Array(N * (two ? 8 : 12)), free = new Uint8Array(N), pivot = two && a.acts.some((x) => x.type === 'spin') ? new Float32Array(N) : null, eyes = [...a.faces.map((f) => f.value), ...(a.gaze ?? []).map((g) => g.to)].includes('camera'); let k = 0;
           for (let i = 0; i < N; i++) {
             const t = i / FOOT_FPS; while (k < C.shots.length - 1 && t >= C.shots[k + 1].t - 1e-6) k++; if (eyes) aimCamera(footCam, takes[k], C, heights, t, aspect);
-            const p = poseOf(C, n, t, bpm, eyes ? footCam.userData.eye : null, true); if (two) { free[i] = ch.solesAt(p, P, i * 8) ? 1 : 0; continue; } ch.apply(p); free[i] = ch.pawFree || p.visible === false ? 1 : 0; for (let j = 0; j < 4; j++) P.set(ch.paws[j], (i * 4 + j) * 3);
+            const p = poseOf(C, n, t, bpm, eyes ? footCam.userData.eye : null, true); if (two) { free[i] = ch.solesAt(p, P, i * 8) ? 1 : 0; if (pivot) pivot[i] = (p.pivot ?? 0) * (p.pivotOn ?? 1); continue; } ch.apply(p); free[i] = ch.pawFree || p.visible === false ? 1 : 0; for (let j = 0; j < 4; j++) P.set(ch.paws[j], (i * 4 + j) * 3);
           }
-          if (two) return planSteps({ n: N, P, free }, ch.height, ...(ch.stepper ?? [1, 0]));
+          if (two) return planSteps({ n: N, P, free, pivot, ball: ch.ball ?? 0 }, ch.height, ...(ch.stepper ?? [1, 0]));
           return planFeet({ n: N, P, free }, ch.height, a.shape && isBeast(a.spec) ? turnSlow(a) : 1);
         };
         const plantFeet = (n, p, t) => { if (!(chars[n].paws || chars[n].solesAt) || C.drafting || takes.length < C.shots.length) return; let F = footPlans.get(n); if (!F) footPlans.set(n, (F = footPlan(n))); if (chars[n].solesAt) { p.steps = stepsAt(F, t * FOOT_FPS); return; } (p.walk ??= {}).feet4 = footsAt(F, t * FOOT_FPS); };
