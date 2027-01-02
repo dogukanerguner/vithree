@@ -162,6 +162,8 @@ strands and woven cloth. Stylised like a modern animated feature, not photoreal.
   1 s and 0.7 s. `"for": 3` holds the pose longer; a `for` below about 1.5 s cuts away while the person is still going down.
 - An animal that sits stands up by itself before `jump`, `hop`, `spin`, `dance` or `stretch`, because it does these on its feet. Without a `for` the
   step becomes up to 0.7 s longer; with a `for`, standing up takes what the action leaves of it (at least 0.3 s). Write `sit` again if it should sit afterwards.
+- Gestures use the whole body and differ from person to person: the size, the leading side and the timing come from the name, `seed`, `age` and `build`; an elder plays them smaller and does not leave the floor in `cheer`, a
+  child bigger, a sad or sleepy character less. The same holds for the moments at which somebody who stands shifts their weight: they belong to the person, not to the place in the cast.
 - `stance` is where empty hands rest while standing: `crossed`, `hips`, `clasped`, `behind`. A mood that uses the hands, a gesture or a held prop wins.
 - `"aid": "cane"` gives a walking stick: it stays in the right hand and is planted on the walk, one-handed gestures move to the left hand, and it hangs
   on the arm while both are busy. `"aid": "wheelchair"` seats the person for the whole film: `walk` rolls the chair with the hands on the rims. Do not use `sit`,
@@ -309,13 +311,13 @@ Any other key in a step is the name of a cast member. A name that is not in the 
 | `look` | actor or prop name, `[x, z]`, an angle, or nothing (the camera) | body turns a little, the head does the rest, so faces stay readable. Looking at the camera follows it if it moves. Holds for its step and wins over the automatic gaze |
 | `mood` | `'normal'`, `'happy'`, `'sad'`, `'wow'`, `'angry'`, `'scared'`, `'sleepy'`, `'shy'`, `'proud'`, `'disgusted'`, `'curious'` | stays until changed; the face, ears and tail ease into it over a quarter of a second. For a `person`, `{ "mood": "sad", "amount": 0.5 }` sets how strongly it is played (0 to 1.5, default 1) |
 | `jump`, `hop` | height, or `{ height, for }` (optional) | anticipation (a two-legged character crouches just before the action starts), squash and stretch, landing. Default height 1 for `jump`, 0.35 for `hop`. A `person` crouches just before the action starts and absorbs the landing after it, and jumps as high as people do (about 0.4 for an adult, less for a child, a toddler and an elder) unless you write a height |
-| `wave`, `nod`, `shake`, `bow`, `spin` | — | a two-legged character winds up, spins on one foot with the other drawn up, and settles; seen from the side, a `person` waves clear of the face |
+| `wave`, `nod`, `shake`, `bow`, `spin` | — | a two-legged character winds up, spins on the ball of one foot with the other drawn up, and settles; seen from the side, a `person` waves clear of the face |
 | `cheer`, `surprise`, `sad` | — | compound reactions with their own sound |
 | `clap`, `laugh`, `think`, `shrug`, `shiver`, `facepalm` | — | `clap` makes a sound on each of its three claps |
 | `door` | `'open'`, `'close'`, `'enter'`, `'exit'`, or `{ do, which: 'front' \| 'side' }` | only in the rooms of the `home` set. The character walks to the door, reaches for the handle and the leaf swings; `exit` walks out and is gone, `enter` comes in from behind the wall. See [Doors](#doors) |
 | `open`, `close` | `'fridge'` | only in a `kitchen` of the `home` set. The character walks to the fridge, takes the handle and the door swings with the hand on it; the inside is lit. See [The fridge](#the-fridge) |
 | `yawn`, `stretch` | `{ for }` (optional) | a big yawn with a hand to the mouth; arms up on tiptoe (animals bow down and stretch their backs) |
-| `fall` | `'left'`, `'right'`, `'back'` (optional) | tips over with a thud, lies there, gets up; picks the side with room by default |
+| `fall` | `'left'`, `'right'`, `'back'` (optional) | sways the other way, tips over with a thud, lies there, gets up (a two-legged character through a crouch, with its knees giving way first); picks the side with room by default |
 | `dance` | `{ for: seconds }` | on the beat of the music, facing the camera (a two-legged character that looks elsewhere first turns to it step by step, and back afterwards). Two-legged characters stay on the ground: the weight changes foot on every beat, the knees give, and the arms change their pattern from bar to bar (smaller for an elder, squashier for a cartoon) |
 | `sit`, `stand` | — ; a person also takes a seat: `'stool'`, `'chair'`, `'log'`, `'rock'`, `'ground'` or the name of a `gift` | sitting lasts until `stand`. A person gets a real seat, see [People](#people) |
 | `point` | target (optional) | turns toward it and points |
